@@ -925,6 +925,7 @@ class Api1Controller extends ApiController {
 	 * @param bool|null $usergroupShowUserStatus Whether to show the user's status, if column type is usergroup
 	 * @param list<int>|null $selectedViewIds View IDs where this column should be added to be presented
 	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 * @param string|null $format Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -972,6 +973,7 @@ class Api1Controller extends ApiController {
 
 		?array $selectedViewIds = [],
 		?array $customSettings = [],
+		?string $format = null,
 	): DataResponse {
 		try {
 			return new DataResponse($this->columnService->create(
@@ -1005,6 +1007,7 @@ class Api1Controller extends ApiController {
 					usergroupSelectTeams: $usergroupSelectTeams,
 					showUserStatus: $usergroupShowUserStatus,
 					customSettings: json_encode($customSettings),
+					format: $format,
 				),
 				$selectedViewIds
 			)->jsonSerialize());
@@ -1060,6 +1063,7 @@ class Api1Controller extends ApiController {
 	 * @param bool|null $usergroupSelectTeams Can select teams, if column type is usergroup
 	 * @param bool|null $usergroupShowUserStatus Whether to show the user's status, if column type is usergroup
 	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 * @param string|null $format Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
@@ -1103,6 +1107,7 @@ class Api1Controller extends ApiController {
 		?bool $usergroupSelectTeams,
 		?bool $usergroupShowUserStatus,
 		?array $customSettings = [],
+		?string $format = null,
 	): DataResponse {
 		try {
 			$item = $this->columnService->update(
@@ -1134,6 +1139,7 @@ class Api1Controller extends ApiController {
 					usergroupSelectTeams: $usergroupSelectTeams,
 					showUserStatus: $usergroupShowUserStatus,
 					customSettings: json_encode($customSettings),
+					format: $format,
 				)
 			);
 			return new DataResponse($item->jsonSerialize());
@@ -1709,6 +1715,7 @@ class Api1Controller extends ApiController {
 	 * @param bool|null $usergroupShowUserStatus Whether to show the user's status, if column type is usergroup
 	 * @param list<int>|null $selectedViewIds View IDs where this column should be added to be presented
 	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 * @param string|null $format Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -1756,6 +1763,7 @@ class Api1Controller extends ApiController {
 		?bool $usergroupShowUserStatus = null,
 		?array $selectedViewIds = [],
 		array $customSettings = [],
+		?string $format = null,
 	): DataResponse {
 		try {
 			$item = $this->columnService->create(
@@ -1789,6 +1797,7 @@ class Api1Controller extends ApiController {
 					usergroupSelectTeams: $usergroupSelectTeams,
 					showUserStatus: $usergroupShowUserStatus,
 					customSettings: json_encode($customSettings),
+					format: $format,
 				),
 				$selectedViewIds
 			);

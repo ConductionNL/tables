@@ -1,0 +1,222 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Service;
+
+use OCA\Tables\Activity\ActivityManager;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\Format;
+use OCA\Tables\Db\Table;
+use OCA\Tables\Db\TableMapper;
+use OCA\Tables\Dto\Column as ColumnDto;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\RowService;
+use OCA\Tables\Service\Support\AuditLogServiceInterface;
+use OCA\Tables\Service\ViewService;
+use OCA\Tables\Validation\ColumnDtoValidator;
+use OCP\IL10N;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+class ColumnServiceFormatTest extends TestCase {
+	private const TABLE_ID = 7;
+
+	private ColumnMapper&MockObject $columnMapper;
+	private ColumnService $service;
+
+	protected function setUp(): void {
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
+		$this->columnMapper->method('findAllByTable')->willReturn([]);
+		$this->columnMapper->method('insert')->willReturnArgument(0);
+		$this->columnMapper->method('update')->willReturnArgument(0);
+
+		$permissionsService = $this->createMock(PermissionsService::class);
+		$permissionsService->method('canCreateColumns')->willReturn(true);
+		$permissionsService->method('canUpdateColumnsByTableId')->willReturn(true);
+
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$tableMapper = $this->createMock(TableMapper::class);
+		$tableMapper->method('find')->willReturn($table);
+
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
+
+		$email = new Format();
+		$email->setTechnicalName('email');
+		$email->setType(Column::TYPE_TEXT);
+		$formatService = $this->createMock(FormatService::class);
+		$formatService->method('findUsableFormat')->willReturnCallback(
+			static fn (string $technicalName, string $columnType): ?Format => $technicalName === 'email' && $columnType === Column::TYPE_TEXT ? $email : null,
+		);
+
+		$this->service = new ColumnService(
+			$permissionsService,
+			$this->createMock(LoggerInterface::class),
+			'alice',
+			$this->columnMapper,
+			$tableMapper,
+			$this->createMock(ViewService::class),
+			$this->createMock(RowService::class),
+			$this->createMock(ActivityManager::class),
+			$this->createMock(NotificationHelper::class),
+			$l10n,
+			$this->createMock(UserHelper::class),
+			new ColumnDtoValidator(),
+			$this->createMock(AuditLogServiceInterface::class),
+			$formatService,
+		);
+	}
+
+	public function testCreatesATextLineColumnWithAKnownFormat(): void {
+		$column = $this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email'));
+
+		$this->assertSame(Column::SUBTYPE_TEXT_LINE, $column->getSubtype());
+		$this->assertSame('email', $column->getFormat());
+		$this->assertFalse($column->isBroken());
+	}
+
+	public function testCreatesAColumnWithoutAFormat(): void {
+		$column = $this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, ''));
+
+		$this->assertNull($column->getFormat());
+		$this->assertFalse($column->isBroken());
+	}
+
+	public function testRefusesToCreateAColumnWithAnUnknownFormat(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('There is no format nl_bsn for columns of type text.');
+
+		$this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'nl_bsn'));
+	}
+
+	public function testRefusesAFormatMeantForAnotherType(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('There is no format email for columns of type number.');
+
+		$this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_NUMBER, '', 'email'));
+	}
+
+	/**
+	 * @return array<string, array{string, string}>
+	 */
+	public static function subtypesWithoutFormatsProvider(): array {
+		return [
+			'long text' => [Column::TYPE_TEXT, 'long'],
+			'link' => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINK],
+			'stars' => [Column::TYPE_NUMBER, 'stars'],
+			'selection' => [Column::TYPE_SELECTION, ''],
+		];
+	}
+
+	/**
+	 * @dataProvider subtypesWithoutFormatsProvider
+	 */
+	public function testRefusesAFormatOnColumnsThatCannotHaveOne(string $type, string $subtype): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Only text line and plain number columns can have a format.');
+
+		$this->service->create('alice', self::TABLE_ID, null, $this->dto($type, $subtype, 'email'));
+	}
+
+	public function testEditsABrokenColumnThatKeepsItsFormat(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'nl_bsn');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(title: 'Citizen number', format: 'nl_bsn'));
+
+		$this->assertSame('Citizen number', $column->getTitle());
+		$this->assertSame('nl_bsn', $column->getFormat());
+		$this->assertTrue($column->isBroken());
+	}
+
+	public function testKeepsTheFormatWhenTheRequestLeavesItOut(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(title: 'Email'));
+
+		$this->assertSame('email', $column->getFormat());
+	}
+
+	public function testRefusesToChangeToAnUnknownFormat(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, null);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('There is no format nl_bsn for columns of type text.');
+
+		$this->service->update(1, 'alice', new ColumnDto(format: 'nl_bsn'));
+	}
+
+	public function testChangesToAKnownFormat(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, null);
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email'));
+
+		$this->assertSame('email', $column->getFormat());
+		$this->assertFalse($column->isBroken());
+	}
+
+	public function testRemovesTheFormatWithAnEmptyString(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'nl_bsn');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: ''));
+
+		$this->assertNull($column->getFormat());
+		$this->assertFalse($column->isBroken());
+	}
+
+	public function testDropsTheFormatWhenTheSubtypeChangesToOneWithoutFormats(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(subtype: 'long'));
+
+		$this->assertSame('long', $column->getSubtype());
+		$this->assertNull($column->getFormat());
+	}
+
+	public function testRefusesAnExplicitFormatOnASubtypeWithoutFormats(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Only text line and plain number columns can have a format.');
+
+		$this->service->update(1, 'alice', new ColumnDto(subtype: 'long', format: 'email'));
+	}
+
+	public function testChecksAKeptFormatAgainstANewType(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('There is no format email for columns of type number.');
+
+		$this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_NUMBER, subtype: '', format: 'email'));
+	}
+
+	private function dto(string $type, string $subtype, string $format): ColumnDto {
+		return new ColumnDto(title: 'Contact', technicalName: 'contact', type: $type, subtype: $subtype, format: $format);
+	}
+
+	private function givenStoredColumn(string $type, string $subtype, ?string $format): void {
+		$column = new Column();
+		$column->setId(1);
+		$column->setTableId(self::TABLE_ID);
+		$column->setTitle('Contact');
+		$column->setCreatedBy('alice');
+		$column->setType($type);
+		$column->setSubtype($subtype);
+		$column->setFormat($format);
+		$this->columnMapper->method('find')->willReturn($column);
+	}
+}

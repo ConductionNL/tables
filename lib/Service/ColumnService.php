@@ -57,6 +57,7 @@ class ColumnService extends SuperService {
 		private readonly UserHelper $userHelper,
 		private readonly ColumnDtoValidator $columnDtoValidator,
 		private readonly AuditLogServiceInterface $auditLogService,
+		private readonly FormatService $formatService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -295,6 +296,7 @@ class ColumnService extends SuperService {
 		$this->validateCustomSettings($columnDto->getCustomSettings());
 
 		$item = Column::fromDto($columnDto);
+		$this->assertFormatFitsColumn($item, true);
 		$item->setTitle($newTitle);
 		$item->setTableId($table->getId());
 		$item->setCustomSettings($this->authorizeRelationTarget($item->getCustomSettings(), $userId));
@@ -377,6 +379,8 @@ class ColumnService extends SuperService {
 			}
 			$this->columnDtoValidator->validate($columnDto);
 			$title = $this->normalizeTitle($columnDto->getTitle(), false);
+			$previousType = $item->getType();
+			$previousFormat = $item->getFormat();
 
 			if ($title !== null) {
 				$item->setTitle($title);
@@ -390,6 +394,15 @@ class ColumnService extends SuperService {
 			if ($columnDto->getSubtype() !== null) {
 				$item->setSubtype($columnDto->getSubtype());
 			}
+			$requestedFormat = $columnDto->getFormat();
+			if ($requestedFormat !== null) {
+				$item->setFormat($requestedFormat === '' ? null : $requestedFormat);
+			} elseif ($item->getFormat() !== null && !Column::acceptsFormat($item->getType(), $item->getSubtype())) {
+				// a format kept from before a change of type or subtype no longer applies
+				$item->setFormat(null);
+			}
+			// a column whose format went missing can still be edited, as long as it keeps that format
+			$this->assertFormatFitsColumn($item, $item->getFormat() !== $previousFormat || $item->getType() !== $previousType);
 			if ($columnDto->getNumberPrefix() !== null) {
 				$item->setNumberPrefix($columnDto->getNumberPrefix());
 			}
@@ -508,6 +521,27 @@ class ColumnService extends SuperService {
 					$translatedMessage
 				);
 			}
+		}
+	}
+
+	/**
+	 * Only text line and plain number columns can have a format, and a newly set format has to be
+	 * installed, enabled and meant for the column's type.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function assertFormatFitsColumn(Column $column, bool $formatIsNew): void {
+		$format = $column->getFormat();
+		if ($format === null) {
+			return;
+		}
+		if (!Column::acceptsFormat($column->getType(), $column->getSubtype())) {
+			$translatedMessage = $this->l->t('Only text line and plain number columns can have a format.');
+			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+		}
+		if ($formatIsNew && $this->formatService->findUsableFormat($format, $column->getType()) === null) {
+			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getType()]);
+			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
 		}
 	}
 
@@ -809,6 +843,8 @@ class ColumnService extends SuperService {
 		// add created by display name for UI usage
 		$column->setCreatedByDisplayName($this->userHelper->getUserDisplayName($column->getCreatedBy()));
 		$column->setLastEditByDisplayName($this->userHelper->getUserDisplayName($column->getLastEditBy()));
+		$format = $column->getFormat();
+		$column->setBroken($format !== null && $this->formatService->findUsableFormat($format, $column->getType()) === null);
 
 		if ($viewColumnInformation) {
 			$column->setViewColumnInformation($viewColumnInformation);
@@ -858,6 +894,9 @@ class ColumnService extends SuperService {
 		$item->setLastEditAt($column['lastEditAt']);
 		$item->setType($column['type']);
 		$item->setSubtype($column['subtype']);
+		// an imported format is kept even when it is not installed here, which leaves the column broken
+		$format = $column['format'] ?? null;
+		$item->setFormat(is_string($format) && $format !== '' && Column::acceptsFormat((string)$column['type'], (string)$column['subtype']) ? $format : null);
 		$item->setMandatory($column['mandatory']);
 		$item->setDescription($column['description']);
 		$item->setNumberDefault($column['numberDefault']);
