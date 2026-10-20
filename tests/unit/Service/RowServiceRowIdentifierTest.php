@@ -21,6 +21,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
@@ -63,6 +64,7 @@ class RowServiceRowIdentifierTest extends TestCase {
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 			$this->createMock(RowObjectInputConverter::class),
+			$this->createMock(FormatValueValidator::class),
 		);
 	}
 

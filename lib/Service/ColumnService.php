@@ -58,6 +58,7 @@ class ColumnService extends SuperService {
 		private readonly ColumnDtoValidator $columnDtoValidator,
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly FormatService $formatService,
+		private readonly FormatValueValidator $formatValueValidator,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -297,6 +298,7 @@ class ColumnService extends SuperService {
 
 		$item = Column::fromDto($columnDto);
 		$this->assertFormatFitsColumn($item, true);
+		$this->assertAllowedPatternIsUsable($item);
 		$item->setTitle($newTitle);
 		$item->setTableId($table->getId());
 		$item->setCustomSettings($this->authorizeRelationTarget($item->getCustomSettings(), $userId));
@@ -381,6 +383,7 @@ class ColumnService extends SuperService {
 			$title = $this->normalizeTitle($columnDto->getTitle(), false);
 			$previousType = $item->getType();
 			$previousFormat = $item->getFormat();
+			$previousAllowedPattern = $item->getTextAllowedPattern();
 
 			if ($title !== null) {
 				$item->setTitle($title);
@@ -441,10 +444,20 @@ class ColumnService extends SuperService {
 			$item->setShowUserStatus($columnDto->getShowUserStatus());
 			$this->validateCustomSettings($columnDto->getCustomSettings());
 			$item->setCustomSettings($this->authorizeRelationTarget($columnDto->getCustomSettings(), $userId, $item->getCustomSettings()));
+			$checksValuesDifferently = $item->getType() !== $previousType
+				|| $item->getFormat() !== $previousFormat
+				|| (string)$item->getTextAllowedPattern() !== (string)$previousAllowedPattern;
+			if ($checksValuesDifferently) {
+				$this->assertAllowedPatternIsUsable($item);
+			}
 
 			$this->updateMetadata($item, $userId);
 			try {
 				$updatedColumn = $this->mapper->update($item);
+				// stored values are kept when they fail the new criteria; the count tells how many do
+				if ($checksValuesDifferently) {
+					$updatedColumn->setFailingValuesCount($this->formatValueValidator->countFailingValues($updatedColumn));
+				}
 
 				$this->activityManager->triggerEvent(
 					objectType: ActivityManager::TABLES_OBJECT_COLUMN,
@@ -543,6 +556,19 @@ class ColumnService extends SuperService {
 			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getType()]);
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
 		}
+	}
+
+	/**
+	 * Text columns with a format check values against their allowed pattern, so it has to compile.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function assertAllowedPatternIsUsable(Column $column): void {
+		$allowedPattern = (string)$column->getTextAllowedPattern();
+		if ($column->getType() !== Column::TYPE_TEXT || $column->getFormat() === null || $allowedPattern === '') {
+			return;
+		}
+		$this->formatValueValidator->assertPatternIsUsable($allowedPattern);
 	}
 
 	private function hasRelationTarget(array $settings): bool {

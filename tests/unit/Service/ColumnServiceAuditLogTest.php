@@ -19,6 +19,7 @@ use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
@@ -59,6 +60,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			$this->createMock(ColumnDtoValidator::class),
 			$this->auditLogService,
 			$this->createMock(FormatService::class),
+			$this->createMock(FormatValueValidator::class),
 		);
 
 		$column = new Column();

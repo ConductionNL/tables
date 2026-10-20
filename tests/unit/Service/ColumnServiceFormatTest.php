@@ -21,6 +21,7 @@ use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
@@ -63,6 +64,14 @@ class ColumnServiceFormatTest extends TestCase {
 			static fn (string $technicalName, string $columnType): ?Format => $technicalName === 'email' && $columnType === Column::TYPE_TEXT ? $email : null,
 		);
 
+		$formatValueValidator = $this->createMock(FormatValueValidator::class);
+		$formatValueValidator->method('countFailingValues')->willReturn(3);
+		$formatValueValidator->method('assertPatternIsUsable')->willReturnCallback(static function (string $pattern): void {
+			if ($pattern === '(') {
+				throw new BadRequestError('The allowed pattern ( cannot be used');
+			}
+		});
+
 		$this->service = new ColumnService(
 			$permissionsService,
 			$this->createMock(LoggerInterface::class),
@@ -78,6 +87,7 @@ class ColumnServiceFormatTest extends TestCase {
 			new ColumnDtoValidator(),
 			$this->createMock(AuditLogServiceInterface::class),
 			$formatService,
+			$formatValueValidator,
 		);
 	}
 
@@ -184,6 +194,28 @@ class ColumnServiceFormatTest extends TestCase {
 
 		$this->assertSame('long', $column->getSubtype());
 		$this->assertNull($column->getFormat());
+	}
+
+	public function testChangingToAFormatReportsHowManyStoredValuesFailIt(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, null);
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email'));
+
+		$this->assertSame(3, $column->jsonSerialize()['failingValuesCount']);
+	}
+
+	public function testAnUpdateThatKeepsTheCriteriaReportsNoCount(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(title: 'Mail', format: 'email'));
+
+		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
+	}
+
+	public function testRefusesAnAllowedPatternThatCannotBeUsed(): void {
+		$this->expectException(BadRequestError::class);
+
+		$this->service->create('alice', self::TABLE_ID, null, new ColumnDto(title: 'Contact', technicalName: 'contact', type: Column::TYPE_TEXT, subtype: Column::SUBTYPE_TEXT_LINE, textAllowedPattern: '(', format: 'email'));
 	}
 
 	public function testRefusesAnExplicitFormatOnASubtypeWithoutFormats(): void {

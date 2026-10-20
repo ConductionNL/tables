@@ -94,6 +94,7 @@ use ValueError;
  * @method setFormat(?string $format)
  * @method isBroken(): bool
  * @method setBroken(bool $broken)
+ * @method setFailingValuesCount(?int $failingValuesCount)
  */
 class Column extends EntitySuper implements JsonSerializable {
 	// Meta column types
@@ -190,8 +191,10 @@ class Column extends EntitySuper implements JsonSerializable {
 	protected ?ViewColumnInformation $viewColumnInformation = null;
 	// a column whose format is not installed, enabled and meant for its type
 	protected bool $broken = false;
+	// how many stored values fail the format, reported when a change makes the column check them
+	protected ?int $failingValuesCount = null;
 
-	protected const VIRTUAL_PROPERTIES = ['createdByDisplayName', 'lastEditByDisplayName', 'viewColumnInformation', 'broken'];
+	protected const VIRTUAL_PROPERTIES = ['createdByDisplayName', 'lastEditByDisplayName', 'viewColumnInformation', 'broken', 'failingValuesCount'];
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -222,6 +225,7 @@ class Column extends EntitySuper implements JsonSerializable {
 		$this->addType('selectionOptions', 'string');
 
 		$this->addType('broken', 'boolean');
+		$this->addType('failingValuesCount', 'integer');
 	}
 
 	public static function isValidMetaTypeId(int $metaTypeId): bool {
@@ -335,7 +339,7 @@ class Column extends EntitySuper implements JsonSerializable {
 	 * @psalm-return TablesColumn
 	 */
 	public function jsonSerialize(): array {
-		return [
+		$serialized = [
 			'id' => $this->id,
 			'uuid' => $this->uuid,
 			'tableId' => $this->tableId,
@@ -385,6 +389,10 @@ class Column extends EntitySuper implements JsonSerializable {
 			'showUserStatus' => $this->showUserStatus,
 			'customSettings' => $this->getCustomSettingsArray() ?: [],
 		];
+		if ($this->failingValuesCount !== null) {
+			$serialized['failingValuesCount'] = $this->failingValuesCount;
+		}
+		return $serialized;
 	}
 
 	public function getCustomSettingsArray(): array {
