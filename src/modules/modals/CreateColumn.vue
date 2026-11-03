@@ -126,6 +126,7 @@ import TextRichForm from '../../shared/components/ncTable/partials/columnTypePar
 import { ColumnTypes } from '../../shared/components/ncTable/mixins/columnHandler.js'
 import UsergroupForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/UsergroupForm.vue'
 import RelationForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/RelationForm.vue'
+import TagForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TagForm.vue'
 import { useTablesStore } from '../../store/store.js'
 import { useDataStore } from '../../store/data.js'
 import { mapActions } from 'pinia'
@@ -158,6 +159,7 @@ export default {
 		SelectionMultiForm,
 		UsergroupForm,
 		RelationForm,
+		TagForm,
 	},
 	props: {
 		showModal: {
@@ -235,6 +237,7 @@ export default {
 				{ id: 'datetime', label: t('tables', 'Date and time') },
 				{ id: 'usergroup', label: t('tables', 'Users and groups') },
 				{ id: 'relation', label: t('tables', 'Relation') },
+				{ id: 'tag', label: t('tables', 'Tags') },
 			],
 		}
 	},
