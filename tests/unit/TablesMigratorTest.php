@@ -16,6 +16,8 @@ use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\RowCellDatetimeMapper;
 use OCA\Tables\Db\RowCellNumberMapper;
 use OCA\Tables\Db\RowCellSelectionMapper;
+use OCA\Tables\Db\RowCellTag;
+use OCA\Tables\Db\RowCellTagMapper;
 use OCA\Tables\Db\RowCellTextMapper;
 use OCA\Tables\Db\RowCellUsergroupMapper;
 use OCA\Tables\Db\RowSleeveMapper;
@@ -29,12 +31,14 @@ use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\TableService;
+use OCA\Tables\Service\TagService;
 use OCA\Tables\Service\ViewService;
 use OCA\Tables\UserMigration\TablesMigrator;
 use OCP\IL10N;
 use OCP\IUser;
 use OCP\UserMigration\IExportDestination;
 use OCP\UserMigration\IImportSource;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -54,6 +58,8 @@ class TablesMigratorTest extends TestCase {
 	private $rowCellSelectionMapper;
 	private $rowCellTextMapper;
 	private $rowCellUsergroupMapper;
+	private RowCellTagMapper&MockObject $rowCellTagMapper;
+	private TagService&MockObject $tagService;
 	private $rowCellDatetimeMapper;
 	private $viewService;
 	private $columnService;
@@ -76,6 +82,8 @@ class TablesMigratorTest extends TestCase {
 		$this->rowCellSelectionMapper = $this->createMock(RowCellSelectionMapper::class);
 		$this->rowCellTextMapper = $this->createMock(RowCellTextMapper::class);
 		$this->rowCellUsergroupMapper = $this->createMock(RowCellUsergroupMapper::class);
+		$this->rowCellTagMapper = $this->createMock(RowCellTagMapper::class);
+		$this->tagService = $this->createMock(TagService::class);
 		$this->rowCellDatetimeMapper = $this->createMock(RowCellDatetimeMapper::class);
 		$this->viewService = $this->createMock(ViewService::class);
 		$this->columnService = $this->createMock(ColumnService::class);
@@ -98,6 +106,8 @@ class TablesMigratorTest extends TestCase {
 			$this->rowCellSelectionMapper,
 			$this->rowCellTextMapper,
 			$this->rowCellUsergroupMapper,
+			$this->rowCellTagMapper,
+			$this->tagService,
 			$this->rowCellDatetimeMapper,
 			$this->viewService,
 			$this->columnService,
@@ -148,6 +158,77 @@ class TablesMigratorTest extends TestCase {
 		$exportDestination->expects($this->atLeastOnce())->method('addFileContents');
 		$this->migrator->export($user, $exportDestination, $output);
 		$this->assertTrue(true);
+	}
+
+	public function testExportCarriesTagCellsWithTheNameOfTheirTag(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('user1');
+		foreach ([$this->favoritesService, $this->tableMapper, $this->viewMapper, $this->contextMapper] as $mock) {
+			$mock->method('findAll')->willReturn([]);
+		}
+		$this->columnMapper->method('findAllByTableIds')->willReturn([]);
+		$this->rowSleeveMapper->method('findAllByTableIds')->willReturn([]);
+		$this->shareMapper->method('findAllSharesForTablesAndContexts')->willReturn([]);
+		$this->rowCellTagMapper->method('findAllByRowIdsAndColumnIds')->willReturn([$this->tagCell(7), $this->tagCell(8)]);
+		$this->tagService->method('namesForIds')->with([7, 8])->willReturn([7 => 'Urgent']);
+
+		$files = [];
+		$exportDestination = $this->createMock(IExportDestination::class);
+		$exportDestination->method('addFileContents')->willReturnCallback(static function (string $path, string $content) use (&$files): void {
+			$files[$path] = $content;
+		});
+		$this->migrator->export($user, $exportDestination, new NullOutput());
+
+		$tagCells = json_decode($files['row_cell_tag.json'], true);
+		$this->assertCount(1, $tagCells, 'a cell of a tag that no longer exists is left out');
+		$this->assertSame(['Urgent', 7], [$tagCells[0]['tagName'], $tagCells[0]['value']]);
+	}
+
+	public function testImportMapsTagCellsToTheTagsOfTheSameName(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('user1');
+		$importSource = $this->createMock(IImportSource::class);
+		$importSource->method('getMigratorVersion')->willReturn(1);
+		$importSource->method('pathExists')->willReturnCallback(static fn (string $path): bool => $path === 'row_cell_tag.json');
+		$importSource->method('getFileContents')->willReturnCallback(static fn (string $file): string => match ($file) {
+			'tables.json' => json_encode([['id' => 1, 'title' => 'Test']]),
+			'columns.json' => json_encode([['id' => 10, 'tableId' => 1]]),
+			'rows.json' => json_encode([['id' => 5, 'tableId' => 1]]),
+			'row_cell_tag.json' => json_encode([
+				['rowId' => 5, 'columnId' => 10, 'value' => 7, 'tagName' => 'Urgent', 'lastEditAt' => '2026-11-03 10:00:00'],
+				['rowId' => 5, 'columnId' => 10, 'value' => 8, 'tagName' => 'Secret', 'lastEditAt' => '2026-11-03 10:00:00'],
+			]),
+			default => json_encode([]),
+		});
+		$this->tableService->method('importTable')->willReturn(new Table());
+		$this->columnService->method('importColumn')->willReturn(20);
+		$this->rowService->method('importRow')->willReturn(50);
+		$this->tableMapper->method('getDBConnection')->willReturn(new class {
+			public function beginTransaction(): void {
+			}
+			public function commit(): void {
+			}
+			public function rollBack(): void {
+			}
+		});
+		$this->tagService->method('idsByName')->with(['Urgent', 'Secret'], 'user1', true)->willReturn(['urgent' => 42]);
+
+		$inserted = [];
+		$this->rowCellTagMapper->method('insert')->willReturnCallback(static function (RowCellTag $cell) use (&$inserted): RowCellTag {
+			$inserted[] = [$cell->getRowId(), $cell->getColumnId(), $cell->getValue()];
+			return $cell;
+		});
+		$this->migrator->import($user, $importSource, new NullOutput());
+
+		$this->assertSame([[50, 20, 42]], $inserted, 'the tag the user can neither assign nor create is left out');
+	}
+
+	private function tagCell(int $tagId): RowCellTag {
+		$cell = new RowCellTag();
+		$cell->setRowId(1);
+		$cell->setColumnId(10);
+		$cell->setValue($tagId);
+		return $cell;
 	}
 
 	public function testExportFailure(): void {

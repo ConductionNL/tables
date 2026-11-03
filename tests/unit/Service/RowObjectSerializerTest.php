@@ -47,6 +47,7 @@ class RowObjectSerializerTest extends TestCase {
 			6 => $this->column(6, Column::TYPE_SELECTION, Column::SUBTYPE_SELECTION_CHECK, 'is_active'),
 			7 => $this->column(7, Column::TYPE_NUMBER, '', 'age'),
 			8 => $this->column(8, Column::TYPE_DATETIME, Column::SUBTYPE_DATETIME_TIME, 'starts_at'),
+			9 => $this->column(9, Column::TYPE_TAG, '', 'labels'),
 		];
 		$this->rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
@@ -105,7 +106,7 @@ class RowObjectSerializerTest extends TestCase {
 	public function testEveryColumnHasAPropertyAlsoWithoutAStoredCell(): void {
 		$object = $this->serializer->serialize($this->row([1 => 'Alice']));
 
-		$this->assertSame(['@self', 'name', 'meeting', 'birthday', 'website', 'project', 'is_active', 'age', 'starts_at'], array_keys($object));
+		$this->assertSame(['@self', 'name', 'meeting', 'birthday', 'website', 'project', 'is_active', 'age', 'starts_at', 'labels'], array_keys($object));
 		$this->assertSame('Alice', $object['name']);
 		$this->assertNull($object['age']);
 	}
@@ -172,6 +173,12 @@ class RowObjectSerializerTest extends TestCase {
 		$this->assertSame(43, $objects[1]['project']);
 		// a target that no longer exists is no relation
 		$this->assertNull($objects[2]['project']);
+	}
+
+	public function testTagsBecomeTheListOfTheirIds(): void {
+		$serialized = $this->serializer->serialize($this->row([9 => [['id' => 7, 'name' => 'Urgent'], ['id' => 9, 'name' => 'Backlog']]]));
+
+		$this->assertSame([7, 9], $serialized['labels']);
 	}
 
 	public function testOtherValuesAndEmptyCells(): void {

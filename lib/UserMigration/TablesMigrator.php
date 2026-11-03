@@ -18,6 +18,8 @@ use OCA\Tables\Db\RowCellNumber;
 use OCA\Tables\Db\RowCellNumberMapper;
 use OCA\Tables\Db\RowCellSelection;
 use OCA\Tables\Db\RowCellSelectionMapper;
+use OCA\Tables\Db\RowCellTag;
+use OCA\Tables\Db\RowCellTagMapper;
 use OCA\Tables\Db\RowCellText;
 use OCA\Tables\Db\RowCellTextMapper;
 use OCA\Tables\Db\RowCellUsergroup;
@@ -34,6 +36,7 @@ use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\TableService;
+use OCA\Tables\Service\TagService;
 use OCA\Tables\Service\ViewService;
 use OCP\IL10N;
 use OCP\IUser;
@@ -59,6 +62,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 	protected const FILE_ROW_CELL_TEXT = 'row_cell_text.json';
 	protected const FILE_ROW_CELL_SELECTION = 'row_cell_selection.json';
 	protected const FILE_ROW_CELL_USERGROUP = 'row_cell_usergroup.json';
+	protected const FILE_ROW_CELL_TAG = 'row_cell_tag.json';
 
 	protected const JSON_DEPTH = 512;
 	protected const JSON_OPTIONS = JSON_THROW_ON_ERROR;
@@ -78,6 +82,8 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		protected RowCellSelectionMapper $rowCellSelectionMapper,
 		protected RowCellTextMapper $rowCellTextMapper,
 		protected RowCellUsergroupMapper $rowCellUsergroupMapper,
+		protected RowCellTagMapper $rowCellTagMapper,
+		protected TagService $tagService,
 		protected RowCellDatetimeMapper $rowCellDatetimeMapper,
 		protected ViewService $viewService,
 		protected ColumnService $columnService,
@@ -145,6 +151,8 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 
 			$rowCellUserGroup = $this->rowCellUsergroupMapper->findAllByRowIdsAndColumnIds($rowIds, $columnIds);
 			$exportDestination->addFileContents(self::FILE_ROW_CELL_USERGROUP, json_encode($rowCellUserGroup));
+
+			$exportDestination->addFileContents(self::FILE_ROW_CELL_TAG, json_encode($this->exportTagCells($rowIds, $columnIds)));
 
 		} catch (\Throwable $e) {
 			throw new TableMigratorException($e->getMessage(), 0, $e);
@@ -280,6 +288,16 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 				$userId,
 			);
 
+			// exports from before tag columns have no tag cells
+			if ($importSource->pathExists(self::FILE_ROW_CELL_TAG)) {
+				$this->importTagCells(
+					json_decode($importSource->getFileContents(self::FILE_ROW_CELL_TAG), true, self::JSON_DEPTH, self::JSON_OPTIONS),
+					$rowIdMap,
+					$columnIdMap,
+					$userId,
+				);
+			}
+
 			$connection->commit();
 		} catch (\Throwable $e) {
 			$connection->rollBack();
@@ -334,6 +352,47 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 				$mapper->insert($cell);
 			}
 		}
+	}
+
+	/**
+	 * Tag cells with the name of their tag, as tag ids differ between instances. Cells of tags
+	 * that no longer exist are left out.
+	 *
+	 * @param int[] $rowIds
+	 * @param int[] $columnIds
+	 * @return list<array<string, mixed>>
+	 */
+	private function exportTagCells(array $rowIds, array $columnIds): array {
+		$cells = $this->rowCellTagMapper->findAllByRowIdsAndColumnIds($rowIds, $columnIds);
+		$names = $this->tagService->namesForIds(array_map(static fn (RowCellTag $cell): int => (int)$cell->getValue(), $cells));
+		$exported = [];
+		foreach ($cells as $cell) {
+			$name = $names[(int)$cell->getValue()] ?? null;
+			if ($name !== null) {
+				$exported[] = [...$cell->jsonSerialize(), 'tagName' => $name];
+			}
+		}
+		return $exported;
+	}
+
+	/**
+	 * Maps tag cells to the tags of the same name here, creating a tag when the user may.
+	 * Cells whose tag the user can neither assign nor create are left out.
+	 *
+	 * @param list<array<string, mixed>> $data
+	 * @param array<int, int> $rowIdMap
+	 * @param array<int, int> $columnIdMap
+	 */
+	private function importTagCells(array $data, array $rowIdMap, array $columnIdMap, string $userId): void {
+		$tagIds = $this->tagService->idsByName(array_map(static fn (array $cell): string => (string)($cell['tagName'] ?? ''), $data), $userId, true);
+		$mapped = [];
+		foreach ($data as $cell) {
+			$tagId = $tagIds[mb_strtolower(trim((string)($cell['tagName'] ?? '')))] ?? null;
+			if ($tagId !== null) {
+				$mapped[] = [...$cell, 'value' => $tagId];
+			}
+		}
+		$this->importRowCells($mapped, $rowIdMap, $columnIdMap, RowCellTag::class, $this->rowCellTagMapper, $userId);
 	}
 
 	/**

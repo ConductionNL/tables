@@ -115,6 +115,32 @@ class RowQueryResolverTest extends TestCase {
 		]], $criteria['filter']);
 	}
 
+	public function testAFilterWithoutOperatorOnATagColumnChecksForTheTag(): void {
+		$criteria = $this->resolve(['filter' => ['labels' => '7']], columns: [$this->column(7, 'labels', Column::TYPE_TAG)]);
+
+		$this->assertSame([[['columnId' => 7, 'operator' => 'contains-item', 'value' => '7']]], $criteria['filter']);
+	}
+
+	public function testATagColumnIsFilteredByTagId(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('labels is filtered by tag id, Urgent is not one.');
+
+		$this->resolve(['filter' => ['labels' => 'Urgent']], columns: [$this->column(7, 'labels', Column::TYPE_TAG)]);
+	}
+
+	public function testATagColumnRefusesComparisons(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('labels does not support the is-greater-than operator.');
+
+		$this->resolve(['filter' => ['labels' => ['is-greater-than' => '7']]], columns: [$this->column(7, 'labels', Column::TYPE_TAG)]);
+	}
+
+	public function testATagColumnCanBeCheckedForEmptiness(): void {
+		$criteria = $this->resolve(['filter' => ['labels' => ['is-empty' => '']]], columns: [$this->column(7, 'labels', Column::TYPE_TAG)]);
+
+		$this->assertSame('is-empty', $criteria['filter'][0][0]['operator']);
+	}
+
 	public function testRequestFiltersAreAddedToEveryGroupOfTheViewFilter(): void {
 		$viewFilter = [
 			[['columnId' => 2, 'operator' => 'is-greater-than', 'value' => '18']],

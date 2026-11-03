@@ -1,0 +1,251 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Service;
+
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\PermissionError;
+use OCP\IL10N;
+use OCP\IUser;
+use OCP\IUserManager;
+use OCP\SystemTag\ISystemTag;
+use OCP\SystemTag\ISystemTagManager;
+use OCP\SystemTag\TagAlreadyExistsException;
+use OCP\SystemTag\TagCreationForbiddenException;
+use OCP\SystemTag\TagNotFoundException;
+
+/**
+ * The Nextcloud system tags as tag columns use them. Core decides who may see, assign and
+ * create a tag; this service only applies those rules for the user at hand.
+ */
+class TagService {
+	public function __construct(
+		private readonly ISystemTagManager $tagManager,
+		private readonly IUserManager $userManager,
+		private readonly IL10N $l,
+	) {
+	}
+
+	/**
+	 * The tags the user may assign, ordered by name.
+	 *
+	 * @return list<ISystemTag>
+	 */
+	public function findAssignable(?string $userId): array {
+		$user = $this->user($userId);
+		$tags = array_values(array_filter(
+			$this->tagManager->getAllTags(),
+			fn (ISystemTag $tag): bool => $this->isAssignable($tag, $user),
+		));
+		usort($tags, static fn (ISystemTag $a, ISystemTag $b): int => strcasecmp($a->getName(), $b->getName()));
+		return $tags;
+	}
+
+	public function canCreate(?string $userId): bool {
+		return $this->tagManager->canUserCreateTag($this->user($userId));
+	}
+
+	/**
+	 * Creates a tag that everyone can see and assign, or returns the existing tag of that name
+	 * when the user may assign it.
+	 *
+	 * @throws BadRequestError when the name is empty
+	 * @throws PermissionError when the user may not create tags, or not assign the existing one
+	 */
+	public function create(string $name, ?string $userId): ISystemTag {
+		$name = trim($name);
+		if ($name === '') {
+			throw $this->badRequest($this->l->t('A tag needs a name.'));
+		}
+		$user = $this->user($userId);
+		$existing = $this->findByName($name, $user);
+		if ($existing !== null) {
+			return $this->assignableOrRefused($existing, $user, $userId);
+		}
+		if (!$this->tagManager->canUserCreateTag($user)) {
+			throw new PermissionError('User ' . $userId . ' may not create tags');
+		}
+		try {
+			return $this->tagManager->createTag($name, true, true, $user);
+		} catch (TagAlreadyExistsException) {
+			// created in the meantime, or under a different case than any tag found above
+			$existing = $this->findByName($name, $user);
+			if ($existing === null) {
+				throw new PermissionError('The tag ' . $name . ' exists but cannot be seen by ' . $userId);
+			}
+			return $this->assignableOrRefused($existing, $user, $userId);
+		} catch (TagCreationForbiddenException $e) {
+			throw new PermissionError('User ' . $userId . ' may not create tags', 0, $e);
+		}
+	}
+
+	/**
+	 * The tag of this name, compared ignoring case as core's unique index does, preferring one
+	 * the user may assign.
+	 */
+	private function findByName(string $name, ?IUser $user): ?ISystemTag {
+		$found = null;
+		foreach ($this->tagManager->getAllTags() as $tag) {
+			if (mb_strtolower($tag->getName()) !== mb_strtolower($name)) {
+				continue;
+			}
+			if ($this->isAssignable($tag, $user)) {
+				return $tag;
+			}
+			$found ??= $tag;
+		}
+		return $found;
+	}
+
+	/**
+	 * @throws PermissionError
+	 */
+	private function assignableOrRefused(ISystemTag $tag, ?IUser $user, ?string $userId): ISystemTag {
+		if (!$this->isAssignable($tag, $user)) {
+			throw new PermissionError('The tag ' . $tag->getName() . ' exists but cannot be assigned by ' . $userId);
+		}
+		return $tag;
+	}
+
+	/**
+	 * The tags with these ids, by id.
+	 *
+	 * @param list<int> $tagIds
+	 * @return array<int, ISystemTag>
+	 * @throws BadRequestError naming the first id that is not a tag the user can see
+	 */
+	public function findByIds(array $tagIds, ?string $userId): array {
+		if ($tagIds === []) {
+			return [];
+		}
+		try {
+			$tags = $this->tagManager->getTagsByIds(array_map('strval', $tagIds), $this->user($userId));
+		} catch (TagNotFoundException $e) {
+			$missing = $e->getMissingTags()[0] ?? implode(', ', $tagIds);
+			throw $this->badRequest($this->l->t('There is no tag with id %1$s.', [$missing]));
+		} catch (\InvalidArgumentException $e) {
+			throw $this->badRequest($this->l->t('Tag ids must be numbers.'));
+		}
+		$byId = [];
+		foreach ($tags as $tag) {
+			$byId[(int)$tag->getId()] = $tag;
+		}
+		return $byId;
+	}
+
+	/**
+	 * Throws unless the user may assign every tag; tags they could see but not assign name the
+	 * first one in the message.
+	 *
+	 * @param list<int> $tagIds
+	 * @throws BadRequestError
+	 */
+	public function assertAssignable(array $tagIds, ?string $userId): void {
+		$user = $this->user($userId);
+		foreach ($this->findByIds($tagIds, $userId) as $tag) {
+			if (!$this->isAssignable($tag, $user)) {
+				throw $this->badRequest($this->l->t('The tag %1$s cannot be assigned.', [$tag->getName()]));
+			}
+		}
+	}
+
+	/**
+	 * The ids of the tags with these names, as imports give them. Missing tags are created when
+	 * the user may create tags.
+	 *
+	 * @param list<string> $names
+	 * @return list<int>|null null when a name is neither an assignable tag nor may be created
+	 */
+	public function idsForNames(array $names, ?string $userId, bool $createMissing): ?array {
+		$names = array_values(array_filter(array_map('trim', $names), static fn (string $name): bool => $name !== ''));
+		$byName = $this->idsByName($names, $userId, $createMissing);
+		$ids = [];
+		foreach ($names as $name) {
+			$id = $byName[mb_strtolower($name)] ?? null;
+			if ($id === null) {
+				return null;
+			}
+			$ids[] = $id;
+		}
+		return array_values(array_unique($ids));
+	}
+
+	/**
+	 * The ids of those of these names that are assignable tags, or could be created, by lower-cased
+	 * name. Names are compared ignoring case, as core does.
+	 *
+	 * @param list<string> $names
+	 * @return array<string, int>
+	 */
+	public function idsByName(array $names, ?string $userId, bool $createMissing): array {
+		$user = $this->user($userId);
+		$assignable = [];
+		foreach ($this->tagManager->getAllTags() as $tag) {
+			if ($this->isAssignable($tag, $user)) {
+				$assignable[mb_strtolower($tag->getName())] = (int)$tag->getId();
+			}
+		}
+		$canCreate = $createMissing && $this->tagManager->canUserCreateTag($user);
+		$byName = [];
+		foreach ($names as $name) {
+			$key = mb_strtolower(trim($name));
+			if ($key === '' || isset($byName[$key])) {
+				continue;
+			}
+			if (isset($assignable[$key])) {
+				$byName[$key] = $assignable[$key];
+				continue;
+			}
+			if (!$canCreate) {
+				continue;
+			}
+			try {
+				$byName[$key] = (int)$this->create(trim($name), $userId)->getId();
+			} catch (BadRequestError|PermissionError) {
+			}
+		}
+		return $byName;
+	}
+
+	/**
+	 * The names of the tags with these ids, for exports. Tags that no longer exist are left out.
+	 *
+	 * @param list<int> $tagIds
+	 * @return array<int, string> by id
+	 */
+	public function namesForIds(array $tagIds): array {
+		$wanted = array_map('strval', array_values(array_unique($tagIds)));
+		if ($wanted === []) {
+			return [];
+		}
+		try {
+			$tags = $this->tagManager->getTagsByIds($wanted);
+		} catch (TagNotFoundException $e) {
+			$found = array_values(array_diff($wanted, $e->getMissingTags()));
+			$tags = $found === [] ? [] : $this->tagManager->getTagsByIds($found);
+		}
+		$names = [];
+		foreach ($tags as $tag) {
+			$names[(int)$tag->getId()] = $tag->getName();
+		}
+		return $names;
+	}
+
+	private function isAssignable(ISystemTag $tag, ?IUser $user): bool {
+		return $this->tagManager->canUserSeeTag($tag, $user) && $this->tagManager->canUserAssignTag($tag, $user);
+	}
+
+	private function user(?string $userId): ?IUser {
+		return $userId === null || $userId === '' ? null : $this->userManager->get($userId);
+	}
+
+	private function badRequest(string $translatedMessage): BadRequestError {
+		return new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+	}
+}

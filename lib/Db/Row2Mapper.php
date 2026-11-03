@@ -328,7 +328,13 @@ class Row2Mapper {
 						$qb->expr()->eq($alias . '.column_id', $qb->createNamedParameter($sortData['columnId']))
 					)
 				);
-				$qb->addOrderBy($qb->func()->max($alias . '.value'), $sortData['mode']);
+				if ($column->getType() === Column::TYPE_TAG) {
+					// tags sort by name; their cells store the id of the system tag
+					$qb->leftJoin($alias, 'systemtag', $alias . 'tag', $qb->expr()->eq($alias . '.value', $alias . 'tag.id'));
+					$qb->addOrderBy($qb->func()->max($alias . 'tag.name'), $sortData['mode']);
+				} else {
+					$qb->addOrderBy($qb->func()->max($alias . '.value'), $sortData['mode']);
+				}
 			} elseif (Column::isValidMetaTypeId($sortData['columnId'])) {
 				$fieldName = match ($sortData['columnId']) {
 					Column::TYPE_META_ID => 'id',
@@ -456,6 +462,10 @@ class Row2Mapper {
 		);
 		if ($rowIdParameter !== null) {
 			$qb2->andWhere($qb->expr()->eq('sl.id', $rowIdParameter));
+		}
+
+		if ($column->getType() === Column::TYPE_TAG && !in_array($operator, ['is-empty', 'is-not-empty'], true)) {
+			return $this->getTagFilterExpression($qb, $qb2, $column, $operator, $value);
 		}
 
 		switch ($operator) {
@@ -678,6 +688,32 @@ class Row2Mapper {
 	}
 
 	/**
+	 * A tag cell has one row per tag, so a row has a tag when one of its rows holds it, and lacks
+	 * it when none does.
+	 *
+	 * @throws InternalError
+	 */
+	private function getTagFilterExpression(IQueryBuilder $qb, IQueryBuilder $qb2, Column $column, string $operator, mixed $value): IQueryBuilder {
+		$tagIds = is_numeric($value) ? [(int)$value] : RowCellTag::idsOf($value);
+		if ($tagIds === null || $tagIds === []) {
+			throw new InternalError('Tag filters need tag ids, got ' . json_encode($value));
+		}
+		$hasTag = $qb->expr()->in('value', $qb->createNamedParameter($tagIds, IQueryBuilder::PARAM_INT_ARRAY));
+		if (in_array($operator, ['contains', 'contains-item', 'is-equal'], true)) {
+			return $qb2->andWhere($hasTag);
+		}
+		if (!in_array($operator, ['does-not-contain', 'is-not-equal'], true)) {
+			throw new InternalError('Operator ' . $operator . ' is not supported for tag columns.');
+		}
+		$qb2->andWhere($hasTag);
+		return $this->db->getQueryBuilder()
+			->selectAlias('sl3.id', 'row_id')
+			->from('tables_row_sleeves', 'sl3')
+			->where($qb->expr()->eq('sl3.table_id', $qb->createNamedParameter($column->getTableId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->notIn('sl3.id', $qb->createFunction($qb2->getSQL())));
+	}
+
+	/**
 	 * @throws InternalError
 	 */
 	private function getMetaFilterExpression(IQueryBuilder $qb, int $columnId, string $operator, string $value, ?IParameter $rowIdParameter = null): IQueryBuilder {
@@ -890,6 +926,7 @@ class Row2Mapper {
 			$this->insertCell($rowSleeve->getId(), $cell['columnId'], $cell['value'], $rowSleeve->getLastEditAt(), $rowSleeve->getLastEditBy());
 		}
 
+		$this->presentTagCells($row);
 		return $row;
 	}
 
@@ -926,7 +963,32 @@ class Row2Mapper {
 			$this->insertOrUpdateCell($sleeve->getId(), $cell['columnId'], $cell['value']);
 		}
 
+		$this->presentTagCells($row);
 		return $row;
+	}
+
+	/**
+	 * Tag cells are written as tag ids; the written row returns them as they are read, with
+	 * their names.
+	 *
+	 * @throws InternalError
+	 */
+	private function presentTagCells(Row2 $row): void {
+		foreach ($row->getData() as $cell) {
+			try {
+				$column = $this->columnMapper->find($cell['columnId']);
+			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
+			}
+			if ($column->getType() !== Column::TYPE_TAG) {
+				continue;
+			}
+			$cellMapper = $this->getCellMapper($column);
+			$row->presentCellValue($column->getId(), array_map(
+				static fn (int $tagId): mixed => $cellMapper->formatRowData($column, ['value' => $tagId]),
+				RowCellTag::idsOf($cell['value']) ?? [],
+			));
+		}
 	}
 
 	/**

@@ -71,6 +71,20 @@ class RowObjectInputConverterTest extends TestCase {
 		$this->assertSame([1 => '2026-10-16 14:30'], $this->convert(['datetime' => '2026-10-16T14:30'], $this->column(1, Column::TYPE_DATETIME))['cells']);
 	}
 
+	public function testTagsAreAListOfTagIds(): void {
+		$column = $this->column(1, Column::TYPE_TAG);
+
+		$this->assertSame([1 => [7, 8]], $this->convert(['tag' => [7, 8]], $column)['cells']);
+		$this->assertSame([1 => []], $this->convert(['tag' => []], $column)['cells']);
+	}
+
+	public function testTagNamesAreReported(): void {
+		$result = $this->convert(['tag' => ['Urgent']], $this->column(1, Column::TYPE_TAG));
+
+		$this->assertSame([], $result['cells']);
+		$this->assertSame(['tag' => 'Expected a list of tag ids.'], $result['errors']);
+	}
+
 	public function testInvalidDatetimeIsReported(): void {
 		$result = $this->convert(['datetime' => 'tomorrow'], $this->column(1, Column::TYPE_DATETIME));
 		$this->assertSame([], $result['cells']);

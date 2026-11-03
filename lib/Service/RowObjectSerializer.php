@@ -14,6 +14,7 @@ use DateTimeInterface;
 use DateTimeZone;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\RowCellTag;
 use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Helper\InstanceTimezone;
@@ -139,6 +140,7 @@ class RowObjectSerializer {
 			$this->isPlainDatetime($column) => $this->isoDatetime((string)$value, $this->instanceTimezone->get()) ?? $value,
 			$column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK => $this->link($value),
 			$column->getType() === Column::TYPE_RELATION => $this->relation((int)$value, $relationTargets),
+			$column->getType() === Column::TYPE_TAG => RowCellTag::idsOf($value) ?? [],
 			default => $value,
 		};
 	}

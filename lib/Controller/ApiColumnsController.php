@@ -21,6 +21,7 @@ use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ShareService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -437,6 +438,62 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 					usergroupSelectGroups: $usergroupSelectGroups,
 					usergroupSelectTeams: $usergroupSelectTeams,
 					showUserStatus: $showUserStatus,
+					customSettings: json_encode($customSettings),
+				),
+				$selectedViewIds
+			);
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		}
+		return new DataResponse($column->jsonSerialize());
+	}
+
+	/**
+	 * [api v2] Create new tag column
+	 *
+	 * Cells of a tag column hold Nextcloud system tags, as a list of tag ids.
+	 *
+	 * @param int $baseNodeId Context of the column creation
+	 * @param string $title Title
+	 * @param string|null $technicalName Technical name, generated from the id when not given
+	 * @param string|null $description Description
+	 * @param list<int>|null $selectedViewIds View IDs where this columns
+	 *                                        should be added
+	 * @param boolean $mandatory Is mandatory
+	 * @param 'table'|'view' $baseNodeType Context type of the column creation
+	 * @param array<string, mixed> $customSettings Custom settings for the
+	 *                                             column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column created
+	 * 400: Invalid request data
+	 * 403: No permission
+	 * 404: Not found
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws BadRequestError
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function createTagColumn(int $baseNodeId, string $title, ?string $technicalName, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
+		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
+		$viewId = $baseNodeType === 'view' ? $baseNodeId : null;
+		try {
+			$column = $this->service->create(
+				$this->userId,
+				$tableId,
+				$viewId,
+				new ColumnDto(
+					title: $title,
+					technicalName: $technicalName,
+					type: ColumnType::TAG->value,
+					mandatory: $mandatory,
+					description: $description,
 					customSettings: json_encode($customSettings),
 				),
 				$selectedViewIds
