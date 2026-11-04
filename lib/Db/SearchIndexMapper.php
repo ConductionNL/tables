@@ -153,6 +153,28 @@ class SearchIndexMapper {
 	}
 
 	/**
+	 * Where a user, group or team is in a user and group cell.
+	 *
+	 * @return list<array{tableId: int, rowId: int, columnId: int}>
+	 * @throws Exception
+	 */
+	public function findUsergroupCells(int $valueType, string $id): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('s.table_id', 'c.row_id', 'c.column_id')
+			->from('tables_row_cells_usergroup', 'c')
+			->innerJoin('c', 'tables_row_sleeves', 's', $qb->expr()->eq('s.id', 'c.row_id'))
+			->where($qb->expr()->eq('c.value', $qb->createNamedParameter($id)))
+			->andWhere($qb->expr()->eq('c.value_type', $qb->createNamedParameter($valueType, IQueryBuilder::PARAM_INT)));
+		$result = $qb->executeQuery();
+		$cells = [];
+		while ($row = $result->fetch()) {
+			$cells[] = ['tableId' => (int)$row['table_id'], 'rowId' => (int)$row['row_id'], 'columnId' => (int)$row['column_id']];
+		}
+		$result->closeCursor();
+		return $cells;
+	}
+
+	/**
 	 * Tables whose index has not been built yet.
 	 *
 	 * @return list<int>

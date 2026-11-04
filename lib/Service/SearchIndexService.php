@@ -89,6 +89,39 @@ class SearchIndexService {
 	}
 
 	/**
+	 * Rebuilds the tokens of one column, after its type or its selection labels changed.
+	 *
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	public function reindexColumn(int $tableId, int $columnId): void {
+		$this->mapper->deleteForColumn($columnId);
+		$afterRowId = 0;
+		while (($rowIds = $this->mapper->findRowIdsAfter($tableId, $afterRowId, self::ROW_CHUNK_SIZE)) !== []) {
+			$this->indexRows($tableId, $rowIds, [$columnId]);
+			$afterRowId = $rowIds[count($rowIds) - 1];
+		}
+	}
+
+	/**
+	 * Rebuilds the tokens of the user and group cells that hold this user, group or team, after
+	 * its display name changed.
+	 *
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	public function reindexUsergroupCells(int $valueType, string $id): void {
+		$cellsByTable = [];
+		foreach ($this->mapper->findUsergroupCells($valueType, $id) as $cell) {
+			$cellsByTable[$cell['tableId']]['rowIds'][$cell['rowId']] = $cell['rowId'];
+			$cellsByTable[$cell['tableId']]['columnIds'][$cell['columnId']] = $cell['columnId'];
+		}
+		foreach ($cellsByTable as $tableId => $cells) {
+			$this->indexRows($tableId, array_values($cells['rowIds']), array_values($cells['columnIds']));
+		}
+	}
+
+	/**
 	 * A new table has no rows, so its index is complete from the start.
 	 *
 	 * @throws Exception
@@ -132,6 +165,20 @@ class SearchIndexService {
 	 */
 	public function deleteForRows(array $rowIds): void {
 		$this->mapper->deleteForRows($rowIds);
+	}
+
+	/**
+	 * What the tokens of a column depend on besides its cells: its type and its selection labels.
+	 */
+	public static function indexedTextSignature(Column $column): string {
+		$labels = [];
+		if ($column->getType() === Column::TYPE_SELECTION) {
+			foreach ($column->getSelectionOptionsArray() ?? [] as $option) {
+				$labels[(int)$option['id']] = (string)$option['label'];
+			}
+			ksort($labels);
+		}
+		return json_encode([$column->getType(), $column->getSubtype(), $labels], JSON_THROW_ON_ERROR);
 	}
 
 	public static function isSearchable(Column $column): bool {

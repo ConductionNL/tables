@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use OCA\Tables\Constants\UsergroupType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\SearchIndexMapper;
 use OCA\Tables\Model\RowSearch;
@@ -17,6 +18,8 @@ use OCA\Tables\Service\SearchIndexService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\IConfig;
+use OCP\IUserManager;
+use OCP\Server;
 
 /**
  * Indexes a small table on the real database and searches it the way the rows listing does.
@@ -44,6 +47,7 @@ class SearchIndexServiceTest extends DatabaseTestCase {
 			'link' => $this->createTestColumn($this->tableId, ['title' => 'Link', 'type' => 'text', 'subtype' => 'link'])['id'],
 			'status' => $this->createTestColumn($this->tableId, ['title' => 'Status', 'type' => 'selection', 'subtype' => '', 'selection_options' => json_encode([['id' => 1, 'label' => 'Étude'], ['id' => 2, 'label' => 'Archived']])])['id'],
 			'amount' => $this->createTestColumn($this->tableId, ['title' => 'Amount', 'type' => 'number'])['id'],
+			'owner' => $this->createTestColumn($this->tableId, ['title' => 'Owner', 'type' => 'usergroup'])['id'],
 		];
 		$this->givenRow('café', ['line' => 'Café de Paris', 'rich' => '<p>Open <strong>terrace</strong></p>', 'link' => json_encode(['title' => 'Website', 'value' => 'https://bistro.example.org', 'providerId' => 'url']), 'status' => 'Étude', 'amount' => 4200]);
 		$this->givenRow('library', ['line' => 'City library', 'status' => 'Archived']);
@@ -135,6 +139,62 @@ class SearchIndexServiceTest extends DatabaseTestCase {
 
 		$this->assertSame([], $this->search('terrace'));
 		$this->assertSame(['café'], $this->search('paris'));
+	}
+
+	public function testARenamedSelectionLabelIsFoundOnceTheColumnIsReindexed(): void {
+		$this->service->reindexTable($this->tableId);
+		$status = $this->columnMapper->find($this->columnIds['status']);
+		$before = SearchIndexService::indexedTextSignature($status);
+		$status->setSelectionOptions(json_encode([['id' => 1, 'label' => 'Draft'], ['id' => 2, 'label' => 'Archived']]));
+
+		$this->assertNotSame($before, SearchIndexService::indexedTextSignature($status), 'a renamed label queues reindexing the column');
+		$this->assertSame(['café'], $this->search('etude'), 'until the job ran, the old label is found');
+
+		$this->service->reindexColumn($this->tableId, $this->columnIds['status']);
+
+		$this->assertSame(['café'], $this->search('draft'));
+		$this->assertSame([], $this->search('etude'));
+		$this->assertSame(['café'], $this->search('paris'), 'other columns keep their tokens');
+	}
+
+	public function testATitleChangeDoesNotChangeWhatAColumnIsFoundBy(): void {
+		$status = $this->columnMapper->find($this->columnIds['status']);
+		$before = SearchIndexService::indexedTextSignature($status);
+		$status->setTitle('State');
+
+		$this->assertSame($before, SearchIndexService::indexedTextSignature($status));
+	}
+
+	public function testARenamedUserIsFoundOnceTheirCellsAreReindexed(): void {
+		$userManager = Server::get(IUserManager::class);
+		$userId = 'search_' . uniqid();
+		$user = $userManager->createUser($userId, 'Search-Test-Passw0rd-1');
+		$user->setDisplayName('Ada Lovelace');
+		try {
+			$this->insertUsergroupCell($this->rowIds['library'], $this->columnIds['owner'], $userId);
+			$this->service->reindexTable($this->tableId);
+			$this->assertSame(['library'], $this->search('lovelace'));
+
+			$user->setDisplayName('Ada King');
+			$this->service->reindexUsergroupCells(UsergroupType::USER, $userId);
+
+			$this->assertSame(['library'], $this->search('king'));
+			$this->assertSame([], $this->search('lovelace'));
+		} finally {
+			$user->delete();
+		}
+	}
+
+	private function insertUsergroupCell(int $rowId, int $columnId, string $userId): void {
+		$qb = $this->connection->getQueryBuilder();
+		$qb->insert('tables_row_cells_usergroup')->values([
+			'row_id' => $qb->createNamedParameter($rowId),
+			'column_id' => $qb->createNamedParameter($columnId),
+			'value' => $qb->createNamedParameter($userId),
+			'value_type' => $qb->createNamedParameter(UsergroupType::USER),
+			'last_edit_at' => $qb->createNamedParameter(date('Y-m-d H:i:s')),
+			'last_edit_by' => $qb->createNamedParameter('user1'),
+		])->executeStatement();
 	}
 
 	/**
