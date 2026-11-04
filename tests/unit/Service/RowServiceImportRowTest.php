@@ -23,6 +23,7 @@ use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
+use OCA\Tables\Service\SearchIndexService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -55,6 +56,7 @@ class RowServiceImportRowTest extends DatabaseTestCase {
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 			$this->createMock(RowObjectInputConverter::class),
+			$this->createMock(SearchIndexService::class),
 		);
 		$this->table = new Table();
 		$this->table->setId($this->createTestTable()['id']);

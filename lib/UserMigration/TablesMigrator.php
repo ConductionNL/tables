@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\UserMigration;
 
+use OCA\Tables\BackgroundJob\ReindexTableJob;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\ContextNodeRelationMapper;
@@ -35,6 +36,7 @@ use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
+use OCP\BackgroundJob\IJobList;
 use OCP\IL10N;
 use OCP\IUser;
 use OCP\UserMigration\IExportDestination;
@@ -84,6 +86,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		protected RowService $rowService,
 		private ContextService $contextService,
 		private ShareService $shareService,
+		private IJobList $jobList,
 	) {
 	}
 
@@ -281,6 +284,10 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 			);
 
 			$connection->commit();
+			// imported cells are written directly, so the search index of these tables is built afterwards
+			foreach ($tableIdMap as $newTableId) {
+				$this->jobList->add(ReindexTableJob::class, ['tableId' => $newTableId]);
+			}
 		} catch (\Throwable $e) {
 			$connection->rollBack();
 			throw $e;

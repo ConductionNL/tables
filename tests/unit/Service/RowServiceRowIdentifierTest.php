@@ -26,6 +26,7 @@ use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
+use OCA\Tables\Service\SearchIndexService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IDBConnection;
@@ -63,6 +64,7 @@ class RowServiceRowIdentifierTest extends TestCase {
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 			$this->createMock(RowObjectInputConverter::class),
+			$this->createMock(SearchIndexService::class),
 		);
 	}
 

@@ -13,6 +13,7 @@ use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowSleeveMapper;
+use OCA\Tables\Db\SearchIndexMapper;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Helper\UserHelper;
@@ -38,6 +39,7 @@ class Row2MapperInsertUuidTest extends DatabaseTestCase {
 			$this->rowSleeveMapper,
 			new ColumnsHelper($userHelper, $this->createMock(CircleHelper::class)),
 			$this->createMock(ColumnMapper::class),
+			new SearchIndexMapper($this->connectionAdapter),
 		);
 		$this->tableId = $this->createTestTable()['id'];
 	}

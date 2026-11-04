@@ -75,6 +75,7 @@ class TableService extends SuperService {
 		private ActivityManager $activityManager,
 		private FederationService $federationService,
 		private AuditLogServiceInterface $auditLogService,
+		private SearchIndexService $searchIndexService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -323,6 +324,7 @@ class TableService extends SuperService {
 
 		try {
 			$newTable = $this->mapper->insert($item);
+			$this->searchIndexService->markEmptyTableIndexed($newTable->getId());
 		} catch (OcpDbException $e) {
 			$this->logger->error($e->getMessage());
 			throw new InternalError($e->getMessage());

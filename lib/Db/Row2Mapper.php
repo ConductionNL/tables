@@ -14,6 +14,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Model\RowSearch;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\TTransactional;
@@ -41,6 +42,7 @@ class Row2Mapper {
 		private RowSleeveMapper $rowSleeveMapper,
 		private ColumnsHelper $columnsHelper,
 		protected ColumnMapper $columnMapper,
+		private SearchIndexMapper $searchIndexMapper,
 	) {
 	}
 
@@ -137,7 +139,7 @@ class Row2Mapper {
 	 * @return int[]
 	 * @throws InternalError
 	 */
-	private function getWantedRowIds(string $userId, int $tableId, ?array $filter = null, ?array $sort = null, ?int $limit = null, ?int $offset = null): array {
+	private function getWantedRowIds(string $userId, int $tableId, ?array $filter = null, ?array $sort = null, ?int $limit = null, ?int $offset = null, ?RowSearch $search = null): array {
 		$qb = $this->db->getQueryBuilder();
 
 		$qb->select('sleeves.id')
@@ -146,6 +148,9 @@ class Row2Mapper {
 
 		if ($filter) {
 			$this->addFilterToQuery($qb, $filter, $userId);
+		}
+		if ($search !== null) {
+			$this->addSearchToQuery($qb, $tableId, $search);
 		}
 
 		$this->addSortQueryForMultipleSleeveFinder($qb, 'sleeves', $sort);
@@ -183,11 +188,11 @@ class Row2Mapper {
 	 * @return Row2[]
 	 * @throws InternalError
 	 */
-	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null): array {
+	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null, ?RowSearch $search = null): array {
 		try {
 			$this->columnMapper->preloadColumns($showColumnIds, $filter, $sort);
 
-			$wantedRowIdsArray = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset);
+			$wantedRowIdsArray = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $search);
 
 			// Get rows without SQL sorting
 			$rows = $this->getRows($wantedRowIdsArray, $showColumnIds);
@@ -198,6 +203,19 @@ class Row2Mapper {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
+	}
+
+	/**
+	 * The rows with these ids, with the values of these columns.
+	 *
+	 * @param list<int> $rowIds
+	 * @param list<int> $columnIds
+	 * @return Row2[]
+	 * @throws InternalError
+	 */
+	public function findByIds(array $rowIds, array $columnIds): array {
+		$this->columnMapper->preloadColumns($columnIds);
+		return $this->getRows($rowIds, $columnIds);
 	}
 
 	/**
@@ -292,6 +310,21 @@ class Row2Mapper {
 					...$this->getFilterGroups($qb, $filters, $rowIdParameter)
 				)
 			);
+		}
+	}
+
+	/**
+	 * A row matches a search when every token is in the search index for one of the columns.
+	 */
+	private function addSearchToQuery(IQueryBuilder $qb, int $tableId, RowSearch $search): void {
+		foreach ($search->tokens as $token) {
+			$subQuery = $this->db->getQueryBuilder();
+			$subQuery->select('si.row_id')
+				->from(SearchIndexMapper::TABLE, 'si')
+				->where($subQuery->expr()->eq('si.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)))
+				->andWhere($subQuery->expr()->eq('si.token', $qb->createNamedParameter($token)))
+				->andWhere($subQuery->expr()->in('si.column_id', $qb->createNamedParameter($search->columnIds, IQueryBuilder::PARAM_INT_ARRAY)));
+			$qb->andWhere($qb->expr()->in('sleeves.id', $qb->createFunction($subQuery->getSQL())));
 		}
 	}
 
@@ -1084,6 +1117,7 @@ class Row2Mapper {
 	public function deleteDataForColumn(Column $column): void {
 		try {
 			$this->getCellMapper($column)->deleteAllForColumn($column->getId());
+			$this->searchIndexMapper->deleteForColumn($column->getId());
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
@@ -1143,8 +1177,8 @@ class Row2Mapper {
 	 * @param array $filter a list of OR groups, each a list of filters that must all match
 	 * @throws InternalError
 	 */
-	public function countRows(int $tableId, array $columnIds, array $filter, string $userId): int {
-		if ($filter === []) {
+	public function countRows(int $tableId, array $columnIds, array $filter, string $userId, ?RowSearch $search = null): int {
+		if ($filter === [] && $search === null) {
 			return $this->countRowsForTable($tableId);
 		}
 
@@ -1155,7 +1189,12 @@ class Row2Mapper {
 			$qb->select($qb->func()->count('*', 'counter'))
 				->from('tables_row_sleeves', 'sleeves')
 				->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
-			$this->addFilterToQuery($qb, $filter, $userId);
+			if ($filter !== []) {
+				$this->addFilterToQuery($qb, $filter, $userId);
+			}
+			if ($search !== null) {
+				$this->addSearchToQuery($qb, $tableId, $search);
+			}
 
 			$result = $this->db->executeQuery($qb->getSQL(), $qb->getParameters(), $qb->getParameterTypes());
 			$count = (int)$result->fetchOne();

@@ -66,6 +66,7 @@ class RowService extends SuperService {
 		private readonly RowVisibilityService $rowVisibility,
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly RowObjectInputConverter $rowObjectInputConverter,
+		private readonly SearchIndexService $searchIndexService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -199,13 +200,19 @@ class RowService extends SuperService {
 			throw new InternalError('Rows are listed without a table or view.');
 		}
 
-		$criteria = $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort);
+		try {
+			$searchTokens = $query->search === null ? null : $this->searchIndexService->queryTokensFor($tableId, $query->search);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		$criteria = $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort, $searchTokens);
 		if ($criteria['matchesNothing']) {
 			return ['rows' => [], 'total' => 0];
 		}
 
 		$allColumnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
-		$total = $this->row2Mapper->countRows($tableId, $allColumnIds, $criteria['filter'], $filterUserId);
+		$total = $this->row2Mapper->countRows($tableId, $allColumnIds, $criteria['filter'], $filterUserId, $criteria['search']);
 		// Row2Mapper only returns rows that have columns to load, so a request for metadata only
 		// loads a single column and drops its values afterwards
 		$isMetadataOnly = $criteria['columnIds'] === [];
@@ -217,6 +224,7 @@ class RowService extends SuperService {
 			$criteria['filter'] ?: null,
 			$criteria['sort'] ?: null,
 			$filterUserId,
+			$criteria['search'],
 		);
 		if ($isMetadataOnly) {
 			foreach ($rows as $row) {
