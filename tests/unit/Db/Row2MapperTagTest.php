@@ -50,7 +50,7 @@ class Row2MapperTagTest extends DatabaseTestCase {
 	}
 
 	protected function tearDown(): void {
-		Server::get(ISystemTagManager::class)->deleteTags(array_map('strval', array_values($this->tags)));
+		Server::get(ISystemTagManager::class)->deleteTags(array_map(strval(...), array_values($this->tags)));
 		$this->cleanupTablesData();
 		parent::tearDown();
 	}

@@ -87,7 +87,7 @@ class TagBusiness extends SuperBusiness {
 		if (!is_array($names)) {
 			return null;
 		}
-		$names = array_values(array_filter(array_map(trim(...), array_filter($names, 'is_string')), static fn (string $name): bool => $name !== ''));
+		$names = array_values(array_filter(array_map(trim(...), array_filter($names, is_string(...))), static fn (string $name): bool => $name !== ''));
 		return $this->tagService->idsForNames($names, $this->userId(), $createMissing);
 	}
 

@@ -118,7 +118,7 @@ class RowQueryResolverTest extends TestCase {
 	public function testAFilterWithoutOperatorOnATagColumnChecksForTheTag(): void {
 		$criteria = $this->resolve(['filter' => ['labels' => '7']], columns: [$this->column(7, 'labels', Column::TYPE_TAG)]);
 
-		$this->assertSame([[['columnId' => 7, 'operator' => 'contains-item', 'value' => '7']]], $criteria['filter']);
+		$this->assertSame([[['columnId' => 7, 'operator' => 'contains-item', 'value' => '7', 'literal' => true]]], $criteria['filter']);
 	}
 
 	public function testATagColumnIsFilteredByTagId(): void {
