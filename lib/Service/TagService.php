@@ -125,11 +125,11 @@ class TagService {
 			return [];
 		}
 		try {
-			$tags = $this->tagManager->getTagsByIds(array_map('strval', $tagIds), $this->user($userId));
+			$tags = $this->tagManager->getTagsByIds(array_map(strval(...), $tagIds), $this->user($userId));
 		} catch (TagNotFoundException $e) {
 			$missing = $e->getMissingTags()[0] ?? implode(', ', $tagIds);
 			throw $this->badRequest($this->l->t('There is no tag with id %1$s.', [$missing]));
-		} catch (\InvalidArgumentException $e) {
+		} catch (\InvalidArgumentException) {
 			throw $this->badRequest($this->l->t('Tag ids must be numbers.'));
 		}
 		$byId = [];
@@ -163,7 +163,7 @@ class TagService {
 	 * @return list<int>|null null when a name is neither an assignable tag nor may be created
 	 */
 	public function idsForNames(array $names, ?string $userId, bool $createMissing): ?array {
-		$names = array_values(array_filter(array_map('trim', $names), static fn (string $name): bool => $name !== ''));
+		$names = array_values(array_filter(array_map(trim(...), $names), static fn (string $name): bool => $name !== ''));
 		$byName = $this->idsByName($names, $userId, $createMissing);
 		$ids = [];
 		foreach ($names as $name) {
@@ -220,7 +220,7 @@ class TagService {
 	 * @return array<int, string> by id
 	 */
 	public function namesForIds(array $tagIds): array {
-		$wanted = array_map('strval', array_values(array_unique($tagIds)));
+		$wanted = array_map(strval(...), array_values(array_unique($tagIds)));
 		if ($wanted === []) {
 			return [];
 		}
