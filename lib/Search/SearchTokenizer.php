@@ -45,7 +45,7 @@ class SearchTokenizer {
 				$tokens[mb_substr($word, 0, $prefixLength)] = true;
 			}
 		}
-		return array_map('strval', array_keys($tokens));
+		return array_map(strval(...), array_keys($tokens));
 	}
 
 	/**
@@ -58,7 +58,7 @@ class SearchTokenizer {
 		foreach ($this->words($search) as $word) {
 			$tokens[mb_substr($word, 0, self::MAX_LENGTH)] = true;
 		}
-		return array_map('strval', array_keys($tokens));
+		return array_map(strval(...), array_keys($tokens));
 	}
 
 	/**

@@ -167,7 +167,7 @@ class SearchIndexMapper {
 			->andWhere($qb->expr()->eq('c.value_type', $qb->createNamedParameter($valueType, IQueryBuilder::PARAM_INT)));
 		$result = $qb->executeQuery();
 		$cells = [];
-		while ($row = $result->fetch()) {
+		while ($row = $result->fetchAssociative()) {
 			$cells[] = ['tableId' => (int)$row['table_id'], 'rowId' => (int)$row['row_id'], 'columnId' => (int)$row['column_id']];
 		}
 		$result->closeCursor();
