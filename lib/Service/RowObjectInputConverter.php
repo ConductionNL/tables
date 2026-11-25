@@ -146,6 +146,11 @@ class RowObjectInputConverter {
 		if (self::isEmpty($value)) {
 			return null;
 		}
+		// order and duplicates count: [a, b] is not [b, a], and [a, a] is not [a]
+		if ($column->isArrayColumn() && is_array($value)) {
+			$elementColumn = $column->getElementColumn();
+			return array_map(fn (mixed $element): mixed => $this->comparable($elementColumn, $element), array_values($value));
+		}
 		if ($this->isPlainDatetime($column) && is_string($value) && preg_match(self::ISO_DATETIME_PATTERN, $value) === 1) {
 			try {
 				return (new DateTimeImmutable($value, $this->instanceTimezone->get()))->format('U.u');
@@ -212,6 +217,7 @@ class RowObjectInputConverter {
 			return ['value' => null, 'error' => null];
 		}
 		return match (true) {
+			$column->isArrayColumn() => $this->elements($column, $value),
 			$this->isPlainDatetime($column) => $this->datetime($value),
 			$column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK => $this->link($value),
 			$column->getType() === Column::TYPE_NUMBER => $this->number($value),
@@ -221,6 +227,31 @@ class RowObjectInputConverter {
 			$column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === self::SUBTYPE_SELECTION_MULTI => $this->selectionList($value),
 			default => $this->scalar($value),
 		};
+	}
+
+	/**
+	 * An array as a list of elements, each converted as a value of the element type; an error
+	 * names the property and the index of the element, such as emails[2].
+	 *
+	 * @return array{value: ?list<array|string|int|float|null>, error: ?string}
+	 * @throws InternalError
+	 */
+	private function elements(Column $column, mixed $value): array {
+		if (!is_array($value) || !array_is_list($value)) {
+			return ['value' => null, 'error' => 'Expected a list.'];
+		}
+		$elementColumn = $column->getElementColumn();
+		$elements = [];
+		foreach ($value as $index => $element) {
+			$converted = $element === null
+				? ['value' => null, 'error' => 'An element cannot be null.']
+				: $this->convert($elementColumn, $element);
+			if ($converted['error'] !== null) {
+				return ['value' => null, 'error' => sprintf('%s[%d]: %s', self::nameOf($column), $index, $converted['error'])];
+			}
+			$elements[] = $converted['value'];
+		}
+		return ['value' => $elements, 'error' => null];
 	}
 
 	/**

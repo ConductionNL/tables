@@ -58,6 +58,9 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		'owner' => [Column::TYPE_USERGROUP, ''],
 		'website' => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINK],
 		'mentor' => [Column::TYPE_RELATION, ''],
+		'emails' => [Column::TYPE_ARRAY, 'text-line'],
+		'measures' => [Column::TYPE_ARRAY, 'number'],
+		'meetings' => [Column::TYPE_ARRAY, 'datetime'],
 	];
 
 	/** @var array<string, int> */
@@ -93,6 +96,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->columnsByName['status']->setSelectionOptions(json_encode([['id' => 0, 'label' => 'Active'], ['id' => 1, 'label' => 'Inactive'], ['id' => 2, 'label' => 'Pending']]));
 		$this->columnsByName['skills']->setSelectionOptions(json_encode([['id' => 0, 'label' => 'PHP'], ['id' => 1, 'label' => 'JavaScript'], ['id' => 2, 'label' => 'SQL']]));
 		$this->columnsByName['website']->setTextAllowedPattern('url');
+		$this->columnsByName['measures']->setNumberDecimals(1);
 		$this->columnsByName['mentor']->setCustomSettings(json_encode([
 			Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE,
 			Column::RELATION_TARGET_ID => self::$testTableId,
@@ -689,5 +693,155 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 	 */
 	private function readObject(int $rowId): array {
 		return $this->serializer->serialize($this->rowService->findInNode($rowId, self::$testTableId, null, 'test_user'));
+	}
+
+	public function testAnArrayKeepsItsOrderAndDuplicatesInTheObjectShape(): void {
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput([
+			'name' => 'Lists',
+			'emails' => ['b@example.org', 'a@example.org', 'b@example.org'],
+			'measures' => [2.5, 1, 2.5],
+			'meetings' => ['2026-10-16T12:30:00Z', '2026-01-01T09:00:00+01:00'],
+		]));
+
+		$read = $this->readObject($created->getId());
+		$this->assertSame(['b@example.org', 'a@example.org', 'b@example.org'], $read['emails']);
+		$this->assertEquals([2.5, 1, 2.5], $read['measures']);
+		$this->assertSame(['2026-10-16T14:30:00+02:00', '2026-01-01T09:00:00+01:00'], $read['meetings']);
+
+		$unchanged = $this->rowService->updateSet($created->getId(), null, new RowObjectInput($read), 'test_user', self::$testTableId);
+		$this->assertSame([], $unchanged->getChangedCells());
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['emails' => ['a@example.org', 'b@example.org', 'b@example.org']]), 'test_user', self::$testTableId);
+		$this->assertSame(['a@example.org', 'b@example.org', 'b@example.org'], $this->readObject($created->getId())['emails']);
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['emails' => ['a@example.org', 'b@example.org']]), 'test_user', self::$testTableId);
+		$this->assertSame(['a@example.org', 'b@example.org'], $this->readObject($created->getId())['emails']);
+	}
+
+	public function testAnArrayReadsAsAListInTheCellsShapeToo(): void {
+		$created = $this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['emails']->getId(), ['b@example.org', 'b@example.org'])
+			->add($this->columnsByName['meetings']->getId(), ['2026-10-16 14:30', '2026-10-16T09:00:00+02:00']));
+
+		$row = $this->rowService->findInNode($created->getId(), self::$testTableId, null, 'test_user');
+		$this->assertSame(['b@example.org', 'b@example.org'], $this->cellOf($row, 'emails'));
+		$this->assertSame(['2026-10-16 14:30', '2026-10-16 09:00'], $this->cellOf($row, 'meetings'));
+	}
+
+	public function testAnElementThatFailsTheFormatIsReportedWithItsIndex(): void {
+		$this->columnsByName['emails']->setFormat('email');
+
+		$errors = $this->errorsOfCreating(['emails' => ['a@example.org', 'b@example.org', 'not an address']]);
+
+		$this->assertSame(['emails' => 'emails[2]: Validation failed: Emails did not match the criteria for Email address, such as jane@example.org'], $errors);
+	}
+
+	public function testAnElementThatFailsTheFormatIsRefusedInCells(): void {
+		$this->columnsByName['emails']->setFormat('email');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('emails[1]: Validation failed: Emails did not match the criteria for Email address');
+
+		$this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['emails']->getId(), ['a@example.org', 'nope']));
+	}
+
+	/**
+	 * @return array<string, array{string, mixed, string}>
+	 */
+	public static function invalidArrayProvider(): array {
+		return [
+			'no list' => ['emails', 'a@example.org', 'Expected a list.'],
+			'an object' => ['emails', ['first' => 'a@example.org'], 'Expected a list.'],
+			'a null element' => ['emails', ['a@example.org', null], 'emails[1]: An element cannot be null.'],
+			'an empty element' => ['emails', ['', 'a@example.org'], 'emails[0]: Expected a text.'],
+			'a list as an element' => ['emails', [['a@example.org']], 'emails[0]: Unexpected value type for this column.'],
+			'a number that is no number' => ['measures', [1, 'many'], 'measures[1]: Expected a number.'],
+			'a datetime that is no datetime' => ['meetings', ['2026-10-16T12:30:00Z', 'tomorrow'], 'meetings[1]: Expected an ISO 8601 datetime, such as 2026-10-16T14:30:00+02:00.'],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidArrayProvider
+	 */
+	public function testAnInvalidArrayIsReportedOnItsProperty(string $technicalName, mixed $value, string $expectedError): void {
+		$this->assertSame([$technicalName => $expectedError], $this->errorsOfCreating([$technicalName => $value]));
+	}
+
+	/**
+	 * @return array<string, array{string, mixed, string}>
+	 */
+	public static function invalidArrayCellProvider(): array {
+		return [
+			'no list' => ['emails', 'a@example.org', 'emails takes a list of values.'],
+			'a number that is no number' => ['measures', [1, 'many'], 'measures[1]: Expected a number.'],
+			'a datetime in another format' => ['meetings', ['2026-10-16'], 'meetings[0]: Expected a date and time, such as 2026-10-16 14:30.'],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidArrayCellProvider
+	 */
+	public function testAnInvalidArrayIsRefusedInCells(string $technicalName, mixed $value, string $expectedMessage): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($expectedMessage);
+
+		$this->rowService->create(self::$testTableId, null, (new RowDataInput())->add($this->columnsByName[$technicalName]->getId(), $value));
+	}
+
+	public function testAnArrayHoldsAtMostOneHundredElementsByDefault(): void {
+		$this->assertSame(
+			['emails' => 'emails can hold at most 100 elements.'],
+			$this->errorsOfCreating(['emails' => array_fill(0, 101, 'a@example.org')]),
+		);
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => array_fill(0, 100, 'a@example.org')]));
+		$this->assertCount(100, $this->readObject($created->getId())['emails']);
+	}
+
+	public function testAnArrayHoldsAtMostItsConfiguredNumberOfElements(): void {
+		$this->columnsByName['emails']->setCustomSettings(json_encode([Column::ARRAY_MAX_ITEMS => 2]));
+
+		$this->assertSame(['emails' => 'emails can hold at most 2 elements.'], $this->errorsOfCreating(['emails' => ['a@example.org', 'b@example.org', 'c@example.org']]));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('emails can hold at most 2 elements.');
+		$this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['emails']->getId(), ['a@example.org', 'b@example.org', 'c@example.org']));
+	}
+
+	public function testAMandatoryArrayNeedsAnElement(): void {
+		$this->columnsByName['emails']->setMandatory(true);
+
+		$this->assertArrayHasKey('emails', $this->errorsOfCreating(['name' => 'Zed', 'emails' => []]));
+		$this->assertArrayHasKey('emails', $this->errorsOfCreating(['name' => 'Zed']));
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Zed', 'emails' => ['a@example.org']]));
+		$this->assertSame(['a@example.org'], $this->readObject($created->getId())['emails']);
+	}
+
+	public function testAnEmptyListClearsAnArray(): void {
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => ['a@example.org']]));
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['emails' => []]), 'test_user', self::$testTableId);
+
+		$this->assertNull($this->readObject($created->getId())['emails']);
+	}
+
+	public function testTheStoredElementsThatFailANewFormatAreCounted(): void {
+		$this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => ['a@example.org', 'nope', 'nope either']]));
+		$this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => ['b@example.org']]));
+		$this->columnsByName['emails']->setFormat('email');
+
+		$this->assertSame(2, $this->createFormatValueValidator()->countFailingValues($this->columnsByName['emails']));
+	}
+
+	private function cellOf(Row2 $row, string $technicalName): mixed {
+		foreach ($row->getData() as $cell) {
+			if ($cell['columnId'] === $this->columnsByName[$technicalName]->getId()) {
+				return $cell['value'];
+			}
+		}
+		return null;
 	}
 }
