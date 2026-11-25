@@ -95,8 +95,6 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$columnMapper->method('findAllByTable')->willReturnCallback(
 			fn (int $tableId): array => array_values(array_filter($this->columnsById, static fn (Column $column): bool => $column->getTableId() === $tableId)),
 		);
-		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper);
-
 		$topPeople = new View();
 		$topPeople->setId(self::TOP_PEOPLE_VIEW_ID);
 		$topPeople->setTableId($this->peopleTableId);
@@ -106,6 +104,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$viewMapper->method('find')->willReturnCallback(
 			static fn (int $id): View => $id === self::TOP_PEOPLE_VIEW_ID ? $topPeople : throw new DoesNotExistException('No view ' . $id),
 		);
+		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper);
 
 		$permissionsService = $this->createMock(PermissionsService::class);
 		$permissionsService->method('canReadRowsByElementId')->willReturnCallback(
