@@ -202,7 +202,7 @@ class RowOCSController extends AOCSController {
 			return new DataResponse([
 				'results' => $rowShape === RowShape::Object
 					? $this->rowObjects($found['rows'], $targets)
-					: array_values(array_map(fn (Row2 $row): array => $this->rowCells($row, $targets), $found['rows'])),
+					: $this->rowsInCells($found['rows'], $targets),
 				'total' => $found['total'],
 				'limit' => $query->limit,
 				'page' => $query->getPage(),
@@ -384,24 +384,25 @@ class RowOCSController extends AOCSController {
 	 */
 	private function shapeRow(Row2 $row, RowShape $rowShape, array $targets = []): array {
 		if ($rowShape === RowShape::Cells) {
-			return $this->rowCells($row, $targets);
+			return $this->rowsInCells([$row], $targets)[0];
 		}
 		$object = $this->rowRelationExtender->extendObjects([$this->rowObjectSerializer->serialize($row)], [$row], $targets)[0];
 		return $this->isXmlResponse() ? $this->rowObjectXmlShaper->shapeRow($object) : $object;
 	}
 
 	/**
+	 * @param Row2[] $rows
 	 * @param RelationTargets $targets
-	 * @return TablesRow
+	 * @return list<TablesRow>
 	 */
-	private function rowCells(Row2 $row, array $targets): array {
-		if ($targets === []) {
-			return $row->jsonSerialize();
-		}
-		$shapedTargets = $this->isXmlResponse()
+	private function rowsInCells(array $rows, array $targets): array {
+		$cellTargets = $this->isXmlResponse()
 			? array_map(fn (array $targetsOfColumn): array => array_map($this->rowObjectXmlShaper->shapeRow(...), $targetsOfColumn), $targets)
 			: $targets;
-		return $this->rowRelationExtender->extendCells($row->jsonSerialize(), $shapedTargets);
+		return array_values(array_map(
+			fn (Row2 $row): array => $this->rowRelationExtender->extendCells($row->jsonSerialize(), $cellTargets),
+			$rows,
+		));
 	}
 
 	/**
