@@ -33,6 +33,8 @@ use Psr\Log\LoggerInterface;
  */
 class Row2MapperRelationTest extends DatabaseTestCase {
 	private const TARGET_VIEW_ID = 900001;
+	private const PERSON_OF_THE_USER_VIEW_ID = 900002;
+	private const RANKS_ONLY_VIEW_ID = 900003;
 
 	private Row2Mapper $mapper;
 	private RowQueryResolver $resolver;
@@ -49,6 +51,8 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 	private int $taskTableId;
 	/** @var list<int> */
 	private array $tableIds = [];
+	/** @var array<int, View> */
+	private array $views = [];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -59,6 +63,10 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		$columnMapper->method('find')->willReturnCallback(
 			fn (int $id): Column => $this->columnsById[$id] ?? throw new DoesNotExistException('No column ' . $id),
 		);
+		$viewMapper = $this->createMock(ViewMapper::class);
+		$viewMapper->method('find')->willReturnCallback(
+			fn (int $id): View => $this->views[$id] ?? throw new DoesNotExistException('No view ' . $id),
+		);
 		$this->mapper = new Row2Mapper(
 			'user1',
 			$this->connectionAdapter,
@@ -67,16 +75,11 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 			$rowSleeveMapper,
 			new ColumnsHelper($userHelper, $this->createMock(CircleHelper::class)),
 			$columnMapper,
+			$viewMapper,
 		);
 
 		$this->createFixture();
 
-		$targetView = new View();
-		$targetView->setTableId($this->peopleTableId);
-		$viewMapper = $this->createMock(ViewMapper::class);
-		$viewMapper->method('find')->willReturnCallback(
-			static fn (int $id): View => $id === self::TARGET_VIEW_ID ? $targetView : throw new DoesNotExistException('No view ' . $id),
-		);
 		$this->resolver = new RowQueryResolver($rowSleeveMapper, $viewMapper, $logger);
 	}
 
@@ -126,6 +129,8 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 			'owner' => $this->createColumn($this->taskTableId, 'owner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
 			'ownerByRank' => $this->createColumn($this->taskTableId, 'ownerByRank', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => $personRank->getId()]),
 			'viewOwner' => $this->createColumn($this->taskTableId, 'viewOwner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::TARGET_VIEW_ID, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
+			'userOwner' => $this->createColumn($this->taskTableId, 'userOwner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::PERSON_OF_THE_USER_VIEW_ID, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
+			'rankOwner' => $this->createColumn($this->taskTableId, 'rankOwner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::RANKS_ONLY_VIEW_ID, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
 			'unlabelled' => $this->createColumn($this->taskTableId, 'unlabelled', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => 999999]),
 		];
 		$tasks = [
@@ -140,11 +145,29 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 			$taskId = $this->createTestRow($this->taskTableId)['id'];
 			$this->insertCellData($taskId, $this->taskColumns['title']->getId(), $title);
 			if ($personId !== null) {
-				foreach (['owner', 'ownerByRank', 'viewOwner', 'unlabelled'] as $relation) {
+				foreach (['owner', 'ownerByRank', 'viewOwner', 'userOwner', 'rankOwner', 'unlabelled'] as $relation) {
 					$this->insertCellData($taskId, $this->taskColumns[$relation]->getId(), $personId);
 				}
 			}
 		}
+
+		$this->views = [
+			// Alice, ranked 3, is outside
+			self::TARGET_VIEW_ID => $this->createView($peopleTableId, [$personName, $personRank], [[['columnId' => $personRank->getId(), 'operator' => 'is-lower-than-or-equal', 'value' => 2]]]),
+			self::PERSON_OF_THE_USER_VIEW_ID => $this->createView($peopleTableId, [$personName], [[['columnId' => $personName->getId(), 'operator' => 'is-equal', 'value' => '@me']]]),
+			self::RANKS_ONLY_VIEW_ID => $this->createView($peopleTableId, [$personRank], []),
+		];
+	}
+
+	/**
+	 * @param list<Column> $columns
+	 */
+	private function createView(int $tableId, array $columns, array $filter): View {
+		$view = new View();
+		$view->setTableId($tableId);
+		$view->setColumns(json_encode(array_map(static fn (Column $column): int => $column->getId(), $columns)));
+		$view->setFilter(json_encode($filter));
+		return $view;
 	}
 
 	private function createTable(): int {
@@ -170,13 +193,13 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 	/**
 	 * @return list<string> the titles of the tasks the listing returns, in order
 	 */
-	private function listTasks(?string $sort, mixed $filter = null): array {
+	private function listTasks(?string $sort, mixed $filter = null, string $userId = 'user1'): array {
 		$query = RowListQuery::createFromRequest(null, null, null, $sort, null, null, $filter);
 		$criteria = $this->resolver->resolve($query, array_values($this->taskColumns), [], []);
 		if ($criteria['matchesNothing']) {
 			return [];
 		}
-		return $this->titlesOf($this->mapper->findAll($criteria['columnIds'], $this->taskTableId, null, null, $criteria['filter'] ?: null, $criteria['sort'] ?: null, 'user1'));
+		return $this->titlesOf($this->mapper->findAll($criteria['columnIds'], $this->taskTableId, null, null, $criteria['filter'] ?: null, $criteria['sort'] ?: null, $userId));
 	}
 
 	/**
@@ -261,10 +284,36 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		);
 	}
 
-	public function testSortByARelationToAViewUsesItsLabel(): void {
+	public function testSortByARelationToAViewUsesTheLabelsOfTheRowsInsideIt(): void {
 		$this->assertSame(
-			$this->withEmptyRows(['for alice', 'for bob', 'for carol'], ['for nobody', 'for a deleted person', 'for the nameless'], 'ASC'),
+			$this->withEmptyRows(['for bob', 'for carol'], ['for alice', 'for nobody', 'for a deleted person', 'for the nameless'], 'ASC'),
 			$this->listTasks('viewOwner'),
+		);
+	}
+
+	public function testSortDescendingByARelationToAViewHidesTheRowsOutsideIt(): void {
+		$this->assertSame(
+			$this->withEmptyRows(['for carol', 'for bob'], ['for alice', 'for nobody', 'for a deleted person', 'for the nameless'], 'DESC'),
+			$this->listTasks('-viewOwner'),
+		);
+	}
+
+	public function testTheFilterOfATargetViewIsResolvedForTheUser(): void {
+		$empty = ['for bob', 'for alice', 'for nobody', 'for a deleted person', 'for the nameless'];
+		$this->assertSame(
+			$this->withEmptyRows(['for carol'], $empty, 'ASC'),
+			$this->listTasks('userOwner', null, 'Carol'),
+		);
+		$this->assertSame(
+			$this->withEmptyRows(['for bob'], ['for alice', 'for nobody', 'for a deleted person', 'for carol', 'for the nameless'], 'DESC'),
+			$this->listTasks('-userOwner', null, 'Bob'),
+		);
+	}
+
+	public function testATargetViewThatDoesNotShowTheLabelColumnSortsEveryRowAsEmpty(): void {
+		$this->assertSame(
+			['for bob', 'for alice', 'for nobody', 'for a deleted person', 'for carol', 'for the nameless'],
+			$this->listTasks('rankOwner'),
 		);
 	}
 
