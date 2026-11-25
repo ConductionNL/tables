@@ -39,6 +39,10 @@ class FormatValueValidator {
 	 * @throws Exception
 	 */
 	public function validate(Column $column, mixed $value): void {
+		if ($column->isArrayColumn() && is_array($value)) {
+			$this->validateElements($column, $value);
+			return;
+		}
 		$failure = $this->findFailure($column, $value);
 		if ($failure !== null) {
 			throw $failure;
@@ -46,8 +50,27 @@ class FormatValueValidator {
 	}
 
 	/**
-	 * How many stored values of the column do not satisfy its format, or null when the column
-	 * is not checked against a format.
+	 * Checks every element of an array cell; the error names the property and the index of the
+	 * first element that fails, such as emails[2].
+	 *
+	 * @param array<array-key, mixed> $elements
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function validateElements(Column $column, array $elements): void {
+		$elementColumn = $column->getElementColumn();
+		foreach (array_values($elements) as $index => $element) {
+			$failure = $this->findFailure($elementColumn, $element);
+			if ($failure !== null) {
+				$message = RowObjectInputConverter::nameOf($column) . '[' . $index . ']: ' . ($failure->translatedMessage ?: $failure->getMessage());
+				throw new BadRequestError($message, 0, $failure, $message);
+			}
+		}
+	}
+
+	/**
+	 * How many stored values of the column, the elements for an array column, do not satisfy
+	 * its format, or null when the column is not checked against a format.
 	 *
 	 * @throws Exception
 	 */
@@ -55,9 +78,10 @@ class FormatValueValidator {
 		if ($this->findFormat($column) === null) {
 			return null;
 		}
+		$checkedColumn = $column->isArrayColumn() ? $column->getElementColumn() : $column;
 		$count = 0;
 		foreach ($this->row2Mapper->findStoredValues($column) as $value) {
-			if ($this->findFailure($column, $value) !== null) {
+			if ($this->findFailure($checkedColumn, $value) !== null) {
 				$count++;
 			}
 		}
@@ -104,7 +128,7 @@ class FormatValueValidator {
 	 */
 	private function findFormat(Column $column): ?Format {
 		$formatName = $column->getFormat();
-		return $formatName === null ? null : $this->formatService->findUsableFormat($formatName, $column->getType());
+		return $formatName === null ? null : $this->formatService->findUsableFormat($formatName, $column->getStorageType());
 	}
 
 	/**
