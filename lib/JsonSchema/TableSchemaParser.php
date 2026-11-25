@@ -241,7 +241,7 @@ class TableSchemaParser {
 		$column['textUnique'] = ($property['x-tables-unique'] ?? false) === true;
 		if ($column['subtype'] === Column::SUBTYPE_TEXT_LINK) {
 			$providers = $property['x-tables-link-providers'] ?? null;
-			$column['textAllowedPattern'] = is_array($providers) ? implode(',', array_filter($providers, 'is_string')) : null;
+			$column['textAllowedPattern'] = is_array($providers) ? implode(',', array_filter($providers, is_string(...))) : null;
 			return $column;
 		}
 		$pattern = $property['x-tables-allowed-pattern'] ?? $property['pattern'] ?? null;
@@ -300,7 +300,7 @@ class TableSchemaParser {
 			return null;
 		};
 		if ($column['subtype'] === 'multi') {
-			$ids = is_array($default) ? array_values(array_filter(array_map($idOf, $default), 'is_int')) : [];
+			$ids = is_array($default) ? array_values(array_filter(array_map($idOf, $default), is_int(...))) : [];
 			$column['selectionDefault'] = $ids === [] ? null : json_encode($ids);
 		} else {
 			$id = $default === null ? null : $idOf($default);
