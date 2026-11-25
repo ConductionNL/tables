@@ -894,6 +894,7 @@
                 "type": "object",
                 "required": [
                     "id",
+                    "uuid",
                     "createdAt",
                     "lastEditAt",
                     "data",
@@ -903,6 +904,10 @@
                     "id": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "uuid": {
+                        "type": "string",
+                        "nullable": true
                     },
                     "createdAt": {
                         "type": "string"
@@ -1179,8 +1184,8 @@
                     "tableId",
                     "createdBy",
                     "createdAt",
-                    "lastEditBy",
-                    "lastEditAt"
+                    "updatedBy",
+                    "updatedAt"
                 ],
                 "properties": {
                     "id": {
@@ -1196,16 +1201,18 @@
                         "format": "int64"
                     },
                     "createdBy": {
-                        "type": "string"
+                        "type": "string",
+                        "nullable": true
                     },
                     "createdAt": {
                         "type": "string",
                         "nullable": true
                     },
-                    "lastEditBy": {
-                        "type": "string"
+                    "updatedBy": {
+                        "type": "string",
+                        "nullable": true
                     },
-                    "lastEditAt": {
+                    "updatedAt": {
                         "type": "string",
                         "nullable": true
                     }
@@ -3486,6 +3493,13 @@
                                 "properties": {
                                     "permissionType": {
                                         "type": "string",
+                                        "enum": [
+                                            "read",
+                                            "create",
+                                            "update",
+                                            "delete",
+                                            "manage"
+                                        ],
                                         "description": "Permission type that should be changed"
                                     },
                                     "permissionValue": {
@@ -4033,7 +4047,9 @@
                                         "type": "string",
                                         "enum": [
                                             "user",
-                                            "group"
+                                            "group",
+                                            "circle",
+                                            "remote"
                                         ],
                                         "description": "Receiver type"
                                     },
@@ -13196,31 +13212,33 @@
                                         "description": "provide this parameter to set a new description"
                                     },
                                     "nodes": {
-                                        "type": "object",
+                                        "type": "array",
                                         "nullable": true,
                                         "description": "provide this parameter to set a new list of nodes.",
-                                        "required": [
-                                            "id",
-                                            "type",
-                                            "permissions",
-                                            "order"
-                                        ],
-                                        "properties": {
-                                            "id": {
-                                                "type": "integer",
-                                                "format": "int64"
-                                            },
-                                            "type": {
-                                                "type": "integer",
-                                                "format": "int64"
-                                            },
-                                            "permissions": {
-                                                "type": "integer",
-                                                "format": "int64"
-                                            },
-                                            "order": {
-                                                "type": "integer",
-                                                "format": "int64"
+                                        "items": {
+                                            "type": "object",
+                                            "required": [
+                                                "id",
+                                                "type",
+                                                "permissions"
+                                            ],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "format": "int64"
+                                                },
+                                                "type": {
+                                                    "type": "integer",
+                                                    "format": "int64"
+                                                },
+                                                "permissions": {
+                                                    "type": "integer",
+                                                    "format": "int64"
+                                                },
+                                                "order": {
+                                                    "type": "integer",
+                                                    "format": "int64"
+                                                }
                                             }
                                         }
                                     }
@@ -17376,11 +17394,10 @@
                     {
                         "name": "rowId",
                         "in": "path",
-                        "description": "The row identifier",
+                        "description": "The identifier of the row to update, either its integer id or its uuid",
                         "required": true,
                         "schema": {
-                            "type": "integer",
-                            "format": "int64"
+                            "type": "string"
                         }
                     },
                     {
@@ -17608,11 +17625,10 @@
                     {
                         "name": "rowId",
                         "in": "path",
-                        "description": "The row identifier",
+                        "description": "The identifier of the row to delete, either its integer id or its uuid",
                         "required": true,
                         "schema": {
-                            "type": "integer",
-                            "format": "int64"
+                            "type": "string"
                         }
                     },
                     {
@@ -17659,6 +17675,44 @@
                     },
                     "403": {
                         "description": "No permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid row identifier",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17821,7 +17875,7 @@
                                             "cells",
                                             "object"
                                         ],
-                                        "description": "The shape of the data and of the returned row, defaults to \"cells\""
+                                        "description": "The shape of the data and of the returned row, defaults to \"cells\". The data is sent as JSON or form data; in an XML response a row in the object shape has an element per column, see the shape of getRow"
                                     }
                                 }
                             }
@@ -17903,7 +17957,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid request parameters, or with shape \"object\" the values that cannot be stored, per technical name",
+                        "description": "Invalid request parameters or an unknown shape (nothing is written then), or with shape \"object\" the values that cannot be stored, per technical name; in XML errors has an element per technical name, by the rules of the object shape",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18094,7 +18148,7 @@
             "get": {
                 "operationId": "rowocs-get-rows",
                 "summary": "[api v2] List the rows of a table or a view",
-                "description": "Filters, search and sort only apply to the columns the table or view shows, and on a view they narrow its own filter, never widen it.",
+                "description": "Filters, search and sort apply to the columns the table or view shows and to the meta fields, which every row carries; on a view they narrow its own filter, never widen it. Filter values and the search term are compared as given, placeholders such as @me only work in the view's own filter.",
                 "tags": [
                     "rowocs"
                 ],
@@ -18194,7 +18248,7 @@
                     {
                         "name": "filter",
                         "in": "query",
-                        "description": "Filters as filter[field]=value or filter[field][operator]=value, all of which must match",
+                        "description": "Filters as filter[field]=value or filter[field][operator]=value, all of which must match. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for relations and id; YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, in UTC unless the time ends in Z or an offset such as +02:00 (written %2B02:00 in the query string, where + means a space), an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns",
                         "schema": {
                             "type": "string",
                             "nullable": true
@@ -18203,7 +18257,7 @@
                     {
                         "name": "shape",
                         "in": "query",
-                        "description": "The shape of the returned rows, defaults to \"cells\"",
+                        "description": "The shape of the returned rows, defaults to \"cells\". With \"object\" a row is one object with a property per column, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the uuid of the target row (its row id while it has no uuid yet, null when it no longer exists), and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name=\"...\">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil=\"true\", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules",
                         "schema": {
                             "type": "string",
                             "nullable": true,
@@ -18498,7 +18552,7 @@
                     {
                         "name": "shape",
                         "in": "query",
-                        "description": "The shape of the returned row, defaults to \"cells\"",
+                        "description": "The shape of the returned row, defaults to \"cells\". With \"object\" a row is one object with a property per column, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the uuid of the target row (its row id while it has no uuid yet, null when it no longer exists), and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name=\"...\">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil=\"true\", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules",
                         "schema": {
                             "type": "string",
                             "nullable": true,
@@ -18597,7 +18651,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid row identifier, or the table or view is federated",
+                        "description": "Invalid row identifier, an unknown shape, or the table or view is federated",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18786,7 +18840,7 @@
                                             "cells",
                                             "object"
                                         ],
-                                        "description": "The shape of the data and of the returned row, defaults to \"cells\""
+                                        "description": "The shape of the data and of the returned row, defaults to \"cells\". The data is sent as JSON or form data; in an XML response a row in the object shape has an element per column, see the shape of getRow"
                                     }
                                 }
                             }
@@ -18877,7 +18931,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid request parameters, or with shape \"object\" the values that cannot be stored, per technical name",
+                        "description": "Invalid request parameters or an unknown shape (nothing is written then), or with shape \"object\" the values that cannot be stored, per technical name; in XML errors has an element per technical name, by the rules of the object shape",
                         "content": {
                             "application/json": {
                                 "schema": {
