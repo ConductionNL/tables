@@ -19,6 +19,7 @@ use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\DB\Exception;
 use OCP\DB\IResult;
+use OCP\DB\QueryBuilder\ICompositeExpression;
 use OCP\DB\QueryBuilder\IParameter;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -41,6 +42,7 @@ class Row2Mapper {
 		private RowSleeveMapper $rowSleeveMapper,
 		private ColumnsHelper $columnsHelper,
 		protected ColumnMapper $columnMapper,
+		private ViewMapper $viewMapper,
 	) {
 	}
 
@@ -148,7 +150,7 @@ class Row2Mapper {
 			$this->addFilterToQuery($qb, $filter, $userId);
 		}
 
-		$this->addSortQueryForMultipleSleeveFinder($qb, 'sleeves', $sort);
+		$this->addSortQueryForMultipleSleeveFinder($qb, 'sleeves', $sort, $userId);
 		// Tie-breaker: without a total order the database may return rows in a
 		// different order for every LIMIT/OFFSET, so pages overlap and skip rows.
 		$qb->addOrderBy('sleeves.id', 'ASC');
@@ -282,17 +284,23 @@ class Row2Mapper {
 	 * @throws InternalError
 	 */
 	private function addFilterToQuery(IQueryBuilder $qb, array $filters, string $userId, ?int $rowId = null): void {
+		if (count($filters) > 0) {
+			$qb->andWhere($this->getFilterCondition($qb, $filters, $userId, $rowId));
+		}
+	}
+
+	/**
+	 * The condition on `sleeves.id` that a filter of OR groups puts on a query, with its
+	 * placeholders resolved for the user and its parameters created on $qb.
+	 *
+	 * @throws InternalError
+	 */
+	private function getFilterCondition(IQueryBuilder $qb, array $filters, string $userId, ?int $rowId = null): ICompositeExpression {
 		// TODO move this into service
 		$this->replacePlaceholderValues($filters, $userId);
 
-		if (count($filters) > 0) {
-			$rowIdParameter = $rowId !== null ? $qb->createNamedParameter($rowId, IQueryBuilder::PARAM_INT) : null;
-			$qb->andWhere(
-				$qb->expr()->orX(
-					...$this->getFilterGroups($qb, $filters, $rowIdParameter)
-				)
-			);
-		}
+		$rowIdParameter = $rowId !== null ? $qb->createNamedParameter($rowId, IQueryBuilder::PARAM_INT) : null;
+		return $qb->expr()->orX(...$this->getFilterGroups($qb, $filters, $rowIdParameter));
 	}
 
 	/**
@@ -301,7 +309,7 @@ class Row2Mapper {
 	 *
 	 * @throws InternalError
 	 */
-	private function addSortQueryForMultipleSleeveFinder(IQueryBuilder $qb, string $sleevesAlias, ?array $sort): void {
+	private function addSortQueryForMultipleSleeveFinder(IQueryBuilder $qb, string $sleevesAlias, ?array $sort, string $userId): void {
 		if ($sort === null) {
 			return;
 		}
@@ -329,7 +337,7 @@ class Row2Mapper {
 					)
 				);
 				$sortValue = $column->getType() === Column::TYPE_RELATION
-					? $this->joinRelationLabel($qb, $alias, $column)
+					? $this->joinRelationLabel($qb, $alias, $column, $userId)
 					: $alias . '.value';
 				$qb->addOrderBy($qb->func()->max($sortValue), $sortData['mode']);
 			} elseif (Column::isValidMetaTypeId($sortData['columnId'])) {
@@ -367,10 +375,16 @@ class Row2Mapper {
 	 * exists or has no label, sorts as an empty cell. Without a label column it is the
 	 * target row id.
 	 *
+	 * For a target view only the labels of rows inside the view count, by its filter with
+	 * the placeholders resolved for the user, and only when the view shows the label column:
+	 * a target outside the view sorts as an empty cell, so the order reveals nothing about
+	 * the rows the view hides.
+	 *
 	 * @throws InternalError
 	 */
-	private function joinRelationLabel(IQueryBuilder $qb, string $relationAlias, Column $relationColumn): string {
-		$labelColumnId = $relationColumn->getCustomSettingsArray()[Column::RELATION_LABEL_COLUMN] ?? null;
+	private function joinRelationLabel(IQueryBuilder $qb, string $relationAlias, Column $relationColumn, string $userId): string {
+		$settings = $relationColumn->getCustomSettingsArray();
+		$labelColumnId = $settings[Column::RELATION_LABEL_COLUMN] ?? null;
 		try {
 			$labelColumn = is_numeric($labelColumnId) ? $this->columnMapper->find((int)$labelColumnId) : null;
 		} catch (DoesNotExistException) {
@@ -381,13 +395,47 @@ class Row2Mapper {
 		}
 
 		$labelAlias = $relationAlias . '_label';
-		$qb->leftJoin($relationAlias, 'tables_row_cells_' . $labelColumn->getType(), $labelAlias,
-			$qb->expr()->andX(
-				$qb->expr()->eq($relationAlias . '.value', $labelAlias . '.row_id'),
-				$qb->expr()->eq($labelAlias . '.column_id', $qb->createNamedParameter($labelColumn->getId(), IQueryBuilder::PARAM_INT))
-			)
-		);
+		$joinConditions = [
+			$qb->expr()->eq($relationAlias . '.value', $labelAlias . '.row_id'),
+			$qb->expr()->eq($labelAlias . '.column_id', $qb->createNamedParameter($labelColumn->getId(), IQueryBuilder::PARAM_INT)),
+		];
+		if (($settings[Column::RELATION_TYPE] ?? null) === Column::RELATION_TYPE_VIEW) {
+			$joinConditions[] = $this->getTargetViewCondition($qb, $labelAlias . '.row_id', $settings[Column::RELATION_TARGET_ID] ?? null, $labelColumn, $userId);
+		}
+		$qb->leftJoin($relationAlias, 'tables_row_cells_' . $labelColumn->getType(), $labelAlias, $qb->expr()->andX(...$joinConditions));
 		return $labelAlias . '.value';
+	}
+
+	/**
+	 * The condition that the row is inside the target view: in its table and matching its
+	 * filter. A view that does not exist, or that does not show the label column, holds no
+	 * row for the sort.
+	 *
+	 * @throws InternalError
+	 */
+	private function getTargetViewCondition(IQueryBuilder $qb, string $rowIdColumn, mixed $viewId, Column $labelColumn, string $userId): string {
+		try {
+			$view = is_numeric($viewId) ? $this->viewMapper->find((int)$viewId) : null;
+		} catch (DoesNotExistException) {
+			$view = null;
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($view === null || !in_array($labelColumn->getId(), $view->getColumnIds(), true)) {
+			// row ids are never null, so no label cell joins
+			return $qb->expr()->isNull($rowIdColumn);
+		}
+
+		$rowsInView = $this->db->getQueryBuilder();
+		$rowsInView->select('sleeves.id')
+			->from('tables_row_sleeves', 'sleeves')
+			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($view->getTableId(), IQueryBuilder::PARAM_INT)));
+		$filter = $view->getFilterArray();
+		if ($filter !== []) {
+			$rowsInView->andWhere($this->getFilterCondition($qb, $filter, $userId));
+		}
+		return $qb->expr()->in($rowIdColumn, $qb->createFunction($rowsInView->getSQL()));
 	}
 
 	/**
