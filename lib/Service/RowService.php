@@ -232,6 +232,70 @@ class RowService extends SuperService {
 	}
 
 	/**
+	 * The rows among the given ids that the user can read in the table or view, with the
+	 * columns the user sees there, by row id. A row of another table, or outside the view's
+	 * filter, is left out, as are all rows of a table or view the user cannot read or that
+	 * does not exist.
+	 *
+	 * @param int[] $rowIds
+	 * @return array<int, Row2>
+	 * @throws InternalError
+	 */
+	public function findReadableRows(array $rowIds, ?int $tableId, ?int $viewId, string $userId): array {
+		if ($viewId !== null) {
+			return $this->findReadableRowsInView($rowIds, $viewId, $userId);
+		}
+		if ($tableId === null || !$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
+			return [];
+		}
+		try {
+			$columns = $this->columnMapper->findAllByTable($tableId);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		return $this->loadRowsById($this->row2Mapper->findIdsInTable($rowIds, $tableId), $columns);
+	}
+
+	/**
+	 * @param int[] $rowIds
+	 * @return array<int, Row2>
+	 * @throws InternalError
+	 */
+	private function findReadableRowsInView(array $rowIds, int $viewId, string $userId): array {
+		try {
+			$view = $this->findViewOrFail($viewId);
+		} catch (NotFoundError) {
+			return [];
+		}
+		if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)) {
+			return [];
+		}
+		$rowIdsInView = $this->row2Mapper->findIdsInView($rowIds, $view, $this->resolveFilterUserId($userId, $view));
+		return $this->loadRowsById($rowIdsInView, $this->findColumns($view->getColumnIds()));
+	}
+
+	/**
+	 * @param list<int> $rowIds
+	 * @param Column[] $columns
+	 * @return array<int, Row2>
+	 * @throws InternalError
+	 */
+	private function loadRowsById(array $rowIds, array $columns): array {
+		if ($rowIds === [] || $columns === []) {
+			return [];
+		}
+		$rows = $this->row2Mapper->findByIds($rowIds, array_map(static fn (Column $column): int => $column->getId(), $columns));
+		$this->attachAliasPayloads($rows, $columns);
+
+		$rowsById = [];
+		foreach ($rows as $row) {
+			$rowsById[(int)$row->getId()] = $row;
+		}
+		return $rowsById;
+	}
+
+	/**
 	 * @param int[] $columnIds
 	 * @return Column[]
 	 * @throws InternalError
