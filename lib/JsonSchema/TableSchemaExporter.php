@@ -275,7 +275,7 @@ class TableSchemaExporter {
 			$keywords = ['type' => 'array', 'items' => ['type' => 'integer', 'enum' => $ids], 'uniqueItems' => true];
 			$defaultIds = json_decode((string)$default, true);
 			if (is_array($defaultIds) && $defaultIds !== []) {
-				$keywords['default'] = array_map('intval', $defaultIds);
+				$keywords['default'] = array_map(intval(...), $defaultIds);
 			}
 		} else {
 			$keywords = ['type' => 'integer', 'enum' => $ids];
