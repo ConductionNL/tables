@@ -14,6 +14,7 @@ use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Model\RowExtension;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\RowQueryResolver;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -71,6 +72,7 @@ class RowQueryResolverTest extends TestCase {
 			$parameters['search'] ?? null,
 			$parameters['fields'] ?? null,
 			$parameters['filter'] ?? null,
+			$parameters['extend'] ?? null,
 		);
 		return $this->resolver->resolve($query, $columns ?? $this->columns, $viewFilter, $defaultSort);
 	}
@@ -459,5 +461,46 @@ class RowQueryResolverTest extends TestCase {
 		$criteria = $this->resolve(['sort' => '-parent'], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
 
 		$this->assertSame([['columnId' => 8, 'mode' => 'DESC']], $criteria['sort']);
+	}
+
+	public function testNothingIsExtendedByDefault(): void {
+		$this->assertSame([], $this->resolve([])['extendColumnIds']);
+	}
+
+	public function testRelationsAreExtendedByTheirNameInTheObjectShape(): void {
+		$unnamed = $this->relationColumn(9, '', Column::RELATION_TYPE_TABLE, 40);
+		$columns = [$this->columns[0], $this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40), $unnamed];
+
+		$criteria = $this->resolve(['extend' => 'column_9,parent'], [], [], $columns);
+
+		$this->assertSame([9, 8], $criteria['extendColumnIds']);
+	}
+
+	public function testAColumnIdIsNoNameToExtend(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('8 is not a column of this table or view.');
+
+		$this->resolve(['extend' => '8'], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
+	}
+
+	public function testAnUnknownFieldCannotBeExtended(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('salary is not a column of this table or view.');
+
+		$this->resolve(['extend' => 'salary']);
+	}
+
+	public function testAColumnThatIsNoRelationCannotBeExtended(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('name is not a relation, only relations can be extended.');
+
+		$this->resolve(['extend' => 'name']);
+	}
+
+	public function testTheExtensionOfASingleRowIsResolvedAgainstItsColumns(): void {
+		$columns = [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)];
+
+		$this->assertSame([8], $this->resolver->resolveExtension(new RowExtension(['parent']), $columns));
+		$this->assertSame([], $this->resolver->resolveExtension(new RowExtension(), $columns));
 	}
 }

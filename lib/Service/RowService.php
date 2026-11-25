@@ -163,7 +163,7 @@ class RowService extends SuperService {
 	/**
 	 * Lists a page of the rows of a table or view, filtered, searched and sorted by the query.
 	 *
-	 * @return array{rows: Row2[], total: int}
+	 * @return array{rows: Row2[], total: int, extendColumnIds: list<int>}
 	 * @throws BadRequestError
 	 * @throws InternalError
 	 * @throws NotFoundError
@@ -201,7 +201,7 @@ class RowService extends SuperService {
 
 		$criteria = $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort);
 		if ($criteria['matchesNothing']) {
-			return ['rows' => [], 'total' => 0];
+			return ['rows' => [], 'total' => 0, 'extendColumnIds' => $criteria['extendColumnIds']];
 		}
 
 		$allColumnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
@@ -228,7 +228,7 @@ class RowService extends SuperService {
 			$columns,
 			static fn (Column $column): bool => in_array($column->getId(), $returnedColumnIds, true),
 		)));
-		return ['rows' => $rows, 'total' => $total];
+		return ['rows' => $rows, 'total' => $total, 'extendColumnIds' => $criteria['extendColumnIds']];
 	}
 
 	/**

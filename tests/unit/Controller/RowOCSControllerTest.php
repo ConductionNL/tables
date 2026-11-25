@@ -11,8 +11,11 @@ namespace OCA\Tables\Tests\Unit\Controller;
 
 use OC\AppFramework\OCS\V2Response;
 use OCA\Tables\Controller\RowOCSController;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Db\Table;
+use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -22,6 +25,8 @@ use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
+use OCA\Tables\Service\RowQueryResolver;
+use OCA\Tables\Service\RowRelationExtender;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
@@ -62,6 +67,8 @@ class RowOCSControllerTest extends TestCase {
 			$this->federationService,
 			$this->rowObjectSerializer,
 			new RowObjectXmlShaper(),
+			new RowQueryResolver($this->createMock(RowSleeveMapper::class), $this->createMock(ViewMapper::class), $this->createMock(LoggerInterface::class)),
+			new RowRelationExtender($this->rowService, $this->rowObjectSerializer),
 		);
 	}
 
@@ -178,7 +185,7 @@ class RowOCSControllerTest extends TestCase {
 				null,
 				'user1',
 			)
-			->willReturn(['rows' => [$this->row(7)], 'total' => 5]);
+			->willReturn(['rows' => [$this->row(7)], 'total' => 5, 'extendColumnIds' => []]);
 
 		$response = $this->controller->getRows('tables', 3, page: '2', limit: '2', sort: 'name');
 
@@ -213,7 +220,7 @@ class RowOCSControllerTest extends TestCase {
 				null,
 				'user1',
 			)
-			->willReturn(['rows' => [$this->row(7)], 'total' => 1]);
+			->willReturn(['rows' => [$this->row(7)], 'total' => 1, 'extendColumnIds' => []]);
 		$this->rowObjectSerializer->method('serializeAll')->willReturn([['@self' => ['id' => self::UUID], 'owner' => self::UUID]]);
 
 		$response = $this->controller->getRows('tables', 3, sort: '-owner', filter: ['owner' => self::UUID], shape: $shape);
@@ -227,7 +234,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowService->expects($this->once())
 			->method('findPage')
 			->with($this->anything(), null, 5, 'user1')
-			->willReturn(['rows' => [], 'total' => 0]);
+			->willReturn(['rows' => [], 'total' => 0, 'extendColumnIds' => []]);
 
 		$data = $this->controller->getRows('views', 5)->getData();
 
@@ -293,7 +300,7 @@ class RowOCSControllerTest extends TestCase {
 
 	public function testGetRowsInTheObjectShape(): void {
 		$rows = [$this->row(7), $this->row(8)];
-		$this->rowService->method('findPage')->willReturn(['rows' => $rows, 'total' => 2]);
+		$this->rowService->method('findPage')->willReturn(['rows' => $rows, 'total' => 2, 'extendColumnIds' => []]);
 		$this->rowObjectSerializer->expects($this->once())
 			->method('serializeAll')
 			->with($rows)
@@ -322,7 +329,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->responseFormat = $format;
 		$this->rowService->method('resolveRowId')->willReturn(7);
 		$this->rowService->method('findInNode')->willReturn($this->row(7));
-		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(7)], 'total' => 1]);
+		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(7)], 'total' => 1, 'extendColumnIds' => []]);
 		$object = ['@self' => ['id' => self::UUID, 'rowId' => 7, 'updatedBy' => null], 'name' => 'Alice', 'age' => null];
 		$this->rowObjectSerializer->method('serialize')->willReturn($object);
 		$this->rowObjectSerializer->method('serializeAll')->willReturn([$object]);
@@ -524,5 +531,132 @@ class RowOCSControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_OK, $this->controller->createRow($nodeCollection, 3, ['name' => 'Bob'], 'object')->getStatus());
 		$this->assertSame(Http::STATUS_OK, $this->controller->updateRow($nodeCollection, 3, '7', ['name' => 'Bob'], 'object')->getStatus());
+	}
+
+	/**
+	 * A task with a relation owner to row 21 of table 40 and a text title.
+	 */
+	private function taskWithOwner(): Row2 {
+		$owner = new Column();
+		$owner->setId(2);
+		$owner->setTechnicalName('owner');
+		$owner->setType(Column::TYPE_RELATION);
+		$owner->setCustomSettings(json_encode([Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => 40]));
+		$title = new Column();
+		$title->setId(1);
+		$title->setTechnicalName('title');
+		$title->setType(Column::TYPE_TEXT);
+
+		$row = $this->row(7);
+		$row->setData([['columnId' => 1, 'value' => 'task'], ['columnId' => 2, 'value' => 21]]);
+		$row->setDataByAlias(['title' => ['columnId' => 1, 'value' => 'task'], 'owner' => ['columnId' => 2, 'value' => 21]]);
+		$row->setColumnsByAlias(['title' => $title, 'owner' => $owner]);
+		return $row;
+	}
+
+	private function expectOwnerTarget(int $requests = 1): void {
+		$target = new Row2();
+		$target->setId(21);
+		$this->rowService->expects($this->exactly($requests))
+			->method('findReadableRows')
+			->with([21], 40, null, 'user1')
+			->willReturn([21 => $target]);
+		$this->rowObjectSerializer->method('serializeAll')->willReturnCallback(
+			fn (array $rows): array => $rows[0]->getId() === 21
+				? [['@self' => ['id' => 'target-uuid', 'rowId' => 21], 'name' => 'Bob']]
+				: [['@self' => ['id' => self::UUID, 'rowId' => 7], 'title' => 'task', 'owner' => 'target-uuid']],
+		);
+		$this->rowObjectSerializer->method('serialize')->willReturn(['@self' => ['id' => self::UUID, 'rowId' => 7], 'title' => 'task', 'owner' => 'target-uuid']);
+	}
+
+	public function testGetRowExtendsARelationInTheObjectShape(): void {
+		$this->rowService->method('resolveRowId')->willReturn(7);
+		$this->rowService->method('findInNode')->willReturn($this->taskWithOwner());
+		$this->expectOwnerTarget();
+
+		$response = $this->controller->getRow('tables', 3, '7', 'object', 'owner');
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['@self' => ['id' => 'target-uuid', 'rowId' => 21], 'name' => 'Bob'], $response->getData()['owner']);
+		$this->assertSame('task', $response->getData()['title']);
+	}
+
+	public function testGetRowExtendsARelationInTheCellsShape(): void {
+		$this->rowService->method('resolveRowId')->willReturn(7);
+		$this->rowService->method('findInNode')->willReturn($this->taskWithOwner());
+		$this->expectOwnerTarget();
+
+		$data = $this->controller->getRow('tables', 3, '7', null, 'owner')->getData();
+
+		$this->assertSame(['columnId' => 2, 'value' => ['@self' => ['id' => 'target-uuid', 'rowId' => 21], 'name' => 'Bob']], $data['data'][1]);
+		$this->assertSame('Bob', $data['dataByAlias']['owner']['value']['name']);
+	}
+
+	/**
+	 * @dataProvider xmlResponseFormat
+	 */
+	public function testAnExtendedRelationIsANestedRowInXml(?string $format): void {
+		$this->responseFormat = $format;
+		$this->rowService->method('resolveRowId')->willReturn(7);
+		$this->rowService->method('findInNode')->willReturn($this->taskWithOwner());
+		$this->expectOwnerTarget(2);
+
+		foreach ([$this->controller->getRow('tables', 3, '7', 'object', 'owner'), $this->controller->getRow('tables', 3, '7', 'cells', 'owner')] as $index => $response) {
+			$xml = simplexml_load_string((new V2Response($response, 'xml'))->render());
+			$owner = $index === 0 ? $xml->data->owner : $xml->data->data->element[1]->value;
+			$this->assertSame('target-uuid', (string)$owner->self['id'], 'response ' . $index);
+			$this->assertSame('21', (string)$owner->self['rowId'], 'response ' . $index);
+			$this->assertSame('Bob', (string)$owner->name, 'response ' . $index);
+		}
+	}
+
+	public function testGetRowsExtendsTheRelationsOfAPage(): void {
+		$this->rowService->method('findPage')
+			->with($this->callback(fn (RowListQuery $query): bool => $query->extend->fields === ['owner']))
+			->willReturn(['rows' => [$this->taskWithOwner()], 'total' => 1, 'extendColumnIds' => [2]]);
+		$this->expectOwnerTarget();
+
+		$objects = $this->controller->getRows('tables', 3, shape: 'object', extend: 'owner')->getData()['results'];
+		$this->assertSame('Bob', $objects[0]['owner']['name']);
+	}
+
+	public function testAnUnreadableTargetIsNotExtended(): void {
+		$this->rowService->method('findPage')->willReturn(['rows' => [$this->taskWithOwner()], 'total' => 1, 'extendColumnIds' => [2]]);
+		$this->rowService->method('findReadableRows')->willReturn([]);
+		$this->rowObjectSerializer->method('serializeAll')->willReturn([['@self' => ['id' => self::UUID, 'rowId' => 7], 'title' => 'task', 'owner' => 'target-uuid']]);
+
+		$this->assertSame('target-uuid', $this->controller->getRows('tables', 3, shape: 'object', extend: 'owner')->getData()['results'][0]['owner']);
+		$this->assertSame(21, $this->controller->getRows('tables', 3, extend: 'owner')->getData()['results'][0]['data'][1]['value']);
+	}
+
+	/**
+	 * @return array<string, array{string, string}>
+	 */
+	public static function invalidExtend(): array {
+		return [
+			'an unknown field' => ['salary', 'salary is not a column of this table or view.'],
+			'a field that is no relation' => ['title', 'title is not a relation, only relations can be extended.'],
+			'an empty entry' => ['owner,', 'extend contains an empty entry.'],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidExtend
+	 */
+	public function testGetRowRefusesAnInvalidExtend(string $extend, string $message): void {
+		$this->rowService->method('resolveRowId')->willReturn(7);
+		$this->rowService->method('findInNode')->willReturn($this->taskWithOwner());
+		$this->rowService->expects($this->never())->method('findReadableRows');
+
+		$response = $this->controller->getRow('tables', 3, '7', 'object', $extend);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame($message, $response->getData()['message']);
+	}
+
+	public function testGetRowsRefusesAnExtendWithAnEmptyEntry(): void {
+		$this->rowService->expects($this->never())->method('findPage');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('tables', 3, extend: ',')->getStatus());
 	}
 }

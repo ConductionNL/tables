@@ -17,6 +17,7 @@ use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
+use OCA\Tables\Model\RowExtension;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -39,7 +40,7 @@ use Psr\Log\LoggerInterface;
  *
  * @psalm-type ResolvedFilter = array{columnId: int, operator: string, value: string, literal?: true}
  * @psalm-type ResolvedSortRule = array{columnId: int, mode: 'ASC'|'DESC'}
- * @psalm-type RowListCriteria = array{columnIds: list<int>, filter: list<list<ResolvedFilter>>, sort: list<ResolvedSortRule>, matchesNothing: bool}
+ * @psalm-type RowListCriteria = array{columnIds: list<int>, filter: list<list<ResolvedFilter>>, sort: list<ResolvedSortRule>, matchesNothing: bool, extendColumnIds: list<int>}
  */
 class RowQueryResolver {
 	public const META_FIELDS = [
@@ -154,7 +155,36 @@ class RowQueryResolver {
 			'filter' => $this->combineFilters($viewFilter, $requestFilters, $searchFilters),
 			'sort' => $query->sort === [] ? $defaultSort : $this->resolveSort($query->sort, $columnsByName),
 			'matchesNothing' => $searchFilters === [] || $hasUnmatchableFilter,
+			'extendColumnIds' => $this->resolveExtension($query->extend, $columns),
 		];
+	}
+
+	/**
+	 * The relation columns to extend, named as in the object shape: by technical name, or
+	 * as column_{id} for a column without one.
+	 *
+	 * @param Column[] $columns the columns the user can see
+	 * @return list<int>
+	 * @throws BadRequestError
+	 */
+	public function resolveExtension(RowExtension $extension, array $columns): array {
+		$columnsByName = [];
+		foreach ($columns as $column) {
+			$columnsByName[RowObjectInputConverter::nameOf($column)] = $column;
+		}
+
+		$columnIds = [];
+		foreach ($extension->fields as $field) {
+			$column = $columnsByName[$field] ?? null;
+			if ($column === null) {
+				throw new BadRequestError(sprintf('%s is not a column of this table or view.', $field));
+			}
+			if ($column->getType() !== Column::TYPE_RELATION) {
+				throw new BadRequestError(sprintf('%s is not a relation, only relations can be extended.', $field));
+			}
+			$columnIds[] = $column->getId();
+		}
+		return $columnIds;
 	}
 
 	/**

@@ -23,8 +23,9 @@ class RowListQueryTest extends TestCase {
 		?string $search = null,
 		?string $fields = null,
 		mixed $filter = null,
+		?string $extend = null,
 	): RowListQuery {
-		return RowListQuery::createFromRequest($page, $offset, $limit, $sort, $search, $fields, $filter);
+		return RowListQuery::createFromRequest($page, $offset, $limit, $sort, $search, $fields, $filter, $extend);
 	}
 
 	public function testDefaults(): void {
@@ -37,6 +38,16 @@ class RowListQueryTest extends TestCase {
 		$this->assertNull($query->search);
 		$this->assertNull($query->fields);
 		$this->assertSame([], $query->filters);
+		$this->assertTrue($query->extend->isEmpty());
+	}
+
+	public function testExtendIsAListOfNames(): void {
+		$this->assertSame(['owner', 'column_7'], $this->query(extend: 'owner, column_7')->extend->fields);
+	}
+
+	public function testExtendWithAnEmptyEntryIsRejected(): void {
+		$this->expectException(InvalidArgumentException::class);
+		$this->query(extend: 'owner,');
 	}
 
 	public function testPageIsConvertedToAnOffset(): void {
