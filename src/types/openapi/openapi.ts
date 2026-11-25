@@ -7066,7 +7066,7 @@ export interface operations {
                      * @description Technical name of the format that every element is checked against
                      * @default null
                      */
-                    readonly format?: string | null;
+                    readonly valueFormat?: string | null;
                 };
             };
         };

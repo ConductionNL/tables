@@ -472,7 +472,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @param 'table'|'view' $baseNodeType Context type of the column creation
 	 * @param array<string, mixed> $customSettings Custom settings for the
 	 *                                             column, such as arrayMaxItems, the number of elements a cell can hold (1 to 1000, 100 when not given)
-	 * @param string|null $format Technical name of the format that every element is checked against
+	 * @param string|null $valueFormat Technical name of the format that every element is checked against
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
 	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
@@ -486,7 +486,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
 	#[UserRateLimit(limit: 20, period: 60)]
-	public function createArrayColumn(int $baseNodeId, string $title, string $subtype, ?string $technicalName = null, ?int $numberDecimals = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = [], ?string $format = null): DataResponse {
+	public function createArrayColumn(int $baseNodeId, string $title, string $subtype, ?string $technicalName = null, ?int $numberDecimals = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = [], ?string $valueFormat = null): DataResponse {
 		try {
 			$arraySettings = ArrayColumnSettings::createFromInput($subtype, $customSettings);
 		} catch (\InvalidArgumentException $e) {
@@ -512,7 +512,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 					description: $description,
 					numberDecimals: $numberDecimals,
 					customSettings: json_encode($customSettings),
-					format: $format,
+					format: $valueFormat,
 				),
 				$selectedViewIds
 			);

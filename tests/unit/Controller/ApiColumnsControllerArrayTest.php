@@ -46,7 +46,7 @@ class ApiColumnsControllerArrayTest extends TestCase {
 				&& $dto->getCustomSettings() === '{"arrayMaxItems":5}'))
 			->willReturnCallback(static fn (?string $userId, ?int $tableId, ?int $viewId, ColumnDto $dto): Column => Column::fromDto($dto));
 
-		$response = $this->controller->createArrayColumn(3, 'Scores', 'number', numberDecimals: 2, customSettings: [Column::ARRAY_MAX_ITEMS => 5], format: 'percentage');
+		$response = $this->controller->createArrayColumn(3, 'Scores', 'number', numberDecimals: 2, customSettings: [Column::ARRAY_MAX_ITEMS => 5], valueFormat: 'percentage');
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame('number', $response->getData()['subtype']);
