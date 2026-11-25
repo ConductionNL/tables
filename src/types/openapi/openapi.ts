@@ -3278,7 +3278,7 @@ export interface operations {
                      * @description Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
                      * @default null
                      */
-                    readonly format?: string | null;
+                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -3548,7 +3548,7 @@ export interface operations {
                      * @description Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
                      * @default null
                      */
-                    readonly format?: string | null;
+                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -3771,7 +3771,7 @@ export interface operations {
                      * @description Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
                      * @default null
                      */
-                    readonly format?: string | null;
+                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -6330,7 +6330,7 @@ export interface operations {
                      * @description Technical name of the format that values are checked against
                      * @default null
                      */
-                    readonly format?: string | null;
+                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -6503,7 +6503,7 @@ export interface operations {
                      * @description Technical name of the format that values are checked against
                      * @default null
                      */
-                    readonly format?: string | null;
+                    readonly valueFormat?: string | null;
                 };
             };
         };
