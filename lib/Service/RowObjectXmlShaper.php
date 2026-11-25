@@ -33,7 +33,8 @@ use OCA\Tables\ResponseDefinitions;
  *   become U+FFFD, because XMLWriter writes them as they are and the document would not
  *   be well-formed;
  * - a list becomes `<element>` children, an object child elements by key, both by the
- *   same rules.
+ *   same rules; an object with `@self`, the target row of an extended relation, is
+ *   shaped as a row.
  *
  * @psalm-import-type TablesRowObject from ResponseDefinitions
  * @psalm-import-type TablesRowValidationError from ResponseDefinitions
@@ -146,7 +147,10 @@ class RowObjectXmlShaper {
 	 * @return array<array-key, mixed>
 	 */
 	private function shapeArray(array $value): array {
-		return array_is_list($value) ? array_map($this->shapeValue(...), $value) : $this->shapeObject($value);
+		if (array_is_list($value)) {
+			return array_map($this->shapeValue(...), $value);
+		}
+		return array_key_exists('@self', $value) ? $this->shapeRow($value) : $this->shapeObject($value);
 	}
 
 	private function text(mixed $value): string {
