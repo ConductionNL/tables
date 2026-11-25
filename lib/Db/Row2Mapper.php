@@ -328,7 +328,10 @@ class Row2Mapper {
 						$qb->expr()->eq($alias . '.column_id', $qb->createNamedParameter($sortData['columnId']))
 					)
 				);
-				$qb->addOrderBy($qb->func()->max($alias . '.value'), $sortData['mode']);
+				$sortValue = $column->getType() === Column::TYPE_RELATION
+					? $this->joinRelationLabel($qb, $alias, $column)
+					: $alias . '.value';
+				$qb->addOrderBy($qb->func()->max($sortValue), $sortData['mode']);
 			} elseif (Column::isValidMetaTypeId($sortData['columnId'])) {
 				$fieldName = match ($sortData['columnId']) {
 					Column::TYPE_META_ID => 'id',
@@ -354,6 +357,37 @@ class Row2Mapper {
 			}
 			$i++;
 		}
+	}
+
+	/**
+	 * Joins the cell of the label column of the target row to the joined relation cell, and
+	 * returns the value to sort by: the label as its column stores it, so a relation sorts
+	 * as its target table sorts on the label column (selections by option id, usergroups by
+	 * the highest user, group or team id). A row without a target, or whose target no longer
+	 * exists or has no label, sorts as an empty cell. Without a label column it is the
+	 * target row id.
+	 *
+	 * @throws InternalError
+	 */
+	private function joinRelationLabel(IQueryBuilder $qb, string $relationAlias, Column $relationColumn): string {
+		$labelColumnId = $relationColumn->getCustomSettingsArray()[Column::RELATION_LABEL_COLUMN] ?? null;
+		try {
+			$labelColumn = is_numeric($labelColumnId) ? $this->columnMapper->find((int)$labelColumnId) : null;
+		} catch (DoesNotExistException) {
+			$labelColumn = null;
+		}
+		if ($labelColumn === null) {
+			return $relationAlias . '.value';
+		}
+
+		$labelAlias = $relationAlias . '_label';
+		$qb->leftJoin($relationAlias, 'tables_row_cells_' . $labelColumn->getType(), $labelAlias,
+			$qb->expr()->andX(
+				$qb->expr()->eq($relationAlias . '.value', $labelAlias . '.row_id'),
+				$qb->expr()->eq($labelAlias . '.column_id', $qb->createNamedParameter($labelColumn->getId(), IQueryBuilder::PARAM_INT))
+			)
+		);
+		return $labelAlias . '.value';
 	}
 
 	/**

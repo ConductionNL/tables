@@ -188,6 +188,41 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame(['total' => 5, 'limit' => 2, 'page' => 2, 'pages' => 3], array_diff_key($data, ['results' => true]));
 	}
 
+	/**
+	 * @return array<string, array{?string, string}>
+	 */
+	public static function shapeAndFormat(): array {
+		return [
+			'cells in JSON' => [null, 'json'],
+			'object in JSON' => ['object', 'json'],
+			'object in XML' => ['object', 'xml'],
+		];
+	}
+
+	/**
+	 * @dataProvider shapeAndFormat
+	 */
+	public function testRelationFilterAndSortDoNotDependOnTheShape(?string $shape, string $format): void {
+		$this->responseFormat = $format;
+		$this->rowService->expects($this->once())
+			->method('findPage')
+			->with(
+				$this->callback(fn (RowListQuery $query): bool => $query->sort === [['field' => 'owner', 'mode' => 'DESC']]
+					&& $query->filters === [['field' => 'owner', 'operator' => null, 'value' => self::UUID]]),
+				3,
+				null,
+				'user1',
+			)
+			->willReturn(['rows' => [$this->row(7)], 'total' => 1]);
+		$this->rowObjectSerializer->method('serializeAll')->willReturn([['@self' => ['id' => self::UUID], 'owner' => self::UUID]]);
+
+		$response = $this->controller->getRows('tables', 3, sort: '-owner', filter: ['owner' => self::UUID], shape: $shape);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(1, $response->getData()['total']);
+		$this->assertCount(1, $response->getData()['results']);
+	}
+
 	public function testGetRowsOnAViewListsWithinTheView(): void {
 		$this->rowService->expects($this->once())
 			->method('findPage')
