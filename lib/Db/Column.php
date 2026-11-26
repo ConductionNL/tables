@@ -145,6 +145,8 @@ class Column extends EntitySuper implements JsonSerializable {
 	public const RELATION_TARGET_ID = 'targetId';
 	public const RELATION_LABEL_COLUMN = 'labelColumn';
 	public const RELATION_TARGET_SET_BY = 'targetSetBy';
+	// the custom setting that lets a relation hold a list of targets instead of one
+	public const RELATION_MULTIPLE_ITEMS = 'relationMultipleItems';
 	public const RELATION_TYPE_TABLE = 'table';
 	public const RELATION_TYPE_VIEW = 'view';
 
@@ -276,6 +278,22 @@ class Column extends EntitySuper implements JsonSerializable {
 	}
 
 	/**
+	 * Whether the column is a relation that holds a list of targets instead of one.
+	 */
+	public function isMultiRelation(): bool {
+		return $this->type === self::TYPE_RELATION
+			&& ($this->getCustomSettingsArray()[self::RELATION_MULTIPLE_ITEMS] ?? false) === true;
+	}
+
+	/**
+	 * Whether a cell of the column holds a list of elements in order, stored as a cell per
+	 * element with its position: array columns and relations with several targets.
+	 */
+	public function holdsList(): bool {
+		return $this->isArrayColumn() || $this->isMultiRelation();
+	}
+
+	/**
 	 * The type whose cell table holds the column's values: the element type for an array column.
 	 *
 	 * @throws ValueError
@@ -286,11 +304,19 @@ class Column extends EntitySuper implements JsonSerializable {
 
 	/**
 	 * A copy of an array column that describes one of its elements: the element's type and
-	 * subtype, with the array column's id, title, format and other settings.
+	 * subtype, with the array column's id, title, format and other settings. For a relation
+	 * with several targets it is the relation as it holds one target.
 	 *
-	 * @throws ValueError when the column is no array column of a known element type
+	 * @throws ValueError when the column is no array column of a known element type, nor a relation with several targets
 	 */
 	public function getElementColumn(): self {
+		if ($this->isMultiRelation()) {
+			$elementColumn = clone $this;
+			$settings = $this->getCustomSettingsArray();
+			unset($settings[self::RELATION_MULTIPLE_ITEMS]);
+			$elementColumn->customSettings = json_encode($settings, JSON_THROW_ON_ERROR);
+			return $elementColumn;
+		}
 		$elementType = $this->isArrayColumn() ? (self::ARRAY_ELEMENT_TYPES[(string)$this->subtype] ?? null) : null;
 		if ($elementType === null) {
 			throw new ValueError('Column ' . (string)$this->id . ' is no array column of a known element type.');
@@ -304,9 +330,13 @@ class Column extends EntitySuper implements JsonSerializable {
 	}
 
 	/**
-	 * How many elements a cell of an array column can hold.
+	 * How many elements a cell of an array column can hold; a relation holds at most the
+	 * default number of targets.
 	 */
 	public function getArrayMaxItems(): int {
+		if (!$this->isArrayColumn()) {
+			return self::ARRAY_DEFAULT_MAX_ITEMS;
+		}
 		$maxItems = $this->getCustomSettingsArray()[self::ARRAY_MAX_ITEMS] ?? null;
 		return is_int($maxItems) ? $maxItems : self::ARRAY_DEFAULT_MAX_ITEMS;
 	}

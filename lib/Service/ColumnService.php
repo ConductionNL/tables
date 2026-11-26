@@ -14,6 +14,7 @@ use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Constants\ColumnType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -60,6 +61,7 @@ class ColumnService extends SuperService {
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly FormatService $formatService,
 		private readonly FormatValueValidator $formatValueValidator,
+		private readonly RowCellRelationMapper $rowCellRelationMapper,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -387,6 +389,7 @@ class ColumnService extends SuperService {
 			$previousStorageType = $item->getStorageType();
 			$previousFormat = $item->getFormat();
 			$previousAllowedPattern = $item->getTextAllowedPattern();
+			$wasMultiRelation = $item->isMultiRelation();
 
 			if ($title !== null) {
 				$item->setTitle($title);
@@ -449,6 +452,10 @@ class ColumnService extends SuperService {
 			$this->validateCustomSettings($columnDto->getCustomSettings());
 			$item->setCustomSettings($this->authorizeRelationTarget($columnDto->getCustomSettings(), $userId, $item->getCustomSettings()));
 			$this->assertArrayColumnIsValid($item);
+			$switchesTargetCount = $item->getType() === Column::TYPE_RELATION && $item->isMultiRelation() !== $wasMultiRelation;
+			if ($switchesTargetCount && $wasMultiRelation) {
+				$this->assertHoldsOneTargetPerRow($item);
+			}
 			$checksValuesDifferently = $item->getType() !== $previousType
 				|| $item->getFormat() !== $previousFormat
 				|| (string)$item->getTextAllowedPattern() !== (string)$previousAllowedPattern;
@@ -459,6 +466,10 @@ class ColumnService extends SuperService {
 			$this->updateMetadata($item, $userId);
 			try {
 				$updatedColumn = $this->mapper->update($item);
+				if ($switchesTargetCount) {
+					// the targets a row holds become a list of one, or the one target of the row
+					$this->rowCellRelationMapper->setPositionForColumn($updatedColumn->getId(), $updatedColumn->isMultiRelation() ? 0 : null);
+				}
 				// stored values are kept when they fail the new criteria; the count tells how many do
 				if ($checksValuesDifferently) {
 					$updatedColumn->setFailingValuesCount($this->formatValueValidator->countFailingValues($updatedColumn));
@@ -518,6 +529,16 @@ class ColumnService extends SuperService {
 			}
 		}
 
+		if (isset($settings[Column::RELATION_MULTIPLE_ITEMS]) && !is_bool($settings[Column::RELATION_MULTIPLE_ITEMS])) {
+			$translatedMessage = $this->l->t('Multiple relation targets must be a boolean value.');
+			throw new BadRequestError(
+				$translatedMessage,
+				0,
+				null,
+				$translatedMessage
+			);
+		}
+
 		if (isset($settings['showPreview']) && !is_bool($settings['showPreview'])) {
 			$translatedMessage = $this->l->t('Show preview must be a boolean value.');
 			throw new BadRequestError(
@@ -562,6 +583,25 @@ class ColumnService extends SuperService {
 			if ($default !== null && $default !== '') {
 				throw new BadRequestError('Array columns have no default value.');
 			}
+		}
+	}
+
+	/**
+	 * A relation can hold a single target again only when no row holds more than one.
+	 *
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 */
+	private function assertHoldsOneTargetPerRow(Column $column): void {
+		try {
+			$hasSeveralTargets = $this->rowCellRelationMapper->hasRowWithSeveralTargets($column->getId());
+		} catch (\OCP\DB\Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($hasSeveralTargets) {
+			$translatedMessage = $this->l->t('The relation cannot hold a single target, because some rows hold more than one. Remove the extra targets first.');
+			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
 		}
 	}
 

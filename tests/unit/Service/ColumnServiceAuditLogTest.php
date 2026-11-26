@@ -13,6 +13,7 @@ use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Helper\UserHelper;
@@ -61,6 +62,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			$this->auditLogService,
 			$this->createMock(FormatService::class),
 			$this->createMock(FormatValueValidator::class),
+			$this->createMock(RowCellRelationMapper::class),
 		);
 
 		$column = new Column();
