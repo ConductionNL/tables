@@ -75,6 +75,7 @@ final class ContextServiceSlugTest extends TestCase {
 			$this->createMock(IURLGenerator::class),
 			$this->tableMapper,
 			$this->createMock(ViewMapper::class),
+			$this->createMock(RelationTargetService::class),
 		);
 	}
 

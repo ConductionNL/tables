@@ -63,6 +63,7 @@ class ContextService {
 		protected IURLGenerator $urlGenerator,
 		private TableMapper $tableMapper,
 		private ViewMapper $viewMapper,
+		private RelationTargetService $relationTargetService,
 	) {
 	}
 
@@ -934,7 +935,7 @@ class ContextService {
 			if ($node['node_type'] === Application::NODE_TYPE_TABLE) {
 				try {
 					$table = $tableService->find($node['node_id']);
-					$tableScheme = $tableService->getScheme($node['node_id'], $userId)->jsonSerialize();
+					$tableScheme = $tableService->getScheme($node['node_id'], $userId, $contextId)->jsonSerialize();
 					$tables[$node['node_id']] = $tableScheme;
 					$node['node_uuid'] = $table->getUuid();
 					$node['node_title'] = $table->getTitle();
@@ -950,7 +951,7 @@ class ContextService {
 					if (isset($tables[$view->getTableId()])) {
 						continue;
 					}
-					$tables[$view->getTableId()] = $tableService->getScheme($view->getTableId(), $userId)->jsonSerialize();
+					$tables[$view->getTableId()] = $tableService->getScheme($view->getTableId(), $userId, $contextId)->jsonSerialize();
 				} catch (InternalError|PermissionError|NotFoundError $e) {
 					$this->logger->error('Failed to enhance context scheme for view node: ' . $e->getMessage(), ['exception' => $e]);
 				}
@@ -1034,7 +1035,54 @@ class ContextService {
 			}
 		}
 
+		$changes['unresolvedRelations'] = $this->unresolvableRelations($changes['addTables'], $changes['modifyTables'], $userId);
+
 		return $changes;
+	}
+
+	/**
+	 * The relation columns the import would add or change whose target it would not resolve; a
+	 * target among the tables and views the import adds resolves.
+	 *
+	 * @param list<array<string, mixed>> $addedTables
+	 * @param array<string, array<string, mixed>> $modifiedTables changes by table uuid
+	 * @return list<array{tableUuid: string, columnUuid: string, columnTitle: string}>
+	 * @throws InternalError
+	 */
+	private function unresolvableRelations(array $addedTables, array $modifiedTables, string $userId): array {
+		$importedColumns = [];
+		$addedNodes = [];
+		foreach ($addedTables as $table) {
+			$tableUuid = (string)($table['uuid'] ?? '');
+			$addedNodes[RelationTargetService::importedNodeKey('table', $tableUuid)] = true;
+			foreach ($table['views'] ?? [] as $view) {
+				$addedNodes[RelationTargetService::importedNodeKey('view', (string)($view['uuid'] ?? ''))] = true;
+			}
+			foreach ($table['columns'] ?? [] as $column) {
+				$importedColumns[] = [$tableUuid, $column];
+			}
+		}
+		foreach ($modifiedTables as $tableUuid => $changes) {
+			foreach ($changes['columns']['addColumns'] ?? [] as $column) {
+				$importedColumns[] = [(string)$tableUuid, $column];
+			}
+			foreach ($changes['columns']['modifyColumns'] ?? [] as $change) {
+				$importedColumns[] = [(string)$tableUuid, $change['to'] ?? []];
+			}
+		}
+
+		$unresolvable = [];
+		foreach ($importedColumns as [$tableUuid, $column]) {
+			$reference = is_array($column['customSettings'] ?? null) ? RelationTargetService::referenceIn($column['customSettings']) : null;
+			if ($reference !== null && !$this->relationTargetService->canResolve($reference, $userId, $addedNodes)) {
+				$unresolvable[] = [
+					'tableUuid' => $tableUuid,
+					'columnUuid' => (string)($column['uuid'] ?? ''),
+					'columnTitle' => (string)($column['title'] ?? ''),
+				];
+			}
+		}
+		return $unresolvable;
 	}
 
 	/**
@@ -1069,11 +1117,23 @@ class ContextService {
 		$viewService = \OCP\Server::get(ViewService::class);
 		$columnService = \OCP\Server::get(ColumnService::class);
 
+		// relations are pointed at their targets once every table and view of the scheme exists
+		$importedNodes = [];
+		$relationTargets = [];
 		foreach ($tables['addTables'] as $tableScheme) {
 			$tableService->validateTableScheme($tableScheme);
 			$table = $tableService->importTable($tableScheme, $userId);
+			if (is_string($tableScheme['uuid'] ?? null) && $tableScheme['uuid'] !== '') {
+				$importedNodes[RelationTargetService::importedNodeKey('table', $tableScheme['uuid'])] = $table->getId();
+			}
 			foreach ($tableScheme['columns'] as $columnData) {
-				$columnService->importColumn($table, $columnData);
+				$settings = is_array($columnData['customSettings'] ?? null) ? $columnData['customSettings'] : [];
+				$columnData['customSettings'] = RelationTargetService::withoutTarget($settings);
+				$columnId = $columnService->importColumn($table, $columnData);
+				$reference = RelationTargetService::referenceIn($settings);
+				if ($reference !== null) {
+					$relationTargets[$columnId] = $reference;
+				}
 			}
 			$newColumns = $columnService->findAllByTable($table->getId(), $userId, $table);
 			$columnsMap = [];
@@ -1085,8 +1145,14 @@ class ContextService {
 				$viewData['columnSettings'] = ColumnSettings::createViewSettingsFromInputArray($viewData['columnSettings'], $columnsMap)->jsonSerialize();
 				$viewData['sort'] = SortRuleSet::createFromInputArray($viewData['sort'], $columnsMap)->jsonSerialize();
 				$viewData['filter'] = FilterSet::createFromInputArray($viewData['filter'], $columnsMap)->jsonSerialize();
-				$viewService->importView($table->getId(), $viewData, $userId);
+				$view = $viewService->importView($table->getId(), $viewData, $userId);
+				if (is_string($viewData['uuid'] ?? null) && $viewData['uuid'] !== '') {
+					$importedNodes[RelationTargetService::importedNodeKey('view', $viewData['uuid'])] = $view->getId();
+				}
 			}
+		}
+		foreach ($relationTargets as $columnId => $reference) {
+			$this->relationTargetService->attach($columnId, $reference, $userId, $importedNodes);
 		}
 
 		foreach ($tables['modifyTables'] as $tableScheme) {
@@ -1095,7 +1161,7 @@ class ContextService {
 			}
 			$tableService->validateTableScheme($tableScheme);
 			$table = $this->tableMapper->findByUuid($tableScheme['uuid']);
-			$tableService->updateTableStructure($table->getId(), $tableScheme['columns'], $tableScheme['views'], $tableScheme['columnOrder'], $tableScheme['sort'], $userId);
+			$tableService->updateTableStructure($table->getId(), $tableScheme['columns'], $tableScheme['views'], $tableScheme['columnOrder'], $tableScheme['sort'], $userId, $importedNodes);
 		}
 
 		$context = $this->contextMapper->findById($contextId, $userId);

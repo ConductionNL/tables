@@ -301,6 +301,10 @@ class ContextController extends AOCSController {
 	/**
 	 * [api v2] Export the scheme of a context
 	 *
+	 * The target of a relation column is not exported by id but as customSettings.relationTarget: its
+	 * type and uuid, the slugs of this application and of the target in it when the target is in it,
+	 * and its label column by uuid and technical name.
+	 *
 	 * @param int $contextId ID of the context
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN, array{message: string}, array{}>
@@ -326,6 +330,9 @@ class ContextController extends AOCSController {
 
 	/**
 	 * [api v2] Preview the changes that would be applied to a context scheme
+	 *
+	 * unresolvedRelations lists the relation columns the import would add or change whose target
+	 * would not resolve.
 	 *
 	 * @param int $contextId ID of the context
 	 * @psalm-param TablesContext $updateScheme New scheme of the context
@@ -358,6 +365,10 @@ class ContextController extends AOCSController {
 
 	/**
 	 * [api v2] Import the scheme of a context
+	 *
+	 * Relation targets are resolved once all tables and views of the scheme exist: to a table or view
+	 * the import created, else by uuid, else by the slugs of its application and of itself, and only
+	 * to one the user can read. A target that does not resolve leaves the column without one.
 	 *
 	 * @param int $contextId ID of the context
 	 * @param string $name Title of the context

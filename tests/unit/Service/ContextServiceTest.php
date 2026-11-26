@@ -71,6 +71,7 @@ final class ContextServiceTest extends TestCase {
 			$urlGenerator,
 			$this->createMock(TableMapper::class),
 			$this->createMock(ViewMapper::class),
+			$this->createMock(RelationTargetService::class),
 		);
 	}
 
