@@ -135,12 +135,33 @@ class RowObjectSerializer {
 		if ($value === null || $value === '') {
 			return null;
 		}
+		if ($column->isArrayColumn()) {
+			return $this->elements($column, $value, $relationTargets);
+		}
 		return match (true) {
 			$this->isPlainDatetime($column) => $this->isoDatetime((string)$value, $this->instanceTimezone->get()) ?? $value,
 			$column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK => $this->link($value),
 			$column->getType() === Column::TYPE_RELATION => $this->relation((int)$value, $relationTargets),
 			default => $value,
 		};
+	}
+
+	/**
+	 * The elements of an array cell in their order, each read as a cell of the element type;
+	 * null for a cell without elements.
+	 *
+	 * @param array<int, ?string> $relationTargets
+	 * @return list<mixed>|null
+	 */
+	private function elements(Column $column, mixed $value, array $relationTargets): ?array {
+		if (!is_array($value) || $value === []) {
+			return null;
+		}
+		$elementColumn = $column->getElementColumn();
+		return array_map(
+			fn (mixed $element): mixed => $this->value($elementColumn, $element, $relationTargets),
+			array_values($value),
+		);
 	}
 
 	/**

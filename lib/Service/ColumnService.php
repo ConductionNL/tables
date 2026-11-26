@@ -23,6 +23,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Model\ArrayColumnSettings;
 use OCA\Tables\Model\SelectionOptions;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
@@ -57,6 +58,8 @@ class ColumnService extends SuperService {
 		private readonly UserHelper $userHelper,
 		private readonly ColumnDtoValidator $columnDtoValidator,
 		private readonly AuditLogServiceInterface $auditLogService,
+		private readonly FormatService $formatService,
+		private readonly FormatValueValidator $formatValueValidator,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -295,6 +298,9 @@ class ColumnService extends SuperService {
 		$this->validateCustomSettings($columnDto->getCustomSettings());
 
 		$item = Column::fromDto($columnDto);
+		$this->assertArrayColumnIsValid($item);
+		$this->assertFormatFitsColumn($item, true);
+		$this->assertAllowedPatternIsUsable($item);
 		$item->setTitle($newTitle);
 		$item->setTableId($table->getId());
 		$item->setCustomSettings($this->authorizeRelationTarget($item->getCustomSettings(), $userId));
@@ -377,6 +383,10 @@ class ColumnService extends SuperService {
 			}
 			$this->columnDtoValidator->validate($columnDto);
 			$title = $this->normalizeTitle($columnDto->getTitle(), false);
+			$previousType = $item->getType();
+			$previousStorageType = $item->getStorageType();
+			$previousFormat = $item->getFormat();
+			$previousAllowedPattern = $item->getTextAllowedPattern();
 
 			if ($title !== null) {
 				$item->setTitle($title);
@@ -390,6 +400,16 @@ class ColumnService extends SuperService {
 			if ($columnDto->getSubtype() !== null) {
 				$item->setSubtype($columnDto->getSubtype());
 			}
+			$this->assertStorageIsKept($item, $previousType, $previousStorageType);
+			$requestedFormat = $columnDto->getFormat();
+			if ($requestedFormat !== null) {
+				$item->setFormat($requestedFormat === '' ? null : $requestedFormat);
+			} elseif ($item->getFormat() !== null && !Column::acceptsFormat($item->getType(), $item->getSubtype())) {
+				// a format kept from before a change of type or subtype no longer applies
+				$item->setFormat(null);
+			}
+			// a column whose format went missing can still be edited, as long as it keeps that format
+			$this->assertFormatFitsColumn($item, $item->getFormat() !== $previousFormat || $item->getType() !== $previousType);
 			if ($columnDto->getNumberPrefix() !== null) {
 				$item->setNumberPrefix($columnDto->getNumberPrefix());
 			}
@@ -428,10 +448,21 @@ class ColumnService extends SuperService {
 			$item->setShowUserStatus($columnDto->getShowUserStatus());
 			$this->validateCustomSettings($columnDto->getCustomSettings());
 			$item->setCustomSettings($this->authorizeRelationTarget($columnDto->getCustomSettings(), $userId, $item->getCustomSettings()));
+			$this->assertArrayColumnIsValid($item);
+			$checksValuesDifferently = $item->getType() !== $previousType
+				|| $item->getFormat() !== $previousFormat
+				|| (string)$item->getTextAllowedPattern() !== (string)$previousAllowedPattern;
+			if ($checksValuesDifferently) {
+				$this->assertAllowedPatternIsUsable($item);
+			}
 
 			$this->updateMetadata($item, $userId);
 			try {
 				$updatedColumn = $this->mapper->update($item);
+				// stored values are kept when they fail the new criteria; the count tells how many do
+				if ($checksValuesDifferently) {
+					$updatedColumn->setFailingValuesCount($this->formatValueValidator->countFailingValues($updatedColumn));
+				}
 
 				$this->activityManager->triggerEvent(
 					objectType: ActivityManager::TABLES_OBJECT_COLUMN,
@@ -509,6 +540,82 @@ class ColumnService extends SuperService {
 				);
 			}
 		}
+	}
+
+	/**
+	 * An array column holds elements of a known type, at most the number a cell can hold,
+	 * and has no default value.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function assertArrayColumnIsValid(Column $column): void {
+		if (!$column->isArrayColumn()) {
+			return;
+		}
+		try {
+			ArrayColumnSettings::createFromInput($column->getSubtype(), $column->getCustomSettingsArray());
+		} catch (\InvalidArgumentException $e) {
+			throw new BadRequestError($e->getMessage(), 0, $e);
+		}
+		$defaults = [$column->getTextDefault(), $column->getNumberDefault(), $column->getDatetimeDefault()];
+		foreach ($defaults as $default) {
+			if ($default !== null && $default !== '') {
+				throw new BadRequestError('Array columns have no default value.');
+			}
+		}
+	}
+
+	/**
+	 * The values of a column stay in the cell table they are stored in: a column cannot become an
+	 * array column or stop being one, and an array column keeps the storage type of its elements.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function assertStorageIsKept(Column $column, string $previousType, string $previousStorageType): void {
+		$wasArray = $previousType === Column::TYPE_ARRAY;
+		if ($wasArray !== $column->isArrayColumn()) {
+			throw new BadRequestError('A column cannot become an array column, nor can an array column change its type.');
+		}
+		if (!$wasArray) {
+			return;
+		}
+		if (!isset(Column::ARRAY_ELEMENT_TYPES[$column->getSubtype()]) || $column->getStorageType() !== $previousStorageType) {
+			throw new BadRequestError('The elements of an array column can only change to a type that is stored the same way.');
+		}
+	}
+
+	/**
+	 * Only text line and plain number columns, and arrays of them, can have a format, and a newly
+	 * set format has to be installed, enabled and meant for the type the column stores.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function assertFormatFitsColumn(Column $column, bool $formatIsNew): void {
+		$format = $column->getFormat();
+		if ($format === null) {
+			return;
+		}
+		if (!Column::acceptsFormat($column->getType(), $column->getSubtype())) {
+			$translatedMessage = $this->l->t('Only text line and plain number columns can have a format.');
+			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+		}
+		if ($formatIsNew && $this->formatService->findUsableFormat($format, $column->getStorageType()) === null) {
+			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getStorageType()]);
+			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+		}
+	}
+
+	/**
+	 * Text columns with a format check values against their allowed pattern, so it has to compile.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function assertAllowedPatternIsUsable(Column $column): void {
+		$allowedPattern = (string)$column->getTextAllowedPattern();
+		if ($column->getType() !== Column::TYPE_TEXT || $column->getFormat() === null || $allowedPattern === '') {
+			return;
+		}
+		$this->formatValueValidator->assertPatternIsUsable($allowedPattern);
 	}
 
 	private function hasRelationTarget(array $settings): bool {
@@ -809,6 +916,8 @@ class ColumnService extends SuperService {
 		// add created by display name for UI usage
 		$column->setCreatedByDisplayName($this->userHelper->getUserDisplayName($column->getCreatedBy()));
 		$column->setLastEditByDisplayName($this->userHelper->getUserDisplayName($column->getLastEditBy()));
+		$format = $column->getFormat();
+		$column->setBroken($format !== null && $this->formatService->findUsableFormat($format, $column->getStorageType()) === null);
 
 		if ($viewColumnInformation) {
 			$column->setViewColumnInformation($viewColumnInformation);
@@ -858,6 +967,9 @@ class ColumnService extends SuperService {
 		$item->setLastEditAt($column['lastEditAt']);
 		$item->setType($column['type']);
 		$item->setSubtype($column['subtype']);
+		// an imported format is kept even when it is not installed here, which leaves the column broken
+		$format = $column['format'] ?? null;
+		$item->setFormat(is_string($format) && $format !== '' && Column::acceptsFormat((string)$column['type'], (string)$column['subtype']) ? $format : null);
 		$item->setMandatory($column['mandatory']);
 		$item->setDescription($column['description']);
 		$item->setNumberDefault($column['numberDefault']);

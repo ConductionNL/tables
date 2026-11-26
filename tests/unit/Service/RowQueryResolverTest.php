@@ -503,4 +503,76 @@ class RowQueryResolverTest extends TestCase {
 		$this->assertSame([8], $this->resolver->resolveExtension(new RowExtension(['parent']), $columns));
 		$this->assertSame([], $this->resolver->resolveExtension(new RowExtension(), $columns));
 	}
+
+	/**
+	 * @return Column[]
+	 */
+	private function arrayColumns(): array {
+		return [
+			$this->column(11, 'emails', Column::TYPE_ARRAY, 'text-line'),
+			$this->column(12, 'scores', Column::TYPE_ARRAY, 'number'),
+			$this->column(13, 'days', Column::TYPE_ARRAY, 'datetime-date'),
+			$this->column(14, 'stamps', Column::TYPE_ARRAY, 'datetime'),
+			$this->column(15, 'times', Column::TYPE_ARRAY, 'datetime-time'),
+		];
+	}
+
+	public function testAFilterWithoutOperatorOnAnArrayChecksForTheElement(): void {
+		$criteria = $this->resolve(['filter' => ['emails' => 'a@example.org', 'scores' => '3']], [], [], $this->arrayColumns());
+
+		$this->assertSame([[
+			['columnId' => 11, 'operator' => 'contains-item', 'value' => 'a@example.org', 'literal' => true],
+			['columnId' => 12, 'operator' => 'contains-item', 'value' => '3', 'literal' => true],
+		]], $criteria['filter']);
+	}
+
+	public function testArrayFiltersTakeTheOperatorsOfTheirElements(): void {
+		$criteria = $this->resolve(['filter' => [
+			'emails' => ['does-not-contain' => 'spam', 'begins-with' => 'a', 'is-not-equal' => 'b@example.org', 'is-empty' => ''],
+			'scores' => ['is-greater-than' => '2.5', 'is-not-equal' => '3'],
+			'days' => ['is-lower-than-or-equal' => '2026-12-31'],
+			'stamps' => ['is-greater-than' => '2026-01-01 10:00'],
+			'times' => ['is-equal' => '09:30'],
+		]], [], [], $this->arrayColumns());
+
+		$this->assertSame(
+			['does-not-contain', 'begins-with', 'is-not-equal', 'is-empty', 'is-greater-than', 'is-not-equal', 'is-lower-than-or-equal', 'is-greater-than', 'is-equal'],
+			array_column($criteria['filter'][0], 'operator'),
+		);
+	}
+
+	/**
+	 * @return array<string, array{array}>
+	 */
+	public static function arrayFilterThatDoesNotFitProvider(): array {
+		return [
+			'is-greater-than on a text array' => [['emails' => ['is-greater-than' => 'b']]],
+			'contains on a number array' => [['scores' => ['contains' => '3']]],
+			'a number that is no number' => [['scores' => 'many']],
+			'a date that is no date' => [['days' => ['is-greater-than' => 'soon']]],
+			'a date and time with a T' => [['stamps' => '2026-01-01T10:00']],
+			'a time with seconds' => [['times' => '10:00:30']],
+			'an item of a date array that is no date' => [['days' => ['contains-item' => 'tomorrow']]],
+		];
+	}
+
+	/**
+	 * @dataProvider arrayFilterThatDoesNotFitProvider
+	 */
+	public function testAnArrayFilterThatDoesNotFitItsElementsIsABadRequest(array $filter): void {
+		$this->expectException(BadRequestError::class);
+		$this->resolve(['filter' => $filter], [], [], $this->arrayColumns());
+	}
+
+	public function testSortingByAnArrayIsABadRequest(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('emails holds a list and cannot be sorted by.');
+		$this->resolve(['sort' => 'emails'], [], [], $this->arrayColumns());
+	}
+
+	public function testSearchMatchesTheElementsOfTextArrays(): void {
+		$criteria = $this->resolve(['search' => 'exa'], [], [], $this->arrayColumns());
+
+		$this->assertSame([[['columnId' => 11, 'operator' => 'contains', 'value' => 'exa', 'literal' => true]]], $criteria['filter']);
+	}
 }

@@ -20,6 +20,7 @@ use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
@@ -60,6 +61,7 @@ class RowServiceFindReadableRowsTest extends TestCase {
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver($this->createMock(RowSleeveMapper::class), $this->createMock(ViewMapper::class), $this->createMock(LoggerInterface::class)),
 			$this->createMock(RowObjectInputConverter::class),
+			$this->createMock(FormatValueValidator::class),
 		);
 	}
 

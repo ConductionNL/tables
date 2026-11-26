@@ -36,6 +36,7 @@ class Column {
 		private readonly ?bool $showUserStatus = null,
 		private readonly ?string $customSettings = null,
 		private readonly ?string $uuid = null,
+		private readonly ?string $format = null,
 	) {
 	}
 
@@ -83,11 +84,19 @@ class Column {
 			showUserStatus: $data['showUserStatus'] ?? null,
 			customSettings: $customSettings,
 			uuid: $data['uuid'] ?? null,
+			format: $data['format'] ?? null,
 		);
 	}
 
 	public function getUuid(): ?string {
 		return $this->uuid;
+	}
+
+	/**
+	 * The technical name of the column's format; an empty string removes it, null leaves it as it is.
+	 */
+	public function getFormat(): ?string {
+		return $this->format;
 	}
 
 	public function getType(): ?string {

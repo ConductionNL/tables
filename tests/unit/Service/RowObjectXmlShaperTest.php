@@ -96,6 +96,15 @@ class RowObjectXmlShaperTest extends TestCase {
 		$this->assertSame(['true', self::NIL], $shaped['mixed']);
 	}
 
+	public function testAnArrayCellHasAnElementPerValueInOrder(): void {
+		$shaped = $this->shaper->shapeRow($this->self() + ['emails' => ['b@example.org', 'a@example.org', 'b@example.org'], 'measures' => [2.5, 1]]);
+
+		$this->assertSame(['b@example.org', 'a@example.org', 'b@example.org'], $shaped['emails']);
+		$this->assertSame(['2.5', '1'], $shaped['measures']);
+		$document = $this->renderXml(['row' => $shaped]);
+		$this->assertSame(['b@example.org', 'a@example.org', 'b@example.org'], array_map(strval(...), iterator_to_array($document->data->row->emails->element, false)));
+	}
+
 	public function testAnObjectHasAChildElementPerPropertyByTheSameRules(): void {
 		$shaped = $this->shaper->shapeRow($this->self() + [
 			'website' => ['title' => 'Nextcloud', 'url' => 'https://nextcloud.com', 'providerId' => 'url'],
