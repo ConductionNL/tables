@@ -377,4 +377,49 @@ class RowObjectInputConverterTest extends TestCase {
 	public function testNullClearsTheCell(): void {
 		$this->assertSame([1 => null], $this->convert(['datetime' => null], $this->column(1, Column::TYPE_DATETIME))['cells']);
 	}
+
+	private function multiRelation(): Column {
+		$column = $this->column(9, Column::TYPE_RELATION, '', 'parents');
+		$column->setCustomSettings(json_encode([Column::RELATION_MULTIPLE_ITEMS => true]));
+		return $column;
+	}
+
+	public function testSeveralTargetsByUuidRowIdOrLabelKeepTheirOrder(): void {
+		$this->row2Mapper->method('findIdByUuid')->with(self::TARGET_UUID)->willReturn(42);
+
+		$result = $this->convert(['parents' => [43, strtoupper(self::TARGET_UUID), 'Alpha']], $this->multiRelation());
+
+		$this->assertSame([], $result['errors']);
+		$this->assertSame([9 => [43, 42, 'Alpha']], $result['cells']);
+	}
+
+	public function testAnEmptyListOrNullClearsTheTargets(): void {
+		$this->assertSame([9 => []], $this->convert(['parents' => []], $this->multiRelation())['cells']);
+		$this->assertSame([9 => null], $this->convert(['parents' => null], $this->multiRelation())['cells']);
+	}
+
+	/**
+	 * @return array<string, array{mixed, string}>
+	 */
+	public static function invalidTargetListProvider(): array {
+		return [
+			'one target' => [42, 'Expected a list.'],
+			'an object' => [['first' => 42], 'Expected a list.'],
+			'a null target' => [[42, null], 'parents[1]: An element cannot be null.'],
+			'an unknown uuid' => [[42, self::TARGET_UUID], 'parents[1]: Relation value does not exist in the target table/view'],
+			'a target that is no uuid, row id or label' => [[42, 4.2], 'parents[1]: Expected the uuid, row id or label of a row.'],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidTargetListProvider
+	 */
+	public function testAnInvalidListOfTargetsIsReported(mixed $value, string $error): void {
+		$this->row2Mapper->method('findIdByUuid')->willReturn(null);
+
+		$result = $this->convert(['parents' => $value], $this->multiRelation());
+
+		$this->assertSame([], $result['cells']);
+		$this->assertSame(['parents' => $error], $result['errors']);
+	}
 }

@@ -341,4 +341,28 @@ class RowObjectXmlShaperTest extends TestCase {
 		$this->assertSame('self', (string)$xml->data->owner->element['name']);
 		$this->assertSame('x', (string)$xml->data->owner->element->value);
 	}
+
+	public function testSeveralTargetsAreAnElementPerTargetInOrder(): void {
+		$first = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10';
+		$second = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e11';
+
+		$xml = $this->renderXml($this->shaper->shapeRow($this->self() + ['parents' => [$second, $first], 'children' => []]));
+
+		$this->assertSame([$second, $first], array_map(strval(...), iterator_to_array($xml->data->parents->element, false)));
+		$this->assertSame('', (string)$xml->data->children);
+		$this->assertNull($xml->data->children['nil']);
+	}
+
+	public function testExtendedTargetsAreNestedRowsInOrder(): void {
+		$target = $this->self('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10') + ['name' => 'Bob'];
+		$unreadable = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e11';
+
+		$xml = $this->renderXml($this->shaper->shapeRow($this->self() + ['parents' => [$target, $unreadable]]));
+
+		$elements = $xml->data->parents->element;
+		$this->assertCount(2, $elements);
+		$this->assertSame('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10', (string)$elements[0]->self['id']);
+		$this->assertSame('Bob', (string)$elements[0]->name);
+		$this->assertSame($unreadable, (string)$elements[1]);
+	}
 }

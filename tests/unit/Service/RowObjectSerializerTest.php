@@ -208,4 +208,40 @@ class RowObjectSerializerTest extends TestCase {
 		$expected = array_map(static fn (int $columnId): mixed => $stored[$columnId] ?? null, array_combine(array_keys($this->columns), array_keys($this->columns)));
 		$this->assertSame($expected, $written);
 	}
+
+	private function givenMultiRelation(): void {
+		$parents = $this->column(9, Column::TYPE_RELATION, '', 'parents');
+		$parents->setCustomSettings(json_encode([Column::RELATION_MULTIPLE_ITEMS => true]));
+		$this->columns[9] = $parents;
+	}
+
+	public function testSeveralTargetsBecomeTheUuidsOfTheTargetsInOrder(): void {
+		$this->givenMultiRelation();
+		$this->rowSleeveMapper->expects($this->once())
+			->method('findUuidsByIds')
+			->with([44, 42, 43])
+			->willReturn([42 => self::TARGET_UUID, 43 => null]);
+
+		$object = $this->serializer->serialize($this->row([9 => [44, 42, 43]], [9]));
+
+		// a target that no longer exists is left out, one without a uuid yet keeps its row id
+		$this->assertSame([self::TARGET_UUID, 43], $object['parents']);
+	}
+
+	public function testARelationWithoutTargetsIsAnEmptyList(): void {
+		$this->givenMultiRelation();
+
+		$this->assertSame([], $this->serializer->serialize($this->row([], [9]))['parents']);
+	}
+
+	public function testSeveralTargetsReadCanBeWrittenBackUnchanged(): void {
+		$this->givenMultiRelation();
+		$this->rowSleeveMapper->method('findUuidsByIds')->willReturn([42 => self::TARGET_UUID, 43 => null]);
+		$converter = new RowObjectInputConverter($this->createMock(Row2Mapper::class), $this->instanceTimezone, $this->serializer);
+		$object = $this->serializer->serialize($this->row([9 => [42, 43]], [9]));
+
+		$this->assertSame(['parents' => true], $converter->findValuesAsRead(['parents' => $object['parents']], ['parents' => $this->columns[9]], [9 => [42, 43]]));
+		$this->assertSame([], $converter->findValuesAsRead(['parents' => [43, self::TARGET_UUID]], ['parents' => $this->columns[9]], [9 => [42, 43]]), 'the order counts');
+		$this->assertSame(['parents' => true], $converter->findValuesAsRead(['parents' => []], ['parents' => $this->columns[9]], [9 => []]));
+	}
 }

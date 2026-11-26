@@ -60,6 +60,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		'owner' => [Column::TYPE_USERGROUP, ''],
 		'website' => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINK],
 		'mentor' => [Column::TYPE_RELATION, ''],
+		'parents' => [Column::TYPE_RELATION, ''],
 		'emails' => [Column::TYPE_ARRAY, 'text-line'],
 		'measures' => [Column::TYPE_ARRAY, 'number'],
 		'meetings' => [Column::TYPE_ARRAY, 'datetime'],
@@ -103,6 +104,12 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE,
 			Column::RELATION_TARGET_ID => self::$testTableId,
 			Column::RELATION_LABEL_COLUMN => $this->columnsByName['name']->getId(),
+		]));
+		$this->columnsByName['parents']->setCustomSettings(json_encode([
+			Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE,
+			Column::RELATION_TARGET_ID => self::$testTableId,
+			Column::RELATION_LABEL_COLUMN => $this->columnsByName['name']->getId(),
+			Column::RELATION_MULTIPLE_ITEMS => true,
 		]));
 		$columns = array_values($this->columnsByName);
 		$this->columnMapper->method('findAllByTable')->willReturn($columns);
@@ -845,5 +852,80 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			}
 		}
 		return null;
+	}
+
+	public function testSeveralTargetsKeepTheirOrderInTheObjectShape(): void {
+		$first = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'First']));
+		$second = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Second']));
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Child', 'parents' => [$second->getUuid(), $first->getId()]]));
+
+		$read = $this->readObject($created->getId());
+		$this->assertSame([$second->getUuid(), $first->getUuid()], $read['parents']);
+		$this->assertSame([$second->getId(), $first->getId()], $this->storedValue($created->getId(), 'parents'));
+
+		$unchanged = $this->rowService->updateSet($created->getId(), null, new RowObjectInput($read), 'test_user', self::$testTableId);
+		$this->assertSame([], $unchanged->getChangedCells());
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['parents' => [$first->getUuid(), $second->getUuid()]]), 'test_user', self::$testTableId);
+		$this->assertSame([$first->getUuid(), $second->getUuid()], $this->readObject($created->getId())['parents']);
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['parents' => []]), 'test_user', self::$testTableId);
+		$this->assertSame([], $this->readObject($created->getId())['parents']);
+	}
+
+	public function testARowWithoutTargetsReadsAsAnEmptyList(): void {
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Orphan']));
+
+		$this->assertSame([], $this->readObject($created->getId())['parents']);
+	}
+
+	public function testATargetGivenTwiceIsReported(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Twice']));
+
+		$this->assertSame(
+			['parents' => 'parents[1]: The target is already in the list.'],
+			$this->errorsOfCreating(['parents' => [$target->getId(), $target->getUuid()]]),
+		);
+	}
+
+	public function testATargetOutsideTheTargetTableIsReportedWithItsIndex(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Known']));
+
+		$this->assertSame(
+			['parents' => 'parents[1]: Relation value does not exist in the target table/view'],
+			$this->errorsOfCreating(['parents' => [$target->getId(), 999999]]),
+		);
+	}
+
+	public function testSeveralTargetsAreRowIdsInTheCellsShape(): void {
+		$first = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Alpha']));
+		$second = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Beta']));
+
+		$created = $this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['parents']->getId(), [(string)$second->getId(), 'Alpha']));
+
+		$row = $this->rowService->findInNode($created->getId(), self::$testTableId, null, 'test_user');
+		$this->assertSame([$second->getId(), $first->getId()], $this->cellOf($row, 'parents'));
+	}
+
+	public function testADuplicateTargetIsRefusedInCells(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Again']));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parents[1]: The target is already in the list.');
+
+		$this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['parents']->getId(), [$target->getId(), $target->getId()]));
+	}
+
+	public function testAMandatoryRelationWithSeveralTargetsNeedsOne(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Parent']));
+		$this->columnsByName['parents']->setMandatory(true);
+
+		$this->assertArrayHasKey('parents', $this->errorsOfCreating(['name' => 'Zed', 'parents' => []]));
+		$this->assertArrayHasKey('parents', $this->errorsOfCreating(['name' => 'Zed']));
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Zed', 'parents' => [$target->getUuid()]]));
+		$this->assertSame([$target->getUuid()], $this->readObject($created->getId())['parents']);
 	}
 }
