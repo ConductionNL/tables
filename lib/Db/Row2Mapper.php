@@ -330,8 +330,8 @@ class Row2Mapper {
 				$this->logger->debug('No column found to build filter with for id ' . $sortData['columnId']);
 				continue;
 			}
-			// the elements of an array cell give no single value to sort by
-			if ($column !== null && $column->isArrayColumn()) {
+			// the elements of an array cell and the targets of a relation with several give no single value to sort by
+			if ($column !== null && $column->holdsList()) {
 				continue;
 			}
 
@@ -523,7 +523,7 @@ class Row2Mapper {
 	 * @throws InternalError
 	 */
 	private function getFilterExpression(IQueryBuilder $qb, Column $column, string $operator, string|array $value, ?IParameter $rowIdParameter = null): IQueryBuilder {
-		if ($column->isArrayColumn()) {
+		if ($column->holdsList()) {
 			return $this->getArrayFilterExpression($qb, $column, $operator, $value, $rowIdParameter);
 		}
 		$paramType = $this->getColumnDbParamType($column);
@@ -781,7 +781,8 @@ class Row2Mapper {
 	/**
 	 * The rows whose array cell matches: a row matches when any of its elements does, and for
 	 * does-not-contain and is-not-equal when none of its elements contains or equals the
-	 * value. is-empty matches rows without elements, is-not-empty rows with at least one.
+	 * value. is-empty matches rows without elements, is-not-empty rows with at least one. A
+	 * relation with several targets contains a row id when it is one of its targets.
 	 *
 	 * @throws InternalError
 	 */
@@ -803,6 +804,10 @@ class Row2Mapper {
 			'is-not-equal' => 'is-equal',
 			default => $operator,
 		};
+		// a target is a row id, which a relation contains when it is one of its targets
+		if ($column->isMultiRelation() && $elementOperator === 'contains') {
+			$elementOperator = 'is-equal';
+		}
 		if (!in_array($elementOperator, ['is-empty', 'is-not-empty'], true)) {
 			$matchingRows->andWhere($this->getElementFilterExpression($qb, $elementOperator, $value, $paramType));
 		}
@@ -946,9 +951,11 @@ class Row2Mapper {
 			$storageType = $column->getStorageType();
 			$cellMapperCache[$storageType] ??= $this->getCellMapperFromType($storageType);
 			$compositeKey = (string)$rowData['row_id'] . ',' . (string)$rowData['column_id'];
-			if ($column->isArrayColumn()) {
+			if ($column->holdsList()) {
 				$elementColumns[$column->getId()] ??= $column->getElementColumn();
-				$rowValues[$compositeKey][] = $cellMapperCache[$storageType]->formatRowData($elementColumns[$column->getId()], $rowData);
+				$element = $cellMapperCache[$storageType]->formatRowData($elementColumns[$column->getId()], $rowData);
+				// the targets of a relation are row ids
+				$rowValues[$compositeKey][] = $column->isMultiRelation() ? (int)$element : $element;
 				$elementPositions[$compositeKey][] = (int)$rowData['position'];
 			} elseif ($cellMapperCache[$storageType]->hasMultipleValues()) {
 				$value = $cellMapperCache[$storageType]->formatRowData($column, $rowData);
@@ -964,7 +971,7 @@ class Row2Mapper {
 			$keyToRowId[$compositeKey] = $rowData['row_id'];
 		}
 
-		// the elements of an array cell are read in their order
+		// the elements of an array cell, and the targets of a relation, are read in their order
 		foreach ($elementPositions as $compositeKey => $positions) {
 			array_multisort($positions, SORT_NUMERIC, $rowValues[$compositeKey]);
 		}
@@ -1245,7 +1252,7 @@ class Row2Mapper {
 
 		// insert new cell
 		$cellMapper = $this->getCellMapper($column);
-		if ($column->isArrayColumn()) {
+		if ($column->holdsList()) {
 			$this->insertElements($cellMapper, $column, $rowId, $value, $lastEditAt, $lastEditBy);
 			return;
 		}
@@ -1278,7 +1285,8 @@ class Row2Mapper {
 	}
 
 	/**
-	 * Inserts the elements of an array cell, with their positions.
+	 * Inserts the elements of an array cell, or the targets of a relation with several, with
+	 * their positions.
 	 *
 	 * @throws InternalError
 	 */
@@ -1320,9 +1328,9 @@ class Row2Mapper {
 		$column = $this->columnMapper->find($columnId);
 		$cellMapper = $this->getCellMapper($column);
 		try {
-			if ($column->isArrayColumn() || $cellMapper->hasMultipleValues()) {
+			if ($column->holdsList() || $cellMapper->hasMultipleValues()) {
 				$this->atomic(function () use ($cellMapper, $rowId, $columnId, $value): void {
-					// Cells with several values, such as usergroups and arrays, are a row per value:
+					// Cells with several values, such as usergroups, arrays and relations with several targets, are a row per value:
 					// we need to delete all previous cells for this row and column, otherwise we get duplicates
 					$cellMapper->deleteAllForColumnAndRow($columnId, $rowId);
 					$this->insertCell($rowId, $columnId, $value);
@@ -1348,7 +1356,7 @@ class Row2Mapper {
 	 */
 	public function findStoredValues(Column $column): \Generator {
 		$cellMapper = $this->getCellMapper($column);
-		$valueColumn = $column->isArrayColumn() ? $column->getElementColumn() : $column;
+		$valueColumn = $column->holdsList() ? $column->getElementColumn() : $column;
 		foreach ($cellMapper->findRawValuesForColumn($column->getId()) as $cell) {
 			yield $cellMapper->formatRowData($valueColumn, $cell);
 		}
