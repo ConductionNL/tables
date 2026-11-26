@@ -575,4 +575,119 @@ class RowQueryResolverTest extends TestCase {
 
 		$this->assertSame([[['columnId' => 11, 'operator' => 'contains', 'value' => 'exa', 'literal' => true]]], $criteria['filter']);
 	}
+
+	private function multiRelationColumn(): Column {
+		$column = $this->relationColumn(9, 'parents', Column::RELATION_TYPE_TABLE, 40);
+		$column->setCustomSettings(json_encode($column->getCustomSettingsArray() + [Column::RELATION_MULTIPLE_ITEMS => true]));
+		return $column;
+	}
+
+	public function testAFilterWithoutOperatorOnSeveralTargetsChecksForTheTarget(): void {
+		$criteria = $this->resolve(['filter' => ['parents' => '12']], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => 'contains-item', 'value' => '12', 'literal' => true]]], $criteria['filter']);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function targetOperatorProvider(): array {
+		return [
+			'contains-item' => ['contains-item'],
+			'contains' => ['contains'],
+			'is-equal' => ['is-equal'],
+			'does-not-contain' => ['does-not-contain'],
+			'is-not-equal' => ['is-not-equal'],
+		];
+	}
+
+	/**
+	 * @dataProvider targetOperatorProvider
+	 */
+	public function testSeveralTargetsAreFilteredByTheUuidOfATarget(string $operator): void {
+		$this->rowSleeveMapper->expects($this->once())
+			->method('findIdByUuid')
+			->with(self::TARGET_UUID, 40)
+			->willReturn(12);
+
+		$criteria = $this->resolve(['filter' => ['parents' => [$operator => self::TARGET_UUID]]], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => $operator, 'value' => '12', 'literal' => true]]], $criteria['filter']);
+	}
+
+	public function testSeveralTargetsAreFilteredByEmptiness(): void {
+		$criteria = $this->resolve(['filter' => ['parents' => ['is-empty' => '']]], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => 'is-empty', 'value' => '', 'literal' => true]]], $criteria['filter']);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function heldTargetOperatorProvider(): array {
+		return [
+			'contains-item' => ['contains-item'],
+			'contains' => ['contains'],
+			'is-equal' => ['is-equal'],
+		];
+	}
+
+	/**
+	 * @dataProvider heldTargetOperatorProvider
+	 */
+	public function testAnUnknownTargetIsHeldByNoRow(string $operator): void {
+		$this->rowSleeveMapper->method('findIdByUuid')->willReturn(null);
+
+		$criteria = $this->resolve(['filter' => ['parents' => [$operator => self::TARGET_UUID]]], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertTrue($criteria['matchesNothing']);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function lackedTargetOperatorProvider(): array {
+		return [
+			'does-not-contain' => ['does-not-contain'],
+			'is-not-equal' => ['is-not-equal'],
+		];
+	}
+
+	/**
+	 * @dataProvider lackedTargetOperatorProvider
+	 */
+	public function testAnUnknownTargetIsLackedByEveryRow(string $operator): void {
+		$this->rowSleeveMapper->method('findIdByUuid')->willReturn(null);
+
+		$criteria = $this->resolve(['filter' => ['parents' => [$operator => self::TARGET_UUID]]], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame($this->resolve([], [], [], [$this->multiRelationColumn()])['filter'], $criteria['filter']);
+		$this->assertFalse($criteria['matchesNothing']);
+	}
+
+	public function testATargetOfSeveralIsARowIdOrUuid(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parents can only be filtered by a row id or the uuid of a row.');
+
+		$this->resolve(['filter' => ['parents' => ['contains' => 'Alpha']]], [], [], [$this->multiRelationColumn()]);
+	}
+
+	public function testARelationWithOneTargetTakesNoContainsWithAUuid(): void {
+		$this->rowSleeveMapper->expects($this->never())->method('findIdByUuid');
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parent does not support the contains operator.');
+
+		$this->resolve(['filter' => ['parent' => ['contains' => self::TARGET_UUID]]], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
+	}
+
+	public function testSortingBySeveralTargetsIsABadRequest(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parents holds a list and cannot be sorted by.');
+
+		$this->resolve(['sort' => '-parents'], [], [], [$this->multiRelationColumn()]);
+	}
+
+	public function testSeveralTargetsCanBeExtended(): void {
+		$this->assertSame([9], $this->resolve(['extend' => 'parents'], [], [], [$this->multiRelationColumn()])['extendColumnIds']);
+	}
 }
