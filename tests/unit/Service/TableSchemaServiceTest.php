@@ -22,6 +22,7 @@ use OCA\Tables\JsonSchema\TableSchemaParser;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FormatPackService;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\TableSchemaService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Tests\Unit\JsonSchema\SchemaFixtures;
@@ -49,6 +50,7 @@ class TableSchemaServiceTest extends TestCase {
 	private FormatService&MockObject $formatService;
 	private IGroupManager&MockObject $groupManager;
 	private IL10N&MockObject $l10n;
+	private RelationTargetService&MockObject $relationTargetService;
 
 	protected function setUp(): void {
 		$l10n = $this->createMock(IL10N::class);
@@ -79,6 +81,9 @@ class TableSchemaServiceTest extends TestCase {
 		$groupManager = $this->createMock(IGroupManager::class);
 		$groupManager->method('isAdmin')->willReturnCallback(fn (): bool => $this->isAdmin);
 
+		$this->relationTargetService = $this->createMock(RelationTargetService::class);
+		$this->relationTargetService->method('reference')->willReturnCallback(static fn (Column $column): ?array => SchemaFixtures::relationTargets()[$column->getId()] ?? null);
+
 		$this->tableService = $tableService;
 		$this->formatService = $formatService;
 		$this->groupManager = $groupManager;
@@ -101,6 +106,7 @@ class TableSchemaServiceTest extends TestCase {
 			$this->createMock(IDBConnection::class),
 			$this->createMock(IURLGenerator::class),
 			$l10n,
+			$this->relationTargetService,
 		);
 	}
 
@@ -209,6 +215,65 @@ class TableSchemaServiceTest extends TestCase {
 			->with(105, 'alice', $this->callback(static fn (ColumnDto $dto): bool => $dto->getFormat() === ''), true);
 
 		$this->service->importIntoTable(7, $schema, [], 'alice');
+	}
+
+	public function testARelationIsCreatedWithoutTargetAndPointedAtItOnceAllColumnsExist(): void {
+		$this->tableService->expects($this->once())->method('create')
+			->with('Customers', 'custom', '🏢', 'Everyone we work for', 'alice', '0192a6e4-0000-7000-8000-000000000007');
+		$this->relationTargetService->expects($this->once())->method('attach')
+			->with(20, SchemaFixtures::relationTargets()[120], 'alice', ['table:0192a6e4-0000-7000-8000-000000000007' => 7])
+			->willReturnCallback(function (): bool {
+				$this->assertCount(20, $this->importedColumns, 'the target is attached after the last column is created');
+				return true;
+			});
+
+		$result = $this->service->importAsNewTable(self::export(), [], 'alice');
+
+		$this->assertSame(['width' => 200], $this->importedColumns[19]['customSettings']);
+		$this->assertSame([], $result['unresolvedRelations']);
+	}
+
+	public function testAnImportReportsTheRelationsWhoseTargetDidNotResolve(): void {
+		$this->relationTargetService->method('attach')->willReturn(false);
+
+		$result = $this->service->importAsNewTable(self::export(), [], 'alice');
+
+		$this->assertSame(['contact'], $result['unresolvedRelations']);
+	}
+
+	public function testThePreviewReportsTheRelationsWhoseTargetWouldNotResolve(): void {
+		$this->relationTargetService->expects($this->once())->method('canResolve')
+			->with(SchemaFixtures::relationTargets()[120], 'alice', ['table:0192a6e4-0000-7000-8000-000000000007' => true])
+			->willReturn(false);
+
+		$changes = $this->service->previewChanges(7, self::export(), 'alice');
+
+		$this->assertSame(['contact'], $changes['unresolvedRelations']);
+		$this->assertFalse($changes['hasChanges'], 'the same reference is no change');
+	}
+
+	public function testAnImportResolvesAChangedRelationTargetOfAnExistingColumn(): void {
+		$schema = self::export();
+		$schema['properties']['contact']['x-tables-relation-target']['uuid'] = '0192a6e4-0000-7000-8000-000000000004';
+		$this->relationTargetService->expects($this->once())->method('importSettings')
+			->with(['width' => 200, 'relationTarget' => $schema['properties']['contact']['x-tables-relation-target']], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'width' => 200], 'alice', ['table:0192a6e4-0000-7000-8000-000000000007' => 7])
+			->willReturn(['width' => 200, 'relationType' => 'table', 'targetId' => 4]);
+		$this->columnService->expects($this->once())->method('update')
+			->with(120, 'alice', $this->callback(static fn (ColumnDto $dto): bool => json_decode((string)$dto->getCustomSettings(), true) === ['width' => 200, 'relationType' => 'table', 'targetId' => 4]), true);
+
+		$result = $this->service->importIntoTable(7, $schema, [], 'alice');
+
+		$this->assertSame([], $result['unresolvedRelations']);
+	}
+
+	public function testAnImportReportsAChangedRelationTargetThatDidNotResolve(): void {
+		$schema = self::export();
+		$schema['properties']['contact']['x-tables-relation-target']['uuid'] = '0192a6e4-0000-7000-8000-000000000004';
+		$this->relationTargetService->method('importSettings')->willReturn(['width' => 200]);
+
+		$result = $this->service->importIntoTable(7, $schema, [], 'alice');
+
+		$this->assertSame(['contact'], $result['unresolvedRelations']);
 	}
 
 	/**

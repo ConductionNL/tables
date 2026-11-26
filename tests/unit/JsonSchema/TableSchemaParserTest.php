@@ -15,6 +15,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\JsonSchema\TableSchemaParser;
+use OCA\Tables\Service\RelationTargetService;
 use OCP\IL10N;
 use PHPUnit\Framework\TestCase;
 
@@ -34,6 +35,7 @@ class TableSchemaParserTest extends TestCase {
 		$parsed = $this->parser->parse(json_decode((string)file_get_contents(self::EXPORT_FILE), true, flags: JSON_THROW_ON_ERROR));
 
 		$this->assertSame('Customers', $parsed->title);
+		$this->assertSame('0192a6e4-0000-7000-8000-000000000007', $parsed->uuid);
 		$this->assertSame('🏢', $parsed->emoji);
 		$imported = array_column($parsed->columns, null, 'technicalName');
 		foreach (SchemaFixtures::columns() as $original) {
@@ -43,7 +45,11 @@ class TableSchemaParserTest extends TestCase {
 			], [
 				$column['title'], $column['type'], $column['subtype'], $column['format'], $column['mandatory'], $column['uuid'],
 			], $original->getTechnicalName());
-			$this->assertSame($original->getCustomSettingsArray(), $column['customSettings'], $original->getTechnicalName());
+			$expectedSettings = RelationTargetService::withoutTarget($original->getCustomSettingsArray());
+			if ($original->getType() === 'relation') {
+				$expectedSettings['relationTarget'] = SchemaFixtures::relationTargets()[$original->getId()];
+			}
+			$this->assertSame($expectedSettings, $column['customSettings'], $original->getTechnicalName());
 		}
 
 		$this->assertSame(100, $imported['name']['textMaxLength']);
@@ -60,6 +66,28 @@ class TableSchemaParserTest extends TestCase {
 		$this->assertSame('true', $imported['active']['selectionDefault']);
 		$this->assertSame('today', $imported['since']['datetimeDefault']);
 		$this->assertSame([false, true, true], [$imported['owner']['usergroupMultipleItems'], $imported['owner']['usergroupSelectUsers'], $imported['owner']['showUserStatus']]);
+	}
+
+	public function testARelationNeverTakesTheIdsOfAnotherInstance(): void {
+		$parsed = $this->parser->parse(['type' => 'object', 'properties' => [
+			'contact' => [
+				'type' => 'string',
+				'x-tables-type' => 'relation',
+				'x-tables-custom-settings' => ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'bob', 'width' => 200],
+			],
+		]]);
+
+		$this->assertSame(['width' => 200, 'relationTarget' => null], $parsed->columns[0]['customSettings']);
+	}
+
+	public function testAnInvalidRelationTargetIsNone(): void {
+		$parsed = $this->parser->parse(['type' => 'object', 'properties' => [
+			'contact' => ['type' => 'string', 'x-tables-type' => 'relation', 'x-tables-relation-target' => ['type' => 'row', 'uuid' => 'x']],
+			'company' => ['type' => 'string', 'x-tables-type' => 'relation', 'x-tables-relation-target' => ['type' => 'view', 'uuid' => 'u1', 'application' => 'crm', 'labelColumn' => ['technicalName' => 'name', 'uuid' => 5]]],
+		]]);
+
+		$this->assertNull($parsed->columns[0]['customSettings']['relationTarget']);
+		$this->assertSame(['type' => 'view', 'uuid' => 'u1', 'labelColumn' => ['technicalName' => 'name']], $parsed->columns[1]['customSettings']['relationTarget'], 'slugs only count in pairs');
 	}
 
 	public function testAnExportCarriesThePackFormatItUses(): void {

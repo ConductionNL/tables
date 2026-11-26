@@ -28,7 +28,7 @@ class TableSchemaExporterTest extends TestCase {
 		$formatService = $this->createMock(FormatService::class);
 		$formatService->method('findUsableFormat')->willReturnCallback(static fn (string $technicalName): mixed => $formats[$technicalName] ?? null);
 		$exporter = new TableSchemaExporter($formatService);
-		$this->export = json_decode(json_encode($exporter->export(SchemaFixtures::table(), SchemaFixtures::columns(), SchemaFixtures::SCHEMA_URL)), true);
+		$this->export = json_decode(json_encode($exporter->export(SchemaFixtures::table(), SchemaFixtures::columns(), SchemaFixtures::SCHEMA_URL, SchemaFixtures::relationTargets())), true);
 	}
 
 	public function testExportsTheFixtureTableAsCommitted(): void {
@@ -82,6 +82,21 @@ class TableSchemaExporterTest extends TestCase {
 		$this->assertSame([['id' => 1, 'label' => 'Lead'], ['id' => 2, 'label' => 'Customer']], $status['x-tables-options']);
 		$this->assertSame([1, 2], $this->export['properties']['sectors']['items']['enum']);
 		$this->assertSame('boolean', $this->export['properties']['active']['type']);
+	}
+
+	public function testARelationCarriesItsTargetByReferenceInsteadOfByIds(): void {
+		$contact = $this->export['properties']['contact'];
+
+		$this->assertSame(['width' => 200], $contact['x-tables-custom-settings']);
+		$this->assertSame(SchemaFixtures::relationTargets()[120], $contact['x-tables-relation-target']);
+	}
+
+	public function testARelationWithoutTargetHasNoReference(): void {
+		$formatService = $this->createMock(FormatService::class);
+		$export = (new TableSchemaExporter($formatService))->export(SchemaFixtures::table(), SchemaFixtures::columns(), SchemaFixtures::SCHEMA_URL);
+
+		$this->assertArrayNotHasKey('x-tables-relation-target', $export['properties']->contact);
+		$this->assertSame(['width' => 200], $export['properties']->contact['x-tables-custom-settings']);
 	}
 
 	public function testANumberWithoutDecimalsIsAnInteger(): void {

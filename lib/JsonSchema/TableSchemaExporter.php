@@ -12,7 +12,9 @@ namespace OCA\Tables\JsonSchema;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\Table;
+use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCP\DB\Exception;
 
@@ -20,6 +22,8 @@ use OCP\DB\Exception;
  * Describes a table as a JSON Schema 2020-12 object schema, with one property per column, named as
  * rows are in the object shape. Standard keywords carry what JSON Schema can express; the rest
  * travels in x-tables-* keywords, so an export imports back without loss.
+ *
+ * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  */
 class TableSchemaExporter {
 	public const SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
@@ -45,15 +49,16 @@ class TableSchemaExporter {
 
 	/**
 	 * @param Column[] $columns
+	 * @param array<int, TablesRelationTarget> $relationTargets the targets of relation columns, by column id
 	 * @return array<string, mixed>
 	 * @throws Exception
 	 */
-	public function export(Table $table, array $columns, string $schemaUrl): array {
+	public function export(Table $table, array $columns, string $schemaUrl, array $relationTargets = []): array {
 		$properties = [];
 		$required = [];
 		foreach ($columns as $column) {
 			$name = RowObjectInputConverter::nameOf($column);
-			$properties[$name] = $this->property($column);
+			$properties[$name] = $this->property($column, $relationTargets[$column->getId()] ?? null);
 			if ($column->getMandatory()) {
 				$required[] = $name;
 			}
@@ -81,10 +86,11 @@ class TableSchemaExporter {
 	}
 
 	/**
+	 * @param ?TablesRelationTarget $relationTarget
 	 * @return array<string, mixed>
 	 * @throws Exception
 	 */
-	private function property(Column $column): array {
+	private function property(Column $column, ?array $relationTarget): array {
 		$property = ['title' => $column->getTitle()];
 		if ((string)$column->getDescription() !== '') {
 			$property['description'] = $column->getDescription();
@@ -104,9 +110,13 @@ class TableSchemaExporter {
 		}
 		$property['x-tables-type'] = $column->getType();
 		$property['x-tables-subtype'] = (string)$column->getSubtype();
-		$customSettings = $column->getCustomSettingsArray();
+		// the target of a relation is stored by ids of this instance, so it travels as a reference
+		$customSettings = RelationTargetService::withoutTarget($column->getCustomSettingsArray());
 		if ($customSettings !== []) {
 			$property['x-tables-custom-settings'] = $customSettings;
+		}
+		if ($column->getType() === Column::TYPE_RELATION && $relationTarget !== null) {
+			$property['x-tables-relation-target'] = $relationTarget;
 		}
 		return $property;
 	}
@@ -331,7 +341,7 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * Relations read as the uuid of the target row; where they point travels in the custom settings.
+	 * Relations read as the uuid of the target row; where they point travels in x-tables-relation-target.
 	 *
 	 * @return array<string, mixed>
 	 */

@@ -299,10 +299,17 @@
             "x-tables-type": "relation",
             "x-tables-subtype": "",
             "x-tables-custom-settings": {
-                "relationType": "table",
-                "targetId": 3,
-                "labelColumn": 12,
                 "width": 200
+            },
+            "x-tables-relation-target": {
+                "type": "table",
+                "uuid": "0192a6e4-0000-7000-8000-000000000003",
+                "application": "crm",
+                "node": "people",
+                "labelColumn": {
+                    "uuid": "0192a6e4-0000-7000-8000-000000000012",
+                    "technicalName": "full_name"
+                }
             }
         }
     },

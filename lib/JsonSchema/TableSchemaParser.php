@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\PackFormat;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\IL10N;
 
@@ -91,6 +92,7 @@ class TableSchemaParser {
 			is_string($table['emoji'] ?? null) ? $table['emoji'] : null,
 			$columns,
 			$formatDefinitions,
+			is_string($table['uuid'] ?? null) && Uuid::isValid($table['uuid']) ? $table['uuid'] : null,
 		);
 	}
 
@@ -120,7 +122,7 @@ class TableSchemaParser {
 			$column['uuid'] = $property['x-tables-uuid'];
 		}
 		if (is_array($property['x-tables-custom-settings'] ?? null)) {
-			$column['customSettings'] = $property['x-tables-custom-settings'];
+			$column['customSettings'] = RelationTargetService::withoutTarget($property['x-tables-custom-settings']);
 		}
 
 		[$type, $subtype] = isset($property['x-tables-type'])
@@ -136,8 +138,24 @@ class TableSchemaParser {
 			Column::TYPE_SELECTION => $this->selectionDetails($column, $property),
 			Column::TYPE_DATETIME => $this->datetimeDetails($column, $property),
 			Column::TYPE_USERGROUP => $this->usergroupDetails($column, $property),
+			Column::TYPE_RELATION => $this->relationDetails($column, $property),
 			default => $column,
 		};
+	}
+
+	/**
+	 * The target of a relation travels as a reference in the custom settings, null when the
+	 * schema states none, until an import resolves it.
+	 *
+	 * @param array<string, mixed> $column
+	 * @param array<array-key, mixed> $property
+	 * @return array<string, mixed>
+	 */
+	private function relationDetails(array $column, array $property): array {
+		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
+		$settings[RelationTargetService::REFERENCE] = RelationTargetService::referenceIn([RelationTargetService::REFERENCE => $property['x-tables-relation-target'] ?? null]);
+		$column['customSettings'] = $settings;
+		return $column;
 	}
 
 	/**

@@ -88,6 +88,19 @@ final class SchemaFixtures {
 		return $columns;
 	}
 
+	/**
+	 * @return array<int, array<string, mixed>> the reference to the target of the relation column, by column id
+	 */
+	public static function relationTargets(): array {
+		return [120 => [
+			'type' => 'table',
+			'uuid' => '0192a6e4-0000-7000-8000-000000000003',
+			'application' => 'crm',
+			'node' => 'people',
+			'labelColumn' => ['uuid' => '0192a6e4-0000-7000-8000-000000000012', 'technicalName' => 'full_name'],
+		]];
+	}
+
 	private static function format(string $technicalName, string $label, string $example, string $source, string $rule): Format {
 		$format = new Format();
 		$format->setTechnicalName($technicalName);

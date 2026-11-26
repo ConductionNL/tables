@@ -52,6 +52,10 @@ class TableSchemaController extends AOCSController {
 	 * column. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-*
 	 * keywords, so the export imports back without loss.
 	 *
+	 * The target of a relation column is in x-tables-relation-target: its type (table or view) and
+	 * uuid, the slugs of the application and of the target in it when the table and the target share
+	 * exactly one application, and the uuid and technical name of its label column.
+	 *
 	 * @param int $id Table ID
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
@@ -82,6 +86,11 @@ class TableSchemaController extends AOCSController {
 	 * or replace; for anyone else the installed format is kept and a warning says so. Columns whose
 	 * format stays missing keep their subtype and are broken.
 	 *
+	 * A relation target is resolved by uuid, then by the slugs of its application and of itself in it,
+	 * and only to a table or view the user can read; a relation to the table the schema was exported
+	 * from points at the new table. A target that does not resolve leaves the column without one and
+	 * is listed in unresolvedRelations.
+	 *
 	 * @param array<string, mixed> $schema The JSON Schema of the table
 	 * @param array<string, string> $resolution keep or replace, by technical name of a format
 	 * @return DataResponse<Http::STATUS_OK, TablesSchemaImport, array{}>|DataResponse<Http::STATUS_CONFLICT, array{message: string, conflicts: list<TablesFormatPackItem>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
@@ -108,8 +117,9 @@ class TableSchemaController extends AOCSController {
 	 * [api v2] Preview importing a JSON Schema into a table
 	 *
 	 * Shows the columns that would be added, changed and removed, the format definitions that would
-	 * be installed or conflict, and the columns that would be broken, without changing anything.
-	 * Columns are matched by x-tables-uuid and otherwise by technical name.
+	 * be installed or conflict, the columns that would be broken and the relations whose target would
+	 * not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by
+	 * technical name.
 	 *
 	 * @param int $id Table ID
 	 * @param array<string, mixed> $schema The JSON Schema of the table
@@ -140,7 +150,8 @@ class TableSchemaController extends AOCSController {
 	 * [api v2] Import a JSON Schema into a table
 	 *
 	 * Applies what the preview shows: columns the schema has are changed, new ones are added and
-	 * columns it does not have are removed. Formats are handled as when creating a table.
+	 * columns it does not have are removed. Formats and relation targets are handled as when creating
+	 * a table; a relation to the table the schema was exported from points at this table.
 	 *
 	 * @param int $id Table ID
 	 * @param array<string, mixed> $schema The JSON Schema of the table
