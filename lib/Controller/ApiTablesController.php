@@ -22,6 +22,7 @@ use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\StructureService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
@@ -53,6 +54,7 @@ class ApiTablesController extends AOCSController {
 		private readonly IDBConnection $db,
 		private readonly StructureService $structureService,
 		string $userId,
+		private readonly RelationTargetService $relationTargetService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -149,6 +151,8 @@ class ApiTablesController extends AOCSController {
 			$this->db->beginTransaction();
 			$table = $this->service->create($title, 'custom', $emoji, $description, uuid: $uuid);
 			$colMap = [];
+			$importedNodes = $uuid !== null ? [RelationTargetService::importedNodeKey('table', $uuid) => $table->getId()] : [];
+			$relationTargets = [];
 			foreach ($columns as $column) {
 				if (isset($column['uuid']) && !Uuid::isValid($column['uuid'])) {
 					throw new \InvalidArgumentException('Invalid UUID provided');
@@ -183,12 +187,16 @@ class ApiTablesController extends AOCSController {
 						usergroupSelectGroups: $column['usergroupSelectGroups'],
 						usergroupSelectTeams: $column['usergroupSelectTeams'],
 						showUserStatus: $column['showUserStatus'],
-						customSettings: empty($column['customSettings']) ? null : json_encode($column['customSettings']),
+						customSettings: is_array($column['customSettings'] ?? null) && $column['customSettings'] !== [] ? json_encode(RelationTargetService::withoutTarget($column['customSettings'])) : null,
 						uuid: $column['uuid'] ?? null,
 						format: $column['format'] ?? null,
 					)
 				);
 				$colMap[$column['id']] = $col->getId();
+				$reference = is_array($column['customSettings'] ?? null) ? RelationTargetService::referenceIn($column['customSettings']) : null;
+				if ($reference !== null) {
+					$relationTargets[$col->getId()] = $reference;
+				}
 			}
 			if (!empty($columnOrder) || !empty($sort)) {
 				$remappedColumnOrder = null;
@@ -224,6 +232,9 @@ class ApiTablesController extends AOCSController {
 					uuid: $view['uuid'] ?? null,
 					layout: $schemeLayout,
 				);
+				if (isset($view['uuid'])) {
+					$importedNodes[RelationTargetService::importedNodeKey('view', $view['uuid'])] = $newView->getId();
+				}
 
 				$inputColumnsArray = [];
 				if (isset($view['columnSettings'])) {
@@ -263,6 +274,10 @@ class ApiTablesController extends AOCSController {
 				}
 
 				$this->viewService->update($newView->getId(), ViewUpdateInput::fromInputArray($inputData));
+			}
+			// relations are pointed at their targets once the tables and views of the scheme exist
+			foreach ($relationTargets as $columnId => $reference) {
+				$this->relationTargetService->attach($columnId, $reference, $this->userId, $importedNodes);
 			}
 			$this->db->commit();
 			return new DataResponse($table->jsonSerialize());

@@ -14,6 +14,7 @@ use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Activity\ChangeSet;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\AuditLog\Operation;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
@@ -75,6 +76,7 @@ class TableService extends SuperService {
 		private ActivityManager $activityManager,
 		private FederationService $federationService,
 		private AuditLogServiceInterface $auditLogService,
+		private RelationTargetService $relationTargetService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -614,13 +616,21 @@ class TableService extends SuperService {
 	}
 
 	/**
+	 * The scheme of the table, with the targets of relation columns as references instead of ids.
+	 *
+	 * @param ?int $applicationId the application exported with the table, whose slugs a target in it gets
 	 * @throws PermissionError
 	 * @throws NotFoundError
 	 * @throws InternalError
 	 */
-	public function getScheme(int $id, ?string $userId = null): TableScheme {
+	public function getScheme(int $id, ?string $userId = null, ?int $applicationId = null): TableScheme {
 		$table = $this->find($id, skipTableEnhancement: true);
-		$columns = $this->columnService->findAllByTable($id, null, $table);
+		$columns = [];
+		foreach ($this->columnService->findAllByTable($id, null, $table) as $column) {
+			$exported = $column->jsonSerialize();
+			$exported['customSettings'] = $this->relationTargetService->exportSettings($column, $userId, $applicationId);
+			$columns[] = $exported;
+		}
 		$this->enhanceTable($table, $userId ?? '');
 		return new TableScheme($table->getTitle(), $table->getEmoji(), $columns, $table->getViews() ?: [], $table->getDescription() ?: '', $this->appManager->getAppVersion('tables'), $table->getColumnOrderSettingsArray(), $table->getSortArray(), $table->getUuid());
 	}
@@ -734,6 +744,7 @@ class TableService extends SuperService {
 	 * @param array $columnOrder
 	 * @param array $sort
 	 * @param string|null $userId
+	 * @param array<string, int> $importedNodes nodes created by the same import, for relation targets (see RelationTargetService::importedNodeKey())
 	 *
 	 * @return Table
 	 *
@@ -742,7 +753,7 @@ class TableService extends SuperService {
 	 * @throws PermissionError
 	 * @throws BadRequestError
 	 */
-	public function updateTableStructure(int $tableId, array $columns, array $views, array $columnOrder = [], array $sort = [], ?string $userId = null): Table {
+	public function updateTableStructure(int $tableId, array $columns, array $views, array $columnOrder = [], array $sort = [], ?string $userId = null, array $importedNodes = []): Table {
 		$userId = $this->permissionsService->preCheckUserId($userId);
 
 		// Check if the user has permission to manage the table
@@ -764,9 +775,16 @@ class TableService extends SuperService {
 			throw new BadRequestError('Invalid views structure provided.');
 		}
 
-		// Add new columns
+		// Add new columns, without their relation targets until all columns exist
+		$relationTargets = [];
 		foreach ($columns['addColumns'] as $columnData) {
-			$this->columnService->importColumn($table, $columnData);
+			$settings = is_array($columnData['customSettings'] ?? null) ? $columnData['customSettings'] : [];
+			$columnData['customSettings'] = RelationTargetService::withoutTarget($settings);
+			$columnId = $this->columnService->importColumn($table, $columnData);
+			$reference = RelationTargetService::referenceIn($settings);
+			if ($reference !== null) {
+				$relationTargets[$columnId] = $reference;
+			}
 		}
 
 		// Remove columns
@@ -786,7 +804,14 @@ class TableService extends SuperService {
 			if ($updateColumn->getTableId() !== $tableId) {
 				throw new BadRequestError('Column with id ' . $fromColumn['id'] . ' does not belong to table with id ' . $tableId);
 			}
+			if ($updateColumn->getType() === Column::TYPE_RELATION && is_array($toColumn['customSettings'] ?? null)) {
+				$toColumn['customSettings'] = $this->relationTargetService->importSettings($toColumn['customSettings'], $updateColumn->getCustomSettingsArray(), $userId, $importedNodes);
+			}
 			$this->columnService->update($fromColumn['id'], $userId, ColumnDto::createFromArray($toColumn));
+		}
+
+		foreach ($relationTargets as $columnId => $reference) {
+			$this->relationTargetService->attach($columnId, $reference, $userId, $importedNodes);
 		}
 
 		$updatedColumns = $this->columnService->findAllByTable($tableId, $userId, $table);
