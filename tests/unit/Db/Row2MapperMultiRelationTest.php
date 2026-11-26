@@ -130,7 +130,7 @@ class Row2MapperMultiRelationTest extends DatabaseTestCase {
 		$values = iterator_to_array($this->mapper->findStoredValues($this->columns['parents']), false);
 
 		sort($values);
-		$this->assertSame(['101', '102', '102', '103'], array_map('strval', $values));
+		$this->assertSame(['101', '102', '102', '103'], array_map(strval(...), $values));
 	}
 
 	public function testTheCellMapperFindsARowWithSeveralTargets(): void {
