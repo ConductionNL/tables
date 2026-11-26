@@ -301,6 +301,7 @@
                 "required": [
                     "id",
                     "name",
+                    "slug",
                     "iconName",
                     "description",
                     "owner",
@@ -312,6 +313,9 @@
                         "format": "int64"
                     },
                     "name": {
+                        "type": "string"
+                    },
+                    "slug": {
                         "type": "string"
                     },
                     "iconName": {
@@ -14012,7 +14016,7 @@
                                     "nodes": {
                                         "type": "array",
                                         "default": [],
-                                        "description": "optional nodes to be connected to this context",
+                                        "description": "optional nodes to be connected to this context, each with an optional slug unique within the context",
                                         "items": {
                                             "type": "object",
                                             "required": [
@@ -14031,9 +14035,18 @@
                                                 "permissions": {
                                                     "type": "integer",
                                                     "format": "int64"
+                                                },
+                                                "slug": {
+                                                    "type": "string"
                                                 }
                                             }
                                         }
+                                    },
+                                    "slug": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Slug of the context, unique among the owner's contexts; application-{id} when omitted"
                                     }
                                 }
                             }
@@ -14441,7 +14454,7 @@
                                     "nodes": {
                                         "type": "array",
                                         "nullable": true,
-                                        "description": "provide this parameter to set a new list of nodes.",
+                                        "description": "provide this parameter to set a new list of nodes; an added node can get a slug, a node that is kept keeps its slug, and a node that is removed frees its slug.",
                                         "items": {
                                             "type": "object",
                                             "required": [
@@ -14465,6 +14478,9 @@
                                                 "order": {
                                                     "type": "integer",
                                                     "format": "int64"
+                                                },
+                                                "slug": {
+                                                    "type": "string"
                                                 }
                                             }
                                         }
@@ -14642,7 +14658,7 @@
                         }
                     },
                     "400": {
-                        "description": "bad request",
+                        "description": "invalid or taken slug, a slug change on a kept node, or another bad request",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -15453,7 +15469,7 @@
                                     },
                                     "nodes": {
                                         "type": "array",
-                                        "description": "Ordered meta data of the related nodes",
+                                        "description": "Ordered meta data of the related nodes; a new node keeps its slug from the scheme when it is valid and free",
                                         "items": {
                                             "type": "object",
                                             "required": [
@@ -15472,6 +15488,9 @@
                                                 "permissions": {
                                                     "type": "integer",
                                                     "format": "int64"
+                                                },
+                                                "slug": {
+                                                    "type": "string"
                                                 }
                                             }
                                         }

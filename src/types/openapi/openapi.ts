@@ -1319,6 +1319,7 @@ export type components = {
             /** Format: int64 */
             readonly id: number;
             readonly name: string;
+            readonly slug: string;
             readonly iconName: string;
             readonly description: string;
             readonly owner: string;
@@ -7850,7 +7851,7 @@ export interface operations {
                      */
                     readonly description?: string;
                     /**
-                     * @description optional nodes to be connected to this context
+                     * @description optional nodes to be connected to this context, each with an optional slug unique within the context
                      * @default []
                      */
                     readonly nodes?: readonly {
@@ -7860,7 +7861,13 @@ export interface operations {
                         readonly type: number;
                         /** Format: int64 */
                         readonly permissions?: number;
+                        readonly slug?: string;
                     }[];
+                    /**
+                     * @description Slug of the context, unique among the owner's contexts; application-{id} when omitted
+                     * @default null
+                     */
+                    readonly slug?: string | null;
                 };
             };
         };
@@ -8040,7 +8047,7 @@ export interface operations {
                     readonly iconName?: string | null;
                     /** @description provide this parameter to set a new description */
                     readonly description?: string | null;
-                    /** @description provide this parameter to set a new list of nodes. */
+                    /** @description provide this parameter to set a new list of nodes; an added node can get a slug, a node that is kept keeps its slug, and a node that is removed frees its slug. */
                     readonly nodes?: readonly {
                         /** Format: int64 */
                         readonly id: number;
@@ -8050,6 +8057,7 @@ export interface operations {
                         readonly permissions: number;
                         /** Format: int64 */
                         readonly order?: number;
+                        readonly slug?: string;
                     }[] | null;
                 };
             };
@@ -8069,7 +8077,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description bad request */
+            /** @description invalid or taken slug, a slug change on a kept node, or another bad request */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -8473,13 +8481,14 @@ export interface operations {
                     readonly iconName: string;
                     /** @description Description of the context */
                     readonly description: string;
-                    /** @description Ordered meta data of the related nodes */
+                    /** @description Ordered meta data of the related nodes; a new node keeps its slug from the scheme when it is valid and free */
                     readonly nodes: readonly {
                         /** Format: int64 */
                         readonly node_type: number;
                         readonly node_uuid: string;
                         /** Format: int64 */
                         readonly permissions: number;
+                        readonly slug?: string;
                     }[];
                     /** @description Tables to be added or modified */
                     readonly tables: {
