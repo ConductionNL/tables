@@ -177,6 +177,14 @@ namespace OCA\Tables;
  *  createdBy: string,
  * }
  *
+ * @psalm-type TablesRelationTarget = array{
+ *     type: 'table'|'view',
+ *     uuid: string,
+ *     application?: string,
+ *     node?: string,
+ *     labelColumn?: array{uuid?: string, technicalName?: string},
+ * }
+ *
  * @psalm-type TablesColumn = array{
  *  id: int,
  *  uuid: string,
@@ -229,6 +237,7 @@ namespace OCA\Tables;
  *     relationType?: 'table'|'view',
  *     targetId?: int,
  *     labelColumn?: int,
+ *     relationTarget?: TablesRelationTarget,
  *  },
  * }
  *
@@ -360,6 +369,7 @@ namespace OCA\Tables;
  *     table: TablesTable,
  *     formats: TablesFormatPackImport,
  *     brokenColumns: list<string>,
+ *     unresolvedRelations: list<string>,
  *     warnings: list<string>,
  * }
  * @psalm-type TablesSchemaColumnSummary = array{
@@ -378,6 +388,7 @@ namespace OCA\Tables;
  *     },
  *     formats: list<TablesFormatPackItem>,
  *     brokenColumns: list<string>,
+ *     unresolvedRelations: list<string>,
  *     hasChanges: bool,
  * }
  */
