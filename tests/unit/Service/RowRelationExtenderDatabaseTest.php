@@ -26,6 +26,7 @@ use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowObjectSerializer;
@@ -134,6 +135,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			$this->createMock(RowVisibilityService::class),
 			$resolver,
 			$this->createMock(RowObjectInputConverter::class),
+			$this->createMock(FormatValueValidator::class),
 		);
 		$this->extender = new RowRelationExtender($this->rowService, $this->serializer);
 
