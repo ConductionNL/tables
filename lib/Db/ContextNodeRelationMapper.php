@@ -86,4 +86,33 @@ class ContextNodeRelationMapper extends QBMapper {
 		return $slugs;
 	}
 
+	/**
+	 * @return ContextNodeRelation[] the places of the node in applications
+	 * @throws Exception
+	 */
+	public function findAllByNode(int $nodeType, int $nodeId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->tableName)
+			->where($qb->expr()->eq('node_type', $qb->createNamedParameter($nodeType, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('node_id', $qb->createNamedParameter($nodeId, IQueryBuilder::PARAM_INT)));
+
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * @return ContextNodeRelation[] the nodes of that type with the slug in applications with the slug, of any owner
+	 * @throws Exception
+	 */
+	public function findAllByApplicationSlug(string $applicationSlug, string $nodeSlug, int $nodeType): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('r.*')
+			->from($this->tableName, 'r')
+			->innerJoin('r', 'tables_contexts_context', 'c', $qb->expr()->eq('c.id', 'r.context_id'))
+			->where($qb->expr()->eq('c.slug', $qb->createNamedParameter($applicationSlug)))
+			->andWhere($qb->expr()->eq('r.slug', $qb->createNamedParameter($nodeSlug)))
+			->andWhere($qb->expr()->eq('r.node_type', $qb->createNamedParameter($nodeType, IQueryBuilder::PARAM_INT)));
+
+		return $this->findEntities($qb);
+	}
 }
