@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Db\Column;
+use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -30,6 +31,7 @@ use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
+use Psr\Log\LoggerInterface;
 
 /**
  * Lists the five people of the shared Row2Mapper test table through RowService::findPage.
@@ -84,7 +86,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->createMock(NotificationHelper::class),
 			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
-			new RowQueryResolver(),
+			new RowQueryResolver($this->createMock(RowSleeveMapper::class), $this->createMock(ViewMapper::class), $this->createMock(LoggerInterface::class)),
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(FormatValueValidator::class),
 		);

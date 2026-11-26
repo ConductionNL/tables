@@ -13,6 +13,7 @@ use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
@@ -62,7 +63,7 @@ class RowServiceRowIdentifierTest extends TestCase {
 			$this->createMock(NotificationHelper::class),
 			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
-			new RowQueryResolver(),
+			new RowQueryResolver($this->createMock(RowSleeveMapper::class), $this->createMock(ViewMapper::class), $this->createMock(LoggerInterface::class)),
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(FormatValueValidator::class),
 		);
