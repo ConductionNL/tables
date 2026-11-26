@@ -13,6 +13,7 @@ use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
+use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
@@ -88,6 +89,7 @@ class ColumnServiceFormatTest extends TestCase {
 			$this->createMock(AuditLogServiceInterface::class),
 			$formatService,
 			$formatValueValidator,
+			$this->createMock(RowCellRelationMapper::class),
 		);
 	}
 
@@ -234,6 +236,94 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->expectExceptionMessage('There is no format email for columns of type number.');
 
 		$this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_NUMBER, subtype: '', format: 'email'));
+	}
+
+	public function testCreatesAnArrayColumnWhoseElementsHaveAFormat(): void {
+		$column = $this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_ARRAY, 'text-line', 'email'));
+
+		$this->assertSame('text-line', $column->getSubtype());
+		$this->assertSame('email', $column->getFormat());
+		$this->assertFalse($column->isBroken());
+	}
+
+	public function testRefusesAFormatMeantForAnotherElementType(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('There is no format email for columns of type number.');
+
+		$this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_ARRAY, 'number', 'email'));
+	}
+
+	public function testRefusesAFormatOnAnArrayOfDates(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Only text line and plain number columns can have a format.');
+
+		$this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_ARRAY, 'datetime-date', 'email'));
+	}
+
+	/**
+	 * @return array<string, array{ColumnDto, string}>
+	 */
+	public static function invalidArrayColumnProvider(): array {
+		$subtypeMessage = 'The subtype of an array column is the type of its elements, one of text-line, number, datetime, datetime-date, datetime-time.';
+		$maxItemsMessage = 'arrayMaxItems must be a whole number from 1 to 1000.';
+		return [
+			'no element type' => [new ColumnDto(title: 'List', type: Column::TYPE_ARRAY, subtype: ''), $subtypeMessage],
+			'long text elements' => [new ColumnDto(title: 'List', type: Column::TYPE_ARRAY, subtype: 'text-long'), $subtypeMessage],
+			'selection elements' => [new ColumnDto(title: 'List', type: Column::TYPE_ARRAY, subtype: 'selection'), $subtypeMessage],
+			'no elements allowed' => [new ColumnDto(title: 'List', type: Column::TYPE_ARRAY, subtype: 'number', customSettings: '{"arrayMaxItems":0}'), $maxItemsMessage],
+			'too many elements allowed' => [new ColumnDto(title: 'List', type: Column::TYPE_ARRAY, subtype: 'number', customSettings: '{"arrayMaxItems":1001}'), $maxItemsMessage],
+			'a limit that is no number' => [new ColumnDto(title: 'List', type: Column::TYPE_ARRAY, subtype: 'number', customSettings: '{"arrayMaxItems":"5"}'), $maxItemsMessage],
+			'a text default' => [new ColumnDto(title: 'List', type: Column::TYPE_ARRAY, subtype: 'text-line', textDefault: 'a'), 'Array columns have no default value.'],
+			'a number default' => [new ColumnDto(title: 'List', type: Column::TYPE_ARRAY, subtype: 'number', numberDefault: 1.0), 'Array columns have no default value.'],
+			'a datetime default' => [new ColumnDto(title: 'List', type: Column::TYPE_ARRAY, subtype: 'datetime-date', datetimeDefault: 'today'), 'Array columns have no default value.'],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidArrayColumnProvider
+	 */
+	public function testRefusesAnInvalidArrayColumn(ColumnDto $dto, string $expectedMessage): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($expectedMessage);
+
+		$this->service->create('alice', self::TABLE_ID, null, $dto);
+	}
+
+	public function testCreatesAnArrayColumnWithItsLimit(): void {
+		$column = $this->service->create('alice', self::TABLE_ID, null, new ColumnDto(title: 'List', technicalName: 'list', type: Column::TYPE_ARRAY, subtype: 'number', customSettings: '{"arrayMaxItems":1000}'));
+
+		$this->assertSame(1000, $column->getArrayMaxItems());
+	}
+
+	/**
+	 * @return array<string, array{string, string, string, string}>
+	 */
+	public static function storageChangeProvider(): array {
+		return [
+			'other element type' => [Column::TYPE_ARRAY, 'text-line', Column::TYPE_ARRAY, 'number'],
+			'unknown element type' => [Column::TYPE_ARRAY, 'text-line', Column::TYPE_ARRAY, 'text-long'],
+			'into an array' => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, Column::TYPE_ARRAY, 'text-line'],
+			'out of an array' => [Column::TYPE_ARRAY, 'text-line', Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE],
+		];
+	}
+
+	/**
+	 * @dataProvider storageChangeProvider
+	 */
+	public function testRefusesAChangeThatMovesTheStoredValues(string $storedType, string $storedSubtype, string $type, string $subtype): void {
+		$this->givenStoredColumn($storedType, $storedSubtype, null);
+
+		$this->expectException(BadRequestError::class);
+
+		$this->service->update(1, 'alice', new ColumnDto(type: $type, subtype: $subtype));
+	}
+
+	public function testAnArrayCanChangeToAnElementTypeThatIsStoredTheSameWay(): void {
+		$this->givenStoredColumn(Column::TYPE_ARRAY, 'datetime', null);
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_ARRAY, subtype: 'datetime-date'));
+
+		$this->assertSame('datetime-date', $column->getSubtype());
 	}
 
 	private function dto(string $type, string $subtype, string $format): ColumnDto {

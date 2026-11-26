@@ -189,6 +189,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			'reviewer' => $this->createColumn($this->taskTableId, null, Column::TYPE_RELATION, $peopleTarget),
 			'top_owner' => $this->createColumn($this->taskTableId, 'top_owner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::TOP_PEOPLE_VIEW_ID, Column::RELATION_LABEL_COLUMN => $this->personName->getId()]),
 			'gone_view' => $this->createColumn($this->taskTableId, 'gone_view', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::MISSING_VIEW_ID, Column::RELATION_LABEL_COLUMN => $this->personName->getId()]),
+			'helpers' => $this->createColumn($this->taskTableId, 'helpers', Column::TYPE_RELATION, $peopleTarget + [Column::RELATION_MULTIPLE_ITEMS => true]),
 		];
 		$tasks = [
 			'for bob' => ['owner' => $this->personIds['bob'], 'reviewer' => $this->personIds['carol'], 'top_owner' => $this->personIds['bob'], 'gone_view' => $this->personIds['bob']],
@@ -203,6 +204,28 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			foreach ($relations as $relation => $personId) {
 				$this->insertCellData($taskId, $this->taskColumns[$relation]->getId(), $personId);
 			}
+			if ($title === 'for bob') {
+				$this->insertTargets($taskId, $this->taskColumns['helpers']->getId(), [$this->personIds['carol'], $this->deletedPersonId, $this->personIds['bob']]);
+			}
+		}
+	}
+
+	/**
+	 * @param list<int> $targetRowIds
+	 */
+	private function insertTargets(int $rowId, int $columnId, array $targetRowIds): void {
+		foreach ($targetRowIds as $position => $targetRowId) {
+			$qb = $this->connection->getQueryBuilder();
+			$qb->insert('tables_row_cells_relation')
+				->values([
+					'row_id' => $qb->createNamedParameter($rowId, IQueryBuilder::PARAM_INT),
+					'column_id' => $qb->createNamedParameter($columnId, IQueryBuilder::PARAM_INT),
+					'value' => $qb->createNamedParameter($targetRowId, IQueryBuilder::PARAM_INT),
+					'position' => $qb->createNamedParameter($position, IQueryBuilder::PARAM_INT),
+					'last_edit_at' => $qb->createNamedParameter('2026-11-26 10:00:00'),
+					'last_edit_by' => $qb->createNamedParameter(self::USER),
+				])
+				->executeStatement();
 		}
 	}
 
@@ -376,5 +399,38 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$rows = $this->rowService->findReadableRows($rowIds, $this->peopleTableId, null, self::USER);
 
 		$this->assertEqualsCanonicalizing([$this->personIds['alice'], $this->personIds['carol']], array_keys($rows));
+	}
+
+	public function testSeveralTargetsAreTheirUuidsInOrderWithoutExtend(): void {
+		$tasks = $this->listTasks(null)['objects'];
+
+		$this->assertSame([$this->personUuids['carol'], $this->personUuids['bob']], $this->objectTitled($tasks, 'for bob')['helpers']);
+		$this->assertSame([], $this->objectTitled($tasks, 'for carol')['helpers']);
+	}
+
+	public function testSeveralExtendedTargetsAreTheWholeTargetsInOrderInTheObjectShape(): void {
+		$tasks = $this->listTasks('helpers')['objects'];
+
+		$helpers = $this->objectTitled($tasks, 'for bob')['helpers'];
+		$this->assertSame([$this->personUuids['carol'], $this->personUuids['bob']], array_map(static fn (array $target): string => $target['@self']['id'], $helpers));
+		$this->assertSame('Carol', $helpers[0]['name']);
+		// the relation of a target stays a uuid
+		$this->assertSame($this->personUuids['alice'], $helpers[1]['manager']);
+		$this->assertSame([], $this->objectTitled($tasks, 'for carol')['helpers']);
+	}
+
+	public function testSeveralExtendedTargetsReplaceTheReadableRowIdsInTheCellsShape(): void {
+		$listed = $this->listTasks('helpers');
+		$index = array_search('for bob', array_column($listed['objects'], 'title'), true);
+
+		$helpers = null;
+		foreach ($listed['cells'][$index]['data'] as $cell) {
+			if ($cell['columnId'] === $this->taskColumns['helpers']->getId()) {
+				$helpers = $cell['value'];
+			}
+		}
+		$this->assertSame('Carol', $helpers[0]['name']);
+		$this->assertSame($this->deletedPersonId, $helpers[1]);
+		$this->assertSame('Bob', $helpers[2]['name']);
 	}
 }

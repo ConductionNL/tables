@@ -51,7 +51,12 @@ class RowQueryResolver {
 		'updatedAt' => Column::TYPE_META_UPDATED_AT,
 	];
 	private const RESERVED_FIELDS = ['uuid'];
+	private const ARRAY_TYPE_PREFIX = Column::TYPE_ARRAY . '-';
 	private const SUBTYPE_MULTI = 'multi';
+	private const RELATION_TYPE_KEYS = ['relation', 'relation-multi'];
+	// the operators that match a row by whether it holds a target, or lacks it
+	private const TARGET_OPERATORS = [FilterOperator::IS_EQUAL, FilterOperator::CONTAINS, FilterOperator::CONTAINS_ITEM];
+	private const MISSING_TARGET_OPERATORS = [FilterOperator::IS_NOT_EQUAL, FilterOperator::DOES_NOT_CONTAIN];
 
 	// the type a meta field holds, as a key of OPERATORS_BY_TYPE
 	private const META_FIELD_TYPES = [
@@ -96,6 +101,17 @@ class RowQueryResolver {
 	 * filter without an operator on them is refused. A text column without a subtype is a
 	 * line of text.
 	 *
+	 * An array column (array-{element type}) takes the operators of its element type and
+	 * contains-item, the operator a filter without one uses there, and the value is checked as
+	 * for the element type. A row matches when any element matches, except for the negative
+	 * operators: does-not-contain and is-not-equal match a row when no element contains or
+	 * equals the value. is-empty matches a row without elements.
+	 *
+	 * A relation with several targets (relation-multi) is filtered by one target, which
+	 * is-equal, contains and contains-item (the operator a filter without one uses there)
+	 * match when the row holds it, and is-not-equal and does-not-contain when the row lacks it,
+	 * also when it holds no target at all.
+	 *
 	 * @var array<string, list<FilterOperator>>
 	 */
 	private const OPERATORS_BY_TYPE = [
@@ -115,6 +131,12 @@ class RowQueryResolver {
 		'selection-check' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY],
 		'usergroup' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'relation' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'relation-multi' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'array-text-line' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::BEGINS_WITH, FilterOperator::ENDS_WITH, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'array-number' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'array-datetime' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'array-datetime-date' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'array-datetime-time' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'meta-id' => [...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'meta-user' => [FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::BEGINS_WITH, FilterOperator::ENDS_WITH, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'meta-datetime' => [...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
@@ -141,12 +163,12 @@ class RowQueryResolver {
 		$requestFilters = [];
 		$hasUnmatchableFilter = false;
 		foreach ($query->filters as $filter) {
-			$resolvedFilter = $this->resolveFilter($filter, $columnsByName);
-			if ($resolvedFilter === null) {
+			$resolvedFilters = $this->resolveFilter($filter, $columnsByName);
+			if ($resolvedFilters === null) {
 				$hasUnmatchableFilter = true;
 				continue;
 			}
-			$requestFilters[] = $resolvedFilter;
+			array_push($requestFilters, ...$resolvedFilters);
 		}
 		$searchFilters = $query->search === null ? [null] : $this->buildSearchFilters($query->search, $columns);
 
@@ -256,7 +278,7 @@ class RowQueryResolver {
 	private function resolveSort(array $sort, array $columnsByName): array {
 		return array_map(
 			fn (array $sortRule): array => [
-				'columnId' => $this->resolveColumnId($sortRule['field'], $columnsByName),
+				'columnId' => $this->resolveSortColumnId($sortRule['field'], $columnsByName),
 				'mode' => $sortRule['mode'],
 			],
 			$sort,
@@ -264,9 +286,24 @@ class RowQueryResolver {
 	}
 
 	/**
+	 * The elements of an array cell, and the targets of a relation with several, give no
+	 * single value to sort by.
+	 *
+	 * @param array<array-key, Column> $columnsByName
+	 * @throws BadRequestError
+	 */
+	private function resolveSortColumnId(string $field, array $columnsByName): int {
+		$columnId = $this->resolveColumnId($field, $columnsByName);
+		if ($columnId > 0 && $columnsByName[$columnId]->holdsList()) {
+			throw new BadRequestError(sprintf('%s holds a list and cannot be sorted by.', $field));
+		}
+		return $columnId;
+	}
+
+	/**
 	 * @param array{field: string, operator: ?FilterOperator, value: string} $filter
 	 * @param array<array-key, Column> $columnsByName
-	 * @return ResolvedFilter|null null for a filter that matches no row
+	 * @return list<ResolvedFilter>|null null for a filter that matches no row, an empty list for one that matches every row
 	 * @throws BadRequestError
 	 * @throws InternalError
 	 */
@@ -277,24 +314,26 @@ class RowQueryResolver {
 		$typeKey = $column === null ? (self::META_FIELD_TYPES[$columnId] ?? '') : $this->columnTypeKey($column);
 		$value = $typeKey === 'meta-datetime' ? $this->metaDatetimeInUtc($filter['value']) : $filter['value'];
 
-		$isTargetUuid = $column !== null && $typeKey === 'relation' && $this->isUuidFilter($operator, $value);
+		$isTargetUuid = $column !== null && in_array($typeKey, self::RELATION_TYPE_KEYS, true)
+			&& in_array($operator, [...self::TARGET_OPERATORS, ...self::MISSING_TARGET_OPERATORS], true) && Uuid::isValid($value);
 		if (!$isTargetUuid) {
 			$this->assertFilterFitsField($filter['field'], $typeKey, $operator, $value);
-			return ['columnId' => $columnId, 'operator' => $operator->value, 'value' => $value, 'literal' => true];
+			return [['columnId' => $columnId, 'operator' => $operator->value, 'value' => $value, 'literal' => true]];
 		}
+		$this->assertFilterFitsField($filter['field'], $typeKey, $operator, '0');
 
 		$targetRowId = $this->findTargetRowId($column, $value);
 		if ($targetRowId !== null) {
-			return ['columnId' => $columnId, 'operator' => $operator->value, 'value' => (string)$targetRowId, 'literal' => true];
+			return [['columnId' => $columnId, 'operator' => $operator->value, 'value' => (string)$targetRowId, 'literal' => true]];
 		}
-		if ($operator === FilterOperator::IS_NOT_EQUAL) {
-			return ['columnId' => $columnId, 'operator' => FilterOperator::IS_NOT_EMPTY->value, 'value' => '', 'literal' => true];
+		if (!in_array($operator, self::MISSING_TARGET_OPERATORS, true)) {
+			return null;
 		}
-		return null;
-	}
-
-	private function isUuidFilter(FilterOperator $operator, string $value): bool {
-		return in_array($operator, [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL], true) && Uuid::isValid($value);
+		// no row holds a target that does not exist: every row lacks it, while a relation with
+		// one target is unequal to it when it has a target
+		return $typeKey === 'relation'
+			? [['columnId' => $columnId, 'operator' => FilterOperator::IS_NOT_EMPTY->value, 'value' => '', 'literal' => true]]
+			: [];
 	}
 
 	/**
@@ -372,6 +411,7 @@ class RowQueryResolver {
 
 	private function holdsMultipleValues(Column $column): bool {
 		return $column->getType() === Column::TYPE_USERGROUP
+			|| $column->holdsList()
 			|| ($column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === self::SUBTYPE_MULTI);
 	}
 
@@ -393,6 +433,9 @@ class RowQueryResolver {
 	}
 
 	private function columnTypeKey(Column $column): string {
+		if ($column->isMultiRelation()) {
+			return 'relation-multi';
+		}
 		$subtype = (string)$column->getSubtype();
 		return $column->getType() . ($subtype === '' ? '' : '-' . $subtype);
 	}
@@ -409,10 +452,14 @@ class RowQueryResolver {
 		if (in_array($operator, [FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY], true)) {
 			return;
 		}
+		// the value of a filter on an array column is compared with its elements
+		if (str_starts_with($typeKey, self::ARRAY_TYPE_PREFIX)) {
+			$typeKey = substr($typeKey, strlen(self::ARRAY_TYPE_PREFIX));
+		}
 		if (in_array($typeKey, self::NUMBER_TYPES, true) && preg_match('/^-?\d{1,15}(\.\d+)?\z/', $value) !== 1) {
 			throw new BadRequestError(sprintf('%s can only be filtered by a number, written with digits and an optional decimal point.', $field));
 		}
-		if ($typeKey === 'relation' && !$this->isRowId($value)) {
+		if (in_array($typeKey, self::RELATION_TYPE_KEYS, true) && !$this->isRowId($value)) {
 			throw new BadRequestError(sprintf('%s can only be filtered by a row id or the uuid of a row.', $field));
 		}
 		if ($typeKey === 'meta-id' && !$this->isRowId($value)) {
@@ -444,7 +491,7 @@ class RowQueryResolver {
 	private function buildSearchFilters(string $search, array $columns): array {
 		$searchFilters = [];
 		foreach ($columns as $column) {
-			if ($column->getType() === Column::TYPE_TEXT) {
+			if ($column->getType() === Column::TYPE_TEXT || $this->columnTypeKey($column) === 'array-text-line') {
 				$searchFilters[] = ['columnId' => $column->getId(), 'operator' => FilterOperator::CONTAINS->value, 'value' => $search, 'literal' => true];
 				continue;
 			}
