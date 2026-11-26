@@ -612,6 +612,7 @@ export type paths = {
         /**
          * [api v2] Export a table as JSON Schema
          * @description The schema describes a row as the object shape reads and writes it, with one property per column. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss.
+         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application, and the uuid and technical name of its label column.
          */
         readonly get: operations["table_schema-export"];
         readonly put?: never;
@@ -634,6 +635,7 @@ export type paths = {
         /**
          * [api v2] Create a table from a JSON Schema
          * @description Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed as custom formats when they are missing. When one differs from an installed format, an administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace; for anyone else the installed format is kept and a warning says so. Columns whose format stays missing keep their subtype and are broken.
+         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations.
          */
         readonly post: operations["table_schema-import-as-new-table"];
         readonly delete?: never;
@@ -653,7 +655,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a JSON Schema into a table
-         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, and the columns that would be broken, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.
+         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.
          */
         readonly post: operations["table_schema-preview-changes"];
         readonly delete?: never;
@@ -673,7 +675,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats are handled as when creating a table.
+         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -952,7 +954,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** [api v2] Export the scheme of a context */
+        /**
+         * [api v2] Export the scheme of a context
+         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it, and its label column by uuid and technical name.
+         */
         readonly get: operations["context-export-scheme"];
         readonly put?: never;
         readonly post?: never;
@@ -971,7 +976,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** [api v2] Preview the changes that would be applied to a context scheme */
+        /**
+         * [api v2] Preview the changes that would be applied to a context scheme
+         * @description unresolvedRelations lists the relation columns the import would add or change whose target would not resolve.
+         */
         readonly post: operations["context-preview-scheme-changes"];
         readonly delete?: never;
         readonly options?: never;
@@ -988,7 +996,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** [api v2] Import the scheme of a context */
+        /**
+         * [api v2] Import the scheme of a context
+         * @description Relation targets are resolved once all tables and views of the scheme exist: to a table or view the import created, else by uuid, else by the slugs of its application and of itself, and only to one the user can read. A target that does not resolve leaves the column without one.
+         */
         readonly post: operations["context-import-scheme"];
         readonly delete?: never;
         readonly options?: never;
@@ -1313,6 +1324,7 @@ export type components = {
                 readonly targetId?: number;
                 /** Format: int64 */
                 readonly labelColumn?: number;
+                readonly relationTarget?: components["schemas"]["RelationTarget"];
             } | null;
         };
         readonly Context: {
@@ -1495,6 +1507,17 @@ export type components = {
                 };
             };
         };
+        readonly RelationTarget: {
+            /** @enum {string} */
+            readonly type: "table" | "view";
+            readonly uuid: string;
+            readonly application?: string;
+            readonly node?: string;
+            readonly labelColumn?: {
+                readonly uuid?: string;
+                readonly technicalName?: string;
+            };
+        };
         readonly Row: {
             /** Format: int64 */
             readonly id: number;
@@ -1604,6 +1627,7 @@ export type components = {
             };
             readonly formats: readonly components["schemas"]["FormatPackItem"][];
             readonly brokenColumns: readonly string[];
+            readonly unresolvedRelations: readonly string[];
             readonly hasChanges: boolean;
         };
         readonly SchemaColumnSummary: {
@@ -1616,6 +1640,7 @@ export type components = {
             readonly table: components["schemas"]["Table"];
             readonly formats: components["schemas"]["FormatPackImport"];
             readonly brokenColumns: readonly string[];
+            readonly unresolvedRelations: readonly string[];
             readonly warnings: readonly string[];
         };
         readonly Share: {
