@@ -782,7 +782,8 @@ class Row2Mapper {
 	 * The rows whose array cell matches: a row matches when any of its elements does, and for
 	 * does-not-contain and is-not-equal when none of its elements contains or equals the
 	 * value. is-empty matches rows without elements, is-not-empty rows with at least one. A
-	 * relation with several targets contains a row id when it is one of its targets.
+	 * relation with several targets contains a row id when it is one of its targets, and a
+	 * stored does-not-contain or is-not-equal on it matches no row.
 	 *
 	 * @throws InternalError
 	 */
@@ -799,6 +800,9 @@ class Row2Mapper {
 		}
 
 		$isNegated = in_array($operator, ['does-not-contain', 'is-not-equal', 'is-empty'], true);
+		if ($column->isMultiRelation() && $isNegated && $operator !== 'is-empty') {
+			return $matchingRows->andWhere('1 = 0');
+		}
 		$elementOperator = match ($operator) {
 			'does-not-contain' => 'contains',
 			'is-not-equal' => 'is-equal',
