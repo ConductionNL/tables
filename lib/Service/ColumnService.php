@@ -539,6 +539,18 @@ class ColumnService extends SuperService {
 			);
 		}
 
+		foreach ([Column::RELATION_ON_DELETE, Column::RELATION_ON_TARGET_DELETE] as $deleteSetting) {
+			if (array_key_exists($deleteSetting, $settings) && !in_array($settings[$deleteSetting], Column::RELATION_DELETE_BEHAVIOURS, true)) {
+				$translatedMessage = $this->l->t('%1$s must be one of %2$s.', [$deleteSetting, implode(', ', Column::RELATION_DELETE_BEHAVIOURS)]);
+				throw new BadRequestError(
+					$translatedMessage,
+					0,
+					null,
+					$translatedMessage
+				);
+			}
+		}
+
 		if (isset($settings['showPreview']) && !is_bool($settings['showPreview'])) {
 			$translatedMessage = $this->l->t('Show preview must be a boolean value.');
 			throw new BadRequestError(

@@ -291,6 +291,22 @@
                             "labelColumn": {
                                 "type": "integer",
                                 "format": "int64"
+                            },
+                            "relationOnDelete": {
+                                "type": "string",
+                                "enum": [
+                                    "unlink",
+                                    "cascade",
+                                    "restrict"
+                                ]
+                            },
+                            "relationOnTargetDelete": {
+                                "type": "string",
+                                "enum": [
+                                    "unlink",
+                                    "cascade",
+                                    "restrict"
+                                ]
                             }
                         }
                     }
@@ -752,6 +768,22 @@
                             "labelColumn": {
                                 "type": "integer",
                                 "format": "int64"
+                            },
+                            "relationOnDelete": {
+                                "type": "string",
+                                "enum": [
+                                    "unlink",
+                                    "cascade",
+                                    "restrict"
+                                ]
+                            },
+                            "relationOnTargetDelete": {
+                                "type": "string",
+                                "enum": [
+                                    "unlink",
+                                    "cascade",
+                                    "restrict"
+                                ]
                             }
                         }
                     }
@@ -4575,7 +4607,7 @@
                                     "customSettings": {
                                         "type": "object",
                                         "default": {},
-                                        "description": "Custom settings for the column",
+                                        "description": "Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
@@ -5016,7 +5048,7 @@
                                     "customSettings": {
                                         "type": "object",
                                         "default": {},
-                                        "description": "Custom settings for the column",
+                                        "description": "Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
@@ -5286,7 +5318,7 @@
                                     "customSettings": {
                                         "type": "object",
                                         "default": {},
-                                        "description": "Custom settings for the column",
+                                        "description": "Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict",
                                         "additionalProperties": {
                                             "type": "object"
                                         }

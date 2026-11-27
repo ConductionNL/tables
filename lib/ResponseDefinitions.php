@@ -229,6 +229,8 @@ namespace OCA\Tables;
  *     relationType?: 'table'|'view',
  *     targetId?: int,
  *     labelColumn?: int,
+ *     relationOnDelete?: 'unlink'|'cascade'|'restrict',
+ *     relationOnTargetDelete?: 'unlink'|'cascade'|'restrict',
  *  },
  * }
  *
@@ -277,6 +279,8 @@ namespace OCA\Tables;
  *      relationType?: 'table'|'view',
  *      targetId?: int,
  *      labelColumn?: int,
+ *      relationOnDelete?: 'unlink'|'cascade'|'restrict',
+ *      relationOnTargetDelete?: 'unlink'|'cascade'|'restrict',
  *   },
  *  }
  *

@@ -103,6 +103,62 @@ class ColumnServiceMultiRelationTest extends TestCase {
 		$this->service->create('alice', self::TABLE_ID, null, $this->dto([Column::RELATION_MULTIPLE_ITEMS => 'yes']));
 	}
 
+	/**
+	 * @return array<string, array{string, mixed}>
+	 */
+	public static function invalidDeleteBehaviourProvider(): array {
+		return [
+			'unknown on delete' => [Column::RELATION_ON_DELETE, 'trash'],
+			'unknown on target delete' => [Column::RELATION_ON_TARGET_DELETE, 'CASCADE'],
+			'not a string' => [Column::RELATION_ON_DELETE, true],
+			'null' => [Column::RELATION_ON_TARGET_DELETE, null],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidDeleteBehaviourProvider
+	 */
+	public function testAnUnknownDeleteBehaviourIsABadRequestOnCreate(string $setting, mixed $value): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($setting . ' must be one of unlink, cascade, restrict.');
+
+		$this->service->create('alice', self::TABLE_ID, null, $this->dto([$setting => $value]));
+	}
+
+	/**
+	 * @dataProvider invalidDeleteBehaviourProvider
+	 */
+	public function testAnUnknownDeleteBehaviourIsABadRequestOnUpdate(string $setting, mixed $value): void {
+		$this->givenStoredRelation(false);
+		$this->columnMapper->expects($this->never())->method('update');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($setting . ' must be one of unlink, cascade, restrict.');
+
+		$this->service->update(1, 'alice', $this->dto([$setting => $value]));
+	}
+
+	public function testTheDeleteBehavioursAreStoredOnCreate(): void {
+		$labelColumn = new Column();
+		$labelColumn->setId(41);
+		$labelColumn->setTableId(40);
+		$this->columnMapper->method('find')->willReturn($labelColumn);
+
+		$column = $this->service->create('alice', self::TABLE_ID, null, $this->dto([Column::RELATION_ON_DELETE => 'cascade', Column::RELATION_ON_TARGET_DELETE => 'restrict']));
+
+		$this->assertSame(Column::RELATION_DELETE_CASCADE, $column->getRelationDeleteBehaviour(Column::RELATION_ON_DELETE));
+		$this->assertSame(Column::RELATION_DELETE_RESTRICT, $column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE));
+	}
+
+	public function testTheDeleteBehavioursAreStoredOnUpdate(): void {
+		$this->givenStoredRelation(false);
+
+		$column = $this->service->update(1, 'alice', $this->dto([Column::RELATION_ON_DELETE => 'restrict', Column::RELATION_ON_TARGET_DELETE => 'cascade']));
+
+		$this->assertSame(Column::RELATION_DELETE_RESTRICT, $column->getRelationDeleteBehaviour(Column::RELATION_ON_DELETE));
+		$this->assertSame(Column::RELATION_DELETE_CASCADE, $column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE));
+	}
+
 	public function testASingleRelationBecomesAListWithItsTargetFirst(): void {
 		$this->givenStoredRelation(false);
 		$this->rowCellRelationMapper->expects($this->never())->method('hasRowWithSeveralTargets');

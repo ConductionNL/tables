@@ -1253,6 +1253,10 @@ export type components = {
                 readonly targetId?: number;
                 /** Format: int64 */
                 readonly labelColumn?: number;
+                /** @enum {string} */
+                readonly relationOnDelete?: "unlink" | "cascade" | "restrict";
+                /** @enum {string} */
+                readonly relationOnTargetDelete?: "unlink" | "cascade" | "restrict";
             } | null;
         };
         readonly Context: {
@@ -1391,6 +1395,10 @@ export type components = {
                 readonly targetId?: number;
                 /** Format: int64 */
                 readonly labelColumn?: number;
+                /** @enum {string} */
+                readonly relationOnDelete?: "unlink" | "cascade" | "restrict";
+                /** @enum {string} */
+                readonly relationOnTargetDelete?: "unlink" | "cascade" | "restrict";
             } | null;
         };
         readonly PublicRow: {
@@ -3271,7 +3279,7 @@ export interface operations {
                      */
                     readonly selectedViewIds?: readonly number[] | null;
                     /**
-                     * @description Custom settings for the column
+                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -3541,7 +3549,7 @@ export interface operations {
                      */
                     readonly selectedViewIds?: readonly number[] | null;
                     /**
-                     * @description Custom settings for the column
+                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -3764,7 +3772,7 @@ export interface operations {
                     /** @description Whether to show the user's status, if column type is usergroup */
                     readonly usergroupShowUserStatus?: boolean | null;
                     /**
-                     * @description Custom settings for the column
+                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
                      * @default {}
                      */
                     readonly customSettings?: {
