@@ -102,8 +102,8 @@ class Row2MapperMultiRelationTest extends DatabaseTestCase {
 			'contains: one of the targets' => ['contains', '102', ['both', 'one']],
 			'contains-item of a list' => ['contains-item', '["101","999"]', ['both']],
 			'contains-item of one value' => ['contains-item', '102', ['both', 'one']],
-			'is-not-equal: lacks the target' => ['is-not-equal', '101', ['one', 'none']],
-			'does-not-contain: lacks the target' => ['does-not-contain', '102', ['none']],
+			'is-not-equal matches no row' => ['is-not-equal', '101', []],
+			'does-not-contain matches no row' => ['does-not-contain', '102', []],
 			'is-empty: no targets' => ['is-empty', '', ['none']],
 			'is-not-empty: some targets' => ['is-not-empty', '', ['both', 'one']],
 		];

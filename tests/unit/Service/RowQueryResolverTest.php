@@ -596,8 +596,6 @@ class RowQueryResolverTest extends TestCase {
 			'contains-item' => ['contains-item'],
 			'contains' => ['contains'],
 			'is-equal' => ['is-equal'],
-			'does-not-contain' => ['does-not-contain'],
-			'is-not-equal' => ['is-not-equal'],
 		];
 	}
 
@@ -656,13 +654,12 @@ class RowQueryResolverTest extends TestCase {
 	/**
 	 * @dataProvider lackedTargetOperatorProvider
 	 */
-	public function testAnUnknownTargetIsLackedByEveryRow(string $operator): void {
-		$this->rowSleeveMapper->method('findIdByUuid')->willReturn(null);
+	public function testSeveralTargetsHaveNoOperatorForALackedTarget(string $operator): void {
+		$this->rowSleeveMapper->expects($this->never())->method('findIdByUuid');
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage(sprintf('parents does not support the %s operator.', $operator));
 
-		$criteria = $this->resolve(['filter' => ['parents' => [$operator => self::TARGET_UUID]]], [], [], [$this->multiRelationColumn()]);
-
-		$this->assertSame($this->resolve([], [], [], [$this->multiRelationColumn()])['filter'], $criteria['filter']);
-		$this->assertFalse($criteria['matchesNothing']);
+		$this->resolve(['filter' => ['parents' => [$operator => self::TARGET_UUID]]], [], [], [$this->multiRelationColumn()]);
 	}
 
 	public function testATargetOfSeveralIsARowIdOrUuid(): void {

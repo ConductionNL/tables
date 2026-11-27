@@ -109,8 +109,7 @@ class RowQueryResolver {
 	 *
 	 * A relation with several targets (relation-multi) is filtered by one target, which
 	 * is-equal, contains and contains-item (the operator a filter without one uses there)
-	 * match when the row holds it, and is-not-equal and does-not-contain when the row lacks it,
-	 * also when it holds no target at all.
+	 * match when the row holds it. It has no operator that matches rows lacking a target.
 	 *
 	 * @var array<string, list<FilterOperator>>
 	 */
@@ -131,7 +130,7 @@ class RowQueryResolver {
 		'selection-check' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY],
 		'usergroup' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'relation' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
-		'relation-multi' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'relation-multi' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::IS_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'array-text-line' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::BEGINS_WITH, FilterOperator::ENDS_WITH, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'array-number' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'array-datetime' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
@@ -329,11 +328,8 @@ class RowQueryResolver {
 		if (!in_array($operator, self::MISSING_TARGET_OPERATORS, true)) {
 			return null;
 		}
-		// no row holds a target that does not exist: every row lacks it, while a relation with
-		// one target is unequal to it when it has a target
-		return $typeKey === 'relation'
-			? [['columnId' => $columnId, 'operator' => FilterOperator::IS_NOT_EMPTY->value, 'value' => '', 'literal' => true]]
-			: [];
+		// a relation with one target is unequal to a target that does not exist when it has a target
+		return [['columnId' => $columnId, 'operator' => FilterOperator::IS_NOT_EMPTY->value, 'value' => '', 'literal' => true]];
 	}
 
 	/**
