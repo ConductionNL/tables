@@ -162,7 +162,7 @@ class TableSchemaParserTest extends TestCase {
 			'an unknown subtype of a datetime' => [['x-tables-type' => 'datetime', 'x-tables-subtype' => 'week'], 'columns of type datetime do not have'],
 			'an unknown subtype of a usergroup' => [['x-tables-type' => 'usergroup', 'x-tables-subtype' => 'team'], 'columns of type usergroup do not have'],
 			'an unknown subtype of a text' => [['x-tables-type' => 'text', 'x-tables-subtype' => 'nl.bsn'], 'The property address has the subtype nl.bsn, which columns of type text do not have.'],
-			'a format on a long text' => [['x-tables-type' => 'text', 'x-tables-subtype' => 'long', 'x-tables-format' => 'email'], 'The property address has a format, which only text line and plain number columns can have.'],
+			'a format on a long text' => [['x-tables-type' => 'text', 'x-tables-subtype' => 'long', 'x-tables-format' => 'email'], 'The property address has a format, which only text line and plain number columns and arrays of them can have.'],
 			'a definition with a regex JavaScript cannot run' => [
 				['type' => 'string', 'x-tables-type' => 'text', 'x-tables-subtype' => 'line', 'x-tables-format' => 'xx.code', 'x-tables-format-definition' => [...$definition, 'rule' => ['match' => [['var' => 'value'], '^[0-9]++$']]]],
 				'The rule of the format xx.code cannot be used',

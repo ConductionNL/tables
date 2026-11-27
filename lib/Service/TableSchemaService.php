@@ -389,7 +389,8 @@ class TableSchemaService {
 	}
 
 	/**
-	 * The technical names of the columns whose format will not be installed after the import.
+	 * The technical names of the columns whose format will not be installed after the import. The
+	 * format of an array column is one for the type of its elements.
 	 *
 	 * @param list<array<string, mixed>> $columns
 	 * @return list<string>
@@ -399,8 +400,12 @@ class TableSchemaService {
 		$broken = [];
 		foreach ($columns as $column) {
 			$formatName = $column['format'];
+			$type = (string)$column['type'];
+			if ($type === Column::TYPE_ARRAY) {
+				$type = Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']][0] ?? $type;
+			}
 			try {
-				$usable = !is_string($formatName) || $this->formatService->findUsableFormat($formatName, (string)$column['type']) !== null;
+				$usable = !is_string($formatName) || $this->formatService->findUsableFormat($formatName, $type) !== null;
 			} catch (Exception $e) {
 				throw new InternalError($e->getMessage(), 0, $e);
 			}

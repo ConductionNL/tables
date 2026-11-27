@@ -102,6 +102,7 @@ class TableSchemaExporter {
 			Column::TYPE_DATETIME => $this->datetimeKeywords($column),
 			Column::TYPE_USERGROUP => $this->usergroupKeywords($column),
 			Column::TYPE_RELATION => $this->relationKeywords($column),
+			Column::TYPE_ARRAY => $this->arrayKeywords($column),
 			default => [],
 		};
 		$property['x-tables-column-id'] = $column->getId();
@@ -338,6 +339,24 @@ class TableSchemaExporter {
 			'default' => $column->getUsergroupDefaultArray(),
 		];
 		return $keywords;
+	}
+
+	/**
+	 * Arrays read as the list of their elements in order; items describes one element as a
+	 * column of the element type, with its format.
+	 *
+	 * @return array<string, mixed>
+	 * @throws Exception
+	 */
+	private function arrayKeywords(Column $column): array {
+		$elementColumn = $column->getElementColumn();
+		$items = match ($elementColumn->getType()) {
+			Column::TYPE_TEXT => $this->textKeywords($elementColumn),
+			Column::TYPE_NUMBER => $this->numberKeywords($elementColumn),
+			Column::TYPE_DATETIME => $this->datetimeKeywords($elementColumn),
+			default => [],
+		};
+		return ['type' => 'array', 'items' => $items, 'maxItems' => $column->getArrayMaxItems()];
 	}
 
 	/**

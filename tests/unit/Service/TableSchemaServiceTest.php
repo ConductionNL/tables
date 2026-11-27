@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
@@ -288,6 +289,34 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertSame(['customSettings'], array_keys($changes['columns']['modify'][0]['changes']));
 		$this->assertTrue($changes['columns']['modify'][0]['changes']['customSettings']['to'][Column::RELATION_MULTIPLE_ITEMS]);
 		$this->assertArrayNotHasKey(Column::RELATION_MULTIPLE_ITEMS, $changes['columns']['modify'][0]['changes']['customSettings']['from']);
+	}
+
+	public function testATableWithAnArrayColumnImportsIntoItselfWithoutChangesOrBrokenColumns(): void {
+		$installed = SchemaFixtures::formats();
+		$this->formatService = $this->createMock(FormatService::class);
+		$this->formatService->method('findUsableFormat')->willReturnCallback(
+			static fn (string $technicalName, string $columnType): ?Format => ($installed[$technicalName] ?? null)?->getType() === $columnType ? $installed[$technicalName] : null,
+		);
+		$emails = new Column();
+		$emails->setId(1);
+		$emails->setUuid('0192a6e4-0000-7000-8000-000000000101');
+		$emails->setTechnicalName('emails');
+		$emails->setTitle('Emails');
+		$emails->setType(Column::TYPE_ARRAY);
+		$emails->setSubtype('text-line');
+		$emails->setFormat('email');
+		$emails->setMandatory(false);
+		$emails->setDescription('');
+		$emails->setCustomSettings(json_encode([Column::ARRAY_MAX_ITEMS => 5]));
+		$this->columnService = $this->createMock(ColumnService::class);
+		$this->columnService->method('findAllByTable')->willReturn([$emails]);
+		$this->service = $this->createService();
+
+		$schema = json_decode(json_encode($this->service->export(7, 'alice'), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame(['add' => [], 'modify' => [], 'remove' => []], $changes['columns']);
+		$this->assertSame([], $changes['brokenColumns']);
 	}
 
 	/**

@@ -57,6 +57,9 @@ class TableSchemaController extends AOCSController {
 	 * exactly one application, and the uuid and technical name of its label column. A relation with
 	 * one target is a uuid, a relation with several targets a list of unique uuids.
 	 *
+	 * An array column is a list whose items describe one element as a column of the element type,
+	 * with its format, and whose maxItems is the number of elements a cell can hold.
+	 *
 	 * @param int $id Table ID
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *

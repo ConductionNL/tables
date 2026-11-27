@@ -79,7 +79,7 @@ class TableSchemaParser {
 			$column['mandatory'] = in_array($name, $required, true);
 			$columns[] = $column;
 
-			$definition = $this->formatDefinition($name, $property, $column);
+			$definition = $this->formatDefinition($name, $column['type'] === Column::TYPE_ARRAY ? $this->itemsOf($property) : $property, $column);
 			if ($definition !== null) {
 				$formatDefinitions[$definition->technicalName] = $definition;
 			}
@@ -130,7 +130,12 @@ class TableSchemaParser {
 			: $this->inferredType($name, $property);
 		$column['type'] = $type;
 		$column['subtype'] = $subtype;
-		$column['format'] = $this->formatOf($name, $property, $type, $subtype);
+		$isDeclared = isset($property['x-tables-type']);
+		if ($type === Column::TYPE_ARRAY) {
+			$column['format'] = $this->formatOf($name, $this->itemsOf($property), $type, $subtype, $isDeclared);
+			return $this->arrayDetails($column, $property);
+		}
+		$column['format'] = $this->formatOf($name, $property, $type, $subtype, $isDeclared);
 
 		return match ($type) {
 			Column::TYPE_TEXT => $this->textDetails($column, $property),
@@ -141,6 +146,42 @@ class TableSchemaParser {
 			Column::TYPE_RELATION => $this->relationDetails($column, $property),
 			default => $column,
 		};
+	}
+
+	/**
+	 * The elements of an array are described by items as a column of the element type, and how
+	 * many a cell can hold by the custom setting, else by maxItems.
+	 *
+	 * @param array<string, mixed> $column
+	 * @param array<array-key, mixed> $property
+	 * @return array<string, mixed>
+	 */
+	private function arrayDetails(array $column, array $property): array {
+		[$elementType, $elementSubtype] = Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']];
+		$items = $this->itemsOf($property);
+		$element = $column;
+		$element['subtype'] = $elementSubtype;
+		$element = match ($elementType) {
+			Column::TYPE_TEXT => $this->textDetails($element, $items),
+			Column::TYPE_NUMBER => $this->numberDetails($element, $items),
+			Column::TYPE_DATETIME => $this->datetimeDetails($element, $items),
+			default => $element,
+		};
+		$element['subtype'] = $column['subtype'];
+		$settings = is_array($element['customSettings']) ? $element['customSettings'] : [];
+		if (!isset($settings[Column::ARRAY_MAX_ITEMS]) && is_int($property['maxItems'] ?? null)) {
+			$settings[Column::ARRAY_MAX_ITEMS] = $property['maxItems'];
+		}
+		$element['customSettings'] = $settings;
+		return $element;
+	}
+
+	/**
+	 * @param array<array-key, mixed> $property
+	 * @return array<array-key, mixed>
+	 */
+	private function itemsOf(array $property): array {
+		return is_array($property['items'] ?? null) ? $property['items'] : [];
 	}
 
 	/**
@@ -177,7 +218,8 @@ class TableSchemaParser {
 		if (!is_string($type) || ColumnType::tryFrom($type) === null || !is_string($subtype)) {
 			throw $this->badRequest($this->l->t('The property %1$s has an unknown x-tables-type.', [$name]));
 		}
-		if (!in_array($subtype, self::SUBTYPES[$type] ?? [], true)) {
+		$subtypes = $type === Column::TYPE_ARRAY ? array_keys(Column::ARRAY_ELEMENT_TYPES) : (self::SUBTYPES[$type] ?? []);
+		if (!in_array($subtype, $subtypes, true)) {
 			throw $this->badRequest($this->l->t('The property %1$s has the subtype %2$s, which columns of type %3$s do not have.', [$name, $subtype, $type]));
 		}
 		return [$type, $subtype];
@@ -219,14 +261,15 @@ class TableSchemaParser {
 	}
 
 	/**
-	 * The format a Tables export states in x-tables-format; for other schemas the format keyword of a
-	 * text line. A format that is not installed leaves the column broken.
+	 * The format a Tables export states in x-tables-format, for an array in its items; for other
+	 * schemas the format keyword of a text line. A format that is not installed leaves the column
+	 * broken.
 	 *
 	 * @param array<array-key, mixed> $property
 	 * @throws BadRequestError
 	 */
-	private function formatOf(string $name, array $property, string $type, string $subtype): ?string {
-		$format = isset($property['x-tables-type'])
+	private function formatOf(string $name, array $property, string $type, string $subtype, bool $isDeclared): ?string {
+		$format = $isDeclared
 			? ($property['x-tables-format'] ?? null)
 			: ($type === Column::TYPE_TEXT ? ($property['format'] ?? null) : null);
 		if ($format === null || $format === '') {
@@ -236,7 +279,7 @@ class TableSchemaParser {
 			throw $this->badRequest($this->l->t('The property %1$s has an invalid x-tables-format.', [$name]));
 		}
 		if (!Column::acceptsFormat($type, $subtype)) {
-			throw $this->badRequest($this->l->t('The property %1$s has a format, which only text line and plain number columns can have.', [$name]));
+			throw $this->badRequest($this->l->t('The property %1$s has a format, which only text line and plain number columns and arrays of them can have.', [$name]));
 		}
 		return $format;
 	}

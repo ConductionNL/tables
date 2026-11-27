@@ -613,6 +613,7 @@ export type paths = {
          * [api v2] Export a table as JSON Schema
          * @description The schema describes a row as the object shape reads and writes it, with one property per column. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss.
          *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application, and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids.
+         *     An array column is a list whose items describe one element as a column of the element type, with its format, and whose maxItems is the number of elements a cell can hold.
          */
         readonly get: operations["table_schema-export"];
         readonly put?: never;
