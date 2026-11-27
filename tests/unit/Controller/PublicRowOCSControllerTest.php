@@ -15,6 +15,7 @@ use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\RowDeleteRefusedError;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\ShareService;
 use OCP\AppFramework\Http;
@@ -98,6 +99,17 @@ class PublicRowOCSControllerTest extends TestCase {
 		$response = $this->controller->deleteRow(self::TOKEN, self::UUID);
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testARefusedDeleteKeepsItsMessage(): void {
+		$this->shareOf('table', 3);
+		$this->rowService->method('resolveRowId')->willReturn(7);
+		$this->rowService->method('delete')->willThrowException(new RowDeleteRefusedError(RowDeleteRefusedError::REASON_RESTRICTED, 'Nothing was deleted.'));
+
+		$response = $this->controller->deleteRow(self::TOKEN, '7');
+
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertSame(['message' => 'Nothing was deleted.'], $response->getData());
 	}
 
 	public function testDeleteRowRejectsAMalformedIdentifier(): void {

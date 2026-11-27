@@ -13,6 +13,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowDeleteRefusedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Helper\ConversionHelper;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
@@ -332,15 +333,21 @@ class RowOCSController extends AOCSController {
 	/**
 	 * [api v2] Delete a row in a table or a view
 	 *
+	 * The relation columns decide what happens to linked rows: relationOnDelete for the targets of
+	 * the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default)
+	 * removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The
+	 * delete is one unit: when it is refused, nothing is deleted.
+	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to delete a row on a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
 	 * @param string $rowId The identifier of the row to delete, either its integer id or its uuid
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_CONFLICT, array{message: string}, array{}>
 	 *
 	 * 200: Row deleted
 	 * 400: Invalid row identifier
-	 * 403: No permissions
+	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
+	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
@@ -359,6 +366,8 @@ class RowOCSController extends AOCSController {
 			}
 			$resolvedRowId = $this->rowService->resolveRowId($rowId, $tableId, $viewId);
 			return new DataResponse($this->rowService->delete($resolvedRowId, $viewId, $this->userId, $tableId)->jsonSerialize());
+		} catch (RowDeleteRefusedError $e) {
+			return $this->handleRowDeleteRefusedError($e);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
