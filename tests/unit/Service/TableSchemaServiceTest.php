@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
@@ -21,8 +22,10 @@ use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\JsonSchema\TableSchemaExporter;
 use OCA\Tables\JsonSchema\TableSchemaParser;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\FormatPackService;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\TableSchemaService;
 use OCA\Tables\Service\TableService;
@@ -52,6 +55,8 @@ class TableSchemaServiceTest extends TestCase {
 	private IGroupManager&MockObject $groupManager;
 	private IL10N&MockObject $l10n;
 	private RelationTargetService&MockObject $relationTargetService;
+	private PermissionsService&MockObject $permissionsService;
+	private ContextNodeRelationMapper&MockObject $contextNodeRelationMapper;
 
 	protected function setUp(): void {
 		$l10n = $this->createMock(IL10N::class);
@@ -85,6 +90,9 @@ class TableSchemaServiceTest extends TestCase {
 		$this->relationTargetService = $this->createMock(RelationTargetService::class);
 		$this->relationTargetService->method('reference')->willReturnCallback(static fn (Column $column): ?array => SchemaFixtures::relationTargets()[$column->getId()] ?? null);
 
+		$this->permissionsService = $this->createMock(PermissionsService::class);
+		$this->contextNodeRelationMapper = $this->createMock(ContextNodeRelationMapper::class);
+
 		$this->tableService = $tableService;
 		$this->formatService = $formatService;
 		$this->groupManager = $groupManager;
@@ -108,6 +116,9 @@ class TableSchemaServiceTest extends TestCase {
 			$this->createMock(IURLGenerator::class),
 			$l10n,
 			$this->relationTargetService,
+			$this->permissionsService,
+			$this->createMock(ContextService::class),
+			$this->contextNodeRelationMapper,
 		);
 	}
 

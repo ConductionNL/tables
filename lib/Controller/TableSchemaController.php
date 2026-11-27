@@ -11,6 +11,7 @@ namespace OCA\Tables\Controller;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\ChildTablePermissionError;
 use OCA\Tables\Errors\FormatImportConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -61,6 +62,12 @@ class TableSchemaController extends AOCSController {
 	 * An array column is a list whose items describe one element as a column of the element type,
 	 * with its format, and whose maxItems is the number of elements a cell can hold.
 	 *
+	 * A relation to a child table, created by importing a nested object or list of objects, holds
+	 * the schema of the child table: a nested object for a relation with one target, a list of
+	 * objects for one with several. x-tables-child-table has the uuid, title, description and emoji
+	 * of the child table and the technical name of the column the relation shows. A child table
+	 * the user cannot read, or one the relation is already nested in, is a reference as above.
+	 *
 	 * @param int $id Table ID
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
@@ -100,6 +107,15 @@ class TableSchemaController extends AOCSController {
 	 * relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is
 	 * refused.
 	 *
+	 * A nested object becomes a relation to one row of a new child table, a list of objects a
+	 * relation to several; a list of strings, numbers or dates becomes an array column. A child
+	 * table gets its title from x-tables-child-table, else from the property, else from the parent
+	 * table and the property name. Deleting a row deletes its child rows, unless
+	 * x-tables-custom-settings say otherwise. References within the schema, such as
+	 * #/$defs/Address, are followed; objects nest at most 5 levels deep. The created child tables
+	 * are in childTables, and columns of child tables are named by their path, such as
+	 * address.street. When anything fails, nothing is created.
+	 *
 	 * @param array<string, mixed> $schema The JSON Schema of the table
 	 * @param array<string, string> $resolution keep or replace, by technical name of a format
 	 * @return DataResponse<Http::STATUS_OK, TablesSchemaImport, array{}>|DataResponse<Http::STATUS_CONFLICT, array{message: string, conflicts: list<TablesFormatPackItem>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
@@ -130,13 +146,18 @@ class TableSchemaController extends AOCSController {
 	 * not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by
 	 * technical name.
 	 *
+	 * A nested object or list of objects matched to a relation column applies to the table the
+	 * column points at: childTables.change shows what changes there, the same way. A new one
+	 * creates a child table: childTables.create lists them and relations the relations to them.
+	 * Changing a child table needs manage permission on it; without it the preview is refused.
+	 *
 	 * @param int $id Table ID
 	 * @param array<string, mixed> $schema The JSON Schema of the table
 	 * @return DataResponse<Http::STATUS_OK, TablesSchemaChanges, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: What the import would change
 	 * 400: The schema cannot be imported, with the property that is the reason
-	 * 403: No permissions
+	 * 403: No permissions, also on a child table the import would change
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
@@ -146,6 +167,8 @@ class TableSchemaController extends AOCSController {
 			return new DataResponse($this->schemaService->previewChanges($id, $schema, $this->userId));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
+		} catch (ChildTablePermissionError $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (NotFoundError $e) {
@@ -163,6 +186,9 @@ class TableSchemaController extends AOCSController {
 	 * a table; a relation to the table the schema was exported from points at this table. A relation
 	 * with several targets cannot become one with a single target while a row holds more than one.
 	 *
+	 * Child tables are changed and created as the preview shows. The child table of a removed
+	 * relation column stays. When anything fails, nothing is changed.
+	 *
 	 * @param int $id Table ID
 	 * @param array<string, mixed> $schema The JSON Schema of the table
 	 * @param array<string, string> $resolution keep or replace, by technical name of a format
@@ -170,7 +196,7 @@ class TableSchemaController extends AOCSController {
 	 *
 	 * 200: Table changed
 	 * 400: The schema cannot be imported, with the property that is the reason
-	 * 403: No permissions
+	 * 403: No permissions, also on a child table the import would change
 	 * 404: Not found
 	 * 409: Formats would change and have no resolution
 	 */
@@ -184,6 +210,8 @@ class TableSchemaController extends AOCSController {
 			return $this->conflictResponse($e);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
+		} catch (ChildTablePermissionError $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (NotFoundError $e) {
