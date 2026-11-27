@@ -228,17 +228,33 @@ class ColumnMapper extends QBMapper {
 	}
 
 	/**
-	 * The columns that have this format, in every table.
+	 * The columns that have this format, in every table: columns of the format's type and array
+	 * columns whose elements are of that type.
 	 *
 	 * @return Column[]
 	 * @throws Exception
 	 */
 	public function findAllUsingFormat(string $type, string $technicalName): array {
+		$arraySubtypes = array_keys(array_filter(
+			Column::ARRAY_ELEMENT_TYPES,
+			static fn (array $elementType): bool => $elementType[0] === $type,
+		));
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->table)
-			->where($qb->expr()->eq('type', $qb->createNamedParameter($type)))
-			->andWhere($qb->expr()->eq('format', $qb->createNamedParameter($technicalName)));
+			->where($qb->expr()->eq('format', $qb->createNamedParameter($technicalName)));
+		$ofType = $qb->expr()->eq('type', $qb->createNamedParameter($type));
+		if ($arraySubtypes === []) {
+			$qb->andWhere($ofType);
+		} else {
+			$qb->andWhere($qb->expr()->orX(
+				$ofType,
+				$qb->expr()->andX(
+					$qb->expr()->eq('type', $qb->createNamedParameter(Column::TYPE_ARRAY)),
+					$qb->expr()->in('subtype', $qb->createNamedParameter($arraySubtypes, IQueryBuilder::PARAM_STR_ARRAY)),
+				),
+			));
+		}
 
 		return $this->findEntities($qb);
 	}
