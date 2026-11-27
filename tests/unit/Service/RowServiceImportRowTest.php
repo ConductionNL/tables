@@ -20,6 +20,7 @@ use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\RowDeletionPlanner;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
@@ -57,6 +58,7 @@ class RowServiceImportRowTest extends DatabaseTestCase {
 			new RowQueryResolver($this->createMock(RowSleeveMapper::class), $this->createMock(ViewMapper::class), $this->createMock(LoggerInterface::class)),
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(FormatValueValidator::class),
+			$this->createMock(RowDeletionPlanner::class),
 		);
 		$this->table = new Table();
 		$this->table->setId($this->createTestTable()['id']);
