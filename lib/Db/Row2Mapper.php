@@ -69,6 +69,21 @@ class Row2Mapper {
 	}
 
 	/**
+	 * Removes the links that relation columns hold to deleted rows.
+	 *
+	 * @param array<int, list<int>> $targetIdsByColumnId the deleted rows, by the relation column that may point at them
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	public function deleteRelationLinks(array $targetIdsByColumnId): void {
+		$cellMapper = $this->getCellMapperFromType(Column::TYPE_RELATION);
+		if (!$cellMapper instanceof RowCellRelationMapper) {
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': no relation cell mapper');
+		}
+		$cellMapper->deleteLinksToRows($targetIdsByColumnId);
+	}
+
+	/**
 	 * @param int $id
 	 * @param Column[] $columns
 	 * @return Row2

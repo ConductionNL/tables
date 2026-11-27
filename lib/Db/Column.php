@@ -149,6 +149,17 @@ class Column extends EntitySuper implements JsonSerializable {
 	public const RELATION_MULTIPLE_ITEMS = 'relationMultipleItems';
 	public const RELATION_TYPE_TABLE = 'table';
 	public const RELATION_TYPE_VIEW = 'view';
+	// the custom setting that tells what happens to the targets when a row holding the relation is deleted
+	public const RELATION_ON_DELETE = 'relationOnDelete';
+	// the custom setting that tells what happens to a row holding the relation when one of its targets is deleted
+	public const RELATION_ON_TARGET_DELETE = 'relationOnTargetDelete';
+	// the link to the deleted row disappears; the other row stays
+	public const RELATION_DELETE_UNLINK = 'unlink';
+	// the other row is deleted as well
+	public const RELATION_DELETE_CASCADE = 'cascade';
+	// the delete is refused while the link exists
+	public const RELATION_DELETE_RESTRICT = 'restrict';
+	public const RELATION_DELETE_BEHAVIOURS = [self::RELATION_DELETE_UNLINK, self::RELATION_DELETE_CASCADE, self::RELATION_DELETE_RESTRICT];
 
 	/**
 	 * The subtype a column needs to have a format, per column type that supports formats.
@@ -283,6 +294,18 @@ class Column extends EntitySuper implements JsonSerializable {
 	public function isMultiRelation(): bool {
 		return $this->type === self::TYPE_RELATION
 			&& ($this->getCustomSettingsArray()[self::RELATION_MULTIPLE_ITEMS] ?? false) === true;
+	}
+
+	/**
+	 * What a relation does when a row on one side of it is deleted, by the setting for that side:
+	 * unlink when the setting is missing or unknown.
+	 *
+	 * @param self::RELATION_ON_DELETE|self::RELATION_ON_TARGET_DELETE $setting
+	 * @return 'unlink'|'cascade'|'restrict'
+	 */
+	public function getRelationDeleteBehaviour(string $setting): string {
+		$behaviour = $this->getCustomSettingsArray()[$setting] ?? null;
+		return in_array($behaviour, self::RELATION_DELETE_BEHAVIOURS, true) ? $behaviour : self::RELATION_DELETE_UNLINK;
 	}
 
 	/**

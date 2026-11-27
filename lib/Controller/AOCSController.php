@@ -13,6 +13,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowDeleteRefusedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\ResponseDefinitions;
 use OCP\AppFramework\Http;
@@ -78,5 +79,17 @@ abstract class AOCSController extends OCSController {
 	protected function handleRowValidationError(RowValidationError $e): DataResponse {
 		$this->logger->warning('An bad request was encountered: ' . $e->getMessage(), ['exception' => $e]);
 		return new DataResponse(['message' => $e->translatedMessage ?: $e->getMessage(), 'errors' => $e->errors], Http::STATUS_BAD_REQUEST);
+	}
+
+	/**
+	 * A delete refused because of the delete behaviour of a relation: 403 when a cascade
+	 * reaches rows the user may not delete, 409 otherwise. The message names the table that
+	 * holds the blocking link, when the user can read it.
+	 *
+	 * @return DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_CONFLICT, array{message: string}, array{}>
+	 */
+	protected function handleRowDeleteRefusedError(RowDeleteRefusedError $e): DataResponse {
+		$this->logger->info('A row delete was refused: ' . $e->getMessage(), ['exception' => $e]);
+		return new DataResponse(['message' => $e->getMessage()], $e->isPermissionRefusal() ? Http::STATUS_FORBIDDEN : Http::STATUS_CONFLICT);
 	}
 }

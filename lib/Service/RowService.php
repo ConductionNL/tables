@@ -20,6 +20,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowDeleteRefusedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Event\RowAddedEvent;
 use OCA\Tables\Event\RowDeletedEvent;
@@ -67,6 +68,7 @@ class RowService extends SuperService {
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly RowObjectInputConverter $rowObjectInputConverter,
 		private readonly FormatValueValidator $formatValueValidator,
+		private readonly RowDeletionPlanner $rowDeletionPlanner,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -1129,19 +1131,75 @@ class RowService extends SuperService {
 	}
 
 	/**
-	 * @param int $id
-	 * @param int|null $viewId
-	 * @param string $userId
-	 * @return Row2
+	 * Deletes a row, with what the delete behaviour of its relations adds to it.
 	 *
 	 * @throws InternalError
 	 * @throws NotFoundError
 	 * @throws PermissionError
-	 * @noinspection DuplicatedCode
+	 * @throws RowDeleteRefusedError when a relation refuses the delete; nothing is deleted then
 	 */
 	public function delete(int $id, ?int $viewId, string $userId, ?int $tableId = null): Row2 {
+		return $this->deleteRows([$id], $viewId, $userId, $tableId)[0];
+	}
+
+	/**
+	 * Deletes rows as one unit: the requested rows, and the rows their relations cascade to
+	 * (see RowDeletionPlanner). When any row may not be deleted, or a relation refuses the
+	 * delete, nothing is deleted. Every deleted row, cascaded or not, gets the same events,
+	 * activities and notifications.
+	 *
+	 * @param list<int> $ids
+	 * @return list<Row2> the requested rows as they were deleted
+	 *
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws RowDeleteRefusedError
+	 */
+	public function deleteRows(array $ids, ?int $viewId, string $userId, ?int $tableId = null): array {
+		$view = $viewId ? $this->findViewToDeleteIn($viewId, $userId) : null;
+		$requestedRows = [];
+		foreach ($ids as $id) {
+			$row = $this->findRowToDelete($id);
+			$this->assertCanDeleteDirectly($row, $view, $userId, $tableId);
+			$requestedRows[$id] = $row;
+		}
+
+		$plan = $this->rowDeletionPlanner->plan(array_map(static fn (Row2 $row): int => (int)$row->getTableId(), $requestedRows), $userId);
+		$rows = $requestedRows;
+		foreach ($plan->getCascadedRowIds() as $cascadedRowId) {
+			$rows[$cascadedRowId] = $this->findRowToDelete($cascadedRowId);
+		}
+
 		try {
-			$item = $this->getRowById($id);
+			// Delete activities and notifications only learn their view recipients from this snapshot, because the
+			// row is gone when they are sent. Any other code path deleting rows has to take the snapshot first.
+			foreach ($rows as $row) {
+				$this->activityManager->snapshotRowVisibility($row);
+			}
+			$this->removeRows($rows, $plan->unlinkedTargetIdsByColumnId);
+			foreach ($rows as $row) {
+				$this->announceDeletedRow($row, $userId);
+			}
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		} finally {
+			foreach (array_keys($rows) as $rowId) {
+				$this->rowVisibility->forget($rowId);
+			}
+		}
+
+		return array_values(array_map(fn (Row2 $row): Row2 => $this->filterRowResult($view, $row), $requestedRows));
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findRowToDelete(int $id): Row2 {
+		try {
+			return $this->getRowById($id);
 		} catch (InternalError $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
@@ -1149,81 +1207,107 @@ class RowService extends SuperService {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new NotFoundError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
+	}
 
-		if ($viewId) {
-			// security
-			if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)) {
-				$e = new \Exception('Row not found.');
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new NotFoundError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
-			if (!$this->permissionsService->canDeleteRowsByViewId($viewId)) {
-				$e = new \Exception('Update row is not allowed.');
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new PermissionError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
-			try {
-				$view = $this->viewMapper->find($viewId);
-			} catch (InternalError|DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
-			if (!$this->row2Mapper->isRowInViewPresent($id, $view, $userId)) {
-				$e = new \Exception('Update row is not allowed.');
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
-		} else {
-			if ($tableId !== null && $tableId !== $item->getTableId()) {
-				$e = new \Exception('Row does not belong to table with id ' . $tableId);
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
-
-			// security
-			if (!$this->permissionsService->canReadRowsByElementId($item->getTableId(), 'table', $userId)) {
-				$e = new \Exception('Row not found.');
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new NotFoundError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
-			if (!$this->permissionsService->canDeleteRowsByTableId($item->getTableId(), $userId)) {
-				$e = new \Exception('Update row is not allowed.');
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new PermissionError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	private function findViewToDeleteIn(int $viewId, string $userId): View {
+		// security
+		if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)) {
+			$e = new \Exception('Row not found.');
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new NotFoundError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
-
+		if (!$this->permissionsService->canDeleteRowsByViewId($viewId)) {
+			$e = new \Exception('Update row is not allowed.');
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new PermissionError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
 		try {
-			$columns = $this->loadColumnsForData($item->getData() ?? []);
-			// Delete activities and notifications only learn their view recipients from this snapshot, because the
-			// row is gone when they are sent. Any other code path deleting rows has to take the snapshot first.
-			$this->activityManager->snapshotRowVisibility($item);
-			$deletedRow = $this->row2Mapper->delete($item);
-			$this->attachAliasPayload($item, $columns);
-
-			$event = new RowDeletedEvent($item, $item->getData());
-
-			$this->eventDispatcher->dispatchTyped($event);
-			$this->activityManager->triggerEvent(
-				objectType: ActivityManager::TABLES_OBJECT_ROW,
-				object: $deletedRow,
-				subject: ActivityManager::SUBJECT_ROW_DELETE,
-				author: $userId,
-			);
-			$this->notificationHelper->sendNotification(
-				objectType: ActivityManager::TABLES_OBJECT_ROW,
-				object: $deletedRow,
-				subject: ActivityManager::SUBJECT_ROW_DELETE,
-				author: $this->userId,
-			);
-
-			return $this->filterRowResult($view ?? null, $deletedRow);
-		} catch (Exception $e) {
+			return $this->viewMapper->find($viewId);
+		} catch (InternalError|DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		} finally {
-			$this->rowVisibility->forget($id);
 		}
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	private function assertCanDeleteDirectly(Row2 $row, ?View $view, string $userId, ?int $tableId): void {
+		if ($view !== null) {
+			if (!$this->row2Mapper->isRowInViewPresent($row->getId(), $view, $userId)) {
+				$e = new \Exception('Update row is not allowed.');
+				$this->logger->error($e->getMessage(), ['exception' => $e]);
+				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+			}
+			return;
+		}
+
+		if ($tableId !== null && $tableId !== $row->getTableId()) {
+			$e = new \Exception('Row does not belong to table with id ' . $tableId);
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+
+		// security
+		if (!$this->permissionsService->canReadRowsByElementId($row->getTableId(), 'table', $userId)) {
+			$e = new \Exception('Row not found.');
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new NotFoundError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if (!$this->permissionsService->canDeleteRowsByTableId($row->getTableId(), $userId)) {
+			$e = new \Exception('Update row is not allowed.');
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new PermissionError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+	}
+
+	/**
+	 * Removes the rows and the links other rows hold to them in one transaction.
+	 *
+	 * @param array<int, Row2> $rows
+	 * @param array<int, list<int>> $unlinkedTargetIdsByColumnId
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	private function removeRows(array $rows, array $unlinkedTargetIdsByColumnId): void {
+		$this->connection->beginTransaction();
+		try {
+			foreach ($rows as $row) {
+				$this->row2Mapper->delete($row);
+			}
+			$this->row2Mapper->deleteRelationLinks($unlinkedTargetIdsByColumnId);
+			$this->connection->commit();
+		} catch (\Throwable $e) {
+			$this->connection->rollBack();
+			throw $e;
+		}
+	}
+
+	/**
+	 * @throws Exception
+	 */
+	private function announceDeletedRow(Row2 $row, string $userId): void {
+		$this->attachAliasPayload($row, $this->loadColumnsForData($row->getData() ?? []));
+		$this->eventDispatcher->dispatchTyped(new RowDeletedEvent($row, $row->getData()));
+		$this->activityManager->triggerEvent(
+			objectType: ActivityManager::TABLES_OBJECT_ROW,
+			object: $row,
+			subject: ActivityManager::SUBJECT_ROW_DELETE,
+			author: $userId,
+		);
+		$this->notificationHelper->sendNotification(
+			objectType: ActivityManager::TABLES_OBJECT_ROW,
+			object: $row,
+			subject: ActivityManager::SUBJECT_ROW_DELETE,
+			author: $this->userId,
+		);
 	}
 
 	/**
