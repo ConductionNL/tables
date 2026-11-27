@@ -143,7 +143,7 @@ class TableSchemaParser {
 			Column::TYPE_SELECTION => $this->selectionDetails($column, $property),
 			Column::TYPE_DATETIME => $this->datetimeDetails($column, $property),
 			Column::TYPE_USERGROUP => $this->usergroupDetails($column, $property),
-			Column::TYPE_RELATION => $this->relationDetails($column, $property),
+			Column::TYPE_RELATION => $this->relationDetails($name, $column, $property),
 			default => $column,
 		};
 	}
@@ -188,14 +188,21 @@ class TableSchemaParser {
 	 * The target of a relation travels as a reference in the custom settings, null when the
 	 * schema states none, until an import resolves it. A relation that is a list holds several
 	 * targets, any other one target, also when its custom settings say otherwise; a schema
-	 * exported before relations could hold several targets imports as one target.
+	 * exported before relations could hold several targets imports as one target. What a delete
+	 * does to linked rows travels in the custom settings; a schema without it unlinks.
 	 *
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError when a delete behaviour is not unlink, cascade or restrict
 	 */
-	private function relationDetails(array $column, array $property): array {
+	private function relationDetails(string $name, array $column, array $property): array {
 		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
+		foreach ([Column::RELATION_ON_DELETE, Column::RELATION_ON_TARGET_DELETE] as $deleteSetting) {
+			if (array_key_exists($deleteSetting, $settings) && !in_array($settings[$deleteSetting], Column::RELATION_DELETE_BEHAVIOURS, true)) {
+				throw $this->badRequest($this->l->t('The property %1$s has an unknown %2$s, which can be %3$s.', [$name, $deleteSetting, implode(', ', Column::RELATION_DELETE_BEHAVIOURS)]));
+			}
+		}
 		unset($settings[Column::RELATION_MULTIPLE_ITEMS]);
 		if ($this->jsonType($property) === 'array') {
 			$settings[Column::RELATION_MULTIPLE_ITEMS] = true;

@@ -55,7 +55,8 @@ class TableSchemaController extends AOCSController {
 	 * The target of a relation column is in x-tables-relation-target: its type (table or view) and
 	 * uuid, the slugs of the application and of the target in it when the table and the target share
 	 * exactly one application, and the uuid and technical name of its label column. A relation with
-	 * one target is a uuid, a relation with several targets a list of unique uuids.
+	 * one target is a uuid, a relation with several targets a list of unique uuids. What a delete
+	 * does to linked rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings.
 	 *
 	 * An array column is a list whose items describe one element as a column of the element type,
 	 * with its format, and whose maxItems is the number of elements a cell can hold.
@@ -95,7 +96,9 @@ class TableSchemaController extends AOCSController {
 	 * from points at the new table. A target that does not resolve leaves the column without one and
 	 * is listed in unresolvedRelations. A property with x-tables-relation-target is a relation: a
 	 * list holds several targets, a string one, also in a schema exported before relations could
-	 * hold several targets.
+	 * hold several targets. A relation unlinks when its x-tables-custom-settings have no
+	 * relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is
+	 * refused.
 	 *
 	 * @param array<string, mixed> $schema The JSON Schema of the table
 	 * @param array<string, string> $resolution keep or replace, by technical name of a format

@@ -614,7 +614,7 @@ export type paths = {
         /**
          * [api v2] Export a table as JSON Schema
          * @description The schema describes a row as the object shape reads and writes it, with one property per column. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss.
-         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application, and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids.
+         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application, and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings.
          *     An array column is a list whose items describe one element as a column of the element type, with its format, and whose maxItems is the number of elements a cell can hold.
          */
         readonly get: operations["table_schema-export"];
@@ -638,7 +638,7 @@ export type paths = {
         /**
          * [api v2] Create a table from a JSON Schema
          * @description Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed as custom formats when they are missing. When one differs from an installed format, an administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace; for anyone else the installed format is kept and a warning says so. Columns whose format stays missing keep their subtype and are broken.
-         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets.
+         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets. A relation unlinks when its x-tables-custom-settings have no relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is refused.
          */
         readonly post: operations["table_schema-import-as-new-table"];
         readonly delete?: never;
@@ -979,7 +979,7 @@ export type paths = {
         };
         /**
          * [api v2] Export the scheme of a context
-         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it, and its label column by uuid and technical name.
+         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it, and its label column by uuid and technical name. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, stays in customSettings; without them a relation unlinks.
          */
         readonly get: operations["context-export-scheme"];
         readonly put?: never;

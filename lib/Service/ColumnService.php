@@ -540,17 +540,7 @@ class ColumnService extends SuperService {
 			);
 		}
 
-		foreach ([Column::RELATION_ON_DELETE, Column::RELATION_ON_TARGET_DELETE] as $deleteSetting) {
-			if (array_key_exists($deleteSetting, $settings) && !in_array($settings[$deleteSetting], Column::RELATION_DELETE_BEHAVIOURS, true)) {
-				$translatedMessage = $this->l->t('%1$s must be one of %2$s.', [$deleteSetting, implode(', ', Column::RELATION_DELETE_BEHAVIOURS)]);
-				throw new BadRequestError(
-					$translatedMessage,
-					0,
-					null,
-					$translatedMessage
-				);
-			}
-		}
+		$this->assertKnownRelationDeleteBehaviours($settings);
 
 		if (isset($settings['showPreview']) && !is_bool($settings['showPreview'])) {
 			$translatedMessage = $this->l->t('Show preview must be a boolean value.');
@@ -566,6 +556,24 @@ class ColumnService extends SuperService {
 			$size = $settings['imagePreviewSize'];
 			if (!is_numeric($size) || $size < 32 || $size > 192) {
 				$translatedMessage = $this->l->t('Image preview size must be between %1$s and %2$s.', [32, 192]);
+				throw new BadRequestError(
+					$translatedMessage,
+					0,
+					null,
+					$translatedMessage
+				);
+			}
+		}
+	}
+
+	/**
+	 * @param array<array-key, mixed> $settings
+	 * @throws BadRequestError when a delete behaviour of a relation is not unlink, cascade or restrict
+	 */
+	private function assertKnownRelationDeleteBehaviours(array $settings): void {
+		foreach ([Column::RELATION_ON_DELETE, Column::RELATION_ON_TARGET_DELETE] as $deleteSetting) {
+			if (array_key_exists($deleteSetting, $settings) && !in_array($settings[$deleteSetting], Column::RELATION_DELETE_BEHAVIOURS, true)) {
+				$translatedMessage = $this->l->t('%1$s must be one of %2$s.', [$deleteSetting, implode(', ', Column::RELATION_DELETE_BEHAVIOURS)]);
 				throw new BadRequestError(
 					$translatedMessage,
 					0,
@@ -1000,8 +1008,12 @@ class ColumnService extends SuperService {
 	 * @return int
 	 *
 	 * @throws InternalError
+	 * @throws BadRequestError when a relation has an unknown delete behaviour
 	 */
 	public function importColumn(Table $table, array $column): int {
+		if ($column['type'] === Column::TYPE_RELATION && is_array($column['customSettings'] ?? null)) {
+			$this->assertKnownRelationDeleteBehaviours($column['customSettings']);
+		}
 		$item = new Column();
 		if (isset($column['uuid'])) {
 			$uuid = (string)$column['uuid'];

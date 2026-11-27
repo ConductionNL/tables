@@ -303,7 +303,9 @@ class ContextController extends AOCSController {
 	 *
 	 * The target of a relation column is not exported by id but as customSettings.relationTarget: its
 	 * type and uuid, the slugs of this application and of the target in it when the target is in it,
-	 * and its label column by uuid and technical name.
+	 * and its label column by uuid and technical name. What a delete does to linked rows,
+	 * relationOnDelete and relationOnTargetDelete, stays in customSettings; without them a relation
+	 * unlinks.
 	 *
 	 * @param int $contextId ID of the context
 	 *

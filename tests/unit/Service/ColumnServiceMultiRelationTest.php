@@ -159,6 +159,50 @@ class ColumnServiceMultiRelationTest extends TestCase {
 		$this->assertSame(Column::RELATION_DELETE_CASCADE, $column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE));
 	}
 
+	public function testAnImportedRelationKeepsItsDeleteBehaviours(): void {
+		$this->columnMapper->expects($this->once())->method('insert')->with($this->callback(
+			static fn (Column $column): bool => $column->getRelationDeleteBehaviour(Column::RELATION_ON_DELETE) === Column::RELATION_DELETE_CASCADE
+				&& $column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE) === Column::RELATION_DELETE_RESTRICT,
+		))->willReturnCallback(static function (Column $column): Column {
+			$column->setId(9);
+			$column->setTechnicalName('owner');
+			return $column;
+		});
+
+		$this->assertSame(9, $this->service->importColumn($this->table(), $this->importedRelation([Column::RELATION_ON_DELETE => 'cascade', Column::RELATION_ON_TARGET_DELETE => 'restrict'])));
+	}
+
+	public function testAnImportedRelationWithAnUnknownDeleteBehaviourIsABadRequest(): void {
+		$this->columnMapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('relationOnDelete must be one of unlink, cascade, restrict.');
+
+		$this->service->importColumn($this->table(), $this->importedRelation([Column::RELATION_ON_DELETE => 'trash']));
+	}
+
+	private function table(): Table {
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$table->setOwnership('alice');
+		return $table;
+	}
+
+	/**
+	 * @return array<string, mixed> a relation column as an application scheme holds it
+	 */
+	private function importedRelation(array $settings): array {
+		return [
+			'title' => 'Owner', 'technicalName' => 'owner', 'createdAt' => '2026-11-27 10:00:00', 'lastEditAt' => '2026-11-27 10:00:00',
+			'type' => Column::TYPE_RELATION, 'subtype' => '', 'mandatory' => false, 'description' => '',
+			'numberDefault' => null, 'numberMin' => null, 'numberMax' => null, 'numberDecimals' => null, 'numberPrefix' => '', 'numberSuffix' => '',
+			'textDefault' => '', 'textAllowedPattern' => '', 'textMaxLength' => null, 'textUnique' => false,
+			'selectionOptions' => [], 'selectionDefault' => '', 'datetimeDefault' => '',
+			'usergroupDefault' => [], 'usergroupMultipleItems' => null, 'usergroupSelectUsers' => null, 'usergroupSelectGroups' => null, 'usergroupSelectTeams' => null, 'showUserStatus' => null,
+			'customSettings' => $settings,
+		];
+	}
+
 	public function testASingleRelationBecomesAListWithItsTargetFirst(): void {
 		$this->givenStoredRelation(false);
 		$this->rowCellRelationMapper->expects($this->never())->method('hasRowWithSeveralTargets');
