@@ -145,7 +145,9 @@ class TableSchemaParser {
 
 	/**
 	 * The target of a relation travels as a reference in the custom settings, null when the
-	 * schema states none, until an import resolves it.
+	 * schema states none, until an import resolves it. A relation that is a list holds several
+	 * targets, any other one target, also when its custom settings say otherwise; a schema
+	 * exported before relations could hold several targets imports as one target.
 	 *
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
@@ -153,6 +155,10 @@ class TableSchemaParser {
 	 */
 	private function relationDetails(array $column, array $property): array {
 		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
+		unset($settings[Column::RELATION_MULTIPLE_ITEMS]);
+		if ($this->jsonType($property) === 'array') {
+			$settings[Column::RELATION_MULTIPLE_ITEMS] = true;
+		}
 		$settings[RelationTargetService::REFERENCE] = RelationTargetService::referenceIn([RelationTargetService::REFERENCE => $property['x-tables-relation-target'] ?? null]);
 		$column['customSettings'] = $settings;
 		return $column;
@@ -189,6 +195,10 @@ class TableSchemaParser {
 		$format = is_string($property['format'] ?? null) ? $property['format'] : null;
 		if (isset($property['enum']) && in_array($type, ['string', 'integer', 'number'], true)) {
 			return [Column::TYPE_SELECTION, ''];
+		}
+		// a reference to rows of a table or view, one or a list of them
+		if (isset($property['x-tables-relation-target']) && in_array($type, ['string', 'array'], true)) {
+			return [Column::TYPE_RELATION, ''];
 		}
 		return match ($type) {
 			'string' => match ($format) {

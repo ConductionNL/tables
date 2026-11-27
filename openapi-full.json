@@ -9134,7 +9134,7 @@
             "get": {
                 "operationId": "table_schema-export",
                 "summary": "[api v2] Export a table as JSON Schema",
-                "description": "The schema describes a row as the object shape reads and writes it, with one property per column. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss.\nThe target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application, and the uuid and technical name of its label column.",
+                "description": "The schema describes a row as the object shape reads and writes it, with one property per column. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss.\nThe target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application, and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9351,7 +9351,7 @@
             "post": {
                 "operationId": "table_schema-import-as-new-table",
                 "summary": "[api v2] Create a table from a JSON Schema",
-                "description": "Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed as custom formats when they are missing. When one differs from an installed format, an administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace; for anyone else the installed format is kept and a warning says so. Columns whose format stays missing keep their subtype and are broken.\nA relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations.",
+                "description": "Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed as custom formats when they are missing. When one differs from an installed format, an administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace; for anyone else the installed format is kept and a warning says so. Columns whose format stays missing keep their subtype and are broken.\nA relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9866,7 +9866,7 @@
             "post": {
                 "operationId": "table_schema-import-into-table",
                 "summary": "[api v2] Import a JSON Schema into a table",
-                "description": "Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table.",
+                "description": "Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table. A relation with several targets cannot become one with a single target while a row holds more than one.",
                 "tags": [
                     "table_schema"
                 ],

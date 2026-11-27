@@ -276,6 +276,20 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertSame(['contact'], $result['unresolvedRelations']);
 	}
 
+	public function testARelationThatBecomesAListIsAChangeOfItsCustomSettings(): void {
+		$schema = self::export();
+		$contact = $schema['properties']['contact'];
+		$schema['properties']['contact'] = ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'uniqueItems' => true] + $contact;
+		unset($schema['properties']['contact']['format']);
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame('contact', $changes['columns']['modify'][0]['technicalName']);
+		$this->assertSame(['customSettings'], array_keys($changes['columns']['modify'][0]['changes']));
+		$this->assertTrue($changes['columns']['modify'][0]['changes']['customSettings']['to'][Column::RELATION_MULTIPLE_ITEMS]);
+		$this->assertArrayNotHasKey(Column::RELATION_MULTIPLE_ITEMS, $changes['columns']['modify'][0]['changes']['customSettings']['from']);
+	}
+
 	/**
 	 * @return array<string, mixed>
 	 */

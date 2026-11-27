@@ -101,7 +101,7 @@ class TableSchemaExporter {
 			Column::TYPE_SELECTION => $this->selectionKeywords($column),
 			Column::TYPE_DATETIME => $this->datetimeKeywords($column),
 			Column::TYPE_USERGROUP => $this->usergroupKeywords($column),
-			Column::TYPE_RELATION => $this->relationKeywords(),
+			Column::TYPE_RELATION => $this->relationKeywords($column),
 			default => [],
 		};
 		$property['x-tables-column-id'] = $column->getId();
@@ -341,11 +341,16 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * Relations read as the uuid of the target row; where they point travels in x-tables-relation-target.
+	 * Relations read as the uuid of the target row, and relations with several targets as the
+	 * list of the uuids of their targets; where they point travels in x-tables-relation-target.
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function relationKeywords(): array {
-		return ['type' => 'string', 'format' => 'uuid'];
+	private function relationKeywords(Column $column): array {
+		$target = ['type' => 'string', 'format' => 'uuid'];
+		if (!$column->isMultiRelation()) {
+			return $target;
+		}
+		return ['type' => 'array', 'items' => $target, 'uniqueItems' => true, 'maxItems' => $column->getArrayMaxItems()];
 	}
 }
