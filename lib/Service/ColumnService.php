@@ -540,6 +540,16 @@ class ColumnService extends SuperService {
 			);
 		}
 
+		if (isset($settings[Column::RELATION_CHILD_TABLE]) && !is_bool($settings[Column::RELATION_CHILD_TABLE])) {
+			$translatedMessage = $this->l->t('A relation to a child table must be marked with a boolean value.');
+			throw new BadRequestError(
+				$translatedMessage,
+				0,
+				null,
+				$translatedMessage
+			);
+		}
+
 		$this->assertKnownRelationDeleteBehaviours($settings);
 
 		if (isset($settings['showPreview']) && !is_bool($settings['showPreview'])) {

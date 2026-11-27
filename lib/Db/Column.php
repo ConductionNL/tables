@@ -160,6 +160,8 @@ class Column extends EntitySuper implements JsonSerializable {
 	// the delete is refused while the link exists
 	public const RELATION_DELETE_RESTRICT = 'restrict';
 	public const RELATION_DELETE_BEHAVIOURS = [self::RELATION_DELETE_UNLINK, self::RELATION_DELETE_CASCADE, self::RELATION_DELETE_RESTRICT];
+	// the custom setting that marks a relation to a table an import created for a nested object or list of objects
+	public const RELATION_CHILD_TABLE = 'relationChildTable';
 
 	/**
 	 * The subtype a column needs to have a format, per column type that supports formats.
@@ -294,6 +296,15 @@ class Column extends EntitySuper implements JsonSerializable {
 	public function isMultiRelation(): bool {
 		return $this->type === self::TYPE_RELATION
 			&& ($this->getCustomSettingsArray()[self::RELATION_MULTIPLE_ITEMS] ?? false) === true;
+	}
+
+	/**
+	 * Whether the column is a relation to a child table, which a JSON Schema export holds as a
+	 * nested object or list of objects.
+	 */
+	public function isChildRelation(): bool {
+		return $this->type === self::TYPE_RELATION
+			&& ($this->getCustomSettingsArray()[self::RELATION_CHILD_TABLE] ?? false) === true;
 	}
 
 	/**

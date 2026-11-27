@@ -156,8 +156,8 @@ class TableSchemaParserTest extends TestCase {
 	public static function refusedSchemas(): array {
 		$definition = ['technicalName' => 'xx.code', 'label' => 'Code', 'type' => 'text', 'version' => '1.0.0', 'example' => '1234'];
 		return [
-			'a nested object' => [['type' => 'object', 'properties' => ['street' => ['type' => 'string']]], 'The property address is a nested object'],
-			'a list of objects' => [['type' => 'array', 'items' => ['type' => 'object']], 'The property address is a list'],
+			'an object without properties' => [['type' => 'object'], 'The property address is an object without properties, which cannot be imported.'],
+			'a list of objects without properties' => [['type' => 'array', 'items' => ['type' => 'object']], 'The property address is a list of objects without properties, which cannot be imported.'],
 			'an unknown subtype of a selection' => [['x-tables-type' => 'selection', 'x-tables-subtype' => 'tree'], 'The property address has the subtype tree, which columns of type selection do not have.'],
 			'an unknown subtype of a datetime' => [['x-tables-type' => 'datetime', 'x-tables-subtype' => 'week'], 'columns of type datetime do not have'],
 			'an unknown subtype of a usergroup' => [['x-tables-type' => 'usergroup', 'x-tables-subtype' => 'team'], 'columns of type usergroup do not have'],

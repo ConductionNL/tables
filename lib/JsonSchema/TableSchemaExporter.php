@@ -23,7 +23,11 @@ use OCP\DB\Exception;
  * rows are in the object shape. Standard keywords carry what JSON Schema can express; the rest
  * travels in x-tables-* keywords, so an export imports back without loss.
  *
+ * A relation to a child table holds the schema of the child table: as a nested object for one row,
+ * as a list of objects for several. x-tables-child-table says which table it is.
+ *
  * @psalm-import-type TablesRelationTarget from ResponseDefinitions
+ * @psalm-type ExportedChildTable = array{table: Table, schema: array<string, mixed>, labelColumn: ?string}
  */
 class TableSchemaExporter {
 	public const SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
@@ -50,19 +54,12 @@ class TableSchemaExporter {
 	/**
 	 * @param Column[] $columns
 	 * @param array<int, TablesRelationTarget> $relationTargets the targets of relation columns, by column id
+	 * @param array<int, ExportedChildTable> $children the child tables of relation columns, by column id
 	 * @return array<string, mixed>
 	 * @throws Exception
 	 */
-	public function export(Table $table, array $columns, string $schemaUrl, array $relationTargets = []): array {
-		$properties = [];
-		$required = [];
-		foreach ($columns as $column) {
-			$name = RowObjectInputConverter::nameOf($column);
-			$properties[$name] = $this->property($column, $relationTargets[$column->getId()] ?? null);
-			if ($column->getMandatory()) {
-				$required[] = $name;
-			}
-		}
+	public function export(Table $table, array $columns, string $schemaUrl, array $relationTargets = [], array $children = []): array {
+		$object = $this->objectSchema($columns, $relationTargets, $children);
 
 		$schema = [
 			'$schema' => self::SCHEMA_DIALECT,
@@ -72,12 +69,7 @@ class TableSchemaExporter {
 		if ((string)$table->getDescription() !== '') {
 			$schema['description'] = $table->getDescription();
 		}
-		$schema['type'] = 'object';
-		$schema['properties'] = (object)$properties;
-		if ($required !== []) {
-			$schema['required'] = $required;
-		}
-		$schema['additionalProperties'] = false;
+		$schema += $object;
 		$schema['x-tables-table'] = array_filter([
 			'uuid' => $table->getUuid(),
 			'emoji' => $table->getEmoji(),
@@ -86,11 +78,40 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * @param ?TablesRelationTarget $relationTarget
+	 * The object a row of the columns is, as a table or a child table exports it.
+	 *
+	 * @param Column[] $columns
+	 * @param array<int, TablesRelationTarget> $relationTargets the targets of relation columns, by column id
+	 * @param array<int, ExportedChildTable> $children the child tables of relation columns, by column id
 	 * @return array<string, mixed>
 	 * @throws Exception
 	 */
-	private function property(Column $column, ?array $relationTarget): array {
+	public function objectSchema(array $columns, array $relationTargets = [], array $children = []): array {
+		$properties = [];
+		$required = [];
+		foreach ($columns as $column) {
+			$name = RowObjectInputConverter::nameOf($column);
+			$properties[$name] = $this->property($column, $relationTargets[$column->getId()] ?? null, $children[$column->getId()] ?? null);
+			if ($column->getMandatory()) {
+				$required[] = $name;
+			}
+		}
+
+		$object = ['type' => 'object', 'properties' => (object)$properties];
+		if ($required !== []) {
+			$object['required'] = $required;
+		}
+		$object['additionalProperties'] = false;
+		return $object;
+	}
+
+	/**
+	 * @param ?TablesRelationTarget $relationTarget
+	 * @param ?ExportedChildTable $child
+	 * @return array<string, mixed>
+	 * @throws Exception
+	 */
+	private function property(Column $column, ?array $relationTarget, ?array $child): array {
 		$property = ['title' => $column->getTitle()];
 		if ((string)$column->getDescription() !== '') {
 			$property['description'] = $column->getDescription();
@@ -101,7 +122,7 @@ class TableSchemaExporter {
 			Column::TYPE_SELECTION => $this->selectionKeywords($column),
 			Column::TYPE_DATETIME => $this->datetimeKeywords($column),
 			Column::TYPE_USERGROUP => $this->usergroupKeywords($column),
-			Column::TYPE_RELATION => $this->relationKeywords($column),
+			Column::TYPE_RELATION => $child !== null ? $this->childKeywords($column, $child['schema']) : $this->relationKeywords($column),
 			Column::TYPE_ARRAY => $this->arrayKeywords($column),
 			default => [],
 		};
@@ -116,7 +137,9 @@ class TableSchemaExporter {
 		if ($customSettings !== []) {
 			$property['x-tables-custom-settings'] = $customSettings;
 		}
-		if ($column->getType() === Column::TYPE_RELATION && $relationTarget !== null) {
+		if ($column->getType() === Column::TYPE_RELATION && $child !== null) {
+			$property['x-tables-child-table'] = $this->childTableKeywords($child);
+		} elseif ($column->getType() === Column::TYPE_RELATION && $relationTarget !== null) {
 			$property['x-tables-relation-target'] = $relationTarget;
 		}
 		return $property;
@@ -357,6 +380,37 @@ class TableSchemaExporter {
 			default => [],
 		};
 		return ['type' => 'array', 'items' => $items, 'maxItems' => $column->getArrayMaxItems()];
+	}
+
+	/**
+	 * A relation to a child table holds the object of the child row, or a list of them.
+	 *
+	 * @param array<string, mixed> $childSchema
+	 * @return array<string, mixed>
+	 */
+	private function childKeywords(Column $column, array $childSchema): array {
+		if (!$column->isMultiRelation()) {
+			return $childSchema;
+		}
+		return ['type' => 'array', 'items' => $childSchema, 'maxItems' => $column->getArrayMaxItems()];
+	}
+
+	/**
+	 * The child table a relation holds: its uuid, title, description and emoji, and the
+	 * technical name of the column the relation shows.
+	 *
+	 * @param ExportedChildTable $child
+	 * @return array<string, string>
+	 */
+	private function childTableKeywords(array $child): array {
+		$table = $child['table'];
+		return array_filter([
+			'uuid' => $table->getUuid(),
+			'title' => $table->getTitle(),
+			'description' => $table->getDescription(),
+			'emoji' => $table->getEmoji(),
+			'labelColumn' => $child['labelColumn'],
+		], static fn (mixed $value): bool => is_string($value) && $value !== '');
 	}
 
 	/**

@@ -14,11 +14,16 @@ use OCA\Tables\Formats\PackFormat;
 /**
  * A JSON Schema read as a table: its columns in the shape ColumnService::importColumn() takes, the
  * format definitions the schema carries for them, and the uuid of the table it was exported from.
+ *
+ * A nested object or list of objects is a relation column to a child table, which is read the
+ * same way. The format definitions include those of the child tables.
  */
 final class ParsedTableSchema {
 	/**
 	 * @param list<array<string, mixed>> $columns
 	 * @param array<string, PackFormat> $formatDefinitions by technical name
+	 * @param array<string, ParsedTableSchema> $children the child tables, by technical name of the relation column to them
+	 * @param ?string $labelColumn the technical name of the column a relation to this child table shows
 	 */
 	public function __construct(
 		public readonly string $title,
@@ -27,6 +32,8 @@ final class ParsedTableSchema {
 		public readonly array $columns,
 		public readonly array $formatDefinitions,
 		public readonly ?string $uuid = null,
+		public readonly array $children = [],
+		public readonly ?string $labelColumn = null,
 	) {
 	}
 }
