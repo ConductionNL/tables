@@ -16,8 +16,6 @@ use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
-use OCA\Tables\Errors\BadRequestError;
-use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
@@ -31,9 +29,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
-class RowServiceRowIdentifierTest extends TestCase {
-	private const UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f';
-
+class RowServiceFindInNodeTest extends TestCase {
 	private PermissionsService&MockObject $permissionsService;
 	private ColumnMapper&MockObject $columnMapper;
 	private ViewMapper&MockObject $viewMapper;
@@ -72,63 +68,7 @@ class RowServiceRowIdentifierTest extends TestCase {
 	private function row(int $rowId): Row2 {
 		$row = new Row2();
 		$row->setId($rowId);
-		$row->setUuid(self::UUID);
 		return $row;
-	}
-
-	public function testResolveRowIdAcceptsAnIntegerId(): void {
-		$this->row2Mapper->expects($this->never())->method('findIdByUuid');
-
-		$this->assertSame(42, $this->rowService->resolveRowId('42', 3, null));
-	}
-
-	public function testResolveRowIdLooksUpAUuidWithinTheTable(): void {
-		$this->row2Mapper->expects($this->once())
-			->method('findIdByUuid')
-			->with(self::UUID, 3)
-			->willReturn(7);
-
-		$this->assertSame(7, $this->rowService->resolveRowId(strtoupper(self::UUID), 3, null));
-	}
-
-	public function testResolveRowIdLooksUpAUuidWithinTheTableOfTheView(): void {
-		$this->viewMapper->method('find')->with(5)->willReturn($this->view(5, 3));
-		$this->row2Mapper->expects($this->once())
-			->method('findIdByUuid')
-			->with(self::UUID, 3)
-			->willReturn(7);
-
-		$this->assertSame(7, $this->rowService->resolveRowId(self::UUID, null, 5));
-	}
-
-	public function testResolveRowIdThrowsNotFoundForAUuidOutsideTheTable(): void {
-		$this->row2Mapper->method('findIdByUuid')->willReturn(null);
-
-		$this->expectException(NotFoundError::class);
-		$this->rowService->resolveRowId(self::UUID, 3, null);
-	}
-
-	public function testResolveRowIdThrowsNotFoundForAnUnknownView(): void {
-		$this->viewMapper->method('find')->willThrowException(new DoesNotExistException('missing'));
-
-		$this->expectException(NotFoundError::class);
-		$this->rowService->resolveRowId(self::UUID, null, 5);
-	}
-
-	public function testResolveRowIdDoesNotLookUpAUuidWithoutATableOrView(): void {
-		$this->row2Mapper->expects($this->never())->method('findIdByUuid');
-		$this->expectException(InternalError::class);
-		$this->rowService->resolveRowId(self::UUID, null, null);
-	}
-
-	public function testResolveRowIdRejectsAnythingElse(): void {
-		$this->expectException(BadRequestError::class);
-		$this->rowService->resolveRowId('not-a-row', 3, null);
-	}
-
-	public function testResolveRowIdRejectsANegativeId(): void {
-		$this->expectException(BadRequestError::class);
-		$this->rowService->resolveRowId('-1', 3, null);
 	}
 
 	public function testFindInNodeReturnsARowOfTheTable(): void {
@@ -139,7 +79,7 @@ class RowServiceRowIdentifierTest extends TestCase {
 
 		$row = $this->rowService->findInNode(7, 3, null, 'user1');
 
-		$this->assertSame(self::UUID, $row->getUuid());
+		$this->assertSame(7, $row->getId());
 	}
 
 	public function testFindInNodeDoesNotFindARowOfAnotherTable(): void {

@@ -34,8 +34,6 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class RowOCSControllerTest extends TestCase {
-	private const UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f';
-
 	private RowService&MockObject $rowService;
 	private TableService&MockObject $tableService;
 	private FederationService&MockObject $federationService;
@@ -74,7 +72,6 @@ class RowOCSControllerTest extends TestCase {
 	private function row(int $rowId): Row2 {
 		$row = new Row2();
 		$row->setId($rowId);
-		$row->setUuid(self::UUID);
 		$row->setTableId(3);
 		return $row;
 	}
@@ -86,65 +83,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->contextService->method('resolveNode')->with('crm', 'clients', 'user1')->willReturn($nodeRelation);
 	}
 
-	public function testGetRowResolvesTheIdentifierWithinTheTable(): void {
-		$this->rowService->expects($this->once())
-			->method('resolveRowId')
-			->with(self::UUID, 3, null)
-			->willReturn(7);
-		$this->rowService->expects($this->once())
-			->method('findInNode')
-			->with(7, 3, null, 'user1')
-			->willReturn($this->row(7));
-
-		$response = $this->controller->getRow('tables', 3, self::UUID);
-
-		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame(self::UUID, $response->getData()['uuid']);
-	}
-
-	public function testGetRowResolvesTheIdentifierWithinTheView(): void {
-		$this->rowService->expects($this->once())
-			->method('resolveRowId')
-			->with('7', null, 5)
-			->willReturn(7);
-		$this->rowService->method('findInNode')->with(7, null, 5, 'user1')->willReturn($this->row(7));
-
-		$this->assertSame(Http::STATUS_OK, $this->controller->getRow('views', 5, '7')->getStatus());
-	}
-
-	public function testGetRowReturnsNotFoundForAUuidOfAnotherTable(): void {
-		$this->rowService->method('resolveRowId')->willThrowException(new NotFoundError('Row not found.'));
-
-		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->getRow('tables', 3, self::UUID)->getStatus());
-	}
-
-	public function testGetRowIsNotSupportedOnAFederatedTable(): void {
-		$this->federationService->method('isNodeFederated')->with(3, 'table')->willReturn(true);
-		$this->rowService->expects($this->never())->method('findInNode');
-
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRow('tables', 3, '7')->getStatus());
-	}
-
-	public function testUpdateRowUsesTheResolvedRowId(): void {
-		$this->rowService->method('resolveRowId')->with(self::UUID, 3, null)->willReturn(7);
-		$this->rowService->expects($this->once())
-			->method('updateSet')
-			->with(7, null, [1 => 'value'], 'user1', 3)
-			->willReturn($this->row(7));
-
-		$response = $this->controller->updateRow('tables', 3, self::UUID, [1 => 'value']);
-
-		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-	}
-
-	public function testUpdateRowRejectsAnInvalidIdentifier(): void {
-		$this->rowService->method('resolveRowId')->willThrowException(new BadRequestError('invalid'));
-		$this->rowService->expects($this->never())->method('updateSet');
-
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, 'not-a-row', [])->getStatus());
-	}
-
-	public function testUpdateRowForwardsAnIntegerIdToAFederatedTable(): void {
+	public function testUpdateRowForwardsTheRowIdToAFederatedTable(): void {
 		$table = new Table();
 		$this->federationService->method('isNodeFederated')->willReturn(true);
 		$this->tableService->method('find')->willReturn($table);
@@ -153,86 +92,53 @@ class RowOCSControllerTest extends TestCase {
 			->with($table, 7, [1 => 'value'])
 			->willReturn(['id' => 7]);
 
-		$this->assertSame(Http::STATUS_OK, $this->controller->updateRow('tables', 3, '7', [1 => 'value'])->getStatus());
+		$this->assertSame(Http::STATUS_OK, $this->controller->updateRow('tables', 3, 7, [1 => 'value'])->getStatus());
 	}
 
-	public function testUpdateRowRejectsAUuidOnAFederatedTable(): void {
-		$this->federationService->method('isNodeFederated')->willReturn(true);
-		$this->tableService->method('find')->willReturn(new Table());
-		$this->federationService->expects($this->never())->method('updateRow');
-
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, self::UUID, [])->getStatus());
-	}
-
-	public function testDeleteRowUsesTheResolvedRowId(): void {
-		$this->rowService->method('resolveRowId')->with(self::UUID, null, 5)->willReturn(7);
-		$this->rowService->expects($this->once())
-			->method('delete')
-			->with(7, 5, 'user1', null)
-			->willReturn($this->row(7));
-
-		$this->assertSame(Http::STATUS_OK, $this->controller->deleteRow('views', 5, self::UUID)->getStatus());
-	}
-
-	public function testDeleteRowRejectsAUuidOnAFederatedTable(): void {
-		$this->federationService->method('isNodeFederated')->willReturn(true);
-		$this->tableService->method('find')->willReturn(new Table());
-		$this->federationService->expects($this->never())->method('deleteRow');
-
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->deleteRow('tables', 3, self::UUID)->getStatus());
-	}
-
-	public function testShowContextRowResolvesTheIdentifierWithinTheView(): void {
+	public function testShowContextRowFindsTheRowWithinTheView(): void {
 		$this->contextNode(Application::NODE_TYPE_VIEW, 5);
-		$this->rowService->expects($this->once())
-			->method('resolveRowId')
-			->with(self::UUID, null, 5)
-			->willReturn(7);
 		$this->rowService->expects($this->once())
 			->method('findInNode')
 			->with(7, null, 5, 'user1')
 			->willReturn($this->row(7));
 
-		$response = $this->controller->showContextRow('crm', 'clients', self::UUID);
+		$response = $this->controller->showContextRow('crm', 'clients', 7);
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame(self::UUID, $response->getData()['uuid']);
+		$this->assertSame(7, $response->getData()['id']);
 	}
 
-	public function testShowContextRowRejectsAnInvalidIdentifier(): void {
+	public function testShowContextRowDoesNotFindARowOutsideTheNode(): void {
 		$this->contextNode(Application::NODE_TYPE_TABLE, 3);
-		$this->rowService->method('resolveRowId')->willThrowException(new BadRequestError('invalid'));
-		$this->rowService->expects($this->never())->method('findInNode');
+		$this->rowService->method('findInNode')->with(7, 3, null, 'user1')->willThrowException(new NotFoundError('Row not found.'));
 
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->showContextRow('crm', 'clients', 'not-a-row')->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->showContextRow('crm', 'clients', 7)->getStatus());
 	}
 
-	public function testUpdateContextRowResolvesTheIdentifierWithinTheTable(): void {
+	public function testUpdateContextRowUpdatesTheRowOfTheTable(): void {
 		$this->contextNode(Application::NODE_TYPE_TABLE, 3);
-		$this->rowService->method('resolveRowId')->with(self::UUID, 3, null)->willReturn(7);
 		$this->rowService->expects($this->once())
 			->method('updateSet')
 			->with(7, null, [1 => 'value'], 'user1', 3)
 			->willReturn($this->row(7));
 
-		$this->assertSame(Http::STATUS_OK, $this->controller->updateContextRow('crm', 'clients', self::UUID, [1 => 'value'])->getStatus());
+		$this->assertSame(Http::STATUS_OK, $this->controller->updateContextRow('crm', 'clients', 7, [1 => 'value'])->getStatus());
 	}
 
-	public function testDeleteContextRowDoesNotFindAUuidOfAnotherTable(): void {
+	public function testDeleteContextRowDoesNotFindARowOfAnotherTable(): void {
 		$this->contextNode(Application::NODE_TYPE_TABLE, 3);
-		$this->rowService->method('resolveRowId')->with(self::UUID, 3, null)->willThrowException(new NotFoundError('Row not found.'));
-		$this->rowService->expects($this->never())->method('delete');
+		$this->rowService->method('delete')->with(7, null, 'user1', 3)->willThrowException(new NotFoundError('Row not found.'));
 
-		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->deleteContextRow('crm', 'clients', self::UUID)->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->deleteContextRow('crm', 'clients', 7)->getStatus());
 	}
 
 	public static function contextRouteProvider(): array {
 		return [
 			'index' => [static fn (RowOCSController $controller) => $controller->indexContextRows('crm', 'clients')],
-			'show' => [static fn (RowOCSController $controller) => $controller->showContextRow('crm', 'clients', '7')],
+			'show' => [static fn (RowOCSController $controller) => $controller->showContextRow('crm', 'clients', 7)],
 			'create' => [static fn (RowOCSController $controller) => $controller->createContextRow('crm', 'clients', [1 => 'value'])],
-			'update' => [static fn (RowOCSController $controller) => $controller->updateContextRow('crm', 'clients', '7', [1 => 'value'])],
-			'delete' => [static fn (RowOCSController $controller) => $controller->deleteContextRow('crm', 'clients', '7')],
+			'update' => [static fn (RowOCSController $controller) => $controller->updateContextRow('crm', 'clients', 7, [1 => 'value'])],
+			'delete' => [static fn (RowOCSController $controller) => $controller->deleteContextRow('crm', 'clients', 7)],
 		];
 	}
 
@@ -251,7 +157,7 @@ class RowOCSControllerTest extends TestCase {
 	 */
 	public function testContextRouteReportsAFailedSlugLookupWithoutTouchingRows(\Closure $call, \Exception $failure, int $expectedStatus): void {
 		$this->contextService->method('resolveNode')->with('crm', 'clients', 'user1')->willThrowException($failure);
-		foreach (['resolveRowId', 'findAllByTable', 'findAllByView', 'findInNode', 'create', 'updateSet', 'delete'] as $method) {
+		foreach (['findAllByTable', 'findAllByView', 'findInNode', 'create', 'updateSet', 'delete'] as $method) {
 			$this->rowService->expects($this->never())->method($method);
 		}
 
@@ -296,9 +202,9 @@ class RowOCSControllerTest extends TestCase {
 	public function testShowContextRowDoesNotFindANodeTheUserCannotAccess(): void {
 		$this->contextNode(Application::NODE_TYPE_TABLE, 3);
 		$this->deniedPermissions['canAccessNodeById'] = true;
-		$this->rowService->expects($this->never())->method('resolveRowId');
+		$this->rowService->expects($this->never())->method('findInNode');
 
-		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->showContextRow('crm', 'clients', '7')->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->showContextRow('crm', 'clients', 7)->getStatus());
 	}
 
 	public function testCreateContextRowCreatesTheRowInTheTable(): void {
@@ -354,55 +260,55 @@ class RowOCSControllerTest extends TestCase {
 
 	public function testUpdateContextRowIsForbiddenWithoutUpdateAccessToTheNode(): void {
 		$this->contextNode(Application::NODE_TYPE_VIEW, 5);
-		$this->rowService->method('resolveRowId')->willReturn(7);
 		$this->rowService->method('updateSet')->willThrowException(new PermissionError('no update access'));
 
-		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->updateContextRow('crm', 'clients', '7', [1 => 'value'])->getStatus());
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->updateContextRow('crm', 'clients', 7, [1 => 'value'])->getStatus());
 	}
 
-	public function testUpdateContextRowRejectsAUuidOnAFederatedTable(): void {
+	public function testUpdateContextRowForwardsTheRowIdToAFederatedTable(): void {
 		$this->contextNode(Application::NODE_TYPE_TABLE, 3);
+		$table = new Table();
 		$this->federationService->method('isNodeFederated')->willReturn(true);
-		$this->tableService->method('find')->willReturn(new Table());
-		$this->federationService->expects($this->never())->method('updateRow');
+		$this->tableService->method('find')->with(3, true)->willReturn($table);
+		$this->federationService->expects($this->once())
+			->method('updateRow')
+			->with($table, 7, [1 => 'value'])
+			->willReturn(['id' => 7]);
 
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateContextRow('crm', 'clients', self::UUID, [])->getStatus());
+		$this->assertSame(Http::STATUS_OK, $this->controller->updateContextRow('crm', 'clients', 7, [1 => 'value'])->getStatus());
 	}
 
 	public function testDeleteContextRowDeletesTheRowOfTheViewByItsId(): void {
 		$this->contextNode(Application::NODE_TYPE_VIEW, 5);
-		$this->rowService->method('resolveRowId')->with('7', null, 5)->willReturn(7);
 		$this->rowService->expects($this->once())
 			->method('delete')
 			->with(7, 5, 'user1', null)
 			->willReturn($this->row(7));
 
-		$this->assertSame(Http::STATUS_OK, $this->controller->deleteContextRow('crm', 'clients', '7')->getStatus());
+		$this->assertSame(Http::STATUS_OK, $this->controller->deleteContextRow('crm', 'clients', 7)->getStatus());
 	}
 
 	public function testDeleteContextRowIsForbiddenWithoutDeleteAccessToTheNode(): void {
 		$this->contextNode(Application::NODE_TYPE_TABLE, 3);
-		$this->rowService->method('resolveRowId')->willReturn(7);
 		$this->rowService->method('delete')->willThrowException(new PermissionError('no delete access'));
 
-		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->deleteContextRow('crm', 'clients', '7')->getStatus());
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->deleteContextRow('crm', 'clients', 7)->getStatus());
 	}
 
 	public function testDeleteContextRowReportsAnInternalError(): void {
 		$this->contextNode(Application::NODE_TYPE_TABLE, 3);
-		$this->rowService->method('resolveRowId')->willReturn(7);
 		$this->rowService->method('delete')->willThrowException(new InternalError('database'));
 
-		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $this->controller->deleteContextRow('crm', 'clients', '7')->getStatus());
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $this->controller->deleteContextRow('crm', 'clients', 7)->getStatus());
 	}
 
 	public static function deniedContextRouteProvider(): array {
 		return [
 			'create on a table' => [Application::NODE_TYPE_TABLE, 'canCreateRowsById', static fn (RowOCSController $controller) => $controller->createContextRow('crm', 'clients', [1 => 'value'])],
-			'update on a table' => [Application::NODE_TYPE_TABLE, 'canUpdateRowsByTableId', static fn (RowOCSController $controller) => $controller->updateContextRow('crm', 'clients', '7', [1 => 'value'])],
-			'update on a view' => [Application::NODE_TYPE_VIEW, 'canUpdateRowsByViewId', static fn (RowOCSController $controller) => $controller->updateContextRow('crm', 'clients', '7', [1 => 'value'])],
-			'delete on a table' => [Application::NODE_TYPE_TABLE, 'canDeleteRowsByTableId', static fn (RowOCSController $controller) => $controller->deleteContextRow('crm', 'clients', '7')],
-			'delete on a view' => [Application::NODE_TYPE_VIEW, 'canDeleteRowsByViewId', static fn (RowOCSController $controller) => $controller->deleteContextRow('crm', 'clients', '7')],
+			'update on a table' => [Application::NODE_TYPE_TABLE, 'canUpdateRowsByTableId', static fn (RowOCSController $controller) => $controller->updateContextRow('crm', 'clients', 7, [1 => 'value'])],
+			'update on a view' => [Application::NODE_TYPE_VIEW, 'canUpdateRowsByViewId', static fn (RowOCSController $controller) => $controller->updateContextRow('crm', 'clients', 7, [1 => 'value'])],
+			'delete on a table' => [Application::NODE_TYPE_TABLE, 'canDeleteRowsByTableId', static fn (RowOCSController $controller) => $controller->deleteContextRow('crm', 'clients', 7)],
+			'delete on a view' => [Application::NODE_TYPE_VIEW, 'canDeleteRowsByViewId', static fn (RowOCSController $controller) => $controller->deleteContextRow('crm', 'clients', 7)],
 		];
 	}
 
@@ -465,6 +371,6 @@ class RowOCSControllerTest extends TestCase {
 		$this->federationService->method('isNodeFederated')->with(3, 'table')->willReturn(true);
 		$this->rowService->expects($this->never())->method('findInNode');
 
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->showContextRow('crm', 'clients', '7')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->showContextRow('crm', 'clients', 7)->getStatus());
 	}
 }

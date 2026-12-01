@@ -74,47 +74,11 @@ class RowOCSController extends AOCSController {
 	}
 
 	/**
-	 * [api v2] Get a row in a table or a view
-	 *
-	 * @param 'tables'|'views' $nodeCollection Indicates whether to get a row from a table or view
-	 * @param int $nodeId The identifier of the targeted table or view
-	 * @param string $rowId The identifier of the row, either its integer id or its uuid
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
-	 *
-	 * 200: Row returned
-	 * 400: Invalid row identifier, or the table or view is federated
-	 * 403: No permissions
-	 * 404: Not found
-	 * 500: Internal error
-	 */
-	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_READ, typeParam: 'nodeCollection')]
-	#[ApiRoute(verb: 'GET', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)'])]
-	public function getRow(string $nodeCollection, int $nodeId, string $rowId): DataResponse {
-		[$tableId, $viewId] = $this->splitNodeId(ConversionHelper::stringNodeType2Const($nodeCollection), $nodeId);
-		try {
-			if ($this->isFederated($tableId, $viewId)) {
-				throw new BadRequestError('Getting a single row is not supported for federated tables and views.');
-			}
-			$resolvedRowId = $this->rowService->resolveRowId($rowId, $tableId, $viewId);
-			return new DataResponse($this->rowService->findInNode($resolvedRowId, $tableId, $viewId, $this->userId)->jsonSerialize());
-		} catch (BadRequestError $e) {
-			return $this->handleBadRequestError($e);
-		} catch (NotFoundError $e) {
-			return $this->handleNotFoundError($e);
-		} catch (PermissionError $e) {
-			return $this->handlePermissionError($e);
-		} catch (InternalError|\Exception $e) {
-			return $this->handleError($e);
-		}
-	}
-
-	/**
 	 * [api v2] Update a row in a table or a view
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to update a row on a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
-	 * @param string $rowId The identifier of the row to update, either its integer id or its uuid
+	 * @param int $rowId The identifier of the row to update
 	 * @param string|array<string, mixed> $data An array containing the column identifiers and their values
 	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
@@ -127,7 +91,7 @@ class RowOCSController extends AOCSController {
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_UPDATE, typeParam: 'nodeCollection')]
 	#[ApiRoute(verb: 'PUT', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)'])]
-	public function updateRow(string $nodeCollection, int $nodeId, string $rowId, mixed $data): DataResponse {
+	public function updateRow(string $nodeCollection, int $nodeId, int $rowId, mixed $data): DataResponse {
 		return $this->updateRowInNode(ConversionHelper::stringNodeType2Const($nodeCollection), $nodeId, $rowId, $data);
 	}
 
@@ -136,11 +100,10 @@ class RowOCSController extends AOCSController {
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to delete a row on a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
-	 * @param string $rowId The identifier of the row to delete, either its integer id or its uuid
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @param int $rowId The identifier of the row to delete
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row deleted
-	 * 400: Invalid row identifier
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
@@ -148,7 +111,7 @@ class RowOCSController extends AOCSController {
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_DELETE, typeParam: 'nodeCollection')]
 	#[ApiRoute(verb: 'DELETE', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)'])]
-	public function deleteRow(string $nodeCollection, int $nodeId, string $rowId): DataResponse {
+	public function deleteRow(string $nodeCollection, int $nodeId, int $rowId): DataResponse {
 		return $this->deleteRowInNode(ConversionHelper::stringNodeType2Const($nodeCollection), $nodeId, $rowId);
 	}
 
@@ -203,26 +166,25 @@ class RowOCSController extends AOCSController {
 	 *
 	 * @param string $contextSlug The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
-	 * @param string $rowId The identifier of the row, either its integer id or its uuid
+	 * @param int $rowId The identifier of the row
 	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row returned
-	 * 400: Invalid row identifier, or the slug matches more than one context
+	 * 400: The table or view is federated, or the slug matches more than one context
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN])]
-	public function showContextRow(string $contextSlug, string $nodeSlug, string $rowId): DataResponse {
+	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	public function showContextRow(string $contextSlug, string $nodeSlug, int $rowId): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_READ);
 			[$tableId, $viewId] = $this->splitNodeId($nodeType, $nodeId);
 			if ($this->isFederated($tableId, $viewId)) {
 				throw new BadRequestError('Getting a single row is not supported for federated tables and views.');
 			}
-			$resolvedRowId = $this->rowService->resolveRowId($rowId, $tableId, $viewId);
-			return new DataResponse($this->rowService->findInNode($resolvedRowId, $tableId, $viewId, $this->userId)->jsonSerialize());
+			return new DataResponse($this->rowService->findInNode($rowId, $tableId, $viewId, $this->userId)->jsonSerialize());
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -274,19 +236,19 @@ class RowOCSController extends AOCSController {
 	 *
 	 * @param string $contextSlug The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
-	 * @param string $rowId The identifier of the row to update, either its integer id or its uuid
+	 * @param int $rowId The identifier of the row to update
 	 * @param string|array<string, mixed> $data An array containing the column identifiers and their values
 	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row updated; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy
-	 * 400: Invalid request parameters or row identifier, or the slug matches more than one context
+	 * 400: Invalid request parameters, or the slug matches more than one context
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN])]
-	public function updateContextRow(string $contextSlug, string $nodeSlug, string $rowId, mixed $data): DataResponse {
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	public function updateContextRow(string $contextSlug, string $nodeSlug, int $rowId, mixed $data): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_UPDATE);
 		} catch (BadRequestError $e) {
@@ -308,18 +270,18 @@ class RowOCSController extends AOCSController {
 	 *
 	 * @param string $contextSlug The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
-	 * @param string $rowId The identifier of the row to delete, either its integer id or its uuid
+	 * @param int $rowId The identifier of the row to delete
 	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row deleted; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy
-	 * 400: Invalid row identifier, or the slug matches more than one context
+	 * 400: The slug matches more than one context
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN])]
-	public function deleteContextRow(string $contextSlug, string $nodeSlug, string $rowId): DataResponse {
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	public function deleteContextRow(string $contextSlug, string $nodeSlug, int $rowId): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_DELETE);
 		} catch (BadRequestError $e) {
@@ -409,7 +371,7 @@ class RowOCSController extends AOCSController {
 	/**
 	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 */
-	private function updateRowInNode(int $nodeType, int $nodeId, string $rowId, mixed $data): DataResponse {
+	private function updateRowInNode(int $nodeType, int $nodeId, int $rowId, mixed $data): DataResponse {
 		if (is_string($data)) {
 			$data = json_decode($data, true);
 		}
@@ -422,14 +384,13 @@ class RowOCSController extends AOCSController {
 		try {
 			if ($tableId !== null && $this->federationService->isNodeFederated($tableId, 'table')) {
 				$table = $this->tableService->find($nodeId, true);
-				return new DataResponse($this->federationService->updateRow($table, $this->federatedRowId($rowId), $data));
+				return new DataResponse($this->federationService->updateRow($table, $rowId, $data));
 			}
 			if ($viewId !== null && $this->federationService->isNodeFederated($viewId, 'view')) {
 				$view = $this->viewService->find($nodeId, false, $this->userId);
-				return new DataResponse($this->federationService->updateRow($view, $this->federatedRowId($rowId), $data));
+				return new DataResponse($this->federationService->updateRow($view, $rowId, $data));
 			}
-			$resolvedRowId = $this->rowService->resolveRowId($rowId, $tableId, $viewId);
-			return new DataResponse($this->rowService->updateSet($resolvedRowId, $viewId, $data, $this->userId, $tableId)->jsonSerialize());
+			return new DataResponse($this->rowService->updateSet($rowId, $viewId, $data, $this->userId, $tableId)->jsonSerialize());
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -442,24 +403,21 @@ class RowOCSController extends AOCSController {
 	}
 
 	/**
-	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 */
-	private function deleteRowInNode(int $nodeType, int $nodeId, string $rowId): DataResponse {
+	private function deleteRowInNode(int $nodeType, int $nodeId, int $rowId): DataResponse {
 		[$tableId, $viewId] = $this->splitNodeId($nodeType, $nodeId);
 
 		try {
 			if ($tableId !== null && $this->federationService->isNodeFederated($tableId, 'table')) {
 				$table = $this->tableService->find($nodeId, true);
-				return new DataResponse($this->federationService->deleteRow($table, $this->federatedRowId($rowId)));
+				return new DataResponse($this->federationService->deleteRow($table, $rowId));
 			}
 			if ($viewId !== null && $this->federationService->isNodeFederated($viewId, 'view')) {
 				$view = $this->viewService->find($nodeId, false, $this->userId);
-				return new DataResponse($this->federationService->deleteRow($view, $this->federatedRowId($rowId)));
+				return new DataResponse($this->federationService->deleteRow($view, $rowId));
 			}
-			$resolvedRowId = $this->rowService->resolveRowId($rowId, $tableId, $viewId);
-			return new DataResponse($this->rowService->delete($resolvedRowId, $viewId, $this->userId, $tableId)->jsonSerialize());
-		} catch (BadRequestError $e) {
-			return $this->handleBadRequestError($e);
+			return new DataResponse($this->rowService->delete($rowId, $viewId, $this->userId, $tableId)->jsonSerialize());
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (PermissionError $e) {
@@ -485,17 +443,5 @@ class RowOCSController extends AOCSController {
 			return $this->federationService->isNodeFederated($tableId, 'table');
 		}
 		return $viewId !== null && $this->federationService->isNodeFederated($viewId, 'view');
-	}
-
-	/**
-	 * Federated tables and views are still addressed by the integer row id of the remote instance.
-	 *
-	 * @throws BadRequestError
-	 */
-	private function federatedRowId(string $rowId): int {
-		if (preg_match('/^\d+$/', $rowId) !== 1) {
-			throw new BadRequestError('Federated tables and views only accept an integer row id.');
-		}
-		return (int)$rowId;
 	}
 }
