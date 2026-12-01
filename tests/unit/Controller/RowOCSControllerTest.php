@@ -53,6 +53,7 @@ class RowOCSControllerTest extends TestCase {
 	private function row(int $rowId): Row2 {
 		$row = new Row2();
 		$row->setId($rowId);
+		$row->setUuid('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f');
 		$row->setTableId(3);
 		return $row;
 	}
@@ -73,6 +74,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$data = $response->getData();
 		$this->assertSame(7, $data['results'][0]['id']);
+		$this->assertSame('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f', $data['results'][0]['uuid']);
 		$this->assertSame(['total' => 5, 'limit' => 2, 'page' => 2, 'pages' => 3], array_diff_key($data, ['results' => true]));
 	}
 
