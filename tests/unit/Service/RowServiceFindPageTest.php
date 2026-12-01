@@ -26,7 +26,6 @@ use OCA\Tables\Service\RowVisibilityService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -80,7 +79,6 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->columnsHelper,
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
-			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 		);
