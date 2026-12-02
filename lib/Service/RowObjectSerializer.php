@@ -91,7 +91,7 @@ class RowObjectSerializer {
 	/**
 	 * The value one stored cell is read as, in the object shape.
 	 *
-	 * @param array<int, ?string> $relationTargets from findRelationTargets(), for a relation cell
+	 * @param array<int, true> $relationTargets from findRelationTargets(), for a relation cell
 	 */
 	public function readValue(Column $column, mixed $stored, array $relationTargets): mixed {
 		$value = $this->value($column, $stored, $relationTargets);
@@ -214,7 +214,7 @@ class RowObjectSerializer {
 
 	/**
 	 * @param int[] $targetRowIds
-	 * @return array<int, ?string> the uuid per existing target row id, null while it has none
+	 * @return array<int, true> the target row ids that exist, as keys
 	 * @throws InternalError
 	 */
 	public function findRelationTargets(array $targetRowIds): array {
