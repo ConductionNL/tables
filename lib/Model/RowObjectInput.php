@@ -13,7 +13,8 @@ use InvalidArgumentException;
 
 /**
  * A row written in the object shape: values keyed by the technical names of the columns.
- * An `@self` block, as the object shape returns it, is accepted and ignored.
+ * An `@self` block, as the object shape returns it, is accepted and ignored: its id and
+ * uuid are read-only, the row written is the one named by the row id in the path.
  */
 final class RowObjectInput {
 	/**
