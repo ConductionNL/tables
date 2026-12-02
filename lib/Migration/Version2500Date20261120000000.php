@@ -16,47 +16,30 @@ use OCP\DB\ISchemaWrapper;
 use OCP\DB\Types;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
-use Override;
 
-/**
- * Adds a uuid to rows. Existing rows get theirs from a background job, so the column
- * is nullable.
- */
-class Version2500Date20261014000000 extends SimpleMigrationStep {
-	private const TABLE = 'tables_row_sleeves';
-	private const COL_UUID = 'uuid';
-	private const INDEX_UUID = 'tables_rows_uuid_uniq';
-
+class Version2500Date20261120000000 extends SimpleMigrationStep {
 	public function __construct(
 		private readonly IJobList $jobList,
 	) {
 	}
 
-	#[Override]
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
 		/** @var ISchemaWrapper $schema */
 		$schema = $schemaClosure();
-		if (!$schema->hasTable(self::TABLE)) {
-			return $schema;
-		}
-
-		$table = $schema->getTable(self::TABLE);
-		if (!$table->hasColumn(self::COL_UUID)) {
-			$table->addColumn(self::COL_UUID, Types::STRING, [
+		$table = $schema->getTable('tables_row_sleeves');
+		if (!$table->hasColumn('uuid')) {
+			$table->addColumn('uuid', Types::STRING, [
 				'notnull' => false,
 				'default' => null,
 				'length' => 36,
-				'comment' => 'UUIDv7 identifier of the row, unique across all tables',
 			]);
 		}
-		if (!$table->hasIndex(self::INDEX_UUID)) {
-			$table->addUniqueIndex([self::COL_UUID], self::INDEX_UUID);
+		if (!$table->hasIndex('tables_row_uuid_uniq')) {
+			$table->addUniqueIndex(['uuid'], 'tables_row_uuid_uniq');
 		}
-
 		return $schema;
 	}
 
-	#[Override]
 	public function postSchemaChange(IOutput $output, Closure $schemaClosure, array $options): void {
 		$this->jobList->add(BackfillRowUuids::class);
 	}
