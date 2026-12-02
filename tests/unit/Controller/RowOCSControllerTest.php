@@ -11,9 +11,10 @@ namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\Controller\RowOCSController;
 use OCA\Tables\Db\Row2;
-use OCA\Tables\Db\Table;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
@@ -26,8 +27,6 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class RowOCSControllerTest extends TestCase {
-	private const UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f';
-
 	private RowService&MockObject $rowService;
 	private TableService&MockObject $tableService;
 	private FederationService&MockObject $federationService;
@@ -54,104 +53,81 @@ class RowOCSControllerTest extends TestCase {
 	private function row(int $rowId): Row2 {
 		$row = new Row2();
 		$row->setId($rowId);
-		$row->setUuid(self::UUID);
+		$row->setUuid('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f');
 		$row->setTableId(3);
 		return $row;
 	}
 
-	public function testGetRowResolvesTheIdentifierWithinTheTable(): void {
+	public function testGetRowsReturnsAPage(): void {
 		$this->rowService->expects($this->once())
-			->method('resolveRowId')
-			->with(self::UUID, 3, null)
-			->willReturn(7);
-		$this->rowService->expects($this->once())
-			->method('findInNode')
-			->with(7, 3, null, 'user1')
-			->willReturn($this->row(7));
+			->method('findPage')
+			->with(
+				$this->callback(fn (RowListQuery $query): bool => $query->limit === 2 && $query->offset === 2 && $query->sort === [['field' => 'name', 'mode' => 'ASC']]),
+				3,
+				null,
+				'user1',
+			)
+			->willReturn(['rows' => [$this->row(7)], 'total' => 5]);
 
-		$response = $this->controller->getRow('tables', 3, self::UUID);
+		$response = $this->controller->getRows('tables', 3, page: '2', limit: '2', sort: 'name');
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame(self::UUID, $response->getData()['uuid']);
+		$data = $response->getData();
+		$this->assertSame(7, $data['results'][0]['id']);
+		$this->assertSame('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f', $data['results'][0]['uuid']);
+		$this->assertSame(['total' => 5, 'limit' => 2, 'page' => 2, 'pages' => 3], array_diff_key($data, ['results' => true]));
 	}
 
-	public function testGetRowResolvesTheIdentifierWithinTheView(): void {
+	public function testGetRowsOnAViewListsWithinTheView(): void {
 		$this->rowService->expects($this->once())
-			->method('resolveRowId')
-			->with('7', null, 5)
-			->willReturn(7);
-		$this->rowService->method('findInNode')->with(7, null, 5, 'user1')->willReturn($this->row(7));
+			->method('findPage')
+			->with($this->anything(), null, 5, 'user1')
+			->willReturn(['rows' => [], 'total' => 0]);
 
-		$this->assertSame(Http::STATUS_OK, $this->controller->getRow('views', 5, '7')->getStatus());
+		$data = $this->controller->getRows('views', 5)->getData();
+
+		$this->assertSame(['results' => [], 'total' => 0, 'limit' => 25, 'page' => 1, 'pages' => 1], $data);
 	}
 
-	public function testGetRowReturnsNotFoundForAUuidOfAnotherTable(): void {
-		$this->rowService->method('resolveRowId')->willThrowException(new NotFoundError('Row not found.'));
+	public function testGetRowsRejectsInvalidParameters(): void {
+		$this->rowService->expects($this->never())->method('findPage');
 
-		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->getRow('tables', 3, self::UUID)->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('tables', 3, limit: '0')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('tables', 3, page: '-1')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('tables', 3, filter: ['name' => ['like' => 'x']])->getStatus());
 	}
 
-	public function testGetRowIsNotSupportedOnAFederatedTable(): void {
-		$this->federationService->method('isNodeFederated')->with(3, 'table')->willReturn(true);
-		$this->rowService->expects($this->never())->method('findInNode');
+	public function testGetRowsPassesResolutionErrorsOnAsBadRequest(): void {
+		$this->rowService->method('findPage')->willThrowException(new BadRequestError('salary is not a column of this table or view.'));
 
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRow('tables', 3, '7')->getStatus());
+		$response = $this->controller->getRows('tables', 3, fields: 'salary');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame('salary is not a column of this table or view.', $response->getData()['message']);
 	}
 
-	public function testUpdateRowUsesTheResolvedRowId(): void {
-		$this->rowService->method('resolveRowId')->with(self::UUID, 3, null)->willReturn(7);
-		$this->rowService->expects($this->once())
-			->method('updateSet')
-			->with(7, null, [1 => 'value'], 'user1', 3)
-			->willReturn($this->row(7));
+	public function testGetRowsRejectsAPageWhoseOffsetDoesNotFit(): void {
+		$this->rowService->expects($this->never())->method('findPage');
 
-		$response = $this->controller->updateRow('tables', 3, self::UUID, [1 => 'value']);
-
-		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('tables', 3, page: '99999999999999999', limit: '500')->getStatus());
 	}
 
-	public function testUpdateRowRejectsAnInvalidIdentifier(): void {
-		$this->rowService->method('resolveRowId')->willThrowException(new BadRequestError('invalid'));
-		$this->rowService->expects($this->never())->method('updateSet');
+	public function testGetRowsIsForbiddenWithoutReadAccess(): void {
+		$this->rowService->method('findPage')->willThrowException(new PermissionError('no read access to table id = 3'));
 
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, 'not-a-row', [])->getStatus());
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->getRows('tables', 3)->getStatus());
 	}
 
-	public function testUpdateRowForwardsAnIntegerIdToAFederatedTable(): void {
-		$table = new Table();
-		$this->federationService->method('isNodeFederated')->willReturn(true);
-		$this->tableService->method('find')->willReturn($table);
-		$this->federationService->expects($this->once())
-			->method('updateRow')
-			->with($table, 7, [1 => 'value'])
-			->willReturn(['id' => 7]);
+	public function testGetRowsReportsAMissingViewAsNotFound(): void {
+		$this->rowService->method('findPage')->willThrowException(new NotFoundError('View not found.'));
 
-		$this->assertSame(Http::STATUS_OK, $this->controller->updateRow('tables', 3, '7', [1 => 'value'])->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->getRows('views', 5)->getStatus());
 	}
 
-	public function testUpdateRowRejectsAUuidOnAFederatedTable(): void {
-		$this->federationService->method('isNodeFederated')->willReturn(true);
-		$this->tableService->method('find')->willReturn(new Table());
-		$this->federationService->expects($this->never())->method('updateRow');
+	public function testGetRowsIsNotSupportedOnAFederatedView(): void {
+		$this->federationService->method('isNodeFederated')->with(5, 'view')->willReturn(true);
+		$this->rowService->expects($this->never())->method('findPage');
 
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, self::UUID, [])->getStatus());
-	}
-
-	public function testDeleteRowUsesTheResolvedRowId(): void {
-		$this->rowService->method('resolveRowId')->with(self::UUID, null, 5)->willReturn(7);
-		$this->rowService->expects($this->once())
-			->method('delete')
-			->with(7, 5, 'user1', null)
-			->willReturn($this->row(7));
-
-		$this->assertSame(Http::STATUS_OK, $this->controller->deleteRow('views', 5, self::UUID)->getStatus());
-	}
-
-	public function testDeleteRowRejectsAUuidOnAFederatedTable(): void {
-		$this->federationService->method('isNodeFederated')->willReturn(true);
-		$this->tableService->method('find')->willReturn(new Table());
-		$this->federationService->expects($this->never())->method('deleteRow');
-
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->deleteRow('tables', 3, self::UUID)->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('views', 5)->getStatus());
 	}
 }

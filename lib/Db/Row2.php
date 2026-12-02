@@ -40,6 +40,7 @@ class Row2 implements JsonSerializable {
 	public function getUuid(): ?string {
 		return $this->uuid;
 	}
+
 	public function setUuid(?string $uuid): void {
 		$this->uuid = $uuid;
 	}

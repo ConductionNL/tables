@@ -44,6 +44,10 @@ class Row2Mapper {
 	) {
 	}
 
+	public function importSleeve(RowSleeve $sleeve, ?string $archivedUuid): RowSleeve {
+		return $this->rowSleeveMapper->insertImported($sleeve, $archivedUuid);
+	}
+
 	/**
 	 * @param Row2 $row
 	 * @return Row2
@@ -115,18 +119,6 @@ class Row2Mapper {
 	public function getTableIdForRow(int $rowId): ?int {
 		$rowSleeve = $this->rowSleeveMapper->find($rowId);
 		return $rowSleeve->getTableId();
-	}
-
-	/**
-	 * @throws InternalError
-	 */
-	public function findIdByUuid(string $uuid, ?int $tableId = null): ?int {
-		try {
-			return $this->rowSleeveMapper->findIdByUuid($uuid, $tableId);
-		} catch (Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
 	}
 
 	public function setUserId(string $userId): void {
@@ -356,10 +348,14 @@ class Row2Mapper {
 		}
 	}
 
+	/**
+	 * Resolves the placeholders (@me, @selection-id-…) of view filters. A filter marked
+	 * literal, from a request or a search, compares its value as given.
+	 */
 	private function replacePlaceholderValues(array &$filters, string $userId): void {
 		foreach ($filters as &$filterGroup) {
 			foreach ($filterGroup as &$filter) {
-				if (is_array($filter['value'])) {
+				if (is_array($filter['value']) || ($filter['literal'] ?? false)) {
 					continue;
 				}
 				if (str_starts_with((string)$filter['value'], '@')) {
@@ -873,12 +869,13 @@ class Row2Mapper {
 		}
 		if ($row->getId()) {
 			// if row has an id from migration or import etc.
-			$rowSleeve = $this->createRowSleeveFromExistingData($row->getId(), $row->getUuid(), $row->getTableId(), $row->getCreatedAt(), $row->getCreatedBy(), $row->getLastEditBy(), $row->getLastEditAt());
+			$rowSleeve = $this->createRowSleeveFromExistingData($row->getId(), $row->getTableId(), $row->getCreatedAt(), $row->getCreatedBy(), $row->getLastEditBy(), $row->getLastEditAt());
 		} else {
 			// create a new row sleeve to get a new rowId
 			$rowSleeve = $this->createNewRowSleeve($row->getTableId());
 			$row->setId($rowSleeve->getId());
 		}
+
 		$row->setUuid($rowSleeve->getUuid());
 
 		// write all cells to its db-table
@@ -938,10 +935,9 @@ class Row2Mapper {
 	/**
 	 * @throws Exception
 	 */
-	private function createRowSleeveFromExistingData(int $id, ?string $uuid, int $tableId, string $createdAt, string $createdBy, string $lastEditBy, string $lastEditAt): RowSleeve {
+	private function createRowSleeveFromExistingData(int $id, int $tableId, string $createdAt, string $createdBy, string $lastEditBy, string $lastEditAt): RowSleeve {
 		$rowSleeve = new RowSleeve();
 		$rowSleeve->setId($id);
-		$rowSleeve->setUuid($uuid);
 		$rowSleeve->setTableId($tableId);
 		$rowSleeve->setCreatedBy($createdBy);
 		$rowSleeve->setCreatedAt($createdAt);
@@ -1124,29 +1120,42 @@ class Row2Mapper {
 	 * @return int
 	 */
 	public function countRowsForView(View $view, string $userId): int {
-		$filter = $view->getFilterArray();
+		try {
+			return $this->countRows($view->getTableId(), $view->getColumnsArray(), $view->getFilterArray(), $userId);
+		} catch (InternalError $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			return 0;
+		}
+	}
 
-		if (empty($filter)) {
-			return $this->countRowsForTable($view->getTableId());
+	/**
+	 * Counts the rows of a table that match a filter.
+	 *
+	 * @param int[] $columnIds the columns the filter may refer to
+	 * @param array $filter a list of OR groups, each a list of filters that must all match
+	 * @throws InternalError
+	 */
+	public function countRows(int $tableId, array $columnIds, array $filter, string $userId): int {
+		if ($filter === []) {
+			return $this->countRowsForTable($tableId);
 		}
 
 		try {
-			$this->columnMapper->preloadColumns($view->getColumnsArray(), $filter);
+			$this->columnMapper->preloadColumns($columnIds, $filter);
 
 			$qb = $this->db->getQueryBuilder();
 			$qb->select($qb->func()->count('*', 'counter'))
 				->from('tables_row_sleeves', 'sleeves')
-				->where($qb->expr()->eq('table_id', $qb->createNamedParameter($view->getTableId(), IQueryBuilder::PARAM_INT)));
-
+				->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
 			$this->addFilterToQuery($qb, $filter, $userId);
 
 			$result = $this->db->executeQuery($qb->getSQL(), $qb->getParameters(), $qb->getParameterTypes());
 			$count = (int)$result->fetchOne();
 			$result->closeCursor();
 			return $count;
-		} catch (InternalError|Exception $e) {
+		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			return 0;
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
 	}
 
