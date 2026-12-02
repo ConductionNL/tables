@@ -16,7 +16,7 @@ use OCA\Tables\ResponseDefinitions;
 
 /**
  * Returns the target rows of relation cells in the object shape, one level deep: the
- * relations of a target stay uuids. Only targets the user can read are returned: rows of
+ * relations of a target stay row ids. Only targets the user can read are returned: rows of
  * the target table the user can read, or rows inside a target view the user can read,
  * with the columns the user sees there. Any other value stays as it is without extending,
  * so it does not reveal whether the target exists.
