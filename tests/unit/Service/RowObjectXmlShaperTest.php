@@ -156,6 +156,16 @@ class RowObjectXmlShaperTest extends TestCase {
 		$this->assertSame(['@attributes' => ['name' => '3'], 'title' => 'Nextcloud', ['@attributes' => ['name' => '4'], 'value' => 'true']], $shaped[2]);
 	}
 
+	public function testTheElementsKeepTheOrderOfTheProperties(): void {
+		$document = $this->renderXml($this->shaper->shapeRow($this->self() + ['zeta' => 'z', 'alpha' => 'a', 'first name' => 'f', 'mid' => 'm']));
+
+		$names = [];
+		foreach ($document->data->children() as $name => $element) {
+			$names[] = $name === 'element' ? (string)$element['name'] : $name;
+		}
+		$this->assertSame(['self', 'zeta', 'alpha', 'first name', 'mid'], $names);
+	}
+
 	public function testShapeRowsShapesEachRow(): void {
 		$this->assertSame(
 			[['self' => ['@attributes' => ['id' => '1', 'uuid' => 'a']], 'name' => 'Alice'], ['self' => ['@attributes' => ['id' => '2']], 'name' => self::NIL]],
