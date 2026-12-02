@@ -87,7 +87,7 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesRow = array{
  * 	id: int,
- * 	uuid: ?string,
+ *    uuid: ?string,
  * 	tableId: int,
  * 	createdBy: string,
  * 	createdAt: string,
@@ -106,8 +106,8 @@ namespace OCA\Tables;
  * }
  *
  * @psalm-type TablesRowSelf = array{
- * 	id: ?string,
- * 	rowId: int,
+ * 	id: int,
+ * 	uuid: ?string,
  * 	tableId: int,
  * 	createdBy: ?string,
  * 	createdAt: ?string,
@@ -137,6 +137,11 @@ namespace OCA\Tables;
  * 	limit: int,
  * 	page: int,
  * 	pages: int,
+ * }
+ *
+ * @psalm-type TablesRowValidationError = array{
+ * 	message: string,
+ * 	errors: array<string, string>,
  * }
  *
  * @psalm-type TablesPublicRow = array{

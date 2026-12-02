@@ -512,6 +512,75 @@ Feature: APIv2
       | node  | table:t1:read,create,update  |
       | node  | table:t2:read                |
 
+  @api2 @contexts @contexts-update
+  Scenario: Add a table to an owned context without stating its permissions
+    Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
+    And table "Table 2 via api v2" with emoji "📸" exists for user "participant1-v2" as "t2" via v2
+    And user "participant1-v2" creates the Context "c1" with name "Enchanting Guitar" with icon "tennis" and description "Lorem ipsum dolor etc pp" and nodes:
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+    When user "participant1-v2" updates the nodes of the Context "c1" with a JSON "list" of
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+      | t2    | table |                     |
+    Then the reported status is "200"
+    When user "participant1-v2" fetches Context "c1"
+    Then known Context "c1" contains "table" "t1" with permissions "read,create,update"
+    And known Context "c1" contains "table" "t2" with permissions "read"
+
+  @api2 @contexts @contexts-update
+  Scenario: Keep a table in an owned context without stating its permissions
+    Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
+    And user "participant1-v2" creates the Context "c1" with name "Enchanting Guitar" with icon "tennis" and description "Lorem ipsum dolor etc pp" and nodes:
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+    When user "participant1-v2" updates the nodes of the Context "c1" with a JSON "list" of
+      | alias | type  | permissions         |
+      | t1    | table |                     |
+    Then the reported status is "200"
+    When user "participant1-v2" fetches Context "c1"
+    Then known Context "c1" contains "table" "t1" with permissions "read,create,update"
+
+  @api2 @contexts @contexts-update
+  Scenario: Attempt to update the nodes of an owned context with an object instead of a list
+    Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
+    And user "participant1-v2" creates the Context "c1" with name "Enchanting Guitar" with icon "tennis" and description "Lorem ipsum dolor etc pp" and nodes:
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+    When user "participant1-v2" updates the nodes of the Context "c1" with a JSON "object" of
+      | alias | type  | permissions         |
+      | t1    | table | read                |
+    Then the reported status is "400"
+    When user "participant1-v2" fetches Context "c1"
+    Then known Context "c1" contains "table" "t1" with permissions "read,create,update"
+
+  @api2 @contexts @contexts-update
+  Scenario: Attempt to give a table in an owned context permissions without read
+    Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
+    And user "participant1-v2" creates the Context "c1" with name "Enchanting Guitar" with icon "tennis" and description "Lorem ipsum dolor etc pp" and nodes:
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+    When user "participant1-v2" updates the nodes of the Context "c1" with a JSON "list" of
+      | alias | type  | permissions         |
+      | t1    | table | create              |
+    Then the reported status is "400"
+    When user "participant1-v2" fetches Context "c1"
+    Then known Context "c1" contains "table" "t1" with permissions "read,create,update"
+
+  @api2 @contexts @contexts-update
+  Scenario: Remove all tables from an owned context
+    Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
+    And table "Table 2 via api v2" with emoji "📸" exists for user "participant1-v2" as "t2" via v2
+    And user "participant1-v2" creates the Context "c1" with name "Enchanting Guitar" with icon "tennis" and description "Lorem ipsum dolor etc pp" and nodes:
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+      | t2    | table | read                |
+    When user "participant1-v2" updates the nodes of the Context "c1" with a JSON "list" of
+      | alias | type  | permissions         |
+    Then the reported status is "200"
+    When user "participant1-v2" fetches Context "c1"
+    Then known Context "c1" contains no nodes
+
   @api2 @contexts @contexts-ownership
   Scenario: Transfer an owned context
     Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
@@ -707,7 +776,7 @@ Feature: APIv2
       | meeting       | "2026-10-16T14:30:00+00:00" |
       | starts        | "09:30"                 |
       | website       | {"title":"Nextcloud","url":"https://nextcloud.com","providerId":"url"} |
-    And the listed object of row "first" has the uuid of row "target" as "project"
+    And the listed object of row "first" has the row id of row "target" as "project"
     And the listed object of row "second" has following values
       | name          | "Empty"                 |
       | meeting       | null                    |
@@ -720,7 +789,82 @@ Feature: APIv2
     Then the listed objects have exactly the properties "name,project"
     And the listed object of row "first" has following values
       | name          | "AHA"                   |
-    And the listed object of row "first" has the uuid of row "target" as "project"
+    And the listed object of row "first" has the row id of row "target" as "project"
+    When user "participant1-v2" gets row "first" of table "object-shape" using v2 in the object shape
+    Then the reported status is 200
+    And the listed objects have exactly the properties "name,meeting,starts,website,project"
+    And the listed object of row "first" has following values
+      | name          | "AHA"                   |
+      | meeting       | "2026-10-16T14:30:00+00:00" |
+    And the listed object of row "first" has the row id of row "target" as "project"
+    When user "participant1-v2" gets row "first" of view "object-view" using v2 in the object shape
+    Then the reported status is 200
+    And the listed objects have exactly the properties "name,project"
+    # the properties follow the column order of the table, then its other columns as created
+    When user "participant1-v2" sets columnSettings "project,website" to table "object-shape"
+    And user "participant1-v2" lists the rows of table "object-shape" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,website,name,meeting,starts"
+    When user "participant1-v2" gets row "first" of table "object-shape" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,website,name,meeting,starts"
+    # and in a view the column order of the view
+    When user "participant1-v2" sets columnSettings "project,meeting,name" to view "object-view"
+    And user "participant1-v2" lists the rows of view "object-view" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,meeting,name"
+    When user "participant1-v2" gets row "first" of view "object-view" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,meeting,name"
+    When user "participant1-v2" gets row "target" of table "object-shape" using v2 in the object shape
+    Then the reported status is 404
+    # only a row id is a row identifier: a uuid in the path matches no route
+    When user "participant1-v2" gets row "first" of table "object-shape" by its uuid using v2
+    Then the reported status is 404
+    When user "participant1-v2" updates row "first" of table "object-shape" by its uuid using v2 with following values
+      | name          | Changed                 |
+    Then the reported status is 404
+    When user "participant1-v2" deletes row "first" of table "object-shape" by its uuid using v2
+    Then the reported status is 404
+    When user "participant1-v2" deletes row "second" of view "object-view" by its uuid using v2
+    Then the reported status is 404
+    And the user "participant1-v2" fetches table "object-shape", it has exactly these rows "first,second"
+    When user "participant1-v2" gets row "first" of table "object-shape" using v2 in the object shape
+    Then the reported status is 200
+    And the listed object of row "first" has following values
+      | name          | "AHA"                   |
+
+  @api2 @rows
+  Scenario: Write a relation via v2 in the object shape by row id or label, never by uuid
+    Given table "Object write targets" with emoji "🎯" exists for user "participant1-v2" as "write-targets" via v2
+    And column "label" exists with following properties
+      | type          | text                    |
+      | subtype       | line                    |
+      | mandatory     | 0                       |
+    And using table "write-targets"
+    And user "participant1-v2" creates row "alpha" with following values:
+      | label         | Alpha                   |
+    And user "participant1-v2" creates row "beta" with following values:
+      | label         | Beta                    |
+    And table "Object write" with emoji "🧩" exists for user "participant1-v2" as "object-write" via v2
+    And column "title" exists with following properties
+      | type          | text                    |
+      | subtype       | line                    |
+      | mandatory     | 0                       |
+    And relation column "target" exists on table "object-write" pointing to table "write-targets" using label column "label"
+    And using table "object-write"
+    And user "participant1-v2" creates row "source" relating "target" to row "alpha" with following values:
+      | title         | Source                  |
+    When user "participant1-v2" sets "target" of row "source" of table "object-write" to the id of row "beta" using v2 in the object shape
+    Then the reported status is 200
+    And the listed object of row "source" has the row id of row "beta" as "target"
+    When user "participant1-v2" updates row "source" of table "object-write" using v2 in the object shape with following values
+      | target        | "Alpha"                 |
+    Then the reported status is 200
+    And the listed object of row "source" has the row id of row "alpha" as "target"
+    When user "participant1-v2" sets "target" of row "source" of table "object-write" to the uuid of row "beta" using v2 in the object shape
+    Then the write is refused with an error for exactly "target"
+    When user "participant1-v2" updates row "source" of table "object-write" using v2 in the object shape with following values
+      | target        | "Gamma"                 |
+    Then the write is refused with an error for exactly "target"
+    When user "participant1-v2" gets row "source" of table "object-write" using v2 in the object shape
+    Then the listed object of row "source" has the row id of row "alpha" as "target"
 
   @api2 @rows
   Scenario: Try to create rows via v2 with permissions

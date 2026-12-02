@@ -12,11 +12,12 @@ namespace OCA\Tables\Tests\Unit\Controller;
 use OC\AppFramework\OCS\V2Response;
 use OCA\Tables\Controller\RowOCSController;
 use OCA\Tables\Db\Row2;
-use OCA\Tables\Db\Table;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Model\RowListQuery;
+use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowService;
@@ -30,8 +31,6 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class RowOCSControllerTest extends TestCase {
-	private const UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f';
-
 	private RowService&MockObject $rowService;
 	private TableService&MockObject $tableService;
 	private FederationService&MockObject $federationService;
@@ -64,105 +63,9 @@ class RowOCSControllerTest extends TestCase {
 	private function row(int $rowId): Row2 {
 		$row = new Row2();
 		$row->setId($rowId);
-		$row->setUuid(self::UUID);
+		$row->setUuid('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f');
 		$row->setTableId(3);
 		return $row;
-	}
-
-	public function testGetRowResolvesTheIdentifierWithinTheTable(): void {
-		$this->rowService->expects($this->once())
-			->method('resolveRowId')
-			->with(self::UUID, 3, null)
-			->willReturn(7);
-		$this->rowService->expects($this->once())
-			->method('findInNode')
-			->with(7, 3, null, 'user1')
-			->willReturn($this->row(7));
-
-		$response = $this->controller->getRow('tables', 3, self::UUID);
-
-		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame(self::UUID, $response->getData()['uuid']);
-	}
-
-	public function testGetRowResolvesTheIdentifierWithinTheView(): void {
-		$this->rowService->expects($this->once())
-			->method('resolveRowId')
-			->with('7', null, 5)
-			->willReturn(7);
-		$this->rowService->method('findInNode')->with(7, null, 5, 'user1')->willReturn($this->row(7));
-
-		$this->assertSame(Http::STATUS_OK, $this->controller->getRow('views', 5, '7')->getStatus());
-	}
-
-	public function testGetRowReturnsNotFoundForAUuidOfAnotherTable(): void {
-		$this->rowService->method('resolveRowId')->willThrowException(new NotFoundError('Row not found.'));
-
-		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->getRow('tables', 3, self::UUID)->getStatus());
-	}
-
-	public function testGetRowIsNotSupportedOnAFederatedTable(): void {
-		$this->federationService->method('isNodeFederated')->with(3, 'table')->willReturn(true);
-		$this->rowService->expects($this->never())->method('findInNode');
-
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRow('tables', 3, '7')->getStatus());
-	}
-
-	public function testUpdateRowUsesTheResolvedRowId(): void {
-		$this->rowService->method('resolveRowId')->with(self::UUID, 3, null)->willReturn(7);
-		$this->rowService->expects($this->once())
-			->method('updateSet')
-			->with(7, null, [1 => 'value'], 'user1', 3)
-			->willReturn($this->row(7));
-
-		$response = $this->controller->updateRow('tables', 3, self::UUID, [1 => 'value']);
-
-		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-	}
-
-	public function testUpdateRowRejectsAnInvalidIdentifier(): void {
-		$this->rowService->method('resolveRowId')->willThrowException(new BadRequestError('invalid'));
-		$this->rowService->expects($this->never())->method('updateSet');
-
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, 'not-a-row', [])->getStatus());
-	}
-
-	public function testUpdateRowForwardsAnIntegerIdToAFederatedTable(): void {
-		$table = new Table();
-		$this->federationService->method('isNodeFederated')->willReturn(true);
-		$this->tableService->method('find')->willReturn($table);
-		$this->federationService->expects($this->once())
-			->method('updateRow')
-			->with($table, 7, [1 => 'value'])
-			->willReturn(['id' => 7]);
-
-		$this->assertSame(Http::STATUS_OK, $this->controller->updateRow('tables', 3, '7', [1 => 'value'])->getStatus());
-	}
-
-	public function testUpdateRowRejectsAUuidOnAFederatedTable(): void {
-		$this->federationService->method('isNodeFederated')->willReturn(true);
-		$this->tableService->method('find')->willReturn(new Table());
-		$this->federationService->expects($this->never())->method('updateRow');
-
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, self::UUID, [])->getStatus());
-	}
-
-	public function testDeleteRowUsesTheResolvedRowId(): void {
-		$this->rowService->method('resolveRowId')->with(self::UUID, null, 5)->willReturn(7);
-		$this->rowService->expects($this->once())
-			->method('delete')
-			->with(7, 5, 'user1', null)
-			->willReturn($this->row(7));
-
-		$this->assertSame(Http::STATUS_OK, $this->controller->deleteRow('views', 5, self::UUID)->getStatus());
-	}
-
-	public function testDeleteRowRejectsAUuidOnAFederatedTable(): void {
-		$this->federationService->method('isNodeFederated')->willReturn(true);
-		$this->tableService->method('find')->willReturn(new Table());
-		$this->federationService->expects($this->never())->method('deleteRow');
-
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->deleteRow('tables', 3, self::UUID)->getStatus());
 	}
 
 	public function testGetRowsReturnsAPage(): void {
@@ -180,7 +83,8 @@ class RowOCSControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$data = $response->getData();
-		$this->assertSame(self::UUID, $data['results'][0]['uuid']);
+		$this->assertSame(7, $data['results'][0]['id']);
+		$this->assertSame('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f', $data['results'][0]['uuid']);
 		$this->assertSame(['total' => 5, 'limit' => 2, 'page' => 2, 'pages' => 3], array_diff_key($data, ['results' => true]));
 	}
 
@@ -237,16 +141,49 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('views', 5)->getStatus());
 	}
 
+	public function testGetRowFindsTheRowWithinTheTable(): void {
+		$this->rowService->expects($this->once())
+			->method('findInNode')
+			->with(7, 3, null, 'user1')
+			->willReturn($this->row(7));
+
+		$response = $this->controller->getRow('tables', 3, 7);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(7, $response->getData()['id']);
+	}
+
+	public function testGetRowFindsTheRowWithinTheView(): void {
+		$this->rowService->expects($this->once())
+			->method('findInNode')
+			->with(7, null, 5, 'user1')
+			->willReturn($this->row(7));
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->getRow('views', 5, 7)->getStatus());
+	}
+
+	public function testGetRowReturnsNotFoundForARowOutsideTheNode(): void {
+		$this->rowService->method('findInNode')->willThrowException(new NotFoundError('Row not found.'));
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->getRow('tables', 3, 7)->getStatus());
+	}
+
+	public function testGetRowIsNotSupportedOnAFederatedTable(): void {
+		$this->federationService->method('isNodeFederated')->with(3, 'table')->willReturn(true);
+		$this->rowService->expects($this->never())->method('findInNode');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRow('tables', 3, 7)->getStatus());
+	}
+
 	public function testGetRowInTheObjectShape(): void {
 		$row = $this->row(7);
-		$this->rowService->method('resolveRowId')->willReturn(7);
 		$this->rowService->method('findInNode')->willReturn($row);
 		$this->rowObjectSerializer->expects($this->once())
 			->method('serialize')
 			->with($row)
-			->willReturn(['@self' => ['id' => self::UUID], 'name' => 'Alice']);
+			->willReturn(['@self' => ['id' => 7], 'name' => 'Alice']);
 
-		$response = $this->controller->getRow('tables', 3, self::UUID, 'object');
+		$response = $this->controller->getRow('tables', 3, 7, 'object');
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame('Alice', $response->getData()['name']);
@@ -281,35 +218,159 @@ class RowOCSControllerTest extends TestCase {
 	 */
 	public function testObjectShapeIsRefusedForAnXmlResponse(?string $format): void {
 		$this->responseFormat = $format;
-		$this->rowService->method('resolveRowId')->willReturn(7);
 		$this->rowService->method('findInNode')->willReturn($this->row(7));
 		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(7)], 'total' => 1]);
-		$this->rowObjectSerializer->method('serialize')->willReturn(['@self' => ['id' => self::UUID], 'name' => 'Alice']);
-		$this->rowObjectSerializer->method('serializeAll')->willReturn([['@self' => ['id' => self::UUID], 'name' => 'Alice']]);
+		$this->rowObjectSerializer->method('serialize')->willReturn(['@self' => ['id' => 7], 'name' => 'Alice']);
+		$this->rowObjectSerializer->method('serializeAll')->willReturn([['@self' => ['id' => 7], 'name' => 'Alice']]);
 
-		foreach ([$this->controller->getRow('tables', 3, self::UUID, 'object'), $this->controller->getRows('tables', 3, shape: 'object')] as $response) {
+		foreach ([$this->controller->getRow('tables', 3, 7, 'object'), $this->controller->getRows('tables', 3, shape: 'object')] as $response) {
 			$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 			$this->assertSame(['message' => 'The object shape is only available as JSON.'], $response->getData());
 			$this->assertStringContainsString('<message>The object shape is only available as JSON.</message>', (new V2Response($response, 'xml'))->render());
 		}
-		$this->assertSame(Http::STATUS_OK, $this->controller->getRow('tables', 3, self::UUID, 'cells')->getStatus());
+		$this->assertSame(Http::STATUS_OK, $this->controller->getRow('tables', 3, 7, 'cells')->getStatus());
 		$this->assertSame(Http::STATUS_OK, $this->controller->getRows('tables', 3, shape: 'cells')->getStatus());
 	}
 
-	public function testCellsShapeIsTheDefault(): void {
-		$this->rowService->method('resolveRowId')->willReturn(7);
-		$this->rowService->method('findInNode')->willReturn($this->row(7));
-		$this->rowObjectSerializer->expects($this->never())->method('serialize');
+	/**
+	 * @dataProvider xmlResponseFormat
+	 */
+	public function testAnObjectShapeWriteIsRefusedForAnXmlResponseBeforeAnythingIsWritten(?string $format): void {
+		$this->responseFormat = $format;
+		$this->rowService->expects($this->never())->method('create');
+		$this->rowService->expects($this->never())->method('updateSet');
 
-		$this->assertSame(self::UUID, $this->controller->getRow('tables', 3, '7')->getData()['uuid']);
-		$this->assertSame(self::UUID, $this->controller->getRow('tables', 3, '7', 'cells')->getData()['uuid']);
+		foreach ([
+			$this->controller->createRow('tables', 3, ['name' => 'Alice'], 'object'),
+			$this->controller->updateRow('tables', 3, 7, ['name' => 'Alice'], 'object'),
+		] as $response) {
+			$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+			$this->assertSame(['message' => 'The object shape is only available as JSON.'], $response->getData());
+		}
+	}
+
+	public function testCellsShapeIsTheDefault(): void {
+		$this->rowService->method('findInNode')->willReturn($this->row(7));
+		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(7)], 'total' => 1]);
+		$this->rowObjectSerializer->expects($this->never())->method('serialize');
+		$this->rowObjectSerializer->expects($this->never())->method('serializeAll');
+
+		$this->assertSame(7, $this->controller->getRow('tables', 3, 7)->getData()['id']);
+		$this->assertSame(7, $this->controller->getRow('tables', 3, 7, 'cells')->getData()['id']);
+
+		$this->assertSame(7, $this->controller->getRows('tables', 3)->getData()['results'][0]['id']);
+		$this->assertSame(7, $this->controller->getRows('tables', 3, shape: 'cells')->getData()['results'][0]['id']);
 	}
 
 	public function testUnknownShapeIsABadRequest(): void {
 		$this->rowService->expects($this->never())->method('findInNode');
 		$this->rowService->expects($this->never())->method('findPage');
+		$this->rowService->expects($this->never())->method('create');
+		$this->rowService->expects($this->never())->method('updateSet');
 
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRow('tables', 3, '7', 'flat')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRow('tables', 3, 7, 'flat')->getStatus());
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('tables', 3, shape: 'flat')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createRow('tables', 3, ['name' => 'x'], 'flat')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, 7, ['name' => 'x'], 'flat')->getStatus());
+	}
+
+	public function testCreateRowInTheObjectShapeKeepsTheTechnicalNames(): void {
+		$row = $this->row(7);
+		$this->rowService->expects($this->once())
+			->method('create')
+			->with(3, null, $this->callback(fn ($input): bool => $input instanceof RowObjectInput && $input->values === ['name' => 'Alice']))
+			->willReturn($row);
+		$this->rowObjectSerializer->method('serialize')->with($row)->willReturn(['name' => 'Alice']);
+
+		$response = $this->controller->createRow('tables', 3, ['name' => 'Alice'], 'object');
+
+		$this->assertSame(['name' => 'Alice'], $response->getData());
+	}
+
+	public function testInvalidValuesComeBackPerProperty(): void {
+		$this->rowService->method('create')->willThrowException(new RowValidationError(['age' => 'Expected a number.']));
+
+		$response = $this->controller->createRow('tables', 3, ['age' => 'many'], 'object');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame('{"message":"The row has 1 invalid value.","errors":{"age":"Expected a number."}}', json_encode($response->getData()));
+	}
+
+	public function testInvalidValuesOfAnUpdateComeBackPerProperty(): void {
+		$this->rowService->method('updateSet')->willThrowException(new RowValidationError(['age' => 'Expected a number.']));
+
+		$response = $this->controller->updateRow('tables', 3, 7, ['age' => 'many'], 'object');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame(['message' => 'The row has 1 invalid value.', 'errors' => ['age' => 'Expected a number.']], $response->getData());
+	}
+
+	public function testUpdateRowInTheObjectShape(): void {
+		$row = $this->row(7);
+		$this->rowService->expects($this->once())
+			->method('updateSet')
+			->with(7, null, $this->callback(fn ($input): bool => $input instanceof RowObjectInput && $input->values === ['name' => 'Bob']), 'user1', 3)
+			->willReturn($row);
+		$this->rowObjectSerializer->method('serialize')->willReturn(['name' => 'Bob']);
+
+		$this->assertSame(['name' => 'Bob'], $this->controller->updateRow('tables', 3, 7, ['name' => 'Bob'], 'object')->getData());
+	}
+
+	public function testObjectShapeRefusesAList(): void {
+		$this->rowService->expects($this->never())->method('create');
+		$this->rowService->expects($this->never())->method('updateSet');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createRow('tables', 3, ['a'], 'object')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, 7, ['a'], 'object')->getStatus());
+	}
+
+	public function testObjectShapeRefusesANumericPropertyName(): void {
+		$this->rowService->expects($this->never())->method('create');
+		$this->rowService->expects($this->never())->method('updateSet');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createRow('tables', 3, ['0' => 'x', 'name' => 'ok'], 'object')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, 7, ['name' => 'ok', '-1' => 'x'], 'object')->getStatus());
+	}
+
+	public function testInvalidValuesAreNamedInTheJsonResponse(): void {
+		$this->rowService->method('create')->willThrowException(new RowValidationError(['age' => 'Expected a number.', 'name' => 'Too long.']));
+
+		$response = new V2Response($this->controller->createRow('tables', 3, ['age' => 'many', 'name' => 'x'], 'object'), 'json');
+
+		$this->assertStringContainsString('"errors":{"age":"Expected a number.","name":"Too long."}', $response->render());
+	}
+
+	/**
+	 * @return array<string, array{'tables'|'views'}>
+	 */
+	public static function nodeCollection(): array {
+		return [
+			'table' => ['tables'],
+			'view' => ['views'],
+		];
+	}
+
+	/**
+	 * @dataProvider nodeCollection
+	 */
+	public function testObjectShapeIsRefusedOnAFederatedNode(string $nodeCollection): void {
+		$this->federationService->method('isNodeFederated')->willReturn(true);
+		$this->federationService->expects($this->never())->method('updateRow');
+		$this->federationService->expects($this->never())->method('createRow');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow($nodeCollection, 3, 7, ['name' => 'Bob'], 'object')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createRow($nodeCollection, 3, ['name' => 'Bob'], 'object')->getStatus());
+	}
+
+	/**
+	 * @dataProvider nodeCollection
+	 */
+	public function testFederationIsLookedUpOncePerWrite(string $nodeCollection): void {
+		$this->federationService->expects($this->exactly(2))->method('isNodeFederated')->willReturn(false);
+		$this->rowService->method('create')->willReturn($this->row(7));
+		$this->rowService->method('updateSet')->willReturn($this->row(7));
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->createRow($nodeCollection, 3, ['name' => 'Bob'], 'object')->getStatus());
+		$this->assertSame(Http::STATUS_OK, $this->controller->updateRow($nodeCollection, 3, 7, ['name' => 'Bob'], 'object')->getStatus());
 	}
 }

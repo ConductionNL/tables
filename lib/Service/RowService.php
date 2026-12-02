@@ -12,6 +12,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\RowSleeve;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -20,23 +21,23 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Event\RowAddedEvent;
 use OCA\Tables\Event\RowDeletedEvent;
 use OCA\Tables\Event\RowUpdatedEvent;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Model\RowListQuery;
+use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
 use OCA\Tables\Service\ValueObject\ViewColumnInformation;
-use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
+use OCA\Tables\Vendor\Symfony\Component\Uid\UuidV7;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
-use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IDBConnection;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use Psr\Log\LoggerInterface;
@@ -60,9 +61,9 @@ class RowService extends SuperService {
 		private readonly ColumnsHelper $columnsHelper,
 		private readonly ActivityManager $activityManager,
 		private readonly NotificationHelper $notificationHelper,
-		private readonly IDBConnection $connection,
 		private readonly RowVisibilityService $rowVisibility,
 		private readonly RowQueryResolver $rowQueryResolver,
+		private readonly RowObjectInputConverter $rowObjectInputConverter,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -173,7 +174,7 @@ class RowService extends SuperService {
 				throw new PermissionError('no read access to view id = ' . $viewId);
 			}
 			$tableId = $view->getTableId();
-			$columns = $this->findColumns($view->getColumnIds());
+			$columns = $this->inViewOrder($this->findColumns($view->getColumnIds()), $view);
 			$viewFilter = $view->getFilterArray();
 			$defaultSort = $view->getSortArray();
 			$filterUserId = $this->resolveFilterUserId($userId, $view);
@@ -182,8 +183,9 @@ class RowService extends SuperService {
 				throw new PermissionError('no read access to table id = ' . $tableId);
 			}
 			try {
-				$columns = $this->columnMapper->findAllByTable($tableId);
-				$defaultSort = $this->tableMapper->find($tableId)->getSortArray();
+				$table = $this->tableMapper->find($tableId);
+				$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $table);
+				$defaultSort = $table->getSortArray();
 			} catch (DoesNotExistException) {
 				throw new NotFoundError('Table not found.');
 			} catch (MultipleObjectsReturnedException|Exception $e) {
@@ -226,6 +228,87 @@ class RowService extends SuperService {
 			static fn (Column $column): bool => in_array($column->getId(), $returnedColumnIds, true),
 		)));
 		return ['rows' => $rows, 'total' => $total];
+	}
+
+	/**
+	 * Finds a row within the table or view it is requested through.
+	 *
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	public function findInNode(int $rowId, ?int $tableId, ?int $viewId, string $userId): Row2 {
+		if ($viewId !== null) {
+			return $this->findInView($rowId, $viewId, $userId);
+		}
+		if ($tableId === null) {
+			throw new InternalError('A row is requested without a table or view.');
+		}
+		return $this->findInTable($rowId, $tableId, $userId);
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findInTable(int $rowId, int $tableId, string $userId): Row2 {
+		try {
+			$rowTableId = $this->row2Mapper->getTableIdForRow($rowId);
+		} catch (DoesNotExistException $e) {
+			throw new NotFoundError('Row not found.');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($rowTableId !== $tableId || !$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
+			throw new NotFoundError('Row not found.');
+		}
+
+		try {
+			$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $this->tableMapper->find($tableId));
+		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		$row = $this->row2Mapper->find($rowId, $columns);
+		$this->attachAliasPayload($row, $columns);
+		return $row;
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findInView(int $rowId, int $viewId, string $userId): Row2 {
+		$view = $this->findViewOrFail($viewId);
+		if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)
+			|| !$this->row2Mapper->isRowInViewPresent($rowId, $view, $userId)) {
+			throw new NotFoundError('Row not found.');
+		}
+
+		try {
+			$columns = $this->inViewOrder($this->columnMapper->findAll($view->getColumnIds()), $view);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		$row = $this->row2Mapper->find($rowId, $columns);
+		$this->attachAliasPayload($row, $columns);
+		return $this->filterRowResult($view, $row);
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findViewOrFail(int $viewId): View {
+		try {
+			return $this->viewMapper->find($viewId);
+		} catch (DoesNotExistException) {
+			throw new NotFoundError('View not found.');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
 	}
 
 	/**
@@ -284,120 +367,12 @@ class RowService extends SuperService {
 	}
 
 	/**
-	 * Resolves a row identifier from a route, an integer id or a uuid, to the integer row id.
-	 * A uuid is only looked up within the table, or the table of the view, so a uuid of a
-	 * row in another table is not found.
+	 * Data in the object shape is validated strictly: every property that cannot be stored
+	 * as given is reported in one RowValidationError instead of being stored as empty.
 	 *
-	 * @throws BadRequestError
-	 * @throws NotFoundError
-	 * @throws InternalError
-	 */
-	public function resolveRowId(string $rowIdentifier, ?int $tableId, ?int $viewId): int {
-		if (preg_match('/^\d+$/', $rowIdentifier) === 1) {
-			return (int)$rowIdentifier;
-		}
-		if (!Uuid::isValid($rowIdentifier)) {
-			throw new BadRequestError('The row identifier is neither a row id nor a uuid.');
-		}
-
-		if ($tableId === null && $viewId !== null) {
-			$tableId = $this->findViewOrFail($viewId)->getTableId();
-		}
-		if ($tableId === null) {
-			throw new InternalError('A row is requested without a table or view.');
-		}
-		$rowId = $this->row2Mapper->findIdByUuid(strtolower($rowIdentifier), $tableId);
-		if ($rowId === null) {
-			throw new NotFoundError('Row not found.');
-		}
-		return $rowId;
-	}
-
-	/**
-	 * Finds a row within the table or view it is requested through.
-	 *
-	 * @throws InternalError
-	 * @throws NotFoundError
-	 */
-	public function findInNode(int $rowId, ?int $tableId, ?int $viewId, string $userId): Row2 {
-		if ($viewId !== null) {
-			return $this->findInView($rowId, $viewId, $userId);
-		}
-		if ($tableId === null) {
-			throw new InternalError('A row is requested without a table or view.');
-		}
-		return $this->findInTable($rowId, $tableId, $userId);
-	}
-
-	/**
-	 * @throws InternalError
-	 * @throws NotFoundError
-	 */
-	private function findInTable(int $rowId, int $tableId, string $userId): Row2 {
-		try {
-			$rowTableId = $this->row2Mapper->getTableIdForRow($rowId);
-		} catch (DoesNotExistException $e) {
-			throw new NotFoundError('Row not found.');
-		} catch (MultipleObjectsReturnedException|Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-		if ($rowTableId !== $tableId || !$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
-			throw new NotFoundError('Row not found.');
-		}
-
-		try {
-			$columns = $this->columnMapper->findAllByTable($tableId);
-		} catch (Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-		$row = $this->row2Mapper->find($rowId, $columns);
-		$this->attachAliasPayload($row, $columns);
-		return $row;
-	}
-
-	/**
-	 * @throws InternalError
-	 * @throws NotFoundError
-	 */
-	private function findInView(int $rowId, int $viewId, string $userId): Row2 {
-		$view = $this->findViewOrFail($viewId);
-		if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)
-			|| !$this->row2Mapper->isRowInViewPresent($rowId, $view, $userId)) {
-			throw new NotFoundError('Row not found.');
-		}
-
-		try {
-			$columns = $this->columnMapper->findAll($view->getColumnIds());
-		} catch (Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-		$row = $this->row2Mapper->find($rowId, $columns);
-		$this->attachAliasPayload($row, $columns);
-		return $this->filterRowResult($view, $row);
-	}
-
-	/**
-	 * @throws InternalError
-	 * @throws NotFoundError
-	 */
-	private function findViewOrFail(int $viewId): View {
-		try {
-			return $this->viewMapper->find($viewId);
-		} catch (DoesNotExistException) {
-			throw new NotFoundError('View not found.');
-		} catch (MultipleObjectsReturnedException|Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-	}
-
-	/**
 	 * @param int|null $tableId
 	 * @param int|null $viewId
-	 * @param RowDataInput|list<array{columnId: int, value: mixed}> $data
+	 * @param RowDataInput|RowObjectInput|list<array{columnId: int, value: mixed}> $data
 	 * @param string|null $userId
 	 * @return Row2
 	 *
@@ -406,8 +381,9 @@ class RowService extends SuperService {
 	 * @throws PermissionError
 	 * @throws Exception
 	 * @throws InternalError
+	 * @throws RowValidationError
 	 */
-	public function create(?int $tableId, ?int $viewId, RowDataInput|array $data, ?string $userId = null): Row2 {
+	public function create(?int $tableId, ?int $viewId, RowDataInput|RowObjectInput|array $data, ?string $userId = null): Row2 {
 		if ($userId) {
 			$this->userId = $userId;
 		}
@@ -435,7 +411,7 @@ class RowService extends SuperService {
 				throw new PermissionError('create row at the view id = ' . $viewId . ' is not allowed.');
 			}
 
-			$columns = $this->columnMapper->findAll($view->getColumnIds());
+			$columns = $this->inViewOrder($this->columnMapper->findAll($view->getColumnIds()), $view);
 		}
 		if ($tableId) {
 			try {
@@ -453,7 +429,7 @@ class RowService extends SuperService {
 				throw new PermissionError('create row at the table id = ' . $tableId . ' is not allowed.');
 			}
 
-			$columns = $this->columnMapper->findAllByTable($tableId);
+			$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $table);
 		}
 
 		if (!$viewId && !$tableId) {
@@ -462,8 +438,8 @@ class RowService extends SuperService {
 
 		$tableId ??= $view->getTableId();
 
-		$data = $data instanceof RowDataInput ? $data : RowDataInput::fromArray($data);
-		$data = $this->cleanupAndValidateData($data, $columns, $tableId, $viewId);
+		[$data, $conversionErrors] = $this->toRowDataInput($data, $columns, $view, []);
+		$data = $this->cleanupAndValidateData($data, $columns, $tableId, $viewId, null, $conversionErrors);
 		$data = $this->enhanceWithViewDefaults($view, $data);
 
 		$row2 = new Row2();
@@ -568,12 +544,15 @@ class RowService extends SuperService {
 	}
 
 	/**
-	 * @param RowDataInput $data
+	 * @param Column[] $columns
+	 * @param array<string, string>|null $conversionErrors null for cells, which are validated leniently and stored as empty when they cannot be parsed; for the object shape the errors of its conversion, which turn on strict validation
 	 * @throws InternalError
 	 * @throws BadRequestError
-	 * @return RowDataInput
+	 * @throws RowValidationError when validating strictly and a property cannot be stored as given
 	 */
-	private function cleanupAndValidateData(RowDataInput $data, array $columns, ?int $tableId, ?int $viewId, ?int $rowId = null): RowDataInput {
+	private function cleanupAndValidateData(RowDataInput $data, array $columns, ?int $tableId, ?int $viewId, ?int $rowId = null, ?array $conversionErrors = null): RowDataInput {
+		$isStrict = $conversionErrors !== null;
+		$errors = $conversionErrors ?? [];
 		$view = $viewId ? $this->viewMapper->find($viewId) : null;
 		$readOnlyColumns = $view ? $this->extractColumnsByProperty($view, 'isReadonly') : [];
 		$mandatoryColumns = [];
@@ -598,9 +577,17 @@ class RowService extends SuperService {
 			$column = $this->getColumnFromColumnsArray($columnId, $columns);
 
 			if ($column) {
-				$this->validateColumnValueLimits($column, $entry['value']);
-				$columnBusiness = $this->columnsHelper->getColumnBusinessObject($column);
-				$columnBusiness->validateValue($entry['value'], $column, $this->userId, $tableId, $rowId);
+				try {
+					$this->validateColumnValueLimits($column, $entry['value']);
+					$columnBusiness = $this->columnsHelper->getColumnBusinessObject($column);
+					$columnBusiness->validateValue($entry['value'], $column, $this->userId, $tableId, $rowId);
+				} catch (BadRequestError $e) {
+					if (!$isStrict) {
+						throw $e;
+					}
+					$errors[RowObjectInputConverter::nameOf($column)] = $e->translatedMessage ?: $e->getMessage();
+					continue;
+				}
 			}
 
 			// check if it is allowed to insert a value for the requested column
@@ -616,19 +603,123 @@ class RowService extends SuperService {
 				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
 
+			// the object shape leaves out read-only columns before, in leaveOutUnwrittenValues()
 			if (!empty($readOnlyColumns[$entry['columnId']])) {
 				continue;
 			}
 
 			// parse given value to respect the column type value format
-			$out->add((int)$entry['columnId'], $this->parseValueByColumnType($column, $entry['value']));
+			$parsedValue = $this->parseValueByColumnType($column, $entry['value']);
+			// a checkbox parses null as "false", while the object shape reads a missing cell as null;
+			// null is stored as an empty cell, which reads as null again
+			if ($isStrict && $entry['value'] === null && !self::isEmptyCellValue($parsedValue)) {
+				$parsedValue = null;
+			}
+			if ($isStrict && $this->isBlankedByParsing($entry['value'], $parsedValue)) {
+				$errors[RowObjectInputConverter::nameOf($column)] = 'The value cannot be stored in a column of type ' . $column->getType() . ($column->getSubtype() ? '/' . $column->getSubtype() : '') . '.';
+				continue;
+			}
+			$out->add((int)$entry['columnId'], $parsedValue);
 		}
 
 		if (!empty($mandatoryColumns)) {
-			$this->validateMandatoryColumns($mandatoryColumns, $out, $columns, $rowId !== null);
+			$mandatoryErrors = $this->findMandatoryColumnErrors($mandatoryColumns, $out, $columns, $rowId !== null);
+			if (!$isStrict && $mandatoryErrors !== []) {
+				throw reset($mandatoryErrors);
+			}
+			foreach ($mandatoryErrors as $columnId => $mandatoryError) {
+				$column = $this->getColumnFromColumnsArray($columnId, $columns);
+				$errors[$column ? RowObjectInputConverter::nameOf($column) : 'column_' . $columnId] ??= $mandatoryError->translatedMessage ?: $mandatoryError->getMessage();
+			}
 		}
 
+		if ($errors !== []) {
+			// sorted by key, so that the order does not tell which check found an error
+			ksort($errors, SORT_STRING);
+			throw new RowValidationError($errors);
+		}
 		return $out;
+	}
+
+	/**
+	 * Whether parsing turned a given value into an empty one, which the lenient path stores
+	 * silently.
+	 */
+	private function isBlankedByParsing(mixed $given, mixed $parsed): bool {
+		return !self::isEmptyCellValue($given) && self::isEmptyCellValue($parsed);
+	}
+
+	private static function isEmptyCellValue(mixed $value): bool {
+		return $value === null || $value === '' || $value === [];
+	}
+
+	/**
+	 * @param RowDataInput|RowObjectInput|list<array{columnId: string|int, value: mixed}> $data
+	 * @param Column[] $columns
+	 * @param list<array{columnId: int, value: mixed}> $previousData the cells of the row that is updated, none when a row is created
+	 * @return array{0: RowDataInput, 1: array<string, string>|null} the cells, and for the object shape the errors of its conversion
+	 * @throws InternalError
+	 */
+	private function toRowDataInput(RowDataInput|RowObjectInput|array $data, array $columns, ?View $view, array $previousData): array {
+		if ($data instanceof RowObjectInput) {
+			[$data, $errors] = $this->leaveOutUnwrittenValues($data, $columns, $view, $previousData);
+			$converted = $this->rowObjectInputConverter->toCells($data, $columns);
+			return [$converted['cells'], $errors + $converted['errors']];
+		}
+		return [$data instanceof RowDataInput ? $data : RowDataInput::fromArray($data), null];
+	}
+
+	/**
+	 * Leaves out the properties of a row in the object shape that are not written, before
+	 * they are converted and validated. A value that is the one the cell is read as is left
+	 * out, so that a row that was read can be written back unchanged, also when a cell holds
+	 * a value that would no longer be accepted, and an unchanged cell is not rewritten. A
+	 * null for a cell that is read as null but still holds a value, a relation to a row that
+	 * no longer exists, is kept, so that it clears a writable cell, unless the column is
+	 * mandatory, which keeps the stored value. A column that is read-only in the view is
+	 * always left out, and reported when its value differs from the one it is read as.
+	 *
+	 * @param Column[] $columns
+	 * @param list<array{columnId: int, value: mixed}> $previousData the cells of the row that is updated, none when a row is created
+	 * @return array{0: RowObjectInput, 1: array<string, string>} the properties that are written, and the errors of those that are not
+	 * @throws InternalError
+	 */
+	private function leaveOutUnwrittenValues(RowObjectInput $input, array $columns, ?View $view, array $previousData): array {
+		$readOnlyColumns = $view ? $this->extractColumnsByProperty($view, 'isReadonly') : [];
+		$mandatoryInView = $view ? $this->extractColumnsByProperty($view, 'isMandatory') : [];
+		$columnsByName = [];
+		foreach ($columns as $column) {
+			$columnsByName[RowObjectInputConverter::nameOf($column)] = $column;
+		}
+		$storedValues = [];
+		foreach ($previousData as $cell) {
+			$storedValues[(int)$cell['columnId']] = $cell['value'];
+		}
+
+		$valuesAsRead = $this->rowObjectInputConverter->findValuesAsRead($input->values, $columnsByName, $storedValues);
+
+		$values = [];
+		$errors = [];
+		foreach ($input->values as $name => $value) {
+			$column = $columnsByName[(string)$name] ?? null;
+			if ($column === null) {
+				$values[$name] = $value;
+				continue;
+			}
+			$stored = $storedValues[$column->getId()] ?? null;
+			$isReadOnly = !empty($readOnlyColumns[$column->getId()]);
+			$clearsAStaleCell = self::isEmptyCellValue($value) && !self::isEmptyCellValue($stored)
+				&& !$column->getMandatory() && empty($mandatoryInView[$column->getId()]);
+			if (isset($valuesAsRead[(string)$name]) && ($isReadOnly || !$clearsAStaleCell)) {
+				continue;
+			}
+			if ($isReadOnly) {
+				$errors[(string)$name] = 'This column is read-only in this view.';
+				continue;
+			}
+			$values[$name] = $value;
+		}
+		return [new RowObjectInput($values), $errors];
 	}
 
 	/**
@@ -636,10 +727,11 @@ class RowService extends SuperService {
 	 * @param RowDataInput $data
 	 * @param Column[] $columns
 	 * @param bool $isExistingRow Whether the data updates an existing row instead of creating one
-	 * @throws BadRequestError
+	 * @return array<int, BadRequestError> the error per mandatory column id that has no valid value
 	 * @throws InternalError
 	 */
-	private function validateMandatoryColumns(array $mandatoryColumns, RowDataInput $data, array $columns, bool $isExistingRow): void {
+	private function findMandatoryColumnErrors(array $mandatoryColumns, RowDataInput $data, array $columns, bool $isExistingRow): array {
+		$errors = [];
 		foreach ($mandatoryColumns as $columnId => $isMandatory) {
 			if (!$isMandatory) {
 				continue;
@@ -667,16 +759,16 @@ class RowService extends SuperService {
 				if ($isExistingRow) {
 					continue;
 				}
-				throw new BadRequestError(
+				$errors[$columnId] = new BadRequestError(
 					'Mandatory column "' . $column->getTitle() . '" cannot be empty.'
 				);
+				continue;
 			}
 
 			try {
 				$columnBusiness = $this->columnsHelper->getColumnBusinessObject($column);
-				$isValid = $this->isValueValidForMandatoryColumn($value, $column, $columnBusiness);
-				if (!$isValid) {
-					throw new BadRequestError(
+				if (!$this->isValueValidForMandatoryColumn($value, $column, $columnBusiness)) {
+					$errors[$columnId] = new BadRequestError(
 						'Mandatory column "' . $column->getTitle() . '" cannot be empty or invalid.'
 					);
 				}
@@ -684,6 +776,7 @@ class RowService extends SuperService {
 				$this->logger->debug('Column type business class not found for mandatory validation', ['exception' => $e]);
 			}
 		}
+		return $errors;
 	}
 
 	private function isValueValidForMandatoryColumn($value, Column $column, IColumnTypeBusiness $columnBusiness): bool {
@@ -778,7 +871,7 @@ class RowService extends SuperService {
 	 *
 	 * @param int $id
 	 * @param int|null $viewId
-	 * @param list<array{columnId: string|int, value: mixed}> $data
+	 * @param list<array{columnId: string|int, value: mixed}>|RowObjectInput $data cells, or the object shape, which is validated strictly
 	 * @param string $userId
 	 * @return Row2
 	 *
@@ -791,7 +884,7 @@ class RowService extends SuperService {
 	public function updateSet(
 		int $id,
 		?int $viewId,
-		array $data,
+		array|RowObjectInput $data,
 		string $userId,
 		?int $tableId,
 	): Row2 {
@@ -846,7 +939,7 @@ class RowService extends SuperService {
 
 			// fetch all needed columns
 			try {
-				$columns = $this->columnMapper->findAll($view->getColumnIds());
+				$columns = $this->inViewOrder($this->columnMapper->findAll($view->getColumnIds()), $view);
 			} catch (Exception $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
@@ -871,16 +964,16 @@ class RowService extends SuperService {
 				throw new PermissionError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
 			try {
-				$columns = $this->columnMapper->findAllByTable($tableId);
-			} catch (Exception $e) {
+				$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $this->tableMapper->find($tableId));
+			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
 		}
 
 		$previousData = $item->getData();
-		$data = RowDataInput::fromArray($data);
-		$data = $this->cleanupAndValidateData($data, $columns, $item->getTableId(), $viewId, $id);
+		[$data, $conversionErrors] = $this->toRowDataInput($data, $columns, $view ?? null, $previousData ?? []);
+		$data = $this->cleanupAndValidateData($data, $columns, $item->getTableId(), $viewId, $id, $conversionErrors);
 
 		foreach ($data as $entry) {
 			// Check whether the column of which the value should change is part of the table / view
@@ -1143,6 +1236,41 @@ class RowService extends SuperService {
 	}
 
 	/**
+	 * The columns in the order the table shows them: as its column order lists them, then
+	 * the columns it does not list in the order they were created.
+	 *
+	 * @param Column[] $columns
+	 * @return list<Column>
+	 */
+	private function inTableOrder(array $columns, Table $table): array {
+		return $this->inOrder($columns, $table->getColumnOrderArray());
+	}
+
+	/**
+	 * The columns in the order the view shows them, by the order of its column settings.
+	 *
+	 * @param Column[] $columns
+	 * @return list<Column>
+	 */
+	private function inViewOrder(array $columns, View $view): array {
+		return $this->inOrder($columns, $view->getColumnsArray());
+	}
+
+	/**
+	 * @param Column[] $columns
+	 * @param int[] $orderedIds the ids that come first, in this order; the other columns
+	 *                          follow by id, which is the order in which they were created
+	 * @return list<Column>
+	 */
+	private function inOrder(array $columns, array $orderedIds): array {
+		$position = array_flip(array_values($orderedIds));
+		usort($columns, static fn (Column $a, Column $b): int
+			=> [isset($position[$a->getId()]) ? 0 : 1, $position[$a->getId()] ?? 0, $a->getId()]
+			<=> [isset($position[$b->getId()]) ? 0 : 1, $position[$b->getId()] ?? 0, $b->getId()]);
+		return $columns;
+	}
+
+	/**
 	 * @param Row2[] $rows
 	 * @param Column[] $columns
 	 */
@@ -1243,41 +1371,27 @@ class RowService extends SuperService {
 	 * @throws InternalError
 	 */
 	public function importRow(Table $table, array $row): int {
-		$qb = $this->connection->getQueryBuilder();
-		try {
-			$qb->insert('tables_row_sleeves')
-				->values([
-					'uuid' => $qb->createNamedParameter($this->resolveImportUuid($row['uuid'] ?? null)),
-					'table_id' => $qb->createNamedParameter($table->getId(), IQueryBuilder::PARAM_INT),
-					'created_by' => $qb->createNamedParameter($table->getOwnership()),
-					'created_at' => $qb->createNamedParameter($row['createdAt']),
-					'last_edit_by' => $qb->createNamedParameter($table->getOwnership()),
-					'last_edit_at' => $qb->createNamedParameter($row['lastEditAt']),
-				]);
-			$qb->executeStatement();
-			$id = $this->connection->lastInsertId('*PREFIX*tables_row_sleeves');
+		$tableId = $table->getId();
+		$owner = $table->getOwnership();
+		if ($tableId === null || $owner === null) {
+			throw new \InvalidArgumentException('An imported row requires a stored destination table and owner.');
+		}
 
-			return $id;
+		$archivedUuid = $row['uuid'] ?? null;
+		$archivedUuid = is_string($archivedUuid) && UuidV7::isValid($archivedUuid) ? strtolower($archivedUuid) : null;
+
+		$sleeve = new RowSleeve();
+		$sleeve->setTableId($tableId);
+		$sleeve->setCreatedBy($owner);
+		$sleeve->setCreatedAt($row['createdAt']);
+		$sleeve->setLastEditBy($owner);
+		$sleeve->setLastEditAt($row['lastEditAt']);
+		try {
+			return $this->row2Mapper->importSleeve($sleeve, $archivedUuid)->getId();
 		} catch (\Exception $e) {
 			$this->logger->error('userMigrationImport insert error: ' . $e->getMessage());
 			throw new InternalError('userMigrationImport insert error: ' . $e->getMessage());
 		}
-	}
-
-	/**
-	 * Keeps the uuid of an exported row when it is valid and no other row uses it yet,
-	 * for example when the same export is imported twice, and generates a new one otherwise.
-	 *
-	 * @throws InternalError
-	 */
-	private function resolveImportUuid(mixed $exportedUuid): string {
-		if (is_string($exportedUuid) && Uuid::isValid($exportedUuid)) {
-			$exportedUuid = strtolower($exportedUuid);
-			if ($this->row2Mapper->findIdByUuid($exportedUuid) === null) {
-				return $exportedUuid;
-			}
-		}
-		return Uuid::v7()->toRfc4122();
 	}
 
 	/**

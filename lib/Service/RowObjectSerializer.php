@@ -24,7 +24,15 @@ use Psr\Log\LoggerInterface;
 /**
  * Turns rows into the object shape of api/2: one property per column the row is read
  * with, keyed by its technical name and null when the row has no value for it, and the
- * metadata in `@self`.
+ * metadata in `@self`. A row that was read can be written back unchanged: a value that is
+ * the one its cell is read as is neither validated nor written again, also when it could
+ * no longer be stored as it is, such as a cell that refers to a user, group or selection
+ * option that no longer exists, a datetime stored in an unknown format, with seconds, or
+ * at a wall time in a daylight saving gap (read as the moment after the jump), a value
+ * outside the column's current limits or a relation outside its target view. A changed
+ * value is converted and validated, and refused for a column that is read-only in the
+ * view. A relation to a row that no longer exists reads as null, so writing it back
+ * clears a writable relation and leaves a read-only or mandatory one as it is.
  *
  * @psalm-import-type TablesRowObject from ResponseDefinitions
  * @psalm-import-type TablesRowSelf from ResponseDefinitions
@@ -81,6 +89,17 @@ class RowObjectSerializer {
 	}
 
 	/**
+	 * The value one stored cell is read as, in the object shape.
+	 *
+	 * @param array<int, true> $relationTargets from findRelationTargets(), for a relation cell
+	 */
+	public function readValue(Column $column, mixed $stored, array $relationTargets): mixed {
+		$value = $this->value($column, $stored, $relationTargets);
+		$this->takeUnknownDatetimes();
+		return $value;
+	}
+
+	/**
 	 * @return list<string> the stored datetimes with an unknown format collected since the last call
 	 */
 	private function takeUnknownDatetimes(): array {
@@ -90,17 +109,18 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * The metadata, with the times in UTC as they are stored, so that they can be used as
-	 * they are, offset included, in the createdAt and updatedAt filters of the listing; in a
-	 * query string the + of the offset is written as %2B.
+	 * The metadata: the row id as id, the uuid of the row (null while it has none), and the
+	 * times in UTC as they are stored, so that they can be used as they are, offset included,
+	 * in the createdAt and updatedAt filters of the listing; in a query string the + of the
+	 * offset is written as %2B.
 	 *
 	 * @return TablesRowSelf
 	 */
 	private function self(Row2 $row): array {
 		$utc = new DateTimeZone('UTC');
 		return [
-			'id' => $row->getUuid(),
-			'rowId' => (int)$row->getId(),
+			'id' => (int)$row->getId(),
+			'uuid' => $row->getUuid(),
 			'tableId' => (int)$row->getTableId(),
 			'createdBy' => $row->getCreatedBy(),
 			'createdAt' => $this->isoDatetime($row->getCreatedAt(), $utc),
@@ -110,7 +130,7 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * @param array<int, ?string> $relationTargets the uuid per existing target row id, null while it has none
+	 * @param array<int, true> $relationTargets the existing target row ids, as keys
 	 */
 	private function value(Column $column, mixed $value, array $relationTargets): mixed {
 		if ($value === null || $value === '') {
@@ -125,17 +145,12 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * The uuid of the target row; its row id while the target has no uuid yet (rows created
-	 * before uuids get theirs from a background job); null when the target row no longer
-	 * exists.
+	 * The row id of the target row; null when the target row no longer exists.
 	 *
-	 * @param array<int, ?string> $relationTargets
+	 * @param array<int, true> $relationTargets
 	 */
-	private function relation(int $targetRowId, array $relationTargets): string|int|null {
-		if (!array_key_exists($targetRowId, $relationTargets)) {
-			return null;
-		}
-		return $relationTargets[$targetRowId] ?? $targetRowId;
+	private function relation(int $targetRowId, array $relationTargets): ?int {
+		return isset($relationTargets[$targetRowId]) ? $targetRowId : null;
 	}
 
 	private function isPlainDatetime(Column $column): bool {
@@ -180,7 +195,7 @@ class RowObjectSerializer {
 
 	/**
 	 * @param Row2[] $rows
-	 * @return array<int, ?string> the uuid per existing target row id, null while it has none
+	 * @return array<int, true> the existing target row ids, as keys
 	 * @throws InternalError
 	 */
 	private function loadRelationTargets(array $rows): array {
@@ -194,11 +209,20 @@ class RowObjectSerializer {
 				}
 			}
 		}
+		return $this->findRelationTargets($targetRowIds);
+	}
+
+	/**
+	 * @param int[] $targetRowIds
+	 * @return array<int, true> the target row ids that exist, as keys
+	 * @throws InternalError
+	 */
+	public function findRelationTargets(array $targetRowIds): array {
 		if ($targetRowIds === []) {
 			return [];
 		}
 		try {
-			return $this->rowSleeveMapper->findUuidsByIds($targetRowIds);
+			return $this->rowSleeveMapper->findExistingIds($targetRowIds);
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());

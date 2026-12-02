@@ -943,7 +943,7 @@
                 "type": "object",
                 "required": [
                     "id",
-                    "rowId",
+                    "uuid",
                     "tableId",
                     "createdBy",
                     "createdAt",
@@ -952,12 +952,12 @@
                 ],
                 "properties": {
                     "id": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "rowId": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "uuid": {
+                        "type": "string",
+                        "nullable": true
                     },
                     "tableId": {
                         "type": "integer",
@@ -998,6 +998,24 @@
                     },
                     "displayName": {
                         "type": "string"
+                    }
+                }
+            },
+            "RowValidationError": {
+                "type": "object",
+                "required": [
+                    "message",
+                    "errors"
+                ],
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -12500,7 +12518,7 @@
                                     "nodes": {
                                         "type": "array",
                                         "default": [],
-                                        "description": "optional nodes to be connected to this context",
+                                        "description": "optional nodes to be connected to this context. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.",
                                         "items": {
                                             "type": "object",
                                             "required": [
@@ -12929,13 +12947,12 @@
                                     "nodes": {
                                         "type": "array",
                                         "nullable": true,
-                                        "description": "provide this parameter to set a new list of nodes.",
+                                        "description": "provide this parameter to set a new list of nodes. When permissions are omitted, a node that is added gets read permissions and a node that is already in the context keeps its permissions. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.",
                                         "items": {
                                             "type": "object",
                                             "required": [
                                                 "id",
-                                                "type",
-                                                "permissions"
+                                                "type"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -15979,10 +15996,11 @@
                     {
                         "name": "rowId",
                         "in": "path",
-                        "description": "The identifier of the row to update, either its integer id or its uuid",
+                        "description": "The row identifier",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "integer",
+                            "format": "int64"
                         }
                     },
                     {
@@ -16210,10 +16228,11 @@
                     {
                         "name": "rowId",
                         "in": "path",
-                        "description": "The identifier of the row to delete, either its integer id or its uuid",
+                        "description": "The row identifier",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "integer",
+                            "format": "int64"
                         }
                     },
                     {
@@ -16260,44 +16279,6 @@
                     },
                     "403": {
                         "description": "No permissions",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "ocs"
-                                    ],
-                                    "properties": {
-                                        "ocs": {
-                                            "type": "object",
-                                            "required": [
-                                                "meta",
-                                                "data"
-                                            ],
-                                            "properties": {
-                                                "meta": {
-                                                    "$ref": "#/components/schemas/OCSMeta"
-                                                },
-                                                "data": {
-                                                    "type": "object",
-                                                    "required": [
-                                                        "message"
-                                                    ],
-                                                    "properties": {
-                                                        "message": {
-                                                            "type": "string"
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid row identifier",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16439,7 +16420,7 @@
                                 ],
                                 "properties": {
                                     "data": {
-                                        "description": "An array containing the column identifiers and their values",
+                                        "description": "The values of the row: keyed by column id, or with shape \"object\" keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first; an @self block, its id and uuid included, is ignored",
                                         "oneOf": [
                                             {
                                                 "type": "string"
@@ -16451,6 +16432,16 @@
                                                 }
                                             }
                                         ]
+                                    },
+                                    "shape": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "enum": [
+                                            "cells",
+                                            "object"
+                                        ],
+                                        "description": "The shape of the data and of the returned row, defaults to \"cells\"; the object shape is only available as JSON"
                                     }
                                 }
                             }
@@ -16515,7 +16506,14 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/Row"
+                                                    "anyOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/Row"
+                                                        },
+                                                        {
+                                                            "$ref": "#/components/schemas/RowObject"
+                                                        }
+                                                    ]
                                                 }
                                             }
                                         }
@@ -16524,8 +16522,8 @@
                             }
                         }
                     },
-                    "403": {
-                        "description": "No permissions",
+                    "400": {
+                        "description": "Invalid request parameters, an unknown shape or the object shape for a response that is not JSON (nothing is written then), or with shape \"object\" the values that cannot be stored, per technical name",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16545,15 +16543,22 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "type": "object",
-                                                    "required": [
-                                                        "message"
-                                                    ],
-                                                    "properties": {
-                                                        "message": {
-                                                            "type": "string"
+                                                    "anyOf": [
+                                                        {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "message"
+                                                            ],
+                                                            "properties": {
+                                                                "message": {
+                                                                    "type": "string"
+                                                                }
+                                                            }
+                                                        },
+                                                        {
+                                                            "$ref": "#/components/schemas/RowValidationError"
                                                         }
-                                                    }
+                                                    ]
                                                 }
                                             }
                                         }
@@ -16562,8 +16567,8 @@
                             }
                         }
                     },
-                    "400": {
-                        "description": "Invalid request parameters",
+                    "403": {
+                        "description": "No permissions",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -16818,7 +16823,7 @@
                     {
                         "name": "shape",
                         "in": "query",
-                        "description": "The shape of the returned rows, defaults to \"cells\". With \"object\" a row is one object with a property per column, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the uuid of the target row (its row id while it has no uuid yet, null when it no longer exists), and the metadata in @self, with its times in UTC; only available as JSON",
+                        "description": "The shape of the returned rows, defaults to \"cells\". With \"object\" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC; only available as JSON",
                         "schema": {
                             "type": "string",
                             "nullable": true,
@@ -17104,16 +17109,17 @@
                     {
                         "name": "rowId",
                         "in": "path",
-                        "description": "The identifier of the row, either its integer id or its uuid",
+                        "description": "The identifier of the row",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "integer",
+                            "format": "int64"
                         }
                     },
                     {
                         "name": "shape",
                         "in": "query",
-                        "description": "The shape of the returned row, defaults to \"cells\". With \"object\" a row is one object with a property per column, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the uuid of the target row (its row id while it has no uuid yet, null when it no longer exists), and the metadata in @self, with its times in UTC; only available as JSON",
+                        "description": "The shape of the returned row, defaults to \"cells\". With \"object\" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC; only available as JSON",
                         "schema": {
                             "type": "string",
                             "nullable": true,
@@ -17212,7 +17218,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid row identifier, an unknown shape or the object shape for a response that is not JSON, or the table or view is federated",
+                        "description": "An unknown shape or the object shape for a response that is not JSON, or the table or view is federated",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17380,7 +17386,7 @@
                                 ],
                                 "properties": {
                                     "data": {
-                                        "description": "An array containing the column identifiers and their values",
+                                        "description": "The values to change: keyed by column id, or with shape \"object\" keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first; an @self block, its id and uuid included, is ignored",
                                         "oneOf": [
                                             {
                                                 "type": "string"
@@ -17392,6 +17398,16 @@
                                                 }
                                             }
                                         ]
+                                    },
+                                    "shape": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "enum": [
+                                            "cells",
+                                            "object"
+                                        ],
+                                        "description": "The shape of the data and of the returned row, defaults to \"cells\"; the object shape is only available as JSON"
                                     }
                                 }
                             }
@@ -17426,10 +17442,11 @@
                     {
                         "name": "rowId",
                         "in": "path",
-                        "description": "The identifier of the row to update, either its integer id or its uuid",
+                        "description": "The identifier of the row to update",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "integer",
+                            "format": "int64"
                         }
                     },
                     {
@@ -17465,7 +17482,14 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/Row"
+                                                    "anyOf": [
+                                                        {
+                                                            "$ref": "#/components/schemas/Row"
+                                                        },
+                                                        {
+                                                            "$ref": "#/components/schemas/RowObject"
+                                                        }
+                                                    ]
                                                 }
                                             }
                                         }
@@ -17474,8 +17498,8 @@
                             }
                         }
                     },
-                    "403": {
-                        "description": "No permissions",
+                    "400": {
+                        "description": "Invalid request parameters, an unknown shape or the object shape for a response that is not JSON (nothing is written then), or with shape \"object\" the values that cannot be stored, per technical name",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17495,15 +17519,22 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "type": "object",
-                                                    "required": [
-                                                        "message"
-                                                    ],
-                                                    "properties": {
-                                                        "message": {
-                                                            "type": "string"
+                                                    "anyOf": [
+                                                        {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "message"
+                                                            ],
+                                                            "properties": {
+                                                                "message": {
+                                                                    "type": "string"
+                                                                }
+                                                            }
+                                                        },
+                                                        {
+                                                            "$ref": "#/components/schemas/RowValidationError"
                                                         }
-                                                    }
+                                                    ]
                                                 }
                                             }
                                         }
@@ -17512,8 +17543,8 @@
                             }
                         }
                     },
-                    "400": {
-                        "description": "Invalid request parameters",
+                    "403": {
+                        "description": "No permissions",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17698,10 +17729,11 @@
                     {
                         "name": "rowId",
                         "in": "path",
-                        "description": "The identifier of the row to delete, either its integer id or its uuid",
+                        "description": "The identifier of the row to delete",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "integer",
+                            "format": "int64"
                         }
                     },
                     {
@@ -17748,44 +17780,6 @@
                     },
                     "403": {
                         "description": "No permissions",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "required": [
-                                        "ocs"
-                                    ],
-                                    "properties": {
-                                        "ocs": {
-                                            "type": "object",
-                                            "required": [
-                                                "meta",
-                                                "data"
-                                            ],
-                                            "properties": {
-                                                "meta": {
-                                                    "$ref": "#/components/schemas/OCSMeta"
-                                                },
-                                                "data": {
-                                                    "type": "object",
-                                                    "required": [
-                                                        "message"
-                                                    ],
-                                                    "properties": {
-                                                        "message": {
-                                                            "type": "string"
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid row identifier",
                         "content": {
                             "application/json": {
                                 "schema": {
