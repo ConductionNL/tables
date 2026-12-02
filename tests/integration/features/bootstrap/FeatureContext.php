@@ -1773,6 +1773,31 @@ class FeatureContext implements Context {
 	}
 
 	/**
+	 * Reads one row; when it is found it is the only listed object, for the steps below.
+	 *
+	 * @When user :user gets row :rowAlias of :nodeType :nodeAlias using v2 in the object shape
+	 */
+	public function userGetsRowV2InTheObjectShape(string $user, string $rowAlias, string $nodeType, string $nodeAlias): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows/%d?shape=object', $nodeType, $node['id'], $row['id']));
+		$this->listedObjects = $this->response->getStatusCode() === 200
+			? [$this->getDataFromResponse($this->response)['ocs']['data']]
+			: [];
+	}
+
+	/**
+	 * @When user :user gets row :rowAlias of :nodeType :nodeAlias by its uuid using v2
+	 */
+	public function userGetsRowV2ByItsUuid(string $user, string $rowAlias, string $nodeType, string $nodeAlias): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows/%s', $nodeType, $node['id'], $row['uuid']));
+	}
+
+	/**
 	 * @Then the listed objects have exactly the properties :columnAliasList
 	 */
 	public function theListedObjectsHaveExactlyTheProperties(string $columnAliasList): void {

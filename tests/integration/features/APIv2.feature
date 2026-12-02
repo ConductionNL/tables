@@ -790,6 +790,21 @@ Feature: APIv2
     And the listed object of row "first" has following values
       | name          | "AHA"                   |
     And the listed object of row "first" has the row id of row "target" as "project"
+    When user "participant1-v2" gets row "first" of table "object-shape" using v2 in the object shape
+    Then the reported status is 200
+    And the listed objects have exactly the properties "name,meeting,starts,website,project"
+    And the listed object of row "first" has following values
+      | name          | "AHA"                   |
+      | meeting       | "2026-10-16T14:30:00+00:00" |
+    And the listed object of row "first" has the row id of row "target" as "project"
+    When user "participant1-v2" gets row "first" of view "object-view" using v2 in the object shape
+    Then the reported status is 200
+    And the listed objects have exactly the properties "name,project"
+    When user "participant1-v2" gets row "target" of table "object-shape" using v2 in the object shape
+    Then the reported status is 404
+    # only a row id is a row identifier; PUT and DELETE share the path, hence 405
+    When user "participant1-v2" gets row "first" of table "object-shape" by its uuid using v2
+    Then the reported status is 405
 
   @api2 @rows
   Scenario: Try to create rows via v2 with permissions

@@ -8,6 +8,7 @@
 namespace OCA\Tables\Controller;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -34,6 +35,7 @@ use Psr\Log\LoggerInterface;
 /**
  * @psalm-import-type TablesRow from ResponseDefinitions
  * @psalm-import-type TablesRowPage from ResponseDefinitions
+ * @psalm-import-type TablesRowObject from ResponseDefinitions
  * @psalm-import-type TablesRowObjectPage from ResponseDefinitions
  */
 class RowOCSController extends AOCSController {
@@ -186,6 +188,47 @@ class RowOCSController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Get a row in a table or a view
+	 *
+	 * @param 'tables'|'views' $nodeCollection Indicates whether to get a row from a table or view
+	 * @param int $nodeId The identifier of the targeted table or view
+	 * @param int $rowId The identifier of the row
+	 * @param 'cells'|'object'|null $shape The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC; only available as JSON
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Row returned
+	 * 400: An unknown shape or the object shape for a response that is not JSON, or the table or view is federated
+	 * 403: No permissions
+	 * 404: Not found
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_READ, typeParam: 'nodeCollection')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
+	public function getRow(string $nodeCollection, int $nodeId, int $rowId, ?string $shape = null): DataResponse {
+		[$tableId, $viewId] = $this->splitNode($nodeCollection, $nodeId);
+		try {
+			try {
+				$rowShape = $this->rowShapeFromRequest($shape);
+			} catch (\InvalidArgumentException $e) {
+				throw new BadRequestError($e->getMessage());
+			}
+			if ($this->isFederated($tableId, $viewId)) {
+				throw new BadRequestError('Getting a single row is not supported for federated tables and views.');
+			}
+			return new DataResponse($this->shapeRow($this->rowService->findInNode($rowId, $tableId, $viewId, $this->userId), $rowShape));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Update a row in a table or a view
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to update a row on a table or view
@@ -293,6 +336,14 @@ class RowOCSController extends AOCSController {
 			throw new \InvalidArgumentException('The object shape is only available as JSON.');
 		}
 		return $rowShape;
+	}
+
+	/**
+	 * @return TablesRow|TablesRowObject
+	 * @throws InternalError
+	 */
+	private function shapeRow(Row2 $row, RowShape $rowShape): array {
+		return $rowShape === RowShape::Object ? $this->rowObjectSerializer->serialize($row) : $row->jsonSerialize();
 	}
 
 	/**
