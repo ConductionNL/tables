@@ -46,6 +46,10 @@ class Row2Mapper {
 	) {
 	}
 
+	public function importSleeve(RowSleeve $sleeve, ?string $archivedUuid): RowSleeve {
+		return $this->rowSleeveMapper->insertImported($sleeve, $archivedUuid);
+	}
+
 	/**
 	 * @param Row2 $row
 	 * @return Row2
@@ -117,18 +121,6 @@ class Row2Mapper {
 	public function getTableIdForRow(int $rowId): ?int {
 		$rowSleeve = $this->rowSleeveMapper->find($rowId);
 		return $rowSleeve->getTableId();
-	}
-
-	/**
-	 * @throws InternalError
-	 */
-	public function findIdByUuid(string $uuid, ?int $tableId = null): ?int {
-		try {
-			return $this->rowSleeveMapper->findIdByUuid($uuid, $tableId);
-		} catch (Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
 	}
 
 	public function setUserId(string $userId): void {
@@ -959,12 +951,13 @@ class Row2Mapper {
 		}
 		if ($row->getId()) {
 			// if row has an id from migration or import etc.
-			$rowSleeve = $this->createRowSleeveFromExistingData($row->getId(), $row->getUuid(), $row->getTableId(), $row->getCreatedAt(), $row->getCreatedBy(), $row->getLastEditBy(), $row->getLastEditAt());
+			$rowSleeve = $this->createRowSleeveFromExistingData($row->getId(), $row->getTableId(), $row->getCreatedAt(), $row->getCreatedBy(), $row->getLastEditBy(), $row->getLastEditAt());
 		} else {
 			// create a new row sleeve to get a new rowId
 			$rowSleeve = $this->createNewRowSleeve($row->getTableId());
 			$row->setId($rowSleeve->getId());
 		}
+
 		$row->setUuid($rowSleeve->getUuid());
 
 		// write all cells to its db-table
@@ -1024,10 +1017,9 @@ class Row2Mapper {
 	/**
 	 * @throws Exception
 	 */
-	private function createRowSleeveFromExistingData(int $id, ?string $uuid, int $tableId, string $createdAt, string $createdBy, string $lastEditBy, string $lastEditAt): RowSleeve {
+	private function createRowSleeveFromExistingData(int $id, int $tableId, string $createdAt, string $createdBy, string $lastEditBy, string $lastEditAt): RowSleeve {
 		$rowSleeve = new RowSleeve();
 		$rowSleeve->setId($id);
-		$rowSleeve->setUuid($uuid);
 		$rowSleeve->setTableId($tableId);
 		$rowSleeve->setCreatedBy($createdBy);
 		$rowSleeve->setCreatedAt($createdAt);
