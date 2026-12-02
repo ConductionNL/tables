@@ -242,7 +242,7 @@ class RowOCSControllerTest extends TestCase {
 
 		foreach ([
 			$this->controller->createRow('tables', 3, ['name' => 'Alice'], 'object'),
-			$this->controller->updateRow('tables', 3, self::UUID, ['name' => 'Alice'], 'object'),
+			$this->controller->updateRow('tables', 3, 7, ['name' => 'Alice'], 'object'),
 		] as $response) {
 			$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 			$this->assertSame(['message' => 'The object shape is only available as JSON.'], $response->getData());
@@ -271,7 +271,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRow('tables', 3, 7, 'flat')->getStatus());
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('tables', 3, shape: 'flat')->getStatus());
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createRow('tables', 3, ['name' => 'x'], 'flat')->getStatus());
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, '7', ['name' => 'x'], 'flat')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, 7, ['name' => 'x'], 'flat')->getStatus());
 	}
 
 	public function testCreateRowInTheObjectShapeKeepsTheTechnicalNames(): void {
@@ -297,10 +297,9 @@ class RowOCSControllerTest extends TestCase {
 	}
 
 	public function testInvalidValuesOfAnUpdateComeBackPerProperty(): void {
-		$this->rowService->method('resolveRowId')->willReturn(7);
 		$this->rowService->method('updateSet')->willThrowException(new RowValidationError(['age' => 'Expected a number.']));
 
-		$response = $this->controller->updateRow('tables', 3, '7', ['age' => 'many'], 'object');
+		$response = $this->controller->updateRow('tables', 3, 7, ['age' => 'many'], 'object');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 		$this->assertSame(['message' => 'The row has 1 invalid value.', 'errors' => ['age' => 'Expected a number.']], $response->getData());
@@ -308,14 +307,13 @@ class RowOCSControllerTest extends TestCase {
 
 	public function testUpdateRowInTheObjectShape(): void {
 		$row = $this->row(7);
-		$this->rowService->method('resolveRowId')->willReturn(7);
 		$this->rowService->expects($this->once())
 			->method('updateSet')
 			->with(7, null, $this->callback(fn ($input): bool => $input instanceof RowObjectInput && $input->values === ['name' => 'Bob']), 'user1', 3)
 			->willReturn($row);
 		$this->rowObjectSerializer->method('serialize')->willReturn(['name' => 'Bob']);
 
-		$this->assertSame(['name' => 'Bob'], $this->controller->updateRow('tables', 3, self::UUID, ['name' => 'Bob'], 'object')->getData());
+		$this->assertSame(['name' => 'Bob'], $this->controller->updateRow('tables', 3, 7, ['name' => 'Bob'], 'object')->getData());
 	}
 
 	public function testObjectShapeRefusesAList(): void {
@@ -323,7 +321,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowService->expects($this->never())->method('updateSet');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createRow('tables', 3, ['a'], 'object')->getStatus());
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, '7', ['a'], 'object')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, 7, ['a'], 'object')->getStatus());
 	}
 
 	public function testObjectShapeRefusesANumericPropertyName(): void {
@@ -331,7 +329,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowService->expects($this->never())->method('updateSet');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createRow('tables', 3, ['0' => 'x', 'name' => 'ok'], 'object')->getStatus());
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, '7', ['name' => 'ok', '-1' => 'x'], 'object')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow('tables', 3, 7, ['name' => 'ok', '-1' => 'x'], 'object')->getStatus());
 	}
 
 	public function testInvalidValuesAreNamedInTheJsonResponse(): void {
@@ -360,7 +358,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->federationService->expects($this->never())->method('updateRow');
 		$this->federationService->expects($this->never())->method('createRow');
 
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow($nodeCollection, 3, '7', ['name' => 'Bob'], 'object')->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateRow($nodeCollection, 3, 7, ['name' => 'Bob'], 'object')->getStatus());
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createRow($nodeCollection, 3, ['name' => 'Bob'], 'object')->getStatus());
 	}
 
@@ -373,6 +371,6 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowService->method('updateSet')->willReturn($this->row(7));
 
 		$this->assertSame(Http::STATUS_OK, $this->controller->createRow($nodeCollection, 3, ['name' => 'Bob'], 'object')->getStatus());
-		$this->assertSame(Http::STATUS_OK, $this->controller->updateRow($nodeCollection, 3, '7', ['name' => 'Bob'], 'object')->getStatus());
+		$this->assertSame(Http::STATUS_OK, $this->controller->updateRow($nodeCollection, 3, 7, ['name' => 'Bob'], 'object')->getStatus());
 	}
 }
