@@ -27,7 +27,6 @@ use OCA\Tables\Service\RowVisibilityService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -81,7 +80,6 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->columnsHelper,
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
-			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 			$this->createMock(RowObjectInputConverter::class),
@@ -132,6 +130,15 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		}
 
 		$this->assertSame(['Charlie', 'Diana', 'Alice', 'Eve', 'Bob'], $seen);
+	}
+
+	public function testListedRowsCarryTheirUuid(): void {
+		$found = $this->rowService->findPage($this->query(['limit' => '5']), self::$testTableId, null, 'test_user');
+
+		$this->assertCount(5, $found['rows']);
+		foreach ($found['rows'] as $row) {
+			$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/', (string)$row->jsonSerialize()['uuid']);
+		}
 	}
 
 	public function testOffsetStartsAtTheGivenRow(): void {
