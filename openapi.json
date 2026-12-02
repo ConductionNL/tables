@@ -834,6 +834,9 @@
                                 },
                                 {
                                     "$ref": "#/components/schemas/RowSelf"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/RowRelationTarget"
                                 }
                             ]
                         }
@@ -938,6 +941,35 @@
                         "format": "int64"
                     }
                 }
+            },
+            "RowRelationTarget": {
+                "allOf": [
+                    {
+                        "type": "object",
+                        "required": [
+                            "@self"
+                        ],
+                        "properties": {
+                            "@self": {
+                                "$ref": "#/components/schemas/RowSelf"
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": {
+                            "nullable": true,
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/RowObjectValue"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/RowSelf"
+                                }
+                            ]
+                        }
+                    }
+                ]
             },
             "RowSelf": {
                 "type": "object",
@@ -16835,6 +16867,16 @@
                         }
                     },
                     {
+                        "name": "extend",
+                        "in": "query",
+                        "description": "Comma separated names of relation columns, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. In the cells shape the value of the cell becomes the target; in XML a target is shaped as a row, with <self/> and an element per column",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
                         "name": "OCS-APIRequest",
                         "in": "header",
                         "description": "Required to be true for the API request to pass",
@@ -16922,7 +16964,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid query parameters, or the table or view is federated",
+                        "description": "Invalid query parameters, an extend that names a field that is no relation column, or the table or view is federated",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17131,6 +17173,16 @@
                         }
                     },
                     {
+                        "name": "extend",
+                        "in": "query",
+                        "description": "Comma separated names of relation columns whose target rows are returned in place of their value, see the extend of getRows",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
                         "name": "OCS-APIRequest",
                         "in": "header",
                         "description": "Required to be true for the API request to pass",
@@ -17218,7 +17270,7 @@
                         }
                     },
                     "400": {
-                        "description": "An unknown shape, or the table or view is federated",
+                        "description": "An unknown shape, an extend that names a field that is no relation column, or the table or view is federated",
                         "content": {
                             "application/json": {
                                 "schema": {
