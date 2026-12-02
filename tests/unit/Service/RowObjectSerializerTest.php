@@ -11,7 +11,6 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
-use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Model\RowObjectInput;
@@ -196,10 +195,8 @@ class RowObjectSerializerTest extends TestCase {
 	}
 
 	public function testWhatIsReadCanBeWrittenBackUnchanged(): void {
-		$this->rowSleeveMapper->method('findUuidsByIds')->willReturn([42 => self::TARGET_UUID]);
-		$row2Mapper = $this->createMock(Row2Mapper::class);
-		$row2Mapper->method('findIdByUuid')->with(self::TARGET_UUID)->willReturn(42);
-		$converter = new RowObjectInputConverter($row2Mapper, $this->instanceTimezone, $this->serializer);
+		$this->rowSleeveMapper->method('findExistingIds')->willReturn([42 => true]);
+		$converter = new RowObjectInputConverter($this->instanceTimezone, $this->serializer);
 		$stored = [
 			1 => 'Alice',
 			2 => '2026-10-16 14:30',
