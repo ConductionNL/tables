@@ -1750,10 +1750,10 @@ class FeatureContext implements Context {
 	 */
 	public function theObjectOfTheLastCreatedRowHas(TableNode $properties): void {
 		$objects = $this->getDataFromResponse($this->response)['ocs']['data']['results'];
-		$matching = array_values(array_filter($objects, fn (array $object): bool => $object['@self']['rowId'] === $this->rowId));
+		$matching = array_values(array_filter($objects, fn (array $object): bool => $object['@self']['id'] === $this->rowId));
 		Assert::assertCount(1, $matching);
 		$object = $matching[0];
-		Assert::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $object['@self']['id']);
+		Assert::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $object['@self']['uuid']);
 		foreach ($properties->getRows() as $row) {
 			$technicalName = $this->collectionManager->getByAlias('column', $row[0])['technicalName'];
 			Assert::assertArrayHasKey($technicalName, $object);
@@ -1811,10 +1811,10 @@ class FeatureContext implements Context {
 
 	private function findListedObject(string $rowAlias): array {
 		$row = $this->collectionManager->getByAlias('row', $rowAlias);
-		$matching = array_values(array_filter($this->listedObjects, static fn (array $object): bool => $object['@self']['rowId'] === $row['id']));
+		$matching = array_values(array_filter($this->listedObjects, static fn (array $object): bool => $object['@self']['id'] === $row['id']));
 		Assert::assertCount(1, $matching);
-		Assert::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $matching[0]['@self']['id']);
-		Assert::assertSame($row['uuid'], $matching[0]['@self']['id']);
+		Assert::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $matching[0]['@self']['uuid']);
+		Assert::assertSame($row['uuid'], $matching[0]['@self']['uuid']);
 		return $matching[0];
 	}
 

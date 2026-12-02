@@ -943,7 +943,7 @@
                 "type": "object",
                 "required": [
                     "id",
-                    "rowId",
+                    "uuid",
                     "tableId",
                     "createdBy",
                     "createdAt",
@@ -952,12 +952,12 @@
                 ],
                 "properties": {
                     "id": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "rowId": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "uuid": {
+                        "type": "string",
+                        "nullable": true
                     },
                     "tableId": {
                         "type": "integer",

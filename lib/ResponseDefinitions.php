@@ -106,8 +106,8 @@ namespace OCA\Tables;
  * }
  *
  * @psalm-type TablesRowSelf = array{
- * 	id: ?string,
- * 	rowId: int,
+ * 	id: int,
+ * 	uuid: ?string,
  * 	tableId: int,
  * 	createdBy: ?string,
  * 	createdAt: ?string,

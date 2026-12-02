@@ -87,10 +87,10 @@ class RowObjectSerializerTest extends TestCase {
 		return $row;
 	}
 
-	public function testSelfCarriesTheMetadataInUtcWithTheUuidAsId(): void {
+	public function testSelfCarriesTheMetadataInUtcWithTheRowIdAsIdAndTheUuid(): void {
 		$this->assertSame([
-			'id' => self::ROW_UUID,
-			'rowId' => 12,
+			'id' => 12,
+			'uuid' => self::ROW_UUID,
 			'tableId' => 3,
 			'createdBy' => 'alice',
 			'createdAt' => '2026-10-16T12:30:00+00:00',
@@ -118,7 +118,17 @@ class RowObjectSerializerTest extends TestCase {
 		$row->setColumnsByAlias(['@self' => $this->columns[1]]);
 		$row->setDataByAlias(['@self' => ['columnId' => 1, 'value' => 'Alice']]);
 
-		$this->assertSame(self::ROW_UUID, $this->serializer->serialize($row)['@self']['id']);
+		$this->assertSame(12, $this->serializer->serialize($row)['@self']['id']);
+	}
+
+	public function testSelfHasANullUuidForARowWithoutOne(): void {
+		$row = $this->row([]);
+		$row->setUuid(null);
+
+		$self = $this->serializer->serialize($row)['@self'];
+
+		$this->assertSame(12, $self['id']);
+		$this->assertNull($self['uuid']);
 	}
 
 	public function testDatetimesGetTheOffsetOfTheInstanceTimezone(): void {

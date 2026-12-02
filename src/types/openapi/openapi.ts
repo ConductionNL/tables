@@ -1383,9 +1383,9 @@ export type components = {
             readonly pages: number;
         };
         readonly RowSelf: {
-            readonly id: string | null;
             /** Format: int64 */
-            readonly rowId: number;
+            readonly id: number;
+            readonly uuid: string | null;
             /** Format: int64 */
             readonly tableId: number;
             readonly createdBy: string | null;
