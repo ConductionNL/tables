@@ -9,113 +9,213 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\BackgroundJob;
 
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\BackgroundJob\BackfillRowUuids;
+use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
-use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IAppConfig;
 use OCP\IDBConnection;
-
-class SmallBatchBackfillRowUuids extends BackfillRowUuids {
-	public const BATCH_SIZE = 2;
-	public const BATCHES_PER_RUN = 1;
-}
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 class BackfillRowUuidsTest extends DatabaseTestCase {
-	/** Other tests leave rows without a uuid behind, so the job may need more runs than this test's rows alone. */
-	private const MAX_RUNS = 10_000;
-
-	private int $tableId;
-	private int $queuedAgain = 0;
+	private array $settings;
+	private IAppConfig $config;
+	private IJobList $jobList;
+	private RowSleeveMapper $mapper;
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->tableId = $this->createTestTable()['id'];
+		$this->connectionAdapter->beginTransaction();
+		$delete = $this->connectionAdapter->getQueryBuilder();
+		$delete->delete('tables_row_sleeves')->where($delete->expr()->gt('id', $delete->createNamedParameter(0)))->executeStatement();
+		$this->settings = [];
+		$this->config = $this->createMock(IAppConfig::class);
+		$this->config->method('getValueInt')->willReturnCallback(fn ($app, $key, $default) => $this->settings[$key] ?? $default);
+		$this->config->method('setValueInt')->willReturnCallback(function ($app, $key, $value): bool {
+			$this->settings[$key] = $value;
+			return true;
+		});
+		$this->config->method('deleteKey')->willReturnCallback(function ($app, $key): void {
+			unset($this->settings[$key]);
+		});
+		$this->jobList = $this->createMock(IJobList::class);
+		$this->mapper = new RowSleeveMapper($this->connectionAdapter, new NullLogger());
 	}
 
 	protected function tearDown(): void {
-		foreach (['tables_row_sleeves' => 'table_id', 'tables_tables' => 'id'] as $table => $column) {
-			$qb = $this->connection->getQueryBuilder();
-			$qb->delete($table)
-				->where($qb->expr()->eq($column, $qb->createNamedParameter($this->tableId)))
-				->executeStatement();
-		}
+		$this->connectionAdapter->rollBack();
 		parent::tearDown();
 	}
 
-	private function createJob(): BackfillRowUuids {
-		$jobList = $this->createMock(IJobList::class);
-		$jobList->method('add')->willReturnCallback(function (string $job): void {
-			$this->assertSame(BackfillRowUuids::class, $job);
-			$this->queuedAgain++;
+	private function historicalRows(int $count): array {
+		$insert = $this->connectionAdapter->getQueryBuilder();
+		$insert->insert('tables_row_sleeves')->values([
+			'table_id' => $insert->createNamedParameter(991),
+			'created_by' => $insert->createNamedParameter('original-author'),
+			'created_at' => $insert->createNamedParameter('2020-01-01 00:00:00'),
+			'last_edit_by' => $insert->createNamedParameter('original-editor'),
+			'last_edit_at' => $insert->createNamedParameter('2020-01-02 00:00:00'),
+		]);
+		$ids = [];
+		for ($i = 0; $i < $count; $i++) {
+			$insert->executeStatement();
+			$ids[] = $insert->getLastInsertId();
+		}
+		return $ids;
+	}
+
+	private function job(ITimeFactory $clock, ?LoggerInterface $logger = null): BackfillRowUuids {
+		return new BackfillRowUuids($clock, $this->connectionAdapter, $this->config, $this->jobList, $logger ?? new NullLogger());
+	}
+
+	public function testTimeBudgetCheckpointsProcessedPrefixAndResumePreservesMetadata(): void {
+		$ids = $this->historicalRows(3);
+		$clock = $this->createMock(ITimeFactory::class);
+		$clock->method('getTime')->willReturnOnConsecutiveCalls(0, 5, 5, 5);
+		$this->jobList->expects($this->once())->method('remove')->with(BackfillRowUuids::class);
+		$this->job($clock)->run(null);
+		$this->assertSame($ids[0], $this->settings['row_uuid_backfill_cursor']);
+		$uuid = $this->mapper->find($ids[0])->getUuid();
+		$this->assertNotNull($uuid);
+		$this->assertNull($this->mapper->find($ids[1])->getUuid());
+
+		$clock = $this->createMock(ITimeFactory::class);
+		$clock->method('getTime')->willReturn(10);
+		$this->job($clock)->run(null);
+		$this->assertSame($uuid, $this->mapper->find($ids[0])->getUuid());
+		foreach ($ids as $id) {
+			$row = $this->mapper->find($id);
+			$this->assertNotNull($row->getUuid());
+			$this->assertSame('original-author', $row->getCreatedBy());
+			$this->assertSame('original-editor', $row->getLastEditBy());
+			$this->assertSame('2020-01-01 00:00:00', $row->getCreatedAt());
+			$this->assertSame('2020-01-02 00:00:00', $row->getLastEditAt());
+		}
+		$this->assertSame([], $this->settings);
+	}
+
+	public function testFinalPassRevisitsNullsBelowCursor(): void {
+		$ids = $this->historicalRows(2);
+		$this->settings['row_uuid_backfill_cursor'] = $ids[1] + 100;
+		$clock = $this->createMock(ITimeFactory::class);
+		$clock->method('getTime')->willReturn(0);
+		$this->jobList->expects($this->once())->method('remove');
+		$this->job($clock)->run(null);
+		$this->assertNotNull($this->mapper->find($ids[0])->getUuid());
+		$this->assertNotNull($this->mapper->find($ids[1])->getUuid());
+	}
+
+	public function testCommittedWorkSurvivesCheckpointFailure(): void {
+		$ids = $this->historicalRows(1);
+		$config = $this->createMock(IAppConfig::class);
+		$config->method('getValueInt')->willReturn(0);
+		$config->method('setValueInt')->willThrowException(new \RuntimeException('Checkpoint unavailable'));
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects($this->once())->method('error');
+		$clock = $this->createMock(ITimeFactory::class);
+		$clock->method('getTime')->willReturnOnConsecutiveCalls(0, 5, 5, 5);
+		$job = new BackfillRowUuids($clock, $this->connectionAdapter, $config, $this->jobList, $logger);
+		$job->run(null);
+		$uuid = $this->mapper->find($ids[0])->getUuid();
+		$this->assertNotNull($uuid);
+		$resumeClock = $this->createMock(ITimeFactory::class);
+		$resumeClock->method('getTime')->willReturn(10);
+		$this->jobList->expects($this->once())->method('remove');
+		$this->job($resumeClock)->run(null);
+		$this->assertSame($uuid, $this->mapper->find($ids[0])->getUuid());
+	}
+
+	public function testCheckpointIsWrittenLazilyOncePerExecution(): void {
+		$ids = $this->historicalRows(501);
+		$config = $this->createMock(IAppConfig::class);
+		$config->method('getValueInt')->with(Application::APP_ID, 'row_uuid_backfill_cursor', 0, true)->willReturn(0);
+		$config->expects($this->once())->method('setValueInt')->with(Application::APP_ID, 'row_uuid_backfill_cursor', $ids[500], true)->willReturn(true);
+		$calls = 0;
+		$clock = $this->createMock(ITimeFactory::class);
+		$clock->method('getTime')->willReturnCallback(function () use (&$calls): int {
+			return ++$calls > 503 ? 5 : 0;
 		});
-		return new SmallBatchBackfillRowUuids($this->createMock(ITimeFactory::class), $this->connectionAdapter, $jobList);
+		$job = new BackfillRowUuids($clock, $this->connectionAdapter, $config, $this->jobList, new NullLogger());
+		$job->run(null);
+		$this->assertNotNull($this->mapper->find($ids[500])->getUuid());
 	}
 
-	private function runJob(BackfillRowUuids $job): void {
-		(new \ReflectionMethod($job, 'run'))->invoke($job, null);
-	}
-
-	private function uuidOf(int $rowId): ?string {
-		$qb = $this->connection->getQueryBuilder();
-		$qb->select('uuid')
-			->from('tables_row_sleeves')
-			->where($qb->expr()->eq('id', $qb->createNamedParameter($rowId)));
-		$uuid = $qb->executeQuery()->fetchOne();
-		return $uuid === false ? null : $uuid;
-	}
-
-	public function testGivesEveryRowAUuidAndKeepsExistingOnes(): void {
-		$existingUuid = Uuid::v7()->toRfc4122();
-		$rowWithUuid = $this->createTestRow($this->tableId, ['uuid' => $existingUuid])['id'];
-		$rowsWithoutUuid = [];
-		for ($i = 0; $i < 3; $i++) {
-			$rowsWithoutUuid[] = $this->createTestRow($this->tableId)['id'];
+	public function testFailedBatchRollsBackItsPrefixBeforeRetrying(): void {
+		$ids = $this->historicalRows(2);
+		$actualUpdate = $this->connectionAdapter->getQueryBuilder();
+		$update = $this->createMock(IQueryBuilder::class);
+		foreach (['update', 'set', 'where', 'andWhere', 'setParameter'] as $method) {
+			$update->method($method)->willReturnCallback(function (...$arguments) use ($actualUpdate, $update, $method) {
+				$actualUpdate->$method(...$arguments);
+				return $update;
+			});
 		}
-
-		$job = $this->createJob();
-		$runs = 0;
-		do {
-			$queuedBefore = $this->queuedAgain;
-			$this->runJob($job);
-			$runs++;
-		} while ($this->queuedAgain > $queuedBefore && $runs < self::MAX_RUNS);
-
-		$this->assertGreaterThan(1, $runs, 'More rows than one batch should make the job queue itself again');
-		$this->assertSame($runs - 1, $this->queuedAgain, 'The last run should not queue the job again');
-		$this->assertSame($existingUuid, $this->uuidOf($rowWithUuid));
-		$assignedUuids = array_map($this->uuidOf(...), $rowsWithoutUuid);
-		foreach ($assignedUuids as $uuid) {
-			$this->assertNotNull($uuid);
-			$this->assertTrue(Uuid::isValid($uuid));
-		}
-		$this->assertCount(3, array_unique($assignedUuids));
-	}
-
-	public function testQueuesAgainAndRethrowsWhenTheBackfillFails(): void {
-		$failure = new \RuntimeException('Database unavailable');
+		$update->method('expr')->willReturn($actualUpdate->expr());
+		$update->method('createParameter')->willReturnCallback(fn ($name) => $actualUpdate->createParameter($name));
+		$calls = 0;
+		$update->method('executeStatement')->willReturnCallback(function () use ($actualUpdate, &$calls): int {
+			if (++$calls === 2) {
+				throw new \RuntimeException('Database write interrupted');
+			}
+			return $actualUpdate->executeStatement();
+		});
 		$connection = $this->createMock(IDBConnection::class);
-		$connection->method('getQueryBuilder')->willThrowException($failure);
-		$jobList = $this->createMock(IJobList::class);
-		$jobList->expects($this->once())->method('add')->with(BackfillRowUuids::class);
-		$job = new BackfillRowUuids($this->createMock(ITimeFactory::class), $connection, $jobList);
-
-		$this->expectExceptionObject($failure);
-		$this->runJob($job);
+		$connection->method('getQueryBuilder')->willReturnOnConsecutiveCalls($this->connectionAdapter->getQueryBuilder(), $update);
+		$connection->expects($this->once())->method('beginTransaction')->willReturnCallback(fn () => $this->connectionAdapter->beginTransaction());
+		$connection->expects($this->once())->method('rollBack')->willReturnCallback(fn () => $this->connectionAdapter->rollBack());
+		$connection->expects($this->never())->method('commit');
+		$clock = $this->createMock(ITimeFactory::class);
+		$clock->method('getTime')->willReturn(0);
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects($this->once())->method('error');
+		$job = new BackfillRowUuids($clock, $connection, $this->config, $this->jobList, $logger);
+		$job->run(null);
+		$this->assertSame([], $this->settings);
+		$this->assertNull($this->mapper->find($ids[0])->getUuid());
+		$this->assertNull($this->mapper->find($ids[1])->getUuid());
+		$this->jobList->expects($this->once())->method('remove');
+		$this->job($clock)->run(null);
+		$this->assertNotNull($this->mapper->find($ids[0])->getUuid());
+		$this->assertNotNull($this->mapper->find($ids[1])->getUuid());
 	}
 
-	public function testDoesNotQueueAgainWhenNothingIsLeft(): void {
-		$job = $this->createJob();
-		$runs = 0;
-		do {
-			$queuedBefore = $this->queuedAgain;
-			$this->runJob($job);
-			$runs++;
-		} while ($this->queuedAgain > $queuedBefore && $runs < self::MAX_RUNS);
+	public function testInterleavedAssignmentAndDeletionAreNotOverwritten(): void {
+		$ids = $this->historicalRows(3);
+		$uuid = '019f90c5-8576-7f0b-9b14-9bf49b2826cf';
+		$assign = $this->connectionAdapter->getQueryBuilder();
+		$assign->update('tables_row_sleeves')->set('uuid', $assign->createNamedParameter($uuid))
+			->where($assign->expr()->eq('id', $assign->createNamedParameter($ids[1])));
+		$delete = $this->connectionAdapter->getQueryBuilder();
+		$delete->delete('tables_row_sleeves')->where($delete->expr()->eq('id', $delete->createNamedParameter($ids[2])));
+		$clock = $this->createMock(ITimeFactory::class);
+		$calls = 0;
+		$clock->method('getTime')->willReturnCallback(function () use (&$calls, $assign, $delete): int {
+			if (++$calls === 2) {
+				$assign->executeStatement();
+				$delete->executeStatement();
+			}
+			return 0;
+		});
+		$this->jobList->expects($this->once())->method('remove');
+		$this->job($clock)->run(null);
+		$this->assertNotNull($this->mapper->find($ids[0])->getUuid());
+		$this->assertSame($uuid, $this->mapper->find($ids[1])->getUuid());
+		$this->expectException(\OCP\AppFramework\Db\DoesNotExistException::class);
+		$this->mapper->find($ids[2]);
+	}
 
-		$queuedBefore = $this->queuedAgain;
-		$this->runJob($job);
-
-		$this->assertSame($queuedBefore, $this->queuedAgain);
+	public function testMoreThanOneBatchCompletesWithUniqueIdentities(): void {
+		$ids = $this->historicalRows(501);
+		$clock = $this->createMock(ITimeFactory::class);
+		$clock->method('getTime')->willReturn(0);
+		$this->jobList->expects($this->once())->method('remove');
+		$this->job($clock)->run(null);
+		$uuids = array_map(fn ($id) => $this->mapper->find($id)->getUuid(), $ids);
+		$this->assertNotContains(null, $uuids);
+		$this->assertCount(501, array_unique($uuids));
 	}
 }
