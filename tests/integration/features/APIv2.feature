@@ -800,6 +800,18 @@ Feature: APIv2
     When user "participant1-v2" gets row "first" of view "object-view" using v2 in the object shape
     Then the reported status is 200
     And the listed objects have exactly the properties "name,project"
+    # the properties follow the column order of the table, then its other columns as created
+    When user "participant1-v2" sets columnSettings "project,website" to table "object-shape"
+    And user "participant1-v2" lists the rows of table "object-shape" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,website,name,meeting,starts"
+    When user "participant1-v2" gets row "first" of table "object-shape" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,website,name,meeting,starts"
+    # and in a view the column order of the view
+    When user "participant1-v2" sets columnSettings "project,meeting,name" to view "object-view"
+    And user "participant1-v2" lists the rows of view "object-view" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,meeting,name"
+    When user "participant1-v2" gets row "first" of view "object-view" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,meeting,name"
     When user "participant1-v2" gets row "target" of table "object-shape" using v2 in the object shape
     Then the reported status is 404
     # only a row id is a row identifier; PUT and DELETE share the path, hence 405

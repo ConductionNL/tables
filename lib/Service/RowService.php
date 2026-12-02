@@ -171,7 +171,7 @@ class RowService extends SuperService {
 				throw new PermissionError('no read access to view id = ' . $viewId);
 			}
 			$tableId = $view->getTableId();
-			$columns = $this->findColumns($view->getColumnIds());
+			$columns = $this->inViewOrder($this->findColumns($view->getColumnIds()), $view);
 			$viewFilter = $view->getFilterArray();
 			$defaultSort = $view->getSortArray();
 			$filterUserId = $this->resolveFilterUserId($userId, $view);
@@ -180,8 +180,9 @@ class RowService extends SuperService {
 				throw new PermissionError('no read access to table id = ' . $tableId);
 			}
 			try {
-				$columns = $this->columnMapper->findAllByTable($tableId);
-				$defaultSort = $this->tableMapper->find($tableId)->getSortArray();
+				$table = $this->tableMapper->find($tableId);
+				$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $table);
+				$defaultSort = $table->getSortArray();
 			} catch (DoesNotExistException) {
 				throw new NotFoundError('Table not found.');
 			} catch (MultipleObjectsReturnedException|Exception $e) {
@@ -260,8 +261,8 @@ class RowService extends SuperService {
 		}
 
 		try {
-			$columns = $this->columnMapper->findAllByTable($tableId);
-		} catch (Exception $e) {
+			$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $this->tableMapper->find($tableId));
+		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
@@ -282,7 +283,7 @@ class RowService extends SuperService {
 		}
 
 		try {
-			$columns = $this->columnMapper->findAll($view->getColumnIds());
+			$columns = $this->inViewOrder($this->columnMapper->findAll($view->getColumnIds()), $view);
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
@@ -403,7 +404,7 @@ class RowService extends SuperService {
 				throw new PermissionError('create row at the view id = ' . $viewId . ' is not allowed.');
 			}
 
-			$columns = $this->columnMapper->findAll($view->getColumnIds());
+			$columns = $this->inViewOrder($this->columnMapper->findAll($view->getColumnIds()), $view);
 		}
 		if ($tableId) {
 			try {
@@ -421,7 +422,7 @@ class RowService extends SuperService {
 				throw new PermissionError('create row at the table id = ' . $tableId . ' is not allowed.');
 			}
 
-			$columns = $this->columnMapper->findAllByTable($tableId);
+			$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $table);
 		}
 
 		if (!$viewId && !$tableId) {
@@ -814,7 +815,7 @@ class RowService extends SuperService {
 
 			// fetch all needed columns
 			try {
-				$columns = $this->columnMapper->findAll($view->getColumnIds());
+				$columns = $this->inViewOrder($this->columnMapper->findAll($view->getColumnIds()), $view);
 			} catch (Exception $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
@@ -839,8 +840,8 @@ class RowService extends SuperService {
 				throw new PermissionError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
 			try {
-				$columns = $this->columnMapper->findAllByTable($tableId);
-			} catch (Exception $e) {
+				$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $this->tableMapper->find($tableId));
+			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
@@ -1108,6 +1109,41 @@ class RowService extends SuperService {
 		$row->filterDataByAliasByColumns($columnIds);
 
 		return $row;
+	}
+
+	/**
+	 * The columns in the order the table shows them: as its column order lists them, then
+	 * the columns it does not list in the order they were created.
+	 *
+	 * @param Column[] $columns
+	 * @return list<Column>
+	 */
+	private function inTableOrder(array $columns, Table $table): array {
+		return $this->inOrder($columns, $table->getColumnOrderArray());
+	}
+
+	/**
+	 * The columns in the order the view shows them, by the order of its column settings.
+	 *
+	 * @param Column[] $columns
+	 * @return list<Column>
+	 */
+	private function inViewOrder(array $columns, View $view): array {
+		return $this->inOrder($columns, $view->getColumnsArray());
+	}
+
+	/**
+	 * @param Column[] $columns
+	 * @param int[] $orderedIds the ids that come first, in this order; the other columns
+	 *                          follow by id, which is the order in which they were created
+	 * @return list<Column>
+	 */
+	private function inOrder(array $columns, array $orderedIds): array {
+		$position = array_flip(array_values($orderedIds));
+		usort($columns, static fn (Column $a, Column $b): int
+			=> [isset($position[$a->getId()]) ? 0 : 1, $position[$a->getId()] ?? 0, $a->getId()]
+			<=> [isset($position[$b->getId()]) ? 0 : 1, $position[$b->getId()] ?? 0, $b->getId()]);
+		return $columns;
 	}
 
 	/**
