@@ -12,7 +12,6 @@ namespace OCA\Tables\Service;
 use DateTimeImmutable;
 use DateTimeInterface;
 use OCA\Tables\Db\Column;
-use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Model\RowDataInput;
@@ -28,12 +27,10 @@ use OCA\Tables\Model\RowObjectInput;
 class RowObjectInputConverter {
 	private const SELF_KEY = '@self';
 	private const ISO_DATETIME_PATTERN = '/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/';
-	private const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
 	/** the subtype multi-selections are stored with, which Column::SUBTYPE_SELECTION_MULTI does not match */
 	private const SUBTYPE_SELECTION_MULTI = 'multi';
 
 	public function __construct(
-		private readonly Row2Mapper $row2Mapper,
 		private readonly InstanceTimezone $instanceTimezone,
 		private readonly RowObjectSerializer $serializer,
 	) {
@@ -42,7 +39,6 @@ class RowObjectInputConverter {
 	/**
 	 * @param Column[] $columns the columns of the table or view that is written to
 	 * @return array{cells: RowDataInput, errors: array<string, string>}
-	 * @throws InternalError
 	 */
 	public function toCells(RowObjectInput $input, array $columns): array {
 		$columnsByName = [];
@@ -76,7 +72,7 @@ class RowObjectInputConverter {
 	 * The names of the given properties whose value is the one their cell is read as, also
 	 * when it is spelled differently: a datetime with another offset for the same instant, a
 	 * number as a string, a checkbox as a boolean, a link without the parts the reader fills
-	 * in, a usergroup without display names, or a relation by row id. A value spelled
+	 * in, a usergroup without display names, or a relation by its row id as an integer. A value spelled
 	 * differently counts only when this class accepts it; the value exactly as it was read
 	 * always counts, also when this class would refuse it, such as a datetime with seconds.
 	 *
@@ -108,7 +104,7 @@ class RowObjectInputConverter {
 	}
 
 	/**
-	 * @param array<int, ?string> $relationTargets
+	 * @param array<int, true> $relationTargets
 	 * @throws InternalError
 	 */
 	private function isReadAs(Column $column, mixed $given, mixed $stored, array $relationTargets): bool {
@@ -125,11 +121,8 @@ class RowObjectInputConverter {
 	private function matchesRead(Column $column, mixed $given, mixed $stored, mixed $read): bool {
 		if ($column->getType() === Column::TYPE_RELATION && $read !== null && !self::isEmpty($given)) {
 			// only an int is the row id here; a string may be a label, which the relation type
-			// looks up before an id, so it is compared as a uuid and otherwise resolved on write
-			if (is_int($given)) {
-				return (int)$given === (int)$stored;
-			}
-			return is_string($given) && strtolower($given) === $read;
+			// looks up before an id, so it is never taken as unchanged and is resolved on write
+			return is_int($given) && $given === (int)$stored;
 		}
 		return $this->comparable($column, $given) === $this->comparable($column, $read);
 	}
@@ -205,7 +198,6 @@ class RowObjectInputConverter {
 
 	/**
 	 * @return array{value: array|string|int|float|null, error: ?string}
-	 * @throws InternalError
 	 */
 	private function convert(Column $column, mixed $value): array {
 		if ($value === null) {
@@ -303,22 +295,18 @@ class RowObjectInputConverter {
 	}
 
 	/**
-	 * A relation by the uuid of the target row, or by its row id or label, which the
-	 * relation column resolves itself. An unknown uuid gets the message the relation column
-	 * gives for a row outside its target, so that it does not tell whether a row exists.
+	 * A relation by the row id or the label of the target row, which the relation column
+	 * resolves itself, as it does for the cells shape: labels are checked before row ids and
+	 * the first row with a matching label wins; an integer never matches a label, so it is
+	 * always a row id, while a numeric string is tried as a label first. A uuid is not looked
+	 * up: it is a string like any other, so a value that names no row gets the error of the
+	 * relation column.
 	 *
 	 * @return array{value: int|string|null, error: ?string}
-	 * @throws InternalError
 	 */
 	private function relation(mixed $value): array {
-		if (is_string($value) && preg_match(self::UUID_PATTERN, $value) === 1) {
-			$rowId = $this->row2Mapper->findIdByUuid(strtolower($value));
-			return $rowId === null
-				? ['value' => null, 'error' => 'Relation value does not exist in the target table/view']
-				: ['value' => $rowId, 'error' => null];
-		}
 		if (!is_int($value) && !is_string($value)) {
-			return ['value' => null, 'error' => 'Expected the uuid, row id or label of a row.'];
+			return ['value' => null, 'error' => 'Expected the row id or label of a row.'];
 		}
 		return ['value' => $value, 'error' => null];
 	}
