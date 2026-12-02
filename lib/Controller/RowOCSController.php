@@ -8,6 +8,7 @@
 namespace OCA\Tables\Controller;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -16,8 +17,10 @@ use OCA\Tables\Helper\ConversionHelper;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Model\RowListQuery;
+use OCA\Tables\Model\RowShape;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\FederationService;
+use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
@@ -32,6 +35,8 @@ use Psr\Log\LoggerInterface;
 /**
  * @psalm-import-type TablesRow from ResponseDefinitions
  * @psalm-import-type TablesRowPage from ResponseDefinitions
+ * @psalm-import-type TablesRowObject from ResponseDefinitions
+ * @psalm-import-type TablesRowObjectPage from ResponseDefinitions
  */
 class RowOCSController extends AOCSController {
 
@@ -44,6 +49,7 @@ class RowOCSController extends AOCSController {
 		private readonly TableService $tableService,
 		private readonly ViewService $viewService,
 		private readonly FederationService $federationService,
+		private readonly RowObjectSerializer $rowObjectSerializer,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -89,11 +95,11 @@ class RowOCSController extends AOCSController {
 		try {
 			if ($tableId !== null && $this->federationService->isNodeFederated($tableId, 'table')) {
 				$table = $this->tableService->find($nodeId, true);
-				return new DataResponse($this->federationService->createRow($table, $data));
+				return new DataResponse($this->federationService->createRow($table, $data) + ['uuid' => null]);
 			}
 			if ($viewId !== null && $this->federationService->isNodeFederated($viewId, 'view')) {
 				$view = $this->viewService->find($nodeId, false, $this->userId);
-				return new DataResponse($this->federationService->createRow($view, $data));
+				return new DataResponse($this->federationService->createRow($view, $data) + ['uuid' => null]);
 			}
 			return new DataResponse($this->rowService->create($tableId, $viewId, $newRowData)->jsonSerialize());
 		} catch (BadRequestError $e) {
@@ -123,8 +129,9 @@ class RowOCSController extends AOCSController {
 	 * @param string|null $sort Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. Defaults to the sort of the table or view
 	 * @param string|null $search Text to look for in the text cells and the selection labels
 	 * @param string|null $fields Comma separated technical names or column ids of the columns to return, the metadata of a row is always returned
-	 * @param array<string, string|array<string, string>>|null $filter Filters as filter[field]=value or filter[field][operator]=value, all of which must match. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for relations and id; YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns
-	 * @return DataResponse<Http::STATUS_OK, TablesRowPage, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @param array<string, string|array<string, string>>|null $filter Filters as filter[field]=value or filter[field][operator]=value, all of which must match. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for relations and id; YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, in UTC unless the time ends in Z or an offset such as +02:00 (written %2B02:00 in the query string, where + means a space), an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns
+	 * @param 'cells'|'object'|null $shape The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC; only available as JSON
+	 * @return DataResponse<Http::STATUS_OK, TablesRowPage|TablesRowObjectPage, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Rows returned
 	 * 400: Invalid query parameters, or the table or view is federated
@@ -145,6 +152,7 @@ class RowOCSController extends AOCSController {
 		?string $search = null,
 		?string $fields = null,
 		mixed $filter = null,
+		?string $shape = null,
 	): DataResponse {
 		[$tableId, $viewId] = $this->splitNode($nodeCollection, $nodeId);
 		try {
@@ -153,13 +161,16 @@ class RowOCSController extends AOCSController {
 			}
 			try {
 				$query = RowListQuery::createFromRequest($page, $offset, $limit, $sort, $search, $fields, $filter);
+				$rowShape = $this->rowShapeFromRequest($shape);
 			} catch (\InvalidArgumentException $e) {
 				throw new BadRequestError($e->getMessage());
 			}
 
 			$found = $this->rowService->findPage($query, $tableId, $viewId, $this->userId);
 			return new DataResponse([
-				'results' => array_values(array_map(static fn ($row) => $row->jsonSerialize(), $found['rows'])),
+				'results' => $rowShape === RowShape::Object
+					? $this->rowObjectSerializer->serializeAll(array_values($found['rows']))
+					: array_values(array_map(static fn ($row) => $row->jsonSerialize(), $found['rows'])),
 				'total' => $found['total'],
 				'limit' => $query->limit,
 				'page' => $query->getPage(),
@@ -181,26 +192,31 @@ class RowOCSController extends AOCSController {
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to get a row from a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
-	 * @param string $rowId The identifier of the row, either its integer id or its uuid
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @param int $rowId The identifier of the row
+	 * @param 'cells'|'object'|null $shape The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC; only available as JSON
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row returned
-	 * 400: Invalid row identifier, or the table or view is federated
+	 * 400: An unknown shape or the object shape for a response that is not JSON, or the table or view is federated
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, typeParam: 'nodeCollection')]
-	#[ApiRoute(verb: 'GET', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)'])]
-	public function getRow(string $nodeCollection, int $nodeId, string $rowId): DataResponse {
+	#[ApiRoute(verb: 'GET', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
+	public function getRow(string $nodeCollection, int $nodeId, int $rowId, ?string $shape = null): DataResponse {
 		[$tableId, $viewId] = $this->splitNode($nodeCollection, $nodeId);
 		try {
+			try {
+				$rowShape = $this->rowShapeFromRequest($shape);
+			} catch (\InvalidArgumentException $e) {
+				throw new BadRequestError($e->getMessage());
+			}
 			if ($this->isFederated($tableId, $viewId)) {
 				throw new BadRequestError('Getting a single row is not supported for federated tables and views.');
 			}
-			$resolvedRowId = $this->rowService->resolveRowId($rowId, $tableId, $viewId);
-			return new DataResponse($this->rowService->findInNode($resolvedRowId, $tableId, $viewId, $this->userId)->jsonSerialize());
+			return new DataResponse($this->shapeRow($this->rowService->findInNode($rowId, $tableId, $viewId, $this->userId), $rowShape));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -217,7 +233,7 @@ class RowOCSController extends AOCSController {
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to update a row on a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
-	 * @param string $rowId The identifier of the row to update, either its integer id or its uuid
+	 * @param int $rowId The identifier of the row to update
 	 * @param string|array<string, mixed> $data An array containing the column identifiers and their values
 	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
@@ -230,25 +246,30 @@ class RowOCSController extends AOCSController {
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_UPDATE, typeParam: 'nodeCollection')]
 	#[ApiRoute(verb: 'PUT', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)'])]
-	public function updateRow(string $nodeCollection, int $nodeId, string $rowId, mixed $data): DataResponse {
+	public function updateRow(string $nodeCollection, int $nodeId, int $rowId, mixed $data): DataResponse {
 		if (is_string($data)) {
 			$data = json_decode($data, true);
 		}
 		if (!is_array($data)) {
 			return $this->handleBadRequestError(new BadRequestError('Cannot update row: data input is invalid.'));
 		}
-		[$tableId, $viewId] = $this->splitNode($nodeCollection, $nodeId);
+		$iNodeType = ConversionHelper::stringNodeType2Const($nodeCollection);
+		$tableId = $viewId = null;
+		if ($iNodeType === Application::NODE_TYPE_TABLE) {
+			$tableId = $nodeId;
+		} elseif ($iNodeType === Application::NODE_TYPE_VIEW) {
+			$viewId = $nodeId;
+		}
 		try {
 			if ($tableId !== null && $this->federationService->isNodeFederated($tableId, 'table')) {
 				$table = $this->tableService->find($nodeId, true);
-				return new DataResponse($this->federationService->updateRow($table, $this->federatedRowId($rowId), $data));
+				return new DataResponse($this->federationService->updateRow($table, $rowId, $data) + ['uuid' => null]);
 			}
 			if ($viewId !== null && $this->federationService->isNodeFederated($viewId, 'view')) {
 				$view = $this->viewService->find($nodeId, false, $this->userId);
-				return new DataResponse($this->federationService->updateRow($view, $this->federatedRowId($rowId), $data));
+				return new DataResponse($this->federationService->updateRow($view, $rowId, $data) + ['uuid' => null]);
 			}
-			$resolvedRowId = $this->rowService->resolveRowId($rowId, $tableId, $viewId);
-			return new DataResponse($this->rowService->updateSet($resolvedRowId, $viewId, $data, $this->userId, $tableId)->jsonSerialize());
+			return new DataResponse($this->rowService->updateSet($rowId, $viewId, $data, $this->userId, $tableId)->jsonSerialize());
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -265,11 +286,10 @@ class RowOCSController extends AOCSController {
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to delete a row on a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
-	 * @param string $rowId The identifier of the row to delete, either its integer id or its uuid
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @param int $rowId The identifier of the row to delete
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row deleted
-	 * 400: Invalid row identifier
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
@@ -277,21 +297,24 @@ class RowOCSController extends AOCSController {
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_DELETE, typeParam: 'nodeCollection')]
 	#[ApiRoute(verb: 'DELETE', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)'])]
-	public function deleteRow(string $nodeCollection, int $nodeId, string $rowId): DataResponse {
-		[$tableId, $viewId] = $this->splitNode($nodeCollection, $nodeId);
+	public function deleteRow(string $nodeCollection, int $nodeId, int $rowId): DataResponse {
+		$iNodeType = ConversionHelper::stringNodeType2Const($nodeCollection);
+		$tableId = $viewId = null;
+		if ($iNodeType === Application::NODE_TYPE_TABLE) {
+			$tableId = $nodeId;
+		} elseif ($iNodeType === Application::NODE_TYPE_VIEW) {
+			$viewId = $nodeId;
+		}
 		try {
 			if ($tableId !== null && $this->federationService->isNodeFederated($tableId, 'table')) {
 				$table = $this->tableService->find($nodeId, true);
-				return new DataResponse($this->federationService->deleteRow($table, $this->federatedRowId($rowId)));
+				return new DataResponse($this->federationService->deleteRow($table, $rowId) + ['uuid' => null]);
 			}
 			if ($viewId !== null && $this->federationService->isNodeFederated($viewId, 'view')) {
 				$view = $this->viewService->find($nodeId, false, $this->userId);
-				return new DataResponse($this->federationService->deleteRow($view, $this->federatedRowId($rowId)));
+				return new DataResponse($this->federationService->deleteRow($view, $rowId) + ['uuid' => null]);
 			}
-			$resolvedRowId = $this->rowService->resolveRowId($rowId, $tableId, $viewId);
-			return new DataResponse($this->rowService->delete($resolvedRowId, $viewId, $this->userId, $tableId)->jsonSerialize());
-		} catch (BadRequestError $e) {
-			return $this->handleBadRequestError($e);
+			return new DataResponse($this->rowService->delete($rowId, $viewId, $this->userId, $tableId)->jsonSerialize());
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (PermissionError $e) {
@@ -299,6 +322,28 @@ class RowOCSController extends AOCSController {
 		} catch (InternalError|\Exception $e) {
 			return $this->handleError($e);
 		}
+	}
+
+	/**
+	 * The shape a request asks for. The object shape is refused for an XML response, which
+	 * OCS gives unless the format parameter or else the Accept header asks for JSON.
+	 *
+	 * @throws \InvalidArgumentException
+	 */
+	private function rowShapeFromRequest(?string $shape): RowShape {
+		$rowShape = RowShape::fromRequest($shape);
+		if ($rowShape === RowShape::Object && $this->request->getFormat() !== 'json') {
+			throw new \InvalidArgumentException('The object shape is only available as JSON.');
+		}
+		return $rowShape;
+	}
+
+	/**
+	 * @return TablesRow|TablesRowObject
+	 * @throws InternalError
+	 */
+	private function shapeRow(Row2 $row, RowShape $rowShape): array {
+		return $rowShape === RowShape::Object ? $this->rowObjectSerializer->serialize($row) : $row->jsonSerialize();
 	}
 
 	/**
@@ -321,17 +366,5 @@ class RowOCSController extends AOCSController {
 			return $this->federationService->isNodeFederated($tableId, 'table');
 		}
 		return $viewId !== null && $this->federationService->isNodeFederated($viewId, 'view');
-	}
-
-	/**
-	 * Federated tables and views are still addressed by the integer row id of the remote instance.
-	 *
-	 * @throws BadRequestError
-	 */
-	private function federatedRowId(string $rowId): int {
-		if (preg_match('/^\d+$/', $rowId) !== 1) {
-			throw new BadRequestError('Federated tables and views only accept an integer row id.');
-		}
-		return (int)$rowId;
 	}
 }

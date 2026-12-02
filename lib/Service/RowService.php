@@ -12,6 +12,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\RowSleeve;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -30,13 +31,11 @@ use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
 use OCA\Tables\Service\ValueObject\ViewColumnInformation;
-use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
+use OCA\Tables\Vendor\Symfony\Component\Uid\UuidV7;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
-use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IDBConnection;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use Psr\Log\LoggerInterface;
@@ -60,7 +59,6 @@ class RowService extends SuperService {
 		private readonly ColumnsHelper $columnsHelper,
 		private readonly ActivityManager $activityManager,
 		private readonly NotificationHelper $notificationHelper,
-		private readonly IDBConnection $connection,
 		private readonly RowVisibilityService $rowVisibility,
 		private readonly RowQueryResolver $rowQueryResolver,
 	) {
@@ -173,7 +171,7 @@ class RowService extends SuperService {
 				throw new PermissionError('no read access to view id = ' . $viewId);
 			}
 			$tableId = $view->getTableId();
-			$columns = $this->findColumns($view->getColumnIds());
+			$columns = $this->inViewOrder($this->findColumns($view->getColumnIds()), $view);
 			$viewFilter = $view->getFilterArray();
 			$defaultSort = $view->getSortArray();
 			$filterUserId = $this->resolveFilterUserId($userId, $view);
@@ -182,8 +180,9 @@ class RowService extends SuperService {
 				throw new PermissionError('no read access to table id = ' . $tableId);
 			}
 			try {
-				$columns = $this->columnMapper->findAllByTable($tableId);
-				$defaultSort = $this->tableMapper->find($tableId)->getSortArray();
+				$table = $this->tableMapper->find($tableId);
+				$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $table);
+				$defaultSort = $table->getSortArray();
 			} catch (DoesNotExistException) {
 				throw new NotFoundError('Table not found.');
 			} catch (MultipleObjectsReturnedException|Exception $e) {
@@ -215,14 +214,98 @@ class RowService extends SuperService {
 			$criteria['sort'] ?: null,
 			$filterUserId,
 		);
-		$this->attachAliasPayloads($rows, $columns);
 		if ($isMetadataOnly) {
 			foreach ($rows as $row) {
 				$row->filterDataByColumns([]);
-				$row->filterDataByAliasByColumns([]);
 			}
 		}
+		$returnedColumnIds = $criteria['columnIds'];
+		$this->attachAliasPayloads($rows, array_values(array_filter(
+			$columns,
+			static fn (Column $column): bool => in_array($column->getId(), $returnedColumnIds, true),
+		)));
 		return ['rows' => $rows, 'total' => $total];
+	}
+
+	/**
+	 * Finds a row within the table or view it is requested through.
+	 *
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	public function findInNode(int $rowId, ?int $tableId, ?int $viewId, string $userId): Row2 {
+		if ($viewId !== null) {
+			return $this->findInView($rowId, $viewId, $userId);
+		}
+		if ($tableId === null) {
+			throw new InternalError('A row is requested without a table or view.');
+		}
+		return $this->findInTable($rowId, $tableId, $userId);
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findInTable(int $rowId, int $tableId, string $userId): Row2 {
+		try {
+			$rowTableId = $this->row2Mapper->getTableIdForRow($rowId);
+		} catch (DoesNotExistException $e) {
+			throw new NotFoundError('Row not found.');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($rowTableId !== $tableId || !$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
+			throw new NotFoundError('Row not found.');
+		}
+
+		try {
+			$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $this->tableMapper->find($tableId));
+		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		$row = $this->row2Mapper->find($rowId, $columns);
+		$this->attachAliasPayload($row, $columns);
+		return $row;
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findInView(int $rowId, int $viewId, string $userId): Row2 {
+		$view = $this->findViewOrFail($viewId);
+		if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)
+			|| !$this->row2Mapper->isRowInViewPresent($rowId, $view, $userId)) {
+			throw new NotFoundError('Row not found.');
+		}
+
+		try {
+			$columns = $this->inViewOrder($this->columnMapper->findAll($view->getColumnIds()), $view);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		$row = $this->row2Mapper->find($rowId, $columns);
+		$this->attachAliasPayload($row, $columns);
+		return $this->filterRowResult($view, $row);
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findViewOrFail(int $viewId): View {
+		try {
+			return $this->viewMapper->find($viewId);
+		} catch (DoesNotExistException) {
+			throw new NotFoundError('View not found.');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
 	}
 
 	/**
@@ -281,117 +364,6 @@ class RowService extends SuperService {
 	}
 
 	/**
-	 * Resolves a row identifier from a route, an integer id or a uuid, to the integer row id.
-	 * A uuid is only looked up within the table, or the table of the view, so a uuid of a
-	 * row in another table is not found.
-	 *
-	 * @throws BadRequestError
-	 * @throws NotFoundError
-	 * @throws InternalError
-	 */
-	public function resolveRowId(string $rowIdentifier, ?int $tableId, ?int $viewId): int {
-		if (preg_match('/^\d+$/', $rowIdentifier) === 1) {
-			return (int)$rowIdentifier;
-		}
-		if (!Uuid::isValid($rowIdentifier)) {
-			throw new BadRequestError('The row identifier is neither a row id nor a uuid.');
-		}
-
-		if ($tableId === null && $viewId !== null) {
-			$tableId = $this->findViewOrFail($viewId)->getTableId();
-		}
-		if ($tableId === null) {
-			throw new InternalError('A row is requested without a table or view.');
-		}
-		$rowId = $this->row2Mapper->findIdByUuid(strtolower($rowIdentifier), $tableId);
-		if ($rowId === null) {
-			throw new NotFoundError('Row not found.');
-		}
-		return $rowId;
-	}
-
-	/**
-	 * Finds a row within the table or view it is requested through.
-	 *
-	 * @throws InternalError
-	 * @throws NotFoundError
-	 */
-	public function findInNode(int $rowId, ?int $tableId, ?int $viewId, string $userId): Row2 {
-		if ($viewId !== null) {
-			return $this->findInView($rowId, $viewId, $userId);
-		}
-		if ($tableId === null) {
-			throw new InternalError('A row is requested without a table or view.');
-		}
-		return $this->findInTable($rowId, $tableId, $userId);
-	}
-
-	/**
-	 * @throws InternalError
-	 * @throws NotFoundError
-	 */
-	private function findInTable(int $rowId, int $tableId, string $userId): Row2 {
-		try {
-			$rowTableId = $this->row2Mapper->getTableIdForRow($rowId);
-		} catch (DoesNotExistException $e) {
-			throw new NotFoundError('Row not found.');
-		} catch (MultipleObjectsReturnedException|Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-		if ($rowTableId !== $tableId || !$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
-			throw new NotFoundError('Row not found.');
-		}
-
-		try {
-			$columns = $this->columnMapper->findAllByTable($tableId);
-		} catch (Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-		$row = $this->row2Mapper->find($rowId, $columns);
-		$this->attachAliasPayload($row, $columns);
-		return $row;
-	}
-
-	/**
-	 * @throws InternalError
-	 * @throws NotFoundError
-	 */
-	private function findInView(int $rowId, int $viewId, string $userId): Row2 {
-		$view = $this->findViewOrFail($viewId);
-		if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)
-			|| !$this->row2Mapper->isRowInViewPresent($rowId, $view, $userId)) {
-			throw new NotFoundError('Row not found.');
-		}
-
-		try {
-			$columns = $this->columnMapper->findAll($view->getColumnIds());
-		} catch (Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-		$row = $this->row2Mapper->find($rowId, $columns);
-		$this->attachAliasPayload($row, $columns);
-		return $this->filterRowResult($view, $row);
-	}
-
-	/**
-	 * @throws InternalError
-	 * @throws NotFoundError
-	 */
-	private function findViewOrFail(int $viewId): View {
-		try {
-			return $this->viewMapper->find($viewId);
-		} catch (DoesNotExistException) {
-			throw new NotFoundError('View not found.');
-		} catch (MultipleObjectsReturnedException|Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-	}
-
-	/**
 	 * @param int|null $tableId
 	 * @param int|null $viewId
 	 * @param RowDataInput|list<array{columnId: int, value: mixed}> $data
@@ -432,7 +404,7 @@ class RowService extends SuperService {
 				throw new PermissionError('create row at the view id = ' . $viewId . ' is not allowed.');
 			}
 
-			$columns = $this->columnMapper->findAll($view->getColumnIds());
+			$columns = $this->inViewOrder($this->columnMapper->findAll($view->getColumnIds()), $view);
 		}
 		if ($tableId) {
 			try {
@@ -450,7 +422,7 @@ class RowService extends SuperService {
 				throw new PermissionError('create row at the table id = ' . $tableId . ' is not allowed.');
 			}
 
-			$columns = $this->columnMapper->findAllByTable($tableId);
+			$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $table);
 		}
 
 		if (!$viewId && !$tableId) {
@@ -843,7 +815,7 @@ class RowService extends SuperService {
 
 			// fetch all needed columns
 			try {
-				$columns = $this->columnMapper->findAll($view->getColumnIds());
+				$columns = $this->inViewOrder($this->columnMapper->findAll($view->getColumnIds()), $view);
 			} catch (Exception $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
@@ -868,8 +840,8 @@ class RowService extends SuperService {
 				throw new PermissionError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
 			try {
-				$columns = $this->columnMapper->findAllByTable($tableId);
-			} catch (Exception $e) {
+				$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $this->tableMapper->find($tableId));
+			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
@@ -1140,12 +1112,49 @@ class RowService extends SuperService {
 	}
 
 	/**
+	 * The columns in the order the table shows them: as its column order lists them, then
+	 * the columns it does not list in the order they were created.
+	 *
+	 * @param Column[] $columns
+	 * @return list<Column>
+	 */
+	private function inTableOrder(array $columns, Table $table): array {
+		return $this->inOrder($columns, $table->getColumnOrderArray());
+	}
+
+	/**
+	 * The columns in the order the view shows them, by the order of its column settings.
+	 *
+	 * @param Column[] $columns
+	 * @return list<Column>
+	 */
+	private function inViewOrder(array $columns, View $view): array {
+		return $this->inOrder($columns, $view->getColumnsArray());
+	}
+
+	/**
+	 * @param Column[] $columns
+	 * @param int[] $orderedIds the ids that come first, in this order; the other columns
+	 *                          follow by id, which is the order in which they were created
+	 * @return list<Column>
+	 */
+	private function inOrder(array $columns, array $orderedIds): array {
+		$position = array_flip(array_values($orderedIds));
+		usort($columns, static fn (Column $a, Column $b): int
+			=> [isset($position[$a->getId()]) ? 0 : 1, $position[$a->getId()] ?? 0, $a->getId()]
+			<=> [isset($position[$b->getId()]) ? 0 : 1, $position[$b->getId()] ?? 0, $b->getId()]);
+		return $columns;
+	}
+
+	/**
 	 * @param Row2[] $rows
 	 * @param Column[] $columns
 	 */
 	private function attachAliasPayloads(array $rows, array $columns): void {
+		$aliasByColumnId = $this->buildAliasByColumnId($columns);
+		$columnsByAlias = $this->buildColumnsByAlias($columns, $aliasByColumnId);
 		foreach ($rows as $row) {
-			$this->attachAliasPayload($row, $columns);
+			$this->attachAliasPayloadByAlias($row, $aliasByColumnId, $columnsByAlias);
 		}
 	}
 
@@ -1153,13 +1162,38 @@ class RowService extends SuperService {
 	 * @param Column[] $columns
 	 */
 	private function attachAliasPayload(Row2 $row, array $columns): void {
+		$aliasByColumnId = $this->buildAliasByColumnId($columns);
+		$this->attachAliasPayloadByAlias($row, $aliasByColumnId, $this->buildColumnsByAlias($columns, $aliasByColumnId));
+	}
+
+	/**
+	 * @param Column[] $columns
+	 * @param array<int, string> $aliasByColumnId
+	 * @return array<string, Column>
+	 */
+	private function buildColumnsByAlias(array $columns, array $aliasByColumnId): array {
+		$columnsByAlias = [];
+		foreach ($columns as $column) {
+			$columnsByAlias[$aliasByColumnId[$column->getId()] ?? ('column_' . $column->getId())] = $column;
+		}
+		return $columnsByAlias;
+	}
+
+	/**
+	 * The rows of one call share the same alias maps, so that a long listing does not hold
+	 * a copy per row.
+	 *
+	 * @param array<int, string> $aliasByColumnId
+	 * @param array<string, Column> $columnsByAlias
+	 */
+	private function attachAliasPayloadByAlias(Row2 $row, array $aliasByColumnId, array $columnsByAlias): void {
+		$row->setColumnsByAlias($columnsByAlias);
+
 		$data = $row->getData() ?? [];
 		if ($data === []) {
 			$row->setDataByAlias([]);
 			return;
 		}
-
-		$aliasByColumnId = $this->buildAliasByColumnId($columns);
 
 		$dataByAlias = [];
 		foreach ($data as $cell) {
@@ -1213,41 +1247,27 @@ class RowService extends SuperService {
 	 * @throws InternalError
 	 */
 	public function importRow(Table $table, array $row): int {
-		$qb = $this->connection->getQueryBuilder();
-		try {
-			$qb->insert('tables_row_sleeves')
-				->values([
-					'uuid' => $qb->createNamedParameter($this->resolveImportUuid($row['uuid'] ?? null)),
-					'table_id' => $qb->createNamedParameter($table->getId(), IQueryBuilder::PARAM_INT),
-					'created_by' => $qb->createNamedParameter($table->getOwnership()),
-					'created_at' => $qb->createNamedParameter($row['createdAt']),
-					'last_edit_by' => $qb->createNamedParameter($table->getOwnership()),
-					'last_edit_at' => $qb->createNamedParameter($row['lastEditAt']),
-				]);
-			$qb->executeStatement();
-			$id = $this->connection->lastInsertId('*PREFIX*tables_row_sleeves');
+		$tableId = $table->getId();
+		$owner = $table->getOwnership();
+		if ($tableId === null || $owner === null) {
+			throw new \InvalidArgumentException('An imported row requires a stored destination table and owner.');
+		}
 
-			return $id;
+		$archivedUuid = $row['uuid'] ?? null;
+		$archivedUuid = is_string($archivedUuid) && UuidV7::isValid($archivedUuid) ? strtolower($archivedUuid) : null;
+
+		$sleeve = new RowSleeve();
+		$sleeve->setTableId($tableId);
+		$sleeve->setCreatedBy($owner);
+		$sleeve->setCreatedAt($row['createdAt']);
+		$sleeve->setLastEditBy($owner);
+		$sleeve->setLastEditAt($row['lastEditAt']);
+		try {
+			return $this->row2Mapper->importSleeve($sleeve, $archivedUuid)->getId();
 		} catch (\Exception $e) {
 			$this->logger->error('userMigrationImport insert error: ' . $e->getMessage());
 			throw new InternalError('userMigrationImport insert error: ' . $e->getMessage());
 		}
-	}
-
-	/**
-	 * Keeps the uuid of an exported row when it is valid and no other row uses it yet,
-	 * for example when the same export is imported twice, and generates a new one otherwise.
-	 *
-	 * @throws InternalError
-	 */
-	private function resolveImportUuid(mixed $exportedUuid): string {
-		if (is_string($exportedUuid) && Uuid::isValid($exportedUuid)) {
-			$exportedUuid = strtolower($exportedUuid);
-			if ($this->row2Mapper->findIdByUuid($exportedUuid) === null) {
-				return $exportedUuid;
-			}
-		}
-		return Uuid::v7()->toRfc4122();
 	}
 
 	/**

@@ -87,7 +87,7 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesRow = array{
  * 	id: int,
- * 	uuid: ?string,
+ *    uuid: ?string,
  * 	tableId: int,
  * 	createdBy: string,
  * 	createdAt: string,
@@ -99,6 +99,40 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesRowPage = array{
  * 	results: list<TablesRow>,
+ * 	total: int,
+ * 	limit: int,
+ * 	page: int,
+ * 	pages: int,
+ * }
+ *
+ * @psalm-type TablesRowSelf = array{
+ * 	id: int,
+ * 	uuid: ?string,
+ * 	tableId: int,
+ * 	createdBy: ?string,
+ * 	createdAt: ?string,
+ * 	updatedBy: ?string,
+ * 	updatedAt: ?string,
+ * }
+ *
+ * @psalm-type TablesRowLink = array{
+ * 	title: string,
+ * 	url: string,
+ * 	providerId: string,
+ * }
+ *
+ * @psalm-type TablesRowUsergroup = array{
+ * 	id: string,
+ * 	type: int,
+ * 	displayName: string,
+ * }
+ *
+ * @psalm-type TablesRowObjectValue = string|int|float|list<int>|TablesRowLink|list<TablesRowUsergroup>
+ *
+ * @psalm-type TablesRowObject = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|null>
+ *
+ * @psalm-type TablesRowObjectPage = array{
+ * 	results: list<TablesRowObject>,
  * 	total: int,
  * 	limit: int,
  * 	page: int,
