@@ -10,14 +10,14 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Activity\ActivityManager;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
-use OCA\Tables\Errors\BadRequestError;
-use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
@@ -29,17 +29,15 @@ use OCA\Tables\Service\RowVisibilityService;
 use OCA\Tables\Service\SearchIndexService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
-class RowServiceRowIdentifierTest extends TestCase {
-	private const UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f';
-
+class RowServiceFindInNodeTest extends TestCase {
 	private PermissionsService&MockObject $permissionsService;
 	private ColumnMapper&MockObject $columnMapper;
 	private ViewMapper&MockObject $viewMapper;
+	private TableMapper&MockObject $tableMapper;
 	private Row2Mapper&MockObject $row2Mapper;
 	private RowService $rowService;
 
@@ -47,6 +45,7 @@ class RowServiceRowIdentifierTest extends TestCase {
 		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
+		$this->tableMapper = $this->createMock(TableMapper::class);
 		$this->row2Mapper = $this->createMock(Row2Mapper::class);
 		$this->rowService = new RowService(
 			$this->createMock(LoggerInterface::class),
@@ -54,13 +53,12 @@ class RowServiceRowIdentifierTest extends TestCase {
 			$this->permissionsService,
 			$this->columnMapper,
 			$this->viewMapper,
-			$this->createMock(TableMapper::class),
+			$this->tableMapper,
 			$this->row2Mapper,
 			$this->createMock(IEventDispatcher::class),
 			$this->createMock(ColumnsHelper::class),
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
-			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 			$this->createMock(RowObjectInputConverter::class),
@@ -75,66 +73,23 @@ class RowServiceRowIdentifierTest extends TestCase {
 		return $view;
 	}
 
+	/**
+	 * @param list<int> $columnIds
+	 * @return list<Column>
+	 */
+	private function columns(array $columnIds): array {
+		return array_map(static function (int $columnId): Column {
+			$column = new Column();
+			$column->setId($columnId);
+			$column->setTechnicalName('c' . $columnId);
+			return $column;
+		}, $columnIds);
+	}
+
 	private function row(int $rowId): Row2 {
 		$row = new Row2();
 		$row->setId($rowId);
-		$row->setUuid(self::UUID);
 		return $row;
-	}
-
-	public function testResolveRowIdAcceptsAnIntegerId(): void {
-		$this->row2Mapper->expects($this->never())->method('findIdByUuid');
-
-		$this->assertSame(42, $this->rowService->resolveRowId('42', 3, null));
-	}
-
-	public function testResolveRowIdLooksUpAUuidWithinTheTable(): void {
-		$this->row2Mapper->expects($this->once())
-			->method('findIdByUuid')
-			->with(self::UUID, 3)
-			->willReturn(7);
-
-		$this->assertSame(7, $this->rowService->resolveRowId(strtoupper(self::UUID), 3, null));
-	}
-
-	public function testResolveRowIdLooksUpAUuidWithinTheTableOfTheView(): void {
-		$this->viewMapper->method('find')->with(5)->willReturn($this->view(5, 3));
-		$this->row2Mapper->expects($this->once())
-			->method('findIdByUuid')
-			->with(self::UUID, 3)
-			->willReturn(7);
-
-		$this->assertSame(7, $this->rowService->resolveRowId(self::UUID, null, 5));
-	}
-
-	public function testResolveRowIdThrowsNotFoundForAUuidOutsideTheTable(): void {
-		$this->row2Mapper->method('findIdByUuid')->willReturn(null);
-
-		$this->expectException(NotFoundError::class);
-		$this->rowService->resolveRowId(self::UUID, 3, null);
-	}
-
-	public function testResolveRowIdThrowsNotFoundForAnUnknownView(): void {
-		$this->viewMapper->method('find')->willThrowException(new DoesNotExistException('missing'));
-
-		$this->expectException(NotFoundError::class);
-		$this->rowService->resolveRowId(self::UUID, null, 5);
-	}
-
-	public function testResolveRowIdDoesNotLookUpAUuidWithoutATableOrView(): void {
-		$this->row2Mapper->expects($this->never())->method('findIdByUuid');
-		$this->expectException(InternalError::class);
-		$this->rowService->resolveRowId(self::UUID, null, null);
-	}
-
-	public function testResolveRowIdRejectsAnythingElse(): void {
-		$this->expectException(BadRequestError::class);
-		$this->rowService->resolveRowId('not-a-row', 3, null);
-	}
-
-	public function testResolveRowIdRejectsANegativeId(): void {
-		$this->expectException(BadRequestError::class);
-		$this->rowService->resolveRowId('-1', 3, null);
 	}
 
 	public function testFindInNodeReturnsARowOfTheTable(): void {
@@ -145,7 +100,7 @@ class RowServiceRowIdentifierTest extends TestCase {
 
 		$row = $this->rowService->findInNode(7, 3, null, 'user1');
 
-		$this->assertSame(self::UUID, $row->getUuid());
+		$this->assertSame(7, $row->getId());
 	}
 
 	public function testFindInNodeDoesNotFindARowOfAnotherTable(): void {
@@ -194,5 +149,49 @@ class RowServiceRowIdentifierTest extends TestCase {
 
 		$this->expectException(NotFoundError::class);
 		$this->rowService->findInNode(7, null, 5, 'user1');
+	}
+
+	/**
+	 * @return array<string, array{?string, list<string>}>
+	 */
+	public static function tableColumnOrders(): array {
+		return [
+			'the listed columns first, then the others as created' => ['[{"columnId":9,"order":1},{"columnId":2,"order":2}]', ['c9', 'c2', 'c1', 'c4']],
+			'listed out of order' => ['[{"columnId":2,"order":5},{"columnId":4,"order":1},{"columnId":1,"order":3},{"columnId":9,"order":2}]', ['c4', 'c9', 'c1', 'c2']],
+			'no column order: as created' => [null, ['c1', 'c2', 'c4', 'c9']],
+		];
+	}
+
+	/**
+	 * @dataProvider tableColumnOrders
+	 * @param list<string> $expected
+	 */
+	public function testARowOfTheTableHasItsColumnsInTheOrderOfTheTable(?string $columnOrder, array $expected): void {
+		$table = new Table();
+		$table->setId(3);
+		$table->setColumnOrder($columnOrder);
+		$this->tableMapper->method('find')->with(3)->willReturn($table);
+		$this->row2Mapper->method('getTableIdForRow')->willReturn(3);
+		$this->permissionsService->method('canReadRowsByElementId')->willReturn(true);
+		$this->columnMapper->method('findAllByTable')->willReturn($this->columns([4, 2, 9, 1]));
+		$this->row2Mapper->method('find')->willReturn($this->row(7));
+
+		$row = $this->rowService->findInNode(7, 3, null, 'user1');
+
+		$this->assertSame($expected, array_keys($row->getColumnsByAlias()));
+	}
+
+	public function testARowOfTheViewHasItsColumnsInTheOrderOfTheView(): void {
+		$view = $this->view(5, 3);
+		$view->setColumns('[{"columnId":4,"order":2},{"columnId":1,"order":3},{"columnId":9,"order":1}]');
+		$this->viewMapper->method('find')->willReturn($view);
+		$this->permissionsService->method('canReadRowsByElementId')->willReturn(true);
+		$this->row2Mapper->method('isRowInViewPresent')->willReturn(true);
+		$this->columnMapper->method('findAll')->willReturn($this->columns([1, 4, 9]));
+		$this->row2Mapper->method('find')->willReturn($this->row(7));
+
+		$row = $this->rowService->findInNode(7, null, 5, 'user1');
+
+		$this->assertSame(['c9', 'c4', 'c1'], array_keys($row->getColumnsByAlias()));
 	}
 }
