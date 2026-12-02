@@ -1801,12 +1801,12 @@ class FeatureContext implements Context {
 	}
 
 	/**
-	 * @Then the listed object of row :rowAlias has the uuid of row :targetRowAlias as :columnAlias
+	 * @Then the listed object of row :rowAlias has the row id of row :targetRowAlias as :columnAlias
 	 */
 	public function theListedObjectOfRowRelatesTo(string $rowAlias, string $targetRowAlias, string $columnAlias): void {
 		$object = $this->findListedObject($rowAlias);
 		$technicalName = $this->collectionManager->getByAlias('column', $columnAlias)['technicalName'];
-		Assert::assertSame($this->collectionManager->getByAlias('row', $targetRowAlias)['uuid'], $object[$technicalName]);
+		Assert::assertSame($this->collectionManager->getByAlias('row', $targetRowAlias)['id'], $object[$technicalName]);
 	}
 
 	private function findListedObject(string $rowAlias): array {

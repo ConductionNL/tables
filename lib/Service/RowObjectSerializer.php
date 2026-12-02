@@ -111,7 +111,7 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * @param array<int, ?string> $relationTargets the uuid per existing target row id, null while it has none
+	 * @param array<int, true> $relationTargets the existing target row ids, as keys
 	 */
 	private function value(Column $column, mixed $value, array $relationTargets): mixed {
 		if ($value === null || $value === '') {
@@ -126,17 +126,12 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * The uuid of the target row; its row id while the target has no uuid yet (rows created
-	 * before uuids get theirs from a background job); null when the target row no longer
-	 * exists.
+	 * The row id of the target row; null when the target row no longer exists.
 	 *
-	 * @param array<int, ?string> $relationTargets
+	 * @param array<int, true> $relationTargets
 	 */
-	private function relation(int $targetRowId, array $relationTargets): string|int|null {
-		if (!array_key_exists($targetRowId, $relationTargets)) {
-			return null;
-		}
-		return $relationTargets[$targetRowId] ?? $targetRowId;
+	private function relation(int $targetRowId, array $relationTargets): ?int {
+		return isset($relationTargets[$targetRowId]) ? $targetRowId : null;
 	}
 
 	private function isPlainDatetime(Column $column): bool {
@@ -181,7 +176,7 @@ class RowObjectSerializer {
 
 	/**
 	 * @param Row2[] $rows
-	 * @return array<int, ?string> the uuid per existing target row id, null while it has none
+	 * @return array<int, true> the existing target row ids, as keys
 	 * @throws InternalError
 	 */
 	private function loadRelationTargets(array $rows): array {
@@ -199,7 +194,7 @@ class RowObjectSerializer {
 			return [];
 		}
 		try {
-			return $this->rowSleeveMapper->findUuidsByIds($targetRowIds);
+			return $this->rowSleeveMapper->findExistingIds($targetRowIds);
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());

@@ -21,7 +21,6 @@ use Psr\Log\LoggerInterface;
 
 class RowObjectSerializerTest extends TestCase {
 	private const ROW_UUID = '0199f1a0-7c3e-7d2a-9b1e-4f5a6b7c8d9e';
-	private const TARGET_UUID = '0199f1a0-0000-7000-8000-000000000042';
 
 	private RowSleeveMapper&MockObject $rowSleeveMapper;
 	private LoggerInterface&MockObject $logger;
@@ -166,19 +165,23 @@ class RowObjectSerializerTest extends TestCase {
 		);
 	}
 
-	public function testRelationBecomesTheUuidOfItsTarget(): void {
+	public function testRelationBecomesTheRowIdOfItsTarget(): void {
 		$this->rowSleeveMapper->expects($this->once())
-			->method('findUuidsByIds')
-			->with([42, 43, 44])
-			->willReturn([42 => self::TARGET_UUID, 43 => null]);
+			->method('findExistingIds')
+			->with([42, 43])
+			->willReturn([42 => true]);
 
-		$objects = $this->serializer->serializeAll([$this->row([5 => 42]), $this->row([5 => 43]), $this->row([5 => 44])]);
+		$objects = $this->serializer->serializeAll([$this->row([5 => '42']), $this->row([5 => 43])]);
 
-		$this->assertSame(self::TARGET_UUID, $objects[0]['project']);
-		// a target without a uuid yet keeps its row id instead of losing the relation
-		$this->assertSame(43, $objects[1]['project']);
+		$this->assertSame(42, $objects[0]['project']);
 		// a target that no longer exists is no relation
-		$this->assertNull($objects[2]['project']);
+		$this->assertNull($objects[1]['project']);
+	}
+
+	public function testRowsWithoutRelationsLookNothingUp(): void {
+		$this->rowSleeveMapper->expects($this->never())->method('findExistingIds');
+
+		$this->assertNull($this->serializer->serialize($this->row([1 => 'Alice']))['project']);
 	}
 
 	public function testOtherValuesAndEmptyCells(): void {

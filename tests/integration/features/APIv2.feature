@@ -776,7 +776,7 @@ Feature: APIv2
       | meeting       | "2026-10-16T14:30:00+00:00" |
       | starts        | "09:30"                 |
       | website       | {"title":"Nextcloud","url":"https://nextcloud.com","providerId":"url"} |
-    And the listed object of row "first" has the uuid of row "target" as "project"
+    And the listed object of row "first" has the row id of row "target" as "project"
     And the listed object of row "second" has following values
       | name          | "Empty"                 |
       | meeting       | null                    |
@@ -789,7 +789,7 @@ Feature: APIv2
     Then the listed objects have exactly the properties "name,project"
     And the listed object of row "first" has following values
       | name          | "AHA"                   |
-    And the listed object of row "first" has the uuid of row "target" as "project"
+    And the listed object of row "first" has the row id of row "target" as "project"
 
   @api2 @rows
   Scenario: Try to create rows via v2 with permissions

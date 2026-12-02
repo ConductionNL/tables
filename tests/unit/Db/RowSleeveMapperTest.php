@@ -98,39 +98,24 @@ class RowSleeveMapperTest extends DatabaseTestCase {
 		$this->assertNull($this->mapper->find($second)->getUuid());
 	}
 
-	public function testFindUuidsByIdsReturnsTheUuidPerRowId(): void {
+	public function testFindExistingIdsLeavesOutMissingRowsAndDuplicates(): void {
 		$first = $this->mapper->insert($this->sleeve());
 		$second = $this->mapper->insert($this->sleeve());
 
-		$uuids = $this->mapper->findUuidsByIds([$first->getId(), $second->getId(), $first->getId()]);
+		$existing = $this->mapper->findExistingIds([$first->getId(), $second->getId() + 1000, $second->getId(), $first->getId()]);
 
-		ksort($uuids);
-		$this->assertSame([$first->getId() => $first->getUuid(), $second->getId() => $second->getUuid()], $uuids);
+		ksort($existing);
+		$this->assertSame([$first->getId() => true, $second->getId() => true], $existing);
 	}
 
-	public function testFindUuidsByIdsGivesNullForARowWithoutAUuidAndLeavesOutMissingRows(): void {
-		$withUuid = $this->mapper->insert($this->sleeve());
-		$withoutUuid = $this->mapper->insert($this->sleeve());
-		$qb = $this->connectionAdapter->getQueryBuilder();
-		$qb->update('tables_row_sleeves')
-			->set('uuid', $qb->createNamedParameter(null))
-			->where($qb->expr()->eq('id', $qb->createNamedParameter($withoutUuid->getId())))
-			->executeStatement();
-
-		$uuids = $this->mapper->findUuidsByIds([$withUuid->getId(), $withoutUuid->getId(), $withoutUuid->getId() + 1000]);
-
-		ksort($uuids);
-		$this->assertSame([$withUuid->getId() => $withUuid->getUuid(), $withoutUuid->getId() => null], $uuids);
-	}
-
-	public function testFindUuidsByIdsReadsEveryChunk(): void {
+	public function testFindExistingIdsReadsEveryChunk(): void {
 		$first = $this->mapper->insert($this->sleeve());
 		$last = $this->mapper->insert($this->sleeve());
 		$missingIds = range($last->getId() + 1, $last->getId() + 1500);
 
-		$uuids = $this->mapper->findUuidsByIds([$first->getId(), ...$missingIds, $last->getId()]);
+		$existing = $this->mapper->findExistingIds([$first->getId(), ...$missingIds, $last->getId()]);
 
-		ksort($uuids);
-		$this->assertSame([$first->getId() => $first->getUuid(), $last->getId() => $last->getUuid()], $uuids);
+		ksort($existing);
+		$this->assertSame([$first->getId() => true, $last->getId() => true], $existing);
 	}
 }
