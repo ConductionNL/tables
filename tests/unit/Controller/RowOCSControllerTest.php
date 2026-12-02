@@ -32,12 +32,12 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class RowOCSControllerTest extends TestCase {
+	private const UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f';
+
 	private RowService&MockObject $rowService;
 	private TableService&MockObject $tableService;
 	private FederationService&MockObject $federationService;
 	private RowObjectSerializer&MockObject $rowObjectSerializer;
-	private const UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f';
-
 	private RowOCSController $controller;
 	private ?string $responseFormat = 'json';
 
@@ -67,7 +67,7 @@ class RowOCSControllerTest extends TestCase {
 	private function row(int $rowId): Row2 {
 		$row = new Row2();
 		$row->setId($rowId);
-		$row->setUuid('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f');
+		$row->setUuid(self::UUID);
 		$row->setTableId(3);
 		return $row;
 	}
@@ -224,10 +224,10 @@ class RowOCSControllerTest extends TestCase {
 		$this->responseFormat = $format;
 		$this->rowService->method('findInNode')->willReturn($this->row(7));
 		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(7)], 'total' => 1]);
-		$object = ['@self' => ['id' => self::UUID, 'rowId' => 7, 'updatedBy' => null], 'name' => 'Alice', 'age' => null];
+		$object = ['@self' => ['id' => 7, 'uuid' => self::UUID, 'updatedBy' => null], 'name' => 'Alice', 'age' => null];
 		$this->rowObjectSerializer->method('serialize')->willReturn($object);
 		$this->rowObjectSerializer->method('serializeAll')->willReturn([$object]);
-		$shaped = ['self' => ['@attributes' => ['id' => self::UUID, 'rowId' => '7']], 'name' => 'Alice', 'age' => ['@attributes' => ['nil' => 'true']]];
+		$shaped = ['self' => ['@attributes' => ['id' => '7', 'uuid' => self::UUID]], 'name' => 'Alice', 'age' => ['@attributes' => ['nil' => 'true']]];
 
 		$row = $this->controller->getRow('tables', 3, 7, 'object');
 		$rows = $this->controller->getRows('tables', 3, shape: 'object');
@@ -237,7 +237,9 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_OK, $rows->getStatus());
 		$this->assertSame([$shaped], $rows->getData()['results']);
 		$xml = simplexml_load_string((new V2Response($row, 'xml'))->render());
-		$this->assertSame(self::UUID, (string)$xml->data->self['id']);
+		$this->assertSame('7', (string)$xml->data->self['id']);
+		$this->assertSame(self::UUID, (string)$xml->data->self['uuid']);
+		$this->assertNull($xml->data->self['rowId']);
 		$this->assertSame('Alice', (string)$xml->data->name);
 		$this->assertSame('true', (string)$xml->data->age['nil']);
 	}
@@ -249,20 +251,20 @@ class RowOCSControllerTest extends TestCase {
 		$this->responseFormat = $format;
 		$this->rowService->expects($this->once())->method('create')->willReturn($this->row(7));
 		$this->rowService->expects($this->once())->method('updateSet')->willReturn($this->row(7));
-		$this->rowObjectSerializer->method('serialize')->willReturn(['@self' => ['rowId' => 7], 'done' => true]);
+		$this->rowObjectSerializer->method('serialize')->willReturn(['@self' => ['id' => 7, 'uuid' => null], 'done' => true]);
 
 		foreach ([
 			$this->controller->createRow('tables', 3, ['done' => true], 'object'),
 			$this->controller->updateRow('tables', 3, 7, ['done' => true], 'object'),
 		] as $response) {
 			$this->assertSame(Http::STATUS_OK, $response->getStatus());
-			$this->assertSame(['self' => ['@attributes' => ['rowId' => '7']], 'done' => 'true'], $response->getData());
+			$this->assertSame(['self' => ['@attributes' => ['id' => '7']], 'done' => 'true'], $response->getData());
 		}
 	}
 
 	public function testTheObjectShapeIsNotShapedForXmlInAJsonResponse(): void {
 		$this->rowService->method('findInNode')->willReturn($this->row(7));
-		$object = ['@self' => ['id' => self::UUID, 'updatedBy' => null], 'done' => true, 'age' => null];
+		$object = ['@self' => ['id' => 7, 'uuid' => self::UUID, 'updatedBy' => null], 'done' => true, 'age' => null];
 		$this->rowObjectSerializer->method('serialize')->willReturn($object);
 
 		$this->assertSame($object, $this->controller->getRow('tables', 3, 7, 'object')->getData());

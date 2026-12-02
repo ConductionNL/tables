@@ -27,12 +27,12 @@ class RowObjectXmlShaperTest extends TestCase {
 	}
 
 	/**
-	 * @return array{'@self': array{id: ?string, rowId: int, tableId: int, createdBy: ?string, createdAt: ?string, updatedBy: ?string, updatedAt: ?string}}
+	 * @return array{'@self': array{id: int, uuid: ?string, tableId: int, createdBy: ?string, createdAt: ?string, updatedBy: ?string, updatedAt: ?string}}
 	 */
 	private function self(?string $uuid = self::UUID): array {
 		return ['@self' => [
-			'id' => $uuid,
-			'rowId' => 7,
+			'id' => 7,
+			'uuid' => $uuid,
 			'tableId' => 3,
 			'createdBy' => 'alice',
 			'createdAt' => '2026-10-16T14:30:00+00:00',
@@ -44,8 +44,8 @@ class RowObjectXmlShaperTest extends TestCase {
 	public function testSelfBecomesAnElementWithAnAttributePerMember(): void {
 		$this->assertSame(
 			['self' => ['@attributes' => [
-				'id' => self::UUID,
-				'rowId' => '7',
+				'id' => '7',
+				'uuid' => self::UUID,
 				'tableId' => '3',
 				'createdBy' => 'alice',
 				'createdAt' => '2026-10-16T14:30:00+00:00',
@@ -57,10 +57,10 @@ class RowObjectXmlShaperTest extends TestCase {
 	public function testANullSelfMemberIsLeftOut(): void {
 		$attributes = $this->shaper->shapeRow($this->self(null))['self']['@attributes'];
 
-		$this->assertArrayNotHasKey('id', $attributes);
+		$this->assertArrayNotHasKey('uuid', $attributes);
 		$this->assertArrayNotHasKey('updatedBy', $attributes);
 		$this->assertArrayNotHasKey('updatedAt', $attributes);
-		$this->assertSame('7', $attributes['rowId']);
+		$this->assertSame('7', $attributes['id']);
 	}
 
 	public function testScalarsBecomeText(): void {
@@ -158,10 +158,10 @@ class RowObjectXmlShaperTest extends TestCase {
 
 	public function testShapeRowsShapesEachRow(): void {
 		$this->assertSame(
-			[['self' => ['@attributes' => ['id' => 'a', 'rowId' => '1']], 'name' => 'Alice'], ['self' => ['@attributes' => ['rowId' => '2']], 'name' => self::NIL]],
+			[['self' => ['@attributes' => ['id' => '1', 'uuid' => 'a']], 'name' => 'Alice'], ['self' => ['@attributes' => ['id' => '2']], 'name' => self::NIL]],
 			$this->shaper->shapeRows([
-				['@self' => ['id' => 'a', 'rowId' => 1], 'name' => 'Alice'],
-				['@self' => ['id' => null, 'rowId' => 2], 'name' => null],
+				['@self' => ['id' => 1, 'uuid' => 'a'], 'name' => 'Alice'],
+				['@self' => ['id' => 2, 'uuid' => null], 'name' => null],
 			]),
 		);
 	}
@@ -207,8 +207,9 @@ class RowObjectXmlShaperTest extends TestCase {
 			$this->assertSame('1', (string)$document->data->total);
 			$row = $document->data->results->element[0];
 			$this->assertCount(1, $document->data->results->element);
-			$this->assertSame(self::UUID, (string)$row->self['id']);
-			$this->assertSame('7', (string)$row->self['rowId']);
+			$this->assertSame('7', (string)$row->self['id']);
+			$this->assertSame(self::UUID, (string)$row->self['uuid']);
+			$this->assertNull($row->self['rowId']);
 			$this->assertSame('alice', (string)$row->self['createdBy']);
 			$this->assertNull($row->self['updatedBy']);
 			$this->assertSame('', (string)$row->self);
