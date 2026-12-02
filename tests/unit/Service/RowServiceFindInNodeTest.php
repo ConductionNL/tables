@@ -10,9 +10,11 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Activity\ActivityManager;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
@@ -34,6 +36,7 @@ class RowServiceFindInNodeTest extends TestCase {
 	private PermissionsService&MockObject $permissionsService;
 	private ColumnMapper&MockObject $columnMapper;
 	private ViewMapper&MockObject $viewMapper;
+	private TableMapper&MockObject $tableMapper;
 	private Row2Mapper&MockObject $row2Mapper;
 	private RowService $rowService;
 
@@ -41,6 +44,7 @@ class RowServiceFindInNodeTest extends TestCase {
 		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
+		$this->tableMapper = $this->createMock(TableMapper::class);
 		$this->row2Mapper = $this->createMock(Row2Mapper::class);
 		$this->rowService = new RowService(
 			$this->createMock(LoggerInterface::class),
@@ -48,7 +52,7 @@ class RowServiceFindInNodeTest extends TestCase {
 			$this->permissionsService,
 			$this->columnMapper,
 			$this->viewMapper,
-			$this->createMock(TableMapper::class),
+			$this->tableMapper,
 			$this->row2Mapper,
 			$this->createMock(IEventDispatcher::class),
 			$this->createMock(ColumnsHelper::class),
@@ -65,6 +69,19 @@ class RowServiceFindInNodeTest extends TestCase {
 		$view->setId($viewId);
 		$view->setTableId($tableId);
 		return $view;
+	}
+
+	/**
+	 * @param list<int> $columnIds
+	 * @return list<Column>
+	 */
+	private function columns(array $columnIds): array {
+		return array_map(static function (int $columnId): Column {
+			$column = new Column();
+			$column->setId($columnId);
+			$column->setTechnicalName('c' . $columnId);
+			return $column;
+		}, $columnIds);
 	}
 
 	private function row(int $rowId): Row2 {
@@ -130,5 +147,49 @@ class RowServiceFindInNodeTest extends TestCase {
 
 		$this->expectException(NotFoundError::class);
 		$this->rowService->findInNode(7, null, 5, 'user1');
+	}
+
+	/**
+	 * @return array<string, array{?string, list<string>}>
+	 */
+	public static function tableColumnOrders(): array {
+		return [
+			'the listed columns first, then the others as created' => ['[{"columnId":9,"order":1},{"columnId":2,"order":2}]', ['c9', 'c2', 'c1', 'c4']],
+			'listed out of order' => ['[{"columnId":2,"order":5},{"columnId":4,"order":1},{"columnId":1,"order":3},{"columnId":9,"order":2}]', ['c4', 'c9', 'c1', 'c2']],
+			'no column order: as created' => [null, ['c1', 'c2', 'c4', 'c9']],
+		];
+	}
+
+	/**
+	 * @dataProvider tableColumnOrders
+	 * @param list<string> $expected
+	 */
+	public function testARowOfTheTableHasItsColumnsInTheOrderOfTheTable(?string $columnOrder, array $expected): void {
+		$table = new Table();
+		$table->setId(3);
+		$table->setColumnOrder($columnOrder);
+		$this->tableMapper->method('find')->with(3)->willReturn($table);
+		$this->row2Mapper->method('getTableIdForRow')->willReturn(3);
+		$this->permissionsService->method('canReadRowsByElementId')->willReturn(true);
+		$this->columnMapper->method('findAllByTable')->willReturn($this->columns([4, 2, 9, 1]));
+		$this->row2Mapper->method('find')->willReturn($this->row(7));
+
+		$row = $this->rowService->findInNode(7, 3, null, 'user1');
+
+		$this->assertSame($expected, array_keys($row->getColumnsByAlias()));
+	}
+
+	public function testARowOfTheViewHasItsColumnsInTheOrderOfTheView(): void {
+		$view = $this->view(5, 3);
+		$view->setColumns('[{"columnId":4,"order":2},{"columnId":1,"order":3},{"columnId":9,"order":1}]');
+		$this->viewMapper->method('find')->willReturn($view);
+		$this->permissionsService->method('canReadRowsByElementId')->willReturn(true);
+		$this->row2Mapper->method('isRowInViewPresent')->willReturn(true);
+		$this->columnMapper->method('findAll')->willReturn($this->columns([1, 4, 9]));
+		$this->row2Mapper->method('find')->willReturn($this->row(7));
+
+		$row = $this->rowService->findInNode(7, null, 5, 'user1');
+
+		$this->assertSame(['c9', 'c4', 'c1'], array_keys($row->getColumnsByAlias()));
 	}
 }
