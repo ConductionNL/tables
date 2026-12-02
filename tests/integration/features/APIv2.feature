@@ -802,9 +802,21 @@ Feature: APIv2
     And the listed objects have exactly the properties "name,project"
     When user "participant1-v2" gets row "target" of table "object-shape" using v2 in the object shape
     Then the reported status is 404
-    # only a row id is a row identifier; PUT and DELETE share the path, hence 405
+    # only a row id is a row identifier: a uuid in the path matches no route
     When user "participant1-v2" gets row "first" of table "object-shape" by its uuid using v2
-    Then the reported status is 405
+    Then the reported status is 404
+    When user "participant1-v2" updates row "first" of table "object-shape" by its uuid using v2 with following values
+      | name          | Changed                 |
+    Then the reported status is 404
+    When user "participant1-v2" deletes row "first" of table "object-shape" by its uuid using v2
+    Then the reported status is 404
+    When user "participant1-v2" deletes row "second" of view "object-view" by its uuid using v2
+    Then the reported status is 404
+    And the user "participant1-v2" fetches table "object-shape", it has exactly these rows "first,second"
+    When user "participant1-v2" gets row "first" of table "object-shape" using v2 in the object shape
+    Then the reported status is 200
+    And the listed object of row "first" has following values
+      | name          | "AHA"                   |
 
   @api2 @rows
   Scenario: Write a relation via v2 in the object shape by row id or label, never by uuid

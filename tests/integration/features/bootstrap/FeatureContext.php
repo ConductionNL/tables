@@ -1798,6 +1798,32 @@ class FeatureContext implements Context {
 	}
 
 	/**
+	 * @When user :user updates row :rowAlias of :nodeType :nodeAlias by its uuid using v2 with following values
+	 *
+	 * @param TableNode $properties column aliases and their values
+	 */
+	public function userUpdatesRowV2ByItsUuid(string $user, string $rowAlias, string $nodeType, string $nodeAlias, TableNode $properties): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$data = [];
+		foreach ($properties->getRows() as $property) {
+			$data[$this->collectionManager->getByAlias('column', $property[0])['id']] = $property[1];
+		}
+		$this->sendOcsRequest('PUT', sprintf('/apps/tables/api/2/%ss/%d/rows/%s', $nodeType, $node['id'], $row['uuid']), ['data' => $data]);
+	}
+
+	/**
+	 * @When user :user deletes row :rowAlias of :nodeType :nodeAlias by its uuid using v2
+	 */
+	public function userDeletesRowV2ByItsUuid(string $user, string $rowAlias, string $nodeType, string $nodeAlias): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$this->sendOcsRequest('DELETE', sprintf('/apps/tables/api/2/%ss/%d/rows/%s', $nodeType, $node['id'], $row['uuid']));
+	}
+
+	/**
 	 * Writes values in the object shape; when the write succeeds the row returned is the
 	 * only listed object, for the steps below.
 	 *
