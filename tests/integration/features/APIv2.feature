@@ -893,7 +893,7 @@ Feature: APIv2
       | amount        | nil                     |
       | done          | true                    |
       | website       | <title>Nextcloud</title><url>https://nextcloud.com</url><providerId>url</providerId> |
-    And the XML object of row "xml-first" has the uuid of row "xml-target" as "project"
+    And the XML object of row "xml-first" has the row id of row "xml-target" as "project"
     When user "participant1-v2" creates a row in table "xml-shape" using v2 in the object shape as XML with
       | missing       | "x"                     |
       | 1st           | "x"                     |

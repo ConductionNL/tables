@@ -1780,7 +1780,7 @@ class FeatureContext implements Context {
 		$this->setCurrentUser($user);
 		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
 		$row = $this->collectionManager->getByAlias('row', $rowAlias);
-		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows/%s?shape=object&format=xml', $nodeType, $node['id'], $row['uuid']));
+		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows/%d?shape=object&format=xml', $nodeType, $node['id'], $row['id']));
 		$this->xmlData = $this->xmlDataFromResponse();
 	}
 
@@ -1819,8 +1819,10 @@ class FeatureContext implements Context {
 	public function theXmlObjectIsRowWithFollowingValues(string $rowAlias, TableNode $properties): void {
 		Assert::assertEquals(200, $this->response->getStatusCode());
 		$row = $this->collectionManager->getByAlias('row', $rowAlias);
-		Assert::assertSame($row['uuid'], (string)$this->xmlData->self['id']);
-		Assert::assertSame((string)$row['id'], (string)$this->xmlData->self['rowId']);
+		Assert::assertSame((string)$row['id'], (string)$this->xmlData->self['id']);
+		Assert::assertNotEmpty($row['uuid']);
+		Assert::assertSame($row['uuid'], (string)$this->xmlData->self['uuid']);
+		Assert::assertNull($this->xmlData->self['rowId']);
 		foreach ($properties->getRows() as $property) {
 			$technicalName = $this->collectionManager->getByAlias('column', $property[0])['technicalName'];
 			$element = $this->xmlData->{$technicalName};
@@ -1830,12 +1832,12 @@ class FeatureContext implements Context {
 	}
 
 	/**
-	 * @Then the XML object of row :rowAlias has the uuid of row :targetRowAlias as :columnAlias
+	 * @Then the XML object of row :rowAlias has the row id of row :targetRowAlias as :columnAlias
 	 */
-	public function theXmlObjectRelatesTo(string $rowAlias, string $targetRowAlias, string $columnAlias): void {
-		Assert::assertSame($this->collectionManager->getByAlias('row', $rowAlias)['uuid'], (string)$this->xmlData->self['id']);
+	public function theXmlObjectHasTheRowIdOfRowAs(string $rowAlias, string $targetRowAlias, string $columnAlias): void {
+		Assert::assertSame((string)$this->collectionManager->getByAlias('row', $rowAlias)['id'], (string)$this->xmlData->self['id']);
 		$technicalName = $this->collectionManager->getByAlias('column', $columnAlias)['technicalName'];
-		Assert::assertSame($this->collectionManager->getByAlias('row', $targetRowAlias)['uuid'], (string)$this->xmlData->{$technicalName});
+		Assert::assertSame((string)$this->collectionManager->getByAlias('row', $targetRowAlias)['id'], (string)$this->xmlData->{$technicalName});
 	}
 
 	/**
