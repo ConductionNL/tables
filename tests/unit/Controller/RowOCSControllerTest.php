@@ -112,15 +112,15 @@ class RowOCSControllerTest extends TestCase {
 			->method('findPage')
 			->with(
 				$this->callback(fn (RowListQuery $query): bool => $query->sort === [['field' => 'owner', 'mode' => 'DESC']]
-					&& $query->filters === [['field' => 'owner', 'operator' => null, 'value' => self::UUID]]),
+					&& $query->filters === [['field' => 'owner', 'operator' => null, 'value' => '12']]),
 				3,
 				null,
 				'user1',
 			)
 			->willReturn(['rows' => [$this->row(7)], 'total' => 1]);
-		$this->rowObjectSerializer->method('serializeAll')->willReturn([['@self' => ['id' => self::UUID], 'owner' => self::UUID]]);
+		$this->rowObjectSerializer->method('serializeAll')->willReturn([['@self' => ['id' => 7, 'uuid' => self::UUID], 'owner' => 12]]);
 
-		$response = $this->controller->getRows('tables', 3, sort: '-owner', filter: ['owner' => self::UUID], shape: $shape);
+		$response = $this->controller->getRows('tables', 3, sort: '-owner', filter: ['owner' => '12'], shape: $shape);
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame(1, $response->getData()['total']);

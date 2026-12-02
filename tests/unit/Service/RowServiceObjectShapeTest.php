@@ -12,7 +12,6 @@ namespace OCA\Tables\Tests\Unit\Service;
 use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
-use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -38,7 +37,6 @@ use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IConfig;
 use PHPUnit\Framework\MockObject\MockObject;
-use Psr\Log\LoggerInterface;
 
 /**
  * Writes and reads rows of the shared Row2Mapper test table in the object shape, through
@@ -139,7 +137,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
 			$this->createMock(RowVisibilityService::class),
-			new RowQueryResolver($this->createMock(RowSleeveMapper::class), $this->createMock(ViewMapper::class), $this->createMock(LoggerInterface::class)),
+			new RowQueryResolver(),
 			new RowObjectInputConverter($instanceTimezone, $this->serializer),
 		);
 	}

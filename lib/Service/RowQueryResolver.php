@@ -13,16 +13,8 @@ use DateTimeImmutable;
 use DateTimeZone;
 use OCA\Tables\Constants\FilterOperator;
 use OCA\Tables\Db\Column;
-use OCA\Tables\Db\RowSleeveMapper;
-use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
-use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Model\RowListQuery;
-use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
-use OCP\AppFramework\Db\DoesNotExistException;
-use OCP\AppFramework\Db\MultipleObjectsReturnedException;
-use OCP\DB\Exception;
-use Psr\Log\LoggerInterface;
 
 /**
  * Resolves the field names of a rows listing against the columns a user can see in a
@@ -31,11 +23,6 @@ use Psr\Log\LoggerInterface;
  * Filters are a list of OR groups, each a list of filters that must all match. The view
  * filter always applies: the request filters and one search condition are added to each
  * of its OR groups, so a request can never widen the view.
- *
- * A relation filter takes the row id of the target, or its uuid, which is looked up in
- * the table the relation points to (the table of the view, for a view). A uuid that is
- * no row there stands for a row that does not exist: is-equal matches no row, and
- * is-not-equal every row with a target, as for a row id that does not exist.
  *
  * @psalm-type ResolvedFilter = array{columnId: int, operator: string, value: string, literal?: true}
  * @psalm-type ResolvedSortRule = array{columnId: int, mode: 'ASC'|'DESC'}
@@ -61,7 +48,8 @@ class RowQueryResolver {
 		Column::TYPE_META_UPDATED_AT => 'meta-datetime',
 	];
 	private const NUMBER_TYPES = ['number', 'number-stars', 'number-progress'];
-	// row ids are stored in INTEGER columns
+	// row ids, stored in INTEGER columns
+	private const ID_TYPES = ['relation', 'meta-id'];
 	private const MAX_ID = 2147483647;
 	/**
 	 * The format each date or time type stores its values in, and how to say it: date and
@@ -119,41 +107,27 @@ class RowQueryResolver {
 		'meta-datetime' => [...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 	];
 
-	public function __construct(
-		private readonly RowSleeveMapper $rowSleeveMapper,
-		private readonly ViewMapper $viewMapper,
-		private readonly LoggerInterface $logger,
-	) {
-	}
-
 	/**
 	 * @param Column[] $columns the columns the user can see, in display order
 	 * @param array $viewFilter the filter of the view, or an empty array for a table
 	 * @param list<ResolvedSortRule> $defaultSort the sort of the table or view
 	 * @return RowListCriteria
 	 * @throws BadRequestError
-	 * @throws InternalError
 	 */
 	public function resolve(RowListQuery $query, array $columns, array $viewFilter, array $defaultSort): array {
 		$columnsByName = $this->indexColumnsByName($columns);
 
-		$requestFilters = [];
-		$hasUnmatchableFilter = false;
-		foreach ($query->filters as $filter) {
-			$resolvedFilter = $this->resolveFilter($filter, $columnsByName);
-			if ($resolvedFilter === null) {
-				$hasUnmatchableFilter = true;
-				continue;
-			}
-			$requestFilters[] = $resolvedFilter;
-		}
+		$requestFilters = array_map(
+			fn (array $filter): array => $this->resolveFilter($filter, $columnsByName),
+			$query->filters,
+		);
 		$searchFilters = $query->search === null ? [null] : $this->buildSearchFilters($query->search, $columns);
 
 		return [
 			'columnIds' => $this->resolveFields($query->fields, $columns, $columnsByName),
 			'filter' => $this->combineFilters($viewFilter, $requestFilters, $searchFilters),
 			'sort' => $query->sort === [] ? $defaultSort : $this->resolveSort($query->sort, $columnsByName),
-			'matchesNothing' => $searchFilters === [] || $hasUnmatchableFilter,
+			'matchesNothing' => $searchFilters === [],
 		];
 	}
 
@@ -236,79 +210,19 @@ class RowQueryResolver {
 	/**
 	 * @param array{field: string, operator: ?FilterOperator, value: string} $filter
 	 * @param array<array-key, Column> $columnsByName
-	 * @return ResolvedFilter|null null for a filter that matches no row
+	 * @return ResolvedFilter
 	 * @throws BadRequestError
-	 * @throws InternalError
 	 */
-	private function resolveFilter(array $filter, array $columnsByName): ?array {
+	private function resolveFilter(array $filter, array $columnsByName): array {
 		$columnId = $this->resolveColumnId($filter['field'], $columnsByName);
 		$column = $columnId > 0 ? $columnsByName[$columnId] : null;
 		$operator = $filter['operator'] ?? $this->defaultOperator($column);
 		$typeKey = $column === null ? (self::META_FIELD_TYPES[$columnId] ?? '') : $this->columnTypeKey($column);
 		$value = $typeKey === 'meta-datetime' ? $this->metaDatetimeInUtc($filter['value']) : $filter['value'];
 
-		$isTargetUuid = $column !== null && $typeKey === 'relation' && $this->isUuidFilter($operator, $value);
-		if (!$isTargetUuid) {
-			$this->assertFilterFitsField($filter['field'], $typeKey, $operator, $value);
-			return ['columnId' => $columnId, 'operator' => $operator->value, 'value' => $value, 'literal' => true];
-		}
+		$this->assertFilterFitsField($filter['field'], $typeKey, $operator, $value);
 
-		$targetRowId = $this->findTargetRowId($column, $value);
-		if ($targetRowId !== null) {
-			return ['columnId' => $columnId, 'operator' => $operator->value, 'value' => (string)$targetRowId, 'literal' => true];
-		}
-		if ($operator === FilterOperator::IS_NOT_EQUAL) {
-			return ['columnId' => $columnId, 'operator' => FilterOperator::IS_NOT_EMPTY->value, 'value' => '', 'literal' => true];
-		}
-		return null;
-	}
-
-	private function isUuidFilter(FilterOperator $operator, string $value): bool {
-		return in_array($operator, [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL], true) && Uuid::isValid($value);
-	}
-
-	/**
-	 * The id of the row with the uuid in the table the relation points to, null when there is none.
-	 *
-	 * @throws InternalError
-	 */
-	private function findTargetRowId(Column $relationColumn, string $uuid): ?int {
-		$targetTableId = $this->findTargetTableId($relationColumn);
-		if ($targetTableId === null) {
-			return null;
-		}
-		try {
-			return $this->rowSleeveMapper->findIdByUuid(strtolower($uuid), $targetTableId);
-		} catch (Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-	}
-
-	/**
-	 * @throws InternalError
-	 */
-	private function findTargetTableId(Column $relationColumn): ?int {
-		$settings = $relationColumn->getCustomSettingsArray();
-		$targetId = $settings[Column::RELATION_TARGET_ID] ?? null;
-		if (!is_numeric($targetId)) {
-			return null;
-		}
-		$relationType = $settings[Column::RELATION_TYPE] ?? null;
-		if ($relationType === Column::RELATION_TYPE_TABLE) {
-			return (int)$targetId;
-		}
-		if ($relationType !== Column::RELATION_TYPE_VIEW) {
-			return null;
-		}
-		try {
-			return $this->viewMapper->find((int)$targetId)->getTableId();
-		} catch (DoesNotExistException) {
-			return null;
-		} catch (MultipleObjectsReturnedException|Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
-			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
+		return ['columnId' => $columnId, 'operator' => $operator->value, 'value' => $value, 'literal' => true];
 	}
 
 	/**
@@ -382,10 +296,8 @@ class RowQueryResolver {
 		if (in_array($typeKey, self::NUMBER_TYPES, true) && preg_match('/^-?\d{1,15}(\.\d+)?\z/', $value) !== 1) {
 			throw new BadRequestError(sprintf('%s can only be filtered by a number, written with digits and an optional decimal point.', $field));
 		}
-		if ($typeKey === 'relation' && !$this->isRowId($value)) {
-			throw new BadRequestError(sprintf('%s can only be filtered by a row id or the uuid of a row.', $field));
-		}
-		if ($typeKey === 'meta-id' && !$this->isRowId($value)) {
+		if (in_array($typeKey, self::ID_TYPES, true)
+			&& (preg_match('/^\d{1,10}\z/', $value) !== 1 || (int)$value > self::MAX_ID)) {
 			throw new BadRequestError(sprintf('%s can only be filtered by a row id.', $field));
 		}
 		$storedFormat = self::STORED_FORMATS[$typeKey] ?? null;
@@ -398,10 +310,6 @@ class RowQueryResolver {
 		if ($typeKey === 'selection-check' && !in_array($value, ['true', 'false'], true)) {
 			throw new BadRequestError(sprintf('%s can only be filtered by true or false.', $field));
 		}
-	}
-
-	private function isRowId(string $value): bool {
-		return preg_match('/^\d{1,10}\z/', $value) === 1 && (int)$value <= self::MAX_ID;
 	}
 
 	/**
