@@ -135,7 +135,9 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 
 		$this->assertCount(5, $found['rows']);
 		foreach ($found['rows'] as $row) {
-			$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/', (string)$row->jsonSerialize()['uuid']);
+			$uuid = (string)$row->jsonSerialize()['uuid'];
+			$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $uuid);
+			$this->assertSame($this->rowSleeveMapper->find($row->getId())->getUuid(), $uuid);
 		}
 	}
 
