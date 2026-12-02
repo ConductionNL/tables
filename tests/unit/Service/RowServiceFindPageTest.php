@@ -323,6 +323,9 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		foreach ($found['rows'] as $row) {
 			$this->assertSame(['name', 'department'], array_keys($row->getColumnsByAlias()));
 		}
+
+		$single = $this->rowService->findInNode($found['rows'][0]->getId(), null, self::VIEW_ID, 'test_user');
+		$this->assertSame(['name', 'department'], array_keys($single->getColumnsByAlias()));
 	}
 
 	public function testASearchInAViewWithoutSearchableColumnsReturnsNothing(): void {
