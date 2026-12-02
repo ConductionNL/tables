@@ -1750,10 +1750,10 @@ class FeatureContext implements Context {
 	 */
 	public function theObjectOfTheLastCreatedRowHas(TableNode $properties): void {
 		$objects = $this->getDataFromResponse($this->response)['ocs']['data']['results'];
-		$matching = array_values(array_filter($objects, fn (array $object): bool => $object['@self']['rowId'] === $this->rowId));
+		$matching = array_values(array_filter($objects, fn (array $object): bool => $object['@self']['id'] === $this->rowId));
 		Assert::assertCount(1, $matching);
 		$object = $matching[0];
-		Assert::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $object['@self']['id']);
+		Assert::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $object['@self']['uuid']);
 		foreach ($properties->getRows() as $row) {
 			$technicalName = $this->collectionManager->getByAlias('column', $row[0])['technicalName'];
 			Assert::assertArrayHasKey($technicalName, $object);
@@ -1770,6 +1770,31 @@ class FeatureContext implements Context {
 		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows?shape=object', $nodeType, $node['id']));
 		Assert::assertEquals(200, $this->response->getStatusCode());
 		$this->listedObjects = $this->getDataFromResponse($this->response)['ocs']['data']['results'];
+	}
+
+	/**
+	 * Reads one row; when it is found it is the only listed object, for the steps below.
+	 *
+	 * @When user :user gets row :rowAlias of :nodeType :nodeAlias using v2 in the object shape
+	 */
+	public function userGetsRowV2InTheObjectShape(string $user, string $rowAlias, string $nodeType, string $nodeAlias): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows/%d?shape=object', $nodeType, $node['id'], $row['id']));
+		$this->listedObjects = $this->response->getStatusCode() === 200
+			? [$this->getDataFromResponse($this->response)['ocs']['data']]
+			: [];
+	}
+
+	/**
+	 * @When user :user gets row :rowAlias of :nodeType :nodeAlias by its uuid using v2
+	 */
+	public function userGetsRowV2ByItsUuid(string $user, string $rowAlias, string $nodeType, string $nodeAlias): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows/%s', $nodeType, $node['id'], $row['uuid']));
 	}
 
 	/**
@@ -1801,20 +1826,20 @@ class FeatureContext implements Context {
 	}
 
 	/**
-	 * @Then the listed object of row :rowAlias has the uuid of row :targetRowAlias as :columnAlias
+	 * @Then the listed object of row :rowAlias has the row id of row :targetRowAlias as :columnAlias
 	 */
 	public function theListedObjectOfRowRelatesTo(string $rowAlias, string $targetRowAlias, string $columnAlias): void {
 		$object = $this->findListedObject($rowAlias);
 		$technicalName = $this->collectionManager->getByAlias('column', $columnAlias)['technicalName'];
-		Assert::assertSame($this->collectionManager->getByAlias('row', $targetRowAlias)['uuid'], $object[$technicalName]);
+		Assert::assertSame($this->collectionManager->getByAlias('row', $targetRowAlias)['id'], $object[$technicalName]);
 	}
 
 	private function findListedObject(string $rowAlias): array {
 		$row = $this->collectionManager->getByAlias('row', $rowAlias);
-		$matching = array_values(array_filter($this->listedObjects, static fn (array $object): bool => $object['@self']['rowId'] === $row['id']));
+		$matching = array_values(array_filter($this->listedObjects, static fn (array $object): bool => $object['@self']['id'] === $row['id']));
 		Assert::assertCount(1, $matching);
-		Assert::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $matching[0]['@self']['id']);
-		Assert::assertSame($row['uuid'], $matching[0]['@self']['id']);
+		Assert::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $matching[0]['@self']['uuid']);
+		Assert::assertSame($row['uuid'], $matching[0]['@self']['uuid']);
 		return $matching[0];
 	}
 
@@ -2668,6 +2693,18 @@ class FeatureContext implements Context {
 	}
 
 	/**
+	 * @Then known Context :contextAlias contains no nodes
+	 */
+	public function knownContextContainsNoNodes(string $contextAlias): void {
+		$context = $this->collectionManager->getByAlias('context', $contextAlias);
+
+		Assert::assertSame([], $context['nodes']);
+		foreach ($context['pages'] as $page) {
+			Assert::assertSame([], $page['content']);
+		}
+	}
+
+	/**
 	 * @Then the reported status is :statusCode
 	 */
 	public function theReportedStatusIs(int $statusCode): void {
@@ -2871,6 +2908,41 @@ class FeatureContext implements Context {
 			'PUT',
 			sprintf('/apps/tables/api/2/contexts/%d', $context['id']),
 			['nodes' => $nodes]
+		);
+	}
+
+	/**
+	 * Sends a JSON body, because the form encoding of the step above can
+	 * express neither an object nor an empty list. An empty permissions cell
+	 * leaves the property out.
+	 *
+	 * @When user :user updates the nodes of the Context :contextAlias with a JSON :shape of
+	 */
+	public function userUpdatesNodesOfContextWithJson(string $user, string $contextAlias, string $shape, TableNode $updatedNodes): void {
+		$this->setCurrentUser($user);
+		$context = $this->collectionManager->getByAlias('context', $contextAlias);
+		$nodes = [];
+
+		foreach ($updatedNodes as $row) {
+			$node = [
+				'id' => $row['type'] === 'table' ? $this->tableIds[$row['alias']] : $this->viewIds[$row['alias']],
+				'type' => $row['type'] === 'table' ? 0 : 1,
+			];
+			if ($row['permissions'] !== '') {
+				$node['permissions'] = $this->humanReadablePermissionToInt($row['permissions']);
+			}
+			if ($shape === 'object') {
+				$nodes[$row['alias']] = $node;
+			} else {
+				$nodes[] = $node;
+			}
+		}
+
+		$this->sendOcsRequest(
+			'PUT',
+			sprintf('/apps/tables/api/2/contexts/%d', $context['id']),
+			json_encode(['nodes' => $nodes]),
+			['Content-Type' => 'application/json'],
 		);
 	}
 

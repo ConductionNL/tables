@@ -109,17 +109,18 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * The metadata, with the times in UTC as they are stored, so that they can be used as
-	 * they are, offset included, in the createdAt and updatedAt filters of the listing; in a
-	 * query string the + of the offset is written as %2B.
+	 * The metadata: the row id as id, the uuid of the row (null while it has none), and the
+	 * times in UTC as they are stored, so that they can be used as they are, offset included,
+	 * in the createdAt and updatedAt filters of the listing; in a query string the + of the
+	 * offset is written as %2B.
 	 *
 	 * @return TablesRowSelf
 	 */
 	private function self(Row2 $row): array {
 		$utc = new DateTimeZone('UTC');
 		return [
-			'id' => $row->getUuid(),
-			'rowId' => (int)$row->getId(),
+			'id' => (int)$row->getId(),
+			'uuid' => $row->getUuid(),
 			'tableId' => (int)$row->getTableId(),
 			'createdBy' => $row->getCreatedBy(),
 			'createdAt' => $this->isoDatetime($row->getCreatedAt(), $utc),
@@ -129,7 +130,7 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * @param array<int, ?string> $relationTargets the uuid per existing target row id, null while it has none
+	 * @param array<int, true> $relationTargets the existing target row ids, as keys
 	 */
 	private function value(Column $column, mixed $value, array $relationTargets): mixed {
 		if ($value === null || $value === '') {
@@ -144,17 +145,12 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * The uuid of the target row; its row id while the target has no uuid yet (rows created
-	 * before uuids get theirs from a background job); null when the target row no longer
-	 * exists.
+	 * The row id of the target row; null when the target row no longer exists.
 	 *
-	 * @param array<int, ?string> $relationTargets
+	 * @param array<int, true> $relationTargets
 	 */
-	private function relation(int $targetRowId, array $relationTargets): string|int|null {
-		if (!array_key_exists($targetRowId, $relationTargets)) {
-			return null;
-		}
-		return $relationTargets[$targetRowId] ?? $targetRowId;
+	private function relation(int $targetRowId, array $relationTargets): ?int {
+		return isset($relationTargets[$targetRowId]) ? $targetRowId : null;
 	}
 
 	private function isPlainDatetime(Column $column): bool {
@@ -199,7 +195,7 @@ class RowObjectSerializer {
 
 	/**
 	 * @param Row2[] $rows
-	 * @return array<int, ?string> the uuid per existing target row id, null while it has none
+	 * @return array<int, true> the existing target row ids, as keys
 	 * @throws InternalError
 	 */
 	private function loadRelationTargets(array $rows): array {
@@ -226,7 +222,7 @@ class RowObjectSerializer {
 			return [];
 		}
 		try {
-			return $this->rowSleeveMapper->findUuidsByIds($targetRowIds);
+			return $this->rowSleeveMapper->findExistingIds($targetRowIds);
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());

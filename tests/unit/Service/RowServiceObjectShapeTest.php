@@ -36,7 +36,6 @@ use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IConfig;
-use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -137,7 +136,6 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			$columnsHelper,
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
-			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 			new RowObjectInputConverter($this->mapper, $instanceTimezone, $this->serializer),
