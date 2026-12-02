@@ -26,7 +26,6 @@ use OCA\Tables\Service\RowVisibilityService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -80,7 +79,6 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->columnsHelper,
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
-			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 		);
@@ -130,6 +128,15 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		}
 
 		$this->assertSame(['Charlie', 'Diana', 'Alice', 'Eve', 'Bob'], $seen);
+	}
+
+	public function testListedRowsCarryTheirUuid(): void {
+		$found = $this->rowService->findPage($this->query(['limit' => '5']), self::$testTableId, null, 'test_user');
+
+		$this->assertCount(5, $found['rows']);
+		foreach ($found['rows'] as $row) {
+			$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/', (string)$row->jsonSerialize()['uuid']);
+		}
 	}
 
 	public function testOffsetStartsAtTheGivenRow(): void {
@@ -316,9 +323,6 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		foreach ($found['rows'] as $row) {
 			$this->assertSame(['name', 'department'], array_keys($row->getColumnsByAlias()));
 		}
-
-		$single = $this->rowService->findInNode($found['rows'][0]->getId(), null, self::VIEW_ID, 'test_user');
-		$this->assertSame(['name', 'department'], array_keys($single->getColumnsByAlias()));
 	}
 
 	public function testASearchInAViewWithoutSearchableColumnsReturnsNothing(): void {

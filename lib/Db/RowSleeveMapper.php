@@ -30,15 +30,11 @@ class RowSleeveMapper extends QBMapper {
 	}
 
 	/**
-	 * Every row gets its uuid here, whichever path creates it.
-	 *
 	 * @param RowSleeve $entity
 	 * @return RowSleeve
-	 * @throws Exception
 	 */
-	#[\Override]
 	public function insert(Entity $entity): Entity {
-		$entity->assignUuidIfMissing();
+		$entity->assignUuid();
 		return parent::insert($entity);
 	}
 
@@ -53,6 +49,32 @@ class RowSleeveMapper extends QBMapper {
 			->from($this->table)
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
 		return $this->findEntity($qb);
+	}
+
+	public function findByUuid(string $uuid): RowSleeve {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->table)
+			->where($qb->expr()->eq('uuid', $qb->createNamedParameter($uuid)));
+		return $this->findEntity($qb);
+	}
+
+	/**
+	 * Keeps an archived UUID unless another row already has it, in which case
+	 * the imported row gets a new one.
+	 *
+	 * @throws Exception
+	 */
+	public function insertImported(RowSleeve $sleeve, ?string $archivedUuid): RowSleeve {
+		// Look the UUID up rather than running into the unique index, because the
+		// import runs inside a transaction that a constraint violation would cancel.
+		if ($archivedUuid !== null) {
+			try {
+				$this->findByUuid($archivedUuid);
+			} catch (DoesNotExistException) {
+				$sleeve->setUuid($archivedUuid);
+			}
+		}
+		return $this->insert($sleeve);
 	}
 
 	/**
@@ -91,25 +113,6 @@ class RowSleeveMapper extends QBMapper {
 			->orderBy('id', 'ASC');
 
 		return $this->findEntity($qb);
-	}
-
-	/**
-	 * @param int|null $tableId limits the lookup to one table, null looks in all tables
-	 * @throws Exception
-	 */
-	public function findIdByUuid(string $uuid, ?int $tableId = null): ?int {
-		$qb = $this->db->getQueryBuilder();
-		$qb->select('id')
-			->from($this->table)
-			->where($qb->expr()->eq('uuid', $qb->createNamedParameter($uuid, IQueryBuilder::PARAM_STR)));
-		if ($tableId !== null) {
-			$qb->andWhere($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
-		}
-
-		$result = $qb->executeQuery();
-		$id = $result->fetchOne();
-		$result->closeCursor();
-		return $id === false ? null : (int)$id;
 	}
 
 	/**
