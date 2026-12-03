@@ -73,6 +73,23 @@ class Row2Mapper {
 	}
 
 	/**
+	 * Removes the rows and the links other rows hold to them in one transaction.
+	 *
+	 * @param array<int, Row2> $rows
+	 * @param array<int, list<int>> $targetIdsByColumnId the deleted rows, by the relation column that may point at them
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	public function deleteRowsAndLinks(array $rows, array $targetIdsByColumnId): void {
+		$this->atomic(function () use ($rows, $targetIdsByColumnId): void {
+			foreach ($rows as $row) {
+				$this->delete($row);
+			}
+			$this->deleteRelationLinks($targetIdsByColumnId);
+		}, $this->db);
+	}
+
+	/**
 	 * Removes the links that relation columns hold to deleted rows.
 	 *
 	 * @param array<int, list<int>> $targetIdsByColumnId the deleted rows, by the relation column that may point at them

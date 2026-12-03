@@ -1146,7 +1146,7 @@ class RowService extends SuperService {
 			foreach ($rows as $row) {
 				$this->activityManager->snapshotRowVisibility($row);
 			}
-			$this->removeRows($rows, $plan->unlinkedTargetIdsByColumnId);
+			$this->row2Mapper->deleteRowsAndLinks($rows, $plan->unlinkedTargetIdsByColumnId);
 			foreach ($rows as $row) {
 				$this->announceDeletedRow($row, $userId);
 			}
@@ -1234,28 +1234,6 @@ class RowService extends SuperService {
 			$e = new \Exception('Update row is not allowed.');
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new PermissionError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-	}
-
-	/**
-	 * Removes the rows and the links other rows hold to them in one transaction.
-	 *
-	 * @param array<int, Row2> $rows
-	 * @param array<int, list<int>> $unlinkedTargetIdsByColumnId
-	 * @throws Exception
-	 * @throws InternalError
-	 */
-	private function removeRows(array $rows, array $unlinkedTargetIdsByColumnId): void {
-		$this->connection->beginTransaction();
-		try {
-			foreach ($rows as $row) {
-				$this->row2Mapper->delete($row);
-			}
-			$this->row2Mapper->deleteRelationLinks($unlinkedTargetIdsByColumnId);
-			$this->connection->commit();
-		} catch (\Throwable $e) {
-			$this->connection->rollBack();
-			throw $e;
 		}
 	}
 
