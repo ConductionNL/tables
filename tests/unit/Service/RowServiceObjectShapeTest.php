@@ -873,17 +873,17 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 	public function testSeveralTargetsKeepTheirOrderInTheObjectShape(): void {
 		$first = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'First']));
 		$second = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Second']));
-		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Child', 'parents' => [$second->getUuid(), $first->getId()]]));
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Child', 'parents' => ['Second', $first->getId()]]));
 
 		$read = $this->readObject($created->getId());
-		$this->assertSame([$second->getUuid(), $first->getUuid()], $read['parents']);
+		$this->assertSame([$second->getId(), $first->getId()], $read['parents']);
 		$this->assertSame([$second->getId(), $first->getId()], $this->storedValue($created->getId(), 'parents'));
 
 		$unchanged = $this->rowService->updateSet($created->getId(), null, new RowObjectInput($read), 'test_user', self::$testTableId);
 		$this->assertSame([], $unchanged->getChangedCells());
 
-		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['parents' => [$first->getUuid(), $second->getUuid()]]), 'test_user', self::$testTableId);
-		$this->assertSame([$first->getUuid(), $second->getUuid()], $this->readObject($created->getId())['parents']);
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['parents' => [$first->getId(), $second->getId()]]), 'test_user', self::$testTableId);
+		$this->assertSame([$first->getId(), $second->getId()], $this->readObject($created->getId())['parents']);
 
 		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['parents' => []]), 'test_user', self::$testTableId);
 		$this->assertSame([], $this->readObject($created->getId())['parents']);
@@ -900,7 +900,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 
 		$this->assertSame(
 			['parents' => 'parents[1]: The target is already in the list.'],
-			$this->errorsOfCreating(['parents' => [$target->getId(), $target->getUuid()]]),
+			$this->errorsOfCreating(['parents' => [$target->getId(), 'Twice']]),
 		);
 	}
 
@@ -910,6 +910,15 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->assertSame(
 			['parents' => 'parents[1]: Relation value does not exist in the target table/view'],
 			$this->errorsOfCreating(['parents' => [$target->getId(), 999999]]),
+		);
+	}
+
+	public function testAUuidIsNoTarget(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Known']));
+
+		$this->assertSame(
+			['parents' => 'parents[0]: Relation value does not exist in the target table/view'],
+			$this->errorsOfCreating(['parents' => [$target->getUuid()]]),
 		);
 	}
 
@@ -941,7 +950,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->assertArrayHasKey('parents', $this->errorsOfCreating(['name' => 'Zed', 'parents' => []]));
 		$this->assertArrayHasKey('parents', $this->errorsOfCreating(['name' => 'Zed']));
 
-		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Zed', 'parents' => [$target->getUuid()]]));
-		$this->assertSame([$target->getUuid()], $this->readObject($created->getId())['parents']);
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Zed', 'parents' => [$target->getId()]]));
+		$this->assertSame([$target->getId()], $this->readObject($created->getId())['parents']);
 	}
 }

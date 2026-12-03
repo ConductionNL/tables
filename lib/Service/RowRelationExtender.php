@@ -131,20 +131,16 @@ class RowRelationExtender {
 	}
 
 	/**
-	 * The targets of a relation with several in place of their uuids, as the object shape
-	 * reads them; a target that cannot be read stays a uuid.
+	 * The targets of a relation with several in place of their row ids, as the object shape
+	 * reads them; a target that cannot be read stays a row id.
 	 *
 	 * @param array<int, TablesRowRelationTarget> $columnTargets the readable targets of the column by row id
 	 * @param mixed $read the list of targets as the object shape reads it
 	 * @return list<mixed>
 	 */
 	private function extendTargetList(array $columnTargets, mixed $read): array {
-		$targetsByReadValue = [];
-		foreach ($columnTargets as $rowId => $target) {
-			$targetsByReadValue[(string)($target['@self']['id'] ?? $rowId)] = $target;
-		}
 		return array_map(
-			static fn (mixed $element): mixed => $targetsByReadValue[(string)$element] ?? $element,
+			static fn (mixed $element): mixed => is_int($element) ? ($columnTargets[$element] ?? $element) : $element,
 			is_array($read) ? array_values($read) : [],
 		);
 	}

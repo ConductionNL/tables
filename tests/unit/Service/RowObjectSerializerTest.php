@@ -225,17 +225,17 @@ class RowObjectSerializerTest extends TestCase {
 		$this->columns[9] = $parents;
 	}
 
-	public function testSeveralTargetsBecomeTheUuidsOfTheTargetsInOrder(): void {
+	public function testSeveralTargetsBecomeTheRowIdsOfTheTargetsInOrder(): void {
 		$this->givenMultiRelation();
 		$this->rowSleeveMapper->expects($this->once())
-			->method('findUuidsByIds')
-			->with([44, 42, 43])
-			->willReturn([42 => self::TARGET_UUID, 43 => null]);
+			->method('findExistingIds')
+			->with([44, 43, 42])
+			->willReturn([42 => true, 43 => true]);
 
-		$object = $this->serializer->serialize($this->row([9 => [44, 42, 43]], [9]));
+		$object = $this->serializer->serialize($this->row([9 => [44, 43, 42]], [9]));
 
-		// a target that no longer exists is left out, one without a uuid yet keeps its row id
-		$this->assertSame([self::TARGET_UUID, 43], $object['parents']);
+		// a target that no longer exists is left out
+		$this->assertSame([43, 42], $object['parents']);
 	}
 
 	public function testARelationWithoutTargetsIsAnEmptyList(): void {
@@ -246,12 +246,12 @@ class RowObjectSerializerTest extends TestCase {
 
 	public function testSeveralTargetsReadCanBeWrittenBackUnchanged(): void {
 		$this->givenMultiRelation();
-		$this->rowSleeveMapper->method('findUuidsByIds')->willReturn([42 => self::TARGET_UUID, 43 => null]);
-		$converter = new RowObjectInputConverter($this->createMock(Row2Mapper::class), $this->instanceTimezone, $this->serializer);
+		$this->rowSleeveMapper->method('findExistingIds')->willReturn([42 => true, 43 => true]);
+		$converter = new RowObjectInputConverter($this->instanceTimezone, $this->serializer);
 		$object = $this->serializer->serialize($this->row([9 => [42, 43]], [9]));
 
 		$this->assertSame(['parents' => true], $converter->findValuesAsRead(['parents' => $object['parents']], ['parents' => $this->columns[9]], [9 => [42, 43]]));
-		$this->assertSame([], $converter->findValuesAsRead(['parents' => [43, self::TARGET_UUID]], ['parents' => $this->columns[9]], [9 => [42, 43]]), 'the order counts');
+		$this->assertSame([], $converter->findValuesAsRead(['parents' => [43, 42]], ['parents' => $this->columns[9]], [9 => [42, 43]]), 'the order counts');
 		$this->assertSame(['parents' => true], $converter->findValuesAsRead(['parents' => []], ['parents' => $this->columns[9]], [9 => []]));
 	}
 }

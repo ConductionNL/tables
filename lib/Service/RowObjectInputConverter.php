@@ -227,7 +227,6 @@ class RowObjectInputConverter {
 	 * one; an error names the property and the index of the element, such as emails[2].
 	 *
 	 * @return array{value: ?list<array|string|int|float|null>, error: ?string}
-	 * @throws InternalError
 	 */
 	private function elements(Column $column, mixed $value): array {
 		if (!is_array($value) || !array_is_list($value)) {

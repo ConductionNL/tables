@@ -375,13 +375,18 @@ class RowObjectInputConverterTest extends TestCase {
 		return $column;
 	}
 
-	public function testSeveralTargetsByUuidRowIdOrLabelKeepTheirOrder(): void {
-		$this->row2Mapper->method('findIdByUuid')->with(self::TARGET_UUID)->willReturn(42);
-
-		$result = $this->convert(['parents' => [43, strtoupper(self::TARGET_UUID), 'Alpha']], $this->multiRelation());
+	public function testSeveralTargetsByRowIdOrLabelKeepTheirOrder(): void {
+		$result = $this->convert(['parents' => [43, 'Alpha', 42]], $this->multiRelation());
 
 		$this->assertSame([], $result['errors']);
-		$this->assertSame([9 => [43, 42, 'Alpha']], $result['cells']);
+		$this->assertSame([9 => [43, 'Alpha', 42]], $result['cells']);
+	}
+
+	public function testATargetByUuidIsPassedOnAsALabel(): void {
+		$result = $this->convert(['parents' => [43, self::TARGET_UUID]], $this->multiRelation());
+
+		$this->assertSame([], $result['errors']);
+		$this->assertSame([9 => [43, self::TARGET_UUID]], $result['cells']);
 	}
 
 	public function testAnEmptyListOrNullClearsTheTargets(): void {
@@ -397,8 +402,7 @@ class RowObjectInputConverterTest extends TestCase {
 			'one target' => [42, 'Expected a list.'],
 			'an object' => [['first' => 42], 'Expected a list.'],
 			'a null target' => [[42, null], 'parents[1]: An element cannot be null.'],
-			'an unknown uuid' => [[42, self::TARGET_UUID], 'parents[1]: Relation value does not exist in the target table/view'],
-			'a target that is no uuid, row id or label' => [[42, 4.2], 'parents[1]: Expected the uuid, row id or label of a row.'],
+			'a target that is no row id or label' => [[42, 4.2], 'parents[1]: Expected the row id or label of a row.'],
 		];
 	}
 
@@ -406,8 +410,6 @@ class RowObjectInputConverterTest extends TestCase {
 	 * @dataProvider invalidTargetListProvider
 	 */
 	public function testAnInvalidListOfTargetsIsReported(mixed $value, string $error): void {
-		$this->row2Mapper->method('findIdByUuid')->willReturn(null);
-
 		$result = $this->convert(['parents' => $value], $this->multiRelation());
 
 		$this->assertSame([], $result['cells']);
