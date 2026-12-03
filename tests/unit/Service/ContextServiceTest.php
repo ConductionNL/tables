@@ -19,6 +19,7 @@ use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContent;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
@@ -36,8 +37,10 @@ final class ContextServiceTest extends TestCase {
 	private MockObject $contextNodeRelMapper;
 	private MockObject $pageMapper;
 	private MockObject $pageContentMapper;
+	private MockObject $permissionsService;
 	private MockObject $userManager;
 	private MockObject $auditLogService;
+	private MockObject $dbConnection;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -47,10 +50,10 @@ final class ContextServiceTest extends TestCase {
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageContentMapper = $this->createMock(PageContentMapper::class);
 		$logger = $this->createMock(LoggerInterface::class);
-		$permissionsService = $this->createMock(PermissionsService::class);
+		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$this->userManager = $this->createMock(IUserManager::class);
 		$this->auditLogService = $this->createMock(AuditLogServiceInterface::class);
-		$dbConnection = $this->createMock(IDBConnection::class);
+		$this->dbConnection = $this->createMock(IDBConnection::class);
 		$shareService = $this->createMock(ShareService::class);
 		$navigationManager = $this->createMock(INavigationManager::class);
 		$urlGenerator = $this->createMock(IURLGenerator::class);
@@ -61,10 +64,10 @@ final class ContextServiceTest extends TestCase {
 			$this->pageMapper,
 			$this->pageContentMapper,
 			$logger,
-			$permissionsService,
+			$this->permissionsService,
 			$this->userManager,
 			$this->auditLogService,
-			$dbConnection,
+			$this->dbConnection,
 			$shareService,
 			false,
 			$navigationManager,
@@ -248,6 +251,64 @@ final class ContextServiceTest extends TestCase {
 		self::assertSame(3, $nodeRelation->getPermissions());
 	}
 
+	public function testUpdateKeepsThePermissionsOfAKeptNodeWithoutPermissions(): void {
+		$context = new Context();
+		$context->id = 7;
+		$context->setNodes([
+			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 7],
+		]);
+		$context->setPages([]);
+		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
+		$this->contextMapper->method('update')->willReturnArgument(0);
+		$this->contextNodeRelMapper->expects($this->never())->method('update');
+		$this->auditLogService->expects($this->once())
+			->method('log')
+			->with(Operation::ContextUpdated, 'Tables application with ID %s was updated', [
+				'contextId' => 7,
+				'addedNodes' => [],
+				'removedNodes' => [],
+				'updatedNodes' => [],
+			]);
+
+		$updatedContext = $this->service->update(7, 'user-1', null, null, null, [
+			['id' => 11, 'type' => 0],
+		]);
+
+		self::assertSame(7, $updatedContext->getNodes()[101]['permissions']);
+	}
+
+	public function testUpdateRevokesThePermissionsOfAKeptNodeGivenZero(): void {
+		$context = new Context();
+		$context->id = 7;
+		$context->setNodes([
+			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 7],
+		]);
+		$context->setPages([]);
+		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
+		$this->contextMapper->method('update')->willReturnArgument(0);
+		$nodeRelation = new ContextNodeRelation();
+		$nodeRelation->id = 101;
+		$nodeRelation->setNodeType(0);
+		$nodeRelation->setNodeId(11);
+		$nodeRelation->setPermissions(7);
+		$this->contextNodeRelMapper->method('findById')->with(101)->willReturn($nodeRelation);
+		$this->contextNodeRelMapper->expects($this->once())->method('update')->with($nodeRelation)->willReturnArgument(0);
+		$this->auditLogService->expects($this->once())
+			->method('log')
+			->with(Operation::ContextUpdated, 'Tables application with ID %s was updated', [
+				'contextId' => 7,
+				'addedNodes' => [],
+				'removedNodes' => [],
+				'updatedNodes' => [['nodeType' => 0, 'nodeId' => 11, 'previousPermissions' => 7, 'permissions' => 0]],
+			]);
+
+		$this->service->update(7, 'user-1', null, null, null, [
+			['id' => 11, 'type' => 0, 'permissions' => 0],
+		]);
+
+		self::assertSame(0, $nodeRelation->getPermissions());
+	}
+
 	public function testCreateLogsCriticalAction(): void {
 		$this->contextMapper->method('insert')->willReturnCallback(function (Context $context): Context {
 			$context->id = 9;
@@ -268,6 +329,35 @@ final class ContextServiceTest extends TestCase {
 		$this->service->create('Projects', 'icon', '', [], 'alice', Application::OWNER_TYPE_USER);
 	}
 
+	public function testCreateGivesANodeWithoutPermissionsReadPermissions(): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->id = 9;
+			return $context;
+		});
+		$this->permissionsService->method('canManageNodeById')->with(0, 5, 'alice')->willReturn(true);
+		$insertedRelation = null;
+		$this->contextNodeRelMapper->expects($this->once())
+			->method('insert')
+			->willReturnCallback(static function (ContextNodeRelation $relation) use (&$insertedRelation): ContextNodeRelation {
+				$relation->id = 101;
+				$insertedRelation = $relation;
+				return $relation;
+			});
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 1;
+			return $page;
+		});
+		$this->pageContentMapper->method('insert')->willReturnCallback(static function (PageContent $pageContent): PageContent {
+			$pageContent->id = 501;
+			return $pageContent;
+		});
+
+		$this->service->create('Projects', 'icon', '', [['id' => 5, 'type' => 0]], 'alice', Application::OWNER_TYPE_USER);
+
+		self::assertInstanceOf(ContextNodeRelation::class, $insertedRelation);
+		self::assertSame(Application::PERMISSION_READ, $insertedRelation->getPermissions());
+	}
+
 	public function testDeleteLogsCriticalAction(): void {
 		$context = new Context();
 		$context->id = 9;
@@ -282,6 +372,154 @@ final class ContextServiceTest extends TestCase {
 			]);
 
 		$this->service->delete(9, 'alice');
+	}
+
+	public function testANewApplicationGetsAStartPageNamedDashboard(): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->id = 7;
+			return $context;
+		});
+		$inserted = [];
+		$this->pageMapper->expects($this->once())->method('insert')
+			->willReturnCallback(static function (Page $page) use (&$inserted): Page {
+				$page->id = 70;
+				$inserted[] = $page;
+				return $page;
+			});
+
+		$context = $this->service->create('Projects', 'star', '', [], 'user-1', 0);
+
+		self::assertSame(Page::TYPE_STARTPAGE, $inserted[0]->getPageType());
+		self::assertSame('dashboard', $inserted[0]->getSlug());
+		self::assertSame('dashboard', $context->getPages()[70]['slug']);
+	}
+
+	public static function importedPages(): array {
+		$start = Page::TYPE_STARTPAGE;
+		$grid = Page::TYPE_GRID;
+		return [
+			'free names are kept, the rest get the default' => [
+				[
+					['id' => 1, 'page_type' => $start],
+					['id' => 2, 'page_type' => $grid, 'slug' => 'sales'],
+					['id' => 3, 'page_type' => $grid, 'slug' => 'sales'],
+					['id' => 4, 'page_type' => $grid, 'slug' => 'Bad Name'],
+					['id' => 5, 'page_type' => $grid],
+					['id' => 6, 'page_type' => $grid, 'slug' => 'page_2'],
+				],
+				[80 => [$start, 'dashboard'], 81 => [$grid, 'sales'], 82 => [$grid, 'page_82'], 83 => [$grid, 'page_83'], 84 => [$grid, 'page_84'], 85 => [$grid, 'page_85']],
+			],
+			'the start page leaves dashboard to the page exported with it' => [
+				[['id' => 1, 'page_type' => $start], ['id' => 2, 'page_type' => $grid, 'slug' => 'dashboard']],
+				[80 => [$start, 'page_80'], 81 => [$grid, 'dashboard']],
+			],
+			'only one start page and grid pages are imported' => [
+				[
+					['id' => 1, 'page_type' => $start, 'slug' => 'home'],
+					['id' => 2, 'page_type' => $start],
+					['id' => 3, 'page_type' => 'chart'],
+					['id' => 4],
+					'not a page',
+					['id' => 5, 'page_type' => $grid],
+				],
+				[80 => [$start, 'home'], 81 => [$grid, 'page_81']],
+			],
+			'an application without a start page gets one' => [
+				[['id' => 2, 'page_type' => $grid, 'slug' => 'sales', 'title' => 'Sales']],
+				[80 => [$grid, 'sales'], 81 => [$start, 'dashboard']],
+			],
+			'the new start page leaves dashboard to an imported page' => [
+				[['id' => 2, 'page_type' => $grid, 'slug' => 'dashboard']],
+				[80 => [$grid, 'dashboard'], 81 => [$start, 'page_81']],
+			],
+			'no pages at all' => [
+				[],
+				[80 => [$start, 'dashboard']],
+			],
+		];
+	}
+
+	/**
+	 * @dataProvider importedPages
+	 * @param array<int, array{0: string, 1: string}> $expected type and slug by page id
+	 */
+	public function testImportedPages(array $pages, array $expected): void {
+		$table = new Table();
+		$table->id = 40;
+		$table->setOwnership('user-1');
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->id = 8;
+			return $context;
+		});
+		$this->contextNodeRelMapper->method('insert')->willReturnArgument(0);
+		$inserted = [];
+		$pageId = 80;
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page) use (&$inserted, &$pageId): Page {
+			$page->id = $pageId++;
+			$inserted[$page->getId()] = [$page->getPageType(), $page->getSlug()];
+			return $page;
+		});
+		$this->pageMapper->method('insertWithDefaultName')->willReturnCallback(static function (Page $page) use (&$inserted, &$pageId): Page {
+			$page->id = $pageId++;
+			$page->setSlug('page_' . $page->getId());
+			$inserted[$page->getId()] = [$page->getPageType(), $page->getSlug()];
+			return $page;
+		});
+		$titles = [];
+		$this->pageMapper->method('update')->willReturnCallback(static function (Page $page) use (&$titles): Page {
+			$titles[$page->getId()] = $page->getTitle();
+			return $page;
+		});
+
+		$this->service->importContext($table, ['name' => 'Projects', 'nodes' => [['id' => 1, 'node_id' => 4, 'node_type' => 0]], 'pages' => $pages], 4);
+
+		self::assertSame($expected, $inserted);
+		$titled = array_column(array_filter($pages, static fn ($page): bool => is_array($page) && isset($page['title'])), 'slug');
+		$untitledGridPages = array_keys(array_filter($inserted, static fn (array $page): bool => $page[0] === Page::TYPE_GRID && !in_array($page[1], $titled, true)));
+		self::assertSame(array_map(static fn (int $id): string => $inserted[$id][1], $untitledGridPages), array_values($titles), 'every grid page without a title is named after its slug');
+	}
+
+	public function testImportKeepsTheTitleIconAndDescriptionOfAPage(): void {
+		$this->contextMapper->method('insert')->willReturnArgument(0);
+		$this->contextNodeRelMapper->method('insert')->willReturnArgument(0);
+		$inserted = [];
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page) use (&$inserted): Page {
+			$page->id = 80 + count($inserted);
+			$inserted[] = $page;
+			return $page;
+		});
+		$this->pageMapper->expects($this->never())->method('update');
+
+		$this->service->importContext($this->importTable(), ['name' => 'Projects', 'nodes' => [['id' => 1, 'node_id' => 4, 'node_type' => 0]], 'pages' => [
+			['id' => 1, 'page_type' => Page::TYPE_STARTPAGE, 'title' => 'Welcome', 'icon' => 'star', 'description' => 'Start here'],
+			['id' => 2, 'page_type' => Page::TYPE_GRID, 'slug' => 'overview', 'title' => '  Overview ', 'icon' => 'no-such-icon', 'description' => str_repeat('a', 2001)],
+		]], 4);
+
+		self::assertSame(
+			[['Welcome', 'star', 'Start here'], ['Overview', null, null]],
+			array_map(static fn (Page $page): array => [$page->getTitle(), $page->getIcon(), $page->getDescription()], $inserted),
+		);
+	}
+
+	public function testAFailedImportIsRolledBack(): void {
+		$this->contextMapper->method('insert')->willReturnArgument(0);
+		$this->contextNodeRelMapper->method('insert')->willReturnArgument(0);
+		$this->pageMapper->method('insert')->willThrowException(new \RuntimeException('database error'));
+		$this->dbConnection->expects($this->once())->method('beginTransaction');
+		$this->dbConnection->expects($this->once())->method('rollBack');
+		$this->dbConnection->expects($this->never())->method('commit');
+
+		$this->expectException(\RuntimeException::class);
+		$this->service->importContext($this->importTable(), ['name' => 'Projects', 'nodes' => [['id' => 1, 'node_id' => 4, 'node_type' => 0]], 'pages' => [
+			['id' => 1, 'page_type' => Page::TYPE_STARTPAGE, 'slug' => 'home'],
+		]], 4);
+	}
+
+	private function importTable(): Table {
+		$table = new Table();
+		$table->id = 40;
+		$table->setOwnership('user-1');
+		return $table;
 	}
 
 	private function buildPageContent(int $id, int $pageId, int $nodeRelId, int $order): PageContent {

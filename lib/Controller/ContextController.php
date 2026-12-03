@@ -15,7 +15,9 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\Model\ContextNodeInputSet;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ContextService;
@@ -99,7 +101,7 @@ class ContextController extends AOCSController {
 	 * @param string $name Name of the context
 	 * @param string $iconName Material design icon name of the context
 	 * @param string $description Descriptive text of the context
-	 * @psalm-param list<array{id: int, type: int, permissions?: int, slug?: string}> $nodes optional nodes to be connected to this context, each with an optional slug unique within the context
+	 * @psalm-param list<array{id: int, type: int, permissions?: int, slug?: string}> $nodes optional nodes to be connected to this context, each with an optional slug unique within the context. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.
 	 * @param ?string $slug Slug of the context, unique among the owner's contexts; application-{id} when omitted
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesContext, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, array{message: string}, array{}>
@@ -111,14 +113,19 @@ class ContextController extends AOCSController {
 	#[NoAdminRequired]
 	public function create(string $name, string $iconName, string $description = '', array $nodes = [], ?string $slug = null): DataResponse {
 		try {
-			if (!$this->isValidIcon($iconName)) {
+			if (!IconHelper::isValid($iconName)) {
 				return new DataResponse(['message' => 'Invalid icon name'], Http::STATUS_BAD_REQUEST);
+			}
+			try {
+				$nodeInputs = ContextNodeInputSet::createFromInputArray($nodes);
+			} catch (InvalidArgumentException $e) {
+				return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 			}
 			return new DataResponse($this->contextService->create(
 				$name,
 				$iconName,
 				$description,
-				$this->sanitizeInputNodes($nodes),
+				$nodeInputs->jsonSerialize(),
 				$this->userId,
 				0,
 				$slug,
@@ -141,7 +148,7 @@ class ContextController extends AOCSController {
 	 * @param ?string $name provide this parameter to set a new name
 	 * @param ?string $iconName provide this parameter to set a new icon
 	 * @param ?string $description provide this parameter to set a new description
-	 * @param ?list<array{id: int, type: int, permissions: int, order?: int, slug?: string}> $nodes provide this parameter to set a new list of nodes; an added node can get a slug, a node that is kept keeps its slug, and a node that is removed frees its slug.
+	 * @param ?list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes provide this parameter to set a new list of nodes; an added node can get a slug, a node that is kept keeps its slug, and a node that is removed frees its slug. When permissions are omitted, a node that is added gets read permissions and a node that is already in the context keeps its permissions. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesContext, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -155,17 +162,21 @@ class ContextController extends AOCSController {
 	#[NoAdminRequired]
 	public function update(int $contextId, ?string $name, ?string $iconName, ?string $description, ?array $nodes): DataResponse {
 		try {
-			if ($iconName !== null && !$this->isValidIcon($iconName)) {
+			if ($iconName !== null && !IconHelper::isValid($iconName)) {
 				return new DataResponse(['message' => 'Invalid icon name'], Http::STATUS_BAD_REQUEST);
 			}
-			$nodes = $nodes !== null ? $this->sanitizeInputNodes($nodes) : null;
+			try {
+				$nodeInputs = $nodes !== null ? ContextNodeInputSet::createFromInputArray($nodes) : null;
+			} catch (InvalidArgumentException $e) {
+				return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+			}
 			return new DataResponse($this->contextService->update(
 				$contextId,
 				$this->userId,
 				$name,
 				$iconName,
 				$description,
-				$nodes,
+				$nodeInputs?->jsonSerialize(),
 			)->jsonSerialize());
 		} catch (Exception|MultipleObjectsReturnedException $e) {
 			return $this->handleError($e);
@@ -176,38 +187,6 @@ class ContextController extends AOCSController {
 		} catch (DoesNotExistException $e) {
 			return $this->handleNotFoundError(new NotFoundError($e->getMessage(), $e->getCode(), $e));
 		}
-	}
-
-	/**
-	 * @psalm-param list<array{id: mixed, type: mixed, permissions?: mixed, order?: mixed, slug?: mixed}> $nodes
-	 * @psalm-return list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}>
-	 * @throws InvalidArgumentException|BadRequestError
-	 */
-	protected function sanitizeInputNodes(array $nodes): array {
-		foreach ($nodes as &$node) {
-			if (!is_numeric($node['type'])) {
-				throw new InvalidArgumentException('Unexpected node type');
-			}
-			$node['type'] = (int)$node['type'];
-
-			if (!is_numeric($node['id'])) {
-				throw new InvalidArgumentException('Unexpected node id');
-			}
-			$node['id'] = (int)$node['id'];
-
-			if (isset($node['permissions'])) {
-				$node['permissions'] = (int)$node['permissions'];
-			}
-
-			if (isset($node['order'])) {
-				$node['order'] = (int)$node['order'];
-			}
-
-			if (isset($node['slug']) && !is_string($node['slug'])) {
-				throw new BadRequestError('A node slug must be a string.');
-			}
-		}
-		return $nodes;
 	}
 
 	/**
@@ -394,14 +373,6 @@ class ContextController extends AOCSController {
 			$this->db->rollBack();
 			return $this->handleNotFoundError(new NotFoundError($e->getMessage(), $e->getCode(), $e));
 		}
-	}
-
-	protected function isValidIcon(string $iconName): bool {
-		if ($iconName === '' || !preg_match('/^[a-zA-Z0-9-]+$/', $iconName)) {
-			return false;
-		}
-		$iconPath = dirname(__DIR__, 2) . '/img/material/' . $iconName . '.svg';
-		return file_exists($iconPath);
 	}
 
 	/**
