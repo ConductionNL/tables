@@ -10,31 +10,19 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Column;
-use OCA\Tables\Db\RowSleeveMapper;
-use OCA\Tables\Db\View;
-use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\RowExtension;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\RowQueryResolver;
-use OCP\AppFramework\Db\DoesNotExistException;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 
 class RowQueryResolverTest extends TestCase {
-	private const TARGET_UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f';
-
-	private RowSleeveMapper&MockObject $rowSleeveMapper;
-	private ViewMapper&MockObject $viewMapper;
 	private RowQueryResolver $resolver;
 	/** @var Column[] */
 	private array $columns;
 
 	protected function setUp(): void {
-		$this->rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
-		$this->viewMapper = $this->createMock(ViewMapper::class);
-		$this->resolver = new RowQueryResolver($this->rowSleeveMapper, $this->viewMapper, $this->createMock(LoggerInterface::class));
+		$this->resolver = new RowQueryResolver();
 		$this->columns = [
 			$this->column(1, 'name', Column::TYPE_TEXT),
 			$this->column(2, 'age', Column::TYPE_NUMBER),
@@ -183,8 +171,7 @@ class RowQueryResolverTest extends TestCase {
 			'a number that is no number' => [['age' => 'thirty']],
 			'a date that is no date' => [['due' => ['is-greater-than' => 'soon']]],
 			'a relation that is no row id' => [['parent' => 'abc']],
-			'a relation that is almost a uuid' => [['parent' => '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0']],
-			'a relation uuid in braces' => [['parent' => '{0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f}']],
+			'a relation by the uuid of its target' => [['parent' => '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f']],
 			'a relation with a negative row id' => [['parent' => '-1']],
 			'an id that is no integer' => [['id' => 'abc']],
 			'an id with decimals' => [['id' => '2.5']],
@@ -383,78 +370,10 @@ class RowQueryResolverTest extends TestCase {
 		$this->assertTrue($criteria['matchesNothing']);
 	}
 
-	public function testARelationIsFilteredByTheUuidOfARowInTheTargetTable(): void {
-		$this->rowSleeveMapper->expects($this->once())
-			->method('findIdByUuid')
-			->with(self::TARGET_UUID, 40)
-			->willReturn(12);
-
-		$criteria = $this->resolve(['filter' => ['parent' => strtoupper(self::TARGET_UUID)]], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
-
-		$this->assertSame([[['columnId' => 8, 'operator' => 'is-equal', 'value' => '12', 'literal' => true]]], $criteria['filter']);
-		$this->assertFalse($criteria['matchesNothing']);
-	}
-
-	public function testAUuidOfAViewTargetIsLookedUpInTheTableOfTheView(): void {
-		$view = new View();
-		$view->setTableId(41);
-		$this->viewMapper->method('find')->with(50)->willReturn($view);
-		$this->rowSleeveMapper->expects($this->once())
-			->method('findIdByUuid')
-			->with(self::TARGET_UUID, 41)
-			->willReturn(13);
-
-		$criteria = $this->resolve(['filter' => ['parent' => ['is-not-equal' => self::TARGET_UUID]]], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_VIEW, 50)]);
-
-		$this->assertSame([[['columnId' => 8, 'operator' => 'is-not-equal', 'value' => '13', 'literal' => true]]], $criteria['filter']);
-	}
-
-	public function testAUuidThatIsNoRowOfTheTargetMatchesNothing(): void {
-		$this->rowSleeveMapper->method('findIdByUuid')->willReturn(null);
-
-		$criteria = $this->resolve(['filter' => ['parent' => self::TARGET_UUID]], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
-
-		$this->assertTrue($criteria['matchesNothing']);
-	}
-
-	public function testAUuidOfAMissingTargetViewMatchesNothing(): void {
-		$this->viewMapper->method('find')->willThrowException(new DoesNotExistException('gone'));
-		$this->rowSleeveMapper->expects($this->never())->method('findIdByUuid');
-
-		$criteria = $this->resolve(['filter' => ['parent' => self::TARGET_UUID]], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_VIEW, 50)]);
-
-		$this->assertTrue($criteria['matchesNothing']);
-	}
-
-	public function testNotEqualToAUuidThatIsNoRowOfTheTargetMatchesEveryRowWithATarget(): void {
-		$this->rowSleeveMapper->method('findIdByUuid')->willReturn(null);
-
-		$criteria = $this->resolve(['filter' => ['parent' => ['is-not-equal' => self::TARGET_UUID]]], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
-
-		$this->assertSame([[['columnId' => 8, 'operator' => 'is-not-empty', 'value' => '', 'literal' => true]]], $criteria['filter']);
-		$this->assertFalse($criteria['matchesNothing']);
-	}
-
-	public function testARelationRowIdIsNotLookedUp(): void {
-		$this->rowSleeveMapper->expects($this->never())->method('findIdByUuid');
-
+	public function testARelationIsFilteredByTheRowIdOfItsTarget(): void {
 		$criteria = $this->resolve(['filter' => ['parent' => '42']], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
 
 		$this->assertSame([[['columnId' => 8, 'operator' => 'is-equal', 'value' => '42', 'literal' => true]]], $criteria['filter']);
-	}
-
-	public function testAMalformedRelationValueNamesBothAcceptedForms(): void {
-		$this->expectException(BadRequestError::class);
-		$this->expectExceptionMessage('parent can only be filtered by a row id or the uuid of a row.');
-
-		$this->resolve(['filter' => ['parent' => 'not-a-uuid']], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
-	}
-
-	public function testTheIdMetaFieldDoesNotTakeAUuid(): void {
-		$this->rowSleeveMapper->expects($this->never())->method('findIdByUuid');
-		$this->expectException(BadRequestError::class);
-
-		$this->resolve(['filter' => ['id' => self::TARGET_UUID]]);
 	}
 
 	public function testARelationIsSortedLikeAnyColumn(): void {

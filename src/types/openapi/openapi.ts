@@ -807,26 +807,6 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/ocs/v2.php/apps/tables/api/2/columns/array": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly get?: never;
-        readonly put?: never;
-        /**
-         * [api v2] Create new array column
-         * @description Cells of an array column hold a list of values of one element type, in order and with duplicates. The elements are validated as values of that type, and against the column's format, which text line and number elements can have.
-         */
-        readonly post: operations["api_columns-create-array-column"];
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
     readonly "/ocs/v2.php/apps/tables/api/2/favorites/{nodeType}/{nodeId}": {
         readonly parameters: {
             readonly query?: never;
@@ -963,43 +943,6 @@ export type paths = {
         readonly get?: never;
         /** [api v2] Update the order on a page of a context */
         readonly put: operations["context-update-content-order"];
-        readonly post?: never;
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
-    readonly "/ocs/v2.php/apps/tables/api/2/formats": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        /**
-         * [api v2] List the formats
-         * @description Administrators also get the disabled formats.
-         */
-        readonly get: operations["format-index"];
-        readonly put?: never;
-        readonly post?: never;
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
-    readonly "/ocs/v2.php/apps/tables/api/2/formats/{id}": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        /** [api v2] Get a format */
-        readonly get: operations["format-show"];
-        readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
@@ -1201,10 +1144,6 @@ export type components = {
             readonly lastEditAt: string;
             readonly type: string;
             readonly subtype: string;
-            readonly format: string | null;
-            readonly broken: boolean;
-            /** Format: int64 */
-            readonly failingValuesCount?: number;
             readonly mandatory: boolean;
             readonly description: string;
             /** Format: int64 */
@@ -1274,23 +1213,6 @@ export type components = {
             readonly displayMode: number;
             readonly userId: string;
         };
-        readonly Format: {
-            /** Format: int64 */
-            readonly id: number;
-            readonly technicalName: string;
-            readonly label: string;
-            readonly example: string | null;
-            readonly type: string;
-            readonly rule: {
-                readonly [key: string]: Record<string, never>;
-            };
-            readonly enabled: boolean;
-            readonly version: string;
-            readonly createdAt: string;
-            readonly createdBy: string | null;
-            readonly updatedAt: string;
-            readonly updatedBy: string | null;
-        };
         readonly ImportState: {
             /** Format: int64 */
             readonly found_columns_count: number;
@@ -1306,11 +1228,6 @@ export type components = {
             readonly errors_parsing_count: number;
             /** Format: int64 */
             readonly errors_count: number;
-            readonly row_errors: readonly {
-                /** Format: int64 */
-                readonly row: number;
-                readonly message: string;
-            }[];
         };
         readonly Index: {
             readonly tables: readonly components["schemas"]["Table"][];
@@ -1341,8 +1258,6 @@ export type components = {
             readonly lastEditAt: string;
             readonly type: string;
             readonly subtype: string;
-            readonly format: string | null;
-            readonly broken: boolean;
             readonly mandatory: boolean;
             readonly description: string;
             /** Format: int64 */
@@ -1443,7 +1358,7 @@ export type components = {
         readonly RowObject: {
             readonly "@self": components["schemas"]["RowSelf"];
         } & {
-            readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"] | components["schemas"]["RowRelationTarget"] | readonly (components["schemas"]["RowRelationTarget"] | string | number)[]) | null;
+            readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"] | components["schemas"]["RowRelationTarget"]) | null;
         };
         readonly RowObjectPage: {
             readonly results: readonly components["schemas"]["RowObject"][];
@@ -1456,7 +1371,7 @@ export type components = {
             /** Format: int64 */
             readonly pages: number;
         };
-        readonly RowObjectValue: string | number | readonly number[] | readonly (string | number)[] | components["schemas"]["RowLink"] | readonly components["schemas"]["RowUsergroup"][];
+        readonly RowObjectValue: string | number | readonly number[] | components["schemas"]["RowLink"] | readonly components["schemas"]["RowUsergroup"][];
         readonly RowPage: {
             readonly results: readonly components["schemas"]["Row"][];
             /** Format: int64 */
@@ -1474,9 +1389,9 @@ export type components = {
             readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"]) | null;
         };
         readonly RowSelf: {
-            readonly id: string | null;
             /** Format: int64 */
-            readonly rowId: number;
+            readonly id: number;
+            readonly uuid: string | null;
             /** Format: int64 */
             readonly tableId: number;
             readonly createdBy: string | null;
@@ -3277,11 +3192,6 @@ export interface operations {
                     readonly customSettings?: {
                         readonly [key: string]: Record<string, never>;
                     };
-                    /**
-                     * @description Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
-                     * @default null
-                     */
-                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -3547,11 +3457,6 @@ export interface operations {
                     readonly customSettings?: {
                         readonly [key: string]: Record<string, never>;
                     };
-                    /**
-                     * @description Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
-                     * @default null
-                     */
-                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -3770,11 +3675,6 @@ export interface operations {
                     readonly customSettings?: {
                         readonly [key: string]: Record<string, never>;
                     };
-                    /**
-                     * @description Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
-                     * @default null
-                     */
-                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -6235,11 +6135,6 @@ export interface operations {
                     readonly customSettings?: {
                         readonly [key: string]: Record<string, never>;
                     };
-                    /**
-                     * @description Technical name of the format that values are checked against
-                     * @default null
-                     */
-                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -6408,11 +6303,6 @@ export interface operations {
                     readonly customSettings?: {
                         readonly [key: string]: Record<string, never>;
                     };
-                    /**
-                     * @description Technical name of the format that values are checked against
-                     * @default null
-                     */
-                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -7003,172 +6893,6 @@ export interface operations {
             };
         };
     };
-    readonly "api_columns-create-array-column": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header: {
-                /** @description Required to be true for the API request to pass */
-                readonly "OCS-APIRequest": boolean;
-            };
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly requestBody: {
-            readonly content: {
-                readonly "application/json": {
-                    /**
-                     * Format: int64
-                     * @description Context of the column creation
-                     */
-                    readonly baseNodeId: number;
-                    /** @description Title */
-                    readonly title: string;
-                    /**
-                     * @description Type of the elements
-                     * @enum {string}
-                     */
-                    readonly subtype: "text-line" | "number" | "datetime" | "datetime-date" | "datetime-time";
-                    /**
-                     * @description Technical name, generated from the id when not given
-                     * @default null
-                     */
-                    readonly technicalName?: string | null;
-                    /**
-                     * Format: int64
-                     * @description Decimals of number elements
-                     * @default null
-                     */
-                    readonly numberDecimals?: number | null;
-                    /**
-                     * @description Description
-                     * @default null
-                     */
-                    readonly description?: string | null;
-                    /**
-                     * @description View IDs where this columns should be added
-                     * @default []
-                     */
-                    readonly selectedViewIds?: readonly number[] | null;
-                    /**
-                     * @description Is mandatory: a cell needs at least one element
-                     * @default false
-                     */
-                    readonly mandatory?: boolean;
-                    /**
-                     * @description Context type of the column creation
-                     * @default table
-                     * @enum {string}
-                     */
-                    readonly baseNodeType?: "table" | "view";
-                    /**
-                     * @description Custom settings for the column, such as arrayMaxItems, the number of elements a cell can hold (1 to 1000, 100 when not given)
-                     * @default {}
-                     */
-                    readonly customSettings?: {
-                        readonly [key: string]: Record<string, never>;
-                    };
-                    /**
-                     * @description Technical name of the format that every element is checked against
-                     * @default null
-                     */
-                    readonly valueFormat?: string | null;
-                };
-            };
-        };
-        readonly responses: {
-            /** @description Column created */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["Column"];
-                        };
-                    };
-                };
-            };
-            /** @description Invalid request data */
-            readonly 400: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Current user is not logged in */
-            readonly 401: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description No permission */
-            readonly 403: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Not found */
-            readonly 404: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-            readonly 500: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
     readonly "api_favorite-create": {
         readonly parameters: {
             readonly query?: never;
@@ -7437,7 +7161,7 @@ export interface operations {
                      */
                     readonly description?: string;
                     /**
-                     * @description optional nodes to be connected to this context
+                     * @description optional nodes to be connected to this context. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.
                      * @default []
                      */
                     readonly nodes?: readonly {
@@ -7627,14 +7351,14 @@ export interface operations {
                     readonly iconName?: string | null;
                     /** @description provide this parameter to set a new description */
                     readonly description?: string | null;
-                    /** @description provide this parameter to set a new list of nodes. */
+                    /** @description provide this parameter to set a new list of nodes. When permissions are omitted, a node that is added gets read permissions and a node that is already in the context keeps its permissions. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read. */
                     readonly nodes?: readonly {
                         /** Format: int64 */
                         readonly id: number;
                         /** Format: int64 */
                         readonly type: number;
                         /** Format: int64 */
-                        readonly permissions: number;
+                        readonly permissions?: number;
                         /** Format: int64 */
                         readonly order?: number;
                     }[] | null;
@@ -8415,139 +8139,6 @@ export interface operations {
             };
         };
     };
-    readonly "format-index": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header: {
-                /** @description Required to be true for the API request to pass */
-                readonly "OCS-APIRequest": boolean;
-            };
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            /** @description Formats returned */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: readonly components["schemas"]["Format"][];
-                        };
-                    };
-                };
-            };
-            /** @description Current user is not logged in */
-            readonly 401: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: unknown;
-                        };
-                    };
-                };
-            };
-            readonly 500: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
-    readonly "format-show": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header: {
-                /** @description Required to be true for the API request to pass */
-                readonly "OCS-APIRequest": boolean;
-            };
-            readonly path: {
-                /** @description ID of the format */
-                readonly id: number;
-            };
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            /** @description Format returned */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["Format"];
-                        };
-                    };
-                };
-            };
-            /** @description Current user is not logged in */
-            readonly 401: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Format not found, or disabled and the requester is no administrator */
-            readonly 404: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-            readonly 500: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
     readonly "config-get-table-config": {
         readonly parameters: {
             readonly query?: never;
@@ -9031,8 +8622,8 @@ export interface operations {
             readonly path: {
                 /** @description The share token */
                 readonly token: string;
-                /** @description The identifier of the row to update, either its integer id or its uuid */
-                readonly rowId: string;
+                /** @description The row identifier */
+                readonly rowId: number;
             };
             readonly cookie?: never;
         };
@@ -9137,8 +8728,8 @@ export interface operations {
             readonly path: {
                 /** @description The share token */
                 readonly token: string;
-                /** @description The identifier of the row to delete, either its integer id or its uuid */
-                readonly rowId: string;
+                /** @description The row identifier */
+                readonly rowId: number;
             };
             readonly cookie?: never;
         };
@@ -9154,22 +8745,6 @@ export interface operations {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: components["schemas"]["PublicRow"];
-                        };
-                    };
-                };
-            };
-            /** @description Invalid row identifier */
-            readonly 400: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
                         };
                     };
                 };
@@ -9233,17 +8808,17 @@ export interface operations {
                 readonly offset?: string | null;
                 /** @description The number of rows per page, an integer of at least 1, defaults to 25, a limit above 500 is lowered to 500 */
                 readonly limit?: string | null;
-                /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending; array columns and relations with several targets cannot be sorted by. A relation sorts by the value of the label column of its target row, as that column stores it, and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view */
+                /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it, and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view */
                 readonly sort?: string | null;
-                /** @description Text to look for in the text cells, the elements of text arrays and the selection labels */
+                /** @description Text to look for in the text cells and the selection labels */
                 readonly search?: string | null;
                 /** @description Comma separated technical names or column ids of the columns to return, the metadata of a row is always returned */
                 readonly fields?: string | null;
-                /** @description Filters as filter[field]=value or filter[field][operator]=value, all of which must match. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for id; for relations the row id or the uuid of the target row, where a uuid is looked up in the table the relation points to, so a uuid of any other row matches no row (and is-not-equal every row with a target); YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, in UTC unless the time ends in Z or an offset such as +02:00 (written %2B02:00 in the query string, where + means a space), an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns; on array columns a filter compares the elements, written as for the element type: a row matches when any element does, except for does-not-contain and is-not-equal, which match when no element does, and is-empty, which matches a row without elements; a relation with several targets is filtered by one target, written as for a relation: is-equal, contains and contains-item (the default) match a row that holds it, so a uuid that is no row of the target matches no row; it has no is-not-equal or does-not-contain */
+                /** @description Filters as filter[field]=value or filter[field][operator]=value, all of which must match. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for relations and id; YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, in UTC unless the time ends in Z or an offset such as +02:00 (written %2B02:00 in the query string, where + means a space), an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns */
                 readonly filter?: string | null;
-                /** @description The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the uuid of the target row (its row id while it has no uuid yet, null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
+                /** @description The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
-                /** @description Comma separated names of relation columns, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay uuids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. A relation with several targets becomes the list of its targets in order, in which a target the user cannot read stays as it is. In the cells shape the value of the cell becomes the target, or the list of targets; in XML a target is shaped as a row, with <self/> and an element per column */
+                /** @description Comma separated names of relation columns, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. In the cells shape the value of the cell becomes the target; in XML a target is shaped as a row, with <self/> and an element per column */
                 readonly extend?: string | null;
             };
             readonly header: {
@@ -9372,7 +8947,7 @@ export interface operations {
         readonly requestBody: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description The values of the row: keyed by column id, or with shape "object" keyed by technical name */
+                    /** @description The values of the row: keyed by column id, or with shape "object" keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first; an @self block, its id and uuid included, is ignored */
                     readonly data: string | {
                         readonly [key: string]: Record<string, never>;
                     };
@@ -9483,7 +9058,7 @@ export interface operations {
     readonly "rowocs-get-row": {
         readonly parameters: {
             readonly query?: {
-                /** @description The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the uuid of the target row (its row id while it has no uuid yet, null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
+                /** @description The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
                 /** @description Comma separated names of relation columns whose target rows are returned in place of their value, see the extend of getRows */
                 readonly extend?: string | null;
@@ -9497,8 +9072,8 @@ export interface operations {
                 readonly nodeCollection: "tables" | "views";
                 /** @description The identifier of the targeted table or view */
                 readonly nodeId: number;
-                /** @description The identifier of the row, either its integer id or its uuid */
-                readonly rowId: string;
+                /** @description The identifier of the row */
+                readonly rowId: number;
             };
             readonly cookie?: never;
         };
@@ -9518,7 +9093,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid row identifier, an unknown shape, an extend that names a field that is no relation column, or the table or view is federated */
+            /** @description An unknown shape, an extend that names a field that is no relation column, or the table or view is federated */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -9610,15 +9185,15 @@ export interface operations {
                 readonly nodeCollection: "tables" | "views";
                 /** @description The identifier of the targeted table or view */
                 readonly nodeId: number;
-                /** @description The identifier of the row to update, either its integer id or its uuid */
-                readonly rowId: string;
+                /** @description The identifier of the row to update */
+                readonly rowId: number;
             };
             readonly cookie?: never;
         };
         readonly requestBody: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description The values to change: keyed by column id, or with shape "object" keyed by technical name */
+                    /** @description The values to change: keyed by column id, or with shape "object" keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first; an @self block, its id and uuid included, is ignored */
                     readonly data: string | {
                         readonly [key: string]: Record<string, never>;
                     };
@@ -9738,8 +9313,8 @@ export interface operations {
                 readonly nodeCollection: "tables" | "views";
                 /** @description The identifier of the targeted table or view */
                 readonly nodeId: number;
-                /** @description The identifier of the row to delete, either its integer id or its uuid */
-                readonly rowId: string;
+                /** @description The identifier of the row to delete */
+                readonly rowId: number;
             };
             readonly cookie?: never;
         };
@@ -9755,22 +9330,6 @@ export interface operations {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: components["schemas"]["Row"];
-                        };
-                    };
-                };
-            };
-            /** @description Invalid row identifier */
-            readonly 400: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
                         };
                     };
                 };

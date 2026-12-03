@@ -42,13 +42,12 @@ use OCP\AppFramework\Http\DataResponse;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IConfig;
-use OCP\IDBConnection;
 use Psr\Log\LoggerInterface;
 
 /**
  * Extends the relations of tasks to the people they point at, through RowService,
  * RowRelationExtender and RowObjectSerializer on the real database. People have a
- * manager, a relation of their own, which an extended person keeps as a uuid.
+ * manager, a relation of their own, which an extended person keeps as a row id.
  */
 class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 	private const USER = 'user1';
@@ -117,7 +116,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$config = $this->createMock(IConfig::class);
 		$config->method('getSystemValueString')->willReturn('UTC');
 		$this->serializer = new RowObjectSerializer($rowSleeveMapper, new InstanceTimezone($config), $logger);
-		$resolver = new RowQueryResolver($rowSleeveMapper, $viewMapper, $logger);
+		$resolver = new RowQueryResolver();
 
 		$this->rowService = new RowService(
 			$logger,
@@ -131,7 +130,6 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			$columnsHelper,
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
-			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
 			$resolver,
 			$this->createMock(RowObjectInputConverter::class),
@@ -279,24 +277,24 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 	public function testAnExtendedRelationIsTheWholeTargetInTheObjectShape(): void {
 		$bobsTask = $this->objectTitled($this->listTasks('owner')['objects'], 'for bob');
 
-		$this->assertSame($this->personUuids['bob'], $bobsTask['owner']['@self']['id']);
-		$this->assertSame($this->personIds['bob'], $bobsTask['owner']['@self']['rowId']);
+		$this->assertSame($this->personIds['bob'], $bobsTask['owner']['@self']['id']);
+		$this->assertSame($this->personUuids['bob'], $bobsTask['owner']['@self']['uuid']);
 		$this->assertSame($this->peopleTableId, $bobsTask['owner']['@self']['tableId']);
 		$this->assertSame('Bob', $bobsTask['owner']['name']);
 		$this->assertEquals(2, $bobsTask['owner']['rank']);
 	}
 
-	public function testTheRelationsOfATargetStayUuids(): void {
+	public function testTheRelationsOfATargetStayRowIds(): void {
 		$bobsTask = $this->objectTitled($this->listTasks('owner')['objects'], 'for bob');
 
-		$this->assertSame($this->personUuids['alice'], $bobsTask['owner']['manager']);
+		$this->assertSame($this->personIds['alice'], $bobsTask['owner']['manager']);
 	}
 
 	public function testOnlyTheNamedRelationsAreExtended(): void {
 		$bobsTask = $this->objectTitled($this->listTasks('owner')['objects'], 'for bob');
 
-		$this->assertSame($this->personUuids['carol'], $bobsTask['column_' . $this->taskColumns['reviewer']->getId()]);
-		$this->assertSame($this->personUuids['bob'], $bobsTask['top_owner']);
+		$this->assertSame($this->personIds['carol'], $bobsTask['column_' . $this->taskColumns['reviewer']->getId()]);
+		$this->assertSame($this->personIds['bob'], $bobsTask['top_owner']);
 	}
 
 	public function testAColumnWithoutTechnicalNameIsExtendedByItsColumnName(): void {
@@ -311,7 +309,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$objects = $this->listTasks('owner')['objects'];
 
 		$this->assertNull($this->objectTitled($objects, 'for a deleted person')['owner']);
-		$this->assertTrue(Uuid::isValid((string)$this->objectTitled($objects, 'for a row of another table')['owner']));
+		$this->assertSame($this->otherTableRowId, $this->objectTitled($objects, 'for a row of another table')['owner']);
 		$this->assertNull($this->objectTitled($objects, 'for nobody')['owner']);
 	}
 
@@ -320,21 +318,21 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 
 		$bobsTask = $this->objectTitled($this->listTasks('owner')['objects'], 'for bob');
 
-		$this->assertSame($this->personUuids['bob'], $bobsTask['owner']);
+		$this->assertSame($this->personIds['bob'], $bobsTask['owner']);
 	}
 
 	public function testAViewTargetIsExtendedWithTheColumnsOfTheView(): void {
 		$bobsTask = $this->objectTitled($this->listTasks('top_owner')['objects'], 'for bob');
 
 		$this->assertSame('Bob', $bobsTask['top_owner']['name']);
-		$this->assertSame($this->personUuids['alice'], $bobsTask['top_owner']['manager']);
+		$this->assertSame($this->personIds['alice'], $bobsTask['top_owner']['manager']);
 		$this->assertArrayNotHasKey('rank', $bobsTask['top_owner']);
 	}
 
 	public function testATargetOutsideTheViewIsNotExtended(): void {
 		$carolsTask = $this->objectTitled($this->listTasks('top_owner')['objects'], 'for carol');
 
-		$this->assertSame($this->personUuids['carol'], $carolsTask['top_owner']);
+		$this->assertSame($this->personIds['carol'], $carolsTask['top_owner']);
 	}
 
 	public function testAViewTargetTheUserCannotReadIsNotExtended(): void {
@@ -342,13 +340,13 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 
 		$bobsTask = $this->objectTitled($this->listTasks('top_owner')['objects'], 'for bob');
 
-		$this->assertSame($this->personUuids['bob'], $bobsTask['top_owner']);
+		$this->assertSame($this->personIds['bob'], $bobsTask['top_owner']);
 	}
 
 	public function testATargetViewThatNoLongerExistsIsNotExtended(): void {
 		$bobsTask = $this->objectTitled($this->listTasks('gone_view')['objects'], 'for bob');
 
-		$this->assertSame($this->personUuids['bob'], $bobsTask['gone_view']);
+		$this->assertSame($this->personIds['bob'], $bobsTask['gone_view']);
 	}
 
 	public function testInTheCellsShapeTheValueBecomesTheTarget(): void {
@@ -362,7 +360,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 
 		$bobsCells = array_column($cellsByTitle['for bob']['data'], 'value', 'columnId');
 		$this->assertSame('Bob', $bobsCells[$ownerId]['name']);
-		$this->assertSame($this->personUuids['bob'], $bobsCells[$ownerId]['@self']['id']);
+		$this->assertSame($this->personIds['bob'], $bobsCells[$ownerId]['@self']['id']);
 		$this->assertSame('Bob', $cellsByTitle['for bob']['dataByAlias']['owner']['value']['name']);
 		$carolsCells = array_column($cellsByTitle['for carol']['data'], 'value', 'columnId');
 		$this->assertEquals($this->personIds['carol'], $carolsCells[$topOwnerId]);
@@ -377,10 +375,10 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$xml = simplexml_load_string((new V2Response(new DataResponse($bobsTask), 'xml'))->render());
 
 		$this->assertSame('for bob', (string)$xml->data->title);
-		$this->assertSame($this->personUuids['bob'], (string)$xml->data->owner->self['id']);
-		$this->assertSame((string)$this->personIds['bob'], (string)$xml->data->owner->self['rowId']);
+		$this->assertSame((string)$this->personIds['bob'], (string)$xml->data->owner->self['id']);
+		$this->assertSame($this->personUuids['bob'], (string)$xml->data->owner->self['uuid']);
 		$this->assertSame('Bob', (string)$xml->data->owner->name);
-		$this->assertSame($this->personUuids['alice'], (string)$xml->data->owner->manager);
+		$this->assertSame((string)$this->personIds['alice'], (string)$xml->data->owner->manager);
 	}
 
 	public function testTheSingleRowIsExtendedLikeTheListing(): void {

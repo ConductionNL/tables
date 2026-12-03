@@ -87,7 +87,7 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesRow = array{
  * 	id: int,
- * 	uuid: ?string,
+ *    uuid: ?string,
  * 	tableId: int,
  * 	createdBy: string,
  * 	createdAt: string,
@@ -106,8 +106,8 @@ namespace OCA\Tables;
  * }
  *
  * @psalm-type TablesRowSelf = array{
- * 	id: ?string,
- * 	rowId: int,
+ * 	id: int,
+ * 	uuid: ?string,
  * 	tableId: int,
  * 	createdBy: ?string,
  * 	createdAt: ?string,
