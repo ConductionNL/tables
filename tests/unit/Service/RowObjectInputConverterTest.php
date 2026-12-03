@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Column;
-use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Model\RowObjectInput;
@@ -24,7 +23,6 @@ use Psr\Log\LoggerInterface;
 class RowObjectInputConverterTest extends TestCase {
 	private const TARGET_UUID = '0199f1a0-7c3e-7d2a-9b1e-4f5a6b7c8d9e';
 
-	private Row2Mapper&MockObject $row2Mapper;
 	private RowSleeveMapper&MockObject $rowSleeveMapper;
 	private RowObjectInputConverter $converter;
 
@@ -32,10 +30,9 @@ class RowObjectInputConverterTest extends TestCase {
 		$config = $this->createMock(IConfig::class);
 		$config->method('getSystemValueString')->with('default_timezone', 'UTC')->willReturn('Europe/Amsterdam');
 		$instanceTimezone = new InstanceTimezone($config);
-		$this->row2Mapper = $this->createMock(Row2Mapper::class);
 		$this->rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
 		$serializer = new RowObjectSerializer($this->rowSleeveMapper, $instanceTimezone, $this->createMock(LoggerInterface::class));
-		$this->converter = new RowObjectInputConverter($this->row2Mapper, $instanceTimezone, $serializer);
+		$this->converter = new RowObjectInputConverter($instanceTimezone, $serializer);
 	}
 
 	private function column(int $id, string $type, string $subtype = '', ?string $technicalName = null): Column {
@@ -128,7 +125,6 @@ class RowObjectInputConverterTest extends TestCase {
 			'a checkbox as a boolean' => [Column::TYPE_SELECTION, Column::SUBTYPE_SELECTION_CHECK, true, 'true'],
 			'a usergroup without display names' => [Column::TYPE_USERGROUP, '', [['id' => 'alice', 'type' => 0]], [['id' => 'alice', 'type' => 0, 'displayName' => 'Alice']]],
 			'a multi-selection' => [Column::TYPE_SELECTION, 'multi', [0, 2], [0, 2]],
-			'a relation by its uuid in capitals' => [Column::TYPE_RELATION, '', strtoupper(self::TARGET_UUID), 42],
 			'a relation by its row id' => [Column::TYPE_RELATION, '', 42, 42],
 			'null for a relation to a row that no longer exists' => [Column::TYPE_RELATION, '', null, 43],
 			'null for a missing cell' => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, null, null],
@@ -140,8 +136,7 @@ class RowObjectInputConverterTest extends TestCase {
 	 * @dataProvider valueAsItIsRead
 	 */
 	public function testAValueAsItIsReadIsRecognised(string $type, string $subtype, mixed $given, mixed $stored): void {
-		$this->row2Mapper->method('findIdByUuid')->with(self::TARGET_UUID)->willReturn(42);
-		$this->rowSleeveMapper->method('findUuidsByIds')->willReturnCallback(static fn (array $ids): array => array_intersect_key([42 => self::TARGET_UUID], array_flip($ids)));
+		$this->rowSleeveMapper->method('findExistingIds')->willReturnCallback(static fn (array $ids): array => array_intersect_key([42 => true], array_flip($ids)));
 
 		$this->assertTrue($this->isReadAs($this->column(1, $type, $subtype), $given, $stored));
 	}
@@ -162,7 +157,8 @@ class RowObjectInputConverterTest extends TestCase {
 			'another checkbox value' => [Column::TYPE_SELECTION, Column::SUBTYPE_SELECTION_CHECK, false, 'true'],
 			'another user' => [Column::TYPE_USERGROUP, '', [['id' => 'bob', 'type' => 0]], [['id' => 'alice', 'type' => 0, 'displayName' => 'Alice']]],
 			'reordered options' => [Column::TYPE_SELECTION, 'multi', [2, 0], [0, 2]],
-			'another relation' => [Column::TYPE_RELATION, '', '0199f1a0-7c3e-7d2a-9b1e-000000000000', 42],
+			'a relation by a uuid' => [Column::TYPE_RELATION, '', self::TARGET_UUID, 42],
+			'a relation by a label' => [Column::TYPE_RELATION, '', 'Project X', 42],
 			'another row id' => [Column::TYPE_RELATION, '', 41, 42],
 			'a cleared relation' => [Column::TYPE_RELATION, '', null, 42],
 			'a label of digits equal to the stored row id' => [Column::TYPE_RELATION, '', '42', 42],
@@ -181,13 +177,13 @@ class RowObjectInputConverterTest extends TestCase {
 	 * @dataProvider valueOtherThanTheOneRead
 	 */
 	public function testAValueOtherThanTheOneReadIsNotTakenForIt(string $type, string $subtype, mixed $given, mixed $stored): void {
-		$this->rowSleeveMapper->method('findUuidsByIds')->willReturnCallback(static fn (array $ids): array => array_intersect_key([42 => self::TARGET_UUID], array_flip($ids)));
+		$this->rowSleeveMapper->method('findExistingIds')->willReturnCallback(static fn (array $ids): array => array_intersect_key([42 => true], array_flip($ids)));
 
 		$this->assertFalse($this->isReadAs($this->column(1, $type, $subtype), $given, $stored));
 	}
 
-	public function testARelationToATargetWithoutAUuidIsReadAsItsRowIdOnlyAsAnInteger(): void {
-		$this->rowSleeveMapper->method('findUuidsByIds')->willReturn([42 => null]);
+	public function testARelationIsReadAsItsRowIdOnlyAsAnInteger(): void {
+		$this->rowSleeveMapper->method('findExistingIds')->willReturn([42 => true]);
 		$column = $this->column(1, Column::TYPE_RELATION);
 
 		$this->assertTrue($this->isReadAs($column, 42, 42));
@@ -201,14 +197,14 @@ class RowObjectInputConverterTest extends TestCase {
 
 	public function testTheRelationTargetsOfOneWriteAreLookedUpAtOnce(): void {
 		$this->rowSleeveMapper->expects($this->once())
-			->method('findUuidsByIds')
+			->method('findExistingIds')
 			->with([42, 43])
-			->willReturn([42 => self::TARGET_UUID, 43 => null]);
+			->willReturn([42 => true, 43 => true]);
 		$mentor = $this->column(1, Column::TYPE_RELATION, '', 'mentor');
 		$project = $this->column(2, Column::TYPE_RELATION, '', 'project');
 
 		$valuesAsRead = $this->converter->findValuesAsRead(
-			['mentor' => self::TARGET_UUID, 'project' => 43],
+			['mentor' => 42, 'project' => 43],
 			['mentor' => $mentor, 'project' => $project],
 			[1 => 42, 2 => 43],
 		);
@@ -264,18 +260,13 @@ class RowObjectInputConverterTest extends TestCase {
 		$this->assertSame(['number' => 'Expected a number.'], $result['errors']);
 	}
 
-	public function testRelationByUuidBecomesTheRowId(): void {
-		$this->row2Mapper->method('findIdByUuid')->with(self::TARGET_UUID)->willReturn(42);
-		$this->assertSame([1 => 42], $this->convert(['relation' => strtoupper(self::TARGET_UUID)], $this->column(1, Column::TYPE_RELATION))['cells']);
-	}
-
-	public function testRelationByUnknownUuidIsReported(): void {
-		$this->row2Mapper->method('findIdByUuid')->willReturn(null);
-		$this->assertSame(['relation' => 'Relation value does not exist in the target table/view'], $this->convert(['relation' => self::TARGET_UUID], $this->column(1, Column::TYPE_RELATION))['errors']);
+	public function testRelationByUuidIsPassedOnAsALabel(): void {
+		$result = $this->convert(['relation' => self::TARGET_UUID], $this->column(1, Column::TYPE_RELATION));
+		$this->assertSame([1 => self::TARGET_UUID], $result['cells']);
+		$this->assertSame([], $result['errors']);
 	}
 
 	public function testRelationByRowIdOrLabelIsPassedOn(): void {
-		$this->row2Mapper->expects($this->never())->method('findIdByUuid');
 		$column = $this->column(1, Column::TYPE_RELATION);
 		$this->assertSame([1 => 42], $this->convert(['relation' => 42], $column)['cells']);
 		$this->assertSame([1 => 'Project X'], $this->convert(['relation' => 'Project X'], $column)['cells']);

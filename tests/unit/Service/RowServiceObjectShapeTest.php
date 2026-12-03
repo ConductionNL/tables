@@ -40,7 +40,6 @@ use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IConfig;
-use OCP\IDBConnection;
 use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
 
@@ -146,10 +145,9 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			$columnsHelper,
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
-			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
-			new RowObjectInputConverter($this->mapper, $instanceTimezone, $this->serializer),
+			new RowObjectInputConverter($instanceTimezone, $this->serializer),
 			$this->createFormatValueValidator(),
 		);
 	}
@@ -219,18 +217,39 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->assertSame([1, 2], $this->readObject($created->getId())['skills']);
 	}
 
-	public function testErrorsAreInTheSameOrderWhetherARelationUuidExistsOrNot(): void {
+	public function testErrorsAreInTheSameOrderWhetherARelationRowIdExistsOrNot(): void {
 		$otherTableId = $this->createTestTable()['id'];
-		// the database outlives a test run, so the uuids differ per run
-		$foreignUuid = sprintf('%08x-0000-4000-8000-%012x', random_int(0, 0xffffffff), random_int(0, 0xffffffffffff));
-		$this->createTestRow($otherTableId, ['uuid' => $foreignUuid]);
-		$unknownUuid = sprintf('%08x-0000-4000-8000-%012x', random_int(0, 0xffffffff), random_int(0, 0xffffffffffff));
+		$foreignRowId = $this->createTestRow($otherTableId)['id'];
 
-		$foreign = $this->errorsOfCreating(['status' => 99, 'mentor' => $foreignUuid]);
-		$unknown = $this->errorsOfCreating(['status' => 99, 'mentor' => $unknownUuid]);
+		$foreign = $this->errorsOfCreating(['status' => 99, 'mentor' => $foreignRowId]);
+		$unknown = $this->errorsOfCreating(['status' => 99, 'mentor' => $foreignRowId + 1000000]);
 
 		$this->assertSame(array_keys($unknown), array_keys($foreign));
 		$this->assertSame($unknown['mentor'], $foreign['mentor']);
+	}
+
+	public function testARelationByTheUuidOfItsTargetIsRefusedAsAnUnknownLabel(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Uma']));
+		$this->assertNotNull($target->getUuid());
+
+		$byUuid = $this->errorsOfCreating(['name' => 'Vic', 'mentor' => $target->getUuid()]);
+		$byUnknownLabel = $this->errorsOfCreating(['name' => 'Vic', 'mentor' => 'nobody has this label']);
+
+		$this->assertSame(['mentor'], array_keys($byUuid));
+		$this->assertSame($byUnknownLabel['mentor'], $byUuid['mentor']);
+	}
+
+	public function testARelationByLabelIsStoredAsTheRowIdOfTheFirstRowWithThatLabel(): void {
+		// the database outlives a test run, so the label differs per run
+		$label = 'Twin ' . bin2hex(random_bytes(4));
+		$this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => $label]));
+		$this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => $label]));
+		$first = array_key_first(array_filter($this->relationTargets(), static fn (array $target): bool => $target['label'] === $label));
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Wim', 'mentor' => $label]));
+
+		$this->assertEquals($first, $this->storedValue($created->getId(), 'mentor'));
+		$this->assertSame($first, $this->readObject($created->getId())['mentor']);
 	}
 
 	public function testListForATextColumnIsReported(): void {
@@ -386,12 +405,11 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 
 	public function testWriteBackOfARelationOutsideItsTargetLeavesItAsItIs(): void {
 		$otherTableId = $this->createTestTable()['id'];
-		$foreignUuid = sprintf('%08x-0000-4000-8000-%012x', random_int(0, 0xffffffff), random_int(0, 0xffffffffffff));
-		$foreignRowId = $this->createTestRow($otherTableId, ['uuid' => $foreignUuid])['id'];
+		$foreignRowId = $this->createTestRow($otherTableId)['id'];
 		$rowId = $this->storeRow(['name' => 'Otto', 'mentor' => $foreignRowId]);
 		$read = $this->readObject($rowId);
-		$this->assertSame($foreignUuid, $read['mentor']);
-		$this->assertArrayHasKey('mentor', $this->errorsOfCreating(['name' => 'Otto', 'mentor' => $foreignUuid]));
+		$this->assertSame($foreignRowId, $read['mentor']);
+		$this->assertArrayHasKey('mentor', $this->errorsOfCreating(['name' => 'Otto', 'mentor' => $foreignRowId]));
 
 		$updated = $this->rowService->updateSet($rowId, null, new RowObjectInput($read), 'test_user', self::$testTableId);
 
