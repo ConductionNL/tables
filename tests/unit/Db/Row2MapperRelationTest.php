@@ -21,7 +21,6 @@ use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
-use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -42,11 +41,9 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 	private array $columnsById = [];
 	/** @var array<string, Column> */
 	private array $taskColumns = [];
-	/** @var array<string, string> uuid per person */
-	private array $personUuids = [];
 	/** @var array<string, int> row id per person */
 	private array $personIds = [];
-	private string $otherTableUuid;
+	private int $otherTableRowId;
 	private int $peopleTableId;
 	private int $taskTableId;
 	/** @var list<int> */
@@ -108,8 +105,7 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		$personRank = $this->createColumn($peopleTableId, 'rank', Column::TYPE_NUMBER);
 		$people = ['alice' => ['Alice', 3], 'bob' => ['Bob', 1], 'carol' => ['Carol', 2], 'nameless' => [null, null]];
 		foreach ($people as $person => [$name, $rank]) {
-			$this->personUuids[$person] = Uuid::v7()->toRfc4122();
-			$this->personIds[$person] = $this->createTestRow($peopleTableId, ['uuid' => $this->personUuids[$person]])['id'];
+			$this->personIds[$person] = $this->createTestRow($peopleTableId)['id'];
 			if ($name !== null) {
 				$this->insertCellData($this->personIds[$person], $personName->getId(), $name);
 				$this->insertCellData($this->personIds[$person], $personRank->getId(), $rank);
@@ -120,8 +116,7 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		$qb->delete('tables_row_sleeves')->where($qb->expr()->eq('id', $qb->createNamedParameter($deletedPersonId)))->executeStatement();
 
 		$otherTableId = $this->createTable();
-		$this->otherTableUuid = Uuid::v7()->toRfc4122();
-		$this->createTestRow($otherTableId, ['uuid' => $this->otherTableUuid]);
+		$this->otherTableRowId = $this->createTestRow($otherTableId)['id'];
 
 		$this->taskTableId = $this->createTable();
 		$this->taskColumns = [
@@ -232,35 +227,31 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		return $emptyFirst ? [...$empty, ...$withValue] : [...$withValue, ...$empty];
 	}
 
-	public function testFilterByTheUuidOfTheTarget(): void {
-		$this->assertSame(['for bob'], $this->listTasks(null, ['owner' => $this->personUuids['bob']]));
-	}
-
-	public function testFilterByTheRowIdOfTheTargetStillWorks(): void {
+	public function testFilterByTheRowIdOfTheTarget(): void {
 		$this->assertSame(['for carol'], $this->listTasks(null, ['owner' => (string)$this->personIds['carol']]));
 	}
 
-	public function testFilterNotEqualToTheUuidOfTheTarget(): void {
+	public function testFilterNotEqualToTheRowIdOfTheTarget(): void {
 		$this->assertSame(
 			['for alice', 'for a deleted person', 'for carol', 'for the nameless'],
-			$this->listTasks(null, ['owner' => ['is-not-equal' => $this->personUuids['bob']]]),
+			$this->listTasks(null, ['owner' => ['is-not-equal' => (string)$this->personIds['bob']]]),
 		);
 	}
 
-	public function testAUuidOfARowInAnotherTableMatchesNothing(): void {
-		$this->assertSame([], $this->listTasks(null, ['owner' => $this->otherTableUuid]));
+	public function testARowIdOfARowInAnotherTableMatchesNothing(): void {
+		$this->assertSame([], $this->listTasks(null, ['owner' => (string)$this->otherTableRowId]));
 	}
 
-	public function testNotEqualToAUuidOfARowInAnotherTableMatchesEveryTaskWithATarget(): void {
+	public function testNotEqualToARowIdOfARowInAnotherTableMatchesEveryTaskWithATarget(): void {
 		$this->assertSame(
 			['for bob', 'for alice', 'for a deleted person', 'for carol', 'for the nameless'],
-			$this->listTasks(null, ['owner' => ['is-not-equal' => $this->otherTableUuid]]),
+			$this->listTasks(null, ['owner' => ['is-not-equal' => (string)$this->otherTableRowId]]),
 		);
 	}
 
-	public function testAUuidIsLookedUpInTheTableOfATargetView(): void {
-		$this->assertSame(['for alice'], $this->listTasks(null, ['viewOwner' => $this->personUuids['alice']]));
-		$this->assertSame([], $this->listTasks(null, ['viewOwner' => $this->otherTableUuid]));
+	public function testFilterARelationToAViewByTheRowIdOfTheTarget(): void {
+		$this->assertSame(['for alice'], $this->listTasks(null, ['viewOwner' => (string)$this->personIds['alice']]));
+		$this->assertSame([], $this->listTasks(null, ['viewOwner' => (string)$this->otherTableRowId]));
 	}
 
 	public function testSortAscendingByTheLabelOfTheTarget(): void {

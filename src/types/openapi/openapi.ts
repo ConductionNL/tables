@@ -460,8 +460,7 @@ export type paths = {
         readonly post?: never;
         /**
          * Delete a row
-         * @description The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.
-         *     This endpoint allows CORS requests
+         * @description This endpoint allows CORS requests
          */
         readonly delete: operations["api1-delete-row"];
         readonly options?: never;
@@ -481,8 +480,7 @@ export type paths = {
         readonly post?: never;
         /**
          * Delete a row within a view
-         * @description The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.
-         *     This endpoint allows CORS requests
+         * @description This endpoint allows CORS requests
          */
         readonly delete: operations["api1-delete-row-by-view"];
         readonly options?: never;
@@ -1109,10 +1107,7 @@ export type paths = {
         /** [api v2] Update a row in a link share */
         readonly put: operations["public_rowocs-update-row"];
         readonly post?: never;
-        /**
-         * [api v2] Delete a row in a link share
-         * @description The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.
-         */
+        /** [api v2] Delete a row in a link share */
         readonly delete: operations["public_rowocs-delete-row"];
         readonly options?: never;
         readonly head?: never;
@@ -1152,10 +1147,7 @@ export type paths = {
         /** [api v2] Update a row in a table or a view */
         readonly put: operations["rowocs-update-row"];
         readonly post?: never;
-        /**
-         * [api v2] Delete a row in a table or a view
-         * @description The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.
-         */
+        /** [api v2] Delete a row in a table or a view */
         readonly delete: operations["rowocs-delete-row"];
         readonly options?: never;
         readonly head?: never;
@@ -1261,10 +1253,6 @@ export type components = {
                 readonly targetId?: number;
                 /** Format: int64 */
                 readonly labelColumn?: number;
-                /** @enum {string} */
-                readonly relationOnDelete?: "unlink" | "cascade" | "restrict";
-                /** @enum {string} */
-                readonly relationOnTargetDelete?: "unlink" | "cascade" | "restrict";
             } | null;
         };
         readonly Context: {
@@ -1403,10 +1391,6 @@ export type components = {
                 readonly targetId?: number;
                 /** Format: int64 */
                 readonly labelColumn?: number;
-                /** @enum {string} */
-                readonly relationOnDelete?: "unlink" | "cascade" | "restrict";
-                /** @enum {string} */
-                readonly relationOnTargetDelete?: "unlink" | "cascade" | "restrict";
             } | null;
         };
         readonly PublicRow: {
@@ -1490,9 +1474,9 @@ export type components = {
             readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"]) | null;
         };
         readonly RowSelf: {
-            readonly id: string | null;
             /** Format: int64 */
-            readonly rowId: number;
+            readonly id: number;
+            readonly uuid: string | null;
             /** Format: int64 */
             readonly tableId: number;
             readonly createdBy: string | null;
@@ -3287,7 +3271,7 @@ export interface operations {
                      */
                     readonly selectedViewIds?: readonly number[] | null;
                     /**
-                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
+                     * @description Custom settings for the column
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -3557,7 +3541,7 @@ export interface operations {
                      */
                     readonly selectedViewIds?: readonly number[] | null;
                     /**
-                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
+                     * @description Custom settings for the column
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -3780,7 +3764,7 @@ export interface operations {
                     /** @description Whether to show the user's status, if column type is usergroup */
                     readonly usergroupShowUserStatus?: boolean | null;
                     /**
-                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
+                     * @description Custom settings for the column
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -4616,7 +4600,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions, also to delete the rows a relation cascades to */
+            /** @description No permissions */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4629,17 +4613,6 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly message: string;
-                    };
-                };
-            };
-            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
-            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -4695,7 +4668,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions, also to delete the rows a relation cascades to */
+            /** @description No permissions */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4708,17 +4681,6 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly message: string;
-                    };
-                };
-            };
-            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
-            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -7475,7 +7437,7 @@ export interface operations {
                      */
                     readonly description?: string;
                     /**
-                     * @description optional nodes to be connected to this context
+                     * @description optional nodes to be connected to this context. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.
                      * @default []
                      */
                     readonly nodes?: readonly {
@@ -7665,14 +7627,14 @@ export interface operations {
                     readonly iconName?: string | null;
                     /** @description provide this parameter to set a new description */
                     readonly description?: string | null;
-                    /** @description provide this parameter to set a new list of nodes. */
+                    /** @description provide this parameter to set a new list of nodes. When permissions are omitted, a node that is added gets read permissions and a node that is already in the context keeps its permissions. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read. */
                     readonly nodes?: readonly {
                         /** Format: int64 */
                         readonly id: number;
                         /** Format: int64 */
                         readonly type: number;
                         /** Format: int64 */
-                        readonly permissions: number;
+                        readonly permissions?: number;
                         /** Format: int64 */
                         readonly order?: number;
                     }[] | null;
@@ -9069,8 +9031,8 @@ export interface operations {
             readonly path: {
                 /** @description The share token */
                 readonly token: string;
-                /** @description The identifier of the row to update, either its integer id or its uuid */
-                readonly rowId: string;
+                /** @description The row identifier */
+                readonly rowId: number;
             };
             readonly cookie?: never;
         };
@@ -9175,8 +9137,8 @@ export interface operations {
             readonly path: {
                 /** @description The share token */
                 readonly token: string;
-                /** @description The identifier of the row to delete, either its integer id or its uuid */
-                readonly rowId: string;
+                /** @description The row identifier */
+                readonly rowId: number;
             };
             readonly cookie?: never;
         };
@@ -9196,23 +9158,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid row identifier */
-            readonly 400: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description No permissions, also to delete the rows a relation cascades to */
+            /** @description No permissions */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -9230,22 +9176,6 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
-            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -9293,11 +9223,11 @@ export interface operations {
                 readonly search?: string | null;
                 /** @description Comma separated technical names or column ids of the columns to return, the metadata of a row is always returned */
                 readonly fields?: string | null;
-                /** @description Filters as filter[field]=value or filter[field][operator]=value, all of which must match. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for id; for relations the row id or the uuid of the target row, where a uuid is looked up in the table the relation points to, so a uuid of any other row matches no row (and is-not-equal every row with a target); YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, in UTC unless the time ends in Z or an offset such as +02:00 (written %2B02:00 in the query string, where + means a space), an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns; on array columns a filter compares the elements, written as for the element type: a row matches when any element does, except for does-not-contain and is-not-equal, which match when no element does, and is-empty, which matches a row without elements; a relation with several targets is filtered by one target, written as for a relation: is-equal, contains and contains-item (the default) match a row that holds it, so a uuid that is no row of the target matches no row; it has no is-not-equal or does-not-contain */
+                /** @description Filters as filter[field]=value or filter[field][operator]=value, all of which must match. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for relations and id; YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, in UTC unless the time ends in Z or an offset such as +02:00 (written %2B02:00 in the query string, where + means a space), an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns; on array columns a filter compares the elements, written as for the element type: a row matches when any element does, except for does-not-contain and is-not-equal, which match when no element does, and is-empty, which matches a row without elements; a relation with several targets is filtered by one target, written as for a relation: is-equal, contains and contains-item (the default) match a row that holds it; it has no is-not-equal or does-not-contain */
                 readonly filter?: string | null;
-                /** @description The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the uuid of the target row (its row id while it has no uuid yet, null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
+                /** @description The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
-                /** @description Comma separated names of relation columns, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay uuids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. A relation with several targets becomes the list of its targets in order, in which a target the user cannot read stays as it is. In the cells shape the value of the cell becomes the target, or the list of targets; in XML a target is shaped as a row, with <self/> and an element per column */
+                /** @description Comma separated names of relation columns, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. A relation with several targets becomes the list of its targets in order, in which a target the user cannot read stays as it is. In the cells shape the value of the cell becomes the target, or the list of targets; in XML a target is shaped as a row, with <self/> and an element per column */
                 readonly extend?: string | null;
             };
             readonly header: {
@@ -9426,7 +9356,7 @@ export interface operations {
         readonly requestBody: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description The values of the row: keyed by column id, or with shape "object" keyed by technical name */
+                    /** @description The values of the row: keyed by column id, or with shape "object" keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first; an @self block, its id and uuid included, is ignored */
                     readonly data: string | {
                         readonly [key: string]: Record<string, never>;
                     };
@@ -9537,7 +9467,7 @@ export interface operations {
     readonly "rowocs-get-row": {
         readonly parameters: {
             readonly query?: {
-                /** @description The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the uuid of the target row (its row id while it has no uuid yet, null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
+                /** @description The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
                 /** @description Comma separated names of relation columns whose target rows are returned in place of their value, see the extend of getRows */
                 readonly extend?: string | null;
@@ -9551,8 +9481,8 @@ export interface operations {
                 readonly nodeCollection: "tables" | "views";
                 /** @description The identifier of the targeted table or view */
                 readonly nodeId: number;
-                /** @description The identifier of the row, either its integer id or its uuid */
-                readonly rowId: string;
+                /** @description The identifier of the row */
+                readonly rowId: number;
             };
             readonly cookie?: never;
         };
@@ -9572,7 +9502,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid row identifier, an unknown shape, an extend that names a field that is no relation column, or the table or view is federated */
+            /** @description An unknown shape, an extend that names a field that is no relation column, or the table or view is federated */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -9664,15 +9594,15 @@ export interface operations {
                 readonly nodeCollection: "tables" | "views";
                 /** @description The identifier of the targeted table or view */
                 readonly nodeId: number;
-                /** @description The identifier of the row to update, either its integer id or its uuid */
-                readonly rowId: string;
+                /** @description The identifier of the row to update */
+                readonly rowId: number;
             };
             readonly cookie?: never;
         };
         readonly requestBody: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description The values to change: keyed by column id, or with shape "object" keyed by technical name */
+                    /** @description The values to change: keyed by column id, or with shape "object" keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first; an @self block, its id and uuid included, is ignored */
                     readonly data: string | {
                         readonly [key: string]: Record<string, never>;
                     };
@@ -9792,8 +9722,8 @@ export interface operations {
                 readonly nodeCollection: "tables" | "views";
                 /** @description The identifier of the targeted table or view */
                 readonly nodeId: number;
-                /** @description The identifier of the row to delete, either its integer id or its uuid */
-                readonly rowId: string;
+                /** @description The identifier of the row to delete */
+                readonly rowId: number;
             };
             readonly cookie?: never;
         };
@@ -9813,22 +9743,6 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid row identifier */
-            readonly 400: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
             /** @description Current user is not logged in */
             readonly 401: {
                 headers: {
@@ -9843,7 +9757,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions, also to delete the rows a relation cascades to */
+            /** @description No permissions */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -9861,22 +9775,6 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
-            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

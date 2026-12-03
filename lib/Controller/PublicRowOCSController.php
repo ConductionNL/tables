@@ -164,7 +164,7 @@ class PublicRowOCSController extends AOCSController {
 	 * [api v2] Update a row in a link share
 	 *
 	 * @param string $token The share token
-	 * @param string $rowId The identifier of the row to update, either its integer id or its uuid
+	 * @param int $rowId The row identifier
 	 * @param string|array<string, mixed> $data An array containing the column identifiers and their values
 	 * @return DataResponse<Http::STATUS_OK, TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
@@ -176,10 +176,10 @@ class PublicRowOCSController extends AOCSController {
 	 */
 	#[PublicPage]
 	#[AssertShareAccessIsAccessible]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/public/{token}/rows/{rowId}', requirements: ['token' => '[a-zA-Z0-9]{16}'])]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/public/{token}/rows/{rowId}', requirements: ['token' => '[a-zA-Z0-9]{16}', 'rowId' => '\d+'])]
 	#[OpenAPI]
 	#[AnonRateLimit(limit: 20, period: 30)]
-	public function updateRow(string $token, string $rowId, mixed $data): DataResponse {
+	public function updateRow(string $token, int $rowId, mixed $data): DataResponse {
 		try {
 			$shareToken = new ShareToken($token);
 			$share = $this->shareService->findByToken($shareToken);
@@ -203,8 +203,7 @@ class PublicRowOCSController extends AOCSController {
 				throw new InternalError('Cannot update row without table or view provided');
 			}
 
-			$resolvedRowId = $this->rowService->resolveRowId($rowId, $tableId, $viewId);
-			$row = $this->rowService->updateSet($resolvedRowId, $viewId, $data, '', $tableId);
+			$row = $this->rowService->updateSet($rowId, $viewId, $data, '', $tableId);
 			return new DataResponse($this->rowService->formatRowsForPublicShare([$row])[0]);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
@@ -226,11 +225,10 @@ class PublicRowOCSController extends AOCSController {
 	 * delete is one unit: when it is refused, nothing is deleted.
 	 *
 	 * @param string $token The share token
-	 * @param string $rowId The identifier of the row to delete, either its integer id or its uuid
-	 * @return DataResponse<Http::STATUS_OK, TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_CONFLICT, array{message: string}, array{}>
+	 * @param int $rowId The row identifier
+	 * @return DataResponse<Http::STATUS_OK, TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_CONFLICT, array{message: string}, array{}>
 	 *
 	 * 200: Row deleted
-	 * 400: Invalid row identifier
 	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
 	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
@@ -238,10 +236,10 @@ class PublicRowOCSController extends AOCSController {
 	 */
 	#[PublicPage]
 	#[AssertShareAccessIsAccessible]
-	#[ApiRoute(verb: 'DELETE', url: '/api/2/public/{token}/rows/{rowId}', requirements: ['token' => '[a-zA-Z0-9]{16}'])]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/public/{token}/rows/{rowId}', requirements: ['token' => '[a-zA-Z0-9]{16}', 'rowId' => '\d+'])]
 	#[OpenAPI]
 	#[AnonRateLimit(limit: 20, period: 30)]
-	public function deleteRow(string $token, string $rowId): DataResponse {
+	public function deleteRow(string $token, int $rowId): DataResponse {
 		try {
 			$shareToken = new ShareToken($token);
 			$share = $this->shareService->findByToken($shareToken);
@@ -258,8 +256,7 @@ class PublicRowOCSController extends AOCSController {
 				throw new InternalError('Cannot delete row without table or view provided');
 			}
 
-			$resolvedRowId = $this->rowService->resolveRowId($rowId, $tableId, $viewId);
-			$row = $this->rowService->delete($resolvedRowId, $viewId, '', $tableId);
+			$row = $this->rowService->delete($rowId, $viewId, '', $tableId);
 			return new DataResponse($this->rowService->formatRowsForPublicShare([$row])[0]);
 		} catch (RowDeleteRefusedError $e) {
 			return $this->handleRowDeleteRefusedError($e);
@@ -267,8 +264,6 @@ class PublicRowOCSController extends AOCSController {
 			return $this->handlePermissionError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
-		} catch (BadRequestError $e) {
-			return $this->handleBadRequestError($e);
 		} catch (InternalError|\Exception $e) {
 			return $this->handleError($e);
 		}

@@ -11,7 +11,6 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
-use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Model\RowObjectInput;
@@ -24,7 +23,6 @@ use Psr\Log\LoggerInterface;
 
 class RowObjectSerializerTest extends TestCase {
 	private const ROW_UUID = '0199f1a0-7c3e-7d2a-9b1e-4f5a6b7c8d9e';
-	private const TARGET_UUID = '0199f1a0-0000-7000-8000-000000000042';
 
 	private RowSleeveMapper&MockObject $rowSleeveMapper;
 	private LoggerInterface&MockObject $logger;
@@ -90,10 +88,10 @@ class RowObjectSerializerTest extends TestCase {
 		return $row;
 	}
 
-	public function testSelfCarriesTheMetadataInUtcWithTheUuidAsId(): void {
+	public function testSelfCarriesTheMetadataInUtcWithTheRowIdAsIdAndTheUuid(): void {
 		$this->assertSame([
-			'id' => self::ROW_UUID,
-			'rowId' => 12,
+			'id' => 12,
+			'uuid' => self::ROW_UUID,
 			'tableId' => 3,
 			'createdBy' => 'alice',
 			'createdAt' => '2026-10-16T12:30:00+00:00',
@@ -121,7 +119,17 @@ class RowObjectSerializerTest extends TestCase {
 		$row->setColumnsByAlias(['@self' => $this->columns[1]]);
 		$row->setDataByAlias(['@self' => ['columnId' => 1, 'value' => 'Alice']]);
 
-		$this->assertSame(self::ROW_UUID, $this->serializer->serialize($row)['@self']['id']);
+		$this->assertSame(12, $this->serializer->serialize($row)['@self']['id']);
+	}
+
+	public function testSelfHasANullUuidForARowWithoutOne(): void {
+		$row = $this->row([]);
+		$row->setUuid(null);
+
+		$self = $this->serializer->serialize($row)['@self'];
+
+		$this->assertSame(12, $self['id']);
+		$this->assertNull($self['uuid']);
 	}
 
 	public function testDatetimesGetTheOffsetOfTheInstanceTimezone(): void {
@@ -159,19 +167,23 @@ class RowObjectSerializerTest extends TestCase {
 		);
 	}
 
-	public function testRelationBecomesTheUuidOfItsTarget(): void {
+	public function testRelationBecomesTheRowIdOfItsTarget(): void {
 		$this->rowSleeveMapper->expects($this->once())
-			->method('findUuidsByIds')
-			->with([42, 43, 44])
-			->willReturn([42 => self::TARGET_UUID, 43 => null]);
+			->method('findExistingIds')
+			->with([42, 43])
+			->willReturn([42 => true]);
 
-		$objects = $this->serializer->serializeAll([$this->row([5 => 42]), $this->row([5 => 43]), $this->row([5 => 44])]);
+		$objects = $this->serializer->serializeAll([$this->row([5 => '42']), $this->row([5 => 43])]);
 
-		$this->assertSame(self::TARGET_UUID, $objects[0]['project']);
-		// a target without a uuid yet keeps its row id instead of losing the relation
-		$this->assertSame(43, $objects[1]['project']);
+		$this->assertSame(42, $objects[0]['project']);
 		// a target that no longer exists is no relation
-		$this->assertNull($objects[2]['project']);
+		$this->assertNull($objects[1]['project']);
+	}
+
+	public function testRowsWithoutRelationsLookNothingUp(): void {
+		$this->rowSleeveMapper->expects($this->never())->method('findExistingIds');
+
+		$this->assertNull($this->serializer->serialize($this->row([1 => 'Alice']))['project']);
 	}
 
 	public function testOtherValuesAndEmptyCells(): void {
@@ -183,10 +195,8 @@ class RowObjectSerializerTest extends TestCase {
 	}
 
 	public function testWhatIsReadCanBeWrittenBackUnchanged(): void {
-		$this->rowSleeveMapper->method('findUuidsByIds')->willReturn([42 => self::TARGET_UUID]);
-		$row2Mapper = $this->createMock(Row2Mapper::class);
-		$row2Mapper->method('findIdByUuid')->with(self::TARGET_UUID)->willReturn(42);
-		$converter = new RowObjectInputConverter($row2Mapper, $this->instanceTimezone, $this->serializer);
+		$this->rowSleeveMapper->method('findExistingIds')->willReturn([42 => true]);
+		$converter = new RowObjectInputConverter($this->instanceTimezone, $this->serializer);
 		$stored = [
 			1 => 'Alice',
 			2 => '2026-10-16 14:30',
@@ -215,17 +225,17 @@ class RowObjectSerializerTest extends TestCase {
 		$this->columns[9] = $parents;
 	}
 
-	public function testSeveralTargetsBecomeTheUuidsOfTheTargetsInOrder(): void {
+	public function testSeveralTargetsBecomeTheRowIdsOfTheTargetsInOrder(): void {
 		$this->givenMultiRelation();
 		$this->rowSleeveMapper->expects($this->once())
-			->method('findUuidsByIds')
-			->with([44, 42, 43])
-			->willReturn([42 => self::TARGET_UUID, 43 => null]);
+			->method('findExistingIds')
+			->with([44, 43, 42])
+			->willReturn([42 => true, 43 => true]);
 
-		$object = $this->serializer->serialize($this->row([9 => [44, 42, 43]], [9]));
+		$object = $this->serializer->serialize($this->row([9 => [44, 43, 42]], [9]));
 
-		// a target that no longer exists is left out, one without a uuid yet keeps its row id
-		$this->assertSame([self::TARGET_UUID, 43], $object['parents']);
+		// a target that no longer exists is left out
+		$this->assertSame([43, 42], $object['parents']);
 	}
 
 	public function testARelationWithoutTargetsIsAnEmptyList(): void {
@@ -236,12 +246,12 @@ class RowObjectSerializerTest extends TestCase {
 
 	public function testSeveralTargetsReadCanBeWrittenBackUnchanged(): void {
 		$this->givenMultiRelation();
-		$this->rowSleeveMapper->method('findUuidsByIds')->willReturn([42 => self::TARGET_UUID, 43 => null]);
-		$converter = new RowObjectInputConverter($this->createMock(Row2Mapper::class), $this->instanceTimezone, $this->serializer);
+		$this->rowSleeveMapper->method('findExistingIds')->willReturn([42 => true, 43 => true]);
+		$converter = new RowObjectInputConverter($this->instanceTimezone, $this->serializer);
 		$object = $this->serializer->serialize($this->row([9 => [42, 43]], [9]));
 
 		$this->assertSame(['parents' => true], $converter->findValuesAsRead(['parents' => $object['parents']], ['parents' => $this->columns[9]], [9 => [42, 43]]));
-		$this->assertSame([], $converter->findValuesAsRead(['parents' => [43, self::TARGET_UUID]], ['parents' => $this->columns[9]], [9 => [42, 43]]), 'the order counts');
+		$this->assertSame([], $converter->findValuesAsRead(['parents' => [43, 42]], ['parents' => $this->columns[9]], [9 => [42, 43]]), 'the order counts');
 		$this->assertSame(['parents' => true], $converter->findValuesAsRead(['parents' => []], ['parents' => $this->columns[9]], [9 => []]));
 	}
 }

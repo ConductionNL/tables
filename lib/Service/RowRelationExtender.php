@@ -16,7 +16,7 @@ use OCA\Tables\ResponseDefinitions;
 
 /**
  * Returns the target rows of relation cells in the object shape, one level deep: the
- * relations of a target stay uuids. A relation with several targets becomes the list of
+ * relations of a target stay row ids. A relation with several targets becomes the list of
  * its targets, in order. Only targets the user can read are returned: rows of
  * the target table the user can read, or rows inside a target view the user can read,
  * with the columns the user sees there. Any other value stays as it is without extending,
@@ -131,20 +131,16 @@ class RowRelationExtender {
 	}
 
 	/**
-	 * The targets of a relation with several in place of their uuids, as the object shape
-	 * reads them; a target that cannot be read stays a uuid.
+	 * The targets of a relation with several in place of their row ids, as the object shape
+	 * reads them; a target that cannot be read stays a row id.
 	 *
 	 * @param array<int, TablesRowRelationTarget> $columnTargets the readable targets of the column by row id
 	 * @param mixed $read the list of targets as the object shape reads it
 	 * @return list<mixed>
 	 */
 	private function extendTargetList(array $columnTargets, mixed $read): array {
-		$targetsByReadValue = [];
-		foreach ($columnTargets as $rowId => $target) {
-			$targetsByReadValue[(string)($target['@self']['id'] ?? $rowId)] = $target;
-		}
 		return array_map(
-			static fn (mixed $element): mixed => $targetsByReadValue[(string)$element] ?? $element,
+			static fn (mixed $element): mixed => is_int($element) ? ($columnTargets[$element] ?? $element) : $element,
 			is_array($read) ? array_values($read) : [],
 		);
 	}
