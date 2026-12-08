@@ -379,6 +379,11 @@ Feature: APIv2
       | t2    | table | read        | my-orders |
     Then the reported status is "400"
     When user "participant1-v2" updates the nodes of the Context "c1" to
+      | alias | type  | permissions | slug     |
+      | t1    | table | read        |          |
+      | t2    | table | read        | table_99 |
+    Then the reported status is "400"
+    When user "participant1-v2" updates the nodes of the Context "c1" to
       | alias | type  | permissions | slug      |
       | t1    | table | read        |           |
       | t2    | table | read        | my_orders |
@@ -388,6 +393,14 @@ Feature: APIv2
       | t1    | table | read        |         |
       | t2    | table | read        | sales   |
     Then the reported status is "400"
+
+  @api2 @contexts @slugs
+  Scenario: The form of an automatic application slug is reserved
+    When user "participant1-v2" creates the Context "c1" with the slug "application_12"
+    Then the reported status is "400"
+    When user "participant1-v2" creates the Context "c2" with the slug "my_application_12"
+    Then the reported status is "200"
+    And known Context "c2" has "slug" set to "my_application_12"
 
   @api2 @contexts @contexts-update
   Scenario: Add a table to an owned context

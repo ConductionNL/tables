@@ -106,7 +106,115 @@ final class ContextServiceSlugTest extends TestCase {
 			'dash' => ['my-crm'],
 			'leading underscore' => ['_crm'],
 			'too long' => [str_repeat('a', 201)],
+			'reserved application form' => ['application_12'],
 		];
+	}
+
+	public function testCreateNamesTheReservedFormInItsMessage(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Slug must not have the form application_<number>, which is reserved for automatic slugs.');
+		$this->service->create('CRM', 'icon', '', [], 'alice', Application::OWNER_TYPE_USER, 'application_12');
+	}
+
+	/**
+	 * @dataProvider reservedNodeSlugs
+	 */
+	public function testUpdateRefusesAReservedSlugForAnAddedNodeBeforeWritingAnything(string $slug): void {
+		$this->contextMapper->method('findById')->willReturn($this->contextWithTables(7, [5 => 'customers']));
+		$this->dbc->expects($this->never())->method('beginTransaction');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Slug must not have the form table_<number> or view_<number>, which is reserved for automatic slugs.');
+		$this->service->update(7, 'alice', null, null, null, [
+			['id' => 5, 'type' => Application::NODE_TYPE_TABLE],
+			['id' => 6, 'type' => Application::NODE_TYPE_TABLE, 'slug' => $slug],
+		]);
+	}
+
+	/**
+	 * @dataProvider reservedNodeSlugs
+	 */
+	public function testAddNodeRefusesAReservedSlug(string $slug): void {
+		$this->contextNodeRelMapper->method('findSlugsByContextId')->willReturn([]);
+		$this->contextNodeRelMapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->addNodeToContext($this->context(7, 'crm', 'alice'), 6, Application::NODE_TYPE_TABLE, Application::PERMISSION_READ, $slug);
+	}
+
+	public static function reservedNodeSlugs(): array {
+		return [
+			'table form' => ['table_9'],
+			'view form' => ['view_9'],
+		];
+	}
+
+	/**
+	 * @dataProvider unreservedSlugsResemblingTheDefaults
+	 */
+	public function testAddNodeAcceptsASlugThatOnlyResemblesTheDefaults(string $slug): void {
+		$this->contextNodeRelMapper->method('findSlugsByContextId')->willReturn([]);
+		$this->contextNodeRelMapper->expects($this->once())->method('insert')->willReturnArgument(0);
+
+		$relation = $this->service->addNodeToContext($this->context(7, 'crm', 'alice'), 6, Application::NODE_TYPE_TABLE, Application::PERMISSION_READ, $slug);
+
+		$this->assertSame($slug, $relation->getSlug());
+	}
+
+	public static function unreservedSlugsResemblingTheDefaults(): array {
+		return [
+			'suffixed default' => ['table_9_2'],
+			'prefix only' => ['table'],
+			'prefix with a word' => ['table_orders'],
+			'application form' => ['application_9'],
+			'page form' => ['page_9'],
+		];
+	}
+
+	public function testImportedContextFallsBackToTheDefaultForReservedSlugs(): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->setId(7);
+			return $context;
+		});
+		$this->contextMapper->method('findSlugsForOwner')->willReturn([]);
+		$this->contextMapper->method('update')->willReturnArgument(0);
+		$insertedSlugs = [];
+		$this->contextNodeRelMapper->method('insert')
+			->willReturnCallback(static function (ContextNodeRelation $relation) use (&$insertedSlugs): ContextNodeRelation {
+				$insertedSlugs[] = $relation->getSlug();
+				return $relation;
+			});
+
+		$context = $this->service->importContext($this->table(5), [
+			'name' => 'CRM',
+			'slug' => 'application_3',
+			'nodes' => [
+				['id' => 1, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'slug' => 'table_3'],
+				['id' => 2, 'node_id' => 4, 'node_type' => Application::NODE_TYPE_TABLE, 'slug' => 'view_4'],
+			],
+		], 3);
+
+		$this->assertSame('application_7', $context->getSlug());
+		$this->assertSame(['table_5', 'table_5_2'], $insertedSlugs);
+	}
+
+	public function testSchemeImportFallsBackToTheDefaultForAReservedSlug(): void {
+		$this->prepareSchemeImport();
+		$insertedSlugs = [];
+		$this->contextNodeRelMapper->method('insert')
+			->willReturnCallback(static function (ContextNodeRelation $relation) use (&$insertedSlugs): ContextNodeRelation {
+				$insertedSlugs[$relation->getNodeId()] = $relation->getSlug();
+				$relation->setId(10 + $relation->getNodeId());
+				return $relation;
+			});
+		$this->contextMapper->method('update')->willReturnArgument(0);
+
+		$this->service->importScheme(7, 'CRM', 'icon', '', [
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-5', 'permissions' => Application::PERMISSION_READ],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ, 'slug' => 'table_99'],
+		], ['addTables' => [], 'modifyTables' => []], 'alice');
+
+		$this->assertSame([6 => 'table_6'], $insertedSlugs);
 	}
 
 	/**
@@ -527,7 +635,7 @@ final class ContextServiceSlugTest extends TestCase {
 	}
 
 	public function testUpdateKeepsTheOrderOfAddedNodesAndLeavesARequestedSlugToItsNode(): void {
-		$this->prepareSchemeImport();
+		$this->prepareSchemeImport(['table_8' => true]);
 		$inserted = [];
 		$this->contextNodeRelMapper->method('insert')
 			->willReturnCallback(static function (ContextNodeRelation $relation) use (&$inserted): ContextNodeRelation {
@@ -540,10 +648,10 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->service->update(7, 'alice', null, null, null, [
 			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_READ, 'order' => 10],
 			['id' => 8, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_READ, 'order' => 20],
-			['id' => 9, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_READ, 'order' => 30, 'slug' => 'table_8'],
+			['id' => 9, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_READ, 'order' => 30, 'slug' => 'table_8_2'],
 		]);
 
-		$this->assertSame([[8, 'table_8_2'], [9, 'table_8']], $inserted);
+		$this->assertSame([[8, 'table_8_3'], [9, 'table_8_2']], $inserted);
 	}
 
 	public function testCreateLeavesARequestedSlugToTheNodeThatAsksForIt(): void {
@@ -553,7 +661,7 @@ final class ContextServiceSlugTest extends TestCase {
 		});
 		$this->contextMapper->method('findSlugsForOwner')->willReturn([]);
 		$this->contextMapper->method('update')->willReturnArgument(0);
-		$this->contextNodeRelMapper->method('findSlugsByContextId')->willReturn([]);
+		$this->contextNodeRelMapper->method('findSlugsByContextId')->willReturn(['table_8' => true]);
 		$this->permissionsService->method('canManageNodeById')->willReturn(true);
 		$this->givePagesIds();
 		$inserted = [];
@@ -565,10 +673,10 @@ final class ContextServiceSlugTest extends TestCase {
 
 		$this->service->create('CRM', 'icon', '', [
 			['id' => 8, 'type' => Application::NODE_TYPE_TABLE],
-			['id' => 9, 'type' => Application::NODE_TYPE_TABLE, 'slug' => 'table_8'],
+			['id' => 9, 'type' => Application::NODE_TYPE_TABLE, 'slug' => 'table_8_2'],
 		], 'alice', Application::OWNER_TYPE_USER);
 
-		$this->assertSame([[8, 'table_8_2'], [9, 'table_8']], $inserted);
+		$this->assertSame([[8, 'table_8_3'], [9, 'table_8_2']], $inserted);
 	}
 
 	public function testImportedContextLeavesARequestedSlugToTheNodeThatAsksForIt(): void {
@@ -589,11 +697,12 @@ final class ContextServiceSlugTest extends TestCase {
 			'slug' => 'crm',
 			'nodes' => [
 				['id' => 1, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE],
-				['id' => 2, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'slug' => 'table_5'],
+				['id' => 2, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE],
+				['id' => 3, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'slug' => 'table_5_2'],
 			],
 		], 3);
 
-		$this->assertSame(['table_5_2', 'table_5'], $insertedSlugs);
+		$this->assertSame(['table_5', 'table_5_3', 'table_5_2'], $insertedSlugs);
 	}
 
 	private function givePagesIds(): void {
@@ -608,7 +717,10 @@ final class ContextServiceSlugTest extends TestCase {
 		});
 	}
 
-	private function prepareSchemeImport(): void {
+	/**
+	 * @param array<string, true> $takenNodeSlugs
+	 */
+	private function prepareSchemeImport(array $takenNodeSlugs = []): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithTables(7, [5 => 'customers']));
 		$this->tableMapper->method('findByUuid')->willReturnCallback(static function (string $uuid): Table {
 			$table = new Table();
@@ -617,7 +729,7 @@ final class ContextServiceSlugTest extends TestCase {
 		});
 		$this->contextNodeRelMapper->method('findById')->willReturnCallback(fn (int $id): ContextNodeRelation => $this->relation($id));
 		$this->contextNodeRelMapper->method('delete')->willReturnArgument(0);
-		$this->contextNodeRelMapper->method('findSlugsByContextId')->willReturn([]);
+		$this->contextNodeRelMapper->method('findSlugsByContextId')->willReturn($takenNodeSlugs);
 		$this->permissionsService->method('canManageNodeById')->willReturn(true);
 		$existingContent = new PageContent();
 		$existingContent->setId(9);

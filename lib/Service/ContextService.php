@@ -139,7 +139,7 @@ class ContextService {
 	 */
 	public function create(string $name, string $iconName, string $description, array $nodes, string $ownerId, int $ownerType, ?string $slug = null): Context {
 		if ($slug !== null) {
-			$this->assertSlugValid($slug);
+			$this->assertApplicationSlugValid($slug);
 			if (isset($this->contextMapper->findSlugsForOwner($ownerType, $ownerId)[$slug])) {
 				throw new BadRequestError('The slug ' . $slug . ' is already used by another application of the owner.');
 			}
@@ -239,7 +239,7 @@ class ContextService {
 				$slugAfterUpdate = $currentSlugs[$key];
 			} else {
 				if ($requestedSlug !== null) {
-					$this->assertSlugValid($requestedSlug);
+					$this->assertNodeSlugValid($requestedSlug);
 				}
 				$slugAfterUpdate = $requestedSlug;
 			}
@@ -691,7 +691,7 @@ class ContextService {
 		$context->setSlug('_' . bin2hex(random_bytes(16)));
 		$this->contextMapper->insert($context);
 		$context->setSlug(self::uniqueSlug(
-			'application_' . $context->getId(),
+			Context::DEFAULT_SLUG_PREFIX . $context->getId(),
 			$this->contextMapper->findSlugsForOwner($context->getOwnerType(), $context->getOwnerId()),
 		));
 		$this->contextMapper->update($context);
@@ -711,10 +711,30 @@ class ContextService {
 
 	/**
 	 * @throws BadRequestError
+	 */
+	private function assertApplicationSlugValid(string $slug): void {
+		$this->assertSlugValid($slug);
+		if (Context::isDefaultSlug($slug)) {
+			throw new BadRequestError('Slug must not have the form application_<number>, which is reserved for automatic slugs.');
+		}
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function assertNodeSlugValid(string $slug): void {
+		$this->assertSlugValid($slug);
+		if (ContextNodeRelation::isDefaultSlug($slug)) {
+			throw new BadRequestError('Slug must not have the form table_<number> or view_<number>, which is reserved for automatic slugs.');
+		}
+	}
+
+	/**
+	 * @throws BadRequestError
 	 * @throws Exception
 	 */
 	private function assertNodeSlugAvailable(int $contextId, string $slug): void {
-		$this->assertSlugValid($slug);
+		$this->assertNodeSlugValid($slug);
 		if (isset($this->contextNodeRelMapper->findSlugsByContextId($contextId)[$slug])) {
 			throw new BadRequestError('The slug ' . $slug . ' is already used in this application.');
 		}
@@ -732,7 +752,9 @@ class ContextService {
 	}
 
 	public static function defaultNodeSlug(int $nodeType, int $nodeId): string {
-		return ($nodeType === Application::NODE_TYPE_VIEW ? 'view_' : 'table_') . $nodeId;
+		return ($nodeType === Application::NODE_TYPE_VIEW
+			? ContextNodeRelation::DEFAULT_VIEW_SLUG_PREFIX
+			: ContextNodeRelation::DEFAULT_TABLE_SLUG_PREFIX) . $nodeId;
 	}
 
 	/**
@@ -749,7 +771,7 @@ class ContextService {
 	}
 
 	/**
-	 * The valid slugs the given nodes ask for.
+	 * The valid, unreserved slugs the given nodes ask for.
 	 *
 	 * @param array<array-key, array<string, mixed>> $nodes
 	 * @return array<string, true>
@@ -757,20 +779,36 @@ class ContextService {
 	private static function requestedSlugs(array $nodes): array {
 		$slugs = [];
 		foreach ($nodes as $node) {
-			if (isset($node['slug']) && is_string($node['slug']) && TechnicalNameValidator::isValid($node['slug'])) {
+			if (isset($node['slug']) && is_string($node['slug']) && self::isAvailableForNode($node['slug'])) {
 				$slugs[$node['slug']] = true;
 			}
 		}
 		return $slugs;
 	}
 
+	private static function isAvailableForNode(string $slug): bool {
+		return TechnicalNameValidator::isValid($slug) && !ContextNodeRelation::isDefaultSlug($slug);
+	}
+
 	/**
-	 * The requested slug when it is valid and free, else null.
+	 * The requested application slug when it is valid, unreserved and free, else null.
 	 *
 	 * @param array<string, true> $taken
 	 */
-	private static function availableSlug(mixed $requested, array $taken): ?string {
-		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || isset($taken[$requested])) {
+	private static function availableApplicationSlug(mixed $requested, array $taken): ?string {
+		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || Context::isDefaultSlug($requested) || isset($taken[$requested])) {
+			return null;
+		}
+		return $requested;
+	}
+
+	/**
+	 * The requested node slug when it is valid, unreserved and free, else null.
+	 *
+	 * @param array<string, true> $taken
+	 */
+	private static function availableNodeSlug(mixed $requested, array $taken): ?string {
+		if (!is_string($requested) || !self::isAvailableForNode($requested) || isset($taken[$requested])) {
 			return null;
 		}
 		return $requested;
@@ -904,7 +942,7 @@ class ContextService {
 		$newContext->setDescription($context['description'] ?? '');
 		$newContext->setOwnerId($table->getOwnership() ?? '');
 		$newContext->setOwnerType($context['ownerType'] ?? 0);
-		$slug = self::availableSlug(
+		$slug = self::availableApplicationSlug(
 			$context['slug'] ?? null,
 			$this->contextMapper->findSlugsForOwner($newContext->getOwnerType(), $newContext->getOwnerId()),
 		);
@@ -922,7 +960,7 @@ class ContextService {
 			$requestedSlugs = self::requestedSlugs($context['nodes']);
 			foreach ($context['nodes'] as $nodeArr) {
 				$nodeType = (int)($nodeArr['node_type'] ?? $nodeArr['nodeType'] ?? 0);
-				$slug = self::availableSlug($nodeArr['slug'] ?? null, $takenNodeSlugs)
+				$slug = self::availableNodeSlug($nodeArr['slug'] ?? null, $takenNodeSlugs)
 					?? self::uniqueSlug(self::defaultNodeSlug($nodeType, $table->getId()), $takenNodeSlugs + $requestedSlugs);
 				$takenNodeSlugs[$slug] = true;
 
@@ -1282,7 +1320,7 @@ class ContextService {
 
 	/**
 	 * Nodes the application already has keep their slug. A new node takes the
-	 * slug from the scheme when it is valid and free, else it gets the default.
+	 * slug from the scheme when it is valid, unreserved and free, else it gets the default.
 	 * A node the scheme lists more than once is imported once, with its last entry and at its place.
 	 *
 	 * @param list<array{id: int, type: int, permissions: int, slug: mixed}> $nodes
@@ -1311,7 +1349,7 @@ class ContextService {
 			$requestedSlug = $node['slug'];
 			unset($node['slug']);
 			$isNew = !isset($currentNodeSlugs[$key]);
-			$slug = $isNew ? self::availableSlug($requestedSlug, $takenSlugs) : null;
+			$slug = $isNew ? self::availableNodeSlug($requestedSlug, $takenSlugs) : null;
 			if ($slug !== null) {
 				$node['slug'] = $slug;
 				$takenSlugs[$slug] = true;
