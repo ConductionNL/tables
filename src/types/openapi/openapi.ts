@@ -7146,7 +7146,7 @@ export interface operations {
                      */
                     readonly description?: string;
                     /**
-                     * @description optional nodes to be connected to this context, each with an optional slug unique within the context
+                     * @description optional nodes to be connected to this context, each with an optional slug unique within the context; table_<number> and view_<number> are reserved for automatic slugs. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.
                      * @default []
                      */
                     readonly nodes?: readonly {
@@ -7159,7 +7159,7 @@ export interface operations {
                         readonly slug?: string;
                     }[];
                     /**
-                     * @description Slug of the context, unique among the owner's contexts; application-{id} when omitted
+                     * @description Slug of the context, unique among the owner's contexts; application_<number> is reserved for automatic slugs, and application_{id} is used when omitted
                      * @default null
                      */
                     readonly slug?: string | null;
@@ -7342,14 +7342,14 @@ export interface operations {
                     readonly iconName?: string | null;
                     /** @description provide this parameter to set a new description */
                     readonly description?: string | null;
-                    /** @description provide this parameter to set a new list of nodes; an added node can get a slug, a node that is kept keeps its slug, and a node that is removed frees its slug. */
+                    /** @description provide this parameter to set a new list of nodes; an added node can get a slug other than the reserved table_<number> and view_<number>, a node that is kept keeps its slug, and a node that is removed frees its slug. When permissions are omitted, a node that is added gets read permissions and a node that is already in the context keeps its permissions. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read. */
                     readonly nodes?: readonly {
                         /** Format: int64 */
                         readonly id: number;
                         /** Format: int64 */
                         readonly type: number;
                         /** Format: int64 */
-                        readonly permissions: number;
+                        readonly permissions?: number;
                         /** Format: int64 */
                         readonly order?: number;
                         readonly slug?: string;
@@ -7776,7 +7776,7 @@ export interface operations {
                     readonly iconName: string;
                     /** @description Description of the context */
                     readonly description: string;
-                    /** @description Ordered meta data of the related nodes; a new node keeps its slug from the scheme when it is valid and free */
+                    /** @description Ordered meta data of the related nodes; a new node keeps its slug from the scheme when it is valid, unreserved and free */
                     readonly nodes: readonly {
                         /** Format: int64 */
                         readonly node_type: number;
@@ -9144,7 +9144,7 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter */
+                /** @description The slug of the context: lowercase letters, digits and underscores, starting with a letter */
                 readonly contextSlug: string;
                 /** @description The slug of the table or view within the context, by the same rule */
                 readonly nodeSlug: string;
@@ -9255,7 +9255,7 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter */
+                /** @description The slug of the context: lowercase letters, digits and underscores, starting with a letter */
                 readonly contextSlug: string;
                 /** @description The slug of the table or view within the context, by the same rule */
                 readonly nodeSlug: string;
@@ -9375,7 +9375,7 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter */
+                /** @description The slug of the context: lowercase letters, digits and underscores, starting with a letter */
                 readonly contextSlug: string;
                 /** @description The slug of the table or view within the context, by the same rule */
                 readonly nodeSlug: string;
@@ -9488,7 +9488,7 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter */
+                /** @description The slug of the context: lowercase letters, digits and underscores, starting with a letter */
                 readonly contextSlug: string;
                 /** @description The slug of the table or view within the context, by the same rule */
                 readonly nodeSlug: string;
@@ -9610,7 +9610,7 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter */
+                /** @description The slug of the context: lowercase letters, digits and underscores, starting with a letter */
                 readonly contextSlug: string;
                 /** @description The slug of the table or view within the context, by the same rule */
                 readonly nodeSlug: string;

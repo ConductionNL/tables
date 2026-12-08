@@ -19,16 +19,16 @@ final class Version2500Date20261026000000Test extends TestCase {
 			$this->row(2, 10, 7, Application::NODE_TYPE_VIEW),
 		]);
 
-		$this->assertSame([1 => 'table-5', 2 => 'view-7'], $slugs);
+		$this->assertSame([1 => 'table_5', 2 => 'view_7'], $slugs);
 	}
 
 	public function testKeepsExistingSlugsAndAvoidsThem(): void {
 		$slugs = Version2500Date20261026000000::backfillNodeSlugs([
 			$this->row(1, 10, 5, Application::NODE_TYPE_TABLE),
-			$this->row(2, 10, 6, Application::NODE_TYPE_TABLE, 'table-5'),
+			$this->row(2, 10, 6, Application::NODE_TYPE_TABLE, 'table_5'),
 		]);
 
-		$this->assertSame([1 => 'table-5-2'], $slugs);
+		$this->assertSame([1 => 'table_5_2'], $slugs);
 	}
 
 	public function testAddsASuffixWhenTheSameNodeIsInAnApplicationTwice(): void {
@@ -38,7 +38,7 @@ final class Version2500Date20261026000000Test extends TestCase {
 			$this->row(3, 11, 5, Application::NODE_TYPE_TABLE),
 		]);
 
-		$this->assertSame([1 => 'table-5', 2 => 'table-5-2', 3 => 'table-5'], $slugs);
+		$this->assertSame([1 => 'table_5', 2 => 'table_5_2', 3 => 'table_5'], $slugs);
 	}
 
 	public function testTreatsAnEmptySlugAsMissing(): void {
@@ -46,7 +46,7 @@ final class Version2500Date20261026000000Test extends TestCase {
 			$this->row(1, 10, 5, Application::NODE_TYPE_TABLE, ''),
 		]);
 
-		$this->assertSame([1 => 'table-5'], $slugs);
+		$this->assertSame([1 => 'table_5'], $slugs);
 	}
 
 	/**

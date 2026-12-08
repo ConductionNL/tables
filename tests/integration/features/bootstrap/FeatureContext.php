@@ -2539,6 +2539,34 @@ class FeatureContext implements Context {
 	}
 
 	/**
+	 * Creates a Context without nodes under the given slug and keeps it only when the server accepts it.
+	 *
+	 * @When user :user creates the Context :alias with the slug :slug
+	 */
+	public function createContextWithSlug(string $user, string $alias, string $slug): void {
+		$this->setCurrentUser($user);
+		$this->sendOcsRequest(
+			'POST',
+			'/apps/tables/api/2/contexts',
+			[
+				'name' => 'Context ' . $alias,
+				'iconName' => 'tennis',
+				'description' => '',
+				'nodes' => [],
+				'slug' => $slug,
+			]
+		);
+		if ($this->response->getStatusCode() !== 200) {
+			return;
+		}
+
+		$newContext = $this->getDataFromResponse($this->response)['ocs']['data'];
+		$this->collectionManager->register($newContext, 'context', $newContext['id'], $alias, function () use ($newContext): void {
+			$this->deleteContextWithFetchCheck($newContext['id'], $newContext['owner']);
+		});
+	}
+
+	/**
 	 * @Then known Context :contextAlias has :attributeName set to :attributeValue
 	 */
 	public function knownContextHasAttributeSetTo(string $contextAlias, string $attributeName, string $attributeValue): void {
@@ -2547,6 +2575,7 @@ class FeatureContext implements Context {
 			'name' => 'name',
 			'icon' => 'iconName',
 			'description' => 'description',
+			'slug' => 'slug',
 		};
 		Assert::assertSame($attributeValue, $context[$officialAttribute]);
 	}
@@ -2580,6 +2609,18 @@ class FeatureContext implements Context {
 
 		$expectedPermissions = $this->humanReadablePermissionToInt($permissionList);
 		Assert::assertSame($expectedPermissions, $actualPermissions);
+	}
+
+	/**
+	 * @Then known Context :contextAlias contains no nodes
+	 */
+	public function knownContextContainsNoNodes(string $contextAlias): void {
+		$context = $this->collectionManager->getByAlias('context', $contextAlias);
+
+		Assert::assertSame([], $context['nodes']);
+		foreach ($context['pages'] as $page) {
+			Assert::assertSame([], $page['content']);
+		}
 	}
 
 	/**
@@ -2790,6 +2831,41 @@ class FeatureContext implements Context {
 			'PUT',
 			sprintf('/apps/tables/api/2/contexts/%d', $context['id']),
 			['nodes' => $nodes]
+		);
+	}
+
+	/**
+	 * Sends a JSON body, because the form encoding of the step above can
+	 * express neither an object nor an empty list. An empty permissions cell
+	 * leaves the property out.
+	 *
+	 * @When user :user updates the nodes of the Context :contextAlias with a JSON :shape of
+	 */
+	public function userUpdatesNodesOfContextWithJson(string $user, string $contextAlias, string $shape, TableNode $updatedNodes): void {
+		$this->setCurrentUser($user);
+		$context = $this->collectionManager->getByAlias('context', $contextAlias);
+		$nodes = [];
+
+		foreach ($updatedNodes as $row) {
+			$node = [
+				'id' => $row['type'] === 'table' ? $this->tableIds[$row['alias']] : $this->viewIds[$row['alias']],
+				'type' => $row['type'] === 'table' ? 0 : 1,
+			];
+			if ($row['permissions'] !== '') {
+				$node['permissions'] = $this->humanReadablePermissionToInt($row['permissions']);
+			}
+			if ($shape === 'object') {
+				$nodes[$row['alias']] = $node;
+			} else {
+				$nodes[] = $node;
+			}
+		}
+
+		$this->sendOcsRequest(
+			'PUT',
+			sprintf('/apps/tables/api/2/contexts/%d', $context['id']),
+			json_encode(['nodes' => $nodes]),
+			['Content-Type' => 'application/json'],
 		);
 	}
 

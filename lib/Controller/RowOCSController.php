@@ -22,7 +22,7 @@ use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
-use OCA\Tables\Validation\SlugValidator;
+use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -120,7 +120,7 @@ class RowOCSController extends AOCSController {
 	 *
 	 * The user needs read access to the table or view, directly or through a context.
 	 *
-	 * @param string $contextSlug The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter
+	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
 	 * @param int|null $limit Limit the number of returned rows
 	 * @param int|null $offset Skip this number of rows
@@ -133,7 +133,7 @@ class RowOCSController extends AOCSController {
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextSlug}/{nodeSlug}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN])]
+	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextSlug}/{nodeSlug}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN])]
 	public function indexContextRows(string $contextSlug, string $nodeSlug, ?int $limit = null, ?int $offset = null): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_READ);
@@ -164,7 +164,7 @@ class RowOCSController extends AOCSController {
 	 *
 	 * The user needs read access to the table or view, directly or through a context.
 	 *
-	 * @param string $contextSlug The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter
+	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
 	 * @param int $rowId The identifier of the row
 	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
@@ -176,7 +176,7 @@ class RowOCSController extends AOCSController {
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
 	public function showContextRow(string $contextSlug, string $nodeSlug, int $rowId): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_READ);
@@ -201,7 +201,7 @@ class RowOCSController extends AOCSController {
 	 *
 	 * The user needs create access to the table or view, directly or through a context.
 	 *
-	 * @param string $contextSlug The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter
+	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
 	 * @param string|array<string, mixed> $data An array containing the column identifiers and their values
 	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
@@ -213,7 +213,7 @@ class RowOCSController extends AOCSController {
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextSlug}/{nodeSlug}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN])]
+	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextSlug}/{nodeSlug}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN])]
 	public function createContextRow(string $contextSlug, string $nodeSlug, mixed $data): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_CREATE);
@@ -234,7 +234,7 @@ class RowOCSController extends AOCSController {
 	 *
 	 * The user needs update access to the table or view, directly or through a context.
 	 *
-	 * @param string $contextSlug The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter
+	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
 	 * @param int $rowId The identifier of the row to update
 	 * @param string|array<string, mixed> $data An array containing the column identifiers and their values
@@ -247,7 +247,7 @@ class RowOCSController extends AOCSController {
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
 	public function updateContextRow(string $contextSlug, string $nodeSlug, int $rowId, mixed $data): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_UPDATE);
@@ -268,7 +268,7 @@ class RowOCSController extends AOCSController {
 	 *
 	 * The user needs delete access to the table or view, directly or through a context.
 	 *
-	 * @param string $contextSlug The slug of the context: lowercase letters and digits in groups separated by single dashes, starting with a letter
+	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
 	 * @param int $rowId The identifier of the row to delete
 	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
@@ -280,7 +280,7 @@ class RowOCSController extends AOCSController {
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => SlugValidator::ROUTE_PATTERN, 'nodeSlug' => SlugValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
 	public function deleteContextRow(string $contextSlug, string $nodeSlug, int $rowId): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_DELETE);

@@ -374,15 +374,33 @@ Feature: APIv2
       | t1    | table | read        | clients |
     Then the reported status is "400"
     When user "participant1-v2" updates the nodes of the Context "c1" to
-      | alias | type  | permissions | slug   |
-      | t1    | table | read        |        |
-      | t2    | table | read        | orders |
+      | alias | type  | permissions | slug      |
+      | t1    | table | read        |           |
+      | t2    | table | read        | my-orders |
+    Then the reported status is "400"
+    When user "participant1-v2" updates the nodes of the Context "c1" to
+      | alias | type  | permissions | slug     |
+      | t1    | table | read        |          |
+      | t2    | table | read        | table_99 |
+    Then the reported status is "400"
+    When user "participant1-v2" updates the nodes of the Context "c1" to
+      | alias | type  | permissions | slug      |
+      | t1    | table | read        |           |
+      | t2    | table | read        | my_orders |
     Then the reported status is "200"
     When user "participant1-v2" updates the nodes of the Context "c1" to
       | alias | type  | permissions | slug    |
       | t1    | table | read        |         |
       | t2    | table | read        | sales   |
     Then the reported status is "400"
+
+  @api2 @contexts @slugs
+  Scenario: The form of an automatic application slug is reserved
+    When user "participant1-v2" creates the Context "c1" with the slug "application_12"
+    Then the reported status is "400"
+    When user "participant1-v2" creates the Context "c2" with the slug "my_application_12"
+    Then the reported status is "200"
+    And known Context "c2" has "slug" set to "my_application_12"
 
   @api2 @contexts @contexts-update
   Scenario: Add a table to an owned context
@@ -533,6 +551,75 @@ Feature: APIv2
       | field | value                        |
       | node  | table:t1:read,create,update  |
       | node  | table:t2:read                |
+
+  @api2 @contexts @contexts-update
+  Scenario: Add a table to an owned context without stating its permissions
+    Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
+    And table "Table 2 via api v2" with emoji "📸" exists for user "participant1-v2" as "t2" via v2
+    And user "participant1-v2" creates the Context "c1" with name "Enchanting Guitar" with icon "tennis" and description "Lorem ipsum dolor etc pp" and nodes:
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+    When user "participant1-v2" updates the nodes of the Context "c1" with a JSON "list" of
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+      | t2    | table |                     |
+    Then the reported status is "200"
+    When user "participant1-v2" fetches Context "c1"
+    Then known Context "c1" contains "table" "t1" with permissions "read,create,update"
+    And known Context "c1" contains "table" "t2" with permissions "read"
+
+  @api2 @contexts @contexts-update
+  Scenario: Keep a table in an owned context without stating its permissions
+    Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
+    And user "participant1-v2" creates the Context "c1" with name "Enchanting Guitar" with icon "tennis" and description "Lorem ipsum dolor etc pp" and nodes:
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+    When user "participant1-v2" updates the nodes of the Context "c1" with a JSON "list" of
+      | alias | type  | permissions         |
+      | t1    | table |                     |
+    Then the reported status is "200"
+    When user "participant1-v2" fetches Context "c1"
+    Then known Context "c1" contains "table" "t1" with permissions "read,create,update"
+
+  @api2 @contexts @contexts-update
+  Scenario: Attempt to update the nodes of an owned context with an object instead of a list
+    Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
+    And user "participant1-v2" creates the Context "c1" with name "Enchanting Guitar" with icon "tennis" and description "Lorem ipsum dolor etc pp" and nodes:
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+    When user "participant1-v2" updates the nodes of the Context "c1" with a JSON "object" of
+      | alias | type  | permissions         |
+      | t1    | table | read                |
+    Then the reported status is "400"
+    When user "participant1-v2" fetches Context "c1"
+    Then known Context "c1" contains "table" "t1" with permissions "read,create,update"
+
+  @api2 @contexts @contexts-update
+  Scenario: Attempt to give a table in an owned context permissions without read
+    Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
+    And user "participant1-v2" creates the Context "c1" with name "Enchanting Guitar" with icon "tennis" and description "Lorem ipsum dolor etc pp" and nodes:
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+    When user "participant1-v2" updates the nodes of the Context "c1" with a JSON "list" of
+      | alias | type  | permissions         |
+      | t1    | table | create              |
+    Then the reported status is "400"
+    When user "participant1-v2" fetches Context "c1"
+    Then known Context "c1" contains "table" "t1" with permissions "read,create,update"
+
+  @api2 @contexts @contexts-update
+  Scenario: Remove all tables from an owned context
+    Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1-v2" as "t1" via v2
+    And table "Table 2 via api v2" with emoji "📸" exists for user "participant1-v2" as "t2" via v2
+    And user "participant1-v2" creates the Context "c1" with name "Enchanting Guitar" with icon "tennis" and description "Lorem ipsum dolor etc pp" and nodes:
+      | alias | type  | permissions         |
+      | t1    | table | read,create,update  |
+      | t2    | table | read                |
+    When user "participant1-v2" updates the nodes of the Context "c1" with a JSON "list" of
+      | alias | type  | permissions         |
+    Then the reported status is "200"
+    When user "participant1-v2" fetches Context "c1"
+    Then known Context "c1" contains no nodes
 
   @api2 @contexts @contexts-ownership
   Scenario: Transfer an owned context
