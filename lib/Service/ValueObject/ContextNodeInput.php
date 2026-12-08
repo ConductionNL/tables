@@ -98,7 +98,7 @@ class ContextNodeInput implements JsonSerializable {
 	}
 
 	/**
-	 * Accepts a string; whether it is a valid and free slug is checked where the node is added.
+	 * Accepts a string; whether it is a valid, unreserved and free slug is checked where the node is added.
 	 *
 	 * @throws InvalidArgumentException
 	 */

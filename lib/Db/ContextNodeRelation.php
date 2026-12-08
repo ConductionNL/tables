@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\Entity;
 
 /**
@@ -24,6 +25,9 @@ use OCP\AppFramework\Db\Entity;
  */
 
 class ContextNodeRelation extends Entity implements \JsonSerializable {
+	public const DEFAULT_TABLE_SLUG_PREFIX = 'table_';
+	public const DEFAULT_VIEW_SLUG_PREFIX = 'view_';
+
 	protected ?int $contextId = null;
 	protected ?int $nodeId = null;
 	protected ?int $nodeType = null;
@@ -36,6 +40,14 @@ class ContextNodeRelation extends Entity implements \JsonSerializable {
 		$this->addType('node_id', 'integer');
 		$this->addType('node_type', 'integer');
 		$this->addType('permissions', 'integer');
+	}
+
+	/**
+	 * Whether a slug has the reserved form of the automatic `table_<id>` or `view_<id>`.
+	 */
+	public static function isDefaultSlug(string $slug): bool {
+		return TechnicalNameValidator::isDefaultName($slug, self::DEFAULT_TABLE_SLUG_PREFIX)
+			|| TechnicalNameValidator::isDefaultName($slug, self::DEFAULT_VIEW_SLUG_PREFIX);
 	}
 
 	public function jsonSerialize(): array {
