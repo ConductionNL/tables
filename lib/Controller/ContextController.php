@@ -102,7 +102,7 @@ class ContextController extends AOCSController {
 	 * @param string $iconName Material design icon name of the context
 	 * @param string $description Descriptive text of the context
 	 * @psalm-param list<array{id: int, type: int, permissions?: int, slug?: string}> $nodes optional nodes to be connected to this context, each with an optional slug unique within the context. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.
-	 * @param ?string $slug Slug of the context, unique among the owner's contexts; application-{id} when omitted
+	 * @param ?string $slug Slug of the context, unique among the owner's contexts; application_{id} when omitted
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesContext, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, array{message: string}, array{}>
 	 *

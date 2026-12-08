@@ -374,9 +374,14 @@ Feature: APIv2
       | t1    | table | read        | clients |
     Then the reported status is "400"
     When user "participant1-v2" updates the nodes of the Context "c1" to
-      | alias | type  | permissions | slug   |
-      | t1    | table | read        |        |
-      | t2    | table | read        | orders |
+      | alias | type  | permissions | slug      |
+      | t1    | table | read        |           |
+      | t2    | table | read        | my-orders |
+    Then the reported status is "400"
+    When user "participant1-v2" updates the nodes of the Context "c1" to
+      | alias | type  | permissions | slug      |
+      | t1    | table | read        |           |
+      | t2    | table | read        | my_orders |
     Then the reported status is "200"
     When user "participant1-v2" updates the nodes of the Context "c1" to
       | alias | type  | permissions | slug    |

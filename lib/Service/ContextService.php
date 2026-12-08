@@ -34,7 +34,6 @@ use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
-use OCA\Tables\Validation\SlugValidator;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -135,7 +134,7 @@ class ContextService {
 
 	/**
 	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
-	 * @param ?string $slug unique among the owner's applications; application-{id} when null
+	 * @param ?string $slug unique among the owner's applications; application_{id} when null
 	 * @throws Exception|PermissionError|InvalidArgumentException|BadRequestError
 	 */
 	public function create(string $name, string $iconName, string $description, array $nodes, string $ownerId, int $ownerType, ?string $slug = null): Context {
@@ -559,7 +558,7 @@ class ContextService {
 	}
 
 	/**
-	 * @param ?string $slug unique within the application; table-{id} or view-{id} when null
+	 * @param ?string $slug unique within the application; table_{id} or view_{id} when null
 	 * @param array<string, true> $reservedSlugs slugs a default slug must avoid, because other nodes of the same request ask for them
 	 * @throws Exception
 	 * @throws BadRequestError
@@ -662,7 +661,7 @@ class ContextService {
 
 	/**
 	 * Inserts the context under the given slug, or under
-	 * application-{id} when it is null. The id only exists after the insert, so the
+	 * application_{id} when it is null. The id only exists after the insert, so the
 	 * row first gets a random slug that no client can choose, within one
 	 * transaction so the random slug never stays.
 	 *
@@ -684,7 +683,7 @@ class ContextService {
 	}
 
 	/**
-	 * Inserts the context under application-{id}; the caller runs it in a transaction.
+	 * Inserts the context under application_{id}; the caller runs it in a transaction.
 	 *
 	 * @throws Exception
 	 */
@@ -692,7 +691,7 @@ class ContextService {
 		$context->setSlug('_' . bin2hex(random_bytes(16)));
 		$this->contextMapper->insert($context);
 		$context->setSlug(self::uniqueSlug(
-			'application-' . $context->getId(),
+			'application_' . $context->getId(),
 			$this->contextMapper->findSlugsForOwner($context->getOwnerType(), $context->getOwnerId()),
 		));
 		$this->contextMapper->update($context);
@@ -702,11 +701,11 @@ class ContextService {
 	 * @throws BadRequestError
 	 */
 	private function assertSlugValid(string $slug): void {
-		if (SlugValidator::isTooLong($slug)) {
-			throw new BadRequestError('Slug must not exceed ' . SlugValidator::MAX_LENGTH . ' characters.');
+		if (TechnicalNameValidator::isTooLong($slug)) {
+			throw new BadRequestError('Slug must not exceed ' . TechnicalNameValidator::MAX_LENGTH . ' characters.');
 		}
-		if (!SlugValidator::hasValidCharacters($slug)) {
-			throw new BadRequestError('Slug must start with a lowercase letter and contain only lowercase letters and numbers, in groups separated by single dashes.');
+		if (!TechnicalNameValidator::hasValidCharacters($slug)) {
+			throw new BadRequestError('Slug must start with a lowercase letter and contain only lowercase letters, numbers, and underscores.');
 		}
 	}
 
@@ -733,18 +732,18 @@ class ContextService {
 	}
 
 	public static function defaultNodeSlug(int $nodeType, int $nodeId): string {
-		return ($nodeType === Application::NODE_TYPE_VIEW ? 'view-' : 'table-') . $nodeId;
+		return ($nodeType === Application::NODE_TYPE_VIEW ? 'view_' : 'table_') . $nodeId;
 	}
 
 	/**
-	 * The base slug, or the base with the lowest free suffix -2, -3, ...
+	 * The base slug, or the base with the lowest free suffix _2, _3, ...
 	 *
 	 * @param array<string, true> $taken
 	 */
 	public static function uniqueSlug(string $base, array $taken): string {
 		$slug = $base;
 		for ($suffix = 2; isset($taken[$slug]); $suffix++) {
-			$slug = $base . '-' . $suffix;
+			$slug = $base . '_' . $suffix;
 		}
 		return $slug;
 	}
@@ -758,7 +757,7 @@ class ContextService {
 	private static function requestedSlugs(array $nodes): array {
 		$slugs = [];
 		foreach ($nodes as $node) {
-			if (isset($node['slug']) && is_string($node['slug']) && SlugValidator::isValid($node['slug'])) {
+			if (isset($node['slug']) && is_string($node['slug']) && TechnicalNameValidator::isValid($node['slug'])) {
 				$slugs[$node['slug']] = true;
 			}
 		}
@@ -771,7 +770,7 @@ class ContextService {
 	 * @param array<string, true> $taken
 	 */
 	private static function availableSlug(mixed $requested, array $taken): ?string {
-		if (!is_string($requested) || !SlugValidator::isValid($requested) || isset($taken[$requested])) {
+		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || isset($taken[$requested])) {
 			return null;
 		}
 		return $requested;
