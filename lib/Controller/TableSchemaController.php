@@ -48,9 +48,11 @@ class TableSchemaController extends AOCSController {
 	/**
 	 * [api v2] Export a table as JSON Schema
 	 *
-	 * The schema describes a row as the object shape reads and writes it, with one property per
-	 * column. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-*
-	 * keywords, so the export imports back without loss.
+	 * The schema describes a row with one property per column, named as in the object shape.
+	 * Standard keywords carry what JSON Schema can express; the rest travels in x-tables-*
+	 * keywords, so the export imports back without loss. A relation references its target row by
+	 * the row's uuid, as an export carries rows between instances; the object shape of the API
+	 * reads and writes relations as the row id instead.
 	 *
 	 * @param int $id Table ID
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>

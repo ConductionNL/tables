@@ -611,7 +611,7 @@ export type paths = {
         };
         /**
          * [api v2] Export a table as JSON Schema
-         * @description The schema describes a row as the object shape reads and writes it, with one property per column. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss.
+         * @description The schema describes a row with one property per column, named as in the object shape. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead.
          */
         readonly get: operations["table_schema-export"];
         readonly put?: never;
