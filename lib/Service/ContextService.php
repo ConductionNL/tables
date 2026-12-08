@@ -680,15 +680,22 @@ class ContextService {
 			return;
 		}
 
-		$this->atomic(function () use ($context): void {
-			$context->setSlug('_' . bin2hex(random_bytes(16)));
-			$this->contextMapper->insert($context);
-			$context->setSlug(self::uniqueSlug(
-				'application-' . $context->getId(),
-				$this->contextMapper->findSlugsForOwner($context->getOwnerType(), $context->getOwnerId()),
-			));
-			$this->contextMapper->update($context);
-		}, $this->dbc);
+		$this->atomic(fn () => $this->insertContextUnderDefaultSlug($context), $this->dbc);
+	}
+
+	/**
+	 * Inserts the context under application-{id}; the caller runs it in a transaction.
+	 *
+	 * @throws Exception
+	 */
+	private function insertContextUnderDefaultSlug(Context $context): void {
+		$context->setSlug('_' . bin2hex(random_bytes(16)));
+		$this->contextMapper->insert($context);
+		$context->setSlug(self::uniqueSlug(
+			'application-' . $context->getId(),
+			$this->contextMapper->findSlugsForOwner($context->getOwnerType(), $context->getOwnerId()),
+		));
+		$this->contextMapper->update($context);
 	}
 
 	/**
@@ -898,10 +905,16 @@ class ContextService {
 		$newContext->setDescription($context['description'] ?? '');
 		$newContext->setOwnerId($table->getOwnership() ?? '');
 		$newContext->setOwnerType($context['ownerType'] ?? 0);
-		$this->insertContext($newContext, self::availableSlug(
+		$slug = self::availableSlug(
 			$context['slug'] ?? null,
 			$this->contextMapper->findSlugsForOwner($newContext->getOwnerType(), $newContext->getOwnerId()),
-		));
+		);
+		// the import already runs in a transaction
+		if ($slug === null) {
+			$this->insertContextUnderDefaultSlug($newContext);
+		} else {
+			$this->insertContext($newContext, $slug);
+		}
 
 		// insert nodes
 		$nodeRelMap = [];

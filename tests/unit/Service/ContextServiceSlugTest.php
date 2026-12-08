@@ -376,7 +376,10 @@ final class ContextServiceSlugTest extends TestCase {
 	}
 
 	public function testImportedContextKeepsAFreeSlugAndFallsBackForTakenOrInvalidOnes(): void {
-		$this->contextMapper->method('insert')->willReturnArgument(0);
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->setId(7);
+			return $context;
+		});
 		$this->contextMapper->method('findSlugsForOwner')->willReturn(['crm' => true]);
 		$insertedSlugs = [];
 		$this->contextNodeRelMapper->method('insert')
@@ -570,7 +573,10 @@ final class ContextServiceSlugTest extends TestCase {
 	}
 
 	public function testImportedContextLeavesARequestedSlugToTheNodeThatAsksForIt(): void {
-		$this->contextMapper->method('insert')->willReturnArgument(0);
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->setId(7);
+			return $context;
+		});
 		$this->contextMapper->method('findSlugsForOwner')->willReturn([]);
 		$insertedSlugs = [];
 		$this->contextNodeRelMapper->method('insert')
