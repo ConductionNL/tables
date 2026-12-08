@@ -158,10 +158,10 @@ class RelationTargetServiceTest extends TestCase {
 		$this->table(3, self::PEOPLE_UUID);
 		$this->view(30, 3, self::TOP_PEOPLE_UUID, []);
 		$this->readable['view:30'] = true;
-		$this->application(1, 'crm', [[Application::NODE_TYPE_TABLE, 7, 'tasks'], [Application::NODE_TYPE_VIEW, 30, 'top-people']]);
+		$this->application(1, 'crm', [[Application::NODE_TYPE_TABLE, 7, 'tasks'], [Application::NODE_TYPE_VIEW, 30, 'top_people']]);
 
 		$this->assertSame(
-			['type' => 'view', 'uuid' => self::TOP_PEOPLE_UUID, 'application' => 'crm', 'node' => 'top-people'],
+			['type' => 'view', 'uuid' => self::TOP_PEOPLE_UUID, 'application' => 'crm', 'node' => 'top_people'],
 			$this->service->reference($this->relation(7, 'view', 30, null), 'alice'),
 		);
 	}
