@@ -34,7 +34,6 @@ use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
-use OCA\Tables\Validation\SlugValidator;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -136,12 +135,12 @@ class ContextService {
 
 	/**
 	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
-	 * @param ?string $slug unique among the owner's applications; application-{id} when null
+	 * @param ?string $slug unique among the owner's applications; application_{id} when null
 	 * @throws Exception|PermissionError|InvalidArgumentException|BadRequestError
 	 */
 	public function create(string $name, string $iconName, string $description, array $nodes, string $ownerId, int $ownerType, ?string $slug = null): Context {
 		if ($slug !== null) {
-			$this->assertSlugValid($slug);
+			$this->assertApplicationSlugValid($slug);
 			if (isset($this->contextMapper->findSlugsForOwner($ownerType, $ownerId)[$slug])) {
 				throw new BadRequestError('The slug ' . $slug . ' is already used by another application of the owner.');
 			}
@@ -241,7 +240,7 @@ class ContextService {
 				$slugAfterUpdate = $currentSlugs[$key];
 			} else {
 				if ($requestedSlug !== null) {
-					$this->assertSlugValid($requestedSlug);
+					$this->assertNodeSlugValid($requestedSlug);
 				}
 				$slugAfterUpdate = $requestedSlug;
 			}
@@ -560,7 +559,7 @@ class ContextService {
 	}
 
 	/**
-	 * @param ?string $slug unique within the application; table-{id} or view-{id} when null
+	 * @param ?string $slug unique within the application; table_{id} or view_{id} when null
 	 * @param array<string, true> $reservedSlugs slugs a default slug must avoid, because other nodes of the same request ask for them
 	 * @throws Exception
 	 * @throws BadRequestError
@@ -663,7 +662,7 @@ class ContextService {
 
 	/**
 	 * Inserts the context under the given slug, or under
-	 * application-{id} when it is null. The id only exists after the insert, so the
+	 * application_{id} when it is null. The id only exists after the insert, so the
 	 * row first gets a random slug that no client can choose, within one
 	 * transaction so the random slug never stays.
 	 *
@@ -681,26 +680,53 @@ class ContextService {
 			return;
 		}
 
-		$this->atomic(function () use ($context): void {
-			$context->setSlug('_' . bin2hex(random_bytes(16)));
-			$this->contextMapper->insert($context);
-			$context->setSlug(self::uniqueSlug(
-				'application-' . $context->getId(),
-				$this->contextMapper->findSlugsForOwner($context->getOwnerType(), $context->getOwnerId()),
-			));
-			$this->contextMapper->update($context);
-		}, $this->dbc);
+		$this->atomic(fn () => $this->insertContextUnderDefaultSlug($context), $this->dbc);
+	}
+
+	/**
+	 * Inserts the context under application_{id}; the caller runs it in a transaction.
+	 *
+	 * @throws Exception
+	 */
+	private function insertContextUnderDefaultSlug(Context $context): void {
+		$context->setSlug('_' . bin2hex(random_bytes(16)));
+		$this->contextMapper->insert($context);
+		$context->setSlug(self::uniqueSlug(
+			Context::DEFAULT_SLUG_PREFIX . $context->getId(),
+			$this->contextMapper->findSlugsForOwner($context->getOwnerType(), $context->getOwnerId()),
+		));
+		$this->contextMapper->update($context);
 	}
 
 	/**
 	 * @throws BadRequestError
 	 */
 	private function assertSlugValid(string $slug): void {
-		if (SlugValidator::isTooLong($slug)) {
-			throw new BadRequestError('Slug must not exceed ' . SlugValidator::MAX_LENGTH . ' characters.');
+		if (TechnicalNameValidator::isTooLong($slug)) {
+			throw new BadRequestError('Slug must not exceed ' . TechnicalNameValidator::MAX_LENGTH . ' characters.');
 		}
-		if (!SlugValidator::hasValidCharacters($slug)) {
-			throw new BadRequestError('Slug must start with a lowercase letter and contain only lowercase letters and numbers, in groups separated by single dashes.');
+		if (!TechnicalNameValidator::hasValidCharacters($slug)) {
+			throw new BadRequestError('Slug must start with a lowercase letter and contain only lowercase letters, numbers, and underscores.');
+		}
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function assertApplicationSlugValid(string $slug): void {
+		$this->assertSlugValid($slug);
+		if (Context::isDefaultSlug($slug)) {
+			throw new BadRequestError('Slug must not have the form application_<number>, which is reserved for automatic slugs.');
+		}
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function assertNodeSlugValid(string $slug): void {
+		$this->assertSlugValid($slug);
+		if (ContextNodeRelation::isDefaultSlug($slug)) {
+			throw new BadRequestError('Slug must not have the form table_<number> or view_<number>, which is reserved for automatic slugs.');
 		}
 	}
 
@@ -709,7 +735,7 @@ class ContextService {
 	 * @throws Exception
 	 */
 	private function assertNodeSlugAvailable(int $contextId, string $slug): void {
-		$this->assertSlugValid($slug);
+		$this->assertNodeSlugValid($slug);
 		if (isset($this->contextNodeRelMapper->findSlugsByContextId($contextId)[$slug])) {
 			throw new BadRequestError('The slug ' . $slug . ' is already used in this application.');
 		}
@@ -727,24 +753,26 @@ class ContextService {
 	}
 
 	public static function defaultNodeSlug(int $nodeType, int $nodeId): string {
-		return ($nodeType === Application::NODE_TYPE_VIEW ? 'view-' : 'table-') . $nodeId;
+		return ($nodeType === Application::NODE_TYPE_VIEW
+			? ContextNodeRelation::DEFAULT_VIEW_SLUG_PREFIX
+			: ContextNodeRelation::DEFAULT_TABLE_SLUG_PREFIX) . $nodeId;
 	}
 
 	/**
-	 * The base slug, or the base with the lowest free suffix -2, -3, ...
+	 * The base slug, or the base with the lowest free suffix _2, _3, ...
 	 *
 	 * @param array<string, true> $taken
 	 */
 	public static function uniqueSlug(string $base, array $taken): string {
 		$slug = $base;
 		for ($suffix = 2; isset($taken[$slug]); $suffix++) {
-			$slug = $base . '-' . $suffix;
+			$slug = $base . '_' . $suffix;
 		}
 		return $slug;
 	}
 
 	/**
-	 * The valid slugs the given nodes ask for.
+	 * The valid, unreserved slugs the given nodes ask for.
 	 *
 	 * @param array<array-key, array<string, mixed>> $nodes
 	 * @return array<string, true>
@@ -752,20 +780,36 @@ class ContextService {
 	private static function requestedSlugs(array $nodes): array {
 		$slugs = [];
 		foreach ($nodes as $node) {
-			if (isset($node['slug']) && is_string($node['slug']) && SlugValidator::isValid($node['slug'])) {
+			if (isset($node['slug']) && is_string($node['slug']) && self::isAvailableForNode($node['slug'])) {
 				$slugs[$node['slug']] = true;
 			}
 		}
 		return $slugs;
 	}
 
+	private static function isAvailableForNode(string $slug): bool {
+		return TechnicalNameValidator::isValid($slug) && !ContextNodeRelation::isDefaultSlug($slug);
+	}
+
 	/**
-	 * The requested slug when it is valid and free, else null.
+	 * The requested application slug when it is valid, unreserved and free, else null.
 	 *
 	 * @param array<string, true> $taken
 	 */
-	private static function availableSlug(mixed $requested, array $taken): ?string {
-		if (!is_string($requested) || !SlugValidator::isValid($requested) || isset($taken[$requested])) {
+	private static function availableApplicationSlug(mixed $requested, array $taken): ?string {
+		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || Context::isDefaultSlug($requested) || isset($taken[$requested])) {
+			return null;
+		}
+		return $requested;
+	}
+
+	/**
+	 * The requested node slug when it is valid, unreserved and free, else null.
+	 *
+	 * @param array<string, true> $taken
+	 */
+	private static function availableNodeSlug(mixed $requested, array $taken): ?string {
+		if (!is_string($requested) || !self::isAvailableForNode($requested) || isset($taken[$requested])) {
 			return null;
 		}
 		return $requested;
@@ -899,10 +943,16 @@ class ContextService {
 		$newContext->setDescription($context['description'] ?? '');
 		$newContext->setOwnerId($table->getOwnership() ?? '');
 		$newContext->setOwnerType($context['ownerType'] ?? 0);
-		$this->insertContext($newContext, self::availableSlug(
+		$slug = self::availableApplicationSlug(
 			$context['slug'] ?? null,
 			$this->contextMapper->findSlugsForOwner($newContext->getOwnerType(), $newContext->getOwnerId()),
-		));
+		);
+		// the import already runs in a transaction
+		if ($slug === null) {
+			$this->insertContextUnderDefaultSlug($newContext);
+		} else {
+			$this->insertContext($newContext, $slug);
+		}
 
 		// insert nodes
 		$nodeRelMap = [];
@@ -911,7 +961,7 @@ class ContextService {
 			$requestedSlugs = self::requestedSlugs($context['nodes']);
 			foreach ($context['nodes'] as $nodeArr) {
 				$nodeType = (int)($nodeArr['node_type'] ?? $nodeArr['nodeType'] ?? 0);
-				$slug = self::availableSlug($nodeArr['slug'] ?? null, $takenNodeSlugs)
+				$slug = self::availableNodeSlug($nodeArr['slug'] ?? null, $takenNodeSlugs)
 					?? self::uniqueSlug(self::defaultNodeSlug($nodeType, $table->getId()), $takenNodeSlugs + $requestedSlugs);
 				$takenNodeSlugs[$slug] = true;
 
@@ -1336,7 +1386,7 @@ class ContextService {
 
 	/**
 	 * Nodes the application already has keep their slug. A new node takes the
-	 * slug from the scheme when it is valid and free, else it gets the default.
+	 * slug from the scheme when it is valid, unreserved and free, else it gets the default.
 	 * A node the scheme lists more than once is imported once, with its last entry and at its place.
 	 *
 	 * @param list<array{id: int, type: int, permissions: int, slug: mixed}> $nodes
@@ -1365,7 +1415,7 @@ class ContextService {
 			$requestedSlug = $node['slug'];
 			unset($node['slug']);
 			$isNew = !isset($currentNodeSlugs[$key]);
-			$slug = $isNew ? self::availableSlug($requestedSlug, $takenSlugs) : null;
+			$slug = $isNew ? self::availableNodeSlug($requestedSlug, $takenSlugs) : null;
 			if ($slug !== null) {
 				$node['slug'] = $slug;
 				$takenSlugs[$slug] = true;
