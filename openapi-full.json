@@ -19373,6 +19373,7 @@
             "delete": {
                 "operationId": "public_rowocs-delete-row",
                 "summary": "[api v2] Delete a row in a link share",
+                "description": "The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.",
                 "tags": [
                     "public_rowocs"
                 ],
@@ -19449,7 +19450,7 @@
                         }
                     },
                     "403": {
-                        "description": "No permissions",
+                        "description": "No permissions, also to delete the rows a relation cascades to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19526,6 +19527,44 @@
                     },
                     "500": {
                         "description": "Internal error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A relation restricts the delete, or would cascade too deep; nothing was deleted",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20881,6 +20920,7 @@
             "delete": {
                 "operationId": "rowocs-delete-row",
                 "summary": "[api v2] Delete a row in a table or a view",
+                "description": "The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.",
                 "tags": [
                     "rowocs"
                 ],
@@ -20970,7 +21010,7 @@
                         }
                     },
                     "403": {
-                        "description": "No permissions",
+                        "description": "No permissions, also to delete the rows a relation cascades to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -21047,6 +21087,44 @@
                     },
                     "500": {
                         "description": "Internal error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A relation restricts the delete, or would cascade too deep; nothing was deleted",
                         "content": {
                             "application/json": {
                                 "schema": {

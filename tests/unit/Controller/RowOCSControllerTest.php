@@ -16,6 +16,7 @@ use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowDeleteRefusedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
@@ -589,5 +590,28 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowService->expects($this->never())->method('findPage');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('tables', 3, extend: ',')->getStatus());
+	}
+
+	/**
+	 * @return array<string, array{string, int}>
+	 */
+	public static function deleteRefusalProvider(): array {
+		return [
+			'a restricting link' => [RowDeleteRefusedError::REASON_RESTRICTED, Http::STATUS_CONFLICT],
+			'a cascade too deep' => [RowDeleteRefusedError::REASON_TOO_DEEP, Http::STATUS_CONFLICT],
+			'a cascade without permission' => [RowDeleteRefusedError::REASON_NO_PERMISSION, Http::STATUS_FORBIDDEN],
+		];
+	}
+
+	/**
+	 * @dataProvider deleteRefusalProvider
+	 */
+	public function testARefusedDeleteKeepsItsMessage(string $reason, int $status): void {
+		$this->rowService->method('delete')->willThrowException(new RowDeleteRefusedError($reason, 'Nothing was deleted, because of "Projects".'));
+
+		$response = $this->controller->deleteRow('tables', 3, 7);
+
+		$this->assertSame($status, $response->getStatus());
+		$this->assertSame(['message' => 'Nothing was deleted, because of "Projects".'], $response->getData());
 	}
 }
