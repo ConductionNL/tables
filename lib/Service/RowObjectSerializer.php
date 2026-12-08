@@ -91,7 +91,7 @@ class RowObjectSerializer {
 	/**
 	 * The value one stored cell is read as, in the object shape.
 	 *
-	 * @param array<int, ?string> $relationTargets from findRelationTargets(), for a relation cell
+	 * @param array<int, true> $relationTargets from findRelationTargets(), for a relation cell
 	 */
 	public function readValue(Column $column, mixed $stored, array $relationTargets): mixed {
 		$value = $this->value($column, $stored, $relationTargets);
@@ -109,17 +109,18 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * The metadata, with the times in UTC as they are stored, so that they can be used as
-	 * they are, offset included, in the createdAt and updatedAt filters of the listing; in a
-	 * query string the + of the offset is written as %2B.
+	 * The metadata: the row id as id, the uuid of the row (null while it has none), and the
+	 * times in UTC as they are stored, so that they can be used as they are, offset included,
+	 * in the createdAt and updatedAt filters of the listing; in a query string the + of the
+	 * offset is written as %2B.
 	 *
 	 * @return TablesRowSelf
 	 */
 	private function self(Row2 $row): array {
 		$utc = new DateTimeZone('UTC');
 		return [
-			'id' => $row->getUuid(),
-			'rowId' => (int)$row->getId(),
+			'id' => (int)$row->getId(),
+			'uuid' => $row->getUuid(),
 			'tableId' => (int)$row->getTableId(),
 			'createdBy' => $row->getCreatedBy(),
 			'createdAt' => $this->isoDatetime($row->getCreatedAt(), $utc),
@@ -129,17 +130,11 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * @param array<int, ?string> $relationTargets the uuid per existing target row id, null while it has none
+	 * @param array<int, true> $relationTargets the existing target row ids, as keys
 	 */
 	private function value(Column $column, mixed $value, array $relationTargets): mixed {
-		if ($column->isMultiRelation()) {
-			return $this->targets($value, $relationTargets);
-		}
 		if ($value === null || $value === '') {
 			return null;
-		}
-		if ($column->isArrayColumn()) {
-			return $this->elements($column, $value, $relationTargets);
 		}
 		return match (true) {
 			$this->isPlainDatetime($column) => $this->isoDatetime((string)$value, $this->instanceTimezone->get()) ?? $value,
@@ -150,53 +145,12 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * The elements of an array cell in their order, each read as a cell of the element type;
-	 * null for a cell without elements.
+	 * The row id of the target row; null when the target row no longer exists.
 	 *
-	 * @param array<int, ?string> $relationTargets
-	 * @return list<mixed>|null
+	 * @param array<int, true> $relationTargets
 	 */
-	private function elements(Column $column, mixed $value, array $relationTargets): ?array {
-		if (!is_array($value) || $value === []) {
-			return null;
-		}
-		$elementColumn = $column->getElementColumn();
-		return array_map(
-			fn (mixed $element): mixed => $this->value($elementColumn, $element, $relationTargets),
-			array_values($value),
-		);
-	}
-
-	/**
-	 * The targets of a relation with several, in their order, each as relation() reads it; a
-	 * target that no longer exists is left out, and a relation without targets is an empty list.
-	 *
-	 * @param array<int, ?string> $relationTargets
-	 * @return list<string|int>
-	 */
-	private function targets(mixed $value, array $relationTargets): array {
-		$targets = [];
-		foreach (is_array($value) ? $value : [] as $targetRowId) {
-			$target = is_numeric($targetRowId) ? $this->relation((int)$targetRowId, $relationTargets) : null;
-			if ($target !== null) {
-				$targets[] = $target;
-			}
-		}
-		return $targets;
-	}
-
-	/**
-	 * The uuid of the target row; its row id while the target has no uuid yet (rows created
-	 * before uuids get theirs from a background job); null when the target row no longer
-	 * exists.
-	 *
-	 * @param array<int, ?string> $relationTargets
-	 */
-	private function relation(int $targetRowId, array $relationTargets): string|int|null {
-		if (!array_key_exists($targetRowId, $relationTargets)) {
-			return null;
-		}
-		return $relationTargets[$targetRowId] ?? $targetRowId;
+	private function relation(int $targetRowId, array $relationTargets): ?int {
+		return isset($relationTargets[$targetRowId]) ? $targetRowId : null;
 	}
 
 	private function isPlainDatetime(Column $column): bool {
@@ -241,7 +195,7 @@ class RowObjectSerializer {
 
 	/**
 	 * @param Row2[] $rows
-	 * @return array<int, ?string> the uuid per existing target row id, null while it has none
+	 * @return array<int, true> the existing target row ids, as keys
 	 * @throws InternalError
 	 */
 	private function loadRelationTargets(array $rows): array {
@@ -249,8 +203,9 @@ class RowObjectSerializer {
 		foreach ($rows as $row) {
 			$dataByAlias = $row->getDataByAlias();
 			foreach ($row->getColumnsByAlias() as $alias => $column) {
-				if ($column->getType() === Column::TYPE_RELATION) {
-					array_push($targetRowIds, ...self::targetRowIdsOf($dataByAlias[$alias]['value'] ?? null));
+				$value = $dataByAlias[$alias]['value'] ?? null;
+				if ($column->getType() === Column::TYPE_RELATION && is_numeric($value)) {
+					$targetRowIds[] = (int)$value;
 				}
 			}
 		}
@@ -258,18 +213,8 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * The row ids a relation cell refers to: its one target, or its list of targets.
-	 *
-	 * @return list<int>
-	 */
-	public static function targetRowIdsOf(mixed $value): array {
-		$values = is_array($value) ? array_values($value) : [$value];
-		return array_values(array_map(intval(...), array_filter($values, is_numeric(...))));
-	}
-
-	/**
 	 * @param int[] $targetRowIds
-	 * @return array<int, ?string> the uuid per existing target row id, null while it has none
+	 * @return array<int, true> the target row ids that exist, as keys
 	 * @throws InternalError
 	 */
 	public function findRelationTargets(array $targetRowIds): array {
@@ -277,7 +222,7 @@ class RowObjectSerializer {
 			return [];
 		}
 		try {
-			return $this->rowSleeveMapper->findUuidsByIds($targetRowIds);
+			return $this->rowSleeveMapper->findExistingIds($targetRowIds);
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());

@@ -21,7 +21,8 @@ use OCP\DB\Exception;
 /**
  * Describes a table as a JSON Schema 2020-12 object schema, with one property per column, named as
  * rows are in the object shape. Standard keywords carry what JSON Schema can express; the rest
- * travels in x-tables-* keywords, so an export imports back without loss.
+ * travels in x-tables-* keywords, so an export imports back without loss. A relation references
+ * its target row by uuid here, where the object shape uses the row id.
  *
  * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  */
@@ -360,8 +361,10 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * Relations read as the uuid of the target row, and relations with several targets as the
-	 * list of the uuids of their targets; where they point travels in x-tables-relation-target.
+	 * In an exported schema a relation references its target row by the row's uuid, and a relation
+	 * with several targets the list of the uuids of its targets, as import and export carry rows
+	 * between instances; the object shape of the API reads and writes relations as row ids instead
+	 * (nextcloud/tables#3093). Where they point travels in x-tables-relation-target.
 	 *
 	 * @return array<string, mixed>
 	 */

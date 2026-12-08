@@ -12,7 +12,7 @@ namespace OCA\Tables\Model;
 use InvalidArgumentException;
 
 /**
- * The relation columns whose targets are returned in place of their uuid, by their name in
+ * The relation columns whose targets are returned in place of their row id, by their name in
  * the object shape, validated but not yet resolved against the columns of a table or view.
  */
 final class RowExtension {
