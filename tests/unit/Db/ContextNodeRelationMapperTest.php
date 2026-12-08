@@ -43,11 +43,11 @@ class ContextNodeRelationMapperTest extends DatabaseTestCase {
 	}
 
 	public function testFindsTheApplicationsANodeIsIn(): void {
-		$crm = $this->application('rel-test-crm', 'alice');
-		$hr = $this->application('rel-test-hr', 'alice');
+		$crm = $this->application('rel_test_crm', 'alice');
+		$hr = $this->application('rel_test_hr', 'alice');
 		$this->node($crm, Application::NODE_TYPE_TABLE, self::NODE_ID, 'people');
 		$this->node($hr, Application::NODE_TYPE_TABLE, self::NODE_ID, 'staff');
-		$this->node($hr, Application::NODE_TYPE_VIEW, self::NODE_ID, 'top-staff');
+		$this->node($hr, Application::NODE_TYPE_VIEW, self::NODE_ID, 'top_staff');
 
 		$found = $this->mapper->findAllByNode(Application::NODE_TYPE_TABLE, self::NODE_ID);
 
@@ -58,18 +58,18 @@ class ContextNodeRelationMapperTest extends DatabaseTestCase {
 	}
 
 	public function testFindsANodeByTheSlugsOfItsApplicationAndItself(): void {
-		$alices = $this->application('rel-test-crm', 'alice');
-		$bobs = $this->application('rel-test-crm', 'bob');
-		$other = $this->application('rel-test-sales', 'alice');
+		$alices = $this->application('rel_test_crm', 'alice');
+		$bobs = $this->application('rel_test_crm', 'bob');
+		$other = $this->application('rel_test_sales', 'alice');
 		$this->node($alices, Application::NODE_TYPE_TABLE, self::NODE_ID, 'people');
 		$this->node($bobs, Application::NODE_TYPE_TABLE, self::NODE_ID + 1, 'people');
-		$this->node($bobs, Application::NODE_TYPE_VIEW, self::NODE_ID + 2, 'people-view');
+		$this->node($bobs, Application::NODE_TYPE_VIEW, self::NODE_ID + 2, 'people_view');
 		$this->node($other, Application::NODE_TYPE_TABLE, self::NODE_ID + 3, 'people');
 
-		$found = $this->mapper->findAllByApplicationSlug('rel-test-crm', 'people', Application::NODE_TYPE_TABLE);
+		$found = $this->mapper->findAllByApplicationSlug('rel_test_crm', 'people', Application::NODE_TYPE_TABLE);
 
 		$this->assertEqualsCanonicalizing([self::NODE_ID, self::NODE_ID + 1], array_map(static fn (ContextNodeRelation $relation): int => $relation->getNodeId(), $found));
-		$this->assertSame([], $this->mapper->findAllByApplicationSlug('rel-test-crm', 'people', Application::NODE_TYPE_VIEW));
+		$this->assertSame([], $this->mapper->findAllByApplicationSlug('rel_test_crm', 'people', Application::NODE_TYPE_VIEW));
 	}
 
 	private function application(string $slug, string $owner): int {
