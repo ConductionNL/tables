@@ -2824,6 +2824,34 @@ class FeatureContext implements Context {
 	}
 
 	/**
+	 * Creates a Context without nodes under the given slug and keeps it only when the server accepts it.
+	 *
+	 * @When user :user creates the Context :alias with the slug :slug
+	 */
+	public function createContextWithSlug(string $user, string $alias, string $slug): void {
+		$this->setCurrentUser($user);
+		$this->sendOcsRequest(
+			'POST',
+			'/apps/tables/api/2/contexts',
+			[
+				'name' => 'Context ' . $alias,
+				'iconName' => 'tennis',
+				'description' => '',
+				'nodes' => [],
+				'slug' => $slug,
+			]
+		);
+		if ($this->response->getStatusCode() !== 200) {
+			return;
+		}
+
+		$newContext = $this->getDataFromResponse($this->response)['ocs']['data'];
+		$this->collectionManager->register($newContext, 'context', $newContext['id'], $alias, function () use ($newContext): void {
+			$this->deleteContextWithFetchCheck($newContext['id'], $newContext['owner']);
+		});
+	}
+
+	/**
 	 * @Then known Context :contextAlias has :attributeName set to :attributeValue
 	 */
 	public function knownContextHasAttributeSetTo(string $contextAlias, string $attributeName, string $attributeValue): void {
@@ -2832,6 +2860,7 @@ class FeatureContext implements Context {
 			'name' => 'name',
 			'icon' => 'iconName',
 			'description' => 'description',
+			'slug' => 'slug',
 		};
 		Assert::assertSame($attributeValue, $context[$officialAttribute]);
 	}

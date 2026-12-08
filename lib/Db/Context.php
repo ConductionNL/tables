@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Db;
 
 use JsonSerializable;
+use OCA\Tables\Validation\TechnicalNameValidator;
 
 /**
  * @method getName(): string
@@ -32,6 +33,8 @@ use JsonSerializable;
  * @method setPages(array $value): void
  */
 class Context extends EntitySuper implements JsonSerializable {
+	public const DEFAULT_SLUG_PREFIX = 'application_';
+
 	protected ?string $name = null;
 	protected ?string $slug = null;
 	protected ?string $icon = null;
@@ -49,6 +52,13 @@ class Context extends EntitySuper implements JsonSerializable {
 	public function __construct() {
 		$this->addType('id', 'integer');
 		$this->addType('owner_type', 'integer');
+	}
+
+	/**
+	 * Whether a slug has the reserved form of the automatic `application_<id>`.
+	 */
+	public static function isDefaultSlug(string $slug): bool {
+		return TechnicalNameValidator::isDefaultName($slug, self::DEFAULT_SLUG_PREFIX);
 	}
 
 	public function jsonSerialize(): array {

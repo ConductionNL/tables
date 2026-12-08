@@ -82,10 +82,10 @@ class Version2500Date20261026000000 extends SimpleMigrationStep {
 			->set('slug', $update->createParameter('slug'))
 			->where($update->expr()->eq('id', $update->createParameter('id')));
 
-		// the id is unique, so application-{id} is free for every owner
+		// the id is unique, so application_{id} is free for every owner
 		$count = 0;
 		foreach ($contextIds as $contextId) {
-			$update->setParameter('slug', 'application-' . $contextId);
+			$update->setParameter('slug', 'application_' . $contextId);
 			$update->setParameter('id', $contextId, IQueryBuilder::PARAM_INT);
 			$count += $update->executeStatement();
 		}
@@ -119,7 +119,7 @@ class Version2500Date20261026000000 extends SimpleMigrationStep {
 	}
 
 	/**
-	 * The slugs for the relations that have none: table-{node_id} or view-{node_id},
+	 * The slugs for the relations that have none: table_{node_id} or view_{node_id},
 	 * with a suffix when the application already uses that slug. The same node can be
 	 * in an application twice, so the suffix is needed even without renamed nodes.
 	 *
@@ -140,10 +140,10 @@ class Version2500Date20261026000000 extends SimpleMigrationStep {
 				continue;
 			}
 			$contextId = (int)$row['context_id'];
-			$base = ((int)$row['node_type'] === self::NODE_TYPE_VIEW ? 'view-' : 'table-') . (int)$row['node_id'];
+			$base = ((int)$row['node_type'] === self::NODE_TYPE_VIEW ? 'view_' : 'table_') . (int)$row['node_id'];
 			$slug = $base;
 			for ($suffix = 2; isset($takenByContext[$contextId][$slug]); $suffix++) {
-				$slug = $base . '-' . $suffix;
+				$slug = $base . '_' . $suffix;
 			}
 			$takenByContext[$contextId][$slug] = true;
 			$slugs[(int)$row['id']] = $slug;
