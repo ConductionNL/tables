@@ -331,15 +331,16 @@ class RowObjectXmlShaperTest extends TestCase {
 	}
 
 	public function testAnExtendedRelationIsShapedAsANestedRow(): void {
-		$target = $this->self('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10') + ['name' => 'Bob', 'manager' => self::UUID, 'self' => 'x'];
+		$target = ['@self' => ['id' => 21] + $this->self('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10')['@self'], 'name' => 'Bob', 'manager' => 12, 'self' => 'x'];
 
 		$shaped = $this->shaper->shapeRow($this->self() + ['owner' => $target]);
 
-		$this->assertSame('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10', $shaped['owner']['self']['@attributes']['id']);
+		$this->assertSame('21', $shaped['owner']['self']['@attributes']['id']);
+		$this->assertSame('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10', $shaped['owner']['self']['@attributes']['uuid']);
 		$this->assertSame('Bob', $shaped['owner']['name']);
 		$xml = $this->renderXml($shaped);
-		$this->assertSame('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10', (string)$xml->data->owner->self['id']);
-		$this->assertSame(self::UUID, (string)$xml->data->owner->manager);
+		$this->assertSame('21', (string)$xml->data->owner->self['id']);
+		$this->assertSame('12', (string)$xml->data->owner->manager);
 		$this->assertSame('self', (string)$xml->data->owner->element['name']);
 		$this->assertSame('x', (string)$xml->data->owner->element->value);
 	}
