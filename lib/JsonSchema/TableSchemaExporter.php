@@ -19,7 +19,8 @@ use OCP\DB\Exception;
 /**
  * Describes a table as a JSON Schema 2020-12 object schema, with one property per column, named as
  * rows are in the object shape. Standard keywords carry what JSON Schema can express; the rest
- * travels in x-tables-* keywords, so an export imports back without loss.
+ * travels in x-tables-* keywords, so an export imports back without loss. A relation references
+ * its target row by uuid here, where the object shape uses the row id.
  */
 class TableSchemaExporter {
 	public const SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
@@ -331,7 +332,9 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * Relations read as the uuid of the target row; where they point travels in the custom settings.
+	 * In an exported schema a relation references its target row by the row's uuid, as import and
+	 * export carry rows between instances; the object shape of the API reads and writes relations as
+	 * the row id instead (nextcloud/tables#3093). Where they point travels in the custom settings.
 	 *
 	 * @return array<string, mixed>
 	 */
