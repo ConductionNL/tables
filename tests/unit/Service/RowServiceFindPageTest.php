@@ -29,7 +29,6 @@ use OCA\Tables\Service\RowVisibilityService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 
@@ -48,6 +47,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 	private array $columnsByName = [];
 
 	private bool $canRead = true;
+	private Table $table;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -61,15 +61,18 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		}
 		$this->columnsByName['status']->setSelectionOptions(json_encode([['id' => 0, 'label' => 'Active'], ['id' => 1, 'label' => 'Inactive'], ['id' => 2, 'label' => 'Pending']]));
 		$columns = array_values($this->columnsByName);
-		$this->columnMapper->method('findAllByTable')->willReturn($columns);
+		// the database gives the columns of a table in no particular order
+		$shuffled = [$columns[3], $columns[0], $columns[9], $columns[5], $columns[1], $columns[8], $columns[2], $columns[7], $columns[4], $columns[6]];
+		$this->columnMapper->method('findAllByTable')->willReturn($shuffled);
 		$this->columnMapper->method('findAll')->willReturnCallback(
-			fn (array $columnIds): array => array_values(array_filter($columns, static fn (Column $column): bool => in_array($column->getId(), $columnIds, true))),
+			fn (array $columnIds): array => array_values(array_filter($shuffled, static fn (Column $column): bool => in_array($column->getId(), $columnIds, true))),
 		);
 
 		$permissionsService = $this->createMock(PermissionsService::class);
 		$permissionsService->method('canReadRowsByElementId')->willReturnCallback(fn (): bool => $this->canRead);
 		$tableMapper = $this->createMock(TableMapper::class);
-		$tableMapper->method('find')->willReturn(new Table());
+		$this->table = new Table();
+		$tableMapper->method('find')->willReturnCallback(fn (): Table => $this->table);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 
 		$this->rowService = new RowService(
@@ -84,7 +87,6 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->columnsHelper,
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
-			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver($this->createMock(RowSleeveMapper::class), $this->createMock(ViewMapper::class), $this->createMock(LoggerInterface::class)),
 			$this->createMock(RowObjectInputConverter::class),
@@ -136,6 +138,15 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		}
 
 		$this->assertSame(['Charlie', 'Diana', 'Alice', 'Eve', 'Bob'], $seen);
+	}
+
+	public function testListedRowsCarryTheirUuid(): void {
+		$found = $this->rowService->findPage($this->query(['limit' => '5']), self::$testTableId, null, 'test_user');
+
+		$this->assertCount(5, $found['rows']);
+		foreach ($found['rows'] as $row) {
+			$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/', (string)$row->jsonSerialize()['uuid']);
+		}
 	}
 
 	public function testOffsetStartsAtTheGivenRow(): void {
@@ -191,6 +202,49 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		$found = $this->rowService->findPage($this->query([]), null, self::VIEW_ID, 'user_alice');
 
 		$this->assertSame(['names' => ['Alice'], 'total' => 1], $this->namesOf($found));
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function columnNamesOfFirstRow(array $found): array {
+		return array_keys($found['rows'][0]->getColumnsByAlias());
+	}
+
+	public function testWithoutAColumnOrderTheColumnsOfATableComeAsCreated(): void {
+		$found = $this->rowService->findPage($this->query(['limit' => '1']), self::$testTableId, null, 'test_user');
+
+		$this->assertSame(self::COLUMNS, $this->columnNamesOfFirstRow($found));
+	}
+
+	public function testTheColumnsOfATableFollowItsColumnOrder(): void {
+		$this->table->setColumnOrder(json_encode([
+			['columnId' => $this->columnsByName['status']->getId(), 'order' => 2],
+			['columnId' => $this->columnsByName['age']->getId(), 'order' => 1],
+		]));
+
+		$found = $this->rowService->findPage($this->query(['limit' => '1']), self::$testTableId, null, 'test_user');
+
+		$this->assertSame(
+			['age', 'status', 'name', 'birthday', 'department', 'score', 'surname', 'skills', 'is_available', 'experience_years'],
+			$this->columnNamesOfFirstRow($found),
+		);
+	}
+
+	public function testTheColumnsOfAViewFollowItsColumnOrder(): void {
+		$view = new View();
+		$view->setId(self::VIEW_ID);
+		$view->setTableId(self::$testTableId);
+		$view->setColumns(json_encode([
+			['columnId' => $this->columnsByName['name']->getId(), 'order' => 3],
+			['columnId' => $this->columnsByName['skills']->getId(), 'order' => 1],
+			['columnId' => $this->columnsByName['age']->getId(), 'order' => 2],
+		]));
+		$this->viewMapper->method('find')->willReturn($view);
+
+		$found = $this->rowService->findPage($this->query(['limit' => '1']), null, self::VIEW_ID, 'test_user');
+
+		$this->assertSame(['skills', 'age', 'name'], $this->columnNamesOfFirstRow($found));
 	}
 
 	public function testATableWithoutReadAccessIsForbidden(): void {
