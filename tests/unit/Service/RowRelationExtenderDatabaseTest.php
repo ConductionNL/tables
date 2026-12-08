@@ -399,10 +399,10 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$this->assertEqualsCanonicalizing([$this->personIds['alice'], $this->personIds['carol']], array_keys($rows));
 	}
 
-	public function testSeveralTargetsAreTheirUuidsInOrderWithoutExtend(): void {
+	public function testSeveralTargetsAreTheirRowIdsInOrderWithoutExtend(): void {
 		$tasks = $this->listTasks(null)['objects'];
 
-		$this->assertSame([$this->personUuids['carol'], $this->personUuids['bob']], $this->objectTitled($tasks, 'for bob')['helpers']);
+		$this->assertSame([$this->personIds['carol'], $this->personIds['bob']], $this->objectTitled($tasks, 'for bob')['helpers']);
 		$this->assertSame([], $this->objectTitled($tasks, 'for carol')['helpers']);
 	}
 
@@ -410,10 +410,10 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$tasks = $this->listTasks('helpers')['objects'];
 
 		$helpers = $this->objectTitled($tasks, 'for bob')['helpers'];
-		$this->assertSame([$this->personUuids['carol'], $this->personUuids['bob']], array_map(static fn (array $target): string => $target['@self']['id'], $helpers));
+		$this->assertSame([$this->personIds['carol'], $this->personIds['bob']], array_map(static fn (array $target): int => $target['@self']['id'], $helpers));
 		$this->assertSame('Carol', $helpers[0]['name']);
-		// the relation of a target stays a uuid
-		$this->assertSame($this->personUuids['alice'], $helpers[1]['manager']);
+		// the relation of a target stays a row id
+		$this->assertSame($this->personIds['alice'], $helpers[1]['manager']);
 		$this->assertSame([], $this->objectTitled($tasks, 'for carol')['helpers']);
 	}
 

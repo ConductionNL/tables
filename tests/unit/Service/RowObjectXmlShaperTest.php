@@ -366,15 +366,16 @@ class RowObjectXmlShaperTest extends TestCase {
 	}
 
 	public function testExtendedTargetsAreNestedRowsInOrder(): void {
-		$target = $this->self('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10') + ['name' => 'Bob'];
-		$unreadable = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e11';
+		$target = ['@self' => ['id' => 12] + $this->self('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10')['@self']] + ['name' => 'Bob'];
+		$unreadable = 13;
 
 		$xml = $this->renderXml($this->shaper->shapeRow($this->self() + ['parents' => [$target, $unreadable]]));
 
 		$elements = $xml->data->parents->element;
 		$this->assertCount(2, $elements);
-		$this->assertSame('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10', (string)$elements[0]->self['id']);
+		$this->assertSame('12', (string)$elements[0]->self['id']);
+		$this->assertSame('0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10', (string)$elements[0]->self['uuid']);
 		$this->assertSame('Bob', (string)$elements[0]->name);
-		$this->assertSame($unreadable, (string)$elements[1]);
+		$this->assertSame('13', (string)$elements[1]);
 	}
 }
