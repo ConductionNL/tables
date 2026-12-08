@@ -277,6 +277,25 @@ final class ContextServiceTest extends TestCase {
 		self::assertSame(7, $updatedContext->getNodes()[101]['permissions']);
 	}
 
+	public function testUpdateKeepsThePermissionsOfAKeptNodeGivenWithItsSlugOnly(): void {
+		$context = new Context();
+		$context->id = 7;
+		$context->setNodes([
+			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 7, 'slug' => 'clients'],
+		]);
+		$context->setPages([]);
+		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
+		$this->contextMapper->method('update')->willReturnArgument(0);
+		$this->contextNodeRelMapper->expects($this->never())->method('update');
+
+		$updatedContext = $this->service->update(7, 'user-1', null, null, null, [
+			['id' => 11, 'type' => 0, 'slug' => 'clients'],
+		]);
+
+		self::assertSame(7, $updatedContext->getNodes()[101]['permissions']);
+		self::assertSame('clients', $updatedContext->getNodes()[101]['slug']);
+	}
+
 	public function testUpdateRevokesThePermissionsOfAKeptNodeGivenZero(): void {
 		$context = new Context();
 		$context->id = 7;
