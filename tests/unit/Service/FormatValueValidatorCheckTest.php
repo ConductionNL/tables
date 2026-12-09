@@ -14,6 +14,7 @@ use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Formats\FormatLabelTranslator;
 use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
@@ -46,7 +47,7 @@ class FormatValueValidatorCheckTest extends TestCase {
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
-		$this->validator = new FormatValueValidator($formatService, new FormatRuleEvaluator(), $this->row2Mapper, $this->columnMapper, $l10n, $this->logger);
+		$this->validator = new FormatValueValidator($formatService, new FormatRuleEvaluator(), $this->row2Mapper, $this->columnMapper, new FormatLabelTranslator($l10n), $l10n, $this->logger);
 		$this->givenFormat('email', Column::TYPE_TEXT, self::EMAIL_RULE, 'jane@example.org');
 	}
 
