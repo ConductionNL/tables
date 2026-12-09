@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
+use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
@@ -90,6 +91,26 @@ class ImportServiceRowErrorsTest extends TestCase {
 		], $stats->rowErrors);
 	}
 
+	public function testListsRowsWithAnInvalidIdOrWithoutPermission(): void {
+		file_put_contents($this->csvFile, "ID,Mail\nabc,zed@example.org\n,yara@example.org\n,xavier@example.org\n");
+		$rowService = $this->createMock(RowService::class);
+		$rowService->method('create')->willReturnCallback(static function (int $tableId, ?int $viewId, array $data): Row2 {
+			if ($data[0]['value'] === 'yara@example.org') {
+				throw new PermissionError('No permission to create rows');
+			}
+			return new Row2();
+		});
+
+		$stats = $this->createImportService($rowService)->importV2('alice', ImportService::IMPORT_TYPE_USER_FILE, 'mails.csv', self::TABLE_ID, null);
+
+		$this->assertSame(1, $stats->insertedRowsCount);
+		$this->assertSame(2, $stats->errorsCount);
+		$this->assertSame([
+			['row' => 2, 'message' => 'The ID abc is not a number.'],
+			['row' => 3, 'message' => 'You are not allowed to store this row.'],
+		], $stats->rowErrors);
+	}
+
 	private function createImportService(RowService $rowService): ImportService {
 		$storage = $this->createMock(IStorage::class);
 		$storage->method('getLocalFile')->willReturn($this->csvFile);
@@ -110,7 +131,17 @@ class ImportServiceRowErrorsTest extends TestCase {
 		$mail->setFormat('email');
 		$mail->setMandatory($this->mandatory);
 		$columnService = $this->createMock(ColumnService::class);
-		$columnService->method('findOrCreateColumnsByTitleForTableAsArray')->willReturn([$mail]);
+		$note = new Column();
+		$note->setId(12);
+		$note->setTitle('Note');
+		$note->setType(Column::TYPE_TEXT);
+		$note->setSubtype(Column::SUBTYPE_TEXT_LINE);
+		$idColumn = new Column();
+		$idColumn->setId(Column::TYPE_META_ID);
+		$columns = ['Mail' => $mail, 'Note' => $note, 'ID' => $idColumn];
+		$columnService->method('findOrCreateColumnsByTitleForTableAsArray')->willReturnCallback(
+			static fn (?int $tableId, ?int $viewId, array $titles): array => array_map(static fn (string $title): Column => $columns[$title], $titles),
+		);
 
 		$business = $this->createMock(IColumnTypeBusiness::class);
 		$business->method('canBeParsedDisplayValue')->willReturn(true);
