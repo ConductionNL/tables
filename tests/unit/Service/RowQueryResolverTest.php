@@ -44,6 +44,12 @@ class RowQueryResolverTest extends TestCase {
 		return $column;
 	}
 
+	private function relationColumn(int $id, string $technicalName, string $relationType, int $targetId): Column {
+		$column = $this->column($id, $technicalName, Column::TYPE_RELATION);
+		$column->setCustomSettings(json_encode([Column::RELATION_TYPE => $relationType, Column::RELATION_TARGET_ID => $targetId, Column::RELATION_LABEL_COLUMN => 1]));
+		return $column;
+	}
+
 	private function resolve(array $parameters, array $viewFilter = [], array $defaultSort = [], ?array $columns = null): array {
 		$query = RowListQuery::createFromRequest(
 			$parameters['page'] ?? null,
@@ -163,6 +169,8 @@ class RowQueryResolverTest extends TestCase {
 			'a number that is no number' => [['age' => 'thirty']],
 			'a date that is no date' => [['due' => ['is-greater-than' => 'soon']]],
 			'a relation that is no row id' => [['parent' => 'abc']],
+			'a relation by the uuid of its target' => [['parent' => '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f']],
+			'a relation with a negative row id' => [['parent' => '-1']],
 			'an id that is no integer' => [['id' => 'abc']],
 			'an id with decimals' => [['id' => '2.5']],
 			'an id in exponent notation' => [['id' => '1e3']],
@@ -358,5 +366,17 @@ class RowQueryResolverTest extends TestCase {
 		$criteria = $this->resolve(['search' => 'anything'], [], [], [$this->columns[1]]);
 
 		$this->assertTrue($criteria['matchesNothing']);
+	}
+
+	public function testARelationIsFilteredByTheRowIdOfItsTarget(): void {
+		$criteria = $this->resolve(['filter' => ['parent' => '42']], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
+
+		$this->assertSame([[['columnId' => 8, 'operator' => 'is-equal', 'value' => '42', 'literal' => true]]], $criteria['filter']);
+	}
+
+	public function testARelationIsSortedLikeAnyColumn(): void {
+		$criteria = $this->resolve(['sort' => '-parent'], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
+
+		$this->assertSame([['columnId' => 8, 'mode' => 'DESC']], $criteria['sort']);
 	}
 }
