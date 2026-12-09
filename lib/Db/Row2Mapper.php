@@ -1178,6 +1178,31 @@ class Row2Mapper {
 	}
 
 	/**
+	 * How many cells of an array column hold more than the given number of elements.
+	 *
+	 * @throws Exception
+	 */
+	public function countCellsWithMoreElementsThan(Column $column, int $maxItems): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('row_id')
+			->from('tables_row_cells_' . $column->getStorageType())
+			->where($qb->expr()->eq('column_id', $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT)))
+			->groupBy('row_id')
+			->having($qb->expr()->gt($qb->func()->count('*'), $qb->createNamedParameter($maxItems, IQueryBuilder::PARAM_INT)));
+
+		$result = $qb->executeQuery();
+		try {
+			$count = 0;
+			while ($result->fetch() !== false) {
+				$count++;
+			}
+			return $count;
+		} finally {
+			$result->closeCursor();
+		}
+	}
+
+	/**
 	 * The stored values of a column as the API returns them, read one at a time.
 	 *
 	 * @return \Generator<int, mixed>

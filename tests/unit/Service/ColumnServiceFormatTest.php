@@ -66,6 +66,7 @@ class ColumnServiceFormatTest extends TestCase {
 
 		$formatValueValidator = $this->createMock(FormatValueValidator::class);
 		$formatValueValidator->method('countFailingValues')->willReturn(3);
+		$formatValueValidator->method('countCellsOverTheLimit')->willReturn(4);
 		$formatValueValidator->method('assertPatternIsUsable')->willReturnCallback(static function (string $pattern): void {
 			if ($pattern === '(') {
 				throw new BadRequestError('The allowed pattern ( cannot be used');
@@ -368,6 +369,43 @@ class ColumnServiceFormatTest extends TestCase {
 		$column = $this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_ARRAY, subtype: 'datetime-date'));
 
 		$this->assertSame('datetime-date', $column->getSubtype());
+	}
+
+	public function testLoweringTheLimitOfAnArrayCountsTheCellsOverIt(): void {
+		$this->givenStoredArrayColumn(10, null);
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(2, $column->getArrayMaxItems());
+		$this->assertSame(4, $column->jsonSerialize()['failingValuesCount']);
+	}
+
+	public function testLoweringTheLimitAndSettingAFormatCountsBoth(): void {
+		$this->givenStoredArrayColumn(10, null);
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(3 + 4, $column->jsonSerialize()['failingValuesCount']);
+	}
+
+	public function testRaisingOrKeepingTheLimitOfAnArrayCountsNothing(): void {
+		$this->givenStoredArrayColumn(10, 'email');
+
+		$raised = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":20}'));
+		$this->assertArrayNotHasKey('failingValuesCount', $raised->jsonSerialize());
+	}
+
+	private function givenStoredArrayColumn(int $maxItems, ?string $format): void {
+		$column = new Column();
+		$column->setId(1);
+		$column->setTableId(self::TABLE_ID);
+		$column->setTitle('Contacts');
+		$column->setCreatedBy('alice');
+		$column->setType(Column::TYPE_ARRAY);
+		$column->setSubtype('text-line');
+		$column->setFormat($format);
+		$column->setCustomSettings(json_encode([Column::ARRAY_MAX_ITEMS => $maxItems]));
+		$this->columnMapper->method('find')->willReturn($column);
 	}
 
 	private function dto(string $type, string $subtype, string $format): ColumnDto {

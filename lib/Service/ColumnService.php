@@ -387,6 +387,7 @@ class ColumnService extends SuperService {
 			$previousStorageType = $item->getStorageType();
 			$previousFormat = $item->getFormat();
 			$previousAllowedPattern = $item->getTextAllowedPattern();
+			$previousMaxItems = $item->isArrayColumn() ? $item->getArrayMaxItems() : null;
 
 			if ($title !== null) {
 				$item->setTitle($title);
@@ -455,13 +456,20 @@ class ColumnService extends SuperService {
 			if ($checksValuesDifferently) {
 				$this->assertAllowedPatternIsUsable($item);
 			}
+			$lowersMaxItems = $previousMaxItems !== null && $item->isArrayColumn() && $item->getArrayMaxItems() < $previousMaxItems;
 
 			$this->updateMetadata($item, $userId);
 			try {
 				$updatedColumn = $this->mapper->update($item);
-				// stored values are kept when they fail the new criteria; the count tells how many do
-				if ($checksValuesDifferently) {
-					$updatedColumn->setFailingValuesCount($this->formatValueValidator->countFailingValues($updatedColumn));
+				// stored values are kept when they fail the new criteria; the count tells how many do:
+				// the values (elements of an array) that fail the format, plus the array cells that
+				// hold more elements than a lowered limit allows
+				$failingValuesCount = $checksValuesDifferently ? $this->formatValueValidator->countFailingValues($updatedColumn) : null;
+				if ($lowersMaxItems) {
+					$failingValuesCount = ($failingValuesCount ?? 0) + $this->formatValueValidator->countCellsOverTheLimit($updatedColumn);
+				}
+				if ($checksValuesDifferently || $lowersMaxItems) {
+					$updatedColumn->setFailingValuesCount($failingValuesCount);
 				}
 
 				$this->activityManager->triggerEvent(
