@@ -1144,14 +1144,19 @@ class RowService extends SuperService {
 	}
 
 	/**
+	 * The rows a delete cascades to, leaving out those that are gone since the plan was made.
+	 *
 	 * @return array<int, Row2>
 	 * @throws InternalError
-	 * @throws NotFoundError
 	 */
 	private function findCascadedRows(RowDeletionPlan $plan): array {
 		$rows = [];
 		foreach ($plan->getCascadedRowIds() as $cascadedRowId) {
-			$rows[$cascadedRowId] = $this->findRowToDelete($cascadedRowId);
+			try {
+				$rows[$cascadedRowId] = $this->findRowToDelete($cascadedRowId);
+			} catch (NotFoundError) {
+				continue;
+			}
 		}
 		return $rows;
 	}
@@ -1287,7 +1292,6 @@ class RowService extends SuperService {
 	 * @throws PermissionError
 	 * @throws RowDeleteRefusedError
 	 * @throws InternalError
-	 * @throws NotFoundError
 	 * @throws Exception
 	 */
 	public function deleteAllByTable(int $tableId, ?string $userId = null, TableDeleteRelationMode $mode = TableDeleteRelationMode::Follow): void {
