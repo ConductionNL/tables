@@ -1078,6 +1078,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/apps/{application}/graphql": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * [api v2] Read aggregates and distinct values of the tables and views of an application with GraphQL
+         * @description The schema has a field per table or view of the application that the user can read, named after its slug, with the aggregations value, grouped and distinct; introspection shows it. The response is a plain GraphQL response with data and errors, not wrapped in the OCS envelope. A query with more than 15 levels, a complexity above 1000, more than 10 aggregations or more than 50 aggregate fields is refused with an error.
+         */
+        readonly post: operations["graphql-query"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/public/{token}/rows": {
         readonly parameters: {
             readonly query?: never;
@@ -8873,6 +8893,109 @@ export interface operations {
                                 readonly message: string;
                             };
                         };
+                    };
+                };
+            };
+        };
+    };
+    readonly "graphql-query": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description The slug of the application */
+                readonly application: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * @description The GraphQL query
+                     * @default
+                     */
+                    readonly query?: string;
+                    /**
+                     * @description The values of the variables of the query, as an object or as a JSON string
+                     * @default null
+                     */
+                    readonly variables?: ({
+                        readonly [key: string]: Record<string, never>;
+                    } | string) | null;
+                    /**
+                     * @description The operation to run when the query holds several
+                     * @default null
+                     */
+                    readonly operationName?: string | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description The GraphQL response; a query that is refused or fails has errors with a message and a path */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly [key: string]: Record<string, never>;
+                    };
+                };
+            };
+            /** @description No query, variables that are no object, or the slug matches applications of several owners */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly errors: readonly {
+                            readonly message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No application with the slug that the user can access */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly errors: readonly {
+                            readonly message: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Internal error */
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly errors: readonly {
+                            readonly message: string;
+                        }[];
                     };
                 };
             };
