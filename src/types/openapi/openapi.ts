@@ -65,7 +65,8 @@ export type paths = {
         };
         /**
          * returns table scheme
-         * @description This endpoint allows CORS requests
+         * @description The target of a relation column is not in its customSettings by id but as customSettings.relationTarget, a reference by uuid (see the scheme export of api v2).
+         *     This endpoint allows CORS requests
          */
         readonly get: operations["api1-show-scheme"];
         readonly put?: never;
@@ -592,7 +593,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** [api v2] Get a table Scheme */
+        /**
+         * [api v2] Get a table Scheme
+         * @description The target of a relation column is not in its customSettings by id but as customSettings.relationTarget: its type and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given, and its label column by uuid and technical name.
+         */
         readonly get: operations["api_tables-show-scheme"];
         readonly put?: never;
         readonly post?: never;
@@ -612,7 +616,7 @@ export type paths = {
         /**
          * [api v2] Export a table as JSON Schema
          * @description The schema describes a row with one property per column, named as in the object shape. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead.
-         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application, and the uuid and technical name of its label column.
+         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column.
          */
         readonly get: operations["table_schema-export"];
         readonly put?: never;
@@ -635,7 +639,7 @@ export type paths = {
         /**
          * [api v2] Create a table from a JSON Schema
          * @description Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed as custom formats when they are missing. When one differs from an installed format, an administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace; for anyone else the installed format is kept and a warning says so. Columns whose format stays missing keep their subtype and are broken.
-         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations.
+         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused.
          */
         readonly post: operations["table_schema-import-as-new-table"];
         readonly delete?: never;
@@ -675,7 +679,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table.
+         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -956,7 +960,7 @@ export type paths = {
         };
         /**
          * [api v2] Export the scheme of a context
-         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it, and its label column by uuid and technical name.
+         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and its label column by uuid and technical name.
          */
         readonly get: operations["context-export-scheme"];
         readonly put?: never;
@@ -978,7 +982,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview the changes that would be applied to a context scheme
-         * @description unresolvedRelations lists the relation columns the import would add or change whose target would not resolve.
+         * @description unresolvedRelationColumns lists the relation columns the import would add or change whose target would not resolve, each as {tableUuid, columnUuid, columnTitle}.
          */
         readonly post: operations["context-preview-scheme-changes"];
         readonly delete?: never;

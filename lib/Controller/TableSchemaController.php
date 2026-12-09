@@ -56,7 +56,8 @@ class TableSchemaController extends AOCSController {
 	 *
 	 * The target of a relation column is in x-tables-relation-target: its type (table or view) and
 	 * uuid, the slugs of the application and of the target in it when the table and the target share
-	 * exactly one application, and the uuid and technical name of its label column.
+	 * exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or
+	 * view_<id>), and the uuid and technical name of its label column.
 	 *
 	 * @param int $id Table ID
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
@@ -91,7 +92,7 @@ class TableSchemaController extends AOCSController {
 	 * A relation target is resolved by uuid, then by the slugs of its application and of itself in it,
 	 * and only to a table or view the user can read; a relation to the table the schema was exported
 	 * from points at the new table. A target that does not resolve leaves the column without one and
-	 * is listed in unresolvedRelations.
+	 * is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused.
 	 *
 	 * @param array<string, mixed> $schema The JSON Schema of the table
 	 * @param array<string, string> $resolution keep or replace, by technical name of a format
@@ -153,7 +154,8 @@ class TableSchemaController extends AOCSController {
 	 *
 	 * Applies what the preview shows: columns the schema has are changed, new ones are added and
 	 * columns it does not have are removed. Formats and relation targets are handled as when creating
-	 * a table; a relation to the table the schema was exported from points at this table.
+	 * a table; a relation to the table the schema was exported from points at this table, and a
+	 * relation column without x-tables-relation-target keeps the target it has.
 	 *
 	 * @param int $id Table ID
 	 * @param array<string, mixed> $schema The JSON Schema of the table

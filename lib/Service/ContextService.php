@@ -47,6 +47,9 @@ use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @psalm-type UnresolvedRelationColumn = array{tableUuid: string, columnUuid: string, columnTitle: string}
+ */
 class ContextService {
 
 	public function __construct(
@@ -1221,7 +1224,7 @@ class ContextService {
 			}
 		}
 
-		$changes['unresolvedRelations'] = $this->unresolvableRelations($changes['addTables'], $changes['modifyTables'], $userId);
+		$changes['unresolvedRelationColumns'] = $this->unresolvableRelations($changes['addTables'], $changes['modifyTables'], $userId);
 
 		return $changes;
 	}
@@ -1232,7 +1235,7 @@ class ContextService {
 	 *
 	 * @param list<array<string, mixed>> $addedTables
 	 * @param array<string, array<string, mixed>> $modifiedTables changes by table uuid
-	 * @return list<array{tableUuid: string, columnUuid: string, columnTitle: string}>
+	 * @return list<UnresolvedRelationColumn>
 	 * @throws InternalError
 	 */
 	private function unresolvableRelations(array $addedTables, array $modifiedTables, string $userId): array {
@@ -1249,6 +1252,9 @@ class ContextService {
 			}
 		}
 		foreach ($modifiedTables as $tableUuid => $changes) {
+			foreach ($changes['views']['addViews'] ?? [] as $view) {
+				$addedNodes[RelationTargetService::importedNodeKey('view', (string)($view['uuid'] ?? ''))] = true;
+			}
 			foreach ($changes['columns']['addColumns'] ?? [] as $column) {
 				$importedColumns[] = [(string)$tableUuid, $column];
 			}
@@ -1259,7 +1265,7 @@ class ContextService {
 
 		$unresolvable = [];
 		foreach ($importedColumns as [$tableUuid, $column]) {
-			$reference = is_array($column['customSettings'] ?? null) ? RelationTargetService::referenceIn($column['customSettings']) : null;
+			$reference = RelationTargetService::referenceOfColumn($column);
 			if ($reference !== null && !$this->relationTargetService->canResolve($reference, $userId, $addedNodes)) {
 				$unresolvable[] = [
 					'tableUuid' => $tableUuid,
@@ -1313,10 +1319,11 @@ class ContextService {
 				$importedNodes[RelationTargetService::importedNodeKey('table', $tableScheme['uuid'])] = $table->getId();
 			}
 			foreach ($tableScheme['columns'] as $columnData) {
-				$settings = is_array($columnData['customSettings'] ?? null) ? $columnData['customSettings'] : [];
-				$columnData['customSettings'] = RelationTargetService::withoutTarget($settings);
+				$reference = RelationTargetService::referenceOfColumn($columnData);
+				if (is_array($columnData['customSettings'] ?? null)) {
+					$columnData['customSettings'] = RelationTargetService::withoutTarget($columnData['customSettings']);
+				}
 				$columnId = $columnService->importColumn($table, $columnData);
-				$reference = RelationTargetService::referenceIn($settings);
 				if ($reference !== null) {
 					$relationTargets[$columnId] = $reference;
 				}
@@ -1337,18 +1344,17 @@ class ContextService {
 				}
 			}
 		}
-		foreach ($relationTargets as $columnId => $reference) {
-			$this->relationTargetService->attach($columnId, $reference, $userId, $importedNodes);
-		}
-
+		$pendingRelations = ['attach' => $relationTargets, 'modify' => [], 'importedNodes' => []];
 		foreach ($tables['modifyTables'] as $tableScheme) {
 			if (!isset($tableScheme['uuid'])) {
 				throw new BadRequestError('Table scheme must include a UUID for modification.');
 			}
 			$tableService->validateTableScheme($tableScheme);
 			$table = $this->tableMapper->findByUuid($tableScheme['uuid']);
-			$tableService->updateTableStructure($table->getId(), $tableScheme['columns'], $tableScheme['views'], $tableScheme['columnOrder'], $tableScheme['sort'], $userId, $importedNodes);
+			$tableService->updateTableStructure($table->getId(), $tableScheme['columns'], $tableScheme['views'], $tableScheme['columnOrder'], $tableScheme['sort'], $userId, $importedNodes, $pendingRelations);
 		}
+		// every table and view of the scheme exists now, also the views added to changed tables
+		$tableService->resolveRelations($pendingRelations, $userId, $importedNodes);
 
 		$context = $this->contextMapper->findById($contextId, $userId);
 		$currentNodeSlugs = [];
