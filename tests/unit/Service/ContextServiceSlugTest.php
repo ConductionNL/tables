@@ -548,6 +548,21 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->assertSame('application_7_2', $context->getSlug());
 	}
 
+	public function testCreatedContextNeverKeepsTheRandomSlug(): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->setId(7);
+			return $context;
+		});
+		$this->contextMapper->method('findSlugsForOwner')->willReturn([]);
+		$this->contextMapper->method('update')->willThrowException($this->createMock(Exception::class));
+		$this->dbc->expects($this->once())->method('beginTransaction');
+		$this->dbc->expects($this->once())->method('rollBack');
+		$this->dbc->expects($this->never())->method('commit');
+
+		$this->expectException(Exception::class);
+		$this->service->create('CRM', 'icon', '', [], 'alice', Application::OWNER_TYPE_USER);
+	}
+
 	public function testImportedContextKeepsAFreeSlugAndFallsBackForTakenOrInvalidOnes(): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->setId(7);
