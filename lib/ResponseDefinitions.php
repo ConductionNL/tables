@@ -348,6 +348,7 @@ namespace OCA\Tables;
  * }
  * @psalm-type TablesFormatPackImport = array{
  *     created: list<string>,
+ *     updated: list<string>,
  *     replaced: list<string>,
  *     kept: list<string>,
  *     unchanged: list<string>,

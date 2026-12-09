@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\FormatImportConflictError;
 use OCA\Tables\Errors\FormatInUseError;
 use OCA\Tables\Formats\FormatLabelTranslator;
@@ -23,15 +24,19 @@ use OCA\Tables\Formats\PackFormat;
 use OCA\Tables\Service\FormatPackService;
 use OCA\Tables\Service\FormatValueValidator;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IDBConnection;
 use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 class FormatPackServiceTest extends TestCase {
 	private const RULE = ['match' => [['var' => 'value'], '^[0-9]{4}$']];
 	private const OTHER_RULE = ['match' => [['var' => 'value'], '^[0-9]{5}$']];
 
 	private FormatMapper&MockObject $formatMapper;
+	private FormatPackReader&MockObject $reader;
+	private IDBConnection&MockObject $db;
 	/** @var list<Format> */
 	private array $installed = [];
 	/** @var array<string, int> columns using a format, by technical name */
@@ -53,13 +58,20 @@ class FormatPackServiceTest extends TestCase {
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getDateTime')->willReturnCallback(static fn (): DateTime => new DateTime('2026-10-21 10:00:00'));
 
+		$this->reader = $this->createMock(FormatPackReader::class);
+		$this->db = $this->createMock(IDBConnection::class);
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
+
 		$this->service = new FormatPackService(
-			$this->createMock(FormatPackReader::class),
+			$this->reader,
 			$this->formatMapper,
 			$columnMapper,
 			$validator,
 			new FormatLabelTranslator($this->createMock(IL10N::class)),
 			$timeFactory,
+			$this->db,
+			$l10n,
 		);
 	}
 
@@ -135,6 +147,81 @@ class FormatPackServiceTest extends TestCase {
 		$this->assertSame(['xx.other'], $result['kept']);
 		$this->assertSame(self::RULE, $updated[0]->getRuleAsArray());
 		$this->assertSame('2.0.0', $updated[0]->getVersion());
+	}
+
+	public function testTakesOverANewerLabelAndVersionWithTheSameRuleWithoutAChoice(): void {
+		$this->installed = [self::installed('xx.newer', 'pack:xx', '1.0.0', self::RULE)];
+		$updated = [];
+		$this->formatMapper->method('update')->willReturnCallback(static function (Format $format) use (&$updated): Format {
+			$updated[] = $format;
+			return $format;
+		});
+
+		$this->assertSame('unchanged', array_column($this->service->preview(self::pack()), 'status', 'technicalName')['xx.newer']);
+		$result = $this->service->import(self::pack(), [], 'admin');
+
+		$this->assertSame(['xx.newer'], $result['updated']);
+		$this->assertSame('2.0.0', $updated[0]->getVersion());
+		$this->assertSame('Label', $updated[0]->getLabel());
+	}
+
+	public function testLeavesTheSameRuleFromAnotherSourceAlone(): void {
+		$this->installed = [self::installed('xx.newer', 'custom', '1.0.0', self::RULE)];
+		$this->formatMapper->expects($this->never())->method('update');
+
+		$this->assertSame(['xx.newer'], $this->service->import(self::pack(), [], 'admin')['unchanged']);
+	}
+
+	public function testReportsAnUpdateOnlyUntilItIsTakenOver(): void {
+		$this->reader->method('shippedPackNames')->willReturn(['xx']);
+		$this->reader->method('readShipped')->willReturn(self::pack());
+
+		$this->installed = [self::installed('xx.newer', 'pack:xx', '1.0.0', self::RULE)];
+		$this->assertTrue($this->service->listShippedPacks()[0]['updateAvailable']);
+
+		$this->installed = [self::installed('xx.newer', 'pack:xx', '2.0.0', self::RULE)];
+		$pack = $this->service->listShippedPacks()[0];
+		$this->assertFalse($pack['updateAvailable']);
+		$this->assertSame(1, $pack['installedCount']);
+	}
+
+	public function testOnlyKeepsAFormatOfAnotherType(): void {
+		$other = self::installed('xx.newer', 'pack:xx', '1.0.0', self::OTHER_RULE);
+		$other->setType('number');
+		$this->installed = [$other];
+
+		$this->assertSame('conflict', array_column($this->service->preview(self::pack()), 'status', 'technicalName')['xx.newer']);
+		$this->assertSame(['xx.newer'], $this->service->import(self::pack(), ['xx.newer' => 'keep'], 'admin')['kept']);
+
+		$this->formatMapper->expects($this->never())->method('update');
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The installed format xx.newer has another type; remove the installed format first.');
+		$this->service->import(self::pack(), ['xx.newer' => 'replace'], 'admin');
+	}
+
+	public function testRefusesAResolutionOtherThanKeepOrReplace(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The resolution for xx.newer has to be keep or replace.');
+
+		$this->service->import(self::pack(), ['xx.newer' => 'merge'], 'admin');
+	}
+
+	public function testImportsInOneTransaction(): void {
+		$this->db->expects($this->once())->method('beginTransaction');
+		$this->db->expects($this->never())->method('commit');
+		$this->db->expects($this->once())->method('rollBack');
+		$this->formatMapper->method('insert')->willThrowException(new RuntimeException('insert failed'));
+
+		$this->expectException(RuntimeException::class);
+		$this->service->import(self::pack(), [], 'admin');
+	}
+
+	public function testRemovesInOneTransaction(): void {
+		$this->installed = [self::installed('xx.one', 'pack:xx', '1.0.0', self::RULE)];
+		$this->db->expects($this->once())->method('beginTransaction');
+		$this->db->expects($this->once())->method('commit');
+
+		$this->service->remove('xx', null);
 	}
 
 	public function testNeverReplacesAFormatShippedWithTables(): void {

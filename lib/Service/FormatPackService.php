@@ -21,8 +21,11 @@ use OCA\Tables\Formats\FormatPack;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\PackFormat;
 use OCA\Tables\ResponseDefinitions;
+use OCP\AppFramework\Db\TTransactional;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
+use OCP\IDBConnection;
+use OCP\IL10N;
 
 /**
  * Installs, previews and removes format packs.
@@ -32,6 +35,8 @@ use OCP\DB\Exception;
  * @psalm-import-type TablesFormatPackImport from ResponseDefinitions
  */
 class FormatPackService {
+	use TTransactional;
+
 	public const STATUS_NEW = 'new';
 	public const STATUS_UNCHANGED = 'unchanged';
 	public const STATUS_UPDATE = 'update';
@@ -48,6 +53,8 @@ class FormatPackService {
 		private readonly FormatValueValidator $formatValueValidator,
 		private readonly FormatLabelTranslator $labelTranslator,
 		private readonly ITimeFactory $timeFactory,
+		private readonly IDBConnection $db,
+		private readonly IL10N $l,
 	) {
 	}
 
@@ -71,7 +78,9 @@ class FormatPackService {
 					continue;
 				}
 				$installedCount++;
-				$updateAvailable = $updateAvailable || version_compare($packFormat->version, $installed->getVersion(), '>');
+				$updateAvailable = $updateAvailable
+					|| $this->statusOf($pack, $packFormat, $installed) === self::STATUS_UPDATE
+					|| $this->onlyMetadataIsNewer($pack, $packFormat, $installed);
 			}
 			$packs[] = [
 				'name' => $pack->name,
@@ -99,7 +108,7 @@ class FormatPackService {
 			$installed = $installedFormats[$packFormat->technicalName] ?? null;
 			$status = $this->statusOf($pack, $packFormat, $installed);
 			$impact = ['columnsCount' => 0, 'failingValuesCount' => 0];
-			if ($installed !== null && in_array($status, [self::STATUS_UPDATE, self::STATUS_CONFLICT], true)) {
+			if ($installed !== null && $installed->getType() === $packFormat->type && in_array($status, [self::STATUS_UPDATE, self::STATUS_CONFLICT], true)) {
 				$impact = $this->formatValueValidator->previewFormatChange($this->replacementOf($installed, $packFormat, $pack));
 			}
 			$items[] = [
@@ -117,13 +126,16 @@ class FormatPackService {
 	}
 
 	/**
-	 * Installs the pack. Every format that would change an installed one needs a resolution, keep
-	 * or replace; formats with the name of a core format are never replaced.
+	 * Installs the pack, completely or not at all. Every format that would change an installed one
+	 * needs a resolution, keep or replace; formats with the name of a core format are never
+	 * replaced, and a format of another type can only be kept. A newer version of a format from the
+	 * same pack with the same rule only brings a new label, example and version, which are taken
+	 * over without a resolution.
 	 *
 	 * @param array<string, string> $resolutions keep or replace, by technical name
 	 * @param string|null $userId who imports the pack, or null for occ
 	 * @return TablesFormatPackImport
-	 * @throws BadRequestError when a resolution is not keep or replace
+	 * @throws BadRequestError when a resolution is not keep or replace, or replaces a format of another type
 	 * @throws FormatImportConflictError when formats that would change have no resolution
 	 * @throws Exception
 	 * @throws InternalError
@@ -131,7 +143,7 @@ class FormatPackService {
 	public function import(FormatPack $pack, array $resolutions, ?string $userId): array {
 		foreach ($resolutions as $technicalName => $resolution) {
 			if (!in_array($resolution, [self::RESOLUTION_KEEP, self::RESOLUTION_REPLACE], true)) {
-				throw new BadRequestError('The resolution for ' . $technicalName . ' has to be keep or replace.');
+				throw $this->badRequest($this->l->t('The resolution for %1$s has to be keep or replace.', [(string)$technicalName]));
 			}
 		}
 		$preview = $this->preview($pack);
@@ -144,7 +156,26 @@ class FormatPackService {
 		}
 
 		$installedFormats = $this->installedFormatsByName();
-		$result = ['created' => [], 'replaced' => [], 'kept' => [], 'unchanged' => [], 'skipped' => []];
+		foreach ($preview as $item) {
+			$installed = $installedFormats[$item['technicalName']] ?? null;
+			if ($installed !== null && $item['status'] === self::STATUS_CONFLICT && $installed->getType() !== $pack->formats[$item['technicalName']]->type
+				&& $resolutions[$item['technicalName']] === self::RESOLUTION_REPLACE) {
+				throw $this->badRequest($this->l->t('The installed format %1$s has another type; remove the installed format first.', [$item['technicalName']]));
+			}
+		}
+
+		return $this->atomic(fn (): array => $this->applyImport($pack, $preview, $resolutions, $installedFormats, $userId), $this->db);
+	}
+
+	/**
+	 * @param list<TablesFormatPackItem> $preview
+	 * @param array<string, string> $resolutions
+	 * @param array<string, Format> $installedFormats
+	 * @return TablesFormatPackImport
+	 * @throws Exception
+	 */
+	private function applyImport(FormatPack $pack, array $preview, array $resolutions, array $installedFormats, ?string $userId): array {
+		$result = ['created' => [], 'updated' => [], 'replaced' => [], 'kept' => [], 'unchanged' => [], 'skipped' => []];
 		$now = $this->now();
 		foreach ($preview as $item) {
 			$technicalName = $item['technicalName'];
@@ -155,15 +186,15 @@ class FormatPackService {
 				$result['created'][] = $technicalName;
 			} elseif ($item['status'] === self::STATUS_CORE) {
 				$result['skipped'][] = $technicalName;
+			} elseif ($item['status'] === self::STATUS_UNCHANGED && $this->onlyMetadataIsNewer($pack, $packFormat, $installed)) {
+				$this->storeReplacement($installed, $packFormat, $pack, $userId, $now);
+				$result['updated'][] = $technicalName;
 			} elseif ($item['status'] === self::STATUS_UNCHANGED) {
 				$result['unchanged'][] = $technicalName;
 			} elseif ($resolutions[$technicalName] === self::RESOLUTION_KEEP) {
 				$result['kept'][] = $technicalName;
 			} else {
-				$replacement = $this->replacementOf($installed, $packFormat, $pack);
-				$replacement->setUpdatedAt($now);
-				$replacement->setUpdatedBy($userId);
-				$this->formatMapper->update($replacement);
+				$this->storeReplacement($installed, $packFormat, $pack, $userId, $now);
 				$result['replaced'][] = $technicalName;
 			}
 		}
@@ -188,9 +219,11 @@ class FormatPackService {
 		if ($brokenColumnsCount > 0 && $confirmedBrokenColumnsCount !== $brokenColumnsCount) {
 			throw new FormatInUseError($brokenColumnsCount);
 		}
-		foreach ($formats as $format) {
-			$this->formatMapper->delete($format);
-		}
+		$this->atomic(function () use ($formats): void {
+			foreach ($formats as $format) {
+				$this->formatMapper->delete($format);
+			}
+		}, $this->db);
 		return array_map(static fn (Format $format): string => $format->getTechnicalName(), $formats);
 	}
 
@@ -204,13 +237,33 @@ class FormatPackService {
 		if ($installed->isShippedWithTables()) {
 			return self::STATUS_CORE;
 		}
-		if ($installed->getType() === $packFormat->type && $installed->getRuleAsArray() == $packFormat->rule) {
+		if ($installed->getType() === $packFormat->type && $installed->getRuleAsArray() === $packFormat->rule) {
 			return self::STATUS_UNCHANGED;
 		}
-		if ($installed->getSource() === $pack->source() && version_compare($packFormat->version, $installed->getVersion(), '>')) {
+		if ($installed->getType() === $packFormat->type && $installed->getSource() === $pack->source() && version_compare($packFormat->version, $installed->getVersion(), '>')) {
 			return self::STATUS_UPDATE;
 		}
 		return self::STATUS_CONFLICT;
+	}
+
+	/**
+	 * Whether the pack has a newer version of a format it installed, with the same type and rule.
+	 */
+	private function onlyMetadataIsNewer(FormatPack $pack, PackFormat $packFormat, Format $installed): bool {
+		return $installed->getSource() === $pack->source()
+			&& $installed->getType() === $packFormat->type
+			&& $installed->getRuleAsArray() === $packFormat->rule
+			&& version_compare($packFormat->version, $installed->getVersion(), '>');
+	}
+
+	/**
+	 * @throws Exception
+	 */
+	private function storeReplacement(Format $installed, PackFormat $packFormat, FormatPack $pack, ?string $userId, string $now): void {
+		$replacement = $this->replacementOf($installed, $packFormat, $pack);
+		$replacement->setUpdatedAt($now);
+		$replacement->setUpdatedBy($userId);
+		$this->formatMapper->update($replacement);
 	}
 
 	private function createFormat(PackFormat $packFormat, FormatPack $pack, ?string $userId, string $now): Format {
@@ -254,6 +307,10 @@ class FormatPackService {
 			$formats[$format->getTechnicalName()] = $format;
 		}
 		return $formats;
+	}
+
+	private function badRequest(string $translatedMessage): BadRequestError {
+		return new BadRequestError($translatedMessage, 0, null, $translatedMessage);
 	}
 
 	private function now(): string {

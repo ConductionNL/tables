@@ -462,6 +462,7 @@
                 "type": "object",
                 "required": [
                     "created",
+                    "updated",
                     "replaced",
                     "kept",
                     "unchanged",
@@ -469,6 +470,12 @@
                 ],
                 "properties": {
                     "created": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "updated": {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -20141,7 +20148,7 @@
                         }
                     },
                     "400": {
-                        "description": "No such pack, it cannot be read, or a resolution is not keep or replace",
+                        "description": "No such pack, it cannot be read, a resolution is not keep or replace, or it replaces a format of another type",
                         "content": {
                             "application/json": {
                                 "schema": {
