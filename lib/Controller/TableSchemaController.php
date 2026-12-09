@@ -15,6 +15,7 @@ use OCA\Tables\Errors\FormatImportConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\SchemaImportConflictError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\TableSchemaService;
@@ -78,11 +79,11 @@ class TableSchemaController extends AOCSController {
 	/**
 	 * [api v2] Create a table from a JSON Schema
 	 *
-	 * Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed
-	 * as custom formats when they are missing. When one differs from an installed format, an
-	 * administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep
-	 * or replace; for anyone else the installed format is kept and a warning says so. Columns whose
-	 * format stays missing keep their subtype and are broken.
+	 * Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions
+	 * the schema carries are installed as custom formats when they are missing, and when one
+	 * differs from an installed format, the administrator gets 409 with those formats and chooses
+	 * with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or
+	 * changed and a warning says so. Columns whose format stays missing keep it and are broken.
 	 *
 	 * @param array<string, mixed> $schema The JSON Schema of the table
 	 * @param array<string, string> $resolution keep or replace, by technical name of a format
@@ -123,6 +124,7 @@ class TableSchemaController extends AOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: Application::NODE_TYPE_TABLE, idParam: 'id')]
 	public function previewChanges(int $id, array $schema): DataResponse {
 		try {
@@ -141,28 +143,40 @@ class TableSchemaController extends AOCSController {
 	/**
 	 * [api v2] Import a JSON Schema into a table
 	 *
-	 * Applies what the preview shows: columns the schema has are changed, new ones are added and
-	 * columns it does not have are removed. Formats are handled as when creating a table.
+	 * Applies what the preview shows: columns the schema has are changed and new ones are added.
+	 * Columns it does not have are removed with their values, so removeColumns has to list exactly
+	 * those columns by technical name, as the preview gives them; otherwise nothing changes and
+	 * 409 lists them in removeColumns. Formats are handled as when creating a table.
 	 *
 	 * @param int $id Table ID
 	 * @param array<string, mixed> $schema The JSON Schema of the table
 	 * @param array<string, string> $resolution keep or replace, by technical name of a format
-	 * @return DataResponse<Http::STATUS_OK, TablesSchemaImport, array{}>|DataResponse<Http::STATUS_CONFLICT, array{message: string, conflicts: list<TablesFormatPackItem>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @param list<string> $removeColumns Technical names of the columns the import removes, confirming their removal
+	 * @return DataResponse<Http::STATUS_OK, TablesSchemaImport, array{}>|DataResponse<Http::STATUS_CONFLICT, array{message: string, conflicts: list<TablesFormatPackItem>, removeColumns: list<string>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Table changed
 	 * 400: The schema cannot be imported, with the property that is the reason
 	 * 403: No permissions
 	 * 404: Not found
-	 * 409: Formats would change and have no resolution
+	 * 409: Columns would be removed without being listed in removeColumns, or formats would change and have no resolution
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: Application::NODE_TYPE_TABLE, idParam: 'id')]
-	public function importIntoTable(int $id, array $schema, array $resolution = []): DataResponse {
+	public function importIntoTable(int $id, array $schema, array $resolution = [], array $removeColumns = []): DataResponse {
 		try {
-			return new DataResponse($this->schemaService->importIntoTable($id, $schema, $resolution, $this->userId));
+			return new DataResponse($this->schemaService->importIntoTable($id, $schema, $resolution, array_values(array_filter($removeColumns, is_string(...))), $this->userId));
+		} catch (SchemaImportConflictError $e) {
+			return new DataResponse([
+				'message' => $e->removalConfirmed
+					? $this->n->n('%n format in the schema differs from the installed one; choose to keep or replace it.', '%n formats in the schema differ from the installed ones; choose to keep or replace each.', count($e->conflicts))
+					: $this->n->n('The import removes %n column with its values; list it in removeColumns to confirm.', 'The import removes %n columns with their values; list them in removeColumns to confirm.', count($e->removeColumns)),
+				'conflicts' => $e->conflicts,
+				'removeColumns' => $e->removeColumns,
+			], Http::STATUS_CONFLICT);
 		} catch (FormatImportConflictError $e) {
-			return $this->conflictResponse($e);
+			// a format changed between the check and the installation
+			return new DataResponse([...$this->conflictResponse($e)->getData(), 'removeColumns' => []], Http::STATUS_CONFLICT);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {

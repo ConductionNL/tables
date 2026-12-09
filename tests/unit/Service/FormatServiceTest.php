@@ -19,6 +19,7 @@ use OCA\Tables\Errors\FormatInUseError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Formats\FormatLabelTranslator;
 use OCA\Tables\Formats\FormatRuleEvaluator;
+use OCA\Tables\Formats\PackFormat;
 use OCA\Tables\Service\FormatService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IL10N;
@@ -112,6 +113,37 @@ class FormatServiceTest extends TestCase {
 
 	public function testANamespaceIsSeparatedByDots(): void {
 		$this->assertSame('nl.btw-id', $this->service->create('nl.btw-id', 'VAT number (NL)', 'text', self::POSTCODE_RULE, null, true, '1.0.0', 'admin')->getTechnicalName());
+	}
+
+	public function testADefinitionFromElsewhereMayNameAnInstalledFormat(): void {
+		$this->service->assertValidDefinition(new PackFormat('email', 'Email', null, 'text', '1.0.0', self::POSTCODE_RULE));
+		$this->addToAssertionCount(1);
+	}
+
+	public function testADefinitionFromElsewhereIsCheckedAsANewFormat(): void {
+		foreach ([
+			'Bad name' => new PackFormat('Bad name', 'Label', null, 'text', '1.0.0', self::POSTCODE_RULE),
+			'long label' => new PackFormat('nl.postcode', str_repeat('l', 256), null, 'text', '1.0.0', self::POSTCODE_RULE),
+			'long version' => new PackFormat('nl.postcode', 'Label', null, 'text', str_repeat('1', 33), self::POSTCODE_RULE),
+			'failing example' => new PackFormat('nl.postcode', 'Label', 'nope', 'text', '1.0.0', self::POSTCODE_RULE),
+		] as $case => $definition) {
+			try {
+				$this->service->assertValidDefinition($definition);
+				$this->fail('Accepted a definition with a ' . $case);
+			} catch (BadRequestError) {
+				$this->addToAssertionCount(1);
+			}
+		}
+	}
+
+	public function testForgottenFormatsAreReadAgain(): void {
+		$this->assertNotNull($this->service->findUsableFormat('email', 'text'));
+		$this->inserted[] = self::format(5, 'nl.kvk', 'text', true, 'pack:nl');
+		$this->assertNull($this->service->findUsableFormat('nl.kvk', 'text'));
+
+		$this->service->forgetEnabledFormats();
+
+		$this->assertNotNull($this->service->findUsableFormat('nl.kvk', 'text'));
 	}
 
 	public function testCreatedFormatsAreUsableRightAway(): void {

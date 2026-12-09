@@ -633,7 +633,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Create a table from a JSON Schema
-         * @description Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed as custom formats when they are missing. When one differs from an installed format, an administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace; for anyone else the installed format is kept and a warning says so. Columns whose format stays missing keep their subtype and are broken.
+         * @description Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.
          */
         readonly post: operations["table_schema-import-as-new-table"];
         readonly delete?: never;
@@ -673,7 +673,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats are handled as when creating a table.
+         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats are handled as when creating a table.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -1598,6 +1598,7 @@ export type components = {
             };
             readonly formats: readonly components["schemas"]["FormatPackItem"][];
             readonly brokenColumns: readonly string[];
+            readonly warnings: readonly string[];
             readonly hasChanges: boolean;
         };
         readonly SchemaColumnSummary: {
@@ -5951,6 +5952,11 @@ export interface operations {
                     readonly resolution?: {
                         readonly [key: string]: string;
                     };
+                    /**
+                     * @description Technical names of the columns the import removes, confirming their removal
+                     * @default []
+                     */
+                    readonly removeColumns?: readonly string[];
                 };
             };
         };
@@ -6031,7 +6037,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Formats would change and have no resolution */
+            /** @description Columns would be removed without being listed in removeColumns, or formats would change and have no resolution */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -6043,6 +6049,7 @@ export interface operations {
                             readonly data: {
                                 readonly message: string;
                                 readonly conflicts: readonly components["schemas"]["FormatPackItem"][];
+                                readonly removeColumns: readonly string[];
                             };
                         };
                     };

@@ -375,6 +375,7 @@ namespace OCA\Tables;
  *     },
  *     formats: list<TablesFormatPackItem>,
  *     brokenColumns: list<string>,
+ *     warnings: list<string>,
  *     hasChanges: bool,
  * }
  */
