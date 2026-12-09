@@ -50,4 +50,20 @@ class RowCellTagMapperTest extends TestCase {
 		$this->assertSame(['id' => 7, 'name' => 'Urgent'], $mapper->formatRowData($column, ['value' => 7]));
 		$this->assertNull($mapper->formatRowData($column, ['value' => 8]), 'without a user, as on a public link, only tags everyone sees are read');
 	}
+
+	public function testOnAPublicLinkTagsAreReadAsForNoUserWhoeverIsLoggedIn(): void {
+		$hidden = $this->createMock(ISystemTag::class);
+		$hidden->method('getId')->willReturn('8');
+		$hidden->method('getName')->willReturn('Secret');
+		$tagManager = $this->createMock(ISystemTagManager::class);
+		$tagManager->method('getAllTags')->willReturn([8 => $hidden]);
+		$tagManager->method('canUserSeeTag')->willReturnCallback(static fn (ISystemTag $tag, $user): bool => $user !== null);
+		$session = $this->createMock(IUserSession::class);
+		$session->method('getUser')->willReturn($this->createMock(\OCP\IUser::class));
+		$mapper = new RowCellTagMapper($this->createMock(IDBConnection::class), $tagManager, $session);
+		$mapper->setPublicContext();
+
+		$this->assertNull($mapper->formatRowData(new Column(), ['value' => 8]));
+		$this->assertSame([8], $mapper->hiddenTagIds());
+	}
 }

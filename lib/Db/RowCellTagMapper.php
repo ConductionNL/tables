@@ -20,7 +20,7 @@ use OCP\SystemTag\ISystemTagManager;
  * Cells of tag columns, stored as one row per system tag.
  *
  * Tags the current user cannot see are not read, and stay on a cell that is written. Without
- * a user, as on a public link, only tags everyone sees are read.
+ * a user, and on a public link whoever is logged in, only tags everyone sees are read.
  *
  * @template-extends RowCellMapperSuper<RowCellTag, int, array{id: int, name: string}|null>
  */
@@ -35,6 +35,8 @@ class RowCellTagMapper extends RowCellMapperSuper {
 	private array $missingTagIds = [];
 	/** @var array<string, array<int, bool>> whether a tag can be seen, by user id and tag id */
 	private array $visible = [];
+	/** whether tags are read as without a user, as on a public link, whoever is logged in */
+	private bool $isPublicContext = false;
 
 	public function __construct(
 		IDBConnection $db,
@@ -85,6 +87,32 @@ class RowCellTagMapper extends RowCellMapperSuper {
 		$qb->executeStatement();
 	}
 
+	/**
+	 * Tags are read as on a public link: only tags everyone sees, also for a user who is logged in.
+	 */
+	public function setPublicContext(): void {
+		$this->isPublicContext = true;
+	}
+
+	/**
+	 * The ids of the tags the current user cannot see.
+	 *
+	 * @return list<int>
+	 */
+	public function hiddenTagIds(): array {
+		// loaded again, as a tag may have been created since
+		$this->tags = null;
+		$this->missingTagIds = [];
+		$this->tag(0);
+		$hidden = [];
+		foreach ($this->tags ?? [] as $tag) {
+			if (!$this->canSee($tag)) {
+				$hidden[] = (int)$tag->getId();
+			}
+		}
+		return $hidden;
+	}
+
 	private function tag(int $tagId): ?ISystemTag {
 		if ($this->tags === null || (!isset($this->tags[$tagId]) && !isset($this->missingTagIds[$tagId]))) {
 			// a tag created after the tags were loaded, as imports do, is picked up by loading again
@@ -100,7 +128,7 @@ class RowCellTagMapper extends RowCellMapperSuper {
 	}
 
 	private function canSee(ISystemTag $tag): bool {
-		$user = $this->userSession->getUser();
+		$user = $this->isPublicContext ? null : $this->userSession->getUser();
 		return $this->visible[$user?->getUID() ?? ''][(int)$tag->getId()] ??= $this->tagManager->canUserSeeTag($tag, $user);
 	}
 

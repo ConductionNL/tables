@@ -146,6 +146,16 @@ class Row2MapperTagTest extends DatabaseTestCase {
 		$this->assertSame($expected, $stored, 'the tag the writer could not see is kept');
 	}
 
+	public function testACellWithOnlyTagsNobodySeesIsEmpty(): void {
+		$this->insertCellIntoTypeTable($this->rows['none'], $this->columnId, $this->givenHiddenTag(), Column::TYPE_TAG, '');
+
+		$empty = $this->find([[['columnId' => $this->columnId, 'operator' => 'is-empty', 'value' => '']]]);
+		$notEmpty = $this->find([[['columnId' => $this->columnId, 'operator' => 'is-not-empty', 'value' => '']]]);
+
+		$this->assertEqualsCanonicalizing(['none'], $this->namesOf($empty));
+		$this->assertEqualsCanonicalizing(['alpha and beta', 'beta', 'gamma'], $this->namesOf($notEmpty));
+	}
+
 	public function testSortingLeavesOutTheNamesOfTagsNobodySees(): void {
 		// named to sort first if its name counted
 		$this->insertCellIntoTypeTable($this->rows['beta'], $this->columnId, $this->givenHiddenTag('Zzz'), Column::TYPE_TAG, '');

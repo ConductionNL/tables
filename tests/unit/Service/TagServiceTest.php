@@ -120,6 +120,12 @@ class TagServiceTest extends TestCase {
 		$this->assertSame($long, $this->service->create(str_repeat('a', 70), 'alice'));
 	}
 
+	public function testANameIsComparedAsCoreStoresIt(): void {
+		$this->givenTag(11, str_repeat('b', 64), false);
+
+		$this->assertFalse($this->service->canUseNames([str_repeat('b', 70)], 'alice'), 'the long name is the tag alice may not assign');
+	}
+
 	public function testCreatingNeedsAName(): void {
 		$this->expectException(BadRequestError::class);
 

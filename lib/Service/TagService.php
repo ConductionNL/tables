@@ -229,8 +229,9 @@ class TagService {
 			if ($key === '' || isset($byName[$key])) {
 				continue;
 			}
-			if (isset($assignable[$key])) {
-				$byName[$key] = $assignable[$key];
+			$storedKey = mb_strtolower(self::storedName($name));
+			if (isset($assignable[$storedKey])) {
+				$byName[$key] = $assignable[$storedKey];
 				continue;
 			}
 			if (!$canCreate) {
@@ -281,7 +282,7 @@ class TagService {
 		}
 		$canCreate = null;
 		foreach ($names as $name) {
-			$key = mb_strtolower(trim($name));
+			$key = mb_strtolower(self::storedName($name));
 			if ($key === '' || isset($assignable[$key])) {
 				continue;
 			}
@@ -326,7 +327,7 @@ class TagService {
 		if (method_exists(Util::class, 'sanitizeWordsAndEmojis')) {
 			$name = (string)call_user_func([Util::class, 'sanitizeWordsAndEmojis'], $name);
 		}
-		return trim(substr($name, 0, 64));
+		return substr($name, 0, 64);
 	}
 
 	private function isAssignable(ISystemTag $tag, ?IUser $user): bool {
