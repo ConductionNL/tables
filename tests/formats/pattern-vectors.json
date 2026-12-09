@@ -62,7 +62,8 @@
 		{"pattern": "^*a", "uses": "a quantifier after an assertion"},
 		{"pattern": "a\\b{2}", "uses": "a quantifier after an assertion"},
 		{"pattern": "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\\10", "uses": "a back-reference followed by a digit"},
-		{"pattern": "^[\\S]$", "uses": "\\S inside a character class"}
+		{"pattern": "^[\\S]$", "uses": "\\S inside a character class"},
+		{"pattern": "(?<é>x)", "uses": "a group name with other characters"}
 	],
 	"matches": [
 		{"pattern": "^.$", "flags": "", "value": "\r", "matches": false},
@@ -83,6 +84,18 @@
 		{"pattern": "^(a)?b\\1$", "flags": "", "value": "b", "matches": true},
 		{"pattern": "^(a)?b\\1$", "flags": "", "value": "aba", "matches": true},
 		{"pattern": "^(?<x>a)?b\\k<x>$", "flags": "", "value": "b", "matches": true},
-		{"pattern": "^(?<x>a)?b\\k<x>$", "flags": "", "value": "ab", "matches": false}
+		{"pattern": "^(?<x>a)?b\\k<x>$", "flags": "", "value": "ab", "matches": false},
+		{"pattern": "^\\w$", "flags": "i", "value": "\u017f", "matches": true},
+		{"pattern": "^\\W$", "flags": "i", "value": "\u212a", "matches": false},
+		{"pattern": "^[\\w]$", "flags": "i", "value": "\u212a", "matches": true},
+		{"pattern": "^\\w$", "flags": "", "value": "\u017f", "matches": false},
+		{"pattern": "a\\b", "flags": "i", "value": "a\u017f", "matches": false},
+		{"pattern": "a\\B", "flags": "i", "value": "a\u017f", "matches": true},
+		{"pattern": "a\\b", "flags": "i", "value": "a!", "matches": true},
+		{"pattern": "^K$", "flags": "i", "value": "\u212a", "matches": true}
+	],
+	"refusedWithFlags": [
+		{"pattern": "^\\p{Lu}$", "flags": "i", "uses": "with the i flag"},
+		{"pattern": "^[\\W]$", "flags": "i", "uses": "\\W inside a character class with the i flag"}
 	]
 }

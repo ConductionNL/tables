@@ -85,7 +85,7 @@ class FormatRuleEvaluator {
 	 * @throws FormatRuleError
 	 */
 	public function assertPortablePattern(string $pattern, string $flags = ''): void {
-		$incompatibility = PortablePatternCheck::findIncompatibility($pattern);
+		$incompatibility = PortablePatternCheck::findIncompatibility($pattern, $flags);
 		if ($incompatibility !== null) {
 			throw new FormatRuleError('The pattern ' . $pattern . ' uses ' . $incompatibility . ', which browsers cannot run the same way.');
 		}

@@ -19,7 +19,8 @@ namespace OCA\Tables\Formats;
  * through; PCRE then still has to compile the pattern.
  *
  * Some constructs compile in both engines but match different characters: `.`, `\s`, `\S`, `^`
- * and `$` with the m flag, and back-references to groups that did not take part in the match.
+ * and `$` with the m flag, `\w`, `\W`, `\b` and `\B` with the i flag, and back-references to
+ * groups that did not take part in the match.
  * toPcre() rewrites those to JavaScript's meaning, so the server and the browser agree on every
  * value. tests/formats/pattern-vectors.json holds the cases both engines run.
  */
@@ -37,6 +38,8 @@ class PortablePatternCheck {
 	private const LINE_TERMINATORS = '\n\r\x{2028}\x{2029}';
 	/** What \s matches in JavaScript; PCRE without (*UCP) only knows the ASCII part */
 	private const WHITESPACE = '\t\n\x{0b}\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}';
+	/** What \w matches in JavaScript with the i flag: also ſ and the Kelvin sign, which fold to s and k */
+	private const CASELESS_WORD = '\w\x{017f}\x{212a}';
 	/** General categories by their short names: JavaScript also knows the long ones, PCRE does not */
 	private const GENERAL_CATEGORIES = [
 		'C', 'Cc', 'Cf', 'Cn', 'Co', 'Cs', 'L', 'LC', 'Ll', 'Lm', 'Lo', 'Lt', 'Lu', 'M', 'Mc', 'Me', 'Mn',
@@ -72,7 +75,8 @@ class PortablePatternCheck {
 	/**
 	 * A description of the first construct JavaScript cannot run the same way, or null.
 	 */
-	public static function findIncompatibility(string $pattern): ?string {
+	public static function findIncompatibility(string $pattern, string $flags = ''): ?string {
+		$caseless = str_contains($flags, 'i');
 		$characters = mb_str_split($pattern, 1, 'UTF-8');
 		$count = count($characters);
 		$inClass = false;
@@ -85,7 +89,7 @@ class PortablePatternCheck {
 		for ($i = 0; $i < $count; $i++) {
 			$character = $characters[$i];
 			if ($character === '\\') {
-				$problem = self::checkEscape($characters, $i, $inClass);
+				$problem = self::checkEscape($characters, $i, $inClass, $caseless);
 				if ($problem !== null) {
 					return $problem;
 				}
@@ -177,7 +181,7 @@ class PortablePatternCheck {
 			if (count(self::$translated) >= 256) {
 				self::$translated = [];
 			}
-			self::$translated[$key] = self::findIncompatibility($pattern) === null ? self::translate($pattern, $flags) : null;
+			self::$translated[$key] = self::findIncompatibility($pattern, $flags) === null ? self::translate($pattern, $flags) : null;
 		}
 		$translated = self::$translated[$key];
 		return $translated === null ? null : [$translated, str_replace('m', '', $flags)];
@@ -188,6 +192,7 @@ class PortablePatternCheck {
 		$count = count($characters);
 		$dotAll = str_contains($flags, 's');
 		$multiline = str_contains($flags, 'm');
+		$caseless = str_contains($flags, 'i');
 		$inClass = false;
 		$classStart = 0;
 		$translated = '';
@@ -197,7 +202,7 @@ class PortablePatternCheck {
 			if ($character === '\\') {
 				$length = self::escapeLength($characters, $i);
 				$escape = implode('', array_slice($characters, $i, $length));
-				$translated .= self::translateEscape($escape, $inClass);
+				$translated .= self::translateEscape($escape, $inClass, $caseless);
 				$i += $length - 1;
 				continue;
 			}
@@ -224,8 +229,20 @@ class PortablePatternCheck {
 		return $translated;
 	}
 
-	private static function translateEscape(string $escape, bool $inClass): string {
+	private static function translateEscape(string $escape, bool $inClass, bool $caseless): string {
 		$letter = substr($escape, 1, 1);
+		if ($caseless && $letter === 'w') {
+			return $inClass ? self::CASELESS_WORD : '[' . self::CASELESS_WORD . ']';
+		}
+		if ($caseless && !$inClass && in_array($letter, ['W', 'b', 'B'], true)) {
+			$word = '[' . self::CASELESS_WORD . ']';
+			return match ($letter) {
+				// findIncompatibility() refuses \W inside a class with the i flag
+				'W' => '[^' . self::CASELESS_WORD . ']',
+				'b' => '(?:(?<=' . $word . ')(?!' . $word . ')|(?<!' . $word . ')(?=' . $word . '))',
+				'B' => '(?:(?<=' . $word . ')(?=' . $word . ')|(?<!' . $word . ')(?!' . $word . '))',
+			};
+		}
 		if ($letter === 's') {
 			return $inClass ? self::WHITESPACE : '[' . self::WHITESPACE . ']';
 		}
@@ -246,10 +263,16 @@ class PortablePatternCheck {
 	/**
 	 * @param list<string> $characters
 	 */
-	private static function checkEscape(array $characters, int $i, bool $inClass): ?string {
+	private static function checkEscape(array $characters, int $i, bool $inClass, bool $caseless): ?string {
 		$next = $characters[$i + 1] ?? '';
 		if ($next === '') {
 			return 'a \\ at the end of the pattern';
+		}
+		if ($caseless && ($next === 'p' || $next === 'P')) {
+			return '\\' . $next . '{…} with the i flag, which only JavaScript applies to properties';
+		}
+		if ($caseless && $next === 'W' && $inClass) {
+			return '\\W inside a character class with the i flag; write the characters it should not match as [^…]';
 		}
 		if ($next === 'S' && $inClass) {
 			return '\\S inside a character class; write the characters it should not match as [^…]';
@@ -347,6 +370,7 @@ class PortablePatternCheck {
 			return null;
 		}
 		return match ($characters[$i + 2] ?? '') {
+			'<' => 'a group name with other characters than A-Z, a-z, digits and _',
 			'>' => 'atomic groups such as (?>…)',
 			'P' => 'Python-style named groups such as (?P<name>…); use (?<name>…)',
 			'\'' => 'named groups in quotes; use (?<name>…)',

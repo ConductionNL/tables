@@ -36,6 +36,14 @@ class PortablePatternCheckTest extends TestCase {
 		$this->assertStringContainsString($uses, (string)PortablePatternCheck::findIncompatibility($pattern));
 	}
 
+	/**
+	 * @dataProvider refusedPatternsWithFlags
+	 */
+	public function testRefusesAPatternThatOnlyDiffersWithItsFlags(string $pattern, string $flags, string $uses): void {
+		$this->assertNull(PortablePatternCheck::findIncompatibility($pattern));
+		$this->assertStringContainsString($uses, (string)PortablePatternCheck::findIncompatibility($pattern, $flags));
+	}
+
 	public function testTheEvaluatorRefusesAPatternOnlyPcreRuns(): void {
 		$this->expectException(FormatRuleError::class);
 		$this->expectExceptionMessage('possessive quantifiers');
@@ -91,6 +99,15 @@ class PortablePatternCheckTest extends TestCase {
 	}
 
 	/**
+	 * @return iterable<string, array{string, string, string}>
+	 */
+	public static function refusedPatternsWithFlags(): iterable {
+		foreach (self::vectors()['refusedWithFlags'] as $vector) {
+			yield $vector['pattern'] . ' /' . $vector['flags'] => [$vector['pattern'], $vector['flags'], $vector['uses']];
+		}
+	}
+
+	/**
 	 * @return iterable<string, array{string, string, string, bool}>
 	 */
 	public static function matchVectors(): iterable {
@@ -100,7 +117,7 @@ class PortablePatternCheckTest extends TestCase {
 	}
 
 	/**
-	 * @return array{portable: list<string>, refused: list<array{pattern: string, uses: string}>, matches: list<array{pattern: string, flags: string, value: string, matches: bool}>}
+	 * @return array{portable: list<string>, refused: list<array{pattern: string, uses: string}>, matches: list<array{pattern: string, flags: string, value: string, matches: bool}>, refusedWithFlags: list<array{pattern: string, flags: string, uses: string}>}
 	 */
 	private static function vectors(): array {
 		return json_decode((string)file_get_contents(self::VECTORS_FILE), true, flags: JSON_THROW_ON_ERROR);
