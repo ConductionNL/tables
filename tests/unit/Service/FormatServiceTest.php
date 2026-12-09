@@ -165,12 +165,28 @@ class FormatServiceTest extends TestCase {
 		$this->assertFalse($this->service->update(1, null, null, null, false, null, 'admin')->isEnabled());
 	}
 
-	public function testRefusesToChangeTheDefinitionOfAFormatShippedWithTables(): void {
+	/**
+	 * @return array<string, array{?string, ?array<string, mixed>, ?string, ?string}>
+	 */
+	public static function definitionChangesProvider(): array {
+		return [
+			'label' => ['Mail', null, null, null],
+			'rule' => [null, self::POSTCODE_RULE, null, null],
+			'example' => [null, null, '', null],
+			'version' => [null, null, null, '2.0.0'],
+		];
+	}
+
+	/**
+	 * @param array<string, mixed>|null $rule
+	 * @dataProvider definitionChangesProvider
+	 */
+	public function testRefusesToChangeTheDefinitionOfAFormatShippedWithTheApp(?string $label, ?array $rule, ?string $example, ?string $version): void {
 		$this->mapper->expects($this->never())->method('update');
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.');
 
-		$this->service->update(1, 'Mail', null, null, null, null, 'admin');
+		$this->service->update(1, $label, $rule, $example, null, $version, 'admin');
 	}
 
 	public function testPreviewsAChangeWithoutStoringIt(): void {

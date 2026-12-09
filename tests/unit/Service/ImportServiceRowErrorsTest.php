@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
@@ -29,6 +30,7 @@ use OCP\Files\IAppData;
 use OCP\Files\IFilenameValidator;
 use OCP\Files\IRootFolder;
 use OCP\Files\Storage\IStorage;
+use OCP\IL10N;
 use OCP\ITempManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\TestCase;
@@ -38,6 +40,7 @@ class ImportServiceRowErrorsTest extends TestCase {
 	private const TABLE_ID = 3;
 
 	private string $csvFile;
+	private bool $mandatory = false;
 
 	protected function setUp(): void {
 		$this->csvFile = tempnam(sys_get_temp_dir(), 'tables-import') . '.csv';
@@ -66,6 +69,27 @@ class ImportServiceRowErrorsTest extends TestCase {
 		], $stats->rowErrors);
 	}
 
+	public function testListsRowsRefusedForOtherReasonsToo(): void {
+		file_put_contents($this->csvFile, "Mail,Note\nzed@example.org,a\n,b\nyara@example.org,c\n");
+		$this->mandatory = true;
+		$rowService = $this->createMock(RowService::class);
+		$rowService->method('create')->willReturnCallback(static function (int $tableId, ?int $viewId, array $data): Row2 {
+			if ($data[0]['value'] === 'yara@example.org') {
+				throw new InternalError('The cells cannot be written');
+			}
+			return new Row2();
+		});
+
+		$stats = $this->createImportService($rowService)->importV2('alice', ImportService::IMPORT_TYPE_USER_FILE, 'mails.csv', self::TABLE_ID, null);
+
+		$this->assertSame(1, $stats->insertedRowsCount);
+		$this->assertSame(2, $stats->errorsCount);
+		$this->assertSame([
+			['row' => 3, 'message' => 'Mail is mandatory but has no value.'],
+			['row' => 4, 'message' => 'The row could not be stored because of an internal error.'],
+		], $stats->rowErrors);
+	}
+
 	private function createImportService(RowService $rowService): ImportService {
 		$storage = $this->createMock(IStorage::class);
 		$storage->method('getLocalFile')->willReturn($this->csvFile);
@@ -84,6 +108,7 @@ class ImportServiceRowErrorsTest extends TestCase {
 		$mail->setType(Column::TYPE_TEXT);
 		$mail->setSubtype(Column::SUBTYPE_TEXT_LINE);
 		$mail->setFormat('email');
+		$mail->setMandatory($this->mandatory);
 		$columnService = $this->createMock(ColumnService::class);
 		$columnService->method('findOrCreateColumnsByTitleForTableAsArray')->willReturn([$mail]);
 
@@ -95,6 +120,8 @@ class ImportServiceRowErrorsTest extends TestCase {
 
 		$appDataFactory = $this->createMock(IAppDataFactory::class);
 		$appDataFactory->method('get')->willReturn($this->createMock(IAppData::class));
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
 		return new ImportService(
 			$this->createMock(PermissionsService::class),
@@ -112,6 +139,7 @@ class ImportServiceRowErrorsTest extends TestCase {
 			$this->createMock(IFilenameValidator::class),
 			$appDataFactory,
 			$this->createMock(AuditLogServiceInterface::class),
+			$l10n,
 		);
 	}
 }
