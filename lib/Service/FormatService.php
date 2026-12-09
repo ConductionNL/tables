@@ -151,8 +151,10 @@ class FormatService {
 		if ($format->isShippedWithTables() && $changesDefinition) {
 			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.'));
 		}
+		$definitionBefore = [$format->getLabel(), $format->getRule(), $format->getExample(), $format->getVersion()];
 		$this->applyChanges($format, $label, $rule, $example, $version);
-		if ($changesDefinition && str_starts_with($format->getSource(), Format::SOURCE_PACK_PREFIX)) {
+		$definitionChanged = $definitionBefore !== [$format->getLabel(), $format->getRule(), $format->getExample(), $format->getVersion()];
+		if ($definitionChanged && str_starts_with($format->getSource(), Format::SOURCE_PACK_PREFIX)) {
 			$format->setSource(Format::SOURCE_CUSTOM);
 		}
 		if ($enabled !== null) {

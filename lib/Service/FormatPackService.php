@@ -251,7 +251,8 @@ class FormatPackService {
 	}
 
 	/**
-	 * Whether the pack has a newer version of a format it installed, with the same type and rule.
+	 * Whether the pack has a newer version of a format it installed, with the same type and rule:
+	 * the status refresh, whose label, example and version an import takes over as updated.
 	 */
 	private function onlyMetadataIsNewer(FormatPack $pack, PackFormat $packFormat, Format $installed): bool {
 		return $installed->getSource() === $pack->source()

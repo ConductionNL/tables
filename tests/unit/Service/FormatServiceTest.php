@@ -166,6 +166,10 @@ class FormatServiceTest extends TestCase {
 		$this->assertSame(Format::SOURCE_CUSTOM, $this->service->update(4, 'KvK number', null, null, null, null, 'admin')->getSource());
 	}
 
+	public function testSendingTheSameDefinitionKeepsAPackFormatInThePack(): void {
+		$this->assertSame('pack:nl', $this->service->update(4, 'Label of nl.kvk', ['match' => [['var' => 'value'], '@']], null, true, '1.0.0', 'admin')->getSource());
+	}
+
 	public function testEnablingAPackFormatKeepsItInThePack(): void {
 		$this->assertSame('pack:nl', $this->service->update(4, null, null, null, false, null, 'admin')->getSource());
 	}
