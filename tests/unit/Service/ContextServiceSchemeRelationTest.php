@@ -109,15 +109,14 @@ final class ContextServiceSchemeRelationTest extends TestCase {
 
 	public function testRelationsBetweenTablesOfTheSchemeResolveToTheNewTables(): void {
 		$this->importsTablesAndViews();
-		$this->relationTargetService->expects($this->once())->method('attach')
-			->with(1001, self::REFERENCE, 'alice', [
+		$this->tableService->expects($this->once())->method('resolveRelations')
+			->with(['attach' => [1001 => self::REFERENCE], 'modify' => [], 'importedNodes' => []], 'alice', [
 				'table:' . self::TASKS_UUID => 101,
 				'table:' . self::PEOPLE_UUID => 102,
 				'view:' . self::TOP_PEOPLE_UUID => 201,
 			])
-			->willReturnCallback(function (): bool {
+			->willReturnCallback(function (): void {
 				$this->events[] = 'attach';
-				return true;
 			});
 
 		$this->service->importScheme(7, 'CRM', 'icon', '', [], ['addTables' => [$this->tasksScheme(), $this->peopleScheme()], 'modifyTables' => []], 'alice');
@@ -148,14 +147,90 @@ final class ContextServiceSchemeRelationTest extends TestCase {
 		$broken = self::REFERENCE;
 		$broken['uuid'] = '0192a6e4-0000-7000-8000-00000000afff';
 		$tasks = $this->tasksScheme();
-		$tasks['columns'][] = ['uuid' => 'c2', 'title' => 'Owner', 'customSettings' => ['relationTarget' => $broken]];
+		$tasks['columns'][] = ['uuid' => 'c2', 'title' => 'Owner', 'type' => Column::TYPE_RELATION, 'customSettings' => ['relationTarget' => $broken]];
+		$tasks['columns'][] = ['uuid' => 'c4', 'title' => 'Notes', 'type' => Column::TYPE_TEXT, 'customSettings' => ['relationTarget' => $broken]];
 		$this->relationTargetService->method('canResolve')->willReturnCallback(
 			static fn (array $reference, string $userId, array $imported): bool => isset($imported['table:' . $reference['uuid']]),
 		);
 
 		$changes = $this->service->compareSchemeChanges(7, ['tables' => [$tasks, $this->peopleScheme()]], 'alice');
 
-		$this->assertSame([['tableUuid' => self::TASKS_UUID, 'columnUuid' => 'c2', 'columnTitle' => 'Owner']], $changes['unresolvedRelations']);
+		$this->assertSame([['tableUuid' => self::TASKS_UUID, 'columnUuid' => 'c2', 'columnTitle' => 'Owner']], $changes['unresolvedRelationColumns'], 'only a relation column has a target');
+		$this->assertArrayNotHasKey('unresolvedRelations', $changes);
+	}
+
+	public function testRelationsOfChangedTablesResolveOnceEveryTableIsDone(): void {
+		$this->importsTablesAndViews();
+		$tableMapper = $this->createMock(TableMapper::class);
+		$existing = new Table();
+		$existing->setId(300);
+		$tableMapper->method('findByUuid')->willReturn($existing);
+		$this->tableService->expects($this->once())->method('updateTableStructure')
+			->willReturnCallback(function (int $tableId, array $columns, array $views, array $columnOrder, array $sort, string $userId, array $importedNodes, ?array &$pending): Table {
+				$this->events[] = 'update:' . $tableId;
+				$pending['importedNodes']['view:0192a6e4-0000-7000-8000-00000000b002'] = 401;
+				return new Table();
+			});
+		$this->tableService->expects($this->once())->method('resolveRelations')
+			->with(['attach' => [1001 => self::REFERENCE], 'modify' => [], 'importedNodes' => ['view:0192a6e4-0000-7000-8000-00000000b002' => 401]], 'alice', ['table:' . self::TASKS_UUID => 101])
+			->willReturnCallback(function (): void {
+				$this->events[] = 'resolve';
+			});
+		$service = $this->serviceWith($tableMapper);
+		$changed = ['uuid' => '0192a6e4-0000-7000-8000-00000000a003', 'columns' => [], 'views' => [], 'columnOrder' => [], 'sort' => []];
+
+		$service->importScheme(7, 'CRM', 'icon', '', [], ['addTables' => [$this->tasksScheme()], 'modifyTables' => [$changed]], 'alice');
+
+		$this->assertSame(['table:tasks', 'column:contact', 'update:300', 'resolve'], $this->events);
+	}
+
+	public function testThePreviewCountsTheViewsAddedToChangedTables(): void {
+		$context = new Context();
+		$context->setId(7);
+		$context->setNodes([]);
+		$context->setPages([]);
+		$this->contextMapper->method('findById')->willReturn($context);
+		$people = new Table();
+		$people->setUuid(self::PEOPLE_UUID);
+		$people->setId(102);
+		$people->setTitle('People');
+		$this->tableService->method('findAll')->willReturn([$people]);
+		$this->tableService->method('compareTableSchemeChanges')->willReturn([
+			'hasChanges' => true,
+			'columns' => ['addColumns' => [], 'modifyColumns' => [], 'removeColumns' => []],
+			'views' => ['addViews' => [['uuid' => self::TOP_PEOPLE_UUID]], 'modifyViews' => [], 'removeViews' => []],
+		]);
+		$toView = ['type' => 'view', 'uuid' => self::TOP_PEOPLE_UUID];
+		$tasks = $this->tasksScheme();
+		$tasks['columns'][0]['customSettings']['relationTarget'] = $toView;
+		$this->relationTargetService->method('canResolve')->willReturnCallback(
+			static fn (array $reference, string $userId, array $imported): bool => isset($imported['view:' . $reference['uuid']]),
+		);
+
+		$changes = $this->service->compareSchemeChanges(7, ['tables' => [$tasks, $this->peopleScheme()]], 'alice');
+
+		$this->assertSame([], $changes['unresolvedRelationColumns']);
+	}
+
+	private function serviceWith(TableMapper $tableMapper): ContextService {
+		return new ContextService(
+			$this->contextMapper,
+			$this->createMock(ContextNodeRelationMapper::class),
+			$this->createMock(PageMapper::class),
+			$this->createMock(PageContentMapper::class),
+			$this->createMock(LoggerInterface::class),
+			$this->createMock(PermissionsService::class),
+			$this->createMock(IUserManager::class),
+			$this->createMock(AuditLogServiceInterface::class),
+			$this->createMock(IDBConnection::class),
+			$this->createMock(ShareService::class),
+			false,
+			$this->createMock(INavigationManager::class),
+			$this->createMock(IURLGenerator::class),
+			$tableMapper,
+			$this->createMock(ViewMapper::class),
+			$this->relationTargetService,
+		);
 	}
 
 	private function importsTablesAndViews(): void {

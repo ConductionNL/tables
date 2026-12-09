@@ -40,7 +40,7 @@ class TableSchemaExporterTest extends TestCase {
 	public function testDescribesTheTableAsAnObjectWithOnePropertyPerColumn(): void {
 		$this->assertSame('https://json-schema.org/draft/2020-12/schema', $this->export['$schema']);
 		$this->assertSame('object', $this->export['type']);
-		$this->assertCount(20, $this->export['properties']);
+		$this->assertCount(21, $this->export['properties']);
 		$this->assertSame(['name', 'email'], $this->export['required']);
 	}
 
@@ -78,10 +78,27 @@ class TableSchemaExporterTest extends TestCase {
 	public function testSelectionsExportTheirOptionIdsAndLabels(): void {
 		$status = $this->export['properties']['status'];
 
-		$this->assertSame([1, 2], $status['enum']);
+		$this->assertSame([1, 2, null], $status['enum']);
 		$this->assertSame([['id' => 1, 'label' => 'Lead'], ['id' => 2, 'label' => 'Customer']], $status['x-tables-options']);
 		$this->assertSame([1, 2], $this->export['properties']['sectors']['items']['enum']);
-		$this->assertSame('boolean', $this->export['properties']['active']['type']);
+		$this->assertSame(['boolean', 'null'], $this->export['properties']['active']['type']);
+	}
+
+	public function testAColumnThatIsNotMandatoryAcceptsNull(): void {
+		$this->assertSame('string', $this->export['properties']['name']['type'], 'mandatory');
+		$this->assertSame(['string', 'null'], $this->export['properties']['notes']['type']);
+		$this->assertSame(['integer', 'null'], $this->export['properties']['status']['type']);
+		$this->assertSame([1, 2, null], $this->export['properties']['status']['enum']);
+		$this->assertSame(['array', 'null'], $this->export['properties']['sectors']['type']);
+		$this->assertSame([1, 2], $this->export['properties']['sectors']['items']['enum'], 'an item is never null');
+	}
+
+	public function testATextColumnWithoutSubtypeExportsAsTextLine(): void {
+		$this->assertSame('line', $this->export['properties']['nickname']['x-tables-subtype']);
+	}
+
+	public function testARelationExportsItsSettingsWithoutWhoSetTheTarget(): void {
+		$this->assertSame(['width' => 200], $this->export['properties']['contact']['x-tables-custom-settings'], 'the target travels in x-tables-relation-target');
 	}
 
 	public function testARelationCarriesItsTargetByReferenceInsteadOfByIds(): void {
@@ -100,7 +117,7 @@ class TableSchemaExporterTest extends TestCase {
 	}
 
 	public function testANumberWithoutDecimalsIsAnInteger(): void {
-		$this->assertSame('integer', $this->export['properties']['employees']['type']);
-		$this->assertSame('number', $this->export['properties']['revenue']['type']);
+		$this->assertSame(['integer', 'null'], $this->export['properties']['employees']['type']);
+		$this->assertSame(['number', 'null'], $this->export['properties']['revenue']['type']);
 	}
 }

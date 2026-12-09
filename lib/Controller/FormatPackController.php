@@ -93,7 +93,7 @@ class FormatPackController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesFormatPackImport, array{}>|DataResponse<Http::STATUS_CONFLICT, array{message: string, conflicts: list<TablesFormatPackItem>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Pack imported
-	 * 400: No such pack, it cannot be read, or a resolution is not keep or replace
+	 * 400: No such pack, it cannot be read, a resolution is not keep or replace, or it replaces a format of another type
 	 * 409: Formats would change and have no resolution
 	 */
 	#[UserRateLimit(limit: 20, period: 60)]

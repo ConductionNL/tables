@@ -88,6 +88,17 @@ class Column {
 		);
 	}
 
+	/**
+	 * A column as a table scheme describes it. There a column without a format has the format
+	 * null, which an update would otherwise read as leaving the format as it is.
+	 */
+	public static function createFromSchemeColumn(array $data): self {
+		if (array_key_exists('format', $data) && $data['format'] === null) {
+			$data['format'] = '';
+		}
+		return self::createFromArray($data);
+	}
+
 	public function getUuid(): ?string {
 		return $this->uuid;
 	}
