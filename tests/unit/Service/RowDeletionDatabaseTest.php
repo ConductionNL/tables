@@ -73,8 +73,6 @@ class RowDeletionDatabaseTest extends DatabaseTestCase {
 		$rowSleeveMapper = new RowSleeveMapper($this->connectionAdapter, $logger);
 		$columnMapper = new ColumnMapper($this->connectionAdapter, $logger);
 		$viewMapper = new ViewMapper($this->connectionAdapter, $userHelper);
-		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper);
-
 		$permissionsService = $this->createMock(PermissionsService::class);
 		$permissionsService->method('canReadRowsByElementId')->willReturnCallback(
 			fn (int $id, string $type): bool => !isset($this->denied[$type . ':' . $id . ':read']),
@@ -85,6 +83,7 @@ class RowDeletionDatabaseTest extends DatabaseTestCase {
 		$permissionsService->method('canDeleteRowsByViewId')->willReturnCallback(
 			fn (int $id): bool => !isset($this->denied['view:' . $id . ':delete']),
 		);
+		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper, $permissionsService);
 
 		$eventDispatcher = $this->createMock(IEventDispatcher::class);
 		$eventDispatcher->method('dispatchTyped')->willReturnCallback(function (Event $event): void {
