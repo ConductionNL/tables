@@ -31,6 +31,7 @@ use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RelationService;
+use OCA\Tables\Service\RowDeletionPlanner;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowQueryResolver;
@@ -156,6 +157,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			new RowQueryResolver(),
 			new RowObjectInputConverter($instanceTimezone, $this->serializer),
 			$this->createFormatValueValidator(),
+			$this->createMock(RowDeletionPlanner::class),
 		);
 	}
 

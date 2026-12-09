@@ -15,6 +15,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowDeleteRefusedError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\SortRuleSet;
@@ -459,18 +460,26 @@ class ApiTablesController extends AOCSController {
 	/**
 	 * [api v2] Delete a table
 	 *
+	 * The relation columns of other tables that point at the table's rows decide what happens to
+	 * their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade
+	 * deletes the linking rows as well, restrict refuses the delete. The table's own relation
+	 * columns go with it. When the delete is refused, nothing is deleted.
+	 *
 	 * @param int $id Table ID
-	 * @return DataResponse<Http::STATUS_OK, TablesTable, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesTable, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, array{message: string}, array{}>
 	 *
 	 * 200: Deleted table returned
-	 * 403: No permissions
+	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: Application::NODE_TYPE_TABLE, idParam: 'id')]
 	public function destroy(int $id): DataResponse {
 		try {
 			return new DataResponse($this->service->delete($id)->jsonSerialize());
+		} catch (RowDeleteRefusedError $e) {
+			return $this->handleRowDeleteRefusedError($e);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (InternalError $e) {

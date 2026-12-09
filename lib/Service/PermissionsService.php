@@ -280,6 +280,14 @@ class PermissionsService {
 		};
 	}
 
+	public function canDeleteRowsInRelationTarget(string $relationType, int $targetId, ?string $userId = null): bool {
+		return match ($relationType) {
+			Column::RELATION_TYPE_TABLE => $this->canDeleteRowsByTableId($targetId, $userId),
+			Column::RELATION_TYPE_VIEW => $this->canDeleteRowsByViewId($targetId, $userId),
+			default => false,
+		};
+	}
+
 	/**
 	 * @param Table $table
 	 * @param string|null $userId
