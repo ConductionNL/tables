@@ -14,6 +14,7 @@ use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Activity\ChangeSet;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\AuditLog\Operation;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
@@ -50,6 +51,12 @@ use Psr\Log\LoggerInterface;
 
 /**
  * @psalm-import-type TablesTable from ResponseDefinitions
+ * @psalm-import-type TablesRelationTarget from ResponseDefinitions
+ * @psalm-type PendingRelations = array{
+ *     attach: array<int, TablesRelationTarget>,
+ *     modify: list<array{columnId: int, to: array<string, mixed>, stored: array<array-key, mixed>}>,
+ *     importedNodes: array<string, int>,
+ * }
  */
 class TableService extends SuperService {
 	use TTransactional;
@@ -75,6 +82,7 @@ class TableService extends SuperService {
 		private ActivityManager $activityManager,
 		private FederationService $federationService,
 		private AuditLogServiceInterface $auditLogService,
+		private RelationTargetService $relationTargetService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -614,13 +622,21 @@ class TableService extends SuperService {
 	}
 
 	/**
+	 * The scheme of the table, with the targets of relation columns as references instead of ids.
+	 *
+	 * @param ?int $applicationId the application exported with the table, whose slugs a target in it gets
 	 * @throws PermissionError
 	 * @throws NotFoundError
 	 * @throws InternalError
 	 */
-	public function getScheme(int $id, ?string $userId = null): TableScheme {
+	public function getScheme(int $id, ?string $userId = null, ?int $applicationId = null): TableScheme {
 		$table = $this->find($id, skipTableEnhancement: true);
-		$columns = $this->columnService->findAllByTable($id, null, $table);
+		$columns = [];
+		foreach ($this->columnService->findAllByTable($id, null, $table) as $column) {
+			$exported = $column->jsonSerialize();
+			$exported['customSettings'] = $this->relationTargetService->exportSettings($column, $userId, $applicationId);
+			$columns[] = $exported;
+		}
 		$this->enhanceTable($table, $userId ?? '');
 		return new TableScheme($table->getTitle(), $table->getEmoji(), $columns, $table->getViews() ?: [], $table->getDescription() ?: '', $this->appManager->getAppVersion('tables'), $table->getColumnOrderSettingsArray(), $table->getSortArray(), $table->getUuid());
 	}
@@ -734,6 +750,11 @@ class TableService extends SuperService {
 	 * @param array $columnOrder
 	 * @param array $sort
 	 * @param string|null $userId
+	 * @param array<string, int> $importedNodes nodes created by the same import, for relation targets (see RelationTargetService::importedNodeKey())
+	 * @param ?array $pendingRelations null to point relations at their targets once the views of this
+	 *                                 table exist; given, the relations are added to it instead, for
+	 *                                 resolveRelations() once every table of the import is done
+	 * @psalm-param ?PendingRelations $pendingRelations
 	 *
 	 * @return Table
 	 *
@@ -742,7 +763,7 @@ class TableService extends SuperService {
 	 * @throws PermissionError
 	 * @throws BadRequestError
 	 */
-	public function updateTableStructure(int $tableId, array $columns, array $views, array $columnOrder = [], array $sort = [], ?string $userId = null): Table {
+	public function updateTableStructure(int $tableId, array $columns, array $views, array $columnOrder = [], array $sort = [], ?string $userId = null, array $importedNodes = [], ?array &$pendingRelations = null): Table {
 		$userId = $this->permissionsService->preCheckUserId($userId);
 
 		// Check if the user has permission to manage the table
@@ -764,9 +785,17 @@ class TableService extends SuperService {
 			throw new BadRequestError('Invalid views structure provided.');
 		}
 
-		// Add new columns
+		// Add new columns, without their relation targets until all columns and views exist
+		$pending = ['attach' => [], 'modify' => [], 'importedNodes' => []];
 		foreach ($columns['addColumns'] as $columnData) {
-			$this->columnService->importColumn($table, $columnData);
+			$reference = RelationTargetService::referenceOfColumn($columnData);
+			if (is_array($columnData['customSettings'] ?? null)) {
+				$columnData['customSettings'] = RelationTargetService::withoutTarget($columnData['customSettings']);
+			}
+			$columnId = $this->columnService->importColumn($table, $columnData);
+			if ($reference !== null) {
+				$pending['attach'][$columnId] = $reference;
+			}
 		}
 
 		// Remove columns
@@ -785,6 +814,14 @@ class TableService extends SuperService {
 			$updateColumn = $this->columnService->find($fromColumn['id'], $userId);
 			if ($updateColumn->getTableId() !== $tableId) {
 				throw new BadRequestError('Column with id ' . $fromColumn['id'] . ' does not belong to table with id ' . $tableId);
+			}
+			if ($updateColumn->getType() === Column::TYPE_RELATION && is_array($toColumn['customSettings'] ?? null)) {
+				if (RelationTargetService::referenceIn($toColumn['customSettings']) !== null) {
+					// changed once its target, which may be a view this import adds, can be resolved
+					$pending['modify'][] = ['columnId' => $updateColumn->getId(), 'to' => $toColumn, 'stored' => $updateColumn->getCustomSettingsArray()];
+					continue;
+				}
+				$toColumn['customSettings'] = $this->relationTargetService->importSettings($toColumn['customSettings'], $updateColumn->getCustomSettingsArray(), $userId);
 			}
 			$this->columnService->update($fromColumn['id'], $userId, ColumnDto::createFromSchemeColumn($toColumn));
 		}
@@ -816,7 +853,10 @@ class TableService extends SuperService {
 			$view['columnSettings'] = ColumnSettings::createViewSettingsFromInputArray($view['columnSettings'], $columnsMap)->jsonSerialize();
 			$view['sort'] = SortRuleSet::createFromInputArray($view['sort'], $columnsMap)->jsonSerialize();
 			$view['filter'] = FilterSet::createFromInputArray($view['filter'], $columnsMap)->jsonSerialize();
-			$this->viewService->importView($tableId, $view, $userId);
+			$newView = $this->viewService->importView($tableId, $view, $userId);
+			if (is_string($view['uuid'] ?? null) && $view['uuid'] !== '') {
+				$pending['importedNodes'][RelationTargetService::importedNodeKey('view', $view['uuid'])] = $newView->getId();
+			}
 		}
 
 		// Modify views
@@ -836,7 +876,38 @@ class TableService extends SuperService {
 			$this->viewService->delete($viewData['id']);
 		}
 
+		if ($pendingRelations === null) {
+			$this->resolveRelations($pending, $userId, $importedNodes);
+		} else {
+			$pendingRelations['attach'] = ($pendingRelations['attach'] ?? []) + $pending['attach'];
+			$pendingRelations['modify'] = [...($pendingRelations['modify'] ?? []), ...$pending['modify']];
+			$pendingRelations['importedNodes'] = ($pendingRelations['importedNodes'] ?? []) + $pending['importedNodes'];
+		}
+
 		return $table;
+	}
+
+	/**
+	 * Points the relations updateTableStructure() left pending at their targets, now that the
+	 * tables and views of the import exist.
+	 *
+	 * @psalm-param PendingRelations $pending
+	 * @param array<string, int> $importedNodes nodes created by the same import, besides the views in $pending
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	public function resolveRelations(array $pending, string $userId, array $importedNodes = []): void {
+		$importedNodes += $pending['importedNodes'];
+		foreach ($pending['attach'] as $columnId => $reference) {
+			$this->relationTargetService->attach($columnId, $reference, $userId, $importedNodes);
+		}
+		foreach ($pending['modify'] as $change) {
+			$to = $change['to'];
+			$to['customSettings'] = $this->relationTargetService->importSettings($to['customSettings'], $change['stored'], $userId, $importedNodes);
+			$this->columnService->update($change['columnId'], $userId, ColumnDto::createFromSchemeColumn($to));
+		}
 	}
 
 	/**

@@ -65,7 +65,8 @@ export type paths = {
         };
         /**
          * returns table scheme
-         * @description This endpoint allows CORS requests
+         * @description The target of a relation column is not in its customSettings by id but as customSettings.relationTarget, a reference by uuid (see the scheme export of api v2).
+         *     This endpoint allows CORS requests
          */
         readonly get: operations["api1-show-scheme"];
         readonly put?: never;
@@ -592,7 +593,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** [api v2] Get a table Scheme */
+        /**
+         * [api v2] Get a table Scheme
+         * @description The target of a relation column is not in its customSettings by id but as customSettings.relationTarget: its type and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given, and its label column by uuid and technical name.
+         */
         readonly get: operations["api_tables-show-scheme"];
         readonly put?: never;
         readonly post?: never;
@@ -612,6 +616,7 @@ export type paths = {
         /**
          * [api v2] Export a table as JSON Schema
          * @description The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.
+         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column.
          */
         readonly get: operations["table_schema-export"];
         readonly put?: never;
@@ -634,6 +639,7 @@ export type paths = {
         /**
          * [api v2] Create a table from a JSON Schema
          * @description Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.
+         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused.
          */
         readonly post: operations["table_schema-import-as-new-table"];
         readonly delete?: never;
@@ -653,7 +659,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a JSON Schema into a table
-         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, and the columns that would be broken, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.
+         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.
          */
         readonly post: operations["table_schema-preview-changes"];
         readonly delete?: never;
@@ -673,7 +679,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats are handled as when creating a table.
+         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -952,7 +958,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** [api v2] Export the scheme of a context */
+        /**
+         * [api v2] Export the scheme of a context
+         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and its label column by uuid and technical name.
+         */
         readonly get: operations["context-export-scheme"];
         readonly put?: never;
         readonly post?: never;
@@ -971,7 +980,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** [api v2] Preview the changes that would be applied to a context scheme */
+        /**
+         * [api v2] Preview the changes that would be applied to a context scheme
+         * @description unresolvedRelationColumns lists the relation columns the import would add or change whose target would not resolve, each as {tableUuid, columnUuid, columnTitle}.
+         */
         readonly post: operations["context-preview-scheme-changes"];
         readonly delete?: never;
         readonly options?: never;
@@ -988,7 +1000,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** [api v2] Import the scheme of a context */
+        /**
+         * [api v2] Import the scheme of a context
+         * @description Relation targets are resolved once all tables and views of the scheme exist: to a table or view the import created, else by uuid, else by the slugs of its application and of itself, and only to one the user can read. A target that does not resolve leaves the column without one.
+         */
         readonly post: operations["context-import-scheme"];
         readonly delete?: never;
         readonly options?: never;
@@ -1313,12 +1328,14 @@ export type components = {
                 readonly targetId?: number;
                 /** Format: int64 */
                 readonly labelColumn?: number;
+                readonly relationTarget?: components["schemas"]["RelationTarget"];
             } | null;
         };
         readonly Context: {
             /** Format: int64 */
             readonly id: number;
             readonly name: string;
+            readonly slug: string;
             readonly iconName: string;
             readonly description: string;
             readonly owner: string;
@@ -1495,6 +1512,17 @@ export type components = {
                 };
             };
         };
+        readonly RelationTarget: {
+            /** @enum {string} */
+            readonly type: "table" | "view";
+            readonly uuid: string;
+            readonly application?: string;
+            readonly node?: string;
+            readonly labelColumn?: {
+                readonly uuid?: string;
+                readonly technicalName?: string;
+            };
+        };
         readonly Row: {
             /** Format: int64 */
             readonly id: number;
@@ -1526,7 +1554,7 @@ export type components = {
         readonly RowObject: {
             readonly "@self": components["schemas"]["RowSelf"];
         } & {
-            readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"]) | null;
+            readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"] | components["schemas"]["RowRelationTarget"]) | null;
         };
         readonly RowObjectPage: {
             readonly results: readonly components["schemas"]["RowObject"][];
@@ -1550,6 +1578,11 @@ export type components = {
             readonly page: number;
             /** Format: int64 */
             readonly pages: number;
+        };
+        readonly RowRelationTarget: {
+            readonly "@self": components["schemas"]["RowSelf"];
+        } & {
+            readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"]) | null;
         };
         readonly RowSelf: {
             /** Format: int64 */
@@ -1599,6 +1632,7 @@ export type components = {
             };
             readonly formats: readonly components["schemas"]["FormatPackItem"][];
             readonly brokenColumns: readonly string[];
+            readonly unresolvedRelations: readonly string[];
             readonly warnings: readonly string[];
             readonly hasChanges: boolean;
         };
@@ -1612,6 +1646,7 @@ export type components = {
             readonly table: components["schemas"]["Table"];
             readonly formats: components["schemas"]["FormatPackImport"];
             readonly brokenColumns: readonly string[];
+            readonly unresolvedRelations: readonly string[];
             readonly warnings: readonly string[];
         };
         readonly Share: {
@@ -7848,7 +7883,7 @@ export interface operations {
                      */
                     readonly description?: string;
                     /**
-                     * @description optional nodes to be connected to this context. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.
+                     * @description optional nodes to be connected to this context, each with an optional slug unique within the context; table_<number> and view_<number> are reserved for automatic slugs. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.
                      * @default []
                      */
                     readonly nodes?: readonly {
@@ -7858,7 +7893,13 @@ export interface operations {
                         readonly type: number;
                         /** Format: int64 */
                         readonly permissions?: number;
+                        readonly slug?: string;
                     }[];
+                    /**
+                     * @description Slug of the context, unique among the owner's contexts; application_<number> is reserved for automatic slugs, and application_{id} is used when omitted
+                     * @default null
+                     */
+                    readonly slug?: string | null;
                 };
             };
         };
@@ -8038,7 +8079,7 @@ export interface operations {
                     readonly iconName?: string | null;
                     /** @description provide this parameter to set a new description */
                     readonly description?: string | null;
-                    /** @description provide this parameter to set a new list of nodes. When permissions are omitted, a node that is added gets read permissions and a node that is already in the context keeps its permissions. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read. */
+                    /** @description provide this parameter to set a new list of nodes; an added node can get a slug other than the reserved table_<number> and view_<number>, a node that is kept keeps its slug, and a node that is removed frees its slug. When permissions are omitted, a node that is added gets read permissions and a node that is already in the context keeps its permissions. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read. */
                     readonly nodes?: readonly {
                         /** Format: int64 */
                         readonly id: number;
@@ -8048,6 +8089,7 @@ export interface operations {
                         readonly permissions?: number;
                         /** Format: int64 */
                         readonly order?: number;
+                        readonly slug?: string;
                     }[] | null;
                 };
             };
@@ -8067,7 +8109,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description bad request */
+            /** @description invalid or taken slug, a slug change on a kept node, or another bad request */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -8471,13 +8513,14 @@ export interface operations {
                     readonly iconName: string;
                     /** @description Description of the context */
                     readonly description: string;
-                    /** @description Ordered meta data of the related nodes */
+                    /** @description Ordered meta data of the related nodes; a new node keeps its slug from the scheme when it is valid, unreserved and free */
                     readonly nodes: readonly {
                         /** Format: int64 */
                         readonly node_type: number;
                         readonly node_uuid: string;
                         /** Format: int64 */
                         readonly permissions: number;
+                        readonly slug?: string;
                     }[];
                     /** @description Tables to be added or modified */
                     readonly tables: {
@@ -9628,7 +9671,7 @@ export interface operations {
                 readonly offset?: string | null;
                 /** @description The number of rows per page, an integer of at least 1, defaults to 25, a limit above 500 is lowered to 500 */
                 readonly limit?: string | null;
-                /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. Defaults to the sort of the table or view */
+                /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it (by the target row id when the labels of its target may not be read), and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view */
                 readonly sort?: string | null;
                 /** @description Text to look for in the text cells and the selection labels */
                 readonly search?: string | null;
@@ -9638,6 +9681,8 @@ export interface operations {
                 readonly filter?: string | null;
                 /** @description The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
+                /** @description Comma separated names of relation columns among the returned fields, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. In the cells shape the value of the cell becomes the target; in XML a target is shaped as a row, with <self/> and an element per column */
+                readonly extend?: string | null;
             };
             readonly header: {
                 /** @description Required to be true for the API request to pass */
@@ -9667,7 +9712,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid query parameters, or the table or view is federated */
+            /** @description Invalid query parameters, an extend that names a field that is no returned relation column, or the table or view is federated */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -9878,6 +9923,8 @@ export interface operations {
             readonly query?: {
                 /** @description The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
+                /** @description Comma separated names of relation columns whose target rows are returned in place of their value, see the extend of getRows */
+                readonly extend?: string | null;
             };
             readonly header: {
                 /** @description Required to be true for the API request to pass */
@@ -9909,7 +9956,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description An unknown shape, or the table or view is federated */
+            /** @description An unknown shape, an extend that names a field that is no relation column, or the table or view is federated */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

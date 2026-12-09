@@ -129,7 +129,9 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesRowObjectValue = string|int|float|list<int>|TablesRowLink|list<TablesRowUsergroup>
  *
- * @psalm-type TablesRowObject = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|null>
+ * @psalm-type TablesRowRelationTarget = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|null>
+ *
+ * @psalm-type TablesRowObject = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|TablesRowRelationTarget|null>
  *
  * @psalm-type TablesRowObjectPage = array{
  * 	results: list<TablesRowObject>,
@@ -173,6 +175,14 @@ namespace OCA\Tables;
  * 	permissionManage: bool,
  *  createdAt: string,
  *  createdBy: string,
+ * }
+ *
+ * @psalm-type TablesRelationTarget = array{
+ *     type: 'table'|'view',
+ *     uuid: string,
+ *     application?: string,
+ *     node?: string,
+ *     labelColumn?: array{uuid?: string, technicalName?: string},
  * }
  *
  * @psalm-type TablesColumn = array{
@@ -227,6 +237,7 @@ namespace OCA\Tables;
  *     relationType?: 'table'|'view',
  *     targetId?: int,
  *     labelColumn?: int,
+ *     relationTarget?: TablesRelationTarget,
  *  },
  * }
  *
@@ -292,6 +303,7 @@ namespace OCA\Tables;
  * @psalm-type TablesContext = array{
  *   id: int,
  *   name: string,
+ *   slug: string,
  *   iconName: string,
  *   description: string,
  *   owner: string,
@@ -358,6 +370,7 @@ namespace OCA\Tables;
  *     table: TablesTable,
  *     formats: TablesFormatPackImport,
  *     brokenColumns: list<string>,
+ *     unresolvedRelations: list<string>,
  *     warnings: list<string>,
  * }
  * @psalm-type TablesSchemaColumnSummary = array{
@@ -376,6 +389,7 @@ namespace OCA\Tables;
  *     },
  *     formats: list<TablesFormatPackItem>,
  *     brokenColumns: list<string>,
+ *     unresolvedRelations: list<string>,
  *     warnings: list<string>,
  *     hasChanges: bool,
  * }

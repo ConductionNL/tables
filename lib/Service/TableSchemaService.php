@@ -45,13 +45,15 @@ use Throwable;
  * formats when they are missing, and when one differs from an installed format, the administrator
  * chooses to keep or replace it. For anyone else nothing is installed or changed and a warning
  * says so. Core formats are never changed. Columns whose format stays missing keep it and are
- * broken. Columns that an import into a table would remove are removed only when the caller
- * confirms them.
+ * broken. Relation targets travel as references, resolved once all columns exist; one that does
+ * not resolve leaves its column without a target. Columns that an import into a table would
+ * remove are removed only when the caller confirms them.
  *
  * @psalm-import-type TablesFormatPackItem from ResponseDefinitions
  * @psalm-import-type TablesFormatPackImport from ResponseDefinitions
  * @psalm-import-type TablesSchemaImport from ResponseDefinitions
  * @psalm-import-type TablesSchemaChanges from ResponseDefinitions
+ * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  */
 class TableSchemaService {
 	/** What a schema can change of a column; the type cannot change, as it decides how values are stored */
@@ -78,6 +80,7 @@ class TableSchemaService {
 		private readonly IDBConnection $db,
 		private readonly IURLGenerator $urlGenerator,
 		private readonly IL10N $l,
+		private readonly RelationTargetService $relationTargetService,
 	) {
 	}
 
@@ -91,7 +94,7 @@ class TableSchemaService {
 	public function export(int $tableId, string $userId): array {
 		$table = $this->tableService->find($tableId, true, $userId);
 		$columns = $this->columnService->findAllByTable($tableId, $userId, $table);
-		return $this->exporter->export($table, $columns, $this->schemaUrl($tableId));
+		return $this->exporter->export($table, $columns, $this->schemaUrl($tableId), $this->relationTargets($columns, $userId));
 	}
 
 	/**
@@ -115,14 +118,16 @@ class TableSchemaService {
 
 		return $this->inTransaction(function () use ($parsed, $columns, $resolutions, $definitions, $columnWarnings, $formatWarnings, $userId): array {
 			$formatResult = $this->installFormats($definitions, $resolutions, $userId);
-			$table = $this->tableService->create($parsed->title, 'custom', $parsed->emoji, $parsed->description, $userId);
+			$table = $this->tableService->create($parsed->title, 'custom', $parsed->emoji, $parsed->description, $userId, $parsed->uuid);
+			$relations = [];
 			foreach ($columns as $column) {
-				$this->columnService->importColumn($table, $this->withTimestamps($this->withFreeUuid($column)));
+				$relations += $this->importColumn($table, $column);
 			}
 			return [
 				'table' => $this->tableService->find($table->getId(), false, $userId)->jsonSerialize(),
 				'formats' => $formatResult,
 				'brokenColumns' => $this->brokenColumns($parsed->columns, []),
+				'unresolvedRelations' => $this->attachRelationTargets($relations, $userId, $this->importedTable($parsed, $table->getId())),
 				'warnings' => [...$columnWarnings, ...$formatWarnings],
 			];
 		});
@@ -160,6 +165,7 @@ class TableSchemaService {
 			],
 			'formats' => $formats,
 			'brokenColumns' => $this->brokenColumns($parsed->columns, $plan['installed']),
+			'unresolvedRelations' => $this->unresolvableRelations($parsed, [...$changes['add'], ...array_column($changes['modify'], 'to')], $userId),
 			'warnings' => [...$warnings, ...$changes['warnings'], ...$plan['warnings']],
 			'hasChanges' => $changes['add'] !== [] || $changes['modify'] !== [] || $changes['remove'] !== []
 				|| $table->getTitle() !== $title || (string)$table->getDescription() !== $description
@@ -210,11 +216,15 @@ class TableSchemaService {
 
 			$formatResult = $this->installFormats($definitions, $resolutions, $userId);
 			$this->tableService->update($table->getId(), $title, $parsed->emoji ?? $table->getEmoji(), $description, null, $userId);
+			$importedTable = $this->importedTable($parsed, $table->getId());
+			$relations = [];
 			foreach ($changes['add'] as $column) {
-				$this->columnService->importColumn($table, $this->withTimestamps($this->withFreeUuid($column)));
+				$relations += $this->importColumn($table, $column);
 			}
+			$unresolved = [];
 			foreach ($changes['modify'] as $change) {
-				$this->columnService->update($change['column']->getId(), $userId, ColumnDto::createFromArray($change['to']), allowMissingFormat: true);
+				$to = $this->withResolvedRelationTarget($change['to'], $change['column'], $userId, $importedTable, $unresolved);
+				$this->columnService->update($change['column']->getId(), $userId, ColumnDto::createFromArray($to), allowMissingFormat: true);
 			}
 			foreach ($changes['remove'] as $column) {
 				$this->columnService->delete($column->getId(), false, $userId);
@@ -223,6 +233,7 @@ class TableSchemaService {
 				'table' => $this->tableService->find($table->getId(), false, $userId)->jsonSerialize(),
 				'formats' => $formatResult,
 				'brokenColumns' => $this->brokenColumns($parsed->columns, []),
+				'unresolvedRelations' => [...$unresolved, ...$this->attachRelationTargets($relations, $userId, $importedTable)],
 				'warnings' => [...$columnWarnings, ...$changes['warnings'], ...$formatWarnings],
 			];
 		});
@@ -274,7 +285,7 @@ class TableSchemaService {
 			}
 			$columns[] = $column;
 		}
-		return [new ParsedTableSchema($parsed->title, $parsed->description, $parsed->emoji, $columns, $parsed->formatDefinitions), $warnings];
+		return [new ParsedTableSchema($parsed->title, $parsed->description, $parsed->emoji, $columns, $parsed->formatDefinitions, $parsed->uuid), $warnings];
 	}
 
 	/**
@@ -418,7 +429,7 @@ class TableSchemaService {
 	private function columnChanges(Table $table, ParsedTableSchema $parsed, string $userId): array {
 		$current = $this->columnService->findAllByTable($table->getId(), $userId, $table);
 		// read the table back through the parser as a client would send it, so both sides are compared in the same shape
-		$export = json_decode(json_encode($this->exporter->export($table, $current, $this->schemaUrl($table->getId())), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+		$export = json_decode(json_encode($this->exporter->export($table, $current, $this->schemaUrl($table->getId()), $this->relationTargets($current, $userId)), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
 		// the installed definitions are not compared here, and are not checked again either
 		foreach ($export['properties'] as $name => $property) {
 			unset($export['properties'][$name]['x-tables-format-definition']);
@@ -450,14 +461,19 @@ class TableSchemaService {
 			if ($incoming['type'] !== $column->getType()) {
 				throw new BadRequestError($this->l->t('The property %1$s would change the column %2$s from %3$s to %4$s, which an import cannot do.', [(string)$incoming['technicalName'], $column->getTitle(), $column->getType(), (string)$incoming['type']]));
 			}
+			$currentColumn = $currentParsed[$index];
+			// a schema without a relation target keeps the one the column has, so it is no change
+			if (is_array($currentColumn['customSettings']) && (!is_array($incoming['customSettings']) || !array_key_exists(RelationTargetService::REFERENCE, $incoming['customSettings']))) {
+				unset($currentColumn['customSettings'][RelationTargetService::REFERENCE]);
+			}
 			if (!$this->hasUsablePattern($incoming)) {
 				$warnings[] = $this->l->t('The allowed pattern of the property %1$s cannot be used, so the column %2$s keeps its own.', [(string)$incoming['technicalName'], $column->getTitle()]);
-				$incoming['textAllowedPattern'] = $currentParsed[$index]['textAllowedPattern'];
+				$incoming['textAllowedPattern'] = $currentColumn['textAllowedPattern'];
 			}
 			$differences = [];
 			foreach (self::COMPARED_FIELDS as $field) {
-				if ($currentParsed[$index][$field] != $incoming[$field]) {
-					$differences[$field] = ['from' => $currentParsed[$index][$field], 'to' => $incoming[$field]];
+				if ($currentColumn[$field] != $incoming[$field]) {
+					$differences[$field] = ['from' => $currentColumn[$field], 'to' => $incoming[$field]];
 				}
 			}
 			if ($differences !== []) {
@@ -503,6 +519,104 @@ class TableSchemaService {
 		} catch (BadRequestError) {
 			return false;
 		}
+	}
+
+	/**
+	 * Creates the column without its relation target, which is attached once all columns exist.
+	 *
+	 * @param array<string, mixed> $column
+	 * @return array<string, array{columnId: int, reference: TablesRelationTarget}> the reference to attach, by technical name
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 */
+	private function importColumn(Table $table, array $column): array {
+		$reference = RelationTargetService::referenceOfColumn($column);
+		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
+		$column['customSettings'] = RelationTargetService::withoutTarget($settings);
+		$columnId = $this->columnService->importColumn($table, $this->withTimestamps($this->withFreeUuid($column)));
+		return $reference !== null ? [(string)$column['technicalName'] => ['columnId' => $columnId, 'reference' => $reference]] : [];
+	}
+
+	/**
+	 * @param array<string, array{columnId: int, reference: TablesRelationTarget}> $relations
+	 * @param array<string, int> $importedTable
+	 * @return list<string> the technical names of the columns whose target did not resolve
+	 * @throws InternalError
+	 */
+	private function attachRelationTargets(array $relations, string $userId, array $importedTable): array {
+		$unresolved = [];
+		foreach ($relations as $technicalName => $relation) {
+			if (!$this->relationTargetService->attach($relation['columnId'], $relation['reference'], $userId, $importedTable)) {
+				$unresolved[] = (string)$technicalName;
+			}
+		}
+		return $unresolved;
+	}
+
+	/**
+	 * The changed column with the reference of its relation target resolved to ids.
+	 *
+	 * @param array<string, mixed> $to
+	 * @param array<string, int> $importedTable
+	 * @param list<string> $unresolved the technical names of the columns whose target did not resolve
+	 * @return array<string, mixed>
+	 * @throws InternalError
+	 */
+	private function withResolvedRelationTarget(array $to, Column $column, string $userId, array $importedTable, array &$unresolved): array {
+		if ($column->getType() !== Column::TYPE_RELATION || !is_array($to['customSettings'])) {
+			return $to;
+		}
+		$hasReference = RelationTargetService::referenceIn($to['customSettings']) !== null;
+		$to['customSettings'] = $this->relationTargetService->importSettings($to['customSettings'], $column->getCustomSettingsArray(), $userId, $importedTable);
+		if ($hasReference && !isset($to['customSettings'][Column::RELATION_TARGET_ID])) {
+			$unresolved[] = (string)$column->getTechnicalName();
+		}
+		return $to;
+	}
+
+	/**
+	 * The technical names of the relation columns an import would add or change whose target it
+	 * would not resolve.
+	 *
+	 * @param list<array<string, mixed>> $importedColumns the columns the import would add, and the changed ones as they would be
+	 * @return list<string>
+	 * @throws InternalError
+	 */
+	private function unresolvableRelations(ParsedTableSchema $parsed, array $importedColumns, string $userId): array {
+		$importedTable = array_map(static fn (): bool => true, $this->importedTable($parsed, 0));
+		$unresolvable = [];
+		foreach ($importedColumns as $column) {
+			$reference = RelationTargetService::referenceOfColumn($column);
+			if ($reference !== null && !$this->relationTargetService->canResolve($reference, $userId, $importedTable)) {
+				$unresolvable[] = (string)$column['technicalName'];
+			}
+		}
+		return $unresolvable;
+	}
+
+	/**
+	 * A relation to the table the schema was exported from points at the table it is imported as.
+	 *
+	 * @return array<string, int>
+	 */
+	private function importedTable(ParsedTableSchema $parsed, int $tableId): array {
+		return $parsed->uuid !== null ? [RelationTargetService::importedNodeKey(Column::RELATION_TYPE_TABLE, $parsed->uuid) => $tableId] : [];
+	}
+
+	/**
+	 * @param Column[] $columns
+	 * @return array<int, TablesRelationTarget> by column id
+	 * @throws InternalError
+	 */
+	private function relationTargets(array $columns, string $userId): array {
+		$targets = [];
+		foreach ($columns as $column) {
+			$reference = $this->relationTargetService->reference($column, $userId);
+			if ($reference !== null) {
+				$targets[$column->getId()] = $reference;
+			}
+		}
+		return $targets;
 	}
 
 	/**

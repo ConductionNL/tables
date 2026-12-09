@@ -12,7 +12,9 @@ namespace OCA\Tables\JsonSchema;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\Table;
+use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCP\DB\Exception;
 
@@ -22,6 +24,8 @@ use OCP\DB\Exception;
  * not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest
  * travels in x-tables-* keywords, so an export imports back without loss. A relation references
  * its target row by uuid here, where the object shape uses the row id.
+ *
+ * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  */
 class TableSchemaExporter {
 	public const SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
@@ -47,15 +51,16 @@ class TableSchemaExporter {
 
 	/**
 	 * @param Column[] $columns
+	 * @param array<int, TablesRelationTarget> $relationTargets the targets of relation columns, by column id
 	 * @return array<string, mixed>
 	 * @throws Exception
 	 */
-	public function export(Table $table, array $columns, string $schemaUrl): array {
+	public function export(Table $table, array $columns, string $schemaUrl, array $relationTargets = []): array {
 		$properties = [];
 		$required = [];
 		foreach ($columns as $column) {
 			$name = RowObjectInputConverter::nameOf($column);
-			$property = $this->property($column);
+			$property = $this->property($column, $relationTargets[$column->getId()] ?? null);
 			if ($column->getMandatory()) {
 				$required[] = $name;
 			} else {
@@ -86,10 +91,11 @@ class TableSchemaExporter {
 	}
 
 	/**
+	 * @param ?TablesRelationTarget $relationTarget
 	 * @return array<string, mixed>
 	 * @throws Exception
 	 */
-	private function property(Column $column): array {
+	private function property(Column $column, ?array $relationTarget): array {
 		$property = ['title' => $column->getTitle()];
 		if ((string)$column->getDescription() !== '') {
 			$property['description'] = $column->getDescription();
@@ -109,11 +115,14 @@ class TableSchemaExporter {
 		}
 		$property['x-tables-type'] = $column->getType();
 		$property['x-tables-subtype'] = self::subtypeOf($column);
-		$customSettings = $column->getCustomSettingsArray();
-		// who set the relation target is a user of this instance, which an import replaces anyway
-		unset($customSettings[Column::RELATION_TARGET_SET_BY]);
+		// the target of a relation is stored by ids of this instance, so it travels as a reference;
+		// who set it is a user of this instance, which an import replaces anyway
+		$customSettings = RelationTargetService::withoutTarget($column->getCustomSettingsArray());
 		if ($customSettings !== []) {
 			$property['x-tables-custom-settings'] = $customSettings;
+		}
+		if ($column->getType() === Column::TYPE_RELATION && $relationTarget !== null) {
+			$property['x-tables-relation-target'] = $relationTarget;
 		}
 		return $property;
 	}
@@ -364,7 +373,7 @@ class TableSchemaExporter {
 	/**
 	 * In an exported schema a relation references its target row by the row's uuid, as import and
 	 * export carry rows between instances; the object shape of the API reads and writes relations as
-	 * the row id instead (nextcloud/tables#3093). Where they point travels in the custom settings.
+	 * the row id instead (nextcloud/tables#3093). Where they point travels in x-tables-relation-target.
 	 *
 	 * @return array<string, mixed>
 	 */

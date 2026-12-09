@@ -291,6 +291,9 @@
                             "labelColumn": {
                                 "type": "integer",
                                 "format": "int64"
+                            },
+                            "relationTarget": {
+                                "$ref": "#/components/schemas/RelationTarget"
                             }
                         }
                     }
@@ -301,6 +304,7 @@
                 "required": [
                     "id",
                     "name",
+                    "slug",
                     "iconName",
                     "description",
                     "owner",
@@ -312,6 +316,9 @@
                         "format": "int64"
                     },
                     "name": {
+                        "type": "string"
+                    },
+                    "slug": {
                         "type": "string"
                     },
                     "iconName": {
@@ -928,6 +935,42 @@
                     }
                 }
             },
+            "RelationTarget": {
+                "type": "object",
+                "required": [
+                    "type",
+                    "uuid"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "table",
+                            "view"
+                        ]
+                    },
+                    "uuid": {
+                        "type": "string"
+                    },
+                    "application": {
+                        "type": "string"
+                    },
+                    "node": {
+                        "type": "string"
+                    },
+                    "labelColumn": {
+                        "type": "object",
+                        "properties": {
+                            "uuid": {
+                                "type": "string"
+                            },
+                            "technicalName": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
             "Row": {
                 "type": "object",
                 "required": [
@@ -1046,6 +1089,9 @@
                                 },
                                 {
                                     "$ref": "#/components/schemas/RowSelf"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/RowRelationTarget"
                                 }
                             ]
                         }
@@ -1151,6 +1197,35 @@
                     }
                 }
             },
+            "RowRelationTarget": {
+                "allOf": [
+                    {
+                        "type": "object",
+                        "required": [
+                            "@self"
+                        ],
+                        "properties": {
+                            "@self": {
+                                "$ref": "#/components/schemas/RowSelf"
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "additionalProperties": {
+                            "nullable": true,
+                            "anyOf": [
+                                {
+                                    "$ref": "#/components/schemas/RowObjectValue"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/RowSelf"
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
             "RowSelf": {
                 "type": "object",
                 "required": [
@@ -1239,6 +1314,7 @@
                     "columns",
                     "formats",
                     "brokenColumns",
+                    "unresolvedRelations",
                     "warnings",
                     "hasChanges"
                 ],
@@ -1344,6 +1420,12 @@
                             "type": "string"
                         }
                     },
+                    "unresolvedRelations": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
                     "warnings": {
                         "type": "array",
                         "items": {
@@ -1384,6 +1466,7 @@
                     "table",
                     "formats",
                     "brokenColumns",
+                    "unresolvedRelations",
                     "warnings"
                 ],
                 "properties": {
@@ -1394,6 +1477,12 @@
                         "$ref": "#/components/schemas/FormatPackImport"
                     },
                     "brokenColumns": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "unresolvedRelations": {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -2495,7 +2584,7 @@
             "get": {
                 "operationId": "api1-show-scheme",
                 "summary": "returns table scheme",
-                "description": "This endpoint allows CORS requests",
+                "description": "The target of a relation column is not in its customSettings by id but as customSettings.relationTarget, a reference by uuid (see the scheme export of api v2).\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -8779,6 +8868,7 @@
             "get": {
                 "operationId": "api_tables-show-scheme",
                 "summary": "[api v2] Get a table Scheme",
+                "description": "The target of a relation column is not in its customSettings by id but as customSettings.relationTarget: its type and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given, and its label column by uuid and technical name.",
                 "tags": [
                     "api_tables"
                 ],
@@ -8992,7 +9082,7 @@
             "get": {
                 "operationId": "table_schema-export",
                 "summary": "[api v2] Export a table as JSON Schema",
-                "description": "The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.",
+                "description": "The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.\nThe target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9189,7 +9279,7 @@
             "post": {
                 "operationId": "table_schema-import-as-new-table",
                 "summary": "[api v2] Create a table from a JSON Schema",
-                "description": "Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.",
+                "description": "Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.\nA relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9430,7 +9520,7 @@
             "post": {
                 "operationId": "table_schema-preview-changes",
                 "summary": "[api v2] Preview importing a JSON Schema into a table",
-                "description": "Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, and the columns that would be broken, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.",
+                "description": "Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9704,7 +9794,7 @@
             "post": {
                 "operationId": "table_schema-import-into-table",
                 "summary": "[api v2] Import a JSON Schema into a table",
-                "description": "Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats are handled as when creating a table.",
+                "description": "Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has.",
                 "tags": [
                     "table_schema"
                 ],
@@ -13990,7 +14080,7 @@
                                     "nodes": {
                                         "type": "array",
                                         "default": [],
-                                        "description": "optional nodes to be connected to this context. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.",
+                                        "description": "optional nodes to be connected to this context, each with an optional slug unique within the context; table_<number> and view_<number> are reserved for automatic slugs. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.",
                                         "items": {
                                             "type": "object",
                                             "required": [
@@ -14009,9 +14099,18 @@
                                                 "permissions": {
                                                     "type": "integer",
                                                     "format": "int64"
+                                                },
+                                                "slug": {
+                                                    "type": "string"
                                                 }
                                             }
                                         }
+                                    },
+                                    "slug": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Slug of the context, unique among the owner's contexts; application_<number> is reserved for automatic slugs, and application_{id} is used when omitted"
                                     }
                                 }
                             }
@@ -14419,7 +14518,7 @@
                                     "nodes": {
                                         "type": "array",
                                         "nullable": true,
-                                        "description": "provide this parameter to set a new list of nodes. When permissions are omitted, a node that is added gets read permissions and a node that is already in the context keeps its permissions. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.",
+                                        "description": "provide this parameter to set a new list of nodes; an added node can get a slug other than the reserved table_<number> and view_<number>, a node that is kept keeps its slug, and a node that is removed frees its slug. When permissions are omitted, a node that is added gets read permissions and a node that is already in the context keeps its permissions. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.",
                                         "items": {
                                             "type": "object",
                                             "required": [
@@ -14442,6 +14541,9 @@
                                                 "order": {
                                                     "type": "integer",
                                                     "format": "int64"
+                                                },
+                                                "slug": {
+                                                    "type": "string"
                                                 }
                                             }
                                         }
@@ -14619,7 +14721,7 @@
                         }
                     },
                     "400": {
-                        "description": "bad request",
+                        "description": "invalid or taken slug, a slug change on a kept node, or another bad request",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -14902,6 +15004,7 @@
             "get": {
                 "operationId": "context-export-scheme",
                 "summary": "[api v2] Export the scheme of a context",
+                "description": "The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and its label column by uuid and technical name.",
                 "tags": [
                     "context"
                 ],
@@ -15118,6 +15221,7 @@
             "post": {
                 "operationId": "context-preview-scheme-changes",
                 "summary": "[api v2] Preview the changes that would be applied to a context scheme",
+                "description": "unresolvedRelationColumns lists the relation columns the import would add or change whose target would not resolve, each as {tableUuid, columnUuid, columnTitle}.",
                 "tags": [
                     "context"
                 ],
@@ -15391,6 +15495,7 @@
             "post": {
                 "operationId": "context-import-scheme",
                 "summary": "[api v2] Import the scheme of a context",
+                "description": "Relation targets are resolved once all tables and views of the scheme exist: to a table or view the import created, else by uuid, else by the slugs of its application and of itself, and only to one the user can read. A target that does not resolve leaves the column without one.",
                 "tags": [
                     "context"
                 ],
@@ -15430,7 +15535,7 @@
                                     },
                                     "nodes": {
                                         "type": "array",
-                                        "description": "Ordered meta data of the related nodes",
+                                        "description": "Ordered meta data of the related nodes; a new node keeps its slug from the scheme when it is valid, unreserved and free",
                                         "items": {
                                             "type": "object",
                                             "required": [
@@ -15449,6 +15554,9 @@
                                                 "permissions": {
                                                     "type": "integer",
                                                     "format": "int64"
+                                                },
+                                                "slug": {
+                                                    "type": "string"
                                                 }
                                             }
                                         }
@@ -18562,7 +18670,7 @@
                     {
                         "name": "sort",
                         "in": "query",
-                        "description": "Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. Defaults to the sort of the table or view",
+                        "description": "Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it (by the target row id when the labels of its target may not be read), and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view",
                         "schema": {
                             "type": "string",
                             "nullable": true,
@@ -18610,6 +18718,16 @@
                                 "cells",
                                 "object"
                             ]
+                        }
+                    },
+                    {
+                        "name": "extend",
+                        "in": "query",
+                        "description": "Comma separated names of relation columns among the returned fields, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. In the cells shape the value of the cell becomes the target; in XML a target is shaped as a row, with <self/> and an element per column",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
                         }
                     },
                     {
@@ -18700,7 +18818,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid query parameters, or the table or view is federated",
+                        "description": "Invalid query parameters, an extend that names a field that is no returned relation column, or the table or view is federated",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18909,6 +19027,16 @@
                         }
                     },
                     {
+                        "name": "extend",
+                        "in": "query",
+                        "description": "Comma separated names of relation columns whose target rows are returned in place of their value, see the extend of getRows",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
                         "name": "OCS-APIRequest",
                         "in": "header",
                         "description": "Required to be true for the API request to pass",
@@ -18996,7 +19124,7 @@
                         }
                     },
                     "400": {
-                        "description": "An unknown shape, or the table or view is federated",
+                        "description": "An unknown shape, an extend that names a field that is no relation column, or the table or view is federated",
                         "content": {
                             "application/json": {
                                 "schema": {

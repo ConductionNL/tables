@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\PackFormat;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\IL10N;
 
@@ -102,6 +103,7 @@ class TableSchemaParser {
 			is_string($table['emoji'] ?? null) ? $table['emoji'] : null,
 			$columns,
 			$formatDefinitions,
+			is_string($table['uuid'] ?? null) && Uuid::isValid($table['uuid']) ? $table['uuid'] : null,
 		);
 	}
 
@@ -128,7 +130,8 @@ class TableSchemaParser {
 		$column['title'] = is_string($property['title'] ?? null) && $property['title'] !== '' ? $property['title'] : $name;
 		$column['description'] = is_string($property['description'] ?? null) ? $property['description'] : '';
 		$column['uuid'] = $this->extension($name, $property, 'x-tables-uuid', static fn (mixed $uuid): bool => is_string($uuid) && Uuid::isValid($uuid));
-		$column['customSettings'] = $this->extension($name, $property, 'x-tables-custom-settings', is_array(...)) ?? [];
+		// the target of a relation travels in x-tables-relation-target, never in the custom settings
+		$column['customSettings'] = RelationTargetService::withoutTarget($this->extension($name, $property, 'x-tables-custom-settings', is_array(...)) ?? []);
 
 		[$type, $subtype] = array_key_exists('x-tables-type', $property)
 			? $this->declaredType($name, $property)
@@ -143,8 +146,33 @@ class TableSchemaParser {
 			Column::TYPE_SELECTION => $this->selectionDetails($name, $column, $property),
 			Column::TYPE_DATETIME => $this->datetimeDetails($name, $column, $property),
 			Column::TYPE_USERGROUP => $this->usergroupDetails($name, $column, $property),
+			Column::TYPE_RELATION => $this->relationDetails($name, $column, $property),
 			default => $column,
 		};
+	}
+
+	/**
+	 * The target of a relation travels as a reference in the custom settings until an import
+	 * resolves it. A schema without x-tables-relation-target states no target, so an import keeps
+	 * the target an existing column has; one that is not a valid reference is refused.
+	 *
+	 * @param array<string, mixed> $column
+	 * @param array<array-key, mixed> $property
+	 * @return array<string, mixed>
+	 * @throws BadRequestError
+	 */
+	private function relationDetails(string $name, array $column, array $property): array {
+		if (!array_key_exists('x-tables-relation-target', $property)) {
+			return $column;
+		}
+		$reference = RelationTargetService::referenceIn([RelationTargetService::REFERENCE => $property['x-tables-relation-target']]);
+		if ($reference === null) {
+			throw $this->badRequest($this->l->t('The property %1$s has an x-tables-relation-target that is not a reference to a table or view.', [$name]));
+		}
+		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
+		$settings[RelationTargetService::REFERENCE] = $reference;
+		$column['customSettings'] = $settings;
+		return $column;
 	}
 
 	/**
