@@ -137,14 +137,14 @@ class TableSchemaService {
 	 */
 	public function previewChanges(int $tableId, array $schema, string $userId): array {
 		$table = $this->tableService->find($tableId, true, $userId);
-		[$parsed, $warnings] = $this->parse($schema);
+		$current = $this->columnService->findAllByTable($tableId, $userId, $table);
+		[$parsed, $warnings] = $this->parse($schema, $current);
 		[$title, $description] = $this->titleAndDescription($table, $schema, $parsed);
+		$this->assertUsableTitle($title);
 		$changes = $this->columnChanges($table, $parsed, $userId);
 		$formats = $this->formatPackService->previewDefinitions($parsed->formatDefinitions, Format::SOURCE_CUSTOM);
-		// only administrators install the definitions of missing formats
-		$installed = $this->groupManager->isAdmin($userId)
-			? array_column(array_filter($formats, static fn (array $item): bool => $item['status'] === FormatPackService::STATUS_NEW), 'technicalName')
-			: [];
+		$isAdmin = $this->groupManager->isAdmin($userId);
+		$plan = $this->formatPlan($parsed, $formats, [], $isAdmin);
 
 		return [
 			'title' => ['from' => $table->getTitle(), 'to' => $title],
@@ -155,11 +155,12 @@ class TableSchemaService {
 				'remove' => array_map(static fn (Column $column): array => ['technicalName' => (string)$column->getTechnicalName(), 'title' => $column->getTitle(), 'type' => $column->getType(), 'subtype' => $column->getSubtype()], $changes['remove']),
 			],
 			'formats' => $formats,
-			'brokenColumns' => $this->brokenColumns($parsed->columns, $installed),
-			'warnings' => [...$warnings, ...$changes['warnings']],
+			'brokenColumns' => $this->brokenColumns($parsed->columns, $plan['installed']),
+			'warnings' => [...$warnings, ...$changes['warnings'], ...$plan['warnings']],
 			'hasChanges' => $changes['add'] !== [] || $changes['modify'] !== [] || $changes['remove'] !== []
 				|| $table->getTitle() !== $title || (string)$table->getDescription() !== $description
-				|| array_filter($formats, static fn (array $item): bool => $item['status'] !== FormatPackService::STATUS_UNCHANGED) !== [],
+				// only an administrator's import installs or changes formats
+				|| ($isAdmin && array_filter($formats, static fn (array $item): bool => in_array($item['status'], [FormatPackService::STATUS_NEW, FormatPackService::STATUS_UPDATE, FormatPackService::STATUS_CONFLICT], true)) !== []),
 		];
 	}
 
@@ -181,7 +182,7 @@ class TableSchemaService {
 	 */
 	public function importIntoTable(int $tableId, array $schema, array $resolutions, array $removeColumns, string $userId): array {
 		$table = $this->tableService->find($tableId, true, $userId);
-		[$parsed, $columnWarnings] = $this->parse($schema);
+		[$parsed, $columnWarnings] = $this->parse($schema, $this->columnService->findAllByTable($tableId, $userId, $table));
 		[$title, $description] = $this->titleAndDescription($table, $schema, $parsed);
 		$this->assertUsableTitle($title);
 
@@ -192,7 +193,8 @@ class TableSchemaService {
 			sort($confirmed);
 			$expected = $removal;
 			sort($expected);
-			$removalConfirmed = $confirmed === $expected;
+			// nothing to remove needs no confirmation, whatever the caller listed
+			$removalConfirmed = $expected === [] || $confirmed === $expected;
 			try {
 				[$resolutions, $formatWarnings, $definitions] = $this->resolveFormats($parsed, $resolutions, $userId);
 			} catch (FormatImportConflictError $e) {
@@ -228,13 +230,18 @@ class TableSchemaService {
 	 * other column has to pass the checks that creating it would.
 	 *
 	 * @param array<array-key, mixed> $schema
+	 * @param list<Column> $existing the columns of the table the schema is imported into, whose
+	 *                               names another name must not take either
 	 * @return array{0: ParsedTableSchema, 1: list<string>} the parsed schema and the warnings
 	 * @throws BadRequestError naming the property
 	 */
-	private function parse(array $schema): array {
+	private function parse(array $schema, array $existing = []): array {
 		$parsed = $this->parser->parse($schema);
 		$warnings = [];
-		$taken = array_map(strval(...), array_column($parsed->columns, 'technicalName'));
+		$taken = [
+			...array_map(strval(...), array_column($parsed->columns, 'technicalName')),
+			...array_map(static fn (Column $column): string => (string)$column->getTechnicalName(), $existing),
+		];
 		$uuids = [];
 		$columns = [];
 		foreach ($parsed->columns as $column) {
@@ -324,18 +331,40 @@ class TableSchemaService {
 		} catch (Exception $e) {
 			throw new InternalError($e->getMessage(), 0, $e);
 		}
-		$isAdmin = $this->groupManager->isAdmin($userId);
+		$plan = $this->formatPlan($parsed, $items, $resolutions, $this->groupManager->isAdmin($userId));
+		if ($plan['unresolved'] !== []) {
+			throw new FormatImportConflictError($plan['unresolved']);
+		}
+		return [$plan['resolutions'], $plan['warnings'], $plan['definitions']];
+	}
+
+	/**
+	 * What an import does with each format definition of the schema, for the preview and the import
+	 * alike: only administrators install a missing format or change an installed one, and the
+	 * definitions they install have to be valid formats.
+	 *
+	 * @param list<TablesFormatPackItem> $items
+	 * @param array<string, string> $resolutions
+	 * @return array{resolutions: array<string, string>, warnings: list<string>, definitions: array<string, PackFormat>, unresolved: list<TablesFormatPackItem>, installed: list<string>}
+	 * @throws BadRequestError when a definition that would be installed is not a valid format
+	 */
+	private function formatPlan(ParsedTableSchema $parsed, array $items, array $resolutions, bool $isAdmin): array {
 		/** @var array<string, PackFormat> $definitions */
 		$definitions = $parsed->formatDefinitions;
 		$warnings = [];
 		$unresolved = [];
+		$installed = [];
 		foreach ($items as $item) {
 			$technicalName = $item['technicalName'];
 			if ($item['status'] === FormatPackService::STATUS_CORE) {
 				$warnings[] = $this->l->t('Tables ships the format %1$s, so the definition in the schema is not used.', [$technicalName]);
-			} elseif ($item['status'] === FormatPackService::STATUS_NEW && !$isAdmin) {
-				unset($definitions[$technicalName]);
-				$warnings[] = $this->l->t('The format %1$s is not installed, so the columns with it are broken. Ask an administrator to import the schema or install the format.', [$technicalName]);
+			} elseif ($item['status'] === FormatPackService::STATUS_NEW) {
+				if ($isAdmin) {
+					$installed[] = $technicalName;
+				} else {
+					unset($definitions[$technicalName]);
+					$warnings[] = $this->l->t('The format %1$s is not installed, so the columns with it are broken. Ask an administrator to import the schema or install the format.', [$technicalName]);
+				}
 			} elseif (in_array($item['status'], [FormatPackService::STATUS_UPDATE, FormatPackService::STATUS_CONFLICT], true)) {
 				if (!$isAdmin) {
 					$resolutions[$technicalName] = FormatPackService::RESOLUTION_KEEP;
@@ -345,21 +374,19 @@ class TableSchemaService {
 				}
 			}
 		}
-		if ($unresolved !== []) {
-			throw new FormatImportConflictError($unresolved);
-		}
 		foreach ($items as $item) {
-			$installs = $item['status'] === FormatPackService::STATUS_NEW
-				|| ($resolutions[$item['technicalName']] ?? null) === FormatPackService::RESOLUTION_REPLACE;
-			if ($installs && isset($definitions[$item['technicalName']])) {
+			$technicalName = $item['technicalName'];
+			$installs = in_array($technicalName, $installed, true)
+				|| ($isAdmin && ($resolutions[$technicalName] ?? null) === FormatPackService::RESOLUTION_REPLACE);
+			if ($installs && isset($definitions[$technicalName])) {
 				try {
-					$this->formatService->assertValidDefinition($definitions[$item['technicalName']]);
+					$this->formatService->assertValidDefinition($definitions[$technicalName]);
 				} catch (BadRequestError $e) {
-					throw $this->badRequest($this->l->t('The format %1$s in the schema cannot be installed: %2$s', [$item['technicalName'], $e->getMessage()]));
+					throw $this->badRequest($this->l->t('The format %1$s in the schema cannot be installed: %2$s', [$technicalName, $e->getMessage()]));
 				}
 			}
 		}
-		return [$resolutions, $warnings, $definitions];
+		return ['resolutions' => $resolutions, 'warnings' => $warnings, 'definitions' => $definitions, 'unresolved' => $unresolved, 'installed' => $installed];
 	}
 
 	/**
@@ -389,7 +416,9 @@ class TableSchemaService {
 		$byUuid = [];
 		$byTechnicalName = [];
 		foreach ($current as $index => $column) {
-			$byUuid[(string)$column->getUuid()] = $index;
+			if ((string)$column->getUuid() !== '') {
+				$byUuid[(string)$column->getUuid()] = $index;
+			}
 			$byTechnicalName[(string)$column->getTechnicalName()] = $index;
 		}
 
@@ -398,7 +427,8 @@ class TableSchemaService {
 		$matched = [];
 		$warnings = [];
 		foreach ($parsed->columns as $incoming) {
-			$index = $byUuid[(string)$incoming['uuid']] ?? $byTechnicalName[(string)$incoming['technicalName']] ?? null;
+			$index = ($incoming['uuid'] === null ? null : $byUuid[(string)$incoming['uuid']] ?? null)
+				?? $byTechnicalName[(string)$incoming['technicalName']] ?? null;
 			if ($index === null || isset($matched[$index])) {
 				$add[] = $incoming;
 				continue;

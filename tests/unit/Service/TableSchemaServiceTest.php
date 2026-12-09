@@ -364,6 +364,52 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertStringContainsString('The allowed pattern of the property email cannot be used', $changes['warnings'][0]);
 	}
 
+	public function testAPreviewWarnsSomeoneElseThatNoFormatIsInstalled(): void {
+		$this->isAdmin = false;
+		$this->formatPreview = [['technicalName' => 'nl.bsn', 'status' => 'new']];
+
+		$changes = $this->service->previewChanges(7, self::export(), 'alice');
+
+		$this->assertSame(['bsn'], $changes['brokenColumns']);
+		$this->assertStringContainsString('The format nl.bsn is not installed', $changes['warnings'][0]);
+		$this->assertFalse($changes['hasChanges'], 'nothing would change for someone who cannot install formats');
+	}
+
+	public function testAPreviewRefusesWhatTheImportRefuses(): void {
+		$this->formatPreview = [['technicalName' => 'nl.postcode', 'status' => 'new']];
+		$this->formatService->method('assertValidDefinition')->willThrowException(new BadRequestError('The label is too long.'));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The format nl.postcode in the schema cannot be installed');
+
+		$this->service->previewChanges(7, self::export(), 'admin');
+	}
+
+	public function testNothingToRemoveNeedsNoConfirmation(): void {
+		$this->columnService->expects($this->never())->method('delete');
+
+		$this->service->importIntoTable(7, self::export(), [], ['gone'], 'alice');
+	}
+
+	public function testARenamedColumnDoesNotTakeTheNameOfAColumnOfTheTable(): void {
+		$taken = new Column();
+		$taken->setId(150);
+		$taken->setTechnicalName('id_column');
+		$taken->setTitle('Taken');
+		$taken->setType('text');
+		$taken->setSubtype('line');
+		$this->columnService = $this->createMock(ColumnService::class);
+		$this->columnService->method('findAllByTable')->willReturn([...SchemaFixtures::columns(), $taken]);
+		$this->service = $this->createService();
+		$schema = self::export();
+		$schema['properties']['id'] = ['type' => 'string'];
+		$schema['properties']['id_column'] = ['type' => 'string', 'title' => 'Taken'];
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame(['id_column_2'], array_column($changes['columns']['add'], 'technicalName'));
+	}
+
 	public function testImportsNullableProperties(): void {
 		$schema = [
 			'$schema' => 'https://json-schema.org/draft/2020-12/schema',
