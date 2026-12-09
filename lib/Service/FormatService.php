@@ -17,6 +17,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\FormatInUseError;
 use OCA\Tables\Errors\FormatRuleError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Formats\FormatLabelTranslator;
 use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -36,11 +37,11 @@ use OCP\IL10N;
  */
 class FormatService {
 	// dots separate a namespace, such as the pack in nl.bsn
-	private const TECHNICAL_NAME_PATTERN = '/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*$/';
-	private const TECHNICAL_NAME_MAX_LENGTH = 64;
-	private const LABEL_MAX_LENGTH = 255;
-	private const EXAMPLE_MAX_LENGTH = 255;
-	private const VERSION_MAX_LENGTH = 32;
+	public const TECHNICAL_NAME_PATTERN = '/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*$/';
+	public const TECHNICAL_NAME_MAX_LENGTH = 64;
+	public const LABEL_MAX_LENGTH = 255;
+	public const EXAMPLE_MAX_LENGTH = 255;
+	public const VERSION_MAX_LENGTH = 32;
 
 	/** @var array<string, Format>|null */
 	private ?array $enabledFormats = null;
@@ -49,6 +50,7 @@ class FormatService {
 		private readonly FormatMapper $formatMapper,
 		private readonly ColumnMapper $columnMapper,
 		private readonly FormatRuleEvaluator $evaluator,
+		private readonly FormatLabelTranslator $labelTranslator,
 		private readonly ITimeFactory $timeFactory,
 		private readonly IL10N $l,
 	) {
@@ -71,9 +73,9 @@ class FormatService {
 	 * @throws Exception
 	 */
 	public function getEnabledDefinitions(): array {
-		return array_values(array_map(static fn (Format $format): array => [
+		return array_values(array_map(fn (Format $format): array => [
 			'technicalName' => $format->getTechnicalName(),
-			'label' => $format->getLabel(),
+			'label' => $this->labelTranslator->translateFormat($format),
 			'example' => $format->getExample(),
 			'type' => $format->getType(),
 			'rule' => $format->getRuleAsArray(),
@@ -135,7 +137,8 @@ class FormatService {
 
 	/**
 	 * The technical name and type stay as they are, so columns keep referring to the same format.
-	 * Formats shipped with Tables can only be enabled or disabled.
+	 * Formats shipped with Tables can only be enabled or disabled. A format from a pack whose
+	 * definition is changed becomes the administrator's own: the pack no longer updates or removes it.
 	 *
 	 * @param array<array-key, mixed>|null $rule
 	 * @throws BadRequestError
@@ -145,7 +148,12 @@ class FormatService {
 	public function update(int $id, ?string $label, ?array $rule, ?string $example, ?bool $enabled, ?string $version, string $userId): Format {
 		$format = $this->find($id, true);
 		$this->assertDefinitionCanChange($format, $label, $rule, $example, $version);
+		$definitionBefore = [$format->getLabel(), $format->getRule(), $format->getExample(), $format->getVersion()];
 		$this->applyChanges($format, $label, $rule, $example, $version);
+		$definitionChanged = $definitionBefore !== [$format->getLabel(), $format->getRule(), $format->getExample(), $format->getVersion()];
+		if ($definitionChanged && str_starts_with($format->getSource(), Format::SOURCE_PACK_PREFIX)) {
+			$format->setSource(Format::SOURCE_CUSTOM);
+		}
 		if ($enabled !== null) {
 			$format->setEnabled($enabled);
 		}
