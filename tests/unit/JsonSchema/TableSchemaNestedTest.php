@@ -341,4 +341,72 @@ class TableSchemaNestedTest extends TestCase {
 		$this->assertSame('Customers address', $parsed->children['address']->title);
 		$this->assertFalse($parsed->children['address']->hasTitle);
 	}
+
+	/**
+	 * @return array<string, array{array<string, mixed>, string}>
+	 */
+	public static function combinedNestedObjects(): array {
+		$object = ['type' => 'object', 'properties' => ['street' => ['type' => 'string']]];
+		return [
+			'an object with allOf' => [[...$object, 'allOf' => [['required' => ['street']]]], 'The property address uses allOf, which cannot be imported.'],
+			'an object with oneOf' => [[...$object, 'oneOf' => [['required' => ['street']]]], 'The property address uses oneOf, which cannot be imported.'],
+			'a list of objects with anyOf' => [['type' => 'array', 'items' => [...$object, 'anyOf' => [['required' => ['street']]]]], 'The property address uses anyOf, which cannot be imported.'],
+			'a reference to an object with allOf' => [['$ref' => '#/$defs/Address'], 'The property address uses allOf, which cannot be imported.'],
+		];
+	}
+
+	/**
+	 * @dataProvider combinedNestedObjects
+	 * @param array<string, mixed> $property
+	 */
+	public function testANestedObjectThatCombinesSchemasIsRefusedLikeAProperty(array $property, string $message): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($message);
+
+		$this->parser->parse(self::schema(['address' => $property], ['$defs' => [
+			'Address' => ['type' => 'object', 'properties' => ['street' => ['type' => 'string']], 'allOf' => [['required' => ['street']]]],
+		]]));
+	}
+
+	public function testAReferenceIsFollowedBeforeTheUnsupportedKeywordsAreRefused(): void {
+		$parsed = $this->parser->parse(self::schema(['street' => ['$ref' => '#/$defs/Street']], ['$defs' => ['Street' => ['type' => 'string', 'maxLength' => 80]]]));
+
+		$this->assertSame([Column::TYPE_TEXT, 80], [$parsed->columns[0]['type'], $parsed->columns[0]['textMaxLength']]);
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private static function codeProperty(string $pattern): array {
+		return ['type' => 'string', 'x-tables-type' => 'text', 'x-tables-subtype' => 'line', 'x-tables-format' => 'xx.code', 'x-tables-format-definition' => [
+			'technicalName' => 'xx.code', 'label' => 'Code', 'type' => 'text', 'version' => '1.0.0', 'example' => '1234', 'rule' => ['match' => [['var' => 'value'], $pattern]],
+		]];
+	}
+
+	public function testAFormatDefinedDifferentlyInAChildTableIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The property address.code defines the format xx.code differently than another property.');
+
+		$this->parser->parse(self::schema([
+			'code' => self::codeProperty('^[0-9]+$'),
+			'address' => ['type' => 'object', 'properties' => ['code' => self::codeProperty('^[0-9]{4}$')]],
+		]));
+	}
+
+	public function testAFormatDefinedTheSameInAChildTableIsOneDefinition(): void {
+		$parsed = $this->parser->parse(self::schema([
+			'code' => self::codeProperty('^[0-9]+$'),
+			'address' => ['type' => 'object', 'properties' => ['code' => self::codeProperty('^[0-9]+$')]],
+		]));
+
+		$this->assertSame(['xx.code'], array_keys($parsed->formatDefinitions));
+	}
+
+	public function testAPropertyOfAChildTableMayBeNullLikeAnyOther(): void {
+		$parsed = $this->parser->parse(self::schema([
+			'address' => ['type' => ['object', 'null'], 'properties' => ['number' => ['type' => ['integer', 'null']]]],
+		]));
+
+		$this->assertSame([Column::TYPE_NUMBER, false], [$parsed->children['address']->columns[0]['type'], $parsed->children['address']->columns[0]['mandatory']]);
+	}
 }

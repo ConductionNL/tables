@@ -67,6 +67,8 @@ class TableSchemaNestedImportTest extends TestCase {
 	/** @var list<array{contextId: int, nodeId: int, permissions: int}> */
 	private array $placed = [];
 	private ?string $failOnTitle = null;
+	/** @var list<list<mixed>> the arguments RelationTargetService::importSettings() was called with */
+	private array $importSettingsCalls = [];
 	private IDBConnection&MockObject $db;
 	private TableSchemaService $service;
 
@@ -214,6 +216,7 @@ class TableSchemaNestedImportTest extends TestCase {
 			return true;
 		});
 		$service->method('importSettings')->willReturnCallback(function (array $incoming, array $stored, string $userId, array $importedNodes): array {
+			$this->importSettingsCalls[] = func_get_args();
 			$settings = RelationTargetService::withoutTarget($incoming);
 			if (!array_key_exists(RelationTargetService::REFERENCE, $incoming)) {
 				return $settings + array_intersect_key($stored, array_flip([Column::RELATION_TYPE, Column::RELATION_TARGET_ID, Column::RELATION_LABEL_COLUMN]));
@@ -359,6 +362,7 @@ class TableSchemaNestedImportTest extends TestCase {
 		$this->assertSame('Addresses', $reexported['properties']['address']['x-tables-child-table']['title']);
 		$this->assertSame('street', $reexported['properties']['address']['x-tables-child-table']['labelColumn']);
 		$this->assertSame(['street'], $reexported['properties']['address']['required']);
+		$this->assertSame(['string', ['string', 'null']], [$reexported['properties']['address']['properties']['street']['type'], $reexported['properties']['address']['properties']['postcode']['type']], 'a column of a child table that is not mandatory may hold null');
 		$this->assertSame('object', $reexported['properties']['orders']['items']['properties']['lines']['items']['type']);
 	}
 
@@ -745,5 +749,53 @@ class TableSchemaNestedImportTest extends TestCase {
 		$this->assertFalse($changes['childTables']['change'][0]['hasChanges']);
 		$this->assertSame('Postal addresses', $address->getTitle());
 		$this->assertSame('Where to send the invoice', $address->getDescription());
+	}
+
+	public function testAnExistingChildRelationKeepsTheDeleteBehaviourTheSchemaDoesNotState(): void {
+		$result = $this->service->importAsNewTable(self::customerSchema(), [], 'alice');
+		$customers = $this->tableByTitle('Customers');
+		$address = $this->columnOf($customers, 'address');
+		$address->setCustomSettings(json_encode([Column::RELATION_ON_DELETE => Column::RELATION_DELETE_UNLINK] + $address->getCustomSettingsArray()));
+		$schema = $this->export($result['table']['id']);
+		unset($schema['properties']['address']['x-tables-custom-settings'][Column::RELATION_ON_DELETE]);
+
+		$preview = $this->service->previewChanges($customers->getId(), $schema, 'alice');
+		$this->service->importIntoTable($customers->getId(), $schema, [], [], 'alice');
+
+		$this->assertFalse($preview['hasChanges'], 'a delete behaviour the schema does not state is no change');
+		$this->assertSame(Column::RELATION_DELETE_UNLINK, $this->columnOf($customers, 'address')->getCustomSettingsArray()[Column::RELATION_ON_DELETE]);
+	}
+
+	public function testAChildRelationThatComesToCascadeOnTargetDeletesIsCheckedLikeAnyRelation(): void {
+		$result = $this->service->importAsNewTable(self::customerSchema(), [], 'alice');
+		$schema = $this->export($result['table']['id']);
+		$schema['properties']['address']['x-tables-custom-settings'][Column::RELATION_ON_TARGET_DELETE] = Column::RELATION_DELETE_CASCADE;
+		$this->importSettingsCalls = [];
+
+		$this->service->importIntoTable($result['table']['id'], $schema, [], [], 'alice');
+
+		$this->assertCount(1, $this->importSettingsCalls);
+		[$incoming, $stored, , , $title] = $this->importSettingsCalls[0];
+		$this->assertSame(Column::RELATION_DELETE_CASCADE, $incoming[Column::RELATION_ON_TARGET_DELETE]);
+		$this->assertSame($this->tableByTitle('Addresses')->getId(), $stored[Column::RELATION_TARGET_ID], 'checked against the child table it points at');
+		$this->assertSame('Addresses', $title, 'a refusal names the column');
+	}
+
+	public function testAColumnNameAChildTableCannotHaveIsRenamedWithAWarningNamingItsPath(): void {
+		$result = $this->service->importAsNewTable(['title' => 'Customers', 'type' => 'object', 'properties' => [
+			'address' => ['type' => 'object', 'title' => 'Addresses', 'properties' => ['id' => ['type' => 'string'], 'street' => ['type' => 'string']]],
+		]], [], 'alice');
+
+		$this->assertSame(['id_column', 'street'], array_map(static fn (Column $column): string => (string)$column->getTechnicalName(), array_values(array_filter($this->columns, fn (Column $column): bool => $column->getTableId() === $this->tableByTitle('Addresses')->getId()))));
+		$this->assertContains('The property address.id becomes the column id_column, as a column cannot have that technical name.', $result['warnings']);
+	}
+
+	public function testAColumnOfAChildTableThatCannotBeCreatedIsRefusedByItsPath(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The property address.street cannot be imported');
+
+		$this->service->importAsNewTable(['title' => 'Customers', 'type' => 'object', 'properties' => [
+			'address' => ['type' => 'object', 'properties' => ['street' => ['type' => 'string', 'title' => str_repeat('t', 201)]]],
+		]], [], 'alice');
 	}
 }

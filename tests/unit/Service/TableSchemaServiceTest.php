@@ -708,4 +708,48 @@ class TableSchemaServiceTest extends TestCase {
 		$this->columnService->method('findAllByTable')->willReturn($columns);
 		$this->service = $this->createService();
 	}
+
+	/**
+	 * @return array<string, mixed> a schema with a child table whose code has the format xx.code, defined in the schema
+	 */
+	private static function schemaWithChildFormat(string $pattern = '^[0-9]+$'): array {
+		return ['title' => 'Customers', 'type' => 'object', 'properties' => [
+			'name' => ['type' => 'string'],
+			'address' => ['type' => 'object', 'properties' => [
+				'code' => ['type' => 'string', 'x-tables-type' => 'text', 'x-tables-subtype' => 'line', 'x-tables-format' => 'xx.code', 'x-tables-allowed-pattern' => $pattern, 'x-tables-format-definition' => [
+					'technicalName' => 'xx.code', 'label' => 'Code', 'type' => 'text', 'version' => '1.0.0', 'example' => '1234', 'rule' => ['match' => [['var' => 'value'], '^[0-9]+$']],
+				]],
+			]],
+		]];
+	}
+
+	public function testSomeoneElseInstallsNoFormatFromAChildTable(): void {
+		$this->isAdmin = false;
+		$this->formatPreview = [['technicalName' => 'xx.code', 'status' => 'new']];
+		$this->formatPackService->expects($this->once())->method('importDefinitions')
+			->with([], 'custom', [], 'alice');
+
+		$result = $this->service->importAsNewTable(self::schemaWithChildFormat(), [], 'alice');
+
+		$this->assertContains('The format xx.code is not installed, so the columns with it are broken. Ask an administrator to import the schema or install the format.', $result['warnings']);
+	}
+
+	public function testAnAdministratorInstallsAFormatFromAChildTableOnlyWhenItIsValid(): void {
+		$this->formatPreview = [['technicalName' => 'xx.code', 'status' => 'new']];
+		$this->formatService->method('assertValidDefinition')->willThrowException(new BadRequestError('The label is too long.'));
+		$this->formatPackService->expects($this->never())->method('importDefinitions');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The format xx.code in the schema cannot be installed: The label is too long.');
+
+		$this->service->importAsNewTable(self::schemaWithChildFormat(), [], 'admin');
+	}
+
+	public function testAnUnusablePatternInAChildTableIsLeftOutWithAWarningNamingItsPath(): void {
+		$result = $this->service->importAsNewTable(self::schemaWithChildFormat('(?<=a)b'), [], 'alice');
+
+		$columns = array_column($this->importedColumns, null, 'technicalName');
+		$this->assertNull($columns['code']['textAllowedPattern']);
+		$this->assertContains('The allowed pattern of the property address.code cannot be used, so the new column has none.', $result['warnings']);
+	}
 }
