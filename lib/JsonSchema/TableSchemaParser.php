@@ -496,7 +496,9 @@ class TableSchemaParser {
 			return null;
 		}
 		$formatName = $column['format'];
-		if (!is_string($formatName) || ($definition['technicalName'] ?? null) !== $formatName || ($definition['type'] ?? null) !== $column['type']) {
+		// the format of an array column is one for the type of its elements
+		$formatType = $column['type'] === Column::TYPE_ARRAY ? (Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']][0] ?? null) : $column['type'];
+		if (!is_string($formatName) || ($definition['technicalName'] ?? null) !== $formatName || ($definition['type'] ?? null) !== $formatType) {
 			throw $this->badRequest($this->l->t('The format definition of the property %1$s is not for its format.', [$name]));
 		}
 		$rule = $definition['rule'] ?? null;
