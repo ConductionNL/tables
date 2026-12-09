@@ -112,6 +112,7 @@ class Column extends EntitySuper implements JsonSerializable {
 	public const TYPE_DATETIME = 'datetime';
 	public const TYPE_USERGROUP = 'usergroup';
 	public const TYPE_RELATION = 'relation';
+	public const TYPE_ARRAY = 'array';
 
 	public const SUBTYPE_DATETIME_DATE = 'date';
 	public const SUBTYPE_DATETIME_TIME = 'time';
@@ -123,6 +124,22 @@ class Column extends EntitySuper implements JsonSerializable {
 	public const SUBTYPE_TEXT_LINK = 'link';
 
 	public const META_ID_TITLE = 'id';
+
+	/**
+	 * The element types an array column can hold, by the array column's subtype: the type and
+	 * subtype of its elements. The elements are stored in the cell table of their type.
+	 */
+	public const ARRAY_ELEMENT_TYPES = [
+		'text-line' => [self::TYPE_TEXT, self::SUBTYPE_TEXT_LINE],
+		'number' => [self::TYPE_NUMBER, ''],
+		'datetime' => [self::TYPE_DATETIME, ''],
+		'datetime-date' => [self::TYPE_DATETIME, self::SUBTYPE_DATETIME_DATE],
+		'datetime-time' => [self::TYPE_DATETIME, self::SUBTYPE_DATETIME_TIME],
+	];
+	// the custom setting that limits how many elements an array cell can hold
+	public const ARRAY_MAX_ITEMS = 'arrayMaxItems';
+	public const ARRAY_DEFAULT_MAX_ITEMS = 100;
+	public const ARRAY_MAX_ITEMS_LIMIT = 1000;
 
 	public const RELATION_TYPE = 'relationType';
 	public const RELATION_TARGET_ID = 'targetId';
@@ -243,10 +260,55 @@ class Column extends EntitySuper implements JsonSerializable {
 	}
 
 	/**
-	 * Whether columns of this type and subtype can have a format: text lines and plain numbers.
+	 * Whether columns of this type and subtype can have a format: text lines and plain numbers,
+	 * and arrays of them, whose format applies to every element.
 	 */
 	public static function acceptsFormat(string $type, string $subtype): bool {
+		if ($type === self::TYPE_ARRAY) {
+			$elementType = self::ARRAY_ELEMENT_TYPES[$subtype] ?? null;
+			return $elementType !== null && self::acceptsFormat($elementType[0], $elementType[1]);
+		}
 		return self::supportsFormats($type) && self::FORMAT_SUBTYPES[$type] === $subtype;
+	}
+
+	public function isArrayColumn(): bool {
+		return $this->type === self::TYPE_ARRAY;
+	}
+
+	/**
+	 * The type whose cell table holds the column's values: the element type for an array column.
+	 *
+	 * @throws ValueError
+	 */
+	public function getStorageType(): string {
+		return $this->isArrayColumn() ? $this->getElementColumn()->getType() : $this->getType();
+	}
+
+	/**
+	 * A copy of an array column that describes one of its elements: the element's type and
+	 * subtype, with the array column's id, title, format and other settings.
+	 *
+	 * @throws ValueError when the column is no array column of a known element type
+	 */
+	public function getElementColumn(): self {
+		$elementType = $this->isArrayColumn() ? (self::ARRAY_ELEMENT_TYPES[(string)$this->subtype] ?? null) : null;
+		if ($elementType === null) {
+			throw new ValueError('Column ' . (string)$this->id . ' is no array column of a known element type.');
+		}
+		$elementColumn = clone $this;
+		$elementColumn->type = $elementType[0];
+		$elementColumn->subtype = $elementType[1];
+		// uniqueness is not checked per element
+		$elementColumn->textUnique = false;
+		return $elementColumn;
+	}
+
+	/**
+	 * How many elements a cell of an array column can hold.
+	 */
+	public function getArrayMaxItems(): int {
+		$maxItems = $this->getCustomSettingsArray()[self::ARRAY_MAX_ITEMS] ?? null;
+		return is_int($maxItems) ? $maxItems : self::ARRAY_DEFAULT_MAX_ITEMS;
 	}
 
 	public function setter(string $name, array $args): void {

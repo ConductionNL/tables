@@ -16,6 +16,7 @@ use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\RowCellDatetimeMapper;
 use OCA\Tables\Db\RowCellNumberMapper;
 use OCA\Tables\Db\RowCellSelectionMapper;
+use OCA\Tables\Db\RowCellText;
 use OCA\Tables\Db\RowCellTextMapper;
 use OCA\Tables\Db\RowCellUsergroupMapper;
 use OCA\Tables\Db\RowSleeveMapper;
@@ -366,5 +367,85 @@ class TablesMigratorTest extends TestCase {
 		$this->assertSame(20, $importedViews[0]['columnSettings'][0]['columnId']);
 		$this->assertArrayNotHasKey('viewSettings', $importedViews[1]);
 		$this->assertSame(21, $importedViews[1]['columnSettings'][0]['columnId']);
+	}
+
+	public function testExportKeepsThePositionsOfArrayElements(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('user1');
+		$table = new Table();
+		$table->setId(1);
+		$this->tableMapper->method('findAll')->willReturn([$table]);
+		$this->favoritesService->method('findAll')->willReturn([]);
+		$this->columnMapper->method('findAllByTableIds')->willReturn([]);
+		$this->rowSleeveMapper->method('findAllByTableIds')->willReturn([]);
+		$this->viewMapper->method('findAll')->willReturn([]);
+		$this->contextMapper->method('findAll')->willReturn([]);
+		$this->shareMapper->method('findAllSharesForTablesAndContexts')->willReturn([]);
+		$this->rowCellTextMapper->method('findAllByRowIdsAndColumnIds')->willReturn([
+			$this->textCell('b', 0),
+			$this->textCell('a', 1),
+			$this->textCell('b', 2),
+			$this->textCell('plain', null),
+		]);
+
+		$files = [];
+		$exportDestination = $this->createMock(IExportDestination::class);
+		$exportDestination->method('addFileContents')->willReturnCallback(static function (string $path, string $content) use (&$files): void {
+			$files[$path] = $content;
+		});
+		$this->migrator->export($user, $exportDestination, new NullOutput());
+
+		$cells = json_decode($files['row_cell_text.json'], true);
+		$this->assertSame([['b', 0], ['a', 1], ['b', 2], ['plain', null]], array_map(static fn (array $cell): array => [$cell['value'], $cell['position']], $cells));
+	}
+
+	public function testImportKeepsTheOrderAndDuplicatesOfArrayElements(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('user1');
+		$importSource = $this->createMock(IImportSource::class);
+		$importSource->method('getMigratorVersion')->willReturn(1);
+		$importSource->method('getFileContents')->willReturnCallback(static fn (string $file): string => match ($file) {
+			'tables.json' => json_encode([['id' => 1, 'title' => 'Lists']]),
+			'columns.json' => json_encode([['id' => 10, 'tableId' => 1, 'type' => 'array', 'subtype' => 'text-line']]),
+			'rows.json' => json_encode([['id' => 5, 'tableId' => 1]]),
+			'row_cell_text.json' => json_encode([
+				['rowId' => 5, 'columnId' => 10, 'value' => 'b', 'position' => 2, 'lastEditAt' => '2026-11-25 10:00:00'],
+				['rowId' => 5, 'columnId' => 10, 'value' => 'b', 'position' => 0, 'lastEditAt' => '2026-11-25 10:00:00'],
+				['rowId' => 5, 'columnId' => 10, 'value' => 'a', 'position' => 1, 'lastEditAt' => '2026-11-25 10:00:00'],
+			]),
+			default => json_encode([]),
+		});
+		$newTable = new Table();
+		$newTable->setId(100);
+		$this->tableService->method('importTable')->willReturn($newTable);
+		$this->columnService->method('importColumn')->willReturn(20);
+		$this->rowService->method('importRow')->willReturn(50);
+		$this->tableMapper->method('getDBConnection')->willReturn(new class {
+			public function beginTransaction(): void {
+			}
+			public function commit(): void {
+			}
+			public function rollBack(): void {
+			}
+		});
+
+		$inserted = [];
+		$this->rowCellTextMapper->method('insert')->willReturnCallback(static function (RowCellText $cell) use (&$inserted): RowCellText {
+			$inserted[] = [$cell->getRowId(), $cell->getColumnId(), $cell->getValue(), $cell->getPosition()];
+			return $cell;
+		});
+
+		$this->migrator->import($user, $importSource, new NullOutput());
+
+		$this->assertSame([[50, 20, 'b', 2], [50, 20, 'b', 0], [50, 20, 'a', 1]], $inserted);
+	}
+
+	private function textCell(string $value, ?int $position): RowCellText {
+		$cell = new RowCellText();
+		$cell->setRowId(5);
+		$cell->setColumnId(10);
+		$cell->setValue($value);
+		$cell->setPosition($position);
+		return $cell;
 	}
 }
