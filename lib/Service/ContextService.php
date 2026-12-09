@@ -690,8 +690,8 @@ class ContextService {
 	/**
 	 * Inserts the context under the given slug, or under
 	 * application_{id} when it is null. The id only exists after the insert, so the
-	 * row first gets a random slug that no client can choose, within one
-	 * transaction so the random slug never stays.
+	 * row first gets a random slug that no client can choose; the caller runs it in
+	 * a transaction, so the random slug never stays.
 	 *
 	 * @throws Exception
 	 * @throws BadRequestError when another request took the slug
@@ -707,15 +707,6 @@ class ContextService {
 			return;
 		}
 
-		$this->atomic(fn () => $this->insertContextUnderDefaultSlug($context), $this->dbc);
-	}
-
-	/**
-	 * Inserts the context under application_{id}; the caller runs it in a transaction.
-	 *
-	 * @throws Exception
-	 */
-	private function insertContextUnderDefaultSlug(Context $context): void {
 		$context->setSlug('_' . bin2hex(random_bytes(16)));
 		$this->contextMapper->insert($context);
 		$context->setSlug(self::uniqueSlug(
@@ -970,16 +961,10 @@ class ContextService {
 		$newContext->setDescription($context['description'] ?? '');
 		$newContext->setOwnerId($table->getOwnership() ?? '');
 		$newContext->setOwnerType($context['ownerType'] ?? 0);
-		$slug = self::availableApplicationSlug(
+		$this->insertContext($newContext, self::availableApplicationSlug(
 			$context['slug'] ?? null,
 			$this->contextMapper->findSlugsForOwner($newContext->getOwnerType(), $newContext->getOwnerId()),
-		);
-		// the import already runs in a transaction
-		if ($slug === null) {
-			$this->insertContextUnderDefaultSlug($newContext);
-		} else {
-			$this->insertContext($newContext, $slug);
-		}
+		));
 
 		// insert nodes
 		$nodeRelMap = [];
