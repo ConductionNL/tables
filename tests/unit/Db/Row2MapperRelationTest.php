@@ -89,7 +89,7 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 	}
 
 	protected function tearDown(): void {
-		foreach (['text', 'number', 'relation'] as $cellType) {
+		foreach (['text', 'number', 'selection', 'relation'] as $cellType) {
 			$qb = $this->connection->getQueryBuilder();
 			$qb->delete('tables_row_cells_' . $cellType)
 				->where($qb->expr()->in('column_id', $qb->createNamedParameter(array_keys($this->columnsById), IQueryBuilder::PARAM_INT_ARRAY)))
@@ -111,12 +111,15 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		$peopleTableId = $this->peopleTableId = $this->createTable();
 		$personName = $this->createColumn($peopleTableId, 'name', Column::TYPE_TEXT);
 		$personRank = $this->createColumn($peopleTableId, 'rank', Column::TYPE_NUMBER);
-		$people = ['alice' => ['Alice', 3], 'bob' => ['Bob', 1], 'carol' => ['Carol', 2], 'nameless' => [null, null]];
-		foreach ($people as $person => [$name, $rank]) {
+		$personLevel = $this->createColumn($peopleTableId, 'level', Column::TYPE_SELECTION);
+		$people = ['alice' => ['Alice', 3, 2], 'bob' => ['Bob', 1, 3], 'carol' => ['Carol', 2, 1], 'nameless' => [null, null, null]];
+		foreach ($people as $person => [$name, $rank, $levelOptionId]) {
 			$this->personIds[$person] = $this->createTestRow($peopleTableId)['id'];
 			if ($name !== null) {
 				$this->insertCellData($this->personIds[$person], $personName->getId(), $name);
 				$this->insertCellData($this->personIds[$person], $personRank->getId(), $rank);
+				// the option id as a selection cell stores it, without looking up options
+				$this->insertCellIntoTypeTable($this->personIds[$person], $personLevel->getId(), (string)$levelOptionId, Column::TYPE_SELECTION, 'check');
 			}
 		}
 		$deletedPersonId = $this->createTestRow($peopleTableId)['id'];
@@ -131,6 +134,7 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 			'title' => $this->createColumn($this->taskTableId, 'title', Column::TYPE_TEXT),
 			'owner' => $this->createColumn($this->taskTableId, 'owner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
 			'ownerByRank' => $this->createColumn($this->taskTableId, 'ownerByRank', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => $personRank->getId()]),
+			'ownerByLevel' => $this->createColumn($this->taskTableId, 'ownerByLevel', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => $personLevel->getId()]),
 			'viewOwner' => $this->createColumn($this->taskTableId, 'viewOwner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::TARGET_VIEW_ID, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
 			'userOwner' => $this->createColumn($this->taskTableId, 'userOwner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::PERSON_OF_THE_USER_VIEW_ID, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
 			'rankOwner' => $this->createColumn($this->taskTableId, 'rankOwner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::RANKS_ONLY_VIEW_ID, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
@@ -149,7 +153,7 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 			$taskId = $this->createTestRow($this->taskTableId)['id'];
 			$this->insertCellData($taskId, $this->taskColumns['title']->getId(), $title);
 			if ($personId !== null) {
-				foreach (['owner', 'ownerByRank', 'viewOwner', 'userOwner', 'rankOwner', 'ownerSetByAdmin', 'unlabelled'] as $relation) {
+				foreach (['owner', 'ownerByRank', 'ownerByLevel', 'viewOwner', 'userOwner', 'rankOwner', 'ownerSetByAdmin', 'unlabelled'] as $relation) {
 					$this->insertCellData($taskId, $this->taskColumns[$relation]->getId(), $personId);
 				}
 			}
@@ -281,6 +285,13 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		$this->assertSame(
 			$this->withEmptyRows(['for bob', 'for carol', 'for alice'], ['for nobody', 'for a deleted person', 'for the nameless'], 'ASC'),
 			$this->listTasks('ownerByRank'),
+		);
+	}
+
+	public function testSortByASelectionLabelSortsByTheOptionId(): void {
+		$this->assertSame(
+			$this->withEmptyRows(['for carol', 'for alice', 'for bob'], ['for nobody', 'for a deleted person', 'for the nameless'], 'ASC'),
+			$this->listTasks('ownerByLevel'),
 		);
 	}
 
