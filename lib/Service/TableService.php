@@ -431,6 +431,7 @@ class TableService extends SuperService {
 	 *
 	 * @param int $id
 	 * @param null|string $userId
+	 * @param TableDeleteRelationMode $relationMode how the relations of other tables that point at its rows are followed
 	 * @return Table
 	 * @throws InternalError
 	 * @throws NotFoundError

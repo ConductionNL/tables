@@ -1211,7 +1211,7 @@ export type paths = {
         readonly post?: never;
         /**
          * [api v2] Delete a row in a link share
-         * @description The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.
+         * @description The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted. A link share never cascades: a delete that would is refused with 403.
          */
         readonly delete: operations["public_rowocs-delete-row"];
         readonly options?: never;
@@ -2157,7 +2157,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3476,7 +3476,7 @@ export interface operations {
                      */
                     readonly selectedViewIds?: readonly number[] | null;
                     /**
-                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
+                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -3746,7 +3746,7 @@ export interface operations {
                      */
                     readonly selectedViewIds?: readonly number[] | null;
                     /**
-                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
+                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -3969,7 +3969,7 @@ export interface operations {
                     /** @description Whether to show the user's status, if column type is usergroup */
                     readonly usergroupShowUserStatus?: boolean | null;
                     /**
-                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
+                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -4827,7 +4827,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4906,7 +4906,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5609,7 +5609,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -9900,7 +9900,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -10515,7 +10515,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;

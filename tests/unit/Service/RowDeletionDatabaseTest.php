@@ -73,8 +73,6 @@ class RowDeletionDatabaseTest extends DatabaseTestCase {
 		$rowSleeveMapper = new RowSleeveMapper($this->connectionAdapter, $logger);
 		$columnMapper = new ColumnMapper($this->connectionAdapter, $logger);
 		$viewMapper = new ViewMapper($this->connectionAdapter, $userHelper);
-		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper);
-
 		$permissionsService = $this->createMock(PermissionsService::class);
 		$permissionsService->method('canReadRowsByElementId')->willReturnCallback(
 			fn (int $id, string $type): bool => !isset($this->denied[$type . ':' . $id . ':read']),
@@ -85,6 +83,7 @@ class RowDeletionDatabaseTest extends DatabaseTestCase {
 		$permissionsService->method('canDeleteRowsByViewId')->willReturnCallback(
 			fn (int $id): bool => !isset($this->denied['view:' . $id . ':delete']),
 		);
+		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper, $permissionsService);
 
 		$eventDispatcher = $this->createMock(IEventDispatcher::class);
 		$eventDispatcher->method('dispatchTyped')->willReturnCallback(function (Event $event): void {
@@ -344,6 +343,34 @@ class RowDeletionDatabaseTest extends DatabaseTestCase {
 		$this->assertRowsExist($chain);
 	}
 
+	public function testACascadeToAsManyRowsAsAllowedDeletesThemAll(): void {
+		[$alpha, $tasks] = $this->createProjectWithCascadingTasks(RowDeletionPlanner::MAX_CASCADED_ROWS);
+
+		$this->rowService->delete($alpha, null, self::USER);
+
+		$this->assertRowsGone([$alpha, ...$tasks]);
+	}
+
+	public function testACascadeToMoreRowsThanAllowedDeletesNothing(): void {
+		[$alpha, $tasks] = $this->createProjectWithCascadingTasks(RowDeletionPlanner::MAX_CASCADED_ROWS + 1);
+
+		$refusal = $this->refusalOf(fn () => $this->rowService->delete($alpha, null, self::USER));
+
+		$this->assertSame(RowDeleteRefusedError::REASON_TOO_MANY, $refusal->reason);
+		$this->assertSame('Nothing was deleted, because the delete would cascade through relations to more than 1000 rows.', $refusal->getMessage());
+		$this->assertRowsExist([$alpha, ...$tasks]);
+		$this->assertSame([], $this->deletedEvents);
+	}
+
+	public function testATableDeleteCascadingToMoreRowsThanAllowedDeletesNothing(): void {
+		[$alpha, $tasks] = $this->createProjectWithCascadingTasks(RowDeletionPlanner::MAX_CASCADED_ROWS + 1);
+
+		$refusal = $this->refusalOf(fn () => $this->rowService->deleteAllByTable($this->projectTableId, self::USER));
+
+		$this->assertSame(RowDeleteRefusedError::REASON_TOO_MANY, $refusal->reason);
+		$this->assertRowsExist([$alpha, ...$tasks]);
+	}
+
 	public function testABulkDeleteWithOneRefusedRowDeletesNothing(): void {
 		$project = $this->relation($this->taskTableId, 'Project', $this->projectTableId, [Column::RELATION_ON_DELETE => 'restrict']);
 		$alpha = $this->createProject('Alpha');
@@ -584,6 +611,20 @@ class RowDeletionDatabaseTest extends DatabaseTestCase {
 			return $e;
 		}
 		$this->fail('The delete was not refused.');
+	}
+
+	/**
+	 * @return array{int, list<int>} a project and the tasks pointing at it, which go when it goes
+	 */
+	private function createProjectWithCascadingTasks(int $taskCount): array {
+		$project = $this->relation($this->taskTableId, 'Project', $this->projectTableId, [Column::RELATION_ON_TARGET_DELETE => 'cascade']);
+		$alpha = $this->createProject('Alpha');
+		$tasks = [];
+		for ($i = 0; $i < $taskCount; $i++) {
+			$tasks[] = $taskId = $this->createTestRow($this->taskTableId)['id'];
+			$this->insertLink($taskId, $project, $alpha, null);
+		}
+		return [$alpha, $tasks];
 	}
 
 	/**

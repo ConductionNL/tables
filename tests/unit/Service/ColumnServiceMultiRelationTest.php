@@ -55,6 +55,7 @@ class ColumnServiceMultiRelationTest extends TestCase {
 		$permissionsService->method('canCreateColumns')->willReturn(true);
 		$permissionsService->method('canUpdateColumnsByTableId')->willReturn(true);
 		$permissionsService->method('canReadRelationTarget')->willReturn(true);
+		$permissionsService->method('canDeleteRowsInRelationTarget')->willReturn(true);
 
 		$table = new Table();
 		$table->setId(self::TABLE_ID);

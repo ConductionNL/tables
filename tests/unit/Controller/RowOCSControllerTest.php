@@ -599,6 +599,7 @@ class RowOCSControllerTest extends TestCase {
 		return [
 			'a restricting link' => [RowDeleteRefusedError::REASON_RESTRICTED, Http::STATUS_CONFLICT],
 			'a cascade too deep' => [RowDeleteRefusedError::REASON_TOO_DEEP, Http::STATUS_CONFLICT],
+			'a cascade to too many rows' => [RowDeleteRefusedError::REASON_TOO_MANY, Http::STATUS_CONFLICT],
 			'a cascade without permission' => [RowDeleteRefusedError::REASON_NO_PERMISSION, Http::STATUS_FORBIDDEN],
 		];
 	}

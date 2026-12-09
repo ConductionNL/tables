@@ -344,7 +344,7 @@ class RowOCSController extends AOCSController {
 	 * 200: Row deleted
 	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
-	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]

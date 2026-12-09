@@ -140,14 +140,17 @@ class RowCellRelationMapper extends RowCellMapperSuper implements IPositionedRow
 		$qb->select('c.column_id', 'c.row_id', 'c.value')
 			->from($this->tableName, 'c')
 			->innerJoin('c', 'tables_row_sleeves', 's', $qb->expr()->eq('s.id', 'c.value'))
-			->where($qb->expr()->in('c.column_id', $qb->createNamedParameter($columnIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->where($qb->expr()->in('c.column_id', $qb->createParameter('columns')))
 			->andWhere($qb->expr()->eq('s.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
 		$links = [];
-		$result = $qb->executeQuery();
-		while ($cell = $result->fetchAssociative()) {
-			$links[] = ['columnId' => (int)$cell['column_id'], 'rowId' => (int)$cell['row_id'], 'targetId' => (int)$cell['value']];
+		foreach (array_chunk($columnIds, self::DB_CHUNK_SIZE) as $columnChunk) {
+			$qb->setParameter('columns', $columnChunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$result = $qb->executeQuery();
+			while ($cell = $result->fetchAssociative()) {
+				$links[] = ['columnId' => (int)$cell['column_id'], 'rowId' => (int)$cell['row_id'], 'targetId' => (int)$cell['value']];
+			}
+			$result->closeCursor();
 		}
-		$result->closeCursor();
 		return $links;
 	}
 
@@ -168,9 +171,12 @@ class RowCellRelationMapper extends RowCellMapperSuper implements IPositionedRow
 			->from('tables_row_sleeves')
 			->where($rowsOfTable->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
 		$qb->delete($this->tableName)
-			->where($qb->expr()->in('column_id', $qb->createNamedParameter($columnIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->where($qb->expr()->in('column_id', $qb->createParameter('columns')))
 			->andWhere($qb->expr()->in('value', $qb->createFunction($rowsOfTable->getSQL())));
-		$qb->executeStatement();
+		foreach (array_chunk($columnIds, self::DB_CHUNK_SIZE) as $columnChunk) {
+			$qb->setParameter('columns', $columnChunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$qb->executeStatement();
+		}
 	}
 
 	/**
@@ -187,17 +193,20 @@ class RowCellRelationMapper extends RowCellMapperSuper implements IPositionedRow
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('column_id', 'row_id', 'value')
 			->from($this->tableName)
-			->where($qb->expr()->in('column_id', $qb->createNamedParameter($columnIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->where($qb->expr()->in('column_id', $qb->createParameter('columns')))
 			->andWhere($qb->expr()->in($matchedField, $qb->createParameter('ids')))
 			->andWhere($qb->expr()->isNotNull('value'));
 		$links = [];
-		foreach (array_chunk($ids, self::DB_CHUNK_SIZE) as $chunk) {
-			$qb->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
-			$result = $qb->executeQuery();
-			while ($cell = $result->fetchAssociative()) {
-				$links[] = ['columnId' => (int)$cell['column_id'], 'rowId' => (int)$cell['row_id'], 'targetId' => (int)$cell['value']];
+		foreach (array_chunk($columnIds, self::DB_CHUNK_SIZE) as $columnChunk) {
+			$qb->setParameter('columns', $columnChunk, IQueryBuilder::PARAM_INT_ARRAY);
+			foreach (array_chunk($ids, self::DB_CHUNK_SIZE) as $chunk) {
+				$qb->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+				$result = $qb->executeQuery();
+				while ($cell = $result->fetchAssociative()) {
+					$links[] = ['columnId' => (int)$cell['column_id'], 'rowId' => (int)$cell['row_id'], 'targetId' => (int)$cell['value']];
+				}
+				$result->closeCursor();
 			}
-			$result->closeCursor();
 		}
 		return $links;
 	}
