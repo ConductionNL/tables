@@ -17,7 +17,10 @@
         },
         "notes": {
             "title": "Notes",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "x-tables-column-id": 102,
             "x-tables-uuid": "0192a6e4-0000-7000-8000-000000000102",
             "x-tables-type": "text",
@@ -25,7 +28,10 @@
         },
         "profile": {
             "title": "Profile",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "contentMediaType": "text/html",
             "x-tables-column-id": 103,
             "x-tables-uuid": "0192a6e4-0000-7000-8000-000000000103",
@@ -34,7 +40,10 @@
         },
         "website": {
             "title": "Website",
-            "type": "object",
+            "type": [
+                "object",
+                "null"
+            ],
             "properties": {
                 "title": {
                     "type": "string"
@@ -75,7 +84,10 @@
         },
         "homepage": {
             "title": "Homepage",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "format": "uri",
             "x-tables-format": "url",
             "examples": [
@@ -88,7 +100,10 @@
         },
         "postcode": {
             "title": "Postcode",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "x-tables-format": "nl.postcode",
             "examples": [
                 "1234 AB"
@@ -117,7 +132,10 @@
         },
         "bsn": {
             "title": "BSN",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "x-tables-format": "nl.bsn",
             "x-tables-broken": true,
             "x-tables-column-id": 108,
@@ -127,7 +145,10 @@
         },
         "revenue": {
             "title": "Revenue",
-            "type": "number",
+            "type": [
+                "number",
+                "null"
+            ],
             "minimum": 0,
             "x-tables-decimals": 2,
             "x-tables-prefix": "€",
@@ -138,7 +159,10 @@
         },
         "employees": {
             "title": "Employees",
-            "type": "integer",
+            "type": [
+                "integer",
+                "null"
+            ],
             "default": 1,
             "x-tables-decimals": 0,
             "x-tables-column-id": 110,
@@ -148,7 +172,10 @@
         },
         "rating": {
             "title": "Rating",
-            "type": "integer",
+            "type": [
+                "integer",
+                "null"
+            ],
             "minimum": 0,
             "maximum": 5,
             "x-tables-decimals": 0,
@@ -159,7 +186,10 @@
         },
         "progress": {
             "title": "Progress",
-            "type": "integer",
+            "type": [
+                "integer",
+                "null"
+            ],
             "minimum": 0,
             "maximum": 100,
             "x-tables-decimals": 0,
@@ -171,10 +201,14 @@
         },
         "status": {
             "title": "Status",
-            "type": "integer",
+            "type": [
+                "integer",
+                "null"
+            ],
             "enum": [
                 1,
-                2
+                2,
+                null
             ],
             "default": 1,
             "x-tables-options": [
@@ -194,7 +228,10 @@
         },
         "sectors": {
             "title": "Sectors",
-            "type": "array",
+            "type": [
+                "array",
+                "null"
+            ],
             "items": {
                 "type": "integer",
                 "enum": [
@@ -223,7 +260,10 @@
         },
         "active": {
             "title": "Active",
-            "type": "boolean",
+            "type": [
+                "boolean",
+                "null"
+            ],
             "default": true,
             "x-tables-column-id": 115,
             "x-tables-uuid": "0192a6e4-0000-7000-8000-000000000115",
@@ -232,7 +272,10 @@
         },
         "last_contact": {
             "title": "Last contact",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "format": "date-time",
             "x-tables-column-id": 116,
             "x-tables-uuid": "0192a6e4-0000-7000-8000-000000000116",
@@ -241,7 +284,10 @@
         },
         "since": {
             "title": "Customer since",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "format": "date",
             "x-tables-default": "today",
             "x-tables-column-id": 117,
@@ -251,7 +297,10 @@
         },
         "call_at": {
             "title": "Call at",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "pattern": "^[0-9]{2}:[0-9]{2}$",
             "x-tables-column-id": 118,
             "x-tables-uuid": "0192a6e4-0000-7000-8000-000000000118",
@@ -260,7 +309,10 @@
         },
         "owner": {
             "title": "Owner",
-            "type": "array",
+            "type": [
+                "array",
+                "null"
+            ],
             "items": {
                 "type": "object",
                 "properties": {
@@ -283,7 +335,14 @@
                 "selectGroups": false,
                 "selectTeams": false,
                 "showUserStatus": true,
-                "default": []
+                "default": [
+                    {
+                        "id": "alice",
+                        "type": 0,
+                        "key": "users-alice",
+                        "displayName": "Alice"
+                    }
+                ]
             },
             "x-tables-column-id": 119,
             "x-tables-uuid": "0192a6e4-0000-7000-8000-000000000119",
@@ -292,7 +351,10 @@
         },
         "contact": {
             "title": "Contact person",
-            "type": "string",
+            "type": [
+                "string",
+                "null"
+            ],
             "format": "uuid",
             "x-tables-column-id": 120,
             "x-tables-uuid": "0192a6e4-0000-7000-8000-000000000120",
@@ -304,6 +366,18 @@
                 "labelColumn": 12,
                 "width": 200
             }
+        },
+        "nickname": {
+            "title": "Nickname",
+            "type": [
+                "string",
+                "null"
+            ],
+            "default": "none",
+            "x-tables-column-id": 121,
+            "x-tables-uuid": "0192a6e4-0000-7000-8000-000000000121",
+            "x-tables-type": "text",
+            "x-tables-subtype": "line"
         }
     },
     "required": [
