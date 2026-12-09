@@ -394,6 +394,7 @@ class ColumnService extends SuperService {
 			$previousFormat = $item->getFormat();
 			$previousAllowedPattern = $item->getTextAllowedPattern();
 			$wasMultiRelation = $item->isMultiRelation();
+			$previousMaxItems = $item->isArrayColumn() ? $item->getArrayMaxItems() : null;
 
 			if ($title !== null) {
 				$item->setTitle($title);
@@ -466,6 +467,7 @@ class ColumnService extends SuperService {
 			if ($checksValuesDifferently) {
 				$this->assertAllowedPatternIsUsable($item);
 			}
+			$lowersMaxItems = $previousMaxItems !== null && $item->isArrayColumn() && $item->getArrayMaxItems() < $previousMaxItems;
 
 			$this->updateMetadata($item, $userId);
 			try {
@@ -474,9 +476,17 @@ class ColumnService extends SuperService {
 					// the targets a row holds become a list of one, or the one target of the row
 					$this->rowCellRelationMapper->setPositionForColumn($updatedColumn->getId(), $updatedColumn->isMultiRelation() ? 0 : null);
 				}
-				// stored values are kept when they fail the new criteria; the count tells how many do
-				if ($checksValuesDifferently) {
-					$updatedColumn->setFailingValuesCount($this->countFailingValues($updatedColumn));
+				// stored values are kept when they fail the new criteria; the count tells how many do:
+				// the values (elements of an array) that fail the format, plus the array cells that
+				// hold more elements than a lowered limit allows. When one of the counts fails there
+				// is no count: the other one alone would be too low
+				$failingValuesCount = $checksValuesDifferently ? $this->countFailingValues($updatedColumn) : null;
+				if ($lowersMaxItems) {
+					$cellsOverTheLimit = $this->countCellsOverTheLimit($updatedColumn);
+					$failingValuesCount = $failingValuesCount === false || $cellsOverTheLimit === false ? false : ($failingValuesCount ?? 0) + $cellsOverTheLimit;
+				}
+				if ($checksValuesDifferently || $lowersMaxItems) {
+					$updatedColumn->setFailingValuesCount($failingValuesCount === false ? null : $failingValuesCount);
 				}
 
 				$this->activityManager->triggerEvent(
@@ -653,24 +663,42 @@ class ColumnService extends SuperService {
 	/**
 	 * The count is only informative and the column is already stored, so a failure to count is
 	 * logged and leaves the count out instead of failing the update.
+	 *
+	 * @return int|null|false null when the column has no format to check, false when the count failed
 	 */
-	private function countFailingValues(Column $column): ?int {
+	private function countFailingValues(Column $column): int|null|false {
 		try {
 			return $this->formatValueValidator->countFailingValues($column);
 		} catch (Exception $e) {
 			$this->logger->error('Could not count the values of column ' . $column->getId() . ' that fail its criteria', ['exception' => $e]);
-			return null;
+			return false;
 		}
 	}
 
 	/**
-	 * Text columns with a format check values against their allowed pattern, so it has to compile.
+	 * Like countFailingValues(): a failure to count the array cells over a lowered limit is logged
+	 * and leaves the count out.
+	 *
+	 * @return int|false false when the count failed
+	 */
+	private function countCellsOverTheLimit(Column $column): int|false {
+		try {
+			return $this->formatValueValidator->countCellsOverTheLimit($column);
+		} catch (Exception $e) {
+			$this->logger->error('Could not count the cells of column ' . $column->getId() . ' that hold more elements than allowed', ['exception' => $e]);
+			return false;
+		}
+	}
+
+	/**
+	 * Text columns with a format, and arrays of text whose elements have one, check values
+	 * against their allowed pattern, so it has to compile.
 	 *
 	 * @throws BadRequestError
 	 */
 	private function assertAllowedPatternIsUsable(Column $column): void {
 		$allowedPattern = (string)$column->getTextAllowedPattern();
-		if ($column->getType() !== Column::TYPE_TEXT || $column->getFormat() === null || $allowedPattern === '') {
+		if ($column->getStorageType() !== Column::TYPE_TEXT || $column->getFormat() === null || $allowedPattern === '') {
 			return;
 		}
 		$this->formatValueValidator->assertPatternIsUsable($allowedPattern);
@@ -1065,6 +1093,8 @@ class ColumnService extends SuperService {
 		$item->setUsergroupSelectTeams($column['usergroupSelectTeams']);
 		$item->setShowUserStatus($column['showUserStatus']);
 		$item->setCustomSettings($this->setRelationTargetAuthor(json_encode($column['customSettings']) ?: null, $this->userId));
+		// an array column of an unknown element type could not be read or written
+		$this->assertArrayColumnIsValid($item);
 		$this->dropUnusableAllowedPattern($table, $item);
 
 		try {
