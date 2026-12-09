@@ -42,6 +42,9 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesColumn from ResponseDefinitions
  */
 class ColumnService extends SuperService {
+	// length of tables_columns.format and tables_formats.technical_name
+	private const FORMAT_NAME_MAX_LENGTH = 64;
+
 	/** @var array<int, int[]> Per-request cache of sorted column-id order, keyed by tableId. */
 	private array $columnOrderCache = [];
 
@@ -306,6 +309,7 @@ class ColumnService extends SuperService {
 		$item->setTitle($newTitle);
 		$item->setTableId($table->getId());
 		$item->setCustomSettings($this->authorizeRelationTarget($item->getCustomSettings(), $userId));
+		$this->assertMayConstrainTargetDeletes($item, null, $userId);
 		$this->updateMetadata($item, $userId, true);
 
 		try {
@@ -391,6 +395,7 @@ class ColumnService extends SuperService {
 			$previousFormat = $item->getFormat();
 			$previousAllowedPattern = $item->getTextAllowedPattern();
 			$wasMultiRelation = $item->isMultiRelation();
+			$previousMaxItems = $item->isArrayColumn() ? $item->getArrayMaxItems() : null;
 
 			if ($title !== null) {
 				$item->setTitle($title);
@@ -451,7 +456,9 @@ class ColumnService extends SuperService {
 			$item->setUsergroupSelectTeams($columnDto->getUsergroupSelectTeams());
 			$item->setShowUserStatus($columnDto->getShowUserStatus());
 			$this->validateCustomSettings($columnDto->getCustomSettings());
-			$item->setCustomSettings($this->authorizeRelationTarget($columnDto->getCustomSettings(), $userId, $item->getCustomSettings()));
+			$storedSettings = $item->getCustomSettings();
+			$item->setCustomSettings($this->authorizeRelationTarget($columnDto->getCustomSettings(), $userId, $storedSettings));
+			$this->assertMayConstrainTargetDeletes($item, $storedSettings, $userId);
 			$this->assertArrayColumnIsValid($item);
 			$switchesTargetCount = $item->getType() === Column::TYPE_RELATION && $item->isMultiRelation() !== $wasMultiRelation;
 			if ($switchesTargetCount && $wasMultiRelation) {
@@ -463,6 +470,7 @@ class ColumnService extends SuperService {
 			if ($checksValuesDifferently) {
 				$this->assertAllowedPatternIsUsable($item);
 			}
+			$lowersMaxItems = $previousMaxItems !== null && $item->isArrayColumn() && $item->getArrayMaxItems() < $previousMaxItems;
 
 			$this->updateMetadata($item, $userId);
 			try {
@@ -471,9 +479,17 @@ class ColumnService extends SuperService {
 					// the targets a row holds become a list of one, or the one target of the row
 					$this->rowCellRelationMapper->setPositionForColumn($updatedColumn->getId(), $updatedColumn->isMultiRelation() ? 0 : null);
 				}
-				// stored values are kept when they fail the new criteria; the count tells how many do
-				if ($checksValuesDifferently) {
-					$updatedColumn->setFailingValuesCount($this->formatValueValidator->countFailingValues($updatedColumn));
+				// stored values are kept when they fail the new criteria; the count tells how many do:
+				// the values (elements of an array) that fail the format, plus the array cells that
+				// hold more elements than a lowered limit allows. When one of the counts fails there
+				// is no count: the other one alone would be too low
+				$failingValuesCount = $checksValuesDifferently ? $this->countFailingValues($updatedColumn) : null;
+				if ($lowersMaxItems) {
+					$cellsOverTheLimit = $this->countCellsOverTheLimit($updatedColumn);
+					$failingValuesCount = $failingValuesCount === false || $cellsOverTheLimit === false ? false : ($failingValuesCount ?? 0) + $cellsOverTheLimit;
+				}
+				if ($checksValuesDifferently || $lowersMaxItems) {
+					$updatedColumn->setFailingValuesCount($failingValuesCount === false ? null : $failingValuesCount);
 				}
 
 				$this->activityManager->triggerEvent(
@@ -678,16 +694,60 @@ class ColumnService extends SuperService {
 	}
 
 	/**
-	 * Text columns with a format check values against their allowed pattern, so it has to compile.
+	 * The count is only informative and the column is already stored, so a failure to count is
+	 * logged and leaves the count out instead of failing the update.
+	 *
+	 * @return int|null|false null when the column has no format to check, false when the count failed
+	 */
+	private function countFailingValues(Column $column): int|null|false {
+		try {
+			return $this->formatValueValidator->countFailingValues($column);
+		} catch (Exception $e) {
+			$this->logger->error('Could not count the values of column ' . $column->getId() . ' that fail its criteria', ['exception' => $e]);
+			return false;
+		}
+	}
+
+	/**
+	 * Like countFailingValues(): a failure to count the array cells over a lowered limit is logged
+	 * and leaves the count out.
+	 *
+	 * @return int|false false when the count failed
+	 */
+	private function countCellsOverTheLimit(Column $column): int|false {
+		try {
+			return $this->formatValueValidator->countCellsOverTheLimit($column);
+		} catch (Exception $e) {
+			$this->logger->error('Could not count the cells of column ' . $column->getId() . ' that hold more elements than allowed', ['exception' => $e]);
+			return false;
+		}
+	}
+
+	/**
+	 * Text columns with a format, and arrays of text whose elements have one, check values
+	 * against their allowed pattern, so it has to compile.
 	 *
 	 * @throws BadRequestError
 	 */
 	private function assertAllowedPatternIsUsable(Column $column): void {
 		$allowedPattern = (string)$column->getTextAllowedPattern();
-		if ($column->getType() !== Column::TYPE_TEXT || $column->getFormat() === null || $allowedPattern === '') {
+		if ($column->getStorageType() !== Column::TYPE_TEXT || $column->getFormat() === null || $allowedPattern === '') {
 			return;
 		}
 		$this->formatValueValidator->assertPatternIsUsable($allowedPattern);
+	}
+
+	/**
+	 * An import does not fail on an allowed pattern the browser and the server would read
+	 * differently: the column is kept without it.
+	 */
+	private function dropUnusableAllowedPattern(Table $table, Column $column): void {
+		try {
+			$this->assertAllowedPatternIsUsable($column);
+		} catch (BadRequestError) {
+			$column->setTextAllowedPattern(null);
+			$this->logger->warning('Imported column ' . $column->getTitle() . ' of table ' . $table->getId() . ' lost its allowed pattern, which cannot be used to check values.');
+		}
 	}
 
 	private function hasRelationTarget(array $settings): bool {
@@ -743,6 +803,38 @@ class ColumnService extends SuperService {
 			$this->assertCanReadRelationTarget($target['type'], $target['targetId'], $target['labelColumn'], $userId);
 		}
 		return $this->setRelationTargetAuthor($customSettings, $userId);
+	}
+
+	/**
+	 * A relation that cascades or restricts when its targets are deleted decides over deletes
+	 * in the target, so only a user who may delete rows there may set it or point it elsewhere.
+	 * It is not checked again when the user loses that permission later.
+	 *
+	 * @throws PermissionError
+	 */
+	private function assertMayConstrainTargetDeletes(Column $column, ?string $storedSettings, ?string $userId): void {
+		if ($column->getType() !== Column::TYPE_RELATION) {
+			return;
+		}
+		$behaviour = $column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE);
+		$target = $this->parseRelationTarget($column->getCustomSettings());
+		if ($behaviour === Column::RELATION_DELETE_UNLINK || $target === null) {
+			return;
+		}
+		if ($storedSettings !== null) {
+			$stored = new Column();
+			$stored->setType(Column::TYPE_RELATION);
+			$stored->setCustomSettings($storedSettings);
+			$storedTarget = $this->parseRelationTarget($storedSettings);
+			if ($stored->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE) === $behaviour
+				&& $storedTarget !== null
+				&& [$storedTarget['type'], $storedTarget['targetId']] === [$target['type'], $target['targetId']]) {
+				return;
+			}
+		}
+		if (!$this->permissionsService->canDeleteRowsInRelationTarget($target['type'], $target['targetId'], $userId)) {
+			throw new PermissionError($this->l->t('The relation column "%1$s" may only cascade or restrict when its targets are deleted if you may delete rows in its target.', [$column->getTitle()]));
+		}
 	}
 
 	private function getRelationTargetAuthor(?string $customSettings): ?string {
@@ -1019,6 +1111,7 @@ class ColumnService extends SuperService {
 	 *
 	 * @throws InternalError
 	 * @throws BadRequestError when a relation has an unknown delete behaviour
+	 * @throws PermissionError when a relation would cascade or restrict deletes in a target where the user may not delete rows
 	 */
 	public function importColumn(Table $table, array $column): int {
 		if ($column['type'] === Column::TYPE_RELATION && is_array($column['customSettings'] ?? null)) {
@@ -1043,9 +1136,12 @@ class ColumnService extends SuperService {
 		$item->setLastEditAt($column['lastEditAt']);
 		$item->setType($column['type']);
 		$item->setSubtype($column['subtype']);
-		// an imported format is kept even when it is not installed here, which leaves the column broken
+		// an imported format is kept even when it is not installed here, which leaves the column broken;
+		// a name longer than any format's technical name cannot be stored and names no format anywhere
 		$format = $column['format'] ?? null;
-		$item->setFormat(is_string($format) && $format !== '' && Column::acceptsFormat((string)$column['type'], (string)$column['subtype']) ? $format : null);
+		$keepsFormat = is_string($format) && $format !== '' && mb_strlen($format) <= self::FORMAT_NAME_MAX_LENGTH
+			&& Column::acceptsFormat((string)$column['type'], (string)$column['subtype']);
+		$item->setFormat($keepsFormat ? $format : null);
 		$item->setMandatory($column['mandatory']);
 		$item->setDescription($column['description']);
 		$item->setNumberDefault($column['numberDefault']);
@@ -1067,6 +1163,10 @@ class ColumnService extends SuperService {
 		$item->setUsergroupSelectTeams($column['usergroupSelectTeams']);
 		$item->setShowUserStatus($column['showUserStatus']);
 		$item->setCustomSettings($this->setRelationTargetAuthor(json_encode($column['customSettings']) ?: null, $this->userId));
+		$this->assertMayConstrainTargetDeletes($item, null, $this->userId);
+		// an array column of an unknown element type could not be read or written
+		$this->assertArrayColumnIsValid($item);
+		$this->dropUnusableAllowedPattern($table, $item);
 
 		try {
 			$newColumn = $this->mapper->insert($item);

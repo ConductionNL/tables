@@ -37,12 +37,22 @@ class ColumnServiceFormatTest extends TestCase {
 	private const TABLE_ID = 7;
 
 	private ColumnMapper&MockObject $columnMapper;
+	private LoggerInterface&MockObject $logger;
 	private ColumnService $service;
+	private bool $countingFails = false;
+	private bool $countingCellsFails = false;
+	private bool $formatHasNoValuesToCheck = false;
+	private ?Column $insertedColumn = null;
 
 	protected function setUp(): void {
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->columnMapper->method('findAllByTable')->willReturn([]);
-		$this->columnMapper->method('insert')->willReturnArgument(0);
+		$this->columnMapper->method('insert')->willReturnCallback(function (Column $column): Column {
+			// importColumn returns the id the database gave the column
+			$column->setId(5);
+			$this->insertedColumn = $column;
+			return $column;
+		});
 		$this->columnMapper->method('update')->willReturnArgument(0);
 
 		$permissionsService = $this->createMock(PermissionsService::class);
@@ -66,16 +76,29 @@ class ColumnServiceFormatTest extends TestCase {
 		);
 
 		$formatValueValidator = $this->createMock(FormatValueValidator::class);
-		$formatValueValidator->method('countFailingValues')->willReturn(3);
+		$formatValueValidator->method('countFailingValues')->willReturnCallback(function (): ?int {
+			if ($this->countingFails) {
+				throw new \OCP\DB\Exception('The cells cannot be read');
+			}
+			// the validator returns null when the column has no format it checks
+			return $this->formatHasNoValuesToCheck ? null : 3;
+		});
+		$formatValueValidator->method('countCellsOverTheLimit')->willReturnCallback(function (): int {
+			if ($this->countingCellsFails) {
+				throw new \OCP\DB\Exception('The cells cannot be read');
+			}
+			return 4;
+		});
 		$formatValueValidator->method('assertPatternIsUsable')->willReturnCallback(static function (string $pattern): void {
 			if ($pattern === '(') {
 				throw new BadRequestError('The allowed pattern ( cannot be used');
 			}
 		});
 
+		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->service = new ColumnService(
 			$permissionsService,
-			$this->createMock(LoggerInterface::class),
+			$this->logger,
 			'alice',
 			$this->columnMapper,
 			$tableMapper,
@@ -220,6 +243,29 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->service->create('alice', self::TABLE_ID, null, new ColumnDto(title: 'Contact', technicalName: 'contact', type: Column::TYPE_TEXT, subtype: Column::SUBTYPE_TEXT_LINE, textAllowedPattern: '(', format: 'email'));
 	}
 
+	public function testAFailedCountLeavesTheCountOutButKeepsTheUpdate(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, null);
+		$this->countingFails = true;
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email'));
+
+		$this->assertSame('email', $column->getFormat());
+		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
+	}
+
+	public function testImportsAColumnWithoutAnAllowedPatternThatCannotBeUsed(): void {
+		$this->service->importColumn($this->importedTable(), $this->importedColumn('email', '('));
+
+		$this->assertNull($this->insertedColumn?->getTextAllowedPattern());
+		$this->assertSame('email', $this->insertedColumn?->getFormat());
+	}
+
+	public function testImportsAUsableAllowedPattern(): void {
+		$this->service->importColumn($this->importedTable(), $this->importedColumn('email', '^[a-z]+@'));
+
+		$this->assertSame('^[a-z]+@', $this->insertedColumn?->getTextAllowedPattern());
+	}
+
 	public function testRefusesAnExplicitFormatOnASubtypeWithoutFormats(): void {
 		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
 
@@ -289,6 +335,52 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->service->create('alice', self::TABLE_ID, null, $dto);
 	}
 
+	public function testRefusesAnAllowedPatternThatCannotBeUsedOnAnArrayOfText(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The allowed pattern ( cannot be used');
+
+		$this->service->create('alice', self::TABLE_ID, null, new ColumnDto(title: 'Contacts', technicalName: 'contacts', type: Column::TYPE_ARRAY, subtype: 'text-line', textAllowedPattern: '(', format: 'email'));
+	}
+
+	public function testImportsAnArrayColumn(): void {
+		$this->columnMapper->expects($this->once())->method('insert')->willReturnCallback(static function (Column $column): Column {
+			$column->setId(12);
+			return $column;
+		});
+
+		$this->assertSame(12, $this->service->importColumn($this->importedTable(), $this->importedListColumn(Column::TYPE_ARRAY, 'number')));
+	}
+
+	public function testRefusesToImportAnArrayColumnOfAnUnknownElementType(): void {
+		$this->columnMapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+
+		$this->service->importColumn($this->importedTable(), $this->importedListColumn(Column::TYPE_ARRAY, 'selection'));
+	}
+
+	private function importedTable(): Table {
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$table->setOwnership('alice');
+		return $table;
+	}
+
+	/**
+	 * @return array<string, mixed> a column as a user migration exports it
+	 */
+	private function importedListColumn(string $type, string $subtype): array {
+		return [
+			'title' => 'List', 'technicalName' => 'list', 'createdAt' => '2026-12-01 10:00:00', 'lastEditAt' => '2026-12-01 10:00:00',
+			'type' => $type, 'subtype' => $subtype, 'format' => null, 'mandatory' => false, 'description' => '',
+			'numberDefault' => null, 'numberMin' => null, 'numberMax' => null, 'numberDecimals' => null, 'numberPrefix' => '', 'numberSuffix' => '',
+			'textDefault' => null, 'textAllowedPattern' => null, 'textMaxLength' => null, 'textUnique' => false,
+			'selectionOptions' => [], 'selectionDefault' => null, 'datetimeDefault' => null,
+			'usergroupDefault' => null, 'usergroupMultipleItems' => false, 'usergroupSelectUsers' => false, 'usergroupSelectGroups' => false, 'usergroupSelectTeams' => false, 'showUserStatus' => false,
+			'customSettings' => [],
+		];
+	}
+
 	public function testCreatesAnArrayColumnWithItsLimit(): void {
 		$column = $this->service->create('alice', self::TABLE_ID, null, new ColumnDto(title: 'List', technicalName: 'list', type: Column::TYPE_ARRAY, subtype: 'number', customSettings: '{"arrayMaxItems":1000}'));
 
@@ -324,6 +416,173 @@ class ColumnServiceFormatTest extends TestCase {
 		$column = $this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_ARRAY, subtype: 'datetime-date'));
 
 		$this->assertSame('datetime-date', $column->getSubtype());
+	}
+
+	/**
+	 * @return array<string, array{?string, string, ?string, bool}>
+	 */
+	public static function importedPatternProvider(): array {
+		return [
+			'unusable pattern on a column with a format' => ['email', '(', null, true],
+			'usable pattern on a column with a format' => ['email', '^[a-z]+@example\\.org$', '^[a-z]+@example\\.org$', false],
+			'pattern on a column without a format' => [null, '(', '(', false],
+		];
+	}
+
+	/**
+	 * @dataProvider importedPatternProvider
+	 */
+	public function testImportKeepsTheColumnAndDropsOnlyAnUnusablePattern(?string $format, string $pattern, ?string $storedPattern, bool $warns): void {
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$table->setOwnership('alice');
+		$inserted = null;
+		$this->columnMapper->expects($this->once())->method('insert')->willReturnCallback(static function (Column $column) use (&$inserted): Column {
+			$column->setId(12);
+			$inserted = $column;
+			return $column;
+		});
+		$this->logger->expects($warns ? $this->once() : $this->never())->method('warning')
+			->with($this->logicalAnd($this->stringContains('Postcode'), $this->stringContains((string)self::TABLE_ID), $this->logicalNot($this->stringContains($pattern))));
+
+		$this->service->importColumn($table, $this->importedColumn($format, $pattern));
+
+		$this->assertInstanceOf(Column::class, $inserted);
+		$this->assertSame($storedPattern, $inserted->getTextAllowedPattern());
+		$this->assertSame($format, $inserted->getFormat());
+	}
+
+	public function testLoweringTheLimitOfAnArrayCountsTheCellsOverIt(): void {
+		$this->givenStoredArrayColumn(10, null);
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(2, $column->getArrayMaxItems());
+		$this->assertSame(4, $column->jsonSerialize()['failingValuesCount']);
+	}
+
+	public function testLoweringTheLimitAndSettingAFormatCountsBoth(): void {
+		$this->givenStoredArrayColumn(10, null);
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(3 + 4, $column->jsonSerialize()['failingValuesCount']);
+	}
+
+	public function testAFailedCountOfTheCellsOverTheLimitLeavesTheCountOutButKeepsTheUpdate(): void {
+		$this->givenStoredArrayColumn(10, null);
+		$this->countingCellsFails = true;
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(2, $column->getArrayMaxItems());
+		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
+	}
+
+	public function testAFailedCountOfTheFailingValuesLeavesTheCountOutWhenTheCellsAreCounted(): void {
+		$this->givenStoredArrayColumn(10, null);
+		$this->countingFails = true;
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(2, $column->getArrayMaxItems());
+		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
+	}
+
+	public function testLoweringTheLimitWithoutAFormatToCheckCountsOnlyTheCells(): void {
+		$this->givenStoredArrayColumn(10, null);
+		$this->formatHasNoValuesToCheck = true;
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(4, $column->jsonSerialize()['failingValuesCount']);
+	}
+
+	public function testRaisingOrKeepingTheLimitOfAnArrayCountsNothing(): void {
+		$this->givenStoredArrayColumn(10, 'email');
+
+		$raised = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":20}'));
+		$this->assertArrayNotHasKey('failingValuesCount', $raised->jsonSerialize());
+	}
+
+	private function givenStoredArrayColumn(int $maxItems, ?string $format): void {
+		$column = new Column();
+		$column->setId(1);
+		$column->setTableId(self::TABLE_ID);
+		$column->setTitle('Contacts');
+		$column->setCreatedBy('alice');
+		$column->setType(Column::TYPE_ARRAY);
+		$column->setSubtype('text-line');
+		$column->setFormat($format);
+		$column->setCustomSettings(json_encode([Column::ARRAY_MAX_ITEMS => $maxItems]));
+		$this->columnMapper->method('find')->willReturn($column);
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function importedColumn(?string $format, string $pattern): array {
+		return [
+			'title' => 'Postcode', 'technicalName' => 'postcode', 'createdAt' => '2026-01-01 00:00:00', 'lastEditAt' => '2026-01-01 00:00:00',
+			'type' => Column::TYPE_TEXT, 'subtype' => Column::SUBTYPE_TEXT_LINE, 'format' => $format, 'mandatory' => false, 'description' => '',
+			'numberDefault' => null, 'numberMin' => null, 'numberMax' => null, 'numberDecimals' => null, 'numberPrefix' => null, 'numberSuffix' => null,
+			'textDefault' => null, 'textAllowedPattern' => $pattern, 'textMaxLength' => null, 'textUnique' => false,
+			'selectionOptions' => [], 'selectionDefault' => null, 'datetimeDefault' => null,
+			'usergroupDefault' => null, 'usergroupMultipleItems' => false, 'usergroupSelectUsers' => false, 'usergroupSelectGroups' => false,
+			'usergroupSelectTeams' => false, 'showUserStatus' => false, 'customSettings' => [],
+		];
+	}
+
+	public function testImportKeepsAFormatThatIsNotInstalled(): void {
+		$this->assertSame('postcode', $this->importedFormat(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'postcode'));
+	}
+
+	public function testImportDropsAFormatOnAColumnThatCannotHaveOne(): void {
+		$this->assertNull($this->importedFormat(Column::TYPE_TEXT, 'long', 'email'));
+	}
+
+	public function testImportDropsAFormatNameTooLongToStore(): void {
+		$this->assertNull($this->importedFormat(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, str_repeat('a', 65)));
+		$this->assertSame(str_repeat('a', 64), $this->importedFormat(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, str_repeat('a', 64)));
+	}
+
+	private function importedFormat(string $type, string $subtype, string $format): ?string {
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$table->setOwnership('alice');
+		$this->service->importColumn($table, [
+			'title' => 'Contact',
+			'technicalName' => 'contact',
+			'createdAt' => '2026-10-20 09:00:00',
+			'lastEditAt' => '2026-10-20 09:00:00',
+			'type' => $type,
+			'subtype' => $subtype,
+			'format' => $format,
+			'mandatory' => false,
+			'description' => '',
+			'numberDefault' => null,
+			'numberMin' => null,
+			'numberMax' => null,
+			'numberDecimals' => null,
+			'numberPrefix' => null,
+			'numberSuffix' => null,
+			'textDefault' => null,
+			'textAllowedPattern' => null,
+			'textMaxLength' => null,
+			'textUnique' => false,
+			'selectionOptions' => [],
+			'selectionDefault' => null,
+			'datetimeDefault' => null,
+			'usergroupDefault' => null,
+			'usergroupMultipleItems' => null,
+			'usergroupSelectUsers' => null,
+			'usergroupSelectGroups' => null,
+			'usergroupSelectTeams' => null,
+			'showUserStatus' => null,
+			'customSettings' => [],
+		]);
+		$this->assertInstanceOf(Column::class, $this->insertedColumn);
+		return $this->insertedColumn->getFormat();
 	}
 
 	private function dto(string $type, string $subtype, string $format): ColumnDto {

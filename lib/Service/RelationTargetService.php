@@ -12,11 +12,13 @@ namespace OCA\Tables\Service;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\ContextNodeRelation;
 use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\ResponseDefinitions;
@@ -31,8 +33,11 @@ use OCP\DB\Exception;
  * instance that has them. Exports replace them by a reference: the uuid of the target, the slugs of
  * the application and of the target in it when the column's table and the target share exactly one
  * application, and the uuid and technical name of the label column. An import resolves the
- * reference by uuid, then by the slugs, and only to a target the importing user can read; an
- * unresolved target leaves the column without one.
+ * reference by uuid, then by the slugs, and only to a target the importing user can read and in
+ * which it finds the label column; an unresolved target leaves the column without one.
+ *
+ * The automatic slugs (application_<id>, table_<id>, view_<id>) are made of ids of one instance
+ * too, so a reference carries only slugs that were given.
  *
  * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  */
@@ -46,6 +51,12 @@ class RelationTargetService {
 		Column::RELATION_TARGET_ID,
 		Column::RELATION_LABEL_COLUMN,
 		Column::RELATION_TARGET_SET_BY,
+	];
+
+	/** The keys of custom settings that say what a delete does to linked rows */
+	private const DELETE_SETTINGS = [
+		Column::RELATION_ON_DELETE,
+		Column::RELATION_ON_TARGET_DELETE,
 	];
 
 	public function __construct(
@@ -67,7 +78,7 @@ class RelationTargetService {
 	 * @throws InternalError
 	 */
 	public function exportSettings(Column $column, ?string $userId, ?int $applicationId = null): array {
-		$settings = self::withoutTarget($column->getCustomSettingsArray());
+		$settings = self::withDeleteBehaviours($column, self::withoutTarget($column->getCustomSettingsArray()));
 		$reference = $this->reference($column, $userId, $applicationId);
 		if ($reference !== null) {
 			$settings[self::REFERENCE] = $reference;
@@ -113,6 +124,35 @@ class RelationTargetService {
 	}
 
 	/**
+	 * Custom settings of a relation as an export carries them: what a delete does to linked rows
+	 * is stated, also when it unlinks, so that an import can tell it from an export without it.
+	 *
+	 * @param array<array-key, mixed> $settings
+	 * @return array<array-key, mixed>
+	 */
+	public static function withDeleteBehaviours(Column $column, array $settings): array {
+		if ($column->getType() !== Column::TYPE_RELATION) {
+			return $settings;
+		}
+		foreach (self::DELETE_SETTINGS as $deleteSetting) {
+			$settings[$deleteSetting] = $column->getRelationDeleteBehaviour($deleteSetting);
+		}
+		return $settings;
+	}
+
+	/**
+	 * Imported custom settings of an existing relation, which keeps what a delete does to linked
+	 * rows where the import does not state it: it comes from an export that did not have it yet.
+	 *
+	 * @param array<array-key, mixed> $incoming
+	 * @param array<array-key, mixed> $stored
+	 * @return array<array-key, mixed>
+	 */
+	public static function withStoredDeleteBehaviours(array $incoming, array $stored): array {
+		return $incoming + array_intersect_key($stored, array_flip(self::DELETE_SETTINGS));
+	}
+
+	/**
 	 * Custom settings without the target, as a column is created by an import before its
 	 * reference is resolved.
 	 *
@@ -141,7 +181,7 @@ class RelationTargetService {
 		}
 
 		$valid = ['type' => $reference['type'], 'uuid' => $reference['uuid']];
-		if (self::isSlug($reference['application'] ?? null) && self::isSlug($reference['node'] ?? null)) {
+		if (self::isGivenSlugPair($reference['application'] ?? null, $reference['node'] ?? null)) {
 			$valid['application'] = $reference['application'];
 			$valid['node'] = $reference['node'];
 		}
@@ -157,6 +197,19 @@ class RelationTargetService {
 	}
 
 	/**
+	 * The reference in an imported column, when it is a relation column with a valid one.
+	 *
+	 * @param array<array-key, mixed> $column a column as a scheme carries it, with its type and custom settings
+	 * @return ?TablesRelationTarget
+	 */
+	public static function referenceOfColumn(array $column): ?array {
+		if (($column['type'] ?? null) !== Column::TYPE_RELATION || !is_array($column['customSettings'] ?? null)) {
+			return null;
+		}
+		return self::referenceIn($column['customSettings']);
+	}
+
+	/**
 	 * The key of a node created by an import, by the uuid the import gave it.
 	 *
 	 * @param 'table'|'view' $type
@@ -168,32 +221,73 @@ class RelationTargetService {
 	/**
 	 * Custom settings an import sets on an existing column: the reference resolved to ids, or no
 	 * target when it does not resolve. Settings without a reference come from an export that did
-	 * not have one yet; their ids cannot be trusted, so the column keeps the target it has.
+	 * not have one yet; their ids cannot be trusted, so the column keeps the target it has. Settings
+	 * without a delete behaviour keep the stored one.
 	 *
 	 * @param array<array-key, mixed> $incoming
 	 * @param array<array-key, mixed> $stored
 	 * @param array<string, int> $importedNodes ids of the nodes the import created, by importedNodeKey()
+	 * @param string $columnTitle the title of the column, which a refusal names
 	 * @return array<array-key, mixed>
 	 * @throws InternalError
+	 * @throws BadRequestError when the relation would cascade or restrict in a target where the user may not delete rows
 	 */
-	public function importSettings(array $incoming, array $stored, string $userId, array $importedNodes = []): array {
-		$settings = self::withoutTarget($incoming);
+	public function importSettings(array $incoming, array $stored, string $userId, array $importedNodes = [], string $columnTitle = ''): array {
+		$settings = self::withStoredDeleteBehaviours(self::withoutTarget($incoming), $stored);
 		if (!array_key_exists(self::REFERENCE, $incoming)) {
-			return $settings + array_intersect_key($stored, array_flip(self::TARGET_SETTINGS));
+			$settings += array_intersect_key($stored, array_flip(self::TARGET_SETTINGS));
+		} else {
+			$reference = self::referenceIn($incoming);
+			$resolved = $reference !== null ? $this->resolve($reference, $userId, $importedNodes) : null;
+			$settings = $resolved !== null ? $settings + $resolved : $settings;
 		}
-		$reference = self::referenceIn($incoming);
-		$resolved = $reference !== null ? $this->resolve($reference, $userId, $importedNodes) : null;
-		return $resolved !== null ? $settings + $resolved : $settings;
+		$this->assertMayConstrainTargetDeletes($settings, $stored, $columnTitle, $userId);
+		return $settings;
+	}
+
+	/**
+	 * A relation that cascades or restricts when its targets are deleted decides over deletes in
+	 * the target, so an import may only set it, or point it elsewhere, for a user who may delete
+	 * rows there.
+	 *
+	 * @param array<array-key, mixed> $settings the imported settings, with the target as ids
+	 * @param array<array-key, mixed> $stored the settings the column has, empty for a new column
+	 * @throws BadRequestError
+	 */
+	private function assertMayConstrainTargetDeletes(array $settings, array $stored, string $columnTitle, string $userId): void {
+		$behaviour = self::targetDeleteBehaviour($settings);
+		$type = $settings[Column::RELATION_TYPE] ?? null;
+		$targetId = $settings[Column::RELATION_TARGET_ID] ?? null;
+		if ($behaviour === Column::RELATION_DELETE_UNLINK || !is_string($type) || !is_numeric($targetId)) {
+			return;
+		}
+		$unchanged = self::targetDeleteBehaviour($stored) === $behaviour
+			&& ($stored[Column::RELATION_TYPE] ?? null) === $type
+			&& (int)($stored[Column::RELATION_TARGET_ID] ?? 0) === (int)$targetId;
+		if (!$unchanged && !$this->permissionsService->canDeleteRowsInRelationTarget($type, (int)$targetId, $userId)) {
+			$message = 'The relation column "' . $columnTitle . '" may only cascade or restrict when its targets are deleted if you may delete rows in its target.';
+			throw new BadRequestError($message, 0, null, $message);
+		}
+	}
+
+	/**
+	 * @param array<array-key, mixed> $settings
+	 */
+	private static function targetDeleteBehaviour(array $settings): string {
+		$behaviour = $settings[Column::RELATION_ON_TARGET_DELETE] ?? null;
+		return in_array($behaviour, Column::RELATION_DELETE_BEHAVIOURS, true) ? $behaviour : Column::RELATION_DELETE_UNLINK;
 	}
 
 	/**
 	 * Points a column an import created at the target its reference resolves to, set by the
-	 * importing user. Without a resolved target the column keeps none.
+	 * importing user. Without a resolved target the column keeps none. A relation that cascades
+	 * or restricts when its targets are deleted needs a user who may delete rows in the target.
 	 *
 	 * @param TablesRelationTarget $reference
 	 * @param array<string, int> $importedNodes ids of the nodes the import created, by importedNodeKey()
 	 * @return bool whether the target resolved
 	 * @throws InternalError
+	 * @throws BadRequestError when the relation cascades or restricts in a target where the user may not delete rows
 	 */
 	public function attach(int $columnId, array $reference, string $userId, array $importedNodes = []): bool {
 		$resolved = $this->resolve($reference, $userId, $importedNodes);
@@ -204,6 +298,7 @@ class RelationTargetService {
 			$column = $this->columnMapper->find($columnId);
 			$settings = self::withoutTarget($column->getCustomSettingsArray()) + $resolved;
 			$settings[Column::RELATION_TARGET_SET_BY] = $userId;
+			$this->assertMayConstrainTargetDeletes($settings, [], (string)$column->getTitle(), $userId);
 			$column->setCustomSettings(json_encode($settings, JSON_THROW_ON_ERROR));
 			$this->columnMapper->update($column);
 		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception|\JsonException $e) {
@@ -220,17 +315,18 @@ class RelationTargetService {
 	 * @throws InternalError
 	 */
 	public function canResolve(array $reference, string $userId, array $importedNodeKeys = []): bool {
+		// the label column of a node the import creates is not there yet, an export of it has it
 		return isset($importedNodeKeys[self::importedNodeKey($reference['type'], $reference['uuid'])])
-			|| $this->resolveTarget($reference, $userId, []) !== null;
+			|| $this->resolve($reference, $userId) !== null;
 	}
 
 	/**
-	 * The ids the reference resolves to: the target and, when it is found in the target, the
-	 * label column.
+	 * The ids the reference resolves to: the target and its label column. Without the label column
+	 * a relation has no target (RelationService, ColumnService), so it does not resolve then.
 	 *
 	 * @param TablesRelationTarget $reference
 	 * @param array<string, int> $importedNodes ids of the nodes the import created, by importedNodeKey()
-	 * @return ?array{relationType: 'table'|'view', targetId: int, labelColumn?: int}
+	 * @return ?array{relationType: 'table'|'view', targetId: int, labelColumn: int}
 	 * @throws InternalError
 	 */
 	public function resolve(array $reference, string $userId, array $importedNodes = []): ?array {
@@ -238,12 +334,11 @@ class RelationTargetService {
 		if ($targetId === null) {
 			return null;
 		}
-		$resolved = [Column::RELATION_TYPE => $reference['type'], Column::RELATION_TARGET_ID => $targetId];
 		$labelColumnId = $this->resolveLabelColumn($reference['labelColumn'] ?? [], $reference['type'], $targetId);
-		if ($labelColumnId !== null) {
-			$resolved[Column::RELATION_LABEL_COLUMN] = $labelColumnId;
+		if ($labelColumnId === null) {
+			return null;
 		}
-		return $resolved;
+		return [Column::RELATION_TYPE => $reference['type'], Column::RELATION_TARGET_ID => $targetId, Column::RELATION_LABEL_COLUMN => $labelColumnId];
 	}
 
 	/**
@@ -265,7 +360,7 @@ class RelationTargetService {
 				return $candidate;
 			}
 		}
-		if (!isset($reference['application'], $reference['node'])) {
+		if (!self::isGivenSlugPair($reference['application'] ?? null, $reference['node'] ?? null)) {
 			return null;
 		}
 		return $this->idBySlugs($type, $reference['application'], $reference['node'], $userId);
@@ -361,7 +456,8 @@ class RelationTargetService {
 		} catch (Exception|NotFoundError $e) {
 			throw new InternalError($e->getMessage(), 0, $e);
 		}
-		return ['application' => $application->getSlug(), 'node' => $targetPlaces[$shared[0]]->getSlug()];
+		$slugs = ['application' => $application->getSlug(), 'node' => $targetPlaces[$shared[0]]->getSlug()];
+		return self::isGivenSlugPair($slugs['application'], $slugs['node']) ? $slugs : [];
 	}
 
 	/**
@@ -432,6 +528,17 @@ class RelationTargetService {
 	 */
 	private static function nodeType(string $type): int {
 		return $type === Column::RELATION_TYPE_TABLE ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW;
+	}
+
+	/**
+	 * Whether both are slugs and neither has the automatic form, which is made of ids of one instance.
+	 *
+	 * @psalm-assert-if-true non-empty-string $application
+	 * @psalm-assert-if-true non-empty-string $node
+	 */
+	private static function isGivenSlugPair(mixed $application, mixed $node): bool {
+		return self::isSlug($application) && self::isSlug($node)
+			&& !Context::isDefaultSlug($application) && !ContextNodeRelation::isDefaultSlug($node);
 	}
 
 	/**

@@ -29,6 +29,7 @@ use OCP\Files\IAppData;
 use OCP\Files\IFilenameValidator;
 use OCP\Files\IRootFolder;
 use OCP\Files\Storage\IStorage;
+use OCP\IL10N;
 use OCP\ITempManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\TestCase;
@@ -106,6 +107,8 @@ class ImportServiceArrayTest extends TestCase {
 
 		$appDataFactory = $this->createMock(IAppDataFactory::class);
 		$appDataFactory->method('get')->willReturn($this->createMock(IAppData::class));
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
 		return new ImportService(
 			$this->createMock(PermissionsService::class),
@@ -123,6 +126,7 @@ class ImportServiceArrayTest extends TestCase {
 			$this->createMock(IFilenameValidator::class),
 			$appDataFactory,
 			$this->createMock(AuditLogServiceInterface::class),
+			$l10n,
 		);
 	}
 }

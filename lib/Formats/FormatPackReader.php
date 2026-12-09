@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\FormatMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\FormatRuleError;
+use OCA\Tables\Service\FormatService;
 use OCP\DB\Exception;
 use OCP\IL10N;
 
@@ -21,13 +22,14 @@ use OCP\IL10N;
  * format in it is valid, so a pack is installed completely or not at all.
  *
  * A file has a pack name, a version, an English label and formats by technical name. Each format
- * has an English label, a type, a version, a rule and optionally an example and a note. A rule may
+ * has an English label, a type, a version, a rule and optionally an example and a note. The note is
+ * for whoever maintains the pack file; it is not read. A rule may
  * be {"sameAs": "<technical name>"}, which is replaced by a copy of that format's rule from the
  * same pack or from the installed formats, so what is stored never depends on another format.
  */
 class FormatPackReader {
 	private const PACKS_DIRECTORY = __DIR__ . '/packs';
-	private const PACK_NAME_PATTERN = '/^[a-z][a-z0-9_-]*$/';
+	private const PACK_NAME_PATTERN = '/^[a-z][a-z0-9_-]*$/D';
 
 	public function __construct(
 		private readonly FormatRuleEvaluator $evaluator,
@@ -92,6 +94,9 @@ class FormatPackReader {
 			if (!str_starts_with($technicalName, $name . '.')) {
 				throw $this->badRequest($this->l->t('The format %1$s has to be named %2$s.… to be part of the pack %2$s.', [$technicalName, $name]));
 			}
+			if (strlen($technicalName) > FormatService::TECHNICAL_NAME_MAX_LENGTH || preg_match(FormatService::TECHNICAL_NAME_PATTERN, $technicalName) !== 1) {
+				throw $this->badRequest($this->l->t('The technical name %1$s must contain only lowercase letters, digits, underscores, hyphens and dots, and be at most %2$s characters long.', [$technicalName, FormatService::TECHNICAL_NAME_MAX_LENGTH]));
+			}
 			if (!is_array($definition)) {
 				throw $this->badRequest($this->l->t('The format %1$s in the pack %2$s is not an object.', [$technicalName, $name]));
 			}
@@ -116,6 +121,15 @@ class FormatPackReader {
 		$example = $definition['example'] ?? null;
 		if (!is_string($label) || $label === '' || !is_string($version) || $version === '' || ($example !== null && !is_string($example))) {
 			throw $this->badRequest($this->l->t('The format %1$s needs a label and a version, and its example has to be text.', [$technicalName]));
+		}
+		if (mb_strlen($label) > FormatService::LABEL_MAX_LENGTH) {
+			throw $this->badRequest($this->l->t('The label of the format %1$s must be at most %2$s characters long.', [$technicalName, FormatService::LABEL_MAX_LENGTH]));
+		}
+		if (mb_strlen($version) > FormatService::VERSION_MAX_LENGTH) {
+			throw $this->badRequest($this->l->t('The version of the format %1$s must be at most %2$s characters long.', [$technicalName, FormatService::VERSION_MAX_LENGTH]));
+		}
+		if ($example !== null && mb_strlen($example) > FormatService::EXAMPLE_MAX_LENGTH) {
+			throw $this->badRequest($this->l->t('The example of the format %1$s must be at most %2$s characters long.', [$technicalName, FormatService::EXAMPLE_MAX_LENGTH]));
 		}
 		if (!is_string($type) || !Column::supportsFormats($type)) {
 			throw $this->badRequest($this->l->t('The format %1$s has to be for columns of type text or number.', [$technicalName]));

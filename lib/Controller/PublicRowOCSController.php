@@ -222,7 +222,8 @@ class PublicRowOCSController extends AOCSController {
 	 * The relation columns decide what happens to linked rows: relationOnDelete for the targets of
 	 * the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default)
 	 * removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The
-	 * delete is one unit: when it is refused, nothing is deleted.
+	 * delete is one unit: when it is refused, nothing is deleted. A link share never cascades: a
+	 * delete that would is refused with 403.
 	 *
 	 * @param string $token The share token
 	 * @param int $rowId The row identifier
@@ -231,7 +232,7 @@ class PublicRowOCSController extends AOCSController {
 	 * 200: Row deleted
 	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
-	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 * 500: Internal error
 	 */
 	#[PublicPage]

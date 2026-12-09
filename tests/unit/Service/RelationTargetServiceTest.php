@@ -20,6 +20,7 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RelationTargetService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -35,6 +36,8 @@ class RelationTargetServiceTest extends TestCase {
 	private const TASKS_UUID = '0192a6e4-0000-7000-8000-00000000a002';
 	private const TOP_PEOPLE_UUID = '0192a6e4-0000-7000-8000-00000000b001';
 	private const NAME_UUID = '0192a6e4-0000-7000-8000-00000000c001';
+	/** The label column every readableTable() has, as column 1000 + the id of the table */
+	private const LABEL = ['technicalName' => 'label'];
 
 	/** @var array<int, Table> */
 	private array $tables = [];
@@ -48,6 +51,8 @@ class RelationTargetServiceTest extends TestCase {
 	private array $nodes = [];
 	/** @var array<string, true> readable targets as type:id */
 	private array $readable = [];
+	/** @var array<string, true> targets as type:id where the user may delete rows */
+	private array $deletable = [];
 	/** @var array<int, true> applications the user can access */
 	private array $accessible = [];
 	/** @var list<Column> */
@@ -85,6 +90,7 @@ class RelationTargetServiceTest extends TestCase {
 		)));
 		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$this->permissionsService->method('canReadRelationTarget')->willReturnCallback(fn (string $type, int $id): bool => isset($this->readable[$type . ':' . $id]));
+		$this->permissionsService->method('canDeleteRowsInRelationTarget')->willReturnCallback(fn (string $type, int $id): bool => isset($this->deletable[$type . ':' . $id]));
 		$this->permissionsService->method('canAccessContextById')->willReturnCallback(fn (int $id): bool => isset($this->accessible[$id]));
 
 		$this->service = new RelationTargetService($tableMapper, $viewMapper, $columnMapper, $contextMapper, $nodeMapper, $this->permissionsService);
@@ -175,7 +181,7 @@ class RelationTargetServiceTest extends TestCase {
 		$this->table(3, self::PEOPLE_UUID);
 		$column = $this->relation(7, 'table', 3, 12);
 
-		$this->assertSame(['width' => 200, 'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID]], $this->service->exportSettings($column, 'alice'));
+		$this->assertSame(['width' => 200, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink', 'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID]], $this->service->exportSettings($column, 'alice'));
 	}
 
 	public function testAnImportResolvesByUuidFirst(): void {
@@ -183,18 +189,38 @@ class RelationTargetServiceTest extends TestCase {
 		$this->readableTable(41, self::TASKS_UUID);
 		$this->application(1, 'crm', [[Application::NODE_TYPE_TABLE, 41, 'people']]);
 
-		$resolved = $this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'application' => 'crm', 'node' => 'people'], 'bob');
+		$resolved = $this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'application' => 'crm', 'node' => 'people', 'labelColumn' => self::LABEL], 'bob');
 
-		$this->assertSame(['relationType' => 'table', 'targetId' => 40], $resolved);
+		$this->assertSame(['relationType' => 'table', 'targetId' => 40, 'labelColumn' => 1040], $resolved);
 	}
 
 	public function testAnImportResolvesBySlugsWhenTheUuidIsUnknown(): void {
 		$this->readableTable(41, self::TASKS_UUID);
 		$this->application(1, 'crm', [[Application::NODE_TYPE_TABLE, 41, 'people']]);
 
-		$resolved = $this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'application' => 'crm', 'node' => 'people'], 'bob');
+		$resolved = $this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'application' => 'crm', 'node' => 'people', 'labelColumn' => self::LABEL], 'bob');
 
-		$this->assertSame(['relationType' => 'table', 'targetId' => 41], $resolved);
+		$this->assertSame(['relationType' => 'table', 'targetId' => 41, 'labelColumn' => 1041], $resolved);
+	}
+
+	public function testAutomaticSlugsAreNoReference(): void {
+		$this->readableTable(41, self::TASKS_UUID);
+		$this->application(12, 'application_12', [[Application::NODE_TYPE_TABLE, 41, 'table_3']]);
+
+		$this->assertNull($this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'application' => 'application_12', 'node' => 'table_3', 'labelColumn' => self::LABEL], 'bob'));
+		$this->assertSame(
+			['type' => 'table', 'uuid' => self::PEOPLE_UUID],
+			RelationTargetService::referenceIn(['relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'application' => 'crm', 'node' => 'table_3']]),
+		);
+	}
+
+	public function testAnExportCarriesNoAutomaticSlugs(): void {
+		$this->readableTable(3, self::PEOPLE_UUID);
+		$this->application(1, 'application_1', [[Application::NODE_TYPE_TABLE, 7, 'tasks'], [Application::NODE_TYPE_TABLE, 3, 'people']]);
+		$this->application(2, 'crm', [[Application::NODE_TYPE_TABLE, 8, 'tasks'], [Application::NODE_TYPE_TABLE, 3, 'table_3']]);
+
+		$this->assertArrayNotHasKey('application', $this->service->reference($this->relation(7, 'table', 3, null), 'alice'));
+		$this->assertArrayNotHasKey('application', $this->service->reference($this->relation(8, 'table', 3, null), 'alice'));
 	}
 
 	public function testAnUnreadableTargetIsUnresolvedEvenWhenItsUuidMatches(): void {
@@ -210,7 +236,7 @@ class RelationTargetServiceTest extends TestCase {
 		$this->readableTable(41, self::TASKS_UUID);
 		$this->application(1, 'crm', [[Application::NODE_TYPE_TABLE, 41, 'people']]);
 
-		$resolved = $this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'application' => 'crm', 'node' => 'people'], 'bob');
+		$resolved = $this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'application' => 'crm', 'node' => 'people', 'labelColumn' => self::LABEL], 'bob');
 
 		$this->assertSame(41, $resolved['targetId']);
 	}
@@ -245,7 +271,7 @@ class RelationTargetServiceTest extends TestCase {
 		$this->readableTable(50, '0192a6e4-0000-7000-8000-00000000a009');
 		$importedNodes = [RelationTargetService::importedNodeKey('table', self::PEOPLE_UUID) => 50];
 
-		$this->assertSame(50, $this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID], 'bob', $importedNodes)['targetId']);
+		$this->assertSame(50, $this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => self::LABEL], 'bob', $importedNodes)['targetId']);
 	}
 
 	public function testTheLabelColumnResolvesByUuidThenByTechnicalName(): void {
@@ -260,16 +286,24 @@ class RelationTargetServiceTest extends TestCase {
 		$this->assertSame(60, $this->service->resolve($reference, 'bob')['labelColumn']);
 
 		$reference['labelColumn']['technicalName'] = 'nickname';
-		$this->assertSame(['relationType' => 'table', 'targetId' => 40], $this->service->resolve($reference, 'bob'));
+		$this->assertNull($this->service->resolve($reference, 'bob'), 'without its label column a relation has no target');
 	}
 
 	public function testALabelColumnOfAnotherTableIsNotTaken(): void {
-		$this->readableTable(40, self::PEOPLE_UUID);
+		$this->table(40, self::PEOPLE_UUID);
+		$this->readable['table:40'] = true;
 		$this->column(61, 99, self::NAME_UUID, 'name');
 
-		$resolved = $this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID]], 'bob');
+		$this->assertNull($this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID]], 'bob'));
+	}
 
-		$this->assertArrayNotHasKey('labelColumn', $resolved);
+	public function testAReferenceWithoutLabelColumnDoesNotResolve(): void {
+		$this->readableTable(40, self::PEOPLE_UUID);
+
+		$this->assertNull($this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID], 'bob'));
+		$this->assertFalse($this->service->attach(81, ['type' => 'table', 'uuid' => self::PEOPLE_UUID], 'bob'));
+		$this->assertFalse($this->service->canResolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID], 'bob'));
+		$this->assertSame([], $this->updated, 'no targetSetBy without a target');
 	}
 
 	public function testTheLabelColumnOfAViewIsAColumnOfTheView(): void {
@@ -309,8 +343,8 @@ class RelationTargetServiceTest extends TestCase {
 		$stored = ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'alice'];
 
 		$this->assertSame(
-			['width' => 100, 'relationType' => 'table', 'targetId' => 40],
-			$this->service->importSettings(['width' => 100, 'targetId' => 999, 'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID]], $stored, 'bob'),
+			['width' => 100, 'relationType' => 'table', 'targetId' => 40, 'labelColumn' => 1040],
+			$this->service->importSettings(['width' => 100, 'targetId' => 999, 'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => self::LABEL]], $stored, 'bob'),
 		);
 		$this->assertSame(['width' => 100], $this->service->importSettings(['width' => 100, 'relationTarget' => ['type' => 'table', 'uuid' => self::TASKS_UUID]], $stored, 'bob'), 'unresolved: no target');
 		$this->assertSame(['width' => 100], $this->service->importSettings(['width' => 100, 'relationTarget' => null], $stored, 'bob'), 'no target stated: no target');
@@ -336,7 +370,7 @@ class RelationTargetServiceTest extends TestCase {
 	}
 
 	public function testCanResolveCountsTheNodesTheImportWouldCreate(): void {
-		$reference = ['type' => 'table', 'uuid' => self::PEOPLE_UUID];
+		$reference = ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => self::LABEL];
 
 		$this->assertFalse($this->service->canResolve($reference, 'bob'));
 		$this->assertTrue($this->service->canResolve($reference, 'bob', [RelationTargetService::importedNodeKey('table', self::PEOPLE_UUID) => true]));
@@ -378,6 +412,7 @@ class RelationTargetServiceTest extends TestCase {
 		$imported->setTableId(302);
 		$imported->setCustomSettings(json_encode(RelationTargetService::withoutTarget($exported)));
 		$this->columns[400] = $imported;
+		$this->deletable['table:300'] = true;
 
 		$this->assertTrue($this->service->attach(400, RelationTargetService::referenceIn($exported), 'bob'));
 		$this->assertSame(
@@ -391,19 +426,104 @@ class RelationTargetServiceTest extends TestCase {
 		);
 	}
 
-	public function testAnImportWithoutDeleteBehavioursUnlinks(): void {
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function constrainingBehaviourProvider(): array {
+		return ['cascade' => ['cascade'], 'restrict' => ['restrict']];
+	}
+
+	/**
+	 * @dataProvider constrainingBehaviourProvider
+	 */
+	public function testAnImportedRelationThatConstrainsTargetDeletesNeedsDeletePermissionInTheTarget(string $behaviour): void {
+		$this->readableTable(300, self::PEOPLE_UUID);
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
+		$imported = new Column();
+		$imported->setId(400);
+		$imported->setTableId(302);
+		$imported->setTitle('Owner');
+		$imported->setCustomSettings(json_encode([Column::RELATION_ON_TARGET_DELETE => $behaviour]));
+		$this->columns[400] = $imported;
+
+		try {
+			$this->service->attach(400, ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID, 'technicalName' => 'full_name']], 'bob');
+			$this->fail('The relation was attached.');
+		} catch (BadRequestError $e) {
+			$this->assertSame('The relation column "Owner" may only cascade or restrict when its targets are deleted if you may delete rows in its target.', $e->getMessage());
+		}
+		$this->assertSame([], $this->updated);
+	}
+
+	public function testAnImportedRelationThatUnlinksNeedsNoDeletePermissionInTheTarget(): void {
+		$this->readableTable(300, self::PEOPLE_UUID);
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
+		$imported = new Column();
+		$imported->setId(400);
+		$imported->setTableId(302);
+		$imported->setCustomSettings(json_encode([Column::RELATION_ON_DELETE => 'cascade']));
+		$this->columns[400] = $imported;
+
+		$this->assertTrue($this->service->attach(400, ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID, 'technicalName' => 'full_name']], 'bob'));
+	}
+
+	public function testAnImportThatMakesAnExistingRelationRestrictNeedsDeletePermissionInTheTarget(): void {
+		$this->readableTable(300, self::PEOPLE_UUID);
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
+		$incoming = [Column::RELATION_ON_TARGET_DELETE => 'restrict', 'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID, 'technicalName' => 'full_name']]];
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The relation column "Owner" may only cascade or restrict');
+
+		$this->service->importSettings($incoming, ['relationType' => 'table', 'targetId' => 300], 'bob', [], 'Owner');
+	}
+
+	public function testAnImportKeepsAStoredRestrictWithoutDeletePermissionInTheTarget(): void {
+		$this->readableTable(300, self::PEOPLE_UUID);
+		$incoming = [Column::RELATION_ON_TARGET_DELETE => 'restrict', 'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID]];
+		$stored = [Column::RELATION_ON_TARGET_DELETE => 'restrict', 'relationType' => 'table', 'targetId' => 300];
+
+		$settings = $this->service->importSettings($incoming, $stored, 'bob', [], 'Owner');
+
+		$this->assertSame('restrict', $settings[Column::RELATION_ON_TARGET_DELETE]);
+	}
+
+	public function testAnImportWithoutDeleteBehavioursKeepsTheStoredOnes(): void {
 		$this->readableTable(300, self::PEOPLE_UUID);
 		$this->column(301, 300, self::NAME_UUID, 'full_name');
 		$incoming = ['relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID, 'technicalName' => 'full_name']]];
-		$stored = [Column::RELATION_ON_DELETE => 'cascade', 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301];
+		$stored = [Column::RELATION_ON_DELETE => 'cascade', Column::RELATION_ON_TARGET_DELETE => 'restrict', 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301];
 
 		$settings = $this->service->importSettings($incoming, $stored, 'bob');
 
-		$column = new Column();
-		$column->setType(Column::TYPE_RELATION);
-		$column->setCustomSettings(json_encode($settings));
-		$this->assertSame(Column::RELATION_DELETE_UNLINK, $column->getRelationDeleteBehaviour(Column::RELATION_ON_DELETE));
-		$this->assertSame(Column::RELATION_DELETE_UNLINK, $column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE));
+		$this->assertSame('cascade', $settings[Column::RELATION_ON_DELETE]);
+		$this->assertSame('restrict', $settings[Column::RELATION_ON_TARGET_DELETE]);
+	}
+
+	public function testAnImportThatSaysUnlinkResetsTheStoredDeleteBehaviours(): void {
+		$this->readableTable(300, self::PEOPLE_UUID);
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
+		$incoming = [
+			Column::RELATION_ON_DELETE => 'unlink',
+			Column::RELATION_ON_TARGET_DELETE => 'unlink',
+			'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID, 'technicalName' => 'full_name']],
+		];
+		$stored = [Column::RELATION_ON_DELETE => 'cascade', Column::RELATION_ON_TARGET_DELETE => 'restrict', 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301];
+
+		$settings = $this->service->importSettings($incoming, $stored, 'bob');
+
+		$this->assertSame('unlink', $settings[Column::RELATION_ON_DELETE]);
+		$this->assertSame('unlink', $settings[Column::RELATION_ON_TARGET_DELETE]);
+	}
+
+	public function testARelationThatUnlinksExportsItsDeleteBehavioursExplicitly(): void {
+		$this->readableTable(300, self::PEOPLE_UUID);
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
+
+		$exported = $this->service->exportSettings($this->relation(1, 'table', 300, 301), 'alice');
+
+		$this->assertSame('unlink', $exported[Column::RELATION_ON_DELETE]);
+		$this->assertSame('unlink', $exported[Column::RELATION_ON_TARGET_DELETE]);
 	}
 
 	public function testSeveralTargetsTravelWithTheReferenceToAnotherInstance(): void {
@@ -425,11 +545,11 @@ class RelationTargetServiceTest extends TestCase {
 
 		$this->assertTrue($this->service->attach(400, RelationTargetService::referenceIn($exported), 'bob'));
 		$this->assertSame(
-			['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301, 'targetSetBy' => 'bob'],
+			['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink', 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301, 'targetSetBy' => 'bob'],
 			$this->updated[0]->getCustomSettingsArray(),
 		);
 		$this->assertSame(
-			['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301],
+			['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink', 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301],
 			$this->service->importSettings($exported, ['relationType' => 'table', 'targetId' => 5], 'bob'),
 			'an existing column takes the number of targets of the import',
 		);
@@ -458,6 +578,7 @@ class RelationTargetServiceTest extends TestCase {
 
 	private function readableTable(int $id, string $uuid): void {
 		$this->table($id, $uuid);
+		$this->column(1000 + $id, $id, null, 'label');
 		$this->readable['table:' . $id] = true;
 	}
 

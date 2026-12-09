@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\PackFormat;
+use OCA\Tables\Model\ArrayColumnSettings;
 use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\IL10N;
@@ -22,15 +23,19 @@ use OCP\IL10N;
  * Reads a JSON Schema object schema, 2020-12 or draft-07, as a table.
  *
  * x-tables-type, x-tables-subtype and x-tables-format win over the standard keywords, so an export
- * imports back without loss. Schemas from other tools are mapped from their standard keywords: type,
- * format, enum, required, title, description, default, maxLength, pattern, minimum, maximum, items
- * and maxItems. A string with a format becomes a text line with that format, which is broken until a
- * format of that name is installed. A list of strings, numbers or dates becomes an array column.
+ * imports back without loss; an x-tables-* keyword with a value of the wrong shape is refused. Schemas
+ * from other tools are mapped from their standard keywords: type, format, enum, required, title,
+ * description, default, maxLength, pattern, minimum, maximum, items and maxItems. A string with a
+ * format becomes a text line with that format, which is broken until a format of that name is
+ * installed. A pattern becomes the allowed pattern of the column, which only a column with a format
+ * enforces. A list of strings, numbers or dates becomes an array column.
  *
  * A nested object becomes a relation to one row of a child table, a list of objects a relation to a
  * list of them; the child table is read from the object as a table is. References within the schema,
  * such as #/$defs/Address, are followed. As references can repeat a part of the schema, a schema
- * describes at most MAX_CHILD_TABLES child tables and MAX_COLUMNS columns.
+ * describes at most MAX_CHILD_TABLES child tables and MAX_COLUMNS columns. Properties and nested
+ * objects that combine schemas otherwise (allOf, anyOf, oneOf, not, const, if, $dynamicRef) are
+ * refused, and so is a format defined differently by two properties, in any of the tables.
  */
 class TableSchemaParser {
 	private const SUPPORTED_DIALECTS = [
@@ -38,6 +43,8 @@ class TableSchemaParser {
 		'http://json-schema.org/draft-07/schema',
 	];
 	private const TECHNICAL_NAME_PATTERN = '/^[a-z][a-z0-9_]*$/';
+	private const JSON_TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
+	private const SCHEMA_COMBINING_KEYWORDS = ['$ref', '$dynamicRef', 'allOf', 'anyOf', 'oneOf', 'not', 'const', 'if'];
 	private const DEFAULT_NUMBER_DECIMALS = 2;
 	/** How many levels of child tables a schema can nest */
 	public const MAX_NESTING_DEPTH = 5;
@@ -65,6 +72,8 @@ class TableSchemaParser {
 	/** How many child tables and columns the schema being read has so far, which references can multiply */
 	private int $childTableCount = 0;
 	private int $columnCount = 0;
+	/** @var array<string, PackFormat> the format definitions of the schema being read so far, in all its tables */
+	private array $definitions = [];
 
 	public function __construct(
 		private readonly FormatPackReader $formatReader,
@@ -82,22 +91,31 @@ class TableSchemaParser {
 		if (($schema['type'] ?? 'object') !== 'object' || !is_array($properties) || $properties === []) {
 			throw $this->badRequest($this->l->t('A table can only be imported from an object schema with properties.'));
 		}
+		$table = $schema['x-tables-table'] ?? [];
+		if (!is_array($table) || (isset($table['emoji']) && !is_string($table['emoji']))) {
+			throw $this->badRequest($this->l->t('The schema has an invalid x-tables-table.'));
+		}
 
 		$this->document = $schema;
 		$this->childTableCount = 0;
 		$this->columnCount = 0;
+		$this->definitions = [];
 		try {
+			// a schema without a title or description leaves those of a table it is imported into as they are
 			return $this->table(
 				$schema,
 				self::nonEmptyString($schema['title'] ?? null) ?? $this->l->t('Imported table'),
 				is_string($schema['description'] ?? null) ? $schema['description'] : '',
-				is_array($schema['x-tables-table'] ?? null) ? $schema['x-tables-table'] : [],
+				$table,
 				'',
 				0,
 				['#'],
+				self::nonEmptyString($schema['title'] ?? null) !== null,
+				is_string($schema['description'] ?? null),
 			);
 		} finally {
 			$this->document = [];
+			$this->definitions = [];
 		}
 	}
 
@@ -141,6 +159,12 @@ class TableSchemaParser {
 				$column = $this->column($name, $path . $name, $property);
 				$definition = $this->formatDefinition($path . $name, $column['type'] === Column::TYPE_ARRAY ? $this->itemsOf($property) : $property, $column);
 				if ($definition !== null) {
+					// one format, one definition, whichever table of the schema it is in
+					$known = $this->definitions[$definition->technicalName] ?? null;
+					if ($known !== null && get_object_vars($known) !== get_object_vars($definition)) {
+						throw $this->badRequest($this->l->t('The property %1$s defines the format %2$s differently than another property.', [$path . $name, $definition->technicalName]));
+					}
+					$this->definitions[$definition->technicalName] = $definition;
 					$formatDefinitions[$definition->technicalName] = $definition;
 				}
 			}
@@ -171,7 +195,8 @@ class TableSchemaParser {
 	/**
 	 * The object schema a property nests as a child table: the property itself for an object, its
 	 * items for a list of objects. A property with another x-tables-type than relation nests none,
-	 * as a link does.
+	 * as a link does. A nested object that combines schemas, such as with allOf, is refused like
+	 * a property that does.
 	 *
 	 * @param array<array-key, mixed> $property
 	 * @return ?array<array-key, mixed>
@@ -186,6 +211,10 @@ class TableSchemaParser {
 		$object = $isList ? $this->itemsOf($property) : $property;
 		if ($this->jsonType($object) !== 'object') {
 			return null;
+		}
+		// a nested object is read as a table, which cannot combine schemas any more than a property can
+		foreach (array_unique([$property, $object], SORT_REGULAR) as $schema) {
+			$this->assertNoCombiningKeywords($path, $schema);
 		}
 		// an exported child table without columns has no properties
 		if ((is_array($object['properties'] ?? null) && $object['properties'] !== []) || is_array($property['x-tables-child-table'] ?? null)) {
@@ -242,26 +271,28 @@ class TableSchemaParser {
 
 	/**
 	 * The relation column a nested object or list of objects becomes, to one row of the child
-	 * table or to a list of them. Deleting a row deletes its child rows, unless the schema says
-	 * otherwise.
+	 * table or to a list of them. A delete behaviour the schema does not state is left out: a new
+	 * relation to a child table deletes the child rows with their row, see
+	 * TableSchemaService::importColumn(), and an existing one keeps what it has.
 	 *
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
 	 * @throws BadRequestError
 	 */
 	private function childColumn(string $name, string $path, array $property): array {
-		$column = $this->namedColumn($name, $property);
-		if (isset($property['x-tables-type'])) {
+		$column = $this->namedColumn($path, $name, $property);
+		if (array_key_exists('x-tables-type', $property)) {
 			$this->declaredType($path, $property);
 		}
 		$column['type'] = Column::TYPE_RELATION;
 		$column['subtype'] = '';
 		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
 		$this->assertKnownDeleteBehaviours($path, $settings);
-		$settings += [Column::RELATION_ON_DELETE => Column::RELATION_DELETE_CASCADE];
-		unset($settings[Column::RELATION_MULTIPLE_ITEMS], $settings[Column::RELATION_CHILD_TABLE]);
+		// set in place, so a schema imports back with its settings in the order it exported them
 		if ($this->jsonType($property) === 'array') {
 			$settings[Column::RELATION_MULTIPLE_ITEMS] = true;
+		} else {
+			unset($settings[Column::RELATION_MULTIPLE_ITEMS]);
 		}
 		$settings[Column::RELATION_CHILD_TABLE] = true;
 		$column['customSettings'] = $settings;
@@ -380,19 +411,18 @@ class TableSchemaParser {
 	/**
 	 * The title, description, uuid and custom settings of the column a property describes.
 	 *
+	 * @param string $path the name of the property, after the names of the properties it is nested in
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function namedColumn(string $name, array $property): array {
+	private function namedColumn(string $path, string $name, array $property): array {
 		$column = self::emptyColumn();
 		$column['title'] = self::nonEmptyString($property['title'] ?? null) ?? $name;
 		$column['description'] = is_string($property['description'] ?? null) ? $property['description'] : '';
-		if (is_string($property['x-tables-uuid'] ?? null) && Uuid::isValid($property['x-tables-uuid'])) {
-			$column['uuid'] = $property['x-tables-uuid'];
-		}
-		if (is_array($property['x-tables-custom-settings'] ?? null)) {
-			$column['customSettings'] = RelationTargetService::withoutTarget($property['x-tables-custom-settings']);
-		}
+		$column['uuid'] = $this->extension($path, $property, 'x-tables-uuid', static fn (mixed $uuid): bool => is_string($uuid) && Uuid::isValid($uuid));
+		// the target of a relation travels in x-tables-relation-target, never in the custom settings
+		$column['customSettings'] = RelationTargetService::withoutTarget($this->extension($path, $property, 'x-tables-custom-settings', is_array(...)) ?? []);
 		return $column;
 	}
 
@@ -403,13 +433,13 @@ class TableSchemaParser {
 	 * @throws BadRequestError
 	 */
 	private function column(string $name, string $path, array $property): array {
-		$column = $this->namedColumn($name, $property);
-		[$type, $subtype] = isset($property['x-tables-type'])
+		$column = $this->namedColumn($path, $name, $property);
+		[$type, $subtype] = array_key_exists('x-tables-type', $property)
 			? $this->declaredType($path, $property)
 			: $this->inferredType($path, $property);
 		$column['type'] = $type;
 		$column['subtype'] = $subtype;
-		$isDeclared = isset($property['x-tables-type']);
+		$isDeclared = array_key_exists('x-tables-type', $property);
 		if ($type === Column::TYPE_ARRAY) {
 			$column['format'] = $this->formatOf($path, $this->itemsOf($property), $type, $subtype, $isDeclared);
 			return $this->arrayDetails($path, $column, $property);
@@ -417,11 +447,11 @@ class TableSchemaParser {
 		$column['format'] = $this->formatOf($path, $property, $type, $subtype, $isDeclared);
 
 		return match ($type) {
-			Column::TYPE_TEXT => $this->textDetails($column, $property),
-			Column::TYPE_NUMBER => $this->numberDetails($column, $property),
-			Column::TYPE_SELECTION => $this->selectionDetails($column, $property),
-			Column::TYPE_DATETIME => $this->datetimeDetails($column, $property),
-			Column::TYPE_USERGROUP => $this->usergroupDetails($column, $property),
+			Column::TYPE_TEXT => $this->textDetails($path, $column, $property),
+			Column::TYPE_NUMBER => $this->numberDetails($path, $column, $property),
+			Column::TYPE_SELECTION => $this->selectionDetails($path, $column, $property),
+			Column::TYPE_DATETIME => $this->datetimeDetails($path, $column, $property),
+			Column::TYPE_USERGROUP => $this->usergroupDetails($path, $column, $property),
 			Column::TYPE_RELATION => $this->relationDetails($path, $column, $property),
 			default => $column,
 		};
@@ -429,34 +459,51 @@ class TableSchemaParser {
 
 	/**
 	 * The elements of an array are described by items as a column of the element type, and how
-	 * many a cell can hold by the custom setting, else by maxItems, else by the default.
+	 * many a cell can hold by the custom setting, else by maxItems. Items that are no schema of
+	 * one element, a maxItems that is no whole number, a number of elements an array column
+	 * cannot hold and a default of the elements are refused, naming the property, as creating
+	 * the column would refuse them.
 	 *
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
-	 * @throws BadRequestError when maxItems is more than an array column can hold
+	 * @throws BadRequestError
 	 */
 	private function arrayDetails(string $name, array $column, array $property): array {
+		$givenItems = $property['items'] ?? [];
+		if (!is_array($givenItems) || ($givenItems !== [] && array_is_list($givenItems))) {
+			throw $this->badRequest($this->l->t('The items of the property %1$s are not the schema of one element.', [$name]));
+		}
+		if (array_key_exists('maxItems', $property) && !is_int($property['maxItems'])) {
+			throw $this->badRequest($this->l->t('The property %1$s has a maxItems that is not a whole number.', [$name]));
+		}
 		[$elementType, $elementSubtype] = Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']];
 		$items = $this->itemsOf($property);
 		$element = $column;
 		$element['subtype'] = $elementSubtype;
 		$element = match ($elementType) {
-			Column::TYPE_TEXT => $this->textDetails($element, $items),
-			Column::TYPE_NUMBER => $this->numberDetails($element, $items),
-			Column::TYPE_DATETIME => $this->datetimeDetails($element, $items),
+			Column::TYPE_TEXT => $this->textDetails($name, $element, $items),
+			Column::TYPE_NUMBER => $this->numberDetails($name, $element, $items),
+			Column::TYPE_DATETIME => $this->datetimeDetails($name, $element, $items),
 			default => $element,
 		};
 		$element['subtype'] = $column['subtype'];
 		$settings = is_array($element['customSettings']) ? $element['customSettings'] : [];
 		if (!isset($settings[Column::ARRAY_MAX_ITEMS]) && is_int($property['maxItems'] ?? null)) {
-			if ($property['maxItems'] < 1 || $property['maxItems'] > Column::ARRAY_MAX_ITEMS_LIMIT) {
-				throw $this->badRequest($this->l->t('The property %1$s holds at most %2$s items, while an array column holds from 1 to %3$s.', [$name, $property['maxItems'], Column::ARRAY_MAX_ITEMS_LIMIT]));
-			}
 			$settings[Column::ARRAY_MAX_ITEMS] = $property['maxItems'];
 		}
 		$settings[Column::ARRAY_MAX_ITEMS] ??= Column::ARRAY_DEFAULT_MAX_ITEMS;
 		$element['customSettings'] = $settings;
+		try {
+			ArrayColumnSettings::createFromInput((string)$element['subtype'], $settings);
+		} catch (\InvalidArgumentException) {
+			throw $this->badRequest($this->l->t('The property %1$s can hold from 1 to %2$s elements.', [$name, (string)Column::ARRAY_MAX_ITEMS_LIMIT]));
+		}
+		foreach (['textDefault', 'numberDefault', 'datetimeDefault'] as $default) {
+			if (($element[$default] ?? null) !== null && $element[$default] !== '') {
+				throw $this->badRequest($this->l->t('The property %1$s is an array, whose elements have no default.', [$name]));
+			}
+		}
 		return $element;
 	}
 
@@ -469,16 +516,18 @@ class TableSchemaParser {
 	}
 
 	/**
-	 * The target of a relation travels as a reference in the custom settings, null when the
-	 * schema states none, until an import resolves it. A relation that is a list holds several
-	 * targets, any other one target, also when its custom settings say otherwise; a schema
-	 * exported before relations could hold several targets imports as one target. What a delete
-	 * does to linked rows travels in the custom settings; a schema without it unlinks.
+	 * The target of a relation travels as a reference in the custom settings until an import
+	 * resolves it. A schema without x-tables-relation-target states no target, so an import keeps
+	 * the target an existing column has; one that is not a valid reference is refused. A relation
+	 * that is a list holds several targets, any other one target, also when its custom settings say
+	 * otherwise; a schema exported before relations could hold several targets imports as one target.
+	 * What a delete does to linked rows travels in the custom settings; a new relation without it
+	 * unlinks, an existing one keeps what it has.
 	 *
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
-	 * @throws BadRequestError when a delete behaviour is not unlink, cascade or restrict
+	 * @throws BadRequestError when a delete behaviour is not unlink, cascade or restrict, or the target is no valid reference
 	 */
 	private function relationDetails(string $name, array $column, array $property): array {
 		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
@@ -487,7 +536,13 @@ class TableSchemaParser {
 		if ($this->jsonType($property) === 'array') {
 			$settings[Column::RELATION_MULTIPLE_ITEMS] = true;
 		}
-		$settings[RelationTargetService::REFERENCE] = RelationTargetService::referenceIn([RelationTargetService::REFERENCE => $property['x-tables-relation-target'] ?? null]);
+		if (array_key_exists('x-tables-relation-target', $property)) {
+			$reference = RelationTargetService::referenceIn([RelationTargetService::REFERENCE => $property['x-tables-relation-target']]);
+			if ($reference === null) {
+				throw $this->badRequest($this->l->t('The property %1$s has an x-tables-relation-target that is not a reference to a table or view.', [$name]));
+			}
+			$settings[RelationTargetService::REFERENCE] = $reference;
+		}
 		$column['customSettings'] = $settings;
 		return $column;
 	}
@@ -513,9 +568,13 @@ class TableSchemaParser {
 	 */
 	private function declaredType(string $name, array $property): array {
 		$type = $property['x-tables-type'];
-		$subtype = $property['x-tables-subtype'] ?? '';
-		if (!is_string($type) || ColumnType::tryFrom($type) === null || !is_string($subtype)) {
+		if (!is_string($type) || ColumnType::tryFrom($type) === null) {
 			throw $this->badRequest($this->l->t('The property %1$s has an unknown x-tables-type.', [$name]));
+		}
+		$subtype = $this->extension($name, $property, 'x-tables-subtype', is_string(...)) ?? '';
+		// a text column stored without a subtype is a text line
+		if ($type === Column::TYPE_TEXT && $subtype === '') {
+			$subtype = Column::SUBTYPE_TEXT_LINE;
 		}
 		$subtypes = $type === Column::TYPE_ARRAY ? array_keys(Column::ARRAY_ELEMENT_TYPES) : (self::SUBTYPES[$type] ?? []);
 		if (!in_array($subtype, $subtypes, true)) {
@@ -532,9 +591,13 @@ class TableSchemaParser {
 	 * @throws BadRequestError
 	 */
 	private function inferredType(string $name, array $property): array {
+		$this->assertNoCombiningKeywords($name, $property);
 		$type = $this->jsonType($property);
+		if (isset($property['type']) && !in_array($type, self::JSON_TYPES, true)) {
+			throw $this->badRequest($this->l->t('The property %1$s has a type that cannot be imported.', [$name]));
+		}
 		$format = is_string($property['format'] ?? null) ? $property['format'] : null;
-		if (isset($property['enum']) && in_array($type, ['string', 'integer', 'number'], true)) {
+		if (isset($property['enum']) && in_array($type, ['string', 'integer', 'number', null], true)) {
 			return [Column::TYPE_SELECTION, ''];
 		}
 		// a reference to rows of a table or view, one or a list of them
@@ -555,6 +618,20 @@ class TableSchemaParser {
 			'object' => throw $this->badRequest($this->l->t('The property %1$s is an object without properties, which cannot be imported.', [$name])),
 			default => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE],
 		};
+	}
+
+	/**
+	 * A $ref has been followed by now; any other way to combine schemas cannot be imported.
+	 *
+	 * @param array<array-key, mixed> $schema
+	 * @throws BadRequestError
+	 */
+	private function assertNoCombiningKeywords(string $name, array $schema): void {
+		foreach (self::SCHEMA_COMBINING_KEYWORDS as $keyword) {
+			if (array_key_exists($keyword, $schema)) {
+				throw $this->badRequest($this->l->t('The property %1$s uses %2$s, which cannot be imported.', [$name, $keyword]));
+			}
+		}
 	}
 
 	/**
@@ -594,7 +671,7 @@ class TableSchemaParser {
 
 	/**
 	 * The format a Tables export states in x-tables-format, for an array in its items; for other
-	 * schemas the format keyword of a text line or of the elements of a list of strings. A format that is not installed leaves the column
+	 * schemas the format keyword of a text line. A format that is not installed leaves the column
 	 * broken.
 	 *
 	 * @param array<array-key, mixed> $property
@@ -618,14 +695,16 @@ class TableSchemaParser {
 	}
 
 	/**
-	 * The JSON type of a property, ignoring null in a list such as ["string", "null"].
+	 * The JSON type of a property, ignoring null in a list such as ["string", "null"]. A list of
+	 * more than one other type has no type a column can hold, and reads as null.
 	 *
 	 * @param array<array-key, mixed> $property
 	 */
 	private function jsonType(array $property): ?string {
 		$type = $property['type'] ?? null;
 		if (is_array($type)) {
-			$type = array_values(array_filter($type, static fn (mixed $item): bool => $item !== 'null'))[0] ?? null;
+			$types = array_values(array_filter($type, static fn (mixed $item): bool => $item !== 'null'));
+			$type = count($types) === 1 ? $types[0] : null;
 		}
 		return is_string($type) ? $type : null;
 	}
@@ -634,21 +713,22 @@ class TableSchemaParser {
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function textDetails(array $column, array $property): array {
+	private function textDetails(string $name, array $column, array $property): array {
 		if (is_int($property['maxLength'] ?? null)) {
 			$column['textMaxLength'] = $property['maxLength'];
 		}
 		if (is_string($property['default'] ?? null)) {
 			$column['textDefault'] = $property['default'];
 		}
-		$column['textUnique'] = ($property['x-tables-unique'] ?? false) === true;
+		$column['textUnique'] = $this->extension($name, $property, 'x-tables-unique', is_bool(...)) ?? false;
 		if ($column['subtype'] === Column::SUBTYPE_TEXT_LINK) {
-			$providers = $property['x-tables-link-providers'] ?? null;
-			$column['textAllowedPattern'] = is_array($providers) ? implode(',', array_filter($providers, is_string(...))) : null;
+			$providers = $this->extension($name, $property, 'x-tables-link-providers', self::isListOfStrings(...));
+			$column['textAllowedPattern'] = $providers === null ? null : implode(',', $providers);
 			return $column;
 		}
-		$pattern = $property['x-tables-allowed-pattern'] ?? $property['pattern'] ?? null;
+		$pattern = $this->extension($name, $property, 'x-tables-allowed-pattern', is_string(...)) ?? $property['pattern'] ?? null;
 		if (is_string($pattern)) {
 			$column['textAllowedPattern'] = $pattern;
 		}
@@ -659,18 +739,19 @@ class TableSchemaParser {
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function numberDetails(array $column, array $property): array {
-		$decimals = $property['x-tables-decimals'] ?? null;
-		$column['numberDecimals'] = is_int($decimals) ? $decimals : ($this->jsonType($property) === 'integer' ? 0 : self::DEFAULT_NUMBER_DECIMALS);
+	private function numberDetails(string $name, array $column, array $property): array {
+		$decimals = $this->extension($name, $property, 'x-tables-decimals', static fn (mixed $decimals): bool => is_int($decimals) && $decimals >= 0);
+		$column['numberDecimals'] = $decimals ?? ($this->jsonType($property) === 'integer' ? 0 : self::DEFAULT_NUMBER_DECIMALS);
 		// stars and progress have their own fixed range
 		if ($column['subtype'] === '') {
 			$column['numberMin'] = self::numberOrNull($property['minimum'] ?? null);
 			$column['numberMax'] = self::numberOrNull($property['maximum'] ?? null);
 		}
 		$column['numberDefault'] = self::numberOrNull($property['default'] ?? null);
-		$column['numberPrefix'] = is_string($property['x-tables-prefix'] ?? null) ? $property['x-tables-prefix'] : '';
-		$column['numberSuffix'] = is_string($property['x-tables-suffix'] ?? null) ? $property['x-tables-suffix'] : '';
+		$column['numberPrefix'] = $this->extension($name, $property, 'x-tables-prefix', is_string(...)) ?? '';
+		$column['numberSuffix'] = $this->extension($name, $property, 'x-tables-suffix', is_string(...)) ?? '';
 		return $column;
 	}
 
@@ -681,8 +762,9 @@ class TableSchemaParser {
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function selectionDetails(array $column, array $property): array {
+	private function selectionDetails(string $name, array $column, array $property): array {
 		$default = $property['default'] ?? null;
 		if ($column['subtype'] === Column::SUBTYPE_SELECTION_CHECK) {
 			$column['selectionOptions'] = null;
@@ -690,43 +772,39 @@ class TableSchemaParser {
 			return $column;
 		}
 
-		$options = $this->options($property);
+		$declaredOptions = $this->extension($name, $property, 'x-tables-options', self::isListOfOptions(...));
+		$options = $declaredOptions === null
+			? $this->options($property)
+			: array_map(static fn (array $option): array => ['id' => $option['id'], 'label' => $option['label']], $declaredOptions);
 		$column['selectionOptions'] = $options;
-		$idOf = static function (mixed $value) use ($options, $property): ?int {
-			if (isset($property['x-tables-options'])) {
-				return is_int($value) ? $value : null;
-			}
+		$idOf = function (mixed $value) use ($name, $options, $declaredOptions): int {
 			foreach ($options as $option) {
-				if ($option['label'] === (string)$value) {
+				if ($declaredOptions !== null ? $option['id'] === $value : is_scalar($value) && $option['label'] === (string)$value) {
 					return $option['id'];
 				}
 			}
-			return null;
+			throw $this->badRequest($this->l->t('The default of the property %1$s is not one of its options.', [$name]));
 		};
-		if ($column['subtype'] === 'multi') {
-			$ids = is_array($default) ? array_values(array_filter(array_map($idOf, $default), is_int(...))) : [];
-			$column['selectionDefault'] = $ids === [] ? null : json_encode($ids);
+		if ($default === null) {
+			$column['selectionDefault'] = null;
+		} elseif ($column['subtype'] === 'multi') {
+			if (!is_array($default)) {
+				throw $this->badRequest($this->l->t('The default of the property %1$s is not one of its options.', [$name]));
+			}
+			$column['selectionDefault'] = $default === [] ? null : json_encode(array_map($idOf, array_values($default)));
 		} else {
-			$id = $default === null ? null : $idOf($default);
-			$column['selectionDefault'] = $id === null ? null : (string)$id;
+			$column['selectionDefault'] = (string)$idOf($default);
 		}
 		return $column;
 	}
 
 	/**
+	 * The options of a schema without x-tables-options: every enum value with that value as label.
+	 *
 	 * @param array<array-key, mixed> $property
 	 * @return list<array{id: int, label: string}>
 	 */
 	private function options(array $property): array {
-		if (is_array($property['x-tables-options'] ?? null)) {
-			$options = [];
-			foreach ($property['x-tables-options'] as $option) {
-				if (is_array($option) && is_int($option['id'] ?? null) && is_scalar($option['label'] ?? null)) {
-					$options[] = ['id' => $option['id'], 'label' => (string)$option['label']];
-				}
-			}
-			return $options;
-		}
 		$values = $property['enum'] ?? $property['items']['enum'] ?? [];
 		$options = [];
 		foreach (is_array($values) ? array_values($values) : [] as $index => $value) {
@@ -741,10 +819,10 @@ class TableSchemaParser {
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function datetimeDetails(array $column, array $property): array {
-		$default = $property['x-tables-default'] ?? null;
-		$column['datetimeDefault'] = is_string($default) ? $default : '';
+	private function datetimeDetails(string $name, array $column, array $property): array {
+		$column['datetimeDefault'] = $this->extension($name, $property, 'x-tables-default', is_string(...)) ?? '';
 		return $column;
 	}
 
@@ -752,15 +830,16 @@ class TableSchemaParser {
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function usergroupDetails(array $column, array $property): array {
-		$settings = is_array($property['x-tables-usergroup'] ?? null) ? $property['x-tables-usergroup'] : [];
-		$column['usergroupMultipleItems'] = ($settings['multipleItems'] ?? false) === true;
-		$column['usergroupSelectUsers'] = ($settings['selectUsers'] ?? true) === true;
-		$column['usergroupSelectGroups'] = ($settings['selectGroups'] ?? false) === true;
-		$column['usergroupSelectTeams'] = ($settings['selectTeams'] ?? false) === true;
-		$column['showUserStatus'] = ($settings['showUserStatus'] ?? false) === true;
-		$column['usergroupDefault'] = is_array($settings['default'] ?? null) ? array_values($settings['default']) : [];
+	private function usergroupDetails(string $name, array $column, array $property): array {
+		$settings = $this->extension($name, $property, 'x-tables-usergroup', self::isUsergroupSettings(...)) ?? [];
+		$column['usergroupMultipleItems'] = $settings['multipleItems'] ?? false;
+		$column['usergroupSelectUsers'] = $settings['selectUsers'] ?? true;
+		$column['usergroupSelectGroups'] = $settings['selectGroups'] ?? false;
+		$column['usergroupSelectTeams'] = $settings['selectTeams'] ?? false;
+		$column['showUserStatus'] = $settings['showUserStatus'] ?? false;
+		$column['usergroupDefault'] = $settings['default'] ?? [];
 		return $column;
 	}
 
@@ -772,12 +851,14 @@ class TableSchemaParser {
 	 * @throws BadRequestError
 	 */
 	private function formatDefinition(string $name, array $property, array $column): ?PackFormat {
-		$definition = $property['x-tables-format-definition'] ?? null;
-		if (!is_array($definition)) {
+		$definition = $this->extension($name, $property, 'x-tables-format-definition', is_array(...));
+		if ($definition === null) {
 			return null;
 		}
 		$formatName = $column['format'];
-		if (!is_string($formatName) || ($definition['technicalName'] ?? null) !== $formatName) {
+		// the format of an array column is one for the type of its elements
+		$formatType = $column['type'] === Column::TYPE_ARRAY ? (Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']][0] ?? null) : $column['type'];
+		if (!is_string($formatName) || ($definition['technicalName'] ?? null) !== $formatName || ($definition['type'] ?? null) !== $formatType) {
 			throw $this->badRequest($this->l->t('The format definition of the property %1$s is not for its format.', [$name]));
 		}
 		$rule = $definition['rule'] ?? null;
@@ -808,6 +889,68 @@ class TableSchemaParser {
 			$unique = $technicalName . '_' . $i;
 		}
 		return $unique;
+	}
+
+	/**
+	 * The value of an x-tables-* keyword, or null without it.
+	 *
+	 * @param array<array-key, mixed> $property
+	 * @param callable(mixed): bool $isValid
+	 * @throws BadRequestError when the keyword has a value of the wrong shape
+	 */
+	private function extension(string $name, array $property, string $keyword, callable $isValid): mixed {
+		if (!array_key_exists($keyword, $property)) {
+			return null;
+		}
+		if (!$isValid($property[$keyword])) {
+			throw $this->badRequest($this->l->t('The property %1$s has an invalid %2$s.', [$name, $keyword]));
+		}
+		return $property[$keyword];
+	}
+
+	private static function isListOfStrings(mixed $value): bool {
+		return is_array($value) && array_is_list($value) && array_filter($value, is_string(...)) === $value;
+	}
+
+	/**
+	 * Options as an export lists them: each with its own integer id and a label.
+	 */
+	private static function isListOfOptions(mixed $value): bool {
+		if (!is_array($value) || !array_is_list($value)) {
+			return false;
+		}
+		$ids = [];
+		foreach ($value as $option) {
+			if (!is_array($option) || !is_int($option['id'] ?? null) || !is_string($option['label'] ?? null) || in_array($option['id'], $ids, true)) {
+				return false;
+			}
+			$ids[] = $option['id'];
+		}
+		return true;
+	}
+
+	/**
+	 * Usergroup settings as an export writes them: flags, and a default of users, groups and teams.
+	 */
+	private static function isUsergroupSettings(mixed $value): bool {
+		if (!is_array($value)) {
+			return false;
+		}
+		foreach (['multipleItems', 'selectUsers', 'selectGroups', 'selectTeams', 'showUserStatus'] as $flag) {
+			if (array_key_exists($flag, $value) && !is_bool($value[$flag])) {
+				return false;
+			}
+		}
+		$default = $value['default'] ?? [];
+		if (!is_array($default) || !array_is_list($default)) {
+			return false;
+		}
+		foreach ($default as $item) {
+			if (!is_array($item) || !is_string($item['id'] ?? null) || !is_int($item['type'] ?? null)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static function numberOrNull(mixed $value): ?float {

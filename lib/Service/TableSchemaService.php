@@ -24,12 +24,17 @@ use OCA\Tables\Errors\FormatImportConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\SchemaImportConflictError;
+use OCA\Tables\Formats\PackFormat;
 use OCA\Tables\JsonSchema\ParsedTableSchema;
 use OCA\Tables\JsonSchema\SchemaImportProgress;
 use OCA\Tables\JsonSchema\TableSchemaExporter;
 use OCA\Tables\JsonSchema\TableSchemaParser;
 use OCA\Tables\JsonSchema\TableSchemaPlan;
 use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Service\ValueObject\Title;
+use OCA\Tables\Validation\ColumnDtoValidator;
+use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
@@ -42,11 +47,14 @@ use Throwable;
 /**
  * Exports tables as JSON Schema and imports JSON Schema as a new table or into an existing one.
  *
- * The format definitions a schema carries are installed as custom formats when they are missing.
- * When one differs from an installed format, an administrator chooses to keep or replace it; for
- * anyone else the installed format is kept and a warning says so. Core formats are never changed.
- * Columns whose format stays missing keep it and are broken. Relation targets travel as references,
- * resolved once all columns exist; one that does not resolve leaves its column without a target.
+ * When an administrator imports, the format definitions a schema carries, in any of its tables,
+ * are installed as custom formats when they are missing, and when one differs from an installed
+ * format, the administrator chooses to keep or replace it. For anyone else nothing is installed or
+ * changed and a warning says so. Core formats are never changed. Columns whose format stays missing
+ * keep it and are broken. Relation targets travel as references, resolved once all columns exist;
+ * one that does not resolve leaves its column without a target. Columns that an import into a table
+ * would remove, from the table or from its child tables, are removed only when the caller confirms
+ * them.
  *
  * A nested object or list of objects is a relation to a child table. An export holds the schema of
  * the child table in the relation; an import creates the child table, owned by the importing user
@@ -55,6 +63,7 @@ use Throwable;
  * address.street. Everything an import does happens in one transaction.
  *
  * @psalm-import-type TablesFormatPackItem from ResponseDefinitions
+ * @psalm-import-type TablesFormatPackImport from ResponseDefinitions
  * @psalm-import-type TablesSchemaImport from ResponseDefinitions
  * @psalm-import-type TablesSchemaChanges from ResponseDefinitions
  * @psalm-import-type TablesSchemaColumnChanges from ResponseDefinitions
@@ -85,6 +94,8 @@ class TableSchemaService {
 		private readonly TableSchemaExporter $exporter,
 		private readonly TableSchemaParser $parser,
 		private readonly IGroupManager $groupManager,
+		private readonly ColumnDtoValidator $columnDtoValidator,
+		private readonly FormatValueValidator $formatValueValidator,
 		private readonly IDBConnection $db,
 		private readonly IURLGenerator $urlGenerator,
 		private readonly IL10N $l,
@@ -120,20 +131,21 @@ class TableSchemaService {
 	 * @throws InternalError
 	 */
 	public function importAsNewTable(array $schema, array $resolutions, string $userId): array {
-		$parsed = $this->parser->parse($schema);
-		[$resolutions, $warnings] = $this->resolveFormats($parsed, $resolutions, $userId);
+		$parsed = $this->parse($schema);
+		$this->assertUsableTitle($parsed->title);
+		[$resolutions, $formatWarnings, $definitions] = $this->resolveFormats($parsed, $resolutions, $userId);
 
-		return $this->inTransaction(function () use ($parsed, $resolutions, $warnings, $userId): array {
-			$formatResult = $this->formatPackService->importDefinitions($parsed->formatDefinitions, Format::SOURCE_CUSTOM, $resolutions, $userId);
+		return $this->inTransaction(function () use ($parsed, $resolutions, $definitions, $formatWarnings, $userId): array {
+			$formatResult = $this->installFormats($definitions, $resolutions, $userId);
 			$progress = new SchemaImportProgress();
 			$table = $this->createTable($parsed, '', null, $userId, $progress);
 			return [
 				'table' => $this->tableService->find($table->getId(), false, $userId)->jsonSerialize(),
 				'childTables' => $progress->childTables,
 				'formats' => $formatResult,
-				'brokenColumns' => $this->brokenColumns($parsed),
+				'brokenColumns' => $this->brokenColumns($parsed, []),
 				'unresolvedRelations' => $this->attachRelationTargets($progress, $userId),
-				'warnings' => [...$warnings, ...$progress->warnings],
+				'warnings' => [...$parsed->warnings, ...$progress->warnings, ...$formatWarnings],
 			];
 		});
 	}
@@ -151,48 +163,72 @@ class TableSchemaService {
 	 */
 	public function previewChanges(int $tableId, array $schema, string $userId): array {
 		$table = $this->tableService->find($tableId, true, $userId);
-		$parsed = $this->parser->parse($schema);
+		$parsed = $this->parse($schema, $this->columnService->findAllByTable($tableId, $userId, $table));
 		$plan = $this->plan($table, $parsed, $userId);
+		$this->assertUsableTitle($plan->title());
 		$formats = $this->formatPackService->previewDefinitions($parsed->formatDefinitions, Format::SOURCE_CUSTOM);
+		$isAdmin = $this->groupManager->isAdmin($userId);
+		$formatPlan = $this->formatPlan($parsed, $formats, [], $isAdmin);
 
 		return [
-			'title' => ['from' => $table->getTitle(), 'to' => $parsed->title],
-			'description' => ['from' => (string)$table->getDescription(), 'to' => $parsed->description],
+			'title' => ['from' => $table->getTitle(), 'to' => $plan->title()],
+			'description' => ['from' => (string)$table->getDescription(), 'to' => $plan->description()],
 			'columns' => self::columnPreview($plan->changes),
 			'childTables' => $this->childTablePreview($plan),
 			'relations' => $this->relationPreview($plan),
 			'formats' => $formats,
-			'brokenColumns' => $this->brokenColumns($parsed),
-			'unresolvedRelations' => $this->unresolvableRelations($parsed, $userId),
+			'brokenColumns' => $this->brokenColumns($parsed, $formatPlan['installed']),
+			'unresolvedRelations' => $this->unresolvableRelations($plan, $userId),
+			'warnings' => [...$parsed->warnings, ...$this->planWarnings($plan), ...$formatPlan['warnings']],
 			'hasChanges' => $plan->hasChanges()
-				|| array_filter($formats, static fn (array $item): bool => $item['status'] !== FormatPackService::STATUS_UNCHANGED) !== [],
+				// only an administrator's import installs or changes formats
+				|| ($isAdmin && array_filter($formats, static fn (array $item): bool => in_array($item['status'], [FormatPackService::STATUS_NEW, FormatPackService::STATUS_REFRESH, FormatPackService::STATUS_UPDATE, FormatPackService::STATUS_CONFLICT], true)) !== []),
 		];
 	}
 
 	/**
-	 * Imports the schema into the table: columns it has are changed, new ones are added and columns
-	 * it does not have are removed, as the preview showed. The same goes for the child tables of
-	 * relation columns that hold a nested object or list of objects; new ones are created.
+	 * Imports the schema into the table: columns it has are changed and new ones are added, as the
+	 * preview showed. The same goes for the child tables of relation columns that hold a nested
+	 * object or list of objects; new ones are created. Columns it does not have are removed, with
+	 * their values, only when the caller lists exactly those columns in $removeColumns, as the
+	 * preview showed them: by technical name in the table, by path in its child tables.
 	 *
 	 * @param array<array-key, mixed> $schema
 	 * @param array<string, string> $resolutions keep or replace, by technical name of a format
+	 * @param list<string> $removeColumns the paths of the columns the caller agrees to remove
 	 * @return TablesSchemaImport
 	 * @throws BadRequestError
 	 * @throws Exception
-	 * @throws FormatImportConflictError
+	 * @throws SchemaImportConflictError when the removals are not confirmed or formats have no resolution
 	 * @throws InternalError
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 */
-	public function importIntoTable(int $tableId, array $schema, array $resolutions, string $userId): array {
+	public function importIntoTable(int $tableId, array $schema, array $resolutions, array $removeColumns, string $userId): array {
 		$table = $this->tableService->find($tableId, true, $userId);
-		$parsed = $this->parser->parse($schema);
-		$plan = $this->plan($table, $parsed, $userId);
-		[$resolutions, $warnings] = $this->resolveFormats($parsed, $resolutions, $userId);
+		$parsed = $this->parse($schema, $this->columnService->findAllByTable($tableId, $userId, $table));
 
-		return $this->inTransaction(function () use ($table, $parsed, $plan, $resolutions, $warnings, $userId): array {
-			$formatResult = $this->formatPackService->importDefinitions($parsed->formatDefinitions, Format::SOURCE_CUSTOM, $resolutions, $userId);
-			$this->tableService->update($table->getId(), $parsed->title, $parsed->emoji ?? $table->getEmoji(), $parsed->description, null, $userId);
+		return $this->inTransaction(function () use ($table, $parsed, $resolutions, $removeColumns, $userId): array {
+			$plan = $this->plan($table, $parsed, $userId);
+			$this->assertUsableTitle($plan->title());
+			$removal = self::removals($plan);
+			$confirmed = array_values(array_unique(array_filter($removeColumns, is_string(...))));
+			sort($confirmed);
+			$expected = $removal;
+			sort($expected);
+			// nothing to remove needs no confirmation, whatever the caller listed
+			$removalConfirmed = $expected === [] || $confirmed === $expected;
+			try {
+				[$resolutions, $formatWarnings, $definitions] = $this->resolveFormats($parsed, $resolutions, $userId);
+			} catch (FormatImportConflictError $e) {
+				throw new SchemaImportConflictError($e->conflicts, $removal, $removalConfirmed);
+			}
+			if (!$removalConfirmed) {
+				throw new SchemaImportConflictError([], $removal, false);
+			}
+
+			$formatResult = $this->installFormats($definitions, $resolutions, $userId);
+			$this->tableService->update($table->getId(), $plan->title(), $parsed->emoji ?? $table->getEmoji(), $plan->description(), null, $userId);
 			$progress = new SchemaImportProgress();
 			$this->registerPlannedTables($plan, $progress);
 			$this->applyAdditions($plan, $userId, $progress);
@@ -203,19 +239,175 @@ class TableSchemaService {
 				'table' => $this->tableService->find($table->getId(), false, $userId)->jsonSerialize(),
 				'childTables' => $progress->childTables,
 				'formats' => $formatResult,
-				'brokenColumns' => $this->brokenColumns($parsed),
+				'brokenColumns' => $this->brokenColumns($parsed, []),
 				'unresolvedRelations' => [...$unresolved, ...$this->attachRelationTargets($progress, $userId)],
-				'warnings' => [...$warnings, ...$progress->warnings],
+				'warnings' => [...$parsed->warnings, ...$this->planWarnings($plan), ...$progress->warnings, ...$formatWarnings],
 			];
 		});
 	}
 
 	/**
-	 * The resolutions for the format definitions of the schema, completed for someone who may not
-	 * change formats: they keep what is installed. Also what the import says about the formats.
+	 * The paths of the columns the import would remove, in the table and its child tables.
+	 *
+	 * @return list<string>
+	 */
+	private static function removals(TableSchemaPlan $plan): array {
+		$removal = array_map(static fn (Column $column): string => TableSchemaPlan::pathOf($plan->path, (string)$column->getTechnicalName()), $plan->changes['remove']);
+		foreach ($plan->children as $child) {
+			$removal = [...$removal, ...self::removals($child)];
+		}
+		return $removal;
+	}
+
+	/**
+	 * What the import says about the columns it adds or changes, in the table, its child tables
+	 * and the child tables it creates.
+	 *
+	 * @return list<string>
+	 */
+	private function planWarnings(TableSchemaPlan $plan): array {
+		$warnings = $plan->changes['warnings'];
+		foreach ($plan->create as $technicalName => $create) {
+			$warnings = [...$warnings, ...$this->newTableWarnings($create['child'], TableSchemaPlan::pathOf($plan->path, $technicalName))];
+		}
+		foreach ($plan->children as $child) {
+			$warnings = [...$warnings, ...$this->planWarnings($child)];
+		}
+		return $warnings;
+	}
+
+	/**
+	 * What creating the table and its child tables says about their columns, as createTable() does.
+	 *
+	 * @return list<string>
+	 */
+	private function newTableWarnings(ParsedTableSchema $parsed, string $path): array {
+		$warnings = [];
+		foreach ($parsed->columns as $column) {
+			$this->withoutUnusablePattern($column, TableSchemaPlan::pathOf($path, (string)$column['technicalName']), $warnings);
+		}
+		foreach ($parsed->children as $technicalName => $child) {
+			$warnings = [...$warnings, ...$this->newTableWarnings($child, TableSchemaPlan::pathOf($path, $technicalName))];
+		}
+		return $warnings;
+	}
+
+	/**
+	 * The schema read as tables, with columns a table can store: a column name that is reserved or
+	 * too long gets another one, a uuid that two properties carry stays with the first, and every
+	 * other column has to pass the checks that creating it would. The same goes for the child
+	 * tables; the warnings name their columns by path.
+	 *
+	 * @param array<array-key, mixed> $schema
+	 * @param list<Column> $existing the columns of the table the schema is imported into, whose
+	 *                               names another name must not take either
+	 * @throws BadRequestError naming the property
+	 */
+	private function parse(array $schema, array $existing = []): ParsedTableSchema {
+		$parsed = $this->parser->parse($schema);
+		$uuids = [];
+		$warnings = [];
+		$checked = $this->checkedTable($parsed, $existing, '', $uuids, $warnings);
+		return new ParsedTableSchema(
+			$checked->title,
+			$checked->description,
+			$checked->emoji,
+			$checked->columns,
+			$checked->formatDefinitions,
+			$checked->uuid,
+			$checked->children,
+			$checked->labelColumn,
+			$checked->hasTitle,
+			$checked->hasDescription,
+			$warnings,
+		);
+	}
+
+	/**
+	 * @param list<Column> $existing
+	 * @param array<string, true> $uuids the column uuids of the schema so far
+	 * @param list<string> $warnings
+	 * @throws BadRequestError naming the property
+	 */
+	private function checkedTable(ParsedTableSchema $parsed, array $existing, string $path, array &$uuids, array &$warnings): ParsedTableSchema {
+		$taken = [
+			...array_map(strval(...), array_column($parsed->columns, 'technicalName')),
+			...array_map(static fn (Column $column): string => (string)$column->getTechnicalName(), $existing),
+		];
+		$renamed = [];
+		$columns = [];
+		foreach ($parsed->columns as $column) {
+			$name = (string)$column['technicalName'];
+			if (in_array($name, ColumnDtoValidator::RESERVED_TECHNICAL_NAMES, true) || TechnicalNameValidator::isTooLong($name)) {
+				$base = rtrim(substr($name, 0, TechnicalNameValidator::MAX_LENGTH - 20), '_') . '_column';
+				$unique = $base;
+				for ($i = 2; in_array($unique, $taken, true); $i++) {
+					$unique = $base . '_' . $i;
+				}
+				$taken[] = $unique;
+				$column['technicalName'] = $unique;
+				$renamed[$name] = $unique;
+				$warnings[] = $this->l->t('The property %1$s becomes the column %2$s, as a column cannot have that technical name.', [TableSchemaPlan::pathOf($path, $name), $unique]);
+			}
+			if ($column['uuid'] !== null) {
+				if (isset($uuids[$column['uuid']])) {
+					$column['uuid'] = null;
+				} else {
+					$uuids[$column['uuid']] = true;
+				}
+			}
+			try {
+				$this->columnDtoValidator->validate(ColumnDto::createFromArray($column), true);
+			} catch (BadRequestError $e) {
+				throw $this->badRequest($this->l->t('The property %1$s cannot be imported: %2$s', [TableSchemaPlan::pathOf($path, $name), $e->getMessage()]));
+			}
+			$columns[] = $column;
+		}
+		$children = [];
+		foreach ($parsed->children as $technicalName => $child) {
+			$technicalName = $renamed[$technicalName] ?? $technicalName;
+			$children[$technicalName] = $this->checkedTable($child, [], TableSchemaPlan::pathOf($path, $technicalName), $uuids, $warnings);
+		}
+		$labelColumn = $parsed->labelColumn !== null ? ($renamed[$parsed->labelColumn] ?? $parsed->labelColumn) : null;
+		return new ParsedTableSchema($parsed->title, $parsed->description, $parsed->emoji, $columns, $parsed->formatDefinitions, $parsed->uuid, $children, $labelColumn, $parsed->hasTitle, $parsed->hasDescription);
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function assertUsableTitle(string $title): void {
+		try {
+			new Title($title);
+		} catch (\InvalidArgumentException $e) {
+			throw $this->badRequest($this->l->t('The title of the schema cannot be the title of a table: %1$s', [$e->getMessage()]));
+		}
+	}
+
+	/**
+	 * Installs the definitions, and has the formats read again afterwards.
+	 *
+	 * @param array<string, PackFormat> $definitions
+	 * @param array<string, string> $resolutions
+	 * @return TablesFormatPackImport
+	 * @throws BadRequestError
+	 * @throws Exception
+	 * @throws FormatImportConflictError
+	 * @throws InternalError
+	 */
+	private function installFormats(array $definitions, array $resolutions, string $userId): array {
+		$result = $this->formatPackService->importDefinitions($definitions, Format::SOURCE_CUSTOM, $resolutions, $userId);
+		$this->formatService->forgetEnabledFormats();
+		return $result;
+	}
+
+	/**
+	 * The resolutions for the format definitions of the schema, and the definitions to install.
+	 * Only administrators install formats: for anyone else a missing format stays missing and
+	 * an installed one is kept. Also what the import says about the formats.
 	 *
 	 * @param array<string, string> $resolutions
-	 * @return array{0: array<string, string>, 1: list<string>} the resolutions and the warnings
+	 * @return array{0: array<string, string>, 1: list<string>, 2: array<string, PackFormat>} the resolutions, the warnings and the definitions to install
+	 * @throws BadRequestError when a definition that would be installed is not a valid format
 	 * @throws FormatImportConflictError when an administrator has not chosen for every conflict
 	 * @throws InternalError
 	 */
@@ -225,13 +417,48 @@ class TableSchemaService {
 		} catch (Exception $e) {
 			throw new InternalError($e->getMessage(), 0, $e);
 		}
-		$isAdmin = $this->groupManager->isAdmin($userId);
+		$plan = $this->formatPlan($parsed, $items, $resolutions, $this->groupManager->isAdmin($userId));
+		if ($plan['unresolved'] !== []) {
+			throw new FormatImportConflictError($plan['unresolved']);
+		}
+		return [$plan['resolutions'], $plan['warnings'], $plan['definitions']];
+	}
+
+	/**
+	 * What an import does with each format definition of the schema, for the preview and the import
+	 * alike: only administrators install a missing format or change an installed one, and the
+	 * definitions they install have to be valid formats.
+	 *
+	 * @param list<TablesFormatPackItem> $items
+	 * @param array<string, string> $resolutions
+	 * @return array{resolutions: array<string, string>, warnings: list<string>, definitions: array<string, PackFormat>, unresolved: list<TablesFormatPackItem>, installed: list<string>}
+	 * @throws BadRequestError when a definition that would be installed is not a valid format
+	 */
+	private function formatPlan(ParsedTableSchema $parsed, array $items, array $resolutions, bool $isAdmin): array {
+		/** @var array<string, PackFormat> $definitions */
+		$definitions = $parsed->formatDefinitions;
 		$warnings = [];
 		$unresolved = [];
+		$installed = [];
 		foreach ($items as $item) {
 			$technicalName = $item['technicalName'];
 			if ($item['status'] === FormatPackService::STATUS_CORE) {
 				$warnings[] = $this->l->t('Tables ships the format %1$s, so the definition in the schema is not used.', [$technicalName]);
+			} elseif ($item['status'] === FormatPackService::STATUS_NEW) {
+				if ($isAdmin) {
+					$installed[] = $technicalName;
+				} else {
+					unset($definitions[$technicalName]);
+					$warnings[] = $this->l->t('The format %1$s is not installed, so the columns with it are broken. Ask an administrator to import the schema or install the format.', [$technicalName]);
+				}
+			} elseif ($item['status'] === FormatPackService::STATUS_REFRESH) {
+				// a newer label, example and version for the same rule: installed without a choice, as from a pack
+				if ($isAdmin) {
+					$installed[] = $technicalName;
+				} else {
+					unset($definitions[$technicalName]);
+					$warnings[] = $this->l->t('The format %1$s in the schema differs from the installed one, which is used. Ask an administrator to import the changed format.', [$technicalName]);
+				}
 			} elseif (in_array($item['status'], [FormatPackService::STATUS_UPDATE, FormatPackService::STATUS_CONFLICT], true)) {
 				if (!$isAdmin) {
 					$resolutions[$technicalName] = FormatPackService::RESOLUTION_KEEP;
@@ -241,10 +468,19 @@ class TableSchemaService {
 				}
 			}
 		}
-		if ($unresolved !== []) {
-			throw new FormatImportConflictError($unresolved);
+		foreach ($items as $item) {
+			$technicalName = $item['technicalName'];
+			$installs = in_array($technicalName, $installed, true)
+				|| ($isAdmin && ($resolutions[$technicalName] ?? null) === FormatPackService::RESOLUTION_REPLACE);
+			if ($installs && isset($definitions[$technicalName])) {
+				try {
+					$this->formatService->assertValidDefinition($definitions[$technicalName]);
+				} catch (BadRequestError $e) {
+					throw $this->badRequest($this->l->t('The format %1$s in the schema cannot be installed: %2$s', [$technicalName, $e->getMessage()]));
+				}
+			}
 		}
-		return [$resolutions, $warnings];
+		return ['resolutions' => $resolutions, 'warnings' => $warnings, 'definitions' => $definitions, 'unresolved' => $unresolved, 'installed' => $installed];
 	}
 
 	/**
@@ -262,7 +498,7 @@ class TableSchemaService {
 	 */
 	private function plan(Table $table, ParsedTableSchema $parsed, string $userId, string $path = '', array &$planned = []): TableSchemaPlan {
 		$planned[$table->getId()] = true;
-		$changes = $this->columnChanges($table, $parsed, $userId);
+		$changes = $this->columnChanges($table, $parsed, $userId, $path);
 		$children = [];
 		$create = [];
 		foreach ($parsed->children as $technicalName => $child) {
@@ -320,6 +556,9 @@ class TableSchemaService {
 	 * The columns of the schema matched to the columns of the table, by uuid and else by technical
 	 * name, and what would change for each.
 	 *
+	 * An allowed pattern that the column could not use is not imported: the column keeps the
+	 * pattern it has, a new column gets none, and a warning says so, naming the column by path.
+	 *
 	 * @return ColumnChanges
 	 * @throws BadRequestError when a column would change its type
 	 * @throws Exception
@@ -327,7 +566,7 @@ class TableSchemaService {
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 */
-	private function columnChanges(Table $table, ParsedTableSchema $parsed, string $userId): array {
+	private function columnChanges(Table $table, ParsedTableSchema $parsed, string $userId, string $path = ''): array {
 		$current = $this->columnService->findAllByTable($table->getId(), $userId, $table);
 		// read the table back through the parser as a client would send it, so both sides are compared in the same shape
 		$export = json_decode(json_encode($this->exporter->export($table, $current, $this->schemaUrl($table->getId()), $this->relationTargets($current, $userId)), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
@@ -340,7 +579,9 @@ class TableSchemaService {
 		$byUuid = [];
 		$byTechnicalName = [];
 		foreach ($current as $index => $column) {
-			$byUuid[(string)$column->getUuid()] = $index;
+			if ((string)$column->getUuid() !== '') {
+				$byUuid[(string)$column->getUuid()] = $index;
+			}
 			$byTechnicalName[(string)$column->getTechnicalName()] = $index;
 		}
 
@@ -348,11 +589,13 @@ class TableSchemaService {
 		$modify = [];
 		$matched = [];
 		$matchedColumns = [];
+		$warnings = [];
 		foreach ($parsed->columns as $incoming) {
 			$name = (string)$incoming['technicalName'];
-			$index = $byUuid[(string)$incoming['uuid']] ?? $byTechnicalName[$name] ?? null;
+			$index = ($incoming['uuid'] === null ? null : $byUuid[(string)$incoming['uuid']] ?? null)
+				?? $byTechnicalName[$name] ?? null;
 			if ($index === null || isset($matched[$index])) {
-				$add[] = $incoming;
+				$add[] = $this->withoutUnusablePattern($incoming, TableSchemaPlan::pathOf($path, $name), $warnings);
 				continue;
 			}
 			$matched[$index] = true;
@@ -362,9 +605,18 @@ class TableSchemaService {
 				throw new BadRequestError($this->l->t('The property %1$s would change the column %2$s from %3$s to %4$s, which an import cannot do.', [$name, $column->getTitle(), $column->getType(), (string)$incoming['type']]));
 			}
 			$currentColumn = $currentParsed[$index];
-			// a nested property holds the child table instead of a reference to it
-			if (isset($parsed->children[$name]) && is_array($currentColumn['customSettings'])) {
+			if ($column->getType() === Column::TYPE_RELATION && is_array($incoming['customSettings']) && is_array($currentColumn['customSettings'])) {
+				$incoming['customSettings'] = RelationTargetService::withStoredDeleteBehaviours($incoming['customSettings'], $currentColumn['customSettings']);
+			}
+			// a nested property holds the child table instead of a reference to it, and a schema
+			// without a relation target keeps the one the column has, so neither is a change
+			if (is_array($currentColumn['customSettings']) && (isset($parsed->children[$name])
+				|| !is_array($incoming['customSettings']) || !array_key_exists(RelationTargetService::REFERENCE, $incoming['customSettings']))) {
 				unset($currentColumn['customSettings'][RelationTargetService::REFERENCE]);
+			}
+			if (!$this->hasUsablePattern($incoming)) {
+				$warnings[] = $this->l->t('The allowed pattern of the property %1$s cannot be used, so the column %2$s keeps its own.', [TableSchemaPlan::pathOf($path, $name), $column->getTitle()]);
+				$incoming['textAllowedPattern'] = $currentColumn['textAllowedPattern'];
 			}
 			$differences = [];
 			foreach (self::COMPARED_FIELDS as $field) {
@@ -378,7 +630,46 @@ class TableSchemaService {
 			}
 		}
 		$remove = array_values(array_filter($current, static fn (Column $column, int $index): bool => !isset($matched[$index]), ARRAY_FILTER_USE_BOTH));
-		return ['add' => $add, 'modify' => $modify, 'remove' => $remove, 'matched' => $matchedColumns];
+		return ['add' => $add, 'modify' => $modify, 'remove' => $remove, 'matched' => $matchedColumns, 'warnings' => $warnings];
+	}
+
+	/**
+	 * A new column without an allowed pattern it could not use, which ColumnService::importColumn
+	 * would leave out as well, with a warning that says so.
+	 *
+	 * @param array<string, mixed> $column
+	 * @param string $path the path of the column, which the warning names
+	 * @param list<string> $warnings
+	 * @return array<string, mixed>
+	 */
+	private function withoutUnusablePattern(array $column, string $path, array &$warnings): array {
+		if ($this->hasUsablePattern($column)) {
+			return $column;
+		}
+		$warnings[] = $this->l->t('The allowed pattern of the property %1$s cannot be used, so the new column has none.', [$path]);
+		$column['textAllowedPattern'] = null;
+		return $column;
+	}
+
+	/**
+	 * Whether a text column, or an array of text, with a format could use the allowed pattern, as
+	 * ColumnService checks when the column changes.
+	 *
+	 * @param array<string, mixed> $column
+	 */
+	private function hasUsablePattern(array $column): bool {
+		$pattern = $column['textAllowedPattern'] ?? null;
+		// an array of text lines checks its elements against the pattern as well
+		$storageType = $column['type'] === Column::TYPE_ARRAY ? (Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']][0] ?? null) : $column['type'];
+		if ($storageType !== Column::TYPE_TEXT || !is_string($column['format'] ?? null) || !is_string($pattern) || $pattern === '') {
+			return true;
+		}
+		try {
+			$this->formatValueValidator->assertPatternIsUsable($pattern);
+			return true;
+		} catch (BadRequestError) {
+			return false;
+		}
 	}
 
 	/**
@@ -399,6 +690,7 @@ class TableSchemaService {
 			$place = $parentPlace !== null ? $this->placeInApplication($table, $parentPlace, $userId, $progress) : null;
 		}
 		foreach ($parsed->columns as $column) {
+			$column = $this->withoutUnusablePattern($column, TableSchemaPlan::pathOf($path, (string)$column['technicalName']), $progress->warnings);
 			$columnId = $this->importColumn($table, $column, $path, $progress);
 			$technicalName = (string)$column['technicalName'];
 			if (isset($parsed->children[$technicalName])) {
@@ -550,7 +842,9 @@ class TableSchemaService {
 	}
 
 	/**
-	 * Creates the column without its relation target, which is attached once all tables exist.
+	 * Creates the column without its relation target, which is attached once all tables exist. A
+	 * new relation to a child table deletes the child rows with their row, unless the schema says
+	 * otherwise.
 	 *
 	 * @param array<string, mixed> $column
 	 * @return int the id of the column
@@ -559,6 +853,9 @@ class TableSchemaService {
 	 */
 	private function importColumn(Table $table, array $column, string $tablePath, SchemaImportProgress $progress): int {
 		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
+		if (self::isChildRelation($column)) {
+			$settings += [Column::RELATION_ON_DELETE => Column::RELATION_DELETE_CASCADE];
+		}
 		$column['customSettings'] = RelationTargetService::withoutTarget($settings);
 		$columnId = $this->columnService->importColumn($table, $this->withTimestamps($this->withFreeUuid($column)));
 		$reference = RelationTargetService::referenceIn($settings);
@@ -566,6 +863,16 @@ class TableSchemaService {
 			$progress->relations[] = ['path' => TableSchemaPlan::pathOf($tablePath, (string)$column['technicalName']), 'columnId' => $columnId, 'reference' => $reference];
 		}
 		return $columnId;
+	}
+
+	/**
+	 * Whether the column, as the parser reads it, is a relation to a child table.
+	 *
+	 * @param array<string, mixed> $column
+	 */
+	private static function isChildRelation(array $column): bool {
+		return $column['type'] === Column::TYPE_RELATION && is_array($column['customSettings'])
+			&& ($column['customSettings'][Column::RELATION_CHILD_TABLE] ?? false) === true;
 	}
 
 	/**
@@ -597,7 +904,7 @@ class TableSchemaService {
 			return $to;
 		}
 		$hasReference = RelationTargetService::referenceIn($to['customSettings']) !== null;
-		$to['customSettings'] = $this->relationTargetService->importSettings($to['customSettings'], $column->getCustomSettingsArray(), $userId, $importedNodes);
+		$to['customSettings'] = $this->relationTargetService->importSettings($to['customSettings'], $column->getCustomSettingsArray(), $userId, $importedNodes, $column->getTitle());
 		if ($hasReference && !isset($to['customSettings'][Column::RELATION_TARGET_ID])) {
 			$unresolved[] = $path;
 		}
@@ -605,23 +912,52 @@ class TableSchemaService {
 	}
 
 	/**
-	 * The paths of the relation columns whose target an import would not resolve.
+	 * The paths of the relation columns whose target an import would not resolve: the ones it
+	 * adds or changes, and those of the child tables it creates.
 	 *
 	 * @param ?array<string, true> $importedNodeKeys the tables of the schema, by importedNodeKey()
 	 * @return list<string>
 	 * @throws InternalError
 	 */
-	private function unresolvableRelations(ParsedTableSchema $parsed, string $userId, string $path = '', ?array $importedNodeKeys = null): array {
-		$importedNodeKeys ??= self::importedNodeKeys($parsed);
+	private function unresolvableRelations(TableSchemaPlan $plan, string $userId, ?array $importedNodeKeys = null): array {
+		$importedNodeKeys ??= self::importedNodeKeys($plan->parsed);
+		$columns = [...$plan->changes['add'], ...array_column($plan->changes['modify'], 'to')];
+		$unresolvable = $this->unresolvableColumns($columns, $userId, $plan->path, $importedNodeKeys);
+		foreach ($plan->create as $technicalName => $create) {
+			$unresolvable = [...$unresolvable, ...$this->unresolvableInNewTable($create['child'], $userId, TableSchemaPlan::pathOf($plan->path, $technicalName), $importedNodeKeys)];
+		}
+		foreach ($plan->children as $child) {
+			$unresolvable = [...$unresolvable, ...$this->unresolvableRelations($child, $userId, $importedNodeKeys)];
+		}
+		return $unresolvable;
+	}
+
+	/**
+	 * @param array<string, true> $importedNodeKeys
+	 * @return list<string>
+	 * @throws InternalError
+	 */
+	private function unresolvableInNewTable(ParsedTableSchema $parsed, string $userId, string $path, array $importedNodeKeys): array {
+		$unresolvable = $this->unresolvableColumns($parsed->columns, $userId, $path, $importedNodeKeys);
+		foreach ($parsed->children as $technicalName => $child) {
+			$unresolvable = [...$unresolvable, ...$this->unresolvableInNewTable($child, $userId, TableSchemaPlan::pathOf($path, $technicalName), $importedNodeKeys)];
+		}
+		return $unresolvable;
+	}
+
+	/**
+	 * @param list<array<string, mixed>> $columns
+	 * @param array<string, true> $importedNodeKeys
+	 * @return list<string>
+	 * @throws InternalError
+	 */
+	private function unresolvableColumns(array $columns, string $userId, string $path, array $importedNodeKeys): array {
 		$unresolvable = [];
-		foreach ($parsed->columns as $column) {
+		foreach ($columns as $column) {
 			$reference = is_array($column['customSettings']) ? RelationTargetService::referenceIn($column['customSettings']) : null;
 			if ($reference !== null && !$this->relationTargetService->canResolve($reference, $userId, $importedNodeKeys)) {
 				$unresolvable[] = TableSchemaPlan::pathOf($path, (string)$column['technicalName']);
 			}
-		}
-		foreach ($parsed->children as $technicalName => $child) {
-			$unresolvable = [...$unresolvable, ...$this->unresolvableRelations($child, $userId, TableSchemaPlan::pathOf($path, $technicalName), $importedNodeKeys)];
 		}
 		return $unresolvable;
 	}
@@ -717,10 +1053,11 @@ class TableSchemaService {
 	 * The paths of the columns whose format will not be installed after the import. The format of
 	 * an array column is one for the type of its elements.
 	 *
+	 * @param list<string> $installed formats the import would install, which a preview does not yet have
 	 * @return list<string>
 	 * @throws InternalError
 	 */
-	private function brokenColumns(ParsedTableSchema $parsed, string $path = ''): array {
+	private function brokenColumns(ParsedTableSchema $parsed, array $installed, string $path = ''): array {
 		$broken = [];
 		foreach ($parsed->columns as $column) {
 			$formatName = $column['format'];
@@ -729,7 +1066,7 @@ class TableSchemaService {
 				$type = Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']][0] ?? $type;
 			}
 			try {
-				$usable = !is_string($formatName) || $this->formatService->findUsableFormat($formatName, $type) !== null;
+				$usable = !is_string($formatName) || in_array($formatName, $installed, true) || $this->formatService->findUsableFormat($formatName, $type) !== null;
 			} catch (Exception $e) {
 				throw new InternalError($e->getMessage(), 0, $e);
 			}
@@ -738,7 +1075,7 @@ class TableSchemaService {
 			}
 		}
 		foreach ($parsed->children as $technicalName => $child) {
-			$broken = [...$broken, ...$this->brokenColumns($child, TableSchemaPlan::pathOf($path, $technicalName))];
+			$broken = [...$broken, ...$this->brokenColumns($child, $installed, TableSchemaPlan::pathOf($path, $technicalName))];
 		}
 		return $broken;
 	}
@@ -801,7 +1138,7 @@ class TableSchemaService {
 	private function relationPreview(TableSchemaPlan $plan): array {
 		$relations = [];
 		foreach ($plan->create as $technicalName => $entry) {
-			$relations = [...$relations, ...self::newRelations($plan->parsed, $technicalName, $entry['child'], TableSchemaPlan::pathOf($plan->path, $technicalName))];
+			$relations = [...$relations, ...self::newRelations($plan->parsed, $technicalName, $entry['child'], TableSchemaPlan::pathOf($plan->path, $technicalName), $entry['column'])];
 		}
 		foreach ($plan->children as $child) {
 			$relations = [...$relations, ...$this->relationPreview($child)];
@@ -810,9 +1147,13 @@ class TableSchemaService {
 	}
 
 	/**
+	 * A delete behaviour the schema does not state is the one an existing column has, and for a new
+	 * relation to a child table cascade, as the import sets them.
+	 *
+	 * @param ?Column $existing the column the relation is, when it exists
 	 * @return list<TablesSchemaChildRelation>
 	 */
-	private static function newRelations(ParsedTableSchema $parent, string $technicalName, ParsedTableSchema $child, string $path): array {
+	private static function newRelations(ParsedTableSchema $parent, string $technicalName, ParsedTableSchema $child, string $path, ?Column $existing = null): array {
 		$relations = [];
 		foreach ($parent->columns as $column) {
 			if ($column['technicalName'] !== $technicalName) {
@@ -824,7 +1165,8 @@ class TableSchemaService {
 				'title' => (string)$column['title'],
 				'childTable' => $child->title,
 				'multiple' => ($settings[Column::RELATION_MULTIPLE_ITEMS] ?? false) === true,
-				'onDelete' => (string)($settings[Column::RELATION_ON_DELETE] ?? Column::RELATION_DELETE_UNLINK),
+				'onDelete' => (string)($settings[Column::RELATION_ON_DELETE]
+					?? ($existing !== null ? $existing->getRelationDeleteBehaviour(Column::RELATION_ON_DELETE) : Column::RELATION_DELETE_CASCADE)),
 			];
 		}
 		foreach ($child->children as $name => $grandchild) {
@@ -890,7 +1232,8 @@ class TableSchemaService {
 			return $result;
 		} catch (Throwable $e) {
 			$this->db->rollBack();
-			if ($e instanceof BadRequestError || $e instanceof FormatImportConflictError || $e instanceof InternalError || $e instanceof PermissionError) {
+			if ($e instanceof BadRequestError || $e instanceof FormatImportConflictError || $e instanceof SchemaImportConflictError
+				|| $e instanceof InternalError || $e instanceof NotFoundError || $e instanceof PermissionError) {
 				throw $e;
 			}
 			throw new InternalError($e->getMessage(), 0, $e);

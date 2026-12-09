@@ -21,8 +21,9 @@ use OCP\IL10N;
 use PHPUnit\Framework\TestCase;
 
 /**
- * What a delete does to the rows a relation links travels in x-tables-custom-settings, imports
- * back as it was, and is unlink for a schema exported before relations had it.
+ * What a delete does to the rows a relation links travels in x-tables-custom-settings, also when
+ * it unlinks, imports back as it was, and is unlink for a new column from a schema exported
+ * before relations had it.
  */
 class TableSchemaRelationDeleteBehaviourTest extends TestCase {
 	private const EXPORT_FILE = __DIR__ . '/../../formats/table-schema-export.json';
@@ -50,6 +51,12 @@ class TableSchemaRelationDeleteBehaviourTest extends TestCase {
 		$this->assertSame(self::TARGET, $owner['x-tables-relation-target']);
 	}
 
+	public function testARelationThatUnlinksStatesItInTheExport(): void {
+		$reviewer = $this->export($this->relation(3, 'reviewer', []))['reviewer'];
+
+		$this->assertSame([Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink'], $reviewer['x-tables-custom-settings']);
+	}
+
 	public function testAnExportImportsBackWithItsDeleteBehaviours(): void {
 		$properties = $this->export(
 			$this->relation(1, 'owner', self::BEHAVIOURS),
@@ -65,11 +72,13 @@ class TableSchemaRelationDeleteBehaviourTest extends TestCase {
 			[Column::RELATION_ON_DELETE => 'restrict', Column::RELATION_ON_TARGET_DELETE => 'cascade', Column::RELATION_MULTIPLE_ITEMS => true, 'relationTarget' => self::TARGET],
 			$columns['parents']['customSettings'],
 		);
-		$this->assertSame(['relationTarget' => self::TARGET], $columns['reviewer']['customSettings']);
+		$this->assertSame([Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink', 'relationTarget' => self::TARGET], $columns['reviewer']['customSettings']);
 	}
 
-	public function testAnExportFromBeforeTheDeleteBehavioursUnlinks(): void {
-		$parsed = $this->parser->parse(json_decode((string)file_get_contents(self::EXPORT_FILE), true, flags: JSON_THROW_ON_ERROR));
+	public function testANewColumnFromAnExportFromBeforeTheDeleteBehavioursUnlinks(): void {
+		$schema = json_decode((string)file_get_contents(self::EXPORT_FILE), true, flags: JSON_THROW_ON_ERROR);
+		unset($schema['properties']['contact']['x-tables-custom-settings'][Column::RELATION_ON_DELETE], $schema['properties']['contact']['x-tables-custom-settings'][Column::RELATION_ON_TARGET_DELETE]);
+		$parsed = $this->parser->parse($schema);
 
 		$contact = new Column();
 		$contact->setType(Column::TYPE_RELATION);

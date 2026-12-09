@@ -21,6 +21,7 @@ use OCA\Tables\Db\Table;
  *     modify: list<array{name: string, column: Column, to: array<string, mixed>, changes: array<string, array{from: mixed, to: mixed}>}>,
  *     remove: list<Column>,
  *     matched: array<string, Column>,
+ *     warnings: list<string>,
  * }
  */
 final class TableSchemaPlan {

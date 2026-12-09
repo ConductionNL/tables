@@ -13,6 +13,7 @@ use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
+use OCA\Tables\Db\View;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ContextService;
@@ -43,7 +44,10 @@ final class TableServiceSchemeRelationTest extends TestCase {
 	private const PEOPLE_UUID = '0192a6e4-0000-7000-8000-00000000a001';
 	private const REFERENCE = ['type' => 'table', 'uuid' => self::PEOPLE_UUID];
 
+	private const TOP_PEOPLE_UUID = '0192a6e4-0000-7000-8000-00000000b001';
+
 	private ColumnService&MockObject $columnService;
+	private ViewService&MockObject $viewService;
 	private RelationTargetService&MockObject $relationTargetService;
 	private TableService $service;
 	/** @var list<string> */
@@ -65,6 +69,7 @@ final class TableServiceSchemeRelationTest extends TestCase {
 		$mapper->method('update')->willReturnArgument(0);
 		$this->columnService = $this->createMock(ColumnService::class);
 		$this->relationTargetService = $this->createMock(RelationTargetService::class);
+		$this->viewService = $this->createMock(ViewService::class);
 
 		$this->service = new TableService(
 			$permissionsService,
@@ -74,7 +79,7 @@ final class TableServiceSchemeRelationTest extends TestCase {
 			$this->createMock(TableTemplateService::class),
 			$this->columnService,
 			$this->createMock(RowService::class),
-			$this->createMock(ViewService::class),
+			$this->viewService,
 			$this->createMock(ShareService::class),
 			$this->createMock(UserHelper::class),
 			$this->createMock(FavoritesService::class),
@@ -102,30 +107,77 @@ final class TableServiceSchemeRelationTest extends TestCase {
 		$this->assertSame('contact', $scheme['columns'][0]['technicalName']);
 	}
 
-	public function testAnAddedRelationIsPointedAtItsTargetOnceAllColumnsExist(): void {
+	public function testAnAddedRelationIsPointedAtItsTargetOnceAllColumnsAndViewsExist(): void {
 		$this->columnService->method('importColumn')->willReturnCallback(function (Table $table, array $column): int {
 			$this->events[] = 'column:' . $column['title'];
 			$this->assertSame(['width' => 200], $column['customSettings']);
 			return 40 + count($this->events);
 		});
 		$this->columnService->method('findAllByTable')->willReturn([]);
+		$this->viewService->method('importView')->willReturnCallback(function (): View {
+			$this->events[] = 'view:Top';
+			$view = new View();
+			$view->setId(70);
+			return $view;
+		});
 		$imported = ['table:' . self::PEOPLE_UUID => 9];
-		$this->relationTargetService->expects($this->once())->method('attach')->with(41, self::REFERENCE, 'alice', $imported)
-			->willReturnCallback(function (): bool {
+		$toView = ['type' => 'view', 'uuid' => self::TOP_PEOPLE_UUID];
+		$this->relationTargetService->expects($this->exactly(2))->method('attach')
+			->willReturnCallback(function (int $columnId, array $reference, string $userId, array $importedNodes) use ($imported, $toView): bool {
+				$this->assertSame($imported + ['view:' . self::TOP_PEOPLE_UUID => 70], $importedNodes, 'a view this import adds is a target');
+				$this->assertSame([41 => self::REFERENCE, 43 => $toView][$columnId], $reference);
 				$this->events[] = 'attach';
 				return true;
 			});
 
 		$this->service->updateTableStructure(7, [
 			'addColumns' => [
-				['title' => 'Contact', 'customSettings' => ['targetId' => 3, 'width' => 200, 'relationTarget' => self::REFERENCE]],
-				['title' => 'Name', 'customSettings' => ['width' => 200]],
+				['title' => 'Contact', 'type' => Column::TYPE_RELATION, 'customSettings' => ['targetId' => 3, 'width' => 200, 'relationTarget' => self::REFERENCE]],
+				['title' => 'Name', 'type' => Column::TYPE_TEXT, 'customSettings' => ['width' => 200, 'relationTarget' => self::REFERENCE]],
+				['title' => 'Top contact', 'type' => Column::TYPE_RELATION, 'customSettings' => ['width' => 200, 'relationTarget' => $toView]],
 			],
 			'removeColumns' => [],
 			'modifyColumns' => [],
-		], ['addViews' => [], 'removeViews' => [], 'modifyViews' => []], userId: 'alice', importedNodes: $imported);
+		], [
+			'addViews' => [['uuid' => self::TOP_PEOPLE_UUID, 'title' => 'Top', 'emoji' => null, 'columnSettings' => [], 'sort' => [], 'filter' => []]],
+			'removeViews' => [],
+			'modifyViews' => [],
+		], userId: 'alice', importedNodes: $imported);
 
-		$this->assertSame(['column:Contact', 'column:Name', 'attach'], $this->events);
+		$this->assertSame(['column:Contact', 'column:Name', 'column:Top contact', 'view:Top', 'attach', 'attach'], $this->events, 'a text column gets no target');
+	}
+
+	public function testAChangedRelationToAnAddedViewIsResolvedOnceTheViewExists(): void {
+		$stored = $this->relationColumn();
+		$this->columnService->method('find')->willReturn($stored);
+		$this->columnService->method('findAllByTable')->willReturn([]);
+		$this->viewService->method('importView')->willReturnCallback(function (): View {
+			$this->events[] = 'view:Top';
+			$view = new View();
+			$view->setId(70);
+			return $view;
+		});
+		$toView = ['type' => 'view', 'uuid' => self::TOP_PEOPLE_UUID];
+		$this->relationTargetService->expects($this->once())->method('importSettings')
+			->with(['width' => 300, 'relationTarget' => $toView], $stored->getCustomSettingsArray(), 'alice', ['view:' . self::TOP_PEOPLE_UUID => 70])
+			->willReturn(['width' => 300, 'relationType' => 'view', 'targetId' => 70, 'labelColumn' => 12]);
+		$this->columnService->expects($this->once())->method('update')
+			->willReturnCallback(function (): Column {
+				$this->events[] = 'update';
+				return new Column();
+			});
+
+		$this->service->updateTableStructure(7, [
+			'addColumns' => [],
+			'removeColumns' => [],
+			'modifyColumns' => [['from' => ['id' => 80], 'to' => ['title' => 'Contact', 'customSettings' => ['width' => 300, 'relationTarget' => $toView]]]],
+		], [
+			'addViews' => [['uuid' => self::TOP_PEOPLE_UUID, 'title' => 'Top', 'emoji' => null, 'columnSettings' => [], 'sort' => [], 'filter' => []]],
+			'removeViews' => [],
+			'modifyViews' => [],
+		], userId: 'alice');
+
+		$this->assertSame(['view:Top', 'update'], $this->events);
 	}
 
 	public function testAChangedRelationGetsItsReferenceResolved(): void {

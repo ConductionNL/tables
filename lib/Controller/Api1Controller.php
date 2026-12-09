@@ -135,6 +135,9 @@ class Api1Controller extends ApiController {
 	/**
 	 * returns table scheme
 	 *
+	 * The target of a relation column is not in its customSettings by id but as
+	 * customSettings.relationTarget, a reference by uuid (see the scheme export of api v2).
+	 *
 	 * @param int $tableId Table ID
 	 * @return JSONResponse<Http::STATUS_OK, TablesTable, array{'Content-Disposition': string, 'Content-Type': string}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
@@ -263,7 +266,7 @@ class Api1Controller extends ApiController {
 	 * 200: Deleted table returned
 	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
-	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -933,7 +936,7 @@ class Api1Controller extends ApiController {
 	 * @param bool|null $usergroupSelectTeams Can select teams, if column type is usergroup
 	 * @param bool|null $usergroupShowUserStatus Whether to show the user's status, if column type is usergroup
 	 * @param list<int>|null $selectedViewIds View IDs where this column should be added to be presented
-	 * @param array<string, mixed> $customSettings Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
+	 * @param array<string, mixed> $customSettings Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
 	 * @param string|null $valueFormat Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
@@ -1071,7 +1074,7 @@ class Api1Controller extends ApiController {
 	 * @param bool|null $usergroupSelectGroups Can select groups, if column type is usergroup
 	 * @param bool|null $usergroupSelectTeams Can select teams, if column type is usergroup
 	 * @param bool|null $usergroupShowUserStatus Whether to show the user's status, if column type is usergroup
-	 * @param array<string, mixed> $customSettings Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
+	 * @param array<string, mixed> $customSettings Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
 	 * @param string|null $valueFormat Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
@@ -1515,7 +1518,7 @@ class Api1Controller extends ApiController {
 	 * 200: Deleted row returned
 	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
-	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1556,7 +1559,7 @@ class Api1Controller extends ApiController {
 	 * 200: Deleted row returned
 	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
-	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1739,7 +1742,7 @@ class Api1Controller extends ApiController {
 	 * @param bool|null $usergroupSelectTeams Can select teams, if column type is usergroup
 	 * @param bool|null $usergroupShowUserStatus Whether to show the user's status, if column type is usergroup
 	 * @param list<int>|null $selectedViewIds View IDs where this column should be added to be presented
-	 * @param array<string, mixed> $customSettings Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict
+	 * @param array<string, mixed> $customSettings Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
 	 * @param string|null $valueFormat Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>

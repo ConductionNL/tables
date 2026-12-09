@@ -127,7 +127,7 @@ class FormatController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesFormat, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Format changed
-	 * 400: Invalid definition
+	 * 400: Invalid definition, or a change to a format shipped with Tables
 	 * 404: Format not found
 	 */
 	#[UserRateLimit(limit: 20, period: 60)]
@@ -147,8 +147,8 @@ class FormatController extends AOCSController {
 	 * [api v2] Preview a change to a format
 	 *
 	 * Shows how many columns use the format and how many of their stored values would fail the
-	 * changed definition, without storing it. Stored values stay readable after the change, but
-	 * writes of failing values are refused.
+	 * changed definition or the column's allowed pattern, without storing it. Stored values stay
+	 * readable after the change, but writes of failing values are refused.
 	 *
 	 * @param int $id ID of the format
 	 * @param string|null $label Name shown to people
@@ -158,7 +158,7 @@ class FormatController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, array{columnsCount: int, failingValuesCount: int}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Effect of the change returned
-	 * 400: Invalid definition
+	 * 400: Invalid definition, or a change to a format shipped with Tables
 	 * 404: Format not found
 	 */
 	#[UserRateLimit(limit: 20, period: 60)]

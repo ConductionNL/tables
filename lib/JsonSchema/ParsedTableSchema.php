@@ -24,8 +24,9 @@ final class ParsedTableSchema {
 	 * @param array<string, PackFormat> $formatDefinitions by technical name
 	 * @param array<string, ParsedTableSchema> $children the child tables, by technical name of the relation column to them
 	 * @param ?string $labelColumn the technical name of the column a relation to this child table shows
-	 * @param bool $hasTitle whether the schema gives the title, which a child table otherwise gets from its parent and only when it is created
-	 * @param bool $hasDescription whether the schema gives the description, which an existing child table otherwise keeps
+	 * @param bool $hasTitle whether the schema gives the title; a table it is imported into keeps its own otherwise, and a new child table gets one from its parent
+	 * @param bool $hasDescription whether the schema gives the description, which a table it is imported into otherwise keeps
+	 * @param list<string> $warnings what reading the schema changed, such as a column name a table cannot have, naming the property by its path
 	 */
 	public function __construct(
 		public readonly string $title,
@@ -38,6 +39,7 @@ final class ParsedTableSchema {
 		public readonly ?string $labelColumn = null,
 		public readonly bool $hasTitle = true,
 		public readonly bool $hasDescription = true,
+		public readonly array $warnings = [],
 	) {
 	}
 }

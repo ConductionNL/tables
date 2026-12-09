@@ -74,6 +74,16 @@ class FormatValueValidator {
 	}
 
 	/**
+	 * How many cells of an array column hold more elements than the column now allows. They
+	 * are kept as they are, and refused only when they are written again.
+	 *
+	 * @throws Exception
+	 */
+	public function countCellsOverTheLimit(Column $column): int {
+		return $this->row2Mapper->countCellsWithMoreElementsThan($column, $column->getArrayMaxItems());
+	}
+
+	/**
 	 * How many stored values of the column, the elements for an array column, do not satisfy
 	 * its format, or null when the column is not checked against a format.
 	 *
@@ -86,7 +96,9 @@ class FormatValueValidator {
 	}
 
 	/**
-	 * What a changed definition, not yet stored, would mean for the columns that use the format.
+	 * What a changed definition, not yet stored, would mean for the columns that use the format:
+	 * how many stored values would then fail, counting each column's allowed pattern as a write
+	 * does, also when the format is disabled now.
 	 *
 	 * @return array{columnsCount: int, failingValuesCount: int}
 	 * @throws Exception

@@ -17,6 +17,7 @@ use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
@@ -68,6 +69,7 @@ trait Row2MapperTestDependencies {
 			$this->columnsHelper,
 			$this->columnMapper,
 			$this->createMock(ViewMapper::class),
+			$this->createMock(PermissionsService::class),
 		);
 
 		if (!self::$testDataInitialized) {
