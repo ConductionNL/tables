@@ -306,6 +306,7 @@ class ColumnService extends SuperService {
 		$item->setTitle($newTitle);
 		$item->setTableId($table->getId());
 		$item->setCustomSettings($this->authorizeRelationTarget($item->getCustomSettings(), $userId));
+		$this->assertMayConstrainTargetDeletes($item, null, $userId);
 		$this->updateMetadata($item, $userId, true);
 
 		try {
@@ -450,7 +451,9 @@ class ColumnService extends SuperService {
 			$item->setUsergroupSelectTeams($columnDto->getUsergroupSelectTeams());
 			$item->setShowUserStatus($columnDto->getShowUserStatus());
 			$this->validateCustomSettings($columnDto->getCustomSettings());
-			$item->setCustomSettings($this->authorizeRelationTarget($columnDto->getCustomSettings(), $userId, $item->getCustomSettings()));
+			$storedSettings = $item->getCustomSettings();
+			$item->setCustomSettings($this->authorizeRelationTarget($columnDto->getCustomSettings(), $userId, $storedSettings));
+			$this->assertMayConstrainTargetDeletes($item, $storedSettings, $userId);
 			$this->assertArrayColumnIsValid($item);
 			$switchesTargetCount = $item->getType() === Column::TYPE_RELATION && $item->isMultiRelation() !== $wasMultiRelation;
 			if ($switchesTargetCount && $wasMultiRelation) {
@@ -723,6 +726,38 @@ class ColumnService extends SuperService {
 			$this->assertCanReadRelationTarget($target['type'], $target['targetId'], $target['labelColumn'], $userId);
 		}
 		return $this->setRelationTargetAuthor($customSettings, $userId);
+	}
+
+	/**
+	 * A relation that cascades or restricts when its targets are deleted decides over deletes
+	 * in the target, so only a user who may delete rows there may set it or point it elsewhere.
+	 * It is not checked again when the user loses that permission later.
+	 *
+	 * @throws PermissionError
+	 */
+	private function assertMayConstrainTargetDeletes(Column $column, ?string $storedSettings, ?string $userId): void {
+		if ($column->getType() !== Column::TYPE_RELATION) {
+			return;
+		}
+		$behaviour = $column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE);
+		$target = $this->parseRelationTarget($column->getCustomSettings());
+		if ($behaviour === Column::RELATION_DELETE_UNLINK || $target === null) {
+			return;
+		}
+		if ($storedSettings !== null) {
+			$stored = new Column();
+			$stored->setType(Column::TYPE_RELATION);
+			$stored->setCustomSettings($storedSettings);
+			$storedTarget = $this->parseRelationTarget($storedSettings);
+			if ($stored->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE) === $behaviour
+				&& $storedTarget !== null
+				&& [$storedTarget['type'], $storedTarget['targetId']] === [$target['type'], $target['targetId']]) {
+				return;
+			}
+		}
+		if (!$this->permissionsService->canDeleteRowsInRelationTarget($target['type'], $target['targetId'], $userId)) {
+			throw new PermissionError($this->l->t('The relation column "%1$s" may only cascade or restrict when its targets are deleted if you may delete rows in its target.', [$column->getTitle()]));
+		}
 	}
 
 	private function getRelationTargetAuthor(?string $customSettings): ?string {
@@ -998,6 +1033,7 @@ class ColumnService extends SuperService {
 	 * @return int
 	 *
 	 * @throws InternalError
+	 * @throws PermissionError when a relation would cascade or restrict deletes in a target where the user may not delete rows
 	 */
 	public function importColumn(Table $table, array $column): int {
 		$item = new Column();
@@ -1043,6 +1079,7 @@ class ColumnService extends SuperService {
 		$item->setUsergroupSelectTeams($column['usergroupSelectTeams']);
 		$item->setShowUserStatus($column['showUserStatus']);
 		$item->setCustomSettings($this->setRelationTargetAuthor(json_encode($column['customSettings']) ?: null, $this->userId));
+		$this->assertMayConstrainTargetDeletes($item, null, $this->userId);
 
 		try {
 			$newColumn = $this->mapper->insert($item);
