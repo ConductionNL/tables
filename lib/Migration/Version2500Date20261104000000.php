@@ -45,7 +45,8 @@ class Version2500Date20261104000000 extends SimpleMigrationStep {
 			$table->addColumn('column_id', Types::INTEGER, ['notnull' => true]);
 			$table->addColumn('token', Types::STRING, [
 				'notnull' => true,
-				'length' => 20,
+				// 20 characters of up to 4 bytes each: Oracle counts the length of a column in bytes
+				'length' => 80,
 				'comment' => 'Lower-cased, accent-folded word prefix of up to 20 characters',
 			]);
 			$table->setPrimaryKey(['id']);
