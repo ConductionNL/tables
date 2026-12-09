@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Constants\UsergroupType;
 use OCA\Tables\Db\Column;
+use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\SearchIndexMapper;
 use OCA\Tables\Model\RowSearch;
 use OCA\Tables\Search\SearchTokenizer;
@@ -163,6 +164,42 @@ class SearchIndexServiceTest extends DatabaseTestCase {
 		$status->setTitle('State');
 
 		$this->assertSame($before, SearchIndexService::indexedTextSignature($status));
+	}
+
+	public function testRebuildingATableReplacesItsTokens(): void {
+		$this->service->reindexTable($this->tableId);
+		$tokens = $this->countTokens();
+
+		$this->service->reindexTable($this->tableId);
+
+		$this->assertSame($tokens, $this->countTokens());
+		$this->assertTrue($this->service->isIndexed($this->tableId));
+	}
+
+	public function testAColumnThatIsNoLongerSearchableLosesItsTokens(): void {
+		$this->service->reindexTable($this->tableId);
+		$this->columnMapper->find($this->columnIds['status'])->setType('number');
+
+		$this->service->reindexColumn($this->tableId, $this->columnIds['status']);
+
+		$this->assertSame([], $this->search('etude'));
+		$this->assertSame(['café'], $this->search('paris'));
+	}
+
+	public function testAFailedIndexUpdateNeverLeavesATransactionOpen(): void {
+		$row2Mapper = $this->createMock(Row2Mapper::class);
+		$row2Mapper->method('findByIds')->willThrowException(new \TypeError('not a database error'));
+		$config = $this->createMock(IConfig::class);
+		$config->method('getSystemValueString')->willReturn('en');
+		$service = new SearchIndexService($this->indexMapper, new SearchTokenizer($config), $this->columnMapper, $row2Mapper, $this->connectionAdapter);
+
+		try {
+			$service->indexRows($this->tableId, [$this->rowIds['café']]);
+			$this->fail('the error is passed on');
+		} catch (\TypeError) {
+		}
+
+		$this->assertFalse($this->connectionAdapter->inTransaction());
 	}
 
 	public function testARenamedUserIsFoundOnceTheirCellsAreReindexed(): void {

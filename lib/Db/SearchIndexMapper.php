@@ -127,6 +127,17 @@ class SearchIndexMapper {
 	}
 
 	/**
+	 * Marks a table as not indexed and keeps its tokens, which a rebuild replaces.
+	 *
+	 * @throws Exception
+	 */
+	public function unmarkIndexed(int $tableId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete(self::STATE_TABLE)->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
+		$qb->executeStatement();
+	}
+
+	/**
 	 * @throws Exception
 	 */
 	public function markIndexed(int $tableId): void {
@@ -175,16 +186,17 @@ class SearchIndexMapper {
 	}
 
 	/**
-	 * Tables whose index has not been built yet.
+	 * Tables whose index has not been built yet, after the given table id.
 	 *
 	 * @return list<int>
 	 * @throws Exception
 	 */
-	public function findUnindexedTableIds(int $limit): array {
+	public function findUnindexedTableIds(int $limit, int $afterTableId = 0): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('t.id')->from('tables_tables', 't')
 			->leftJoin('t', self::STATE_TABLE, 's', $qb->expr()->eq('s.table_id', 't.id'))
 			->where($qb->expr()->isNull('s.table_id'))
+			->andWhere($qb->expr()->gt('t.id', $qb->createNamedParameter($afterTableId, IQueryBuilder::PARAM_INT)))
 			->orderBy('t.id')
 			->setMaxResults($limit);
 		$result = $qb->executeQuery();

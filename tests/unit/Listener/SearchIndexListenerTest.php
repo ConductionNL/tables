@@ -62,7 +62,16 @@ class SearchIndexListenerTest extends TestCase {
 
 	public function testAFailedUpdateLetsTheTableBeSearchedWithoutTheIndexUntilItIsRebuilt(): void {
 		$this->searchIndexService->method('indexRows')->willThrowException(new \RuntimeException('database gone'));
-		$this->searchIndexService->expects($this->once())->method('deleteForTable')->with(3);
+		$this->searchIndexService->expects($this->once())->method('unmarkIndexed')->with(3);
+		$this->searchIndexService->expects($this->never())->method('deleteForTable');
+		$this->jobList->expects($this->once())->method('add')->with(ReindexTableJob::class, ['tableId' => 3]);
+
+		$this->listener->handle(new RowAddedEvent($this->row()));
+	}
+
+	public function testTheRebuildIsQueuedEvenWhenTheTableCannotBeUnmarked(): void {
+		$this->searchIndexService->method('indexRows')->willThrowException(new \RuntimeException('lock wait timeout'));
+		$this->searchIndexService->method('unmarkIndexed')->willThrowException(new \RuntimeException('lock wait timeout'));
 		$this->jobList->expects($this->once())->method('add')->with(ReindexTableJob::class, ['tableId' => 3]);
 
 		$this->listener->handle(new RowAddedEvent($this->row()));

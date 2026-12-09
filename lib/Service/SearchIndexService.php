@@ -26,6 +26,8 @@ use OCP\IDBConnection;
  */
 class SearchIndexService {
 	private const ROW_CHUNK_SIZE = 500;
+	/** Tokens held in memory before they are written, as long rich text cells have many */
+	private const ENTRY_BATCH_SIZE = 10_000;
 
 	public function __construct(
 		private readonly SearchIndexMapper $mapper,
@@ -39,6 +41,7 @@ class SearchIndexService {
 	/**
 	 * Replaces the tokens of these rows with those of their stored values, for the given
 	 * columns or all of them; values are read back, so user and group cells carry display names.
+	 * Rows are indexed in chunks, each in its own transaction.
 	 *
 	 * @param list<int> $rowIds
 	 * @param list<int>|null $columnIds
@@ -54,51 +57,52 @@ class SearchIndexService {
 			return;
 		}
 		$searchableIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
-		$this->db->beginTransaction();
-		try {
-			$this->mapper->deleteForRows($rowIds, $searchableIds);
-			foreach (array_chunk($rowIds, self::ROW_CHUNK_SIZE) as $chunk) {
-				$this->mapper->insert($this->entriesOf($tableId, $this->row2Mapper->findByIds($chunk, $searchableIds), $columns));
-			}
-			$this->db->commit();
-		} catch (Exception|InternalError $e) {
-			$this->db->rollBack();
-			throw $e;
+		foreach (array_chunk($rowIds, self::ROW_CHUNK_SIZE) as $chunk) {
+			$this->indexChunk($tableId, $chunk, $columns, $searchableIds);
 		}
 	}
 
 	/**
-	 * Rebuilds the index of a table and marks it as indexed. Searches use the index of a table
-	 * only once it is marked, so they keep working while this runs.
+	 * Rebuilds the index of a table and marks it as indexed. The table is searched without the
+	 * index while this runs. Each chunk of rows loses its old tokens and gets its new ones in one
+	 * transaction, so a row written meanwhile never keeps the tokens of its old values.
 	 *
 	 * @throws Exception
 	 * @throws InternalError
 	 */
 	public function reindexTable(int $tableId): void {
-		$this->mapper->deleteForTable($tableId);
+		$this->mapper->unmarkIndexed($tableId);
 		$columns = array_values(array_filter($this->columnMapper->findAllByTable($tableId), self::isSearchable(...)));
-		$columnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
-		if ($columnIds !== []) {
-			$afterRowId = 0;
-			while (($rowIds = $this->mapper->findRowIdsAfter($tableId, $afterRowId, self::ROW_CHUNK_SIZE)) !== []) {
-				$this->mapper->insert($this->entriesOf($tableId, $this->row2Mapper->findByIds($rowIds, $columnIds), $columns));
-				$afterRowId = $rowIds[count($rowIds) - 1];
-			}
+		$afterRowId = 0;
+		while (($rowIds = $this->mapper->findRowIdsAfter($tableId, $afterRowId, self::ROW_CHUNK_SIZE)) !== []) {
+			// the tokens of every column go, also of columns that are no longer searchable
+			$this->indexChunk($tableId, $rowIds, $columns, null);
+			$afterRowId = $rowIds[count($rowIds) - 1];
 		}
 		$this->mapper->markIndexed($tableId);
 	}
 
 	/**
-	 * Rebuilds the tokens of one column, after its type or its selection labels changed.
+	 * Rebuilds the tokens of one column, after its type or its selection labels changed. The
+	 * column keeps its old tokens until its rows get their new ones, chunk by chunk.
 	 *
 	 * @throws Exception
 	 * @throws InternalError
 	 */
 	public function reindexColumn(int $tableId, int $columnId): void {
-		$this->mapper->deleteForColumn($columnId);
+		$column = null;
+		foreach ($this->columnMapper->findAllByTable($tableId) as $candidate) {
+			if ($candidate->getId() === $columnId) {
+				$column = $candidate;
+			}
+		}
+		if ($column === null || !self::isSearchable($column)) {
+			$this->mapper->deleteForColumn($columnId);
+			return;
+		}
 		$afterRowId = 0;
 		while (($rowIds = $this->mapper->findRowIdsAfter($tableId, $afterRowId, self::ROW_CHUNK_SIZE)) !== []) {
-			$this->indexRows($tableId, $rowIds, [$columnId]);
+			$this->indexChunk($tableId, $rowIds, [$column], [$columnId]);
 			$afterRowId = $rowIds[count($rowIds) - 1];
 		}
 	}
@@ -122,12 +126,52 @@ class SearchIndexService {
 	}
 
 	/**
+	 * @param list<int> $rowIds
+	 * @param list<Column> $columns the searchable columns to index
+	 * @param list<int>|null $deleteColumnIds the columns whose old tokens go, or null for all
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	private function indexChunk(int $tableId, array $rowIds, array $columns, ?array $deleteColumnIds): void {
+		$columnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
+		$this->db->beginTransaction();
+		try {
+			$this->mapper->deleteForRows($rowIds, $deleteColumnIds);
+			if ($columnIds !== []) {
+				$entries = [];
+				foreach ($this->row2Mapper->findByIds($rowIds, $columnIds) as $row) {
+					array_push($entries, ...$this->entriesOf($tableId, $row, $columns));
+					if (count($entries) >= self::ENTRY_BATCH_SIZE) {
+						$this->mapper->insert($entries);
+						$entries = [];
+					}
+				}
+				$this->mapper->insert($entries);
+			}
+			$this->db->commit();
+		} catch (\Throwable $e) {
+			// not only database errors: a request must never go on inside a transaction left open
+			$this->db->rollBack();
+			throw $e;
+		}
+	}
+
+	/**
 	 * A new table has no rows, so its index is complete from the start.
 	 *
 	 * @throws Exception
 	 */
 	public function markEmptyTableIndexed(int $tableId): void {
 		$this->mapper->markIndexed($tableId);
+	}
+
+	/**
+	 * Lets the table be searched without the index, until it is rebuilt.
+	 *
+	 * @throws Exception
+	 */
+	public function unmarkIndexed(int $tableId): void {
+		$this->mapper->unmarkIndexed($tableId);
 	}
 
 	/**
@@ -190,11 +234,10 @@ class SearchIndexService {
 	}
 
 	/**
-	 * @param Row2[] $rows
 	 * @param Column[] $columns
 	 * @return list<array{tableId: int, rowId: int, columnId: int, token: string}>
 	 */
-	private function entriesOf(int $tableId, array $rows, array $columns): array {
+	private function entriesOf(int $tableId, Row2 $row, array $columns): array {
 		$columnsById = [];
 		foreach ($columns as $column) {
 			if (self::isSearchable($column)) {
@@ -202,15 +245,13 @@ class SearchIndexService {
 			}
 		}
 		$entries = [];
-		foreach ($rows as $row) {
-			foreach ($row->getData() ?? [] as $cell) {
-				$column = $columnsById[$cell['columnId']] ?? null;
-				if ($column === null) {
-					continue;
-				}
-				foreach ($this->tokenizer->indexTokens($this->textOf($column, $cell['value'])) as $token) {
-					$entries[] = ['tableId' => $tableId, 'rowId' => (int)$row->getId(), 'columnId' => $column->getId(), 'token' => $token];
-				}
+		foreach ($row->getData() ?? [] as $cell) {
+			$column = $columnsById[$cell['columnId']] ?? null;
+			if ($column === null) {
+				continue;
+			}
+			foreach ($this->tokenizer->indexTokens($this->textOf($column, $cell['value'])) as $token) {
+				$entries[] = ['tableId' => $tableId, 'rowId' => (int)$row->getId(), 'columnId' => $column->getId(), 'token' => $token];
 			}
 		}
 		return $entries;

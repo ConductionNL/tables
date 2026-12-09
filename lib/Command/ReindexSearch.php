@@ -11,6 +11,7 @@ namespace OCA\Tables\Command;
 
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Service\SearchIndexService;
+use OCP\AppFramework\Db\DoesNotExistException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -36,11 +37,19 @@ class ReindexSearch extends Command {
 		if ($tableIds === []) {
 			$tableIds = array_map(static fn ($table): int => (int)$table->getId(), $this->tableMapper->findAll());
 		}
+		$exitCode = 0;
 		foreach ($tableIds as $tableId) {
+			try {
+				$this->tableMapper->find($tableId);
+			} catch (DoesNotExistException) {
+				$output->writeln(sprintf('<error>Table %d does not exist</error>', $tableId));
+				$exitCode = 1;
+				continue;
+			}
 			$started = microtime(true);
 			$this->searchIndexService->reindexTable($tableId);
 			$output->writeln(sprintf('Table %d indexed in %.1f s', $tableId, microtime(true) - $started));
 		}
-		return 0;
+		return $exitCode;
 	}
 }

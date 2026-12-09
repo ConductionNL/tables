@@ -438,7 +438,12 @@ class ColumnService extends SuperService {
 				$updatedColumn = $this->mapper->update($item);
 				// cells are found by their selection labels, so the index follows renamed labels in the background
 				if (SearchIndexService::indexedTextSignature($updatedColumn) !== $previousIndexedText) {
-					$this->jobList->add(ReindexColumnJob::class, ['tableId' => $updatedColumn->getTableId(), 'columnId' => $updatedColumn->getId()]);
+					try {
+						$this->jobList->add(ReindexColumnJob::class, ['tableId' => $updatedColumn->getTableId(), 'columnId' => $updatedColumn->getId()]);
+					} catch (\Throwable $e) {
+						// the column is saved; its search tokens follow with the next rebuild of the table
+						$this->logger->error('Could not queue reindexing column ' . $updatedColumn->getId() . '; run occ tables:search:reindex ' . $updatedColumn->getTableId(), ['exception' => $e]);
+					}
 				}
 
 				$this->activityManager->triggerEvent(

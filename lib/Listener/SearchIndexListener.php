@@ -59,11 +59,17 @@ final class SearchIndexListener implements IEventListener {
 			if (!$rebuildOnFailure) {
 				return;
 			}
+			// first the one-row change that makes searches skip the index, then the job that rebuilds it;
+			// the rebuild replaces the old tokens, so none are removed here
 			try {
-				$this->searchIndexService->deleteForTable($tableId);
+				$this->searchIndexService->unmarkIndexed($tableId);
+			} catch (\Throwable $e) {
+				$this->logger->critical('The search index of table ' . $tableId . ' is out of date and still used; run occ tables:search:reindex ' . $tableId, ['exception' => $e]);
+			}
+			try {
 				$this->jobList->add(ReindexTableJob::class, ['tableId' => $tableId]);
 			} catch (\Throwable $e) {
-				$this->logger->error('Could not queue rebuilding the search index of table ' . $tableId, ['exception' => $e]);
+				$this->logger->error('Could not queue rebuilding the search index of table ' . $tableId . '; run occ tables:search:reindex ' . $tableId, ['exception' => $e]);
 			}
 		}
 	}
