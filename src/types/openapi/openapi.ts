@@ -48,7 +48,8 @@ export type paths = {
         readonly post?: never;
         /**
          * Delete a table
-         * @description This endpoint allows CORS requests
+         * @description The relation columns of other tables that point at the table's rows decide what happens to their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade deletes the linking rows as well, restrict refuses the delete. The table's own relation columns go with it. When the delete is refused, nothing is deleted.
+         *     This endpoint allows CORS requests
          */
         readonly delete: operations["api1-delete-table"];
         readonly options?: never;
@@ -580,7 +581,10 @@ export type paths = {
         /** [api v2] Update tables properties */
         readonly put: operations["api_tables-update"];
         readonly post?: never;
-        /** [api v2] Delete a table */
+        /**
+         * [api v2] Delete a table
+         * @description The relation columns of other tables that point at the table's rows decide what happens to their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade deletes the linking rows as well, restrict refuses the delete. The table's own relation columns go with it. When the delete is refused, nothing is deleted.
+         */
         readonly delete: operations["api_tables-destroy"];
         readonly options?: never;
         readonly head?: never;
@@ -1957,7 +1961,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions */
+            /** @description No permissions, also to delete the rows a relation cascades to */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -1970,6 +1974,17 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                    };
+                };
+            };
+            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
+            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -5388,7 +5403,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions */
+            /** @description No permissions, also to delete the rows a relation cascades to */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5406,6 +5421,22 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description A relation restricts the delete, or would cascade too deep; nothing was deleted */
+            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
