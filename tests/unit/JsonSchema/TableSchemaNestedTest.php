@@ -331,4 +331,13 @@ class TableSchemaNestedTest extends TestCase {
 		$this->assertTrue(mb_check_encoding($title, 'UTF-8'));
 		$this->assertFalse(array_values($parsed->children)[0]->hasTitle);
 	}
+
+	public function testAChildTableTitleOfOnlyWhiteSpaceIsNoTitle(): void {
+		$parsed = $this->parser->parse(self::schema([
+			'address' => ['type' => 'object', 'title' => " \u{a0}", 'properties' => ['street' => ['type' => 'string']]],
+		]));
+
+		$this->assertSame('Customers address', $parsed->children['address']->title);
+		$this->assertFalse($parsed->children['address']->hasTitle);
+	}
 }

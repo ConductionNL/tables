@@ -218,10 +218,10 @@ class TableSchemaParser {
 			throw $this->badRequest($this->l->t('The schema has more than %1$s nested objects and lists of objects, each a child table; the property %2$s is one too many.', [self::MAX_CHILD_TABLES, $path]));
 		}
 		$identity = is_array($property['x-tables-child-table'] ?? null) ? $property['x-tables-child-table'] : null;
-		$title = self::nonEmptyString($identity['title'] ?? null)
-			?? self::nonEmptyString($property['title'] ?? null)
-			?? self::nonEmptyString($object['title'] ?? null);
-		if ($title !== null && strlen(trim($title)) > self::MAX_TITLE_BYTES) {
+		$title = self::tableTitle($identity['title'] ?? null)
+			?? self::tableTitle($property['title'] ?? null)
+			?? self::tableTitle($object['title'] ?? null);
+		if ($title !== null && strlen($title) > self::MAX_TITLE_BYTES) {
 			throw $this->badRequest($this->l->t('The property %1$s gives its table a title of more than %2$s bytes, which cannot be imported.', [$path, self::MAX_TITLE_BYTES]));
 		}
 		$description = $identity !== null
@@ -347,6 +347,17 @@ class TableSchemaParser {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * A title as a table takes it, without the white space around it; null when nothing is left.
+	 */
+	private static function tableTitle(mixed $value): ?string {
+		if (!is_string($value)) {
+			return null;
+		}
+		$title = preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $value) ?? trim($value);
+		return $title !== '' ? $title : null;
 	}
 
 	private static function nonEmptyString(mixed $value): ?string {
