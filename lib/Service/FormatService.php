@@ -137,7 +137,8 @@ class FormatService {
 
 	/**
 	 * The technical name and type stay as they are, so columns keep referring to the same format.
-	 * Formats shipped with Tables can only be enabled or disabled.
+	 * Formats shipped with Tables can only be enabled or disabled. A format from a pack whose
+	 * definition is changed becomes the administrator's own: the pack no longer updates or removes it.
 	 *
 	 * @param array<array-key, mixed>|null $rule
 	 * @throws BadRequestError
@@ -151,6 +152,9 @@ class FormatService {
 			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.'));
 		}
 		$this->applyChanges($format, $label, $rule, $example, $version);
+		if ($changesDefinition && str_starts_with($format->getSource(), Format::SOURCE_PACK_PREFIX)) {
+			$format->setSource(Format::SOURCE_CUSTOM);
+		}
 		if ($enabled !== null) {
 			$format->setEnabled($enabled);
 		}

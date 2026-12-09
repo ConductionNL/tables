@@ -162,6 +162,14 @@ class FormatServiceTest extends TestCase {
 		$this->assertSame('other_admin', $format->getUpdatedBy());
 	}
 
+	public function testAChangedPackFormatBecomesTheAdministratorsOwn(): void {
+		$this->assertSame(Format::SOURCE_CUSTOM, $this->service->update(4, 'KvK number', null, null, null, null, 'admin')->getSource());
+	}
+
+	public function testEnablingAPackFormatKeepsItInThePack(): void {
+		$this->assertSame('pack:nl', $this->service->update(4, null, null, null, false, null, 'admin')->getSource());
+	}
+
 	public function testOnlyEnablesOrDisablesAFormatShippedWithTables(): void {
 		$this->assertFalse($this->service->update(1, null, null, null, false, null, 'admin')->isEnabled());
 	}
