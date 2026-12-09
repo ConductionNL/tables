@@ -186,6 +186,13 @@ class SearchIndexServiceTest extends DatabaseTestCase {
 		$this->assertSame(['café'], $this->search('paris'));
 	}
 
+	public function testASearchWithoutSpacesBetweenWordsIsSearchedWithoutTheIndex(): void {
+		$this->service->reindexTable($this->tableId);
+
+		$this->assertNull($this->service->queryTokensFor($this->tableId, '中文测试'));
+		$this->assertNull($this->service->queryTokensFor($this->tableId, 'ภาษาไทย'));
+	}
+
 	public function testAFailedIndexUpdateNeverLeavesATransactionOpen(): void {
 		$row2Mapper = $this->createMock(Row2Mapper::class);
 		$row2Mapper->method('findByIds')->willThrowException(new \TypeError('not a database error'));

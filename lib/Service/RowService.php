@@ -205,7 +205,8 @@ class RowService extends SuperService {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
-		$criteria = $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort, $searchTokens);
+		$searchNeedsPhrase = $searchTokens !== null && $this->searchIndexService->searchNeedsPhrase((string)$query->search);
+		$criteria = $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort, $searchTokens, $searchNeedsPhrase);
 		if ($criteria['matchesNothing']) {
 			return ['rows' => [], 'total' => 0];
 		}

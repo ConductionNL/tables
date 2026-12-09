@@ -8805,7 +8805,7 @@ export interface operations {
                 readonly limit?: string | null;
                 /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. Defaults to the sort of the table or view */
                 readonly sort?: string | null;
-                /** @description Text to look for in the text cells and the selection labels */
+                /** @description Words to look for in the text cells and the selection labels, and, once the search index of the table is built, the display names in user and group cells. A row matches when each word begins a word in one of these cells; words shorter than three characters and common words of the instance language only narrow the search down when it also holds as written in one cell. A search in a script written without spaces (such as Chinese, Japanese or Thai), or in a table whose index is not built yet, looks for the text as written anywhere in a text cell or selection label */
                 readonly search?: string | null;
                 /** @description Comma separated technical names or column ids of the columns to return, the metadata of a row is always returned */
                 readonly fields?: string | null;

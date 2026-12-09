@@ -114,10 +114,12 @@ class RowQueryResolver {
 	 * @param list<ResolvedSortRule> $defaultSort the sort of the table or view
 	 * @param non-empty-list<string>|null $searchTokens the search as tokens of the search index, when
 	 *                                                  the table can be searched through it
+	 * @param bool $searchNeedsPhrase whether the tokens leave out words of the search, so a row
+	 *                                also has to hold the whole search in one cell
 	 * @return RowListCriteria
 	 * @throws BadRequestError
 	 */
-	public function resolve(RowListQuery $query, array $columns, array $viewFilter, array $defaultSort, ?array $searchTokens = null): array {
+	public function resolve(RowListQuery $query, array $columns, array $viewFilter, array $defaultSort, ?array $searchTokens = null, bool $searchNeedsPhrase = false): array {
 		$columnsByName = $this->indexColumnsByName($columns);
 
 		$requestFilters = array_map(
@@ -128,6 +130,10 @@ class RowQueryResolver {
 		$searchFilters = [null];
 		if ($query->search !== null && $searchTokens !== null) {
 			$search = $this->buildIndexSearch($searchTokens, $columns);
+			if ($searchNeedsPhrase) {
+				// the index narrows the rows down, the phrase keeps the words the tokens left out
+				$searchFilters = $this->buildSearchFilters($query->search, $columns);
+			}
 		} elseif ($query->search !== null) {
 			$searchFilters = $this->buildSearchFilters($query->search, $columns);
 		}

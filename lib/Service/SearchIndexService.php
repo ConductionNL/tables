@@ -183,17 +183,26 @@ class SearchIndexService {
 
 	/**
 	 * The tokens to look up for a search in a table, or null when the table is to be searched
-	 * without the index: it is not indexed yet, or the search has no word the index can find.
+	 * without the index: it is not indexed yet, the search has no word the index can find, or it
+	 * is in a script written without spaces, whose words the index does not know.
 	 *
 	 * @return non-empty-list<string>|null
 	 * @throws Exception
 	 */
 	public function queryTokensFor(int $tableId, string $search): ?array {
 		$tokens = $this->tokenizer->queryTokens($search);
-		if ($tokens === [] || !$this->mapper->isIndexed($tableId)) {
+		if ($tokens === [] || SearchTokenizer::hasUnspacedScript($search) || !$this->mapper->isIndexed($tableId)) {
 			return null;
 		}
 		return $tokens;
+	}
+
+	/**
+	 * Whether the tokens of a search leave out some of its words, so the rows they find also
+	 * have to hold the search as a phrase.
+	 */
+	public function searchNeedsPhrase(string $search): bool {
+		return $this->tokenizer->dropsWords($search);
 	}
 
 	/**

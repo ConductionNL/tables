@@ -58,4 +58,30 @@ class SearchTokenizerTest extends TestCase {
 		$this->assertContains($tokenizer->queryTokens($word)[0], $tokenizer->indexTokens($word));
 		$this->assertCount(18, $tokenizer->indexTokens($word), 'prefixes of 3 to 20 characters');
 	}
+
+	public function testTheIndexKeepsStopWords(): void {
+		$this->assertContains('the', $this->tokenizer()->indexTokens('The report'));
+		$this->assertSame(['report'], $this->tokenizer()->queryTokens('The report'));
+	}
+
+	public function testKeepsTheSpacingMarksOfAWord(): void {
+		// the vowel sign ा is a spacing mark, not a letter, and must not split नाम
+		$this->assertSame(['नाम'], $this->tokenizer()->queryTokens('नाम'));
+	}
+
+	public function testKnowsWhenASearchDropsWords(): void {
+		$tokenizer = $this->tokenizer();
+
+		$this->assertTrue($tokenizer->dropsWords('ab cat'));
+		$this->assertTrue($tokenizer->dropsWords('2024-01-05'));
+		$this->assertTrue($tokenizer->dropsWords('the report'));
+		$this->assertFalse($tokenizer->dropsWords('monthly report'));
+		$this->assertFalse($tokenizer->dropsWords('jane@example.org'));
+	}
+
+	public function testRecognisesScriptsWithoutSpacesBetweenWords(): void {
+		$this->assertTrue(SearchTokenizer::hasUnspacedScript('東京タワー'));
+		$this->assertTrue(SearchTokenizer::hasUnspacedScript('report 报告'));
+		$this->assertFalse(SearchTokenizer::hasUnspacedScript('Crème brûlée'));
+	}
 }
