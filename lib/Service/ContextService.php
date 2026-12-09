@@ -596,16 +596,10 @@ class ContextService {
 	 * @throws Exception
 	 */
 	public function resolveNode(string $contextSlug, string $nodeSlug, string $userId): ContextNodeRelation {
-		$contextIds = $this->contextMapper->findIdsBySlug($contextSlug, $userId);
-		if ($contextIds === []) {
-			throw new NotFoundError('No application with the slug ' . $contextSlug . ' found.');
-		}
-		if (count($contextIds) > 1) {
-			throw new BadRequestError('The slug ' . $contextSlug . ' matches more than one application you can access.');
-		}
+		$contextId = $this->findIdBySlug($contextSlug, $userId);
 
 		try {
-			$nodeRelation = $this->contextNodeRelMapper->findByContextAndSlug($contextIds[0], $nodeSlug);
+			$nodeRelation = $this->contextNodeRelMapper->findByContextAndSlug($contextId, $nodeSlug);
 		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
 			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.', 0, $e);
 		}
@@ -613,6 +607,33 @@ class ContextService {
 			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.');
 		}
 		return $nodeRelation;
+	}
+
+	/**
+	 * The application with the slug among those the user can access, with its nodes.
+	 *
+	 * @throws BadRequestError when the slug matches applications of several owners
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function findBySlug(string $contextSlug, string $userId): Context {
+		return $this->contextMapper->findById($this->findIdBySlug($contextSlug, $userId), $userId);
+	}
+
+	/**
+	 * @throws BadRequestError when the slug matches applications of several owners
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	private function findIdBySlug(string $contextSlug, string $userId): int {
+		$contextIds = $this->contextMapper->findIdsBySlug($contextSlug, $userId);
+		if ($contextIds === []) {
+			throw new NotFoundError('No application with the slug ' . $contextSlug . ' found.');
+		}
+		if (count($contextIds) > 1) {
+			throw new BadRequestError('The slug ' . $contextSlug . ' matches more than one application you can access.');
+		}
+		return $contextIds[0];
 	}
 
 	public function addNodeRelToPage(ContextNodeRelation $nodeRel, ?int $order = null, ?int $pageId = null): PageContent {

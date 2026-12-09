@@ -364,6 +364,29 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->service->resolveNode('crm', 'customers', 'alice');
 	}
 
+	public function testFindBySlugFindsTheOnlyMatchingContextForTheUser(): void {
+		$context = $this->context(7, 'crm', 'alice');
+		$this->contextMapper->method('findIdsBySlug')->with('crm', 'bob')->willReturn([7]);
+		$this->contextMapper->method('findById')->with(7, 'bob')->willReturn($context);
+
+		$this->assertSame($context, $this->service->findBySlug('crm', 'bob'));
+	}
+
+	public function testFindBySlugRefusesAnAmbiguousContextName(): void {
+		$this->contextMapper->method('findIdsBySlug')->willReturn([7, 8]);
+		$this->contextMapper->expects($this->never())->method('findById');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->findBySlug('crm', 'alice');
+	}
+
+	public function testFindBySlugReportsAContextTheUserCannotAccess(): void {
+		$this->contextMapper->method('findIdsBySlug')->willReturn([]);
+
+		$this->expectException(NotFoundError::class);
+		$this->service->findBySlug('crm', 'alice');
+	}
+
 	public function testResolveNodeReportsAnUnknownNode(): void {
 		$this->contextMapper->method('findIdsBySlug')->willReturn([7]);
 		$this->contextNodeRelMapper->method('findByContextAndSlug')->willThrowException(new DoesNotExistException(''));
