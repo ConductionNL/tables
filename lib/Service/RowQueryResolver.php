@@ -124,12 +124,14 @@ class RowQueryResolver {
 		);
 		$searchFilters = $query->search === null ? [null] : $this->buildSearchFilters($query->search, $columns);
 
+		$columnIds = $this->resolveFields($query->fields, $columns, $columnsByName);
+
 		return [
-			'columnIds' => $this->resolveFields($query->fields, $columns, $columnsByName),
+			'columnIds' => $columnIds,
 			'filter' => $this->combineFilters($viewFilter, $requestFilters, $searchFilters),
 			'sort' => $query->sort === [] ? $defaultSort : $this->resolveSort($query->sort, $columnsByName),
 			'matchesNothing' => $searchFilters === [],
-			'extendColumnIds' => $this->resolveExtension($query->extend, $columns),
+			'extendColumnIds' => $this->resolveExtension($query->extend, $columns, $columnIds),
 		];
 	}
 
@@ -138,10 +140,12 @@ class RowQueryResolver {
 	 * as column_{id} for a column without one.
 	 *
 	 * @param Column[] $columns the columns the user can see
+	 * @param list<int>|null $returnedColumnIds the ids of the columns that are returned, null for all of them:
+	 *                                          a relation that is not returned cannot be extended
 	 * @return list<int>
 	 * @throws BadRequestError
 	 */
-	public function resolveExtension(RowExtension $extension, array $columns): array {
+	public function resolveExtension(RowExtension $extension, array $columns, ?array $returnedColumnIds = null): array {
 		$columnsByName = [];
 		foreach ($columns as $column) {
 			$columnsByName[RowObjectInputConverter::nameOf($column)] = $column;
@@ -155,6 +159,9 @@ class RowQueryResolver {
 			}
 			if ($column->getType() !== Column::TYPE_RELATION) {
 				throw new BadRequestError(sprintf('%s is not a relation, only relations can be extended.', $field));
+			}
+			if ($returnedColumnIds !== null && !in_array($column->getId(), $returnedColumnIds, true)) {
+				throw new BadRequestError(sprintf('%s is not among the fields, only a returned relation can be extended.', $field));
 			}
 			$columnIds[] = $column->getId();
 		}
