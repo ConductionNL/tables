@@ -39,6 +39,8 @@ class FormatPackService {
 
 	public const STATUS_NEW = 'new';
 	public const STATUS_UNCHANGED = 'unchanged';
+	/** The same rule in a newer version from the same pack: label, example and version are taken over */
+	public const STATUS_REFRESH = 'refresh';
 	public const STATUS_UPDATE = 'update';
 	public const STATUS_CONFLICT = 'conflict';
 	public const STATUS_CORE = 'core';
@@ -79,8 +81,7 @@ class FormatPackService {
 				}
 				$installedCount++;
 				$updateAvailable = $updateAvailable
-					|| $this->statusOf($pack, $packFormat, $installed) === self::STATUS_UPDATE
-					|| $this->onlyMetadataIsNewer($pack, $packFormat, $installed);
+					|| in_array($this->statusOf($pack, $packFormat, $installed), [self::STATUS_UPDATE, self::STATUS_REFRESH], true);
 			}
 			$packs[] = [
 				'name' => $pack->name,
@@ -186,7 +187,7 @@ class FormatPackService {
 				$result['created'][] = $technicalName;
 			} elseif ($item['status'] === self::STATUS_CORE) {
 				$result['skipped'][] = $technicalName;
-			} elseif ($item['status'] === self::STATUS_UNCHANGED && $this->onlyMetadataIsNewer($pack, $packFormat, $installed)) {
+			} elseif ($item['status'] === self::STATUS_REFRESH) {
 				$this->storeReplacement($installed, $packFormat, $pack, $userId, $now);
 				$result['updated'][] = $technicalName;
 			} elseif ($item['status'] === self::STATUS_UNCHANGED) {
@@ -228,7 +229,7 @@ class FormatPackService {
 	}
 
 	/**
-	 * @return 'new'|'unchanged'|'update'|'conflict'|'core'
+	 * @return 'new'|'unchanged'|'refresh'|'update'|'conflict'|'core'
 	 */
 	private function statusOf(FormatPack $pack, PackFormat $packFormat, ?Format $installed): string {
 		if ($installed === null) {
@@ -236,6 +237,9 @@ class FormatPackService {
 		}
 		if ($installed->isShippedWithTables()) {
 			return self::STATUS_CORE;
+		}
+		if ($this->onlyMetadataIsNewer($pack, $packFormat, $installed)) {
+			return self::STATUS_REFRESH;
 		}
 		if ($installed->getType() === $packFormat->type && $installed->getRuleAsArray() === $packFormat->rule) {
 			return self::STATUS_UNCHANGED;

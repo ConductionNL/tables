@@ -157,7 +157,9 @@ class FormatPackServiceTest extends TestCase {
 			return $format;
 		});
 
-		$this->assertSame('unchanged', array_column($this->service->preview(self::pack()), 'status', 'technicalName')['xx.newer']);
+		$item = array_column($this->service->preview(self::pack()), null, 'technicalName')['xx.newer'];
+		$this->assertSame('refresh', $item['status']);
+		$this->assertSame(0, $item['columnsCount']);
 		$result = $this->service->import(self::pack(), [], 'admin');
 
 		$this->assertSame(['xx.newer'], $result['updated']);
