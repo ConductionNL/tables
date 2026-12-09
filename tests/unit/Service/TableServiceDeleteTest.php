@@ -20,6 +20,7 @@ use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
@@ -85,6 +86,7 @@ final class TableServiceDeleteTest extends TestCase {
 			$this->createMock(ActivityManager::class),
 			$this->federationService,
 			$this->createMock(AuditLogServiceInterface::class),
+			$this->createMock(RelationTargetService::class),
 		);
 	}
 
