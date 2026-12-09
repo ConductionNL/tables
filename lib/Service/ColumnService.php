@@ -456,7 +456,7 @@ class ColumnService extends SuperService {
 				$updatedColumn = $this->mapper->update($item);
 				// stored values are kept when they fail the new criteria; the count tells how many do
 				if ($checksValuesDifferently) {
-					$updatedColumn->setFailingValuesCount($this->formatValueValidator->countFailingValues($updatedColumn));
+					$updatedColumn->setFailingValuesCount($this->countFailingValues($updatedColumn));
 				}
 
 				$this->activityManager->triggerEvent(
@@ -555,6 +555,32 @@ class ColumnService extends SuperService {
 		if ($formatIsNew && $this->formatService->findUsableFormat($format, $column->getType()) === null) {
 			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getType()]);
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+		}
+	}
+
+	/**
+	 * The count is only informative and the column is already stored, so a failure to count is
+	 * logged and leaves the count out instead of failing the update.
+	 */
+	private function countFailingValues(Column $column): ?int {
+		try {
+			return $this->formatValueValidator->countFailingValues($column);
+		} catch (Exception $e) {
+			$this->logger->error('Could not count the values of column ' . $column->getId() . ' that fail its criteria', ['exception' => $e]);
+			return null;
+		}
+	}
+
+	/**
+	 * An import keeps going like it does for a format that is not installed: an allowed pattern
+	 * that cannot be used would refuse every value, so the column is imported without it.
+	 */
+	private function dropUnusableAllowedPattern(Column $column): void {
+		try {
+			$this->assertAllowedPatternIsUsable($column);
+		} catch (BadRequestError $e) {
+			$this->logger->warning('The allowed pattern of imported column ' . $column->getTitle() . ' cannot be used and was left out: ' . $e->getMessage());
+			$column->setTextAllowedPattern(null);
 		}
 	}
 
@@ -944,6 +970,7 @@ class ColumnService extends SuperService {
 		$item->setUsergroupSelectTeams($column['usergroupSelectTeams']);
 		$item->setShowUserStatus($column['showUserStatus']);
 		$item->setCustomSettings($this->setRelationTargetAuthor(json_encode($column['customSettings']) ?: null, $this->userId));
+		$this->dropUnusableAllowedPattern($item);
 
 		try {
 			$newColumn = $this->mapper->insert($item);

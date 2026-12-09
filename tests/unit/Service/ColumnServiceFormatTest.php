@@ -37,11 +37,17 @@ class ColumnServiceFormatTest extends TestCase {
 
 	private ColumnMapper&MockObject $columnMapper;
 	private ColumnService $service;
+	private bool $countingFails = false;
+	private ?Column $insertedColumn = null;
 
 	protected function setUp(): void {
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->columnMapper->method('findAllByTable')->willReturn([]);
-		$this->columnMapper->method('insert')->willReturnArgument(0);
+		$this->columnMapper->method('insert')->willReturnCallback(function (Column $column): Column {
+			$column->setId(5);
+			$this->insertedColumn = $column;
+			return $column;
+		});
 		$this->columnMapper->method('update')->willReturnArgument(0);
 
 		$permissionsService = $this->createMock(PermissionsService::class);
@@ -65,7 +71,12 @@ class ColumnServiceFormatTest extends TestCase {
 		);
 
 		$formatValueValidator = $this->createMock(FormatValueValidator::class);
-		$formatValueValidator->method('countFailingValues')->willReturn(3);
+		$formatValueValidator->method('countFailingValues')->willReturnCallback(function (): int {
+			if ($this->countingFails) {
+				throw new \OCP\DB\Exception('The cells cannot be read');
+			}
+			return 3;
+		});
 		$formatValueValidator->method('assertPatternIsUsable')->willReturnCallback(static function (string $pattern): void {
 			if ($pattern === '(') {
 				throw new BadRequestError('The allowed pattern ( cannot be used');
@@ -218,6 +229,29 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->service->create('alice', self::TABLE_ID, null, new ColumnDto(title: 'Contact', technicalName: 'contact', type: Column::TYPE_TEXT, subtype: Column::SUBTYPE_TEXT_LINE, textAllowedPattern: '(', format: 'email'));
 	}
 
+	public function testAFailedCountLeavesTheCountOutButKeepsTheUpdate(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, null);
+		$this->countingFails = true;
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email'));
+
+		$this->assertSame('email', $column->getFormat());
+		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
+	}
+
+	public function testImportsAColumnWithoutAnAllowedPatternThatCannotBeUsed(): void {
+		$this->service->importColumn($this->importedTable(), $this->importedColumn('('));
+
+		$this->assertNull($this->insertedColumn?->getTextAllowedPattern());
+		$this->assertSame('email', $this->insertedColumn?->getFormat());
+	}
+
+	public function testImportsAUsableAllowedPattern(): void {
+		$this->service->importColumn($this->importedTable(), $this->importedColumn('^[a-z]+@'));
+
+		$this->assertSame('^[a-z]+@', $this->insertedColumn?->getTextAllowedPattern());
+	}
+
 	public function testRefusesAnExplicitFormatOnASubtypeWithoutFormats(): void {
 		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
 
@@ -234,6 +268,28 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->expectExceptionMessage('There is no format email for columns of type number.');
 
 		$this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_NUMBER, subtype: '', format: 'email'));
+	}
+
+	private function importedTable(): Table {
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$table->setOwnership('alice');
+		return $table;
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function importedColumn(string $allowedPattern): array {
+		return [
+			'title' => 'Contact', 'technicalName' => 'contact', 'createdAt' => '2026-01-01 00:00:00', 'lastEditAt' => '2026-01-01 00:00:00',
+			'type' => Column::TYPE_TEXT, 'subtype' => Column::SUBTYPE_TEXT_LINE, 'format' => 'email', 'mandatory' => false, 'description' => '',
+			'numberDefault' => null, 'numberMin' => null, 'numberMax' => null, 'numberDecimals' => null, 'numberPrefix' => null, 'numberSuffix' => null,
+			'textDefault' => null, 'textAllowedPattern' => $allowedPattern, 'textMaxLength' => null, 'textUnique' => false,
+			'selectionOptions' => [], 'selectionDefault' => null, 'datetimeDefault' => null, 'usergroupDefault' => [],
+			'usergroupMultipleItems' => false, 'usergroupSelectUsers' => false, 'usergroupSelectGroups' => false, 'usergroupSelectTeams' => false,
+			'showUserStatus' => false, 'customSettings' => [],
+		];
 	}
 
 	private function dto(string $type, string $subtype, string $format): ColumnDto {
