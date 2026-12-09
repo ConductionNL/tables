@@ -124,6 +124,23 @@ class FormatRuleEvaluatorTest extends TestCase {
 		}
 	}
 
+	public function testKeepsALowerBacktrackLimit(): void {
+		$previousLimit = ini_get('pcre.backtrack_limit');
+		ini_set('pcre.backtrack_limit', '1000');
+		try {
+			// needs more than 1,000 but fewer than 100,000 backtracking steps
+			$value = str_repeat('a', 12) . 'b';
+			try {
+				$this->evaluator->evaluate(['match' => [['var' => 'value'], '^(a|a)+$']], $value);
+				$this->fail('The pattern ran past the lower backtrack limit');
+			} catch (FormatRuleError) {
+			}
+			$this->assertSame('1000', ini_get('pcre.backtrack_limit'));
+		} finally {
+			ini_set('pcre.backtrack_limit', (string)$previousLimit);
+		}
+	}
+
 	public function testAPatternThatBacktracksWithoutEndFailsBeforePhpsDefaultLimit(): void {
 		$previousLimit = ini_get('pcre.backtrack_limit');
 		ini_set('pcre.backtrack_limit', '1000000');
