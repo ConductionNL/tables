@@ -36,14 +36,16 @@ class RemoveFormatPack extends Command {
 	protected function execute(InputInterface $input, OutputInterface $output): int {
 		$name = (string)$input->getArgument('pack');
 		try {
-			$removed = $this->packService->remove($name, null);
-		} catch (FormatInUseError $e) {
-			if (!$input->getOption('force')) {
-				$output->writeln('<error>' . $e->brokenColumnsCount . ' columns use formats of this pack and will be broken. Run again with --force to remove it.</error>');
-				return 1;
+			try {
+				$removed = $this->packService->remove($name, null);
+			} catch (FormatInUseError $e) {
+				if (!$input->getOption('force')) {
+					$output->writeln('<error>' . $e->brokenColumnsCount . ' columns use formats of this pack and will be broken. Run again with --force to remove it.</error>');
+					return 1;
+				}
+				$removed = $this->packService->remove($name, $e->brokenColumnsCount);
 			}
-			$removed = $this->packService->remove($name, $e->brokenColumnsCount);
-		} catch (Exception $e) {
+		} catch (FormatInUseError|Exception $e) {
 			$output->writeln('<error>' . $e->getMessage() . '</error>');
 			return 1;
 		}
