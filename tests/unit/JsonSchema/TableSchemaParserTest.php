@@ -198,6 +198,11 @@ class TableSchemaParserTest extends TestCase {
 			'a reference' => [['$ref' => '#/$defs/address'], 'The property address uses $ref, which cannot be imported.'],
 			'a choice of schemas' => [['anyOf' => [['type' => 'string'], ['type' => 'integer']]], 'The property address uses anyOf, which cannot be imported.'],
 			'a constant' => [['const' => 'home'], 'The property address uses const, which cannot be imported.'],
+			'a dynamic reference' => [['$dynamicRef' => '#node'], 'The property address uses $dynamicRef, which cannot be imported.'],
+			'a negation' => [['not' => ['type' => 'string']], 'The property address uses not, which cannot be imported.'],
+			'a choice of types' => [['type' => ['integer', 'string']], 'The property address has a type that cannot be imported.'],
+			'a null x-tables-type' => [['type' => 'string', 'x-tables-type' => null], 'The property address has an unknown x-tables-type.'],
+			'a null x-tables-subtype' => [['x-tables-type' => 'text', 'x-tables-subtype' => null], 'The property address has an invalid x-tables-subtype.'],
 			'an unknown type' => [['type' => 'text'], 'The property address has a type that cannot be imported.'],
 			'only null' => [['type' => 'null'], 'The property address has a type that cannot be imported.'],
 			'an invalid uuid' => [['x-tables-type' => 'text', 'x-tables-uuid' => 'not-a-uuid'], 'The property address has an invalid x-tables-uuid.'],
@@ -226,6 +231,23 @@ class TableSchemaParserTest extends TestCase {
 		$this->expectExceptionMessage('The property work defines the format xx.code differently than another property.');
 
 		$this->parser->parse(['type' => 'object', 'properties' => ['home' => $property('^[0-9]+$'), 'work' => $property('^[0-9]{4}$')]]);
+	}
+
+	public function testRefusesDefinitionsOfOneFormatThatDifferOnlyInValueTypes(): void {
+		$definition = ['technicalName' => 'xx.count', 'label' => 'Count', 'type' => 'number', 'version' => '1.0.0', 'example' => '2'];
+		$property = static fn (mixed $minimum): array => ['x-tables-type' => 'number', 'x-tables-format' => 'xx.count', 'x-tables-format-definition' => [...$definition, 'rule' => ['>' => [['var' => 'value'], $minimum]]]];
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The property work defines the format xx.count differently than another property.');
+
+		$this->parser->parse(['type' => 'object', 'properties' => ['home' => $property(1), 'work' => $property('1')]]);
+	}
+
+	public function testAnEnumWithNullAndNoTypeIsASelection(): void {
+		$parsed = $this->parser->parse(['type' => 'object', 'properties' => ['size' => ['enum' => ['small', 'large', null], 'default' => null]]]);
+
+		$this->assertSame([Column::TYPE_SELECTION, ''], [$parsed->columns[0]['type'], $parsed->columns[0]['subtype']]);
+		$this->assertSame([['id' => 1, 'label' => 'small'], ['id' => 2, 'label' => 'large']], $parsed->columns[0]['selectionOptions']);
 	}
 
 	public function testATextColumnWithoutSubtypeImportsAsTextLine(): void {

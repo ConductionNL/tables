@@ -85,7 +85,7 @@ class TableSchemaParser {
 			$definition = $this->formatDefinition($name, $property, $column);
 			if ($definition !== null) {
 				$known = $formatDefinitions[$definition->technicalName] ?? null;
-				if ($known !== null && $known != $definition) {
+				if ($known !== null && get_object_vars($known) !== get_object_vars($definition)) {
 					throw $this->badRequest($this->l->t('The property %1$s defines the format %2$s differently than another property.', [$name, $definition->technicalName]));
 				}
 				$formatDefinitions[$definition->technicalName] = $definition;
@@ -130,7 +130,7 @@ class TableSchemaParser {
 		$column['uuid'] = $this->extension($name, $property, 'x-tables-uuid', static fn (mixed $uuid): bool => is_string($uuid) && Uuid::isValid($uuid));
 		$column['customSettings'] = $this->extension($name, $property, 'x-tables-custom-settings', is_array(...)) ?? [];
 
-		[$type, $subtype] = isset($property['x-tables-type'])
+		[$type, $subtype] = array_key_exists('x-tables-type', $property)
 			? $this->declaredType($name, $property)
 			: $this->inferredType($name, $property);
 		$column['type'] = $type;
@@ -156,10 +156,10 @@ class TableSchemaParser {
 	 */
 	private function declaredType(string $name, array $property): array {
 		$type = $property['x-tables-type'];
-		$subtype = $property['x-tables-subtype'] ?? '';
-		if (!is_string($type) || ColumnType::tryFrom($type) === null || !is_string($subtype)) {
+		if (!is_string($type) || ColumnType::tryFrom($type) === null) {
 			throw $this->badRequest($this->l->t('The property %1$s has an unknown x-tables-type.', [$name]));
 		}
+		$subtype = $this->extension($name, $property, 'x-tables-subtype', is_string(...)) ?? '';
 		// a text column stored without a subtype is a text line
 		if ($type === Column::TYPE_TEXT && $subtype === '') {
 			$subtype = Column::SUBTYPE_TEXT_LINE;
@@ -188,7 +188,7 @@ class TableSchemaParser {
 			throw $this->badRequest($this->l->t('The property %1$s has a type that cannot be imported.', [$name]));
 		}
 		$format = is_string($property['format'] ?? null) ? $property['format'] : null;
-		if (isset($property['enum']) && in_array($type, ['string', 'integer', 'number'], true)) {
+		if (isset($property['enum']) && in_array($type, ['string', 'integer', 'number', null], true)) {
 			return [Column::TYPE_SELECTION, ''];
 		}
 		return match ($type) {
@@ -217,7 +217,7 @@ class TableSchemaParser {
 	 * @throws BadRequestError
 	 */
 	private function formatOf(string $name, array $property, string $type, string $subtype): ?string {
-		$format = isset($property['x-tables-type'])
+		$format = array_key_exists('x-tables-type', $property)
 			? ($property['x-tables-format'] ?? null)
 			: ($type === Column::TYPE_TEXT ? ($property['format'] ?? null) : null);
 		if ($format === null || $format === '') {
@@ -233,14 +233,16 @@ class TableSchemaParser {
 	}
 
 	/**
-	 * The JSON type of a property, ignoring null in a list such as ["string", "null"].
+	 * The JSON type of a property, ignoring null in a list such as ["string", "null"]. A list of
+	 * more than one other type has no type a column can hold, and reads as null.
 	 *
 	 * @param array<array-key, mixed> $property
 	 */
 	private function jsonType(array $property): ?string {
 		$type = $property['type'] ?? null;
 		if (is_array($type)) {
-			$type = array_values(array_filter($type, static fn (mixed $item): bool => $item !== 'null'))[0] ?? null;
+			$types = array_values(array_filter($type, static fn (mixed $item): bool => $item !== 'null'));
+			$type = count($types) === 1 ? $types[0] : null;
 		}
 		return is_string($type) ? $type : null;
 	}
