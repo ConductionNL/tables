@@ -61,7 +61,9 @@ class FormatValueValidator {
 	}
 
 	/**
-	 * What a changed definition, not yet stored, would mean for the columns that use the format.
+	 * What a changed definition, not yet stored, would mean for the columns that use the format:
+	 * how many stored values would then fail, counting each column's allowed pattern as a write
+	 * does, also when the format is disabled now.
 	 *
 	 * @return array{columnsCount: int, failingValuesCount: int}
 	 * @throws Exception
