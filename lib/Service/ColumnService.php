@@ -40,6 +40,9 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesColumn from ResponseDefinitions
  */
 class ColumnService extends SuperService {
+	// length of tables_columns.format and tables_formats.technical_name
+	private const FORMAT_NAME_MAX_LENGTH = 64;
+
 	/** @var array<int, int[]> Per-request cache of sorted column-id order, keyed by tableId. */
 	private array $columnOrderCache = [];
 
@@ -456,7 +459,7 @@ class ColumnService extends SuperService {
 				$updatedColumn = $this->mapper->update($item);
 				// stored values are kept when they fail the new criteria; the count tells how many do
 				if ($checksValuesDifferently) {
-					$updatedColumn->setFailingValuesCount($this->formatValueValidator->countFailingValues($updatedColumn));
+					$updatedColumn->setFailingValuesCount($this->countFailingValues($updatedColumn));
 				}
 
 				$this->activityManager->triggerEvent(
@@ -555,6 +558,19 @@ class ColumnService extends SuperService {
 		if ($formatIsNew && $this->formatService->findUsableFormat($format, $column->getType()) === null) {
 			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getType()]);
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+		}
+	}
+
+	/**
+	 * The count is only informative and the column is already stored, so a failure to count is
+	 * logged and leaves the count out instead of failing the update.
+	 */
+	private function countFailingValues(Column $column): ?int {
+		try {
+			return $this->formatValueValidator->countFailingValues($column);
+		} catch (Exception $e) {
+			$this->logger->error('Could not count the values of column ' . $column->getId() . ' that fail its criteria', ['exception' => $e]);
+			return null;
 		}
 	}
 
@@ -933,9 +949,12 @@ class ColumnService extends SuperService {
 		$item->setLastEditAt($column['lastEditAt']);
 		$item->setType($column['type']);
 		$item->setSubtype($column['subtype']);
-		// an imported format is kept even when it is not installed here, which leaves the column broken
+		// an imported format is kept even when it is not installed here, which leaves the column broken;
+		// a name longer than any format's technical name cannot be stored and names no format anywhere
 		$format = $column['format'] ?? null;
-		$item->setFormat(is_string($format) && $format !== '' && Column::acceptsFormat((string)$column['type'], (string)$column['subtype']) ? $format : null);
+		$keepsFormat = is_string($format) && $format !== '' && mb_strlen($format) <= self::FORMAT_NAME_MAX_LENGTH
+			&& Column::acceptsFormat((string)$column['type'], (string)$column['subtype']);
+		$item->setFormat($keepsFormat ? $format : null);
 		$item->setMandatory($column['mandatory']);
 		$item->setDescription($column['description']);
 		$item->setNumberDefault($column['numberDefault']);
