@@ -494,7 +494,7 @@ class TableSchemaServiceTest extends TestCase {
 		$this->relationTargetService->expects($this->once())->method('attach')
 			->with(20, SchemaFixtures::relationTargets()[120], 'alice', ['table:0192a6e4-0000-7000-8000-000000000007' => 7])
 			->willReturnCallback(function (): bool {
-				$this->assertCount(20, $this->importedColumns, 'the target is attached after the last column is created');
+				$this->assertCount(21, $this->importedColumns, 'the target is attached after the last column is created');
 				return true;
 			});
 
@@ -539,7 +539,7 @@ class TableSchemaServiceTest extends TestCase {
 		$this->columnService->expects($this->never())->method('update');
 
 		$changes = $this->service->previewChanges(7, $schema, 'alice');
-		$result = $this->service->importIntoTable(7, $schema, [], 'alice');
+		$result = $this->service->importIntoTable(7, $schema, [], [], 'alice');
 
 		$this->assertFalse($changes['hasChanges'], 'no target stated is no change');
 		$this->assertSame([], $result['unresolvedRelations']);
@@ -550,12 +550,12 @@ class TableSchemaServiceTest extends TestCase {
 		unset($schema['properties']['contact']['x-tables-relation-target']);
 		$schema['properties']['contact']['title'] = 'Main contact';
 		$this->relationTargetService->expects($this->once())->method('importSettings')
-			->with(['width' => 200], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'width' => 200], 'alice')
+			->with(['width' => 200], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'alice', 'width' => 200], 'alice')
 			->willReturn(['width' => 200, 'relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12]);
 		$this->columnService->expects($this->once())->method('update')
 			->with(120, 'alice', $this->callback(static fn (ColumnDto $dto): bool => json_decode((string)$dto->getCustomSettings(), true) === ['width' => 200, 'relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12]), true);
 
-		$result = $this->service->importIntoTable(7, $schema, [], 'alice');
+		$result = $this->service->importIntoTable(7, $schema, [], [], 'alice');
 
 		$this->assertSame([], $result['unresolvedRelations']);
 	}
@@ -564,12 +564,12 @@ class TableSchemaServiceTest extends TestCase {
 		$schema = self::export();
 		$schema['properties']['contact']['x-tables-relation-target']['uuid'] = '0192a6e4-0000-7000-8000-000000000004';
 		$this->relationTargetService->expects($this->once())->method('importSettings')
-			->with(['width' => 200, 'relationTarget' => $schema['properties']['contact']['x-tables-relation-target']], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'width' => 200], 'alice', ['table:0192a6e4-0000-7000-8000-000000000007' => 7])
+			->with(['width' => 200, 'relationTarget' => $schema['properties']['contact']['x-tables-relation-target']], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'alice', 'width' => 200], 'alice', ['table:0192a6e4-0000-7000-8000-000000000007' => 7])
 			->willReturn(['width' => 200, 'relationType' => 'table', 'targetId' => 4]);
 		$this->columnService->expects($this->once())->method('update')
 			->with(120, 'alice', $this->callback(static fn (ColumnDto $dto): bool => json_decode((string)$dto->getCustomSettings(), true) === ['width' => 200, 'relationType' => 'table', 'targetId' => 4]), true);
 
-		$result = $this->service->importIntoTable(7, $schema, [], 'alice');
+		$result = $this->service->importIntoTable(7, $schema, [], [], 'alice');
 
 		$this->assertSame([], $result['unresolvedRelations']);
 	}
@@ -579,7 +579,7 @@ class TableSchemaServiceTest extends TestCase {
 		$schema['properties']['contact']['x-tables-relation-target']['uuid'] = '0192a6e4-0000-7000-8000-000000000004';
 		$this->relationTargetService->method('importSettings')->willReturn(['width' => 200]);
 
-		$result = $this->service->importIntoTable(7, $schema, [], 'alice');
+		$result = $this->service->importIntoTable(7, $schema, [], [], 'alice');
 
 		$this->assertSame(['contact'], $result['unresolvedRelations']);
 	}

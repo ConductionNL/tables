@@ -98,7 +98,7 @@ class TableSchemaExporterTest extends TestCase {
 	}
 
 	public function testARelationExportsItsSettingsWithoutWhoSetTheTarget(): void {
-		$this->assertSame(['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'width' => 200], $this->export['properties']['contact']['x-tables-custom-settings']);
+		$this->assertSame(['width' => 200], $this->export['properties']['contact']['x-tables-custom-settings'], 'the target travels in x-tables-relation-target');
 	}
 
 	public function testARelationCarriesItsTargetByReferenceInsteadOfByIds(): void {
