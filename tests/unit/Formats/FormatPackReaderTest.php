@@ -107,9 +107,9 @@ class FormatPackReaderTest extends TestCase {
 			'a type without formats' => [self::pack(['xx.code' => ['type' => 'selection']]), 'The format xx.code has to be for columns of type text or number.'],
 			'a technical name with capitals' => [self::pack(['xx.Code' => []]), 'The technical name xx.Code must contain only lowercase letters'],
 			'a technical name over 64 characters' => [self::pack(['xx.' . str_repeat('a', 62) => []]), 'be at most 64 characters long'],
-			'a label over 255 characters' => [self::pack(['xx.code' => ['label' => str_repeat('a', 256)]]), 'The format xx.code has a label longer than 255 characters'],
-			'a version over 32 characters' => [self::pack(['xx.code' => ['version' => str_repeat('1', 33)]]), 'The format xx.code has a label longer than 255 characters, a version longer than 32'],
-			'an example over 255 characters' => [self::pack(['xx.code' => ['example' => str_repeat('1', 256)]]), 'or an example longer than 255'],
+			'a label over 255 characters' => [self::pack(['xx.code' => ['label' => str_repeat('a', 256)]]), 'The label of the format xx.code must be at most 255 characters long.'],
+			'a version over 32 characters' => [self::pack(['xx.code' => ['version' => str_repeat('1', 33)]]), 'The version of the format xx.code must be at most 32 characters long.'],
+			'an example over 255 characters' => [self::pack(['xx.code' => ['example' => str_repeat('1', 256)]]), 'The example of the format xx.code must be at most 255 characters long.'],
 			'a pack name ending in a newline' => [['pack' => "xx\n", 'version' => '1.0.0', 'label' => 'Test', 'formats' => []], 'A format pack needs a name of lowercase letters'],
 		];
 	}

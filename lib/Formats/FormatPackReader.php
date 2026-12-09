@@ -119,8 +119,14 @@ class FormatPackReader {
 		if (!is_string($label) || $label === '' || !is_string($version) || $version === '' || ($example !== null && !is_string($example))) {
 			throw $this->badRequest($this->l->t('The format %1$s needs a label and a version, and its example has to be text.', [$technicalName]));
 		}
-		if (mb_strlen($label) > FormatService::LABEL_MAX_LENGTH || mb_strlen($version) > FormatService::VERSION_MAX_LENGTH || ($example !== null && mb_strlen($example) > FormatService::EXAMPLE_MAX_LENGTH)) {
-			throw $this->badRequest($this->l->t('The format %1$s has a label longer than %2$s characters, a version longer than %3$s or an example longer than %4$s.', [$technicalName, FormatService::LABEL_MAX_LENGTH, FormatService::VERSION_MAX_LENGTH, FormatService::EXAMPLE_MAX_LENGTH]));
+		if (mb_strlen($label) > FormatService::LABEL_MAX_LENGTH) {
+			throw $this->badRequest($this->l->t('The label of the format %1$s must be at most %2$s characters long.', [$technicalName, FormatService::LABEL_MAX_LENGTH]));
+		}
+		if (mb_strlen($version) > FormatService::VERSION_MAX_LENGTH) {
+			throw $this->badRequest($this->l->t('The version of the format %1$s must be at most %2$s characters long.', [$technicalName, FormatService::VERSION_MAX_LENGTH]));
+		}
+		if ($example !== null && mb_strlen($example) > FormatService::EXAMPLE_MAX_LENGTH) {
+			throw $this->badRequest($this->l->t('The example of the format %1$s must be at most %2$s characters long.', [$technicalName, FormatService::EXAMPLE_MAX_LENGTH]));
 		}
 		if (!is_string($type) || !Column::supportsFormats($type)) {
 			throw $this->badRequest($this->l->t('The format %1$s has to be for columns of type text or number.', [$technicalName]));
