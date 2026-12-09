@@ -16,7 +16,12 @@ final class ImportStats {
 		public int $updatedRowsCount,
 		public int $errorsParsingCount,
 		public int $errorsCount,
-		/** @var list<array{row: int, message: string}> the first rows that were refused, by row number in the file */
+		/**
+		 * The first rows that were refused, by row number in the file. Only an import that runs right
+		 * away returns them; a background import keeps the counts.
+		 *
+		 * @var list<array{row: int, message: string}>
+		 */
 		public array $rowErrors = [],
 	) {
 	}

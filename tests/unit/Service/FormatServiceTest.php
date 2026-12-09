@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use DateTime;
-use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
@@ -61,8 +60,8 @@ class FormatServiceTest extends TestCase {
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
 		$columnMapper = $this->createMock(ColumnMapper::class);
-		$columnMapper->method('findAllUsingFormat')->willReturnCallback(
-			static fn (string $type, string $technicalName): array => $technicalName === 'percentage' ? [new Column(), new Column()] : [],
+		$columnMapper->method('countUsingFormat')->willReturnCallback(
+			static fn (string $type, string $technicalName): int => $technicalName === 'percentage' ? 2 : 0,
 		);
 
 		$this->service = new FormatService($this->mapper, $columnMapper, new FormatRuleEvaluator(), new FormatLabelTranslator($l10n), $timeFactory, $l10n);
@@ -178,12 +177,28 @@ class FormatServiceTest extends TestCase {
 		$this->assertFalse($this->service->update(1, null, null, null, false, null, 'admin')->isEnabled());
 	}
 
-	public function testRefusesToChangeTheDefinitionOfAFormatShippedWithTables(): void {
+	/**
+	 * @return array<string, array{?string, ?array<string, mixed>, ?string, ?string}>
+	 */
+	public static function definitionChangesProvider(): array {
+		return [
+			'label' => ['Mail', null, null, null],
+			'rule' => [null, self::POSTCODE_RULE, null, null],
+			'example' => [null, null, '', null],
+			'version' => [null, null, null, '2.0.0'],
+		];
+	}
+
+	/**
+	 * @param array<string, mixed>|null $rule
+	 * @dataProvider definitionChangesProvider
+	 */
+	public function testRefusesToChangeTheDefinitionOfAFormatShippedWithTheApp(?string $label, ?array $rule, ?string $example, ?string $version): void {
 		$this->mapper->expects($this->never())->method('update');
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.');
 
-		$this->service->update(1, 'Mail', null, null, null, null, 'admin');
+		$this->service->update(1, $label, $rule, $example, null, $version, 'admin');
 	}
 
 	public function testPreviewsAChangeWithoutStoringIt(): void {
@@ -193,6 +208,13 @@ class FormatServiceTest extends TestCase {
 
 		$this->assertSame('Percent', $changed->getLabel());
 		$this->assertSame('Label of percentage', $this->service->find(3, true)->getLabel());
+	}
+
+	public function testRefusesToPreviewAChangeToAFormatShippedWithTables(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.');
+
+		$this->service->previewUpdate(1, 'Mail', null, null, null);
 	}
 
 	public function testDeletesAnUnusedFormat(): void {

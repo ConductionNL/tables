@@ -147,10 +147,7 @@ class FormatService {
 	 */
 	public function update(int $id, ?string $label, ?array $rule, ?string $example, ?bool $enabled, ?string $version, string $userId): Format {
 		$format = $this->find($id, true);
-		$changesDefinition = $label !== null || $rule !== null || $example !== null || $version !== null;
-		if ($format->isShippedWithTables() && $changesDefinition) {
-			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.'));
-		}
+		$this->assertDefinitionCanChange($format, $label, $rule, $example, $version);
 		$definitionBefore = [$format->getLabel(), $format->getRule(), $format->getExample(), $format->getVersion()];
 		$this->applyChanges($format, $label, $rule, $example, $version);
 		$definitionChanged = $definitionBefore !== [$format->getLabel(), $format->getRule(), $format->getExample(), $format->getVersion()];
@@ -169,6 +166,7 @@ class FormatService {
 
 	/**
 	 * The format as it would be after the changes, without storing it, to see what they affect.
+	 * Changes that update() refuses are refused here too.
 	 *
 	 * @param array<array-key, mixed>|null $rule
 	 * @throws BadRequestError
@@ -177,8 +175,20 @@ class FormatService {
 	 */
 	public function previewUpdate(int $id, ?string $label, ?array $rule, ?string $example, ?string $version): Format {
 		$format = clone $this->find($id, true);
+		$this->assertDefinitionCanChange($format, $label, $rule, $example, $version);
 		$this->applyChanges($format, $label, $rule, $example, $version);
 		return $format;
+	}
+
+	/**
+	 * @param array<array-key, mixed>|null $rule
+	 * @throws BadRequestError
+	 */
+	private function assertDefinitionCanChange(Format $format, ?string $label, ?array $rule, ?string $example, ?string $version): void {
+		$changesDefinition = $label !== null || $rule !== null || $example !== null || $version !== null;
+		if ($format->isShippedWithTables() && $changesDefinition) {
+			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.'));
+		}
 	}
 
 	/**
@@ -197,7 +207,7 @@ class FormatService {
 		if ($format->isShippedWithTables()) {
 			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be deleted, but they can be disabled.'));
 		}
-		$brokenColumnsCount = count($this->columnMapper->findAllUsingFormat($format->getType(), $format->getTechnicalName()));
+		$brokenColumnsCount = $this->columnMapper->countUsingFormat($format->getType(), $format->getTechnicalName());
 		if ($brokenColumnsCount > 0 && $confirmedBrokenColumnsCount !== $brokenColumnsCount) {
 			throw new FormatInUseError($brokenColumnsCount);
 		}
