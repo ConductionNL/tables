@@ -587,6 +587,34 @@ class ContextService {
 		}
 	}
 
+	/**
+	 * Finds the table or view that an application, both given by slug,
+	 * calls by the given slug. A relation to any other node type is not found.
+	 *
+	 * @throws BadRequestError when more than one application the user can access has the slug
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function resolveNode(string $contextSlug, string $nodeSlug, string $userId): ContextNodeRelation {
+		$contextIds = $this->contextMapper->findIdsBySlug($contextSlug, $userId);
+		if ($contextIds === []) {
+			throw new NotFoundError('No application with the slug ' . $contextSlug . ' found.');
+		}
+		if (count($contextIds) > 1) {
+			throw new BadRequestError('The slug ' . $contextSlug . ' matches more than one application you can access.');
+		}
+
+		try {
+			$nodeRelation = $this->contextNodeRelMapper->findByContextAndSlug($contextIds[0], $nodeSlug);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
+			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.', 0, $e);
+		}
+		if (!in_array($nodeRelation->getNodeType(), [Application::NODE_TYPE_TABLE, Application::NODE_TYPE_VIEW], true)) {
+			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.');
+		}
+		return $nodeRelation;
+	}
+
 	public function addNodeRelToPage(ContextNodeRelation $nodeRel, ?int $order = null, ?int $pageId = null): PageContent {
 		if ($pageId === null) {
 			// when no page is given, find the startpage to add it to
@@ -662,8 +690,8 @@ class ContextService {
 	/**
 	 * Inserts the context under the given slug, or under
 	 * application_{id} when it is null. The id only exists after the insert, so the
-	 * row first gets a random slug that no client can choose, within one
-	 * transaction so the random slug never stays.
+	 * row first gets a random slug that no client can choose; the caller runs it in
+	 * a transaction, so the random slug never stays.
 	 *
 	 * @throws Exception
 	 * @throws BadRequestError when another request took the slug
@@ -679,15 +707,6 @@ class ContextService {
 			return;
 		}
 
-		$this->atomic(fn () => $this->insertContextUnderDefaultSlug($context), $this->dbc);
-	}
-
-	/**
-	 * Inserts the context under application_{id}; the caller runs it in a transaction.
-	 *
-	 * @throws Exception
-	 */
-	private function insertContextUnderDefaultSlug(Context $context): void {
 		$context->setSlug('_' . bin2hex(random_bytes(16)));
 		$this->contextMapper->insert($context);
 		$context->setSlug(self::uniqueSlug(
@@ -942,16 +961,10 @@ class ContextService {
 		$newContext->setDescription($context['description'] ?? '');
 		$newContext->setOwnerId($table->getOwnership() ?? '');
 		$newContext->setOwnerType($context['ownerType'] ?? 0);
-		$slug = self::availableApplicationSlug(
+		$this->insertContext($newContext, self::availableApplicationSlug(
 			$context['slug'] ?? null,
 			$this->contextMapper->findSlugsForOwner($newContext->getOwnerType(), $newContext->getOwnerId()),
-		);
-		// the import already runs in a transaction
-		if ($slug === null) {
-			$this->insertContextUnderDefaultSlug($newContext);
-		} else {
-			$this->insertContext($newContext, $slug);
-		}
+		));
 
 		// insert nodes
 		$nodeRelMap = [];

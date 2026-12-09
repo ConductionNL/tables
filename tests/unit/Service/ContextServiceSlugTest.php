@@ -23,8 +23,10 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
+use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Model\ContextScheme;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
 use OCP\INavigationManager;
@@ -329,6 +331,47 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->service->addNodeToContext($this->context(7, 'crm', 'alice'), 6, Application::NODE_TYPE_TABLE, Application::PERMISSION_READ, 'customers');
 	}
 
+	public function testResolveNodeFindsTheNodeOfTheOnlyMatchingContext(): void {
+		$relation = new ContextNodeRelation();
+		$relation->setNodeType(Application::NODE_TYPE_VIEW);
+		$this->contextMapper->method('findIdsBySlug')->with('crm', 'alice')->willReturn([7]);
+		$this->contextNodeRelMapper->method('findByContextAndSlug')->with(7, 'customers')->willReturn($relation);
+
+		$this->assertSame($relation, $this->service->resolveNode('crm', 'customers', 'alice'));
+	}
+
+	public function testResolveNodeDoesNotFindANodeOfAnotherType(): void {
+		$relation = new ContextNodeRelation();
+		$relation->setNodeType(2);
+		$this->contextMapper->method('findIdsBySlug')->willReturn([7]);
+		$this->contextNodeRelMapper->method('findByContextAndSlug')->willReturn($relation);
+
+		$this->expectException(NotFoundError::class);
+		$this->service->resolveNode('crm', 'customers', 'alice');
+	}
+
+	public function testResolveNodeRefusesAnAmbiguousContextName(): void {
+		$this->contextMapper->method('findIdsBySlug')->willReturn([7, 8]);
+
+		$this->expectException(BadRequestError::class);
+		$this->service->resolveNode('crm', 'customers', 'alice');
+	}
+
+	public function testResolveNodeReportsAnUnknownContext(): void {
+		$this->contextMapper->method('findIdsBySlug')->willReturn([]);
+
+		$this->expectException(NotFoundError::class);
+		$this->service->resolveNode('crm', 'customers', 'alice');
+	}
+
+	public function testResolveNodeReportsAnUnknownNode(): void {
+		$this->contextMapper->method('findIdsBySlug')->willReturn([7]);
+		$this->contextNodeRelMapper->method('findByContextAndSlug')->willThrowException(new DoesNotExistException(''));
+
+		$this->expectException(NotFoundError::class);
+		$this->service->resolveNode('crm', 'customers', 'alice');
+	}
+
 	public function testUpdateRefusesToSwapTheSlugsOfTwoKeptNodes(): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithTables(7, [5 => 'customers', 6 => 'clients']));
 		$this->dbc->expects($this->never())->method('beginTransaction');
@@ -480,6 +523,21 @@ final class ContextServiceSlugTest extends TestCase {
 		$context = $this->service->create('CRM', 'icon', '', [], 'alice', Application::OWNER_TYPE_USER);
 
 		$this->assertSame('application_7_2', $context->getSlug());
+	}
+
+	public function testCreatedContextNeverKeepsTheRandomSlug(): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->setId(7);
+			return $context;
+		});
+		$this->contextMapper->method('findSlugsForOwner')->willReturn([]);
+		$this->contextMapper->method('update')->willThrowException($this->createMock(Exception::class));
+		$this->dbc->expects($this->once())->method('beginTransaction');
+		$this->dbc->expects($this->once())->method('rollBack');
+		$this->dbc->expects($this->never())->method('commit');
+
+		$this->expectException(Exception::class);
+		$this->service->create('CRM', 'icon', '', [], 'alice', Application::OWNER_TYPE_USER);
 	}
 
 	public function testImportedContextKeepsAFreeSlugAndFallsBackForTakenOrInvalidOnes(): void {

@@ -280,6 +280,30 @@ class ContextMapper extends QBMapper {
 	}
 
 	/**
+	 * The ids of the applications the user can access that carry the given
+	 * slug. Slugs are unique per owner, so more than one means applications of
+	 * different owners.
+	 *
+	 * @return list<int>
+	 * @throws Exception
+	 */
+	public function findIdsBySlug(string $slug, string $userId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->selectDistinct('c.id')
+			->from($this->table, 'c');
+		$this->applyOwnedOrSharedQuery($qb, $userId);
+		$qb->andWhere($qb->expr()->eq('c.slug', $qb->createNamedParameter($slug)));
+
+		$result = $qb->executeQuery();
+		$ids = [];
+		while ($row = $result->fetchAssociative()) {
+			$ids[] = (int)$row['id'];
+		}
+		$result->closeCursor();
+		return $ids;
+	}
+
+	/**
 	 * @return array<string, true> the slugs of the owner's applications
 	 * @throws Exception
 	 */
