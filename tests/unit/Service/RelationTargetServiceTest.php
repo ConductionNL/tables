@@ -438,6 +438,7 @@ class RelationTargetServiceTest extends TestCase {
 	 */
 	public function testAnImportedRelationThatConstrainsTargetDeletesNeedsDeletePermissionInTheTarget(string $behaviour): void {
 		$this->readableTable(300, self::PEOPLE_UUID);
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
 		$imported = new Column();
 		$imported->setId(400);
 		$imported->setTableId(302);
@@ -446,7 +447,7 @@ class RelationTargetServiceTest extends TestCase {
 		$this->columns[400] = $imported;
 
 		try {
-			$this->service->attach(400, ['type' => 'table', 'uuid' => self::PEOPLE_UUID], 'bob');
+			$this->service->attach(400, ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID, 'technicalName' => 'full_name']], 'bob');
 			$this->fail('The relation was attached.');
 		} catch (BadRequestError $e) {
 			$this->assertSame('The relation column "Owner" may only cascade or restrict when its targets are deleted if you may delete rows in its target.', $e->getMessage());
@@ -456,18 +457,20 @@ class RelationTargetServiceTest extends TestCase {
 
 	public function testAnImportedRelationThatUnlinksNeedsNoDeletePermissionInTheTarget(): void {
 		$this->readableTable(300, self::PEOPLE_UUID);
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
 		$imported = new Column();
 		$imported->setId(400);
 		$imported->setTableId(302);
 		$imported->setCustomSettings(json_encode([Column::RELATION_ON_DELETE => 'cascade']));
 		$this->columns[400] = $imported;
 
-		$this->assertTrue($this->service->attach(400, ['type' => 'table', 'uuid' => self::PEOPLE_UUID], 'bob'));
+		$this->assertTrue($this->service->attach(400, ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID, 'technicalName' => 'full_name']], 'bob'));
 	}
 
 	public function testAnImportThatMakesAnExistingRelationRestrictNeedsDeletePermissionInTheTarget(): void {
 		$this->readableTable(300, self::PEOPLE_UUID);
-		$incoming = [Column::RELATION_ON_TARGET_DELETE => 'restrict', 'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID]];
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
+		$incoming = [Column::RELATION_ON_TARGET_DELETE => 'restrict', 'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID, 'technicalName' => 'full_name']]];
 
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('The relation column "Owner" may only cascade or restrict');

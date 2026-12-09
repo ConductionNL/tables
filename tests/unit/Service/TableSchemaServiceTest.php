@@ -568,7 +568,7 @@ class TableSchemaServiceTest extends TestCase {
 		unset($schema['properties']['contact']['x-tables-relation-target']);
 		$schema['properties']['contact']['title'] = 'Main contact';
 		$this->relationTargetService->expects($this->once())->method('importSettings')
-			->with(['width' => 200], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'alice', 'width' => 200], 'alice')
+			->with(['width' => 200, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink'], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'alice', 'width' => 200], 'alice')
 			->willReturn(['width' => 200, 'relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12]);
 		$this->columnService->expects($this->once())->method('update')
 			->with(120, 'alice', $this->callback(static fn (ColumnDto $dto): bool => json_decode((string)$dto->getCustomSettings(), true) === ['width' => 200, 'relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12]), true);
