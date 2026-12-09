@@ -33,6 +33,8 @@ class TagBusiness extends SuperBusiness {
 	/**
 	 * Tags the cell already has may stay, even when the user could not assign them; every tag
 	 * that is added or removed has to be one the user may assign, as core requires for files.
+	 * Tags the user cannot see are not read and stay on the cell when it is written, so they are
+	 * left out of the comparison.
 	 *
 	 * @throws BadRequestError
 	 */
@@ -42,6 +44,7 @@ class TagBusiness extends SuperBusiness {
 			throw new BadRequestError('Expected a list of tag ids.');
 		}
 		$current = $rowId === null ? [] : $this->currentTagIds($column, $rowId);
+		$current = array_values(array_diff($current, $this->tagService->hiddenIds($current, $userId)));
 		$changed = array_values(array_merge(array_diff($tagIds, $current), array_diff($current, $tagIds)));
 		$this->tagService->assertAssignable($changed, $userId);
 	}
@@ -58,11 +61,14 @@ class TagBusiness extends SuperBusiness {
 	 * Reads tag names, separated by commas or as a JSON list of names, as imports give them.
 	 */
 	public function canBeParsedDisplayValue($value, Column $column): bool {
-		return $this->tagIdsForDisplayValue($value, false) !== null || $this->tagService->canCreate($this->userId());
+		$names = $this->namesOf($value);
+		return $names !== null && $this->tagService->canUseNames($names, $this->userId());
 	}
 
 	public function parseDisplayValue($value, Column $column): string|false {
-		return json_encode($this->tagIdsForDisplayValue($value, true) ?? []);
+		$names = $this->namesOf($value);
+		$tagIds = $names === null ? null : $this->tagService->idsForNames($names, $this->userId(), true);
+		return $tagIds === null ? false : json_encode($tagIds);
 	}
 
 	/**
@@ -76,9 +82,11 @@ class TagBusiness extends SuperBusiness {
 	}
 
 	/**
-	 * @return list<int>|null
+	 * The tag names of a display value, or null when it is not a list of names.
+	 *
+	 * @return list<string>|null
 	 */
-	private function tagIdsForDisplayValue(mixed $value, bool $createMissing): ?array {
+	private function namesOf(mixed $value): ?array {
 		if ($value === null || trim((string)$value) === '') {
 			return [];
 		}
@@ -87,8 +95,7 @@ class TagBusiness extends SuperBusiness {
 		if (!is_array($names)) {
 			return null;
 		}
-		$names = array_values(array_filter(array_map(trim(...), array_filter($names, is_string(...))), static fn (string $name): bool => $name !== ''));
-		return $this->tagService->idsForNames($names, $this->userId(), $createMissing);
+		return array_values(array_filter(array_map(trim(...), array_filter($names, is_string(...))), static fn (string $name): bool => $name !== ''));
 	}
 
 	private function userId(): ?string {

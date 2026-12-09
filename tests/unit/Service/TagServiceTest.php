@@ -28,11 +28,13 @@ class TagServiceTest extends TestCase {
 	private array $tags = [];
 	/** @var list<int> tag ids alice may see and assign */
 	private array $assignable = [];
+	/** @var list<int> tag ids nobody but an administrator sees */
+	private array $invisible = [];
 
 	protected function setUp(): void {
 		$this->tagManager = $this->createMock(ISystemTagManager::class);
 		$this->tagManager->method('getAllTags')->willReturnCallback(fn (): array => $this->tags);
-		$this->tagManager->method('canUserSeeTag')->willReturn(true);
+		$this->tagManager->method('canUserSeeTag')->willReturnCallback(fn (ISystemTag $tag): bool => !in_array((int)$tag->getId(), $this->invisible, true));
 		$this->tagManager->method('canUserAssignTag')->willReturnCallback(fn (ISystemTag $tag): bool => in_array((int)$tag->getId(), $this->assignable, true));
 		$this->tagManager->method('getTagsByIds')->willReturnCallback(function (array $ids): array {
 			$missing = array_values(array_filter($ids, fn (string $id): bool => !isset($this->tags[(int)$id])));
@@ -111,6 +113,19 @@ class TagServiceTest extends TestCase {
 		$this->service->create('Ideas', 'alice');
 	}
 
+	public function testCreatingFindsTheTagUnderTheNameCoreStores(): void {
+		$long = $this->givenTag(10, str_repeat('a', 64), true);
+		$this->tagManager->expects($this->never())->method('createTag');
+
+		$this->assertSame($long, $this->service->create(str_repeat('a', 70), 'alice'));
+	}
+
+	public function testANameIsComparedAsCoreStoresIt(): void {
+		$this->givenTag(11, str_repeat('b', 64), false);
+
+		$this->assertFalse($this->service->canUseNames([str_repeat('b', 70)], 'alice'), 'the long name is the tag alice may not assign');
+	}
+
 	public function testCreatingNeedsAName(): void {
 		$this->expectException(BadRequestError::class);
 
@@ -118,7 +133,47 @@ class TagServiceTest extends TestCase {
 	}
 
 	public function testNamesLeaveOutTagsThatNoLongerExist(): void {
-		$this->assertSame([7 => 'urgent', 9 => 'Backlog'], $this->service->namesForIds([7, 99, 9, 7]));
+		$this->assertSame([7 => 'urgent', 9 => 'Backlog'], $this->service->namesForIds([7, 99, 9, 7], 'alice'));
+	}
+
+	public function testNamesLeaveOutTagsTheUserCannotSee(): void {
+		$this->invisible = [9];
+
+		$this->assertSame([7 => 'urgent'], $this->service->namesForIds([7, 9], 'alice'));
+	}
+
+	public function testHiddenIdsAreTheTagsTheUserCannotSee(): void {
+		$this->invisible = [9];
+
+		$this->assertSame([9], $this->service->hiddenIds([7, 9, 99], 'alice'));
+	}
+
+	public function testWithoutAUserATagNobodySeesIsNotFound(): void {
+		$this->invisible = [8];
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('There is no tag with id 8.');
+
+		$this->service->findByIds([7, 8], '');
+	}
+
+	public function testWithoutAUserNoTagCanBeAssignedAndNoneIsNamed(): void {
+		try {
+			$this->service->assertAssignable([8], '');
+			$this->fail('A tag was assigned without a user.');
+		} catch (BadRequestError $e) {
+			$this->assertStringNotContainsString('Secret', $e->getMessage());
+		}
+		$this->service->assertAssignable([], '');
+	}
+
+	public function testNamesCanBeUsedWhenTheyAreAssignableOrMayBeCreated(): void {
+		$this->tagManager->method('canUserCreateTag')->willReturnOnConsecutiveCalls(true, false);
+
+		$this->assertTrue($this->service->canUseNames(['URGENT', 'backlog'], 'alice'), 'assignable tags, ignoring case');
+		$this->assertFalse($this->service->canUseNames(['urgent', 'secret'], 'alice'), 'a tag that exists but cannot be assigned');
+		$this->assertTrue($this->service->canUseNames(['Ideas'], 'alice'), 'a new tag the user may create');
+		$this->assertFalse($this->service->canUseNames(['Ideas'], 'alice'), 'a new tag the user may not create');
 	}
 
 	private function givenTag(int $id, string $name, bool $assignable): ISystemTag {

@@ -170,7 +170,7 @@ class TablesMigratorTest extends TestCase {
 		$this->rowSleeveMapper->method('findAllByTableIds')->willReturn([]);
 		$this->shareMapper->method('findAllSharesForTablesAndContexts')->willReturn([]);
 		$this->rowCellTagMapper->method('findAllByRowIdsAndColumnIds')->willReturn([$this->tagCell(7), $this->tagCell(8)]);
-		$this->tagService->method('namesForIds')->with([7, 8])->willReturn([7 => 'Urgent']);
+		$this->tagService->method('namesForIds')->with([7, 8], 'user1')->willReturn([7 => 'Urgent']);
 
 		$files = [];
 		$exportDestination = $this->createMock(IExportDestination::class);
@@ -180,7 +180,7 @@ class TablesMigratorTest extends TestCase {
 		$this->migrator->export($user, $exportDestination, new NullOutput());
 
 		$tagCells = json_decode($files['row_cell_tag.json'], true);
-		$this->assertCount(1, $tagCells, 'a cell of a tag that no longer exists is left out');
+		$this->assertCount(1, $tagCells, 'a cell of a tag that no longer exists, or that the user cannot see, is left out');
 		$this->assertSame(['Urgent', 7], [$tagCells[0]['tagName'], $tagCells[0]['value']]);
 	}
 

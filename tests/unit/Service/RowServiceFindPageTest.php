@@ -87,6 +87,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 			$this->createMock(RowObjectInputConverter::class),
+			$this->createMock(\OCA\Tables\Service\TagService::class),
 		);
 	}
 
@@ -141,7 +142,9 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 
 		$this->assertCount(5, $found['rows']);
 		foreach ($found['rows'] as $row) {
-			$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/', (string)$row->jsonSerialize()['uuid']);
+			$uuid = (string)$row->jsonSerialize()['uuid'];
+			$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $uuid);
+			$this->assertSame($this->rowSleeveMapper->find($row->getId())->getUuid(), $uuid);
 		}
 	}
 
@@ -375,6 +378,24 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 
 		$single = $this->rowService->findInNode($found['rows'][0]->getId(), null, self::VIEW_ID, 'test_user');
 		$this->assertSame(['name', 'department'], array_keys($single->getColumnsByAlias()));
+	}
+
+	public function testASingleRowOfAViewLeavesOutTheCellsOfHiddenColumns(): void {
+		$view = new View();
+		$view->setId(self::VIEW_ID);
+		$view->setTableId(self::$testTableId);
+		$view->setColumns(json_encode([$this->columnsByName['name']->getId(), $this->columnsByName['department']->getId()]));
+		$this->viewMapper->method('find')->willReturn($view);
+		$stored = $this->rowService->findPage($this->query(['filter' => ['name' => 'Alice']]), self::$testTableId, null, 'test_user')['rows'][0];
+		$this->assertContains($this->columnsByName['age']->getId(), array_column($stored->getData(), 'columnId'));
+
+		$row = $this->rowService->findInNode($stored->getId(), null, self::VIEW_ID, 'test_user');
+
+		$visible = [$this->columnsByName['name']->getId(), $this->columnsByName['department']->getId()];
+		$this->assertEqualsCanonicalizing($visible, array_column($row->getData(), 'columnId'));
+		$this->assertEqualsCanonicalizing($visible, array_column($row->jsonSerialize()['data'], 'columnId'));
+		$this->assertEqualsCanonicalizing(['name', 'department'], array_keys($row->getDataByAlias()));
+		$this->assertSame(['name', 'department'], array_keys($row->getColumnsByAlias()));
 	}
 
 	public function testASearchInAViewWithoutSearchableColumnsReturnsNothing(): void {

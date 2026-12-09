@@ -64,6 +64,7 @@ class RowService extends SuperService {
 		private readonly RowVisibilityService $rowVisibility,
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly RowObjectInputConverter $rowObjectInputConverter,
+		private readonly TagService $tagService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -159,6 +160,30 @@ class RowService extends SuperService {
 	}
 
 	/**
+	 * A request may only filter by tags the user can see, so it cannot tell which rows hold a tag
+	 * the user does not see. Stored view filters stay as the view's managers set them.
+	 *
+	 * @param list<list<array{columnId: int, operator: string, value: string, literal?: true}>> $filterGroups
+	 * @param Column[] $columns
+	 * @throws BadRequestError
+	 */
+	private function assertTagFiltersCanBeSeen(array $filterGroups, array $columns, string $userId): void {
+		$tagColumnIds = [];
+		foreach ($columns as $column) {
+			if ($column->getType() === Column::TYPE_TAG) {
+				$tagColumnIds[$column->getId()] = true;
+			}
+		}
+		foreach ($filterGroups as $filters) {
+			foreach ($filters as $filter) {
+				if (($filter['literal'] ?? false) && isset($tagColumnIds[$filter['columnId']]) && is_numeric($filter['value'])) {
+					$this->tagService->findByIds([(int)$filter['value']], $userId);
+				}
+			}
+		}
+	}
+
+	/**
 	 * Lists a page of the rows of a table or view, filtered, searched and sorted by the query.
 	 *
 	 * @return array{rows: Row2[], total: int}
@@ -199,6 +224,7 @@ class RowService extends SuperService {
 		}
 
 		$criteria = $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort);
+		$this->assertTagFiltersCanBeSeen($criteria['filter'], $columns, $userId);
 		if ($criteria['matchesNothing']) {
 			return ['rows' => [], 'total' => 0];
 		}

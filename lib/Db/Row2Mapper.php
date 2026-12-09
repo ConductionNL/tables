@@ -321,8 +321,12 @@ class Row2Mapper {
 					)
 				);
 				if ($column->getType() === Column::TYPE_TAG) {
-					// tags sort by name; their cells store the id of the system tag
-					$qb->leftJoin($alias, 'systemtag', $alias . 'tag', $qb->expr()->eq($alias . '.value', $alias . 'tag.id'));
+					// tags sort by name; their cells store the id of the system tag. Only tags
+					// everyone sees count, so the order tells nothing about the names of others
+					$qb->leftJoin($alias, 'systemtag', $alias . 'tag', $qb->expr()->andX(
+						$qb->expr()->eq($alias . '.value', $alias . 'tag.id'),
+						$qb->expr()->eq($alias . 'tag.visibility', $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)),
+					));
 					$qb->addOrderBy($qb->func()->max($alias . 'tag.name'), $sortData['mode']);
 				} else {
 					$qb->addOrderBy($qb->func()->max($alias . '.value'), $sortData['mode']);
@@ -456,7 +460,7 @@ class Row2Mapper {
 			$qb2->andWhere($qb->expr()->eq('sl.id', $rowIdParameter));
 		}
 
-		if ($column->getType() === Column::TYPE_TAG && !in_array($operator, ['is-empty', 'is-not-empty'], true)) {
+		if ($column->getType() === Column::TYPE_TAG) {
 			return $this->getTagFilterExpression($qb, $qb2, $column, $operator, $value);
 		}
 
@@ -681,21 +685,32 @@ class Row2Mapper {
 
 	/**
 	 * A tag cell has one row per tag, so a row has a tag when one of its rows holds it, and lacks
-	 * it when none does.
+	 * it when none does. Request filters are checked before; a stored view filter whose value is
+	 * not a tag id, or whose operator tags do not have, matches no row instead of failing every
+	 * read of the view. A cell is empty when it has no tag the user can see.
 	 *
 	 * @throws InternalError
 	 */
 	private function getTagFilterExpression(IQueryBuilder $qb, IQueryBuilder $qb2, Column $column, string $operator, mixed $value): IQueryBuilder {
-		$tagIds = is_numeric($value) ? [(int)$value] : RowCellTag::idsOf($value);
-		if ($tagIds === null || $tagIds === []) {
-			throw new InternalError('Tag filters need tag ids, got ' . json_encode($value));
+		if (in_array($operator, ['is-empty', 'is-not-empty'], true)) {
+			$cellMapper = $this->getCellMapper($column);
+			$hidden = $cellMapper instanceof RowCellTagMapper ? $cellMapper->hiddenTagIds() : [];
+			$hasTag = $hidden === []
+				? $qb->expr()->isNotNull('value')
+				: $qb->expr()->notIn('value', $qb->createNamedParameter($hidden, IQueryBuilder::PARAM_INT_ARRAY));
+			$isPositive = $operator === 'is-not-empty';
+		} else {
+			$tagIds = is_numeric($value) ? [(int)$value] : RowCellTag::idsOf($value);
+			$isPositive = in_array($operator, ['contains', 'contains-item', 'is-equal'], true);
+			if ($tagIds === null || $tagIds === [] || (!$isPositive && !in_array($operator, ['does-not-contain', 'is-not-equal'], true))) {
+				// no tag has id 0
+				$tagIds = [0];
+				$isPositive = true;
+			}
+			$hasTag = $qb->expr()->in('value', $qb->createNamedParameter($tagIds, IQueryBuilder::PARAM_INT_ARRAY));
 		}
-		$hasTag = $qb->expr()->in('value', $qb->createNamedParameter($tagIds, IQueryBuilder::PARAM_INT_ARRAY));
-		if (in_array($operator, ['contains', 'contains-item', 'is-equal'], true)) {
+		if ($isPositive) {
 			return $qb2->andWhere($hasTag);
-		}
-		if (!in_array($operator, ['does-not-contain', 'is-not-equal'], true)) {
-			throw new InternalError('Operator ' . $operator . ' is not supported for tag columns.');
 		}
 		$qb2->andWhere($hasTag);
 		return $this->db->getQueryBuilder()
@@ -800,6 +815,10 @@ class Row2Mapper {
 			$columnType = $column->getType();
 			$cellMapperCache[$columnType] ??= $this->getCellMapperFromType($columnType);
 			$value = $cellMapperCache[$columnType]->formatRowData($column, $rowData);
+			if ($value === null && $columnType === Column::TYPE_TAG) {
+				// a tag the user cannot see
+				continue;
+			}
 			$compositeKey = (string)$rowData['row_id'] . ',' . (string)$rowData['column_id'];
 			if ($cellMapperCache[$columnType]->hasMultipleValues()) {
 				if (array_key_exists($compositeKey, $rowValues)) {
@@ -977,10 +996,10 @@ class Row2Mapper {
 				continue;
 			}
 			$cellMapper = $this->getCellMapper($column);
-			$row->presentCellValue($column->getId(), array_map(
+			$row->presentCellValue($column->getId(), array_values(array_filter(array_map(
 				static fn (int $tagId): mixed => $cellMapper->formatRowData($column, ['value' => $tagId]),
 				RowCellTag::idsOf($cell['value']) ?? [],
-			));
+			), static fn (mixed $tag): bool => $tag !== null)));
 		}
 	}
 
