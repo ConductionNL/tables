@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Formats;
 
 use OCA\Tables\Errors\FormatRuleError;
 use OCA\Tables\Formats\FormatRuleEvaluator;
+use OCA\Tables\Migration\SeedCoreFormats;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -26,16 +27,24 @@ class FormatRuleEvaluatorTest extends TestCase {
 		$this->evaluator = new FormatRuleEvaluator();
 	}
 
-	public function testEveryCoreFormatHasVectors(): void {
+	public function testEveryCoreFormatThatIsNoSynonymHasVectors(): void {
 		$this->assertEqualsCanonicalizing(
-			array_keys(self::coreRules()),
+			array_column(array_filter(self::coreEntries(), static fn (array $entry): bool => !isset($entry['aliasOf'])), 'technicalName'),
 			array_keys(self::vectors()['formats']),
 		);
 	}
 
+	public function testUrlIsASynonymOfUri(): void {
+		$definitions = array_column(SeedCoreFormats::loadDefinitions(), null, 'technicalName');
+		$this->assertSame('uri', array_column(self::coreEntries(), 'aliasOf', 'technicalName')['url'] ?? null);
+		$this->assertSame($definitions['uri']['rule'], $definitions['url']['rule']);
+		$this->assertSame($definitions['uri']['type'], $definitions['url']['type']);
+		$this->assertSame($definitions['uri']['version'], $definitions['url']['version']);
+		$this->assertSame('URL', $definitions['url']['label']);
+	}
+
 	public function testEveryCoreFormatAcceptsItsExample(): void {
-		$definitions = json_decode((string)file_get_contents(self::CORE_FORMATS_FILE), true, flags: JSON_THROW_ON_ERROR);
-		foreach ($definitions as $definition) {
+		foreach (SeedCoreFormats::loadDefinitions() as $definition) {
 			$this->assertTrue(
 				$this->evaluator->evaluate($definition['rule'], $definition['example']),
 				$definition['technicalName'] . ' rejects its own example',
@@ -162,8 +171,16 @@ class FormatRuleEvaluatorTest extends TestCase {
 	 * @return array<string, array<string, mixed>>
 	 */
 	private static function coreRules(): array {
-		$definitions = json_decode((string)file_get_contents(self::CORE_FORMATS_FILE), true, flags: JSON_THROW_ON_ERROR);
-		return array_column($definitions, 'rule', 'technicalName');
+		return array_column(SeedCoreFormats::loadDefinitions(), 'rule', 'technicalName');
+	}
+
+	/**
+	 * The entries of the core formats file as written, synonyms unresolved.
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	private static function coreEntries(): array {
+		return json_decode((string)file_get_contents(self::CORE_FORMATS_FILE), true, flags: JSON_THROW_ON_ERROR);
 	}
 
 	/**

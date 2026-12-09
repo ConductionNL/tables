@@ -11,6 +11,15 @@ import jsonLogic from 'json-logic-js'
  * Rules are JSON Logic with three extra operations, match, chars and indexOf. substr is replaced
  * so that it gives the same results as lib/Formats/FormatRuleEvaluator.php: strings are sequences
  * of Unicode code points. Both evaluators run the vectors in tests/formats/format-vectors.json.
+ * The method and log operations are removed.
+ *
+ * The server's evaluator is authoritative; this one only gives early feedback. The two agree on
+ * what the vectors cover and nothing more. Elsewhere they can differ: in patterns, . does not match
+ * \r or U+2028 here but does in PHP, \s matches Unicode whitespace here but only ASCII whitespace
+ * in PHP, and syntax such as \A, POSIX classes and inline flags fails here; and the library
+ * operations ==, in, %, /, cat, max and var with a dotted path into a string follow JavaScript's
+ * rules here and PHP's there. Rules other than the shipped ones have to stay within what the
+ * vectors cover.
  */
 
 const PATTERN_DELIMITER = '\u0001'
@@ -121,6 +130,8 @@ jsonLogic.add_operation('indexOf', indexOf)
 jsonLogic.add_operation('substr', substr)
 // calls arbitrary methods of values, and the PHP evaluator has no counterpart
 jsonLogic.rm_operation('method')
+// writes to the console; the PHP evaluator refuses it rather than write to the server log
+jsonLogic.rm_operation('log')
 
 /**
  * Returns what the rule evaluates to, without reducing it to a boolean.
