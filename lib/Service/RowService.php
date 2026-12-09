@@ -45,6 +45,7 @@ use Psr\Log\LoggerInterface;
 /**
  * @psalm-import-type TablesRow from ResponseDefinitions
  * @psalm-import-type TablesPublicRow from ResponseDefinitions
+ * @psalm-import-type RowListCriteria from RowQueryResolver
  */
 class RowService extends SuperService {
 	private array $tmpRows = []; // holds already loaded rows as a small cache
@@ -169,6 +170,49 @@ class RowService extends SuperService {
 	 * @throws PermissionError
 	 */
 	public function findPage(RowListQuery $query, ?int $tableId, ?int $viewId, string $userId): array {
+		['tableId' => $tableId, 'columns' => $columns, 'criteria' => $criteria, 'filterUserId' => $filterUserId] = $this->resolveListing($query, $tableId, $viewId, $userId);
+		if ($criteria['matchesNothing']) {
+			return ['rows' => [], 'total' => 0, 'extendColumnIds' => $criteria['extendColumnIds']];
+		}
+
+		$allColumnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
+		$total = $this->row2Mapper->countRows($tableId, $allColumnIds, $criteria['filter'], $filterUserId);
+		// Row2Mapper only returns rows that have columns to load, so a request for metadata only
+		// loads a single column and drops its values afterwards
+		$isMetadataOnly = $criteria['columnIds'] === [];
+		$rows = $this->row2Mapper->findAll(
+			$isMetadataOnly ? array_slice($allColumnIds, 0, 1) : $criteria['columnIds'],
+			$tableId,
+			$query->limit,
+			$query->offset,
+			$criteria['filter'] ?: null,
+			$criteria['sort'] ?: null,
+			$filterUserId,
+		);
+		if ($isMetadataOnly) {
+			foreach ($rows as $row) {
+				$row->filterDataByColumns([]);
+			}
+		}
+		$returnedColumnIds = $criteria['columnIds'];
+		$this->attachAliasPayloads($rows, array_values(array_filter(
+			$columns,
+			static fn (Column $column): bool => in_array($column->getId(), $returnedColumnIds, true),
+		)));
+		return ['rows' => $rows, 'total' => $total, 'extendColumnIds' => $criteria['extendColumnIds']];
+	}
+
+	/**
+	 * Checks that the user can read the rows of the table or view, and resolves the query
+	 * against the columns the user sees there, as the rows listing does.
+	 *
+	 * @return array{tableId: int, columns: Column[], criteria: RowListCriteria, filterUserId: string}
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	public function resolveListing(RowListQuery $query, ?int $tableId, ?int $viewId, string $userId): array {
 		if ($viewId !== null) {
 			$view = $this->findViewOrFail($viewId);
 			if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)) {
@@ -199,36 +243,12 @@ class RowService extends SuperService {
 			throw new InternalError('Rows are listed without a table or view.');
 		}
 
-		$criteria = $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort);
-		if ($criteria['matchesNothing']) {
-			return ['rows' => [], 'total' => 0, 'extendColumnIds' => $criteria['extendColumnIds']];
-		}
-
-		$allColumnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
-		$total = $this->row2Mapper->countRows($tableId, $allColumnIds, $criteria['filter'], $filterUserId);
-		// Row2Mapper only returns rows that have columns to load, so a request for metadata only
-		// loads a single column and drops its values afterwards
-		$isMetadataOnly = $criteria['columnIds'] === [];
-		$rows = $this->row2Mapper->findAll(
-			$isMetadataOnly ? array_slice($allColumnIds, 0, 1) : $criteria['columnIds'],
-			$tableId,
-			$query->limit,
-			$query->offset,
-			$criteria['filter'] ?: null,
-			$criteria['sort'] ?: null,
-			$filterUserId,
-		);
-		if ($isMetadataOnly) {
-			foreach ($rows as $row) {
-				$row->filterDataByColumns([]);
-			}
-		}
-		$returnedColumnIds = $criteria['columnIds'];
-		$this->attachAliasPayloads($rows, array_values(array_filter(
-			$columns,
-			static fn (Column $column): bool => in_array($column->getId(), $returnedColumnIds, true),
-		)));
-		return ['rows' => $rows, 'total' => $total, 'extendColumnIds' => $criteria['extendColumnIds']];
+		return [
+			'tableId' => $tableId,
+			'columns' => $columns,
+			'criteria' => $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort),
+			'filterUserId' => $filterUserId,
+		];
 	}
 
 	/**
