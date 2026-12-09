@@ -272,6 +272,26 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertStringContainsString('The format nl.postcode is not installed', $result['warnings'][0]);
 	}
 
+	public function testSomeoneElseDoesNotRefreshAnInstalledFormat(): void {
+		$this->isAdmin = false;
+		$this->formatPreview = [['technicalName' => 'nl.postcode', 'status' => 'refresh']];
+		$this->formatPackService->expects($this->once())->method('importDefinitions')
+			->with([], 'custom', [], 'alice');
+
+		$result = $this->service->importAsNewTable(self::export(), [], 'alice');
+
+		$this->assertStringContainsString('The format nl.postcode in the schema differs from the installed one', $result['warnings'][0]);
+	}
+
+	public function testAnAdministratorRefreshesAnInstalledFormatAndThePreviewSaysSo(): void {
+		$this->formatPreview = [['technicalName' => 'nl.postcode', 'status' => 'refresh']];
+		$this->formatService->expects($this->atLeastOnce())->method('assertValidDefinition');
+
+		$changes = $this->service->previewChanges(7, self::export(), 'alice');
+
+		$this->assertTrue($changes['hasChanges']);
+	}
+
 	public function testAnAdministratorInstallsOnlyValidDefinitions(): void {
 		$this->formatPreview = [['technicalName' => 'nl.postcode', 'status' => 'new']];
 		$this->formatService->method('assertValidDefinition')->willThrowException(new BadRequestError('The label is too long.'));

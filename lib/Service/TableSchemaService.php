@@ -164,7 +164,7 @@ class TableSchemaService {
 			'hasChanges' => $changes['add'] !== [] || $changes['modify'] !== [] || $changes['remove'] !== []
 				|| $table->getTitle() !== $title || (string)$table->getDescription() !== $description
 				// only an administrator's import installs or changes formats
-				|| ($isAdmin && array_filter($formats, static fn (array $item): bool => in_array($item['status'], [FormatPackService::STATUS_NEW, FormatPackService::STATUS_UPDATE, FormatPackService::STATUS_CONFLICT], true)) !== []),
+				|| ($isAdmin && array_filter($formats, static fn (array $item): bool => in_array($item['status'], [FormatPackService::STATUS_NEW, FormatPackService::STATUS_REFRESH, FormatPackService::STATUS_UPDATE, FormatPackService::STATUS_CONFLICT], true)) !== []),
 		];
 	}
 
@@ -368,6 +368,14 @@ class TableSchemaService {
 				} else {
 					unset($definitions[$technicalName]);
 					$warnings[] = $this->l->t('The format %1$s is not installed, so the columns with it are broken. Ask an administrator to import the schema or install the format.', [$technicalName]);
+				}
+			} elseif ($item['status'] === FormatPackService::STATUS_REFRESH) {
+				// a newer label, example and version for the same rule: installed without a choice, as from a pack
+				if ($isAdmin) {
+					$installed[] = $technicalName;
+				} else {
+					unset($definitions[$technicalName]);
+					$warnings[] = $this->l->t('The format %1$s in the schema differs from the installed one, which is used. Ask an administrator to import the changed format.', [$technicalName]);
 				}
 			} elseif (in_array($item['status'], [FormatPackService::STATUS_UPDATE, FormatPackService::STATUS_CONFLICT], true)) {
 				if (!$isAdmin) {
