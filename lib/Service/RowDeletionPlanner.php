@@ -30,10 +30,10 @@ use Psr\Log\LoggerInterface;
  * column: relationOnDelete for the targets of a deleted row, relationOnTargetDelete for the
  * rows that point at a deleted row. Each is unlink (the default), cascade or restrict.
  *
- * A cascade follows the relations of the rows it reaches as well, visits each row once, and
- * goes at most MAX_CASCADE_DEPTH relations deep. The delete is refused as a whole when a
- * restricting link would remain, when a cascade reaches a row the user may not delete, or
- * when it would go deeper.
+ * A cascade follows the relations of the rows it reaches as well, visits each row once, goes
+ * at most MAX_CASCADE_DEPTH relations deep and reaches at most MAX_CASCADED_ROWS rows. The
+ * delete is refused as a whole when a restricting link would remain, when a cascade reaches a
+ * row the user may not delete, or when it would go deeper or reach more rows.
  *
  * Deleting a table plans the delete of all its rows, without listing them: only the relations
  * of other tables that point at the table count, as the table's own relation columns go with
@@ -41,6 +41,7 @@ use Psr\Log\LoggerInterface;
  */
 class RowDeletionPlanner {
 	public const MAX_CASCADE_DEPTH = 5;
+	public const MAX_CASCADED_ROWS = 1_000;
 	private const DB_CHUNK_SIZE = 1_000;
 
 	/** @var array<int, list<Column>> relation columns by the table that holds them */
@@ -57,6 +58,8 @@ class RowDeletionPlanner {
 	private ?int $deletedTableId = null;
 	/** whether cascades skip the permission checks and refusals name every table */
 	private bool $asAdmin = false;
+	/** the number of rows the cascades of the planned delete reach */
+	private int $cascadedRowCount = 0;
 
 	public function __construct(
 		private readonly ColumnMapper $columnMapper,
@@ -117,6 +120,7 @@ class RowDeletionPlanner {
 
 	private function reset(?int $deletedTableId, bool $asAdmin): void {
 		$this->permissionCache = [];
+		$this->cascadedRowCount = 0;
 		$this->deletedTableId = $deletedTableId;
 		$this->asAdmin = $asAdmin;
 	}
@@ -207,6 +211,12 @@ class RowDeletionPlanner {
 			throw new RowDeleteRefusedError(
 				RowDeleteRefusedError::REASON_TOO_DEEP,
 				$this->l10n->t('Nothing was deleted, because the delete would cascade through relations more than %1$s levels deep.', [self::MAX_CASCADE_DEPTH]),
+			);
+		}
+		if (++$this->cascadedRowCount > self::MAX_CASCADED_ROWS) {
+			throw new RowDeleteRefusedError(
+				RowDeleteRefusedError::REASON_TOO_MANY,
+				$this->l10n->t('Nothing was deleted, because the delete would cascade through relations to more than %1$s rows.', [self::MAX_CASCADED_ROWS]),
 			);
 		}
 		if (!$this->canDeleteCascadedRow($rowId, $tableId, $viaView, $userId)) {

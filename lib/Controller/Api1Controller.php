@@ -263,7 +263,7 @@ class Api1Controller extends ApiController {
 	 * 200: Deleted table returned
 	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
-	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1515,7 +1515,7 @@ class Api1Controller extends ApiController {
 	 * 200: Deleted row returned
 	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
-	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1556,7 +1556,7 @@ class Api1Controller extends ApiController {
 	 * 200: Deleted row returned
 	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
-	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
