@@ -106,7 +106,8 @@ class TableSchemaExporter {
 			Column::TYPE_SELECTION => $this->selectionKeywords($column),
 			Column::TYPE_DATETIME => $this->datetimeKeywords($column),
 			Column::TYPE_USERGROUP => $this->usergroupKeywords($column),
-			Column::TYPE_RELATION => $this->relationKeywords(),
+			Column::TYPE_RELATION => $this->relationKeywords($column),
+			Column::TYPE_ARRAY => $this->arrayKeywords($column),
 			default => [],
 		};
 		$property['x-tables-column-id'] = $column->getId();
@@ -371,13 +372,36 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * In an exported schema a relation references its target row by the row's uuid, as import and
-	 * export carry rows between instances; the object shape of the API reads and writes relations as
-	 * the row id instead (nextcloud/tables#3093). Where they point travels in x-tables-relation-target.
+	 * Arrays read as the list of their elements in order; items describes one element as a
+	 * column of the element type, with its format.
+	 *
+	 * @return array<string, mixed>
+	 * @throws Exception
+	 */
+	private function arrayKeywords(Column $column): array {
+		$elementColumn = $column->getElementColumn();
+		$items = match ($elementColumn->getType()) {
+			Column::TYPE_TEXT => $this->textKeywords($elementColumn),
+			Column::TYPE_NUMBER => $this->numberKeywords($elementColumn),
+			Column::TYPE_DATETIME => $this->datetimeKeywords($elementColumn),
+			default => [],
+		};
+		return ['type' => 'array', 'items' => $items, 'maxItems' => $column->getArrayMaxItems()];
+	}
+
+	/**
+	 * In an exported schema a relation references its target row by the row's uuid, and a relation
+	 * with several targets the list of the uuids of its targets, as import and export carry rows
+	 * between instances; the object shape of the API reads and writes relations as row ids instead
+	 * (nextcloud/tables#3093). Where they point travels in x-tables-relation-target.
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function relationKeywords(): array {
-		return ['type' => 'string', 'format' => 'uuid'];
+	private function relationKeywords(Column $column): array {
+		$target = ['type' => 'string', 'format' => 'uuid'];
+		if (!$column->isMultiRelation()) {
+			return $target;
+		}
+		return ['type' => 'array', 'items' => $target, 'uniqueItems' => true, 'maxItems' => $column->getArrayMaxItems()];
 	}
 }

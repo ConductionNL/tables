@@ -368,4 +368,61 @@ class RowObjectInputConverterTest extends TestCase {
 	public function testNullClearsTheCell(): void {
 		$this->assertSame([1 => null], $this->convert(['datetime' => null], $this->column(1, Column::TYPE_DATETIME))['cells']);
 	}
+
+	private function multiRelation(): Column {
+		$column = $this->column(9, Column::TYPE_RELATION, '', 'parents');
+		$column->setCustomSettings(json_encode([Column::RELATION_MULTIPLE_ITEMS => true]));
+		return $column;
+	}
+
+	public function testSeveralTargetsAreReadAsTheirRowIdsOnlyAsIntegers(): void {
+		$this->rowSleeveMapper->method('findExistingIds')->willReturn([42 => true, 43 => true]);
+		$column = $this->multiRelation();
+
+		$this->assertTrue($this->isReadAs($column, [42, 43], [42, 43]));
+		// a string may be the label of another row, which the write looks up first
+		$this->assertFalse($this->isReadAs($column, ['42', 43], [42, 43]));
+		$this->assertFalse($this->isReadAs($column, [42, '43'], [42, 43]));
+	}
+
+	public function testSeveralTargetsByRowIdOrLabelKeepTheirOrder(): void {
+		$result = $this->convert(['parents' => [43, 'Alpha', 42]], $this->multiRelation());
+
+		$this->assertSame([], $result['errors']);
+		$this->assertSame([9 => [43, 'Alpha', 42]], $result['cells']);
+	}
+
+	public function testATargetByUuidIsPassedOnAsALabel(): void {
+		$result = $this->convert(['parents' => [43, self::TARGET_UUID]], $this->multiRelation());
+
+		$this->assertSame([], $result['errors']);
+		$this->assertSame([9 => [43, self::TARGET_UUID]], $result['cells']);
+	}
+
+	public function testAnEmptyListOrNullClearsTheTargets(): void {
+		$this->assertSame([9 => []], $this->convert(['parents' => []], $this->multiRelation())['cells']);
+		$this->assertSame([9 => null], $this->convert(['parents' => null], $this->multiRelation())['cells']);
+	}
+
+	/**
+	 * @return array<string, array{mixed, string}>
+	 */
+	public static function invalidTargetListProvider(): array {
+		return [
+			'one target' => [42, 'Expected a list.'],
+			'an object' => [['first' => 42], 'Expected a list.'],
+			'a null target' => [[42, null], 'parents[1]: An element cannot be null.'],
+			'a target that is no row id or label' => [[42, 4.2], 'parents[1]: Expected the row id or label of a row.'],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidTargetListProvider
+	 */
+	public function testAnInvalidListOfTargetsIsReported(mixed $value, string $error): void {
+		$result = $this->convert(['parents' => $value], $this->multiRelation());
+
+		$this->assertSame([], $result['cells']);
+		$this->assertSame(['parents' => $error], $result['errors']);
+	}
 }

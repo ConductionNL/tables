@@ -616,7 +616,8 @@ export type paths = {
         /**
          * [api v2] Export a table as JSON Schema
          * @description The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.
-         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column.
+         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids.
+         *     An array column is a list whose items describe one element as a column of the element type, with its format, and whose maxItems is the number of elements a cell can hold.
          */
         readonly get: operations["table_schema-export"];
         readonly put?: never;
@@ -639,7 +640,7 @@ export type paths = {
         /**
          * [api v2] Create a table from a JSON Schema
          * @description Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.
-         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused.
+         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets.
          */
         readonly post: operations["table_schema-import-as-new-table"];
         readonly delete?: never;
@@ -679,7 +680,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has.
+         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has. A relation with several targets cannot become one with a single target while a row holds more than one.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -887,6 +888,26 @@ export type paths = {
         readonly put?: never;
         /** [api v2] Create new usergroup column */
         readonly post: operations["api_columns-create-usergroup-column"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/columns/array": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * [api v2] Create new array column
+         * @description Cells of an array column hold a list of values of one element type, in order and with duplicates. The elements are validated as values of that type, and against the column's format, which text line and number elements can have.
+         */
+        readonly post: operations["api_columns-create-array-column"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -1554,7 +1575,7 @@ export type components = {
         readonly RowObject: {
             readonly "@self": components["schemas"]["RowSelf"];
         } & {
-            readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"] | components["schemas"]["RowRelationTarget"]) | null;
+            readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"] | components["schemas"]["RowRelationTarget"] | readonly (components["schemas"]["RowRelationTarget"] | string | number)[]) | null;
         };
         readonly RowObjectPage: {
             readonly results: readonly components["schemas"]["RowObject"][];
@@ -1567,7 +1588,7 @@ export type components = {
             /** Format: int64 */
             readonly pages: number;
         };
-        readonly RowObjectValue: string | number | readonly number[] | components["schemas"]["RowLink"] | readonly components["schemas"]["RowUsergroup"][];
+        readonly RowObjectValue: string | number | readonly number[] | readonly (string | number)[] | components["schemas"]["RowLink"] | readonly components["schemas"]["RowUsergroup"][];
         readonly RowPage: {
             readonly results: readonly components["schemas"]["Row"][];
             /** Format: int64 */
@@ -7615,6 +7636,172 @@ export interface operations {
             };
         };
     };
+    readonly "api_columns-create-array-column": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * Format: int64
+                     * @description Context of the column creation
+                     */
+                    readonly baseNodeId: number;
+                    /** @description Title */
+                    readonly title: string;
+                    /**
+                     * @description Type of the elements
+                     * @enum {string}
+                     */
+                    readonly subtype: "text-line" | "number" | "datetime" | "datetime-date" | "datetime-time";
+                    /**
+                     * @description Technical name, generated from the id when not given
+                     * @default null
+                     */
+                    readonly technicalName?: string | null;
+                    /**
+                     * Format: int64
+                     * @description Decimals of number elements
+                     * @default null
+                     */
+                    readonly numberDecimals?: number | null;
+                    /**
+                     * @description Description
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                    /**
+                     * @description View IDs where this columns should be added
+                     * @default []
+                     */
+                    readonly selectedViewIds?: readonly number[] | null;
+                    /**
+                     * @description Is mandatory: a cell needs at least one element
+                     * @default false
+                     */
+                    readonly mandatory?: boolean;
+                    /**
+                     * @description Context type of the column creation
+                     * @default table
+                     * @enum {string}
+                     */
+                    readonly baseNodeType?: "table" | "view";
+                    /**
+                     * @description Custom settings for the column, such as arrayMaxItems, the number of elements a cell can hold (1 to 1000, 100 when not given)
+                     * @default {}
+                     */
+                    readonly customSettings?: {
+                        readonly [key: string]: Record<string, never>;
+                    };
+                    /**
+                     * @description Technical name of the format that every element is checked against
+                     * @default null
+                     */
+                    readonly valueFormat?: string | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Column created */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Column"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request data */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permission */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
     readonly "api_favorite-create": {
         readonly parameters: {
             readonly query?: never;
@@ -9671,17 +9858,17 @@ export interface operations {
                 readonly offset?: string | null;
                 /** @description The number of rows per page, an integer of at least 1, defaults to 25, a limit above 500 is lowered to 500 */
                 readonly limit?: string | null;
-                /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it (by the target row id when the labels of its target may not be read), and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view */
+                /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending; array columns and relations with several targets cannot be sorted by. A relation sorts by the value of the label column of its target row, as that column stores it (by the target row id when the labels of its target may not be read), and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view */
                 readonly sort?: string | null;
-                /** @description Text to look for in the text cells and the selection labels */
+                /** @description Text to look for in the text cells, the elements of text arrays and the selection labels */
                 readonly search?: string | null;
                 /** @description Comma separated technical names or column ids of the columns to return, the metadata of a row is always returned */
                 readonly fields?: string | null;
-                /** @description Filters as filter[field]=value or filter[field][operator]=value, all of which must match. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for relations and id; YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, in UTC unless the time ends in Z or an offset such as +02:00 (written %2B02:00 in the query string, where + means a space), an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns */
+                /** @description Filters as filter[field]=value or filter[field][operator]=value, all of which must match. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for relations and id; YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, in UTC unless the time ends in Z or an offset such as +02:00 (written %2B02:00 in the query string, where + means a space), an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns; on array columns a filter compares the elements, written as for the element type: a row matches when any element does, except for does-not-contain and is-not-equal, which match when no element does, and is-empty, which matches a row without elements; a relation with several targets is filtered by one target, written as for a relation: is-equal, contains and contains-item (the default) match a row that holds it; it has no is-not-equal or does-not-contain */
                 readonly filter?: string | null;
-                /** @description The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
+                /** @description The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
-                /** @description Comma separated names of relation columns among the returned fields, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. In the cells shape the value of the cell becomes the target; in XML a target is shaped as a row, with <self/> and an element per column */
+                /** @description Comma separated names of relation columns among the returned fields, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. A relation with several targets becomes the list of its targets in order, in which a target the user cannot read stays as it is. In the cells shape the value of the cell becomes the target, or the list of targets; in XML a target is shaped as a row, with <self/> and an element per column */
                 readonly extend?: string | null;
             };
             readonly header: {
@@ -9921,7 +10108,7 @@ export interface operations {
     readonly "rowocs-get-row": {
         readonly parameters: {
             readonly query?: {
-                /** @description The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
+                /** @description The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
                 /** @description Comma separated names of relation columns whose target rows are returned in place of their value, see the extend of getRows */
                 readonly extend?: string | null;

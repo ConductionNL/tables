@@ -390,6 +390,35 @@ class RelationTargetServiceTest extends TestCase {
 		);
 	}
 
+	public function testSeveralTargetsTravelWithTheReferenceToAnotherInstance(): void {
+		$this->readableTable(3, self::PEOPLE_UUID);
+		$this->column(12, 3, self::NAME_UUID, 'full_name');
+		$parents = $this->relation(7, 'table', 3, 12);
+		$parents->setCustomSettings(json_encode($parents->getCustomSettingsArray() + [Column::RELATION_MULTIPLE_ITEMS => true]));
+		$exported = $this->service->exportSettings($parents, 'alice');
+		$this->assertTrue($exported[Column::RELATION_MULTIPLE_ITEMS]);
+
+		$this->tables = $this->columns = $this->applications = $this->nodes = $this->readable = $this->accessible = [];
+		$this->readableTable(300, self::PEOPLE_UUID);
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
+		$imported = new Column();
+		$imported->setId(400);
+		$imported->setTableId(302);
+		$imported->setCustomSettings(json_encode(RelationTargetService::withoutTarget($exported)));
+		$this->columns[400] = $imported;
+
+		$this->assertTrue($this->service->attach(400, RelationTargetService::referenceIn($exported), 'bob'));
+		$this->assertSame(
+			['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301, 'targetSetBy' => 'bob'],
+			$this->updated[0]->getCustomSettingsArray(),
+		);
+		$this->assertSame(
+			['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301],
+			$this->service->importSettings($exported, ['relationType' => 'table', 'targetId' => 5], 'bob'),
+			'an existing column takes the number of targets of the import',
+		);
+	}
+
 	/**
 	 * @template T of Table|View
 	 * @param array<int, T> $nodes

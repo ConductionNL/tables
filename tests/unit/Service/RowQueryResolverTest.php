@@ -439,4 +439,172 @@ class RowQueryResolverTest extends TestCase {
 		$this->assertSame([8], $this->resolver->resolveExtension(new RowExtension(['parent']), $columns));
 		$this->assertSame([], $this->resolver->resolveExtension(new RowExtension(), $columns));
 	}
+
+	/**
+	 * @return Column[]
+	 */
+	private function arrayColumns(): array {
+		return [
+			$this->column(11, 'emails', Column::TYPE_ARRAY, 'text-line'),
+			$this->column(12, 'scores', Column::TYPE_ARRAY, 'number'),
+			$this->column(13, 'days', Column::TYPE_ARRAY, 'datetime-date'),
+			$this->column(14, 'stamps', Column::TYPE_ARRAY, 'datetime'),
+			$this->column(15, 'times', Column::TYPE_ARRAY, 'datetime-time'),
+		];
+	}
+
+	public function testAFilterWithoutOperatorOnAnArrayChecksForTheElement(): void {
+		$criteria = $this->resolve(['filter' => ['emails' => 'a@example.org', 'scores' => '3']], [], [], $this->arrayColumns());
+
+		$this->assertSame([[
+			['columnId' => 11, 'operator' => 'contains-item', 'value' => 'a@example.org', 'literal' => true],
+			['columnId' => 12, 'operator' => 'contains-item', 'value' => '3', 'literal' => true],
+		]], $criteria['filter']);
+	}
+
+	public function testArrayFiltersTakeTheOperatorsOfTheirElements(): void {
+		$criteria = $this->resolve(['filter' => [
+			'emails' => ['does-not-contain' => 'spam', 'begins-with' => 'a', 'is-not-equal' => 'b@example.org', 'is-empty' => ''],
+			'scores' => ['is-greater-than' => '2.5', 'is-not-equal' => '3'],
+			'days' => ['is-lower-than-or-equal' => '2026-12-31'],
+			'stamps' => ['is-greater-than' => '2026-01-01 10:00'],
+			'times' => ['is-equal' => '09:30'],
+		]], [], [], $this->arrayColumns());
+
+		$this->assertSame(
+			['does-not-contain', 'begins-with', 'is-not-equal', 'is-empty', 'is-greater-than', 'is-not-equal', 'is-lower-than-or-equal', 'is-greater-than', 'is-equal'],
+			array_column($criteria['filter'][0], 'operator'),
+		);
+	}
+
+	/**
+	 * @return array<string, array{array}>
+	 */
+	public static function arrayFilterThatDoesNotFitProvider(): array {
+		return [
+			'is-greater-than on a text array' => [['emails' => ['is-greater-than' => 'b']]],
+			'contains on a number array' => [['scores' => ['contains' => '3']]],
+			'a number that is no number' => [['scores' => 'many']],
+			'a date that is no date' => [['days' => ['is-greater-than' => 'soon']]],
+			'a date and time with a T' => [['stamps' => '2026-01-01T10:00']],
+			'a time with seconds' => [['times' => '10:00:30']],
+			'an item of a date array that is no date' => [['days' => ['contains-item' => 'tomorrow']]],
+		];
+	}
+
+	/**
+	 * @dataProvider arrayFilterThatDoesNotFitProvider
+	 */
+	public function testAnArrayFilterThatDoesNotFitItsElementsIsABadRequest(array $filter): void {
+		$this->expectException(BadRequestError::class);
+		$this->resolve(['filter' => $filter], [], [], $this->arrayColumns());
+	}
+
+	public function testSortingByAnArrayIsABadRequest(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('emails holds a list and cannot be sorted by.');
+		$this->resolve(['sort' => 'emails'], [], [], $this->arrayColumns());
+	}
+
+	public function testSearchMatchesTheElementsOfTextArrays(): void {
+		$criteria = $this->resolve(['search' => 'exa'], [], [], $this->arrayColumns());
+
+		$this->assertSame([[['columnId' => 11, 'operator' => 'contains', 'value' => 'exa', 'literal' => true]]], $criteria['filter']);
+	}
+
+	private function multiRelationColumn(): Column {
+		$column = $this->relationColumn(9, 'parents', Column::RELATION_TYPE_TABLE, 40);
+		$column->setCustomSettings(json_encode($column->getCustomSettingsArray() + [Column::RELATION_MULTIPLE_ITEMS => true]));
+		return $column;
+	}
+
+	public function testAFilterWithoutOperatorOnSeveralTargetsChecksForTheTarget(): void {
+		$criteria = $this->resolve(['filter' => ['parents' => '12']], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => 'contains-item', 'value' => '12', 'literal' => true]]], $criteria['filter']);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function targetOperatorProvider(): array {
+		return [
+			'contains-item' => ['contains-item'],
+			'contains' => ['contains'],
+			'is-equal' => ['is-equal'],
+		];
+	}
+
+	/**
+	 * @dataProvider targetOperatorProvider
+	 */
+	public function testSeveralTargetsAreFilteredByTheRowIdOfATarget(string $operator): void {
+		$criteria = $this->resolve(['filter' => ['parents' => [$operator => '12']]], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => $operator, 'value' => '12', 'literal' => true]]], $criteria['filter']);
+	}
+
+	public function testSeveralTargetsAreFilteredByEmptiness(): void {
+		$criteria = $this->resolve(['filter' => ['parents' => ['is-empty' => '']]], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => 'is-empty', 'value' => '', 'literal' => true]]], $criteria['filter']);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function lackedTargetOperatorProvider(): array {
+		return [
+			'does-not-contain' => ['does-not-contain'],
+			'is-not-equal' => ['is-not-equal'],
+		];
+	}
+
+	/**
+	 * @dataProvider lackedTargetOperatorProvider
+	 */
+	public function testSeveralTargetsHaveNoOperatorForALackedTarget(string $operator): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage(sprintf('parents does not support the %s operator.', $operator));
+
+		$this->resolve(['filter' => ['parents' => [$operator => '12']]], [], [], [$this->multiRelationColumn()]);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function noRowIdProvider(): array {
+		return [
+			'a label' => ['Alpha'],
+			'a uuid' => ['0199f1a0-7c3e-7d2a-9b1e-4f5a6b7c8d9e'],
+		];
+	}
+
+	/**
+	 * @dataProvider noRowIdProvider
+	 */
+	public function testATargetOfSeveralIsARowId(string $value): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parents can only be filtered by a row id.');
+
+		$this->resolve(['filter' => ['parents' => ['contains' => $value]]], [], [], [$this->multiRelationColumn()]);
+	}
+
+	public function testARelationWithOneTargetTakesNoContains(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parent does not support the contains operator.');
+
+		$this->resolve(['filter' => ['parent' => ['contains' => '12']]], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
+	}
+
+	public function testSortingBySeveralTargetsIsABadRequest(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parents holds a list and cannot be sorted by.');
+
+		$this->resolve(['sort' => '-parents'], [], [], [$this->multiRelationColumn()]);
+	}
+
+	public function testSeveralTargetsCanBeExtended(): void {
+		$this->assertSame([9], $this->resolve(['extend' => 'parents'], [], [], [$this->multiRelationColumn()])['extendColumnIds']);
+	}
 }

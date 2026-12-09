@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Service;
+
+use OCA\Tables\Activity\ActivityManager;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\RowCellRelationMapper;
+use OCA\Tables\Db\Table;
+use OCA\Tables\Db\TableMapper;
+use OCA\Tables\Dto\Column as ColumnDto;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\FormatValueValidator;
+use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\RowService;
+use OCA\Tables\Service\Support\AuditLogServiceInterface;
+use OCA\Tables\Service\ViewService;
+use OCA\Tables\Validation\ColumnDtoValidator;
+use OCP\IL10N;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+/**
+ * A relation holds one target, or a list of targets with relationMultipleItems. It can
+ * switch to a list at any time, and back to one target only while no row holds more.
+ */
+class ColumnServiceMultiRelationTest extends TestCase {
+	private const TABLE_ID = 7;
+	private const TARGET = [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => 40, Column::RELATION_LABEL_COLUMN => 41];
+
+	private ColumnMapper&MockObject $columnMapper;
+	private RowCellRelationMapper&MockObject $rowCellRelationMapper;
+	private ColumnService $service;
+
+	protected function setUp(): void {
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
+		$this->columnMapper->method('findAllByTable')->willReturn([]);
+		$this->columnMapper->method('insert')->willReturnArgument(0);
+		$this->columnMapper->method('update')->willReturnArgument(0);
+		$this->rowCellRelationMapper = $this->createMock(RowCellRelationMapper::class);
+
+		$permissionsService = $this->createMock(PermissionsService::class);
+		$permissionsService->method('canCreateColumns')->willReturn(true);
+		$permissionsService->method('canUpdateColumnsByTableId')->willReturn(true);
+		$permissionsService->method('canReadRelationTarget')->willReturn(true);
+
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$tableMapper = $this->createMock(TableMapper::class);
+		$tableMapper->method('find')->willReturn($table);
+
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
+
+		$this->service = new ColumnService(
+			$permissionsService,
+			$this->createMock(LoggerInterface::class),
+			'alice',
+			$this->columnMapper,
+			$tableMapper,
+			$this->createMock(ViewService::class),
+			$this->createMock(RowService::class),
+			$this->createMock(ActivityManager::class),
+			$this->createMock(NotificationHelper::class),
+			$l10n,
+			$this->createMock(UserHelper::class),
+			new ColumnDtoValidator(),
+			$this->createMock(AuditLogServiceInterface::class),
+			$this->createMock(FormatService::class),
+			$this->createMock(FormatValueValidator::class),
+			$this->rowCellRelationMapper,
+		);
+	}
+
+	public function testARelationIsCreatedWithSeveralTargets(): void {
+		$labelColumn = new Column();
+		$labelColumn->setId(41);
+		$labelColumn->setTableId(40);
+		$this->columnMapper->method('find')->willReturn($labelColumn);
+
+		$column = $this->service->create('alice', self::TABLE_ID, null, $this->dto([Column::RELATION_MULTIPLE_ITEMS => true]));
+
+		$this->assertTrue($column->isMultiRelation());
+		$this->assertTrue($column->holdsList());
+	}
+
+	public function testANonBooleanSettingIsABadRequest(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Multiple relation targets must be a boolean value.');
+
+		$this->service->create('alice', self::TABLE_ID, null, $this->dto([Column::RELATION_MULTIPLE_ITEMS => 'yes']));
+	}
+
+	public function testASingleRelationBecomesAListWithItsTargetFirst(): void {
+		$this->givenStoredRelation(false);
+		$this->rowCellRelationMapper->expects($this->never())->method('hasRowWithSeveralTargets');
+		$this->rowCellRelationMapper->expects($this->once())->method('setPositionForColumn')->with(1, 0);
+
+		$column = $this->service->update(1, 'alice', $this->dto([Column::RELATION_MULTIPLE_ITEMS => true]));
+
+		$this->assertTrue($column->isMultiRelation());
+	}
+
+	public function testAListWithAtMostOneTargetPerRowBecomesASingleRelation(): void {
+		$this->givenStoredRelation(true);
+		$this->rowCellRelationMapper->method('hasRowWithSeveralTargets')->with(1)->willReturn(false);
+		$this->rowCellRelationMapper->expects($this->once())->method('setPositionForColumn')->with(1, null);
+
+		$column = $this->service->update(1, 'alice', $this->dto([Column::RELATION_MULTIPLE_ITEMS => false]));
+
+		$this->assertFalse($column->isMultiRelation());
+	}
+
+	public function testAListWithSeveralTargetsInARowCannotBecomeASingleRelation(): void {
+		$this->givenStoredRelation(true);
+		$this->rowCellRelationMapper->method('hasRowWithSeveralTargets')->with(1)->willReturn(true);
+		$this->rowCellRelationMapper->expects($this->never())->method('setPositionForColumn');
+		$this->columnMapper->expects($this->never())->method('update');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The relation cannot hold a single target, because some rows hold more than one. Remove the extra targets first.');
+
+		$this->service->update(1, 'alice', $this->dto([]));
+	}
+
+	public function testKeepingTheNumberOfTargetsLeavesThePositionsAlone(): void {
+		$this->givenStoredRelation(true);
+		$this->rowCellRelationMapper->expects($this->never())->method('setPositionForColumn');
+
+		$this->service->update(1, 'alice', $this->dto([Column::RELATION_MULTIPLE_ITEMS => true]));
+	}
+
+	private function dto(array $settings): ColumnDto {
+		return new ColumnDto(title: 'Parents', technicalName: 'parents', type: Column::TYPE_RELATION, subtype: '', customSettings: json_encode(self::TARGET + $settings));
+	}
+
+	private function givenStoredRelation(bool $multiple): void {
+		$column = new Column();
+		$column->setId(1);
+		$column->setTableId(self::TABLE_ID);
+		$column->setTitle('Parents');
+		$column->setCreatedBy('alice');
+		$column->setType(Column::TYPE_RELATION);
+		$column->setSubtype('');
+		$column->setCustomSettings(json_encode(self::TARGET + [Column::RELATION_TARGET_SET_BY => 'alice'] + ($multiple ? [Column::RELATION_MULTIPLE_ITEMS => true] : [])));
+		$this->columnMapper->method('find')->willReturn($column);
+	}
+}

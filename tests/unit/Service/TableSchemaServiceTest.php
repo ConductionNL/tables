@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
@@ -401,6 +402,23 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertContains('The allowed pattern of the property email cannot be used, so the new column has none.', $result['warnings']);
 	}
 
+	public function testAnArrayOfTextGetsNoUnusablePatternAndIsWarned(): void {
+		$schema = self::export();
+		$schema['properties']['emails'] = [
+			'type' => ['array', 'null'],
+			'x-tables-type' => 'array',
+			'x-tables-subtype' => 'text-line',
+			'items' => ['type' => 'string', 'x-tables-format' => 'email', 'x-tables-allowed-pattern' => '(?<=a)b'],
+			'maxItems' => 5,
+		];
+
+		$result = $this->service->importAsNewTable($schema, [], 'alice');
+
+		$columns = array_column($this->importedColumns, null, 'technicalName');
+		$this->assertNull($columns['emails']['textAllowedPattern']);
+		$this->assertContains('The allowed pattern of the property emails cannot be used, so the new column has none.', $result['warnings']);
+	}
+
 	public function testAnAddedColumnGetsNoUnusablePatternAndThePreviewSaysSo(): void {
 		$schema = self::export();
 		$schema['properties']['work_email'] = [...$schema['properties']['email'], 'x-tables-allowed-pattern' => '(?<=a)b'];
@@ -582,6 +600,48 @@ class TableSchemaServiceTest extends TestCase {
 		$result = $this->service->importIntoTable(7, $schema, [], [], 'alice');
 
 		$this->assertSame(['contact'], $result['unresolvedRelations']);
+	}
+
+	public function testARelationThatBecomesAListIsAChangeOfItsCustomSettings(): void {
+		$schema = self::export();
+		$contact = $schema['properties']['contact'];
+		$schema['properties']['contact'] = ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'uniqueItems' => true] + $contact;
+		unset($schema['properties']['contact']['format']);
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame('contact', $changes['columns']['modify'][0]['technicalName']);
+		$this->assertSame(['customSettings'], array_keys($changes['columns']['modify'][0]['changes']));
+		$this->assertTrue($changes['columns']['modify'][0]['changes']['customSettings']['to'][Column::RELATION_MULTIPLE_ITEMS]);
+		$this->assertArrayNotHasKey(Column::RELATION_MULTIPLE_ITEMS, $changes['columns']['modify'][0]['changes']['customSettings']['from']);
+	}
+
+	public function testATableWithAnArrayColumnImportsIntoItselfWithoutChangesOrBrokenColumns(): void {
+		$installed = SchemaFixtures::formats();
+		$this->formatService = $this->createMock(FormatService::class);
+		$this->formatService->method('findUsableFormat')->willReturnCallback(
+			static fn (string $technicalName, string $columnType): ?Format => ($installed[$technicalName] ?? null)?->getType() === $columnType ? $installed[$technicalName] : null,
+		);
+		$emails = new Column();
+		$emails->setId(1);
+		$emails->setUuid('0192a6e4-0000-7000-8000-000000000101');
+		$emails->setTechnicalName('emails');
+		$emails->setTitle('Emails');
+		$emails->setType(Column::TYPE_ARRAY);
+		$emails->setSubtype('text-line');
+		$emails->setFormat('email');
+		$emails->setMandatory(false);
+		$emails->setDescription('');
+		$emails->setCustomSettings(json_encode([Column::ARRAY_MAX_ITEMS => 5]));
+		$this->columnService = $this->createMock(ColumnService::class);
+		$this->columnService->method('findAllByTable')->willReturn([$emails]);
+		$this->service = $this->createService();
+
+		$schema = json_decode(json_encode($this->service->export(7, 'alice'), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame(['add' => [], 'modify' => [], 'remove' => []], $changes['columns']);
+		$this->assertSame([], $changes['brokenColumns']);
 	}
 
 	/**

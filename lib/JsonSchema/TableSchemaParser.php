@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\PackFormat;
+use OCA\Tables\Model\ArrayColumnSettings;
 use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\IL10N;
@@ -83,7 +84,7 @@ class TableSchemaParser {
 			$column['mandatory'] = in_array($name, $required, true);
 			$columns[] = $column;
 
-			$definition = $this->formatDefinition($name, $property, $column);
+			$definition = $this->formatDefinition($name, $column['type'] === Column::TYPE_ARRAY ? $this->itemsOf($property) : $property, $column);
 			if ($definition !== null) {
 				$known = $formatDefinitions[$definition->technicalName] ?? null;
 				if ($known !== null && get_object_vars($known) !== get_object_vars($definition)) {
@@ -138,7 +139,12 @@ class TableSchemaParser {
 			: $this->inferredType($name, $property);
 		$column['type'] = $type;
 		$column['subtype'] = $subtype;
-		$column['format'] = $this->formatOf($name, $property, $type, $subtype);
+		$isDeclared = array_key_exists('x-tables-type', $property);
+		if ($type === Column::TYPE_ARRAY) {
+			$column['format'] = $this->formatOf($name, $this->itemsOf($property), $type, $subtype, $isDeclared);
+			return $this->arrayDetails($name, $column, $property);
+		}
+		$column['format'] = $this->formatOf($name, $property, $type, $subtype, $isDeclared);
 
 		return match ($type) {
 			Column::TYPE_TEXT => $this->textDetails($name, $column, $property),
@@ -152,9 +158,68 @@ class TableSchemaParser {
 	}
 
 	/**
+	 * The elements of an array are described by items as a column of the element type, and how
+	 * many a cell can hold by the custom setting, else by maxItems. Items that are no schema of
+	 * one element, a maxItems that is no whole number, a number of elements an array column
+	 * cannot hold and a default of the elements are refused, naming the property, as creating
+	 * the column would refuse them.
+	 *
+	 * @param array<string, mixed> $column
+	 * @param array<array-key, mixed> $property
+	 * @return array<string, mixed>
+	 * @throws BadRequestError
+	 */
+	private function arrayDetails(string $name, array $column, array $property): array {
+		$givenItems = $property['items'] ?? [];
+		if (!is_array($givenItems) || ($givenItems !== [] && array_is_list($givenItems))) {
+			throw $this->badRequest($this->l->t('The items of the property %1$s are not the schema of one element.', [$name]));
+		}
+		if (array_key_exists('maxItems', $property) && !is_int($property['maxItems'])) {
+			throw $this->badRequest($this->l->t('The property %1$s has a maxItems that is not a whole number.', [$name]));
+		}
+		[$elementType, $elementSubtype] = Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']];
+		$items = $this->itemsOf($property);
+		$element = $column;
+		$element['subtype'] = $elementSubtype;
+		$element = match ($elementType) {
+			Column::TYPE_TEXT => $this->textDetails($name, $element, $items),
+			Column::TYPE_NUMBER => $this->numberDetails($name, $element, $items),
+			Column::TYPE_DATETIME => $this->datetimeDetails($name, $element, $items),
+			default => $element,
+		};
+		$element['subtype'] = $column['subtype'];
+		$settings = is_array($element['customSettings']) ? $element['customSettings'] : [];
+		if (!isset($settings[Column::ARRAY_MAX_ITEMS]) && is_int($property['maxItems'] ?? null)) {
+			$settings[Column::ARRAY_MAX_ITEMS] = $property['maxItems'];
+		}
+		$element['customSettings'] = $settings;
+		try {
+			ArrayColumnSettings::createFromInput((string)$element['subtype'], $settings);
+		} catch (\InvalidArgumentException) {
+			throw $this->badRequest($this->l->t('The property %1$s can hold from 1 to %2$s elements.', [$name, (string)Column::ARRAY_MAX_ITEMS_LIMIT]));
+		}
+		foreach (['textDefault', 'numberDefault', 'datetimeDefault'] as $default) {
+			if (($element[$default] ?? null) !== null && $element[$default] !== '') {
+				throw $this->badRequest($this->l->t('The property %1$s is an array, whose elements have no default.', [$name]));
+			}
+		}
+		return $element;
+	}
+
+	/**
+	 * @param array<array-key, mixed> $property
+	 * @return array<array-key, mixed>
+	 */
+	private function itemsOf(array $property): array {
+		return is_array($property['items'] ?? null) ? $property['items'] : [];
+	}
+
+	/**
 	 * The target of a relation travels as a reference in the custom settings until an import
 	 * resolves it. A schema without x-tables-relation-target states no target, so an import keeps
-	 * the target an existing column has; one that is not a valid reference is refused.
+	 * the target an existing column has; one that is not a valid reference is refused. A relation
+	 * that is a list holds several targets, any other one target, also when its custom settings say
+	 * otherwise; a schema exported before relations could hold several targets imports as one target.
 	 *
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
@@ -162,15 +227,18 @@ class TableSchemaParser {
 	 * @throws BadRequestError
 	 */
 	private function relationDetails(string $name, array $column, array $property): array {
-		if (!array_key_exists('x-tables-relation-target', $property)) {
-			return $column;
-		}
-		$reference = RelationTargetService::referenceIn([RelationTargetService::REFERENCE => $property['x-tables-relation-target']]);
-		if ($reference === null) {
-			throw $this->badRequest($this->l->t('The property %1$s has an x-tables-relation-target that is not a reference to a table or view.', [$name]));
-		}
 		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
-		$settings[RelationTargetService::REFERENCE] = $reference;
+		unset($settings[Column::RELATION_MULTIPLE_ITEMS]);
+		if ($this->jsonType($property) === 'array') {
+			$settings[Column::RELATION_MULTIPLE_ITEMS] = true;
+		}
+		if (array_key_exists('x-tables-relation-target', $property)) {
+			$reference = RelationTargetService::referenceIn([RelationTargetService::REFERENCE => $property['x-tables-relation-target']]);
+			if ($reference === null) {
+				throw $this->badRequest($this->l->t('The property %1$s has an x-tables-relation-target that is not a reference to a table or view.', [$name]));
+			}
+			$settings[RelationTargetService::REFERENCE] = $reference;
+		}
 		$column['customSettings'] = $settings;
 		return $column;
 	}
@@ -192,7 +260,8 @@ class TableSchemaParser {
 		if ($type === Column::TYPE_TEXT && $subtype === '') {
 			$subtype = Column::SUBTYPE_TEXT_LINE;
 		}
-		if (!in_array($subtype, self::SUBTYPES[$type] ?? [], true)) {
+		$subtypes = $type === Column::TYPE_ARRAY ? array_keys(Column::ARRAY_ELEMENT_TYPES) : (self::SUBTYPES[$type] ?? []);
+		if (!in_array($subtype, $subtypes, true)) {
 			throw $this->badRequest($this->l->t('The property %1$s has the subtype %2$s, which columns of type %3$s do not have.', [$name, $subtype, $type]));
 		}
 		return [$type, $subtype];
@@ -219,6 +288,10 @@ class TableSchemaParser {
 		if (isset($property['enum']) && in_array($type, ['string', 'integer', 'number', null], true)) {
 			return [Column::TYPE_SELECTION, ''];
 		}
+		// a reference to rows of a table or view, one or a list of them
+		if (isset($property['x-tables-relation-target']) && in_array($type, ['string', 'array'], true)) {
+			return [Column::TYPE_RELATION, ''];
+		}
 		return match ($type) {
 			'string' => match ($format) {
 				'date-time' => [Column::TYPE_DATETIME, ''],
@@ -238,14 +311,15 @@ class TableSchemaParser {
 	}
 
 	/**
-	 * The format a Tables export states in x-tables-format; for other schemas the format keyword of a
-	 * text line. A format that is not installed leaves the column broken.
+	 * The format a Tables export states in x-tables-format, for an array in its items; for other
+	 * schemas the format keyword of a text line. A format that is not installed leaves the column
+	 * broken.
 	 *
 	 * @param array<array-key, mixed> $property
 	 * @throws BadRequestError
 	 */
-	private function formatOf(string $name, array $property, string $type, string $subtype): ?string {
-		$format = array_key_exists('x-tables-type', $property)
+	private function formatOf(string $name, array $property, string $type, string $subtype, bool $isDeclared): ?string {
+		$format = $isDeclared
 			? ($property['x-tables-format'] ?? null)
 			: ($type === Column::TYPE_TEXT ? ($property['format'] ?? null) : null);
 		if ($format === null || $format === '') {
@@ -255,7 +329,7 @@ class TableSchemaParser {
 			throw $this->badRequest($this->l->t('The property %1$s has an invalid x-tables-format.', [$name]));
 		}
 		if (!Column::acceptsFormat($type, $subtype)) {
-			throw $this->badRequest($this->l->t('The property %1$s has a format, which only text line and plain number columns can have.', [$name]));
+			throw $this->badRequest($this->l->t('The property %1$s has a format, which only text line and plain number columns and arrays of them can have.', [$name]));
 		}
 		return $format;
 	}
@@ -422,7 +496,9 @@ class TableSchemaParser {
 			return null;
 		}
 		$formatName = $column['format'];
-		if (!is_string($formatName) || ($definition['technicalName'] ?? null) !== $formatName || ($definition['type'] ?? null) !== $column['type']) {
+		// the format of an array column is one for the type of its elements
+		$formatType = $column['type'] === Column::TYPE_ARRAY ? (Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']][0] ?? null) : $column['type'];
+		if (!is_string($formatName) || ($definition['technicalName'] ?? null) !== $formatName || ($definition['type'] ?? null) !== $formatType) {
 			throw $this->badRequest($this->l->t('The format definition of the property %1$s is not for its format.', [$name]));
 		}
 		$rule = $definition['rule'] ?? null;

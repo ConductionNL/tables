@@ -16,7 +16,8 @@ use OCA\Tables\ResponseDefinitions;
 
 /**
  * Returns the target rows of relation cells in the object shape, one level deep: the
- * relations of a target stay row ids. Only targets the user can read are returned: rows of
+ * relations of a target stay row ids. A relation with several targets becomes the list of
+ * its targets, in order. Only targets the user can read are returned: rows of
  * the target table the user can read, or rows inside a target view the user can read,
  * with the columns the user sees there. Any other value stays as it is without extending,
  * so it does not reveal whether the target exists.
@@ -83,8 +84,15 @@ class RowRelationExtender {
 		foreach (array_values($rows) as $index => $row) {
 			$dataByAlias = $row->getDataByAlias();
 			foreach ($row->getColumnsByAlias() as $alias => $column) {
+				if (!isset($objects[$index])) {
+					continue;
+				}
+				if ($column->isMultiRelation()) {
+					$objects[$index][$alias] = $this->extendTargetList($targets[$column->getId()] ?? [], $objects[$index][$alias] ?? []);
+					continue;
+				}
 				$target = $this->targetOf($targets, $column->getId(), $dataByAlias[$alias]['value'] ?? null);
-				if ($target !== null && isset($objects[$index])) {
+				if ($target !== null) {
 					$objects[$index][$alias] = $target;
 				}
 			}
@@ -101,18 +109,40 @@ class RowRelationExtender {
 	 */
 	public function extendCells(array $cells, array $targets): array {
 		foreach ($cells['data'] ?? [] as $index => $cell) {
-			$target = $this->targetOf($targets, (int)$cell['columnId'], $cell['value'] ?? null);
-			if ($target !== null) {
-				$cells['data'][$index]['value'] = $target;
-			}
+			$cells['data'][$index]['value'] = $this->extendCellValue($targets, (int)$cell['columnId'], $cell['value'] ?? null);
 		}
 		foreach ($cells['dataByAlias'] as $alias => $cell) {
-			$target = $this->targetOf($targets, $cell['columnId'], $cell['value'] ?? null);
-			if ($target !== null) {
-				$cells['dataByAlias'][$alias]['value'] = $target;
-			}
+			$cells['dataByAlias'][$alias]['value'] = $this->extendCellValue($targets, $cell['columnId'], $cell['value'] ?? null);
 		}
 		return $cells;
+	}
+
+	/**
+	 * A cell value with its target, or each of its targets, in place of the row id, where the
+	 * target is readable.
+	 *
+	 * @param array<int, array<int, array<array-key, mixed>>> $targets
+	 */
+	private function extendCellValue(array $targets, int $columnId, mixed $value): mixed {
+		if (is_array($value) && array_is_list($value)) {
+			return array_map(fn (mixed $element): mixed => $this->targetOf($targets, $columnId, $element) ?? $element, $value);
+		}
+		return $this->targetOf($targets, $columnId, $value) ?? $value;
+	}
+
+	/**
+	 * The targets of a relation with several in place of their row ids, as the object shape
+	 * reads them; a target that cannot be read stays a row id.
+	 *
+	 * @param array<int, TablesRowRelationTarget> $columnTargets the readable targets of the column by row id
+	 * @param mixed $read the list of targets as the object shape reads it
+	 * @return list<mixed>
+	 */
+	private function extendTargetList(array $columnTargets, mixed $read): array {
+		return array_map(
+			static fn (mixed $element): mixed => is_int($element) ? ($columnTargets[$element] ?? $element) : $element,
+			is_array($read) ? array_values($read) : [],
+		);
 	}
 
 	/**
@@ -169,8 +199,8 @@ class RowRelationExtender {
 		$targetRowIds = [];
 		foreach ($rows as $row) {
 			foreach ($row->getData() ?? [] as $cell) {
-				if ((int)$cell['columnId'] === $columnId && is_numeric($cell['value'])) {
-					$targetRowIds[] = (int)$cell['value'];
+				if ((int)$cell['columnId'] === $columnId) {
+					array_push($targetRowIds, ...RowObjectSerializer::targetRowIdsOf($cell['value']));
 				}
 			}
 		}

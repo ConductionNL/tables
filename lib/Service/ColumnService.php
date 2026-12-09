@@ -14,6 +14,7 @@ use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Constants\ColumnType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -23,6 +24,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Model\ArrayColumnSettings;
 use OCA\Tables\Model\SelectionOptions;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
@@ -62,6 +64,7 @@ class ColumnService extends SuperService {
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly FormatService $formatService,
 		private readonly FormatValueValidator $formatValueValidator,
+		private readonly RowCellRelationMapper $rowCellRelationMapper,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -300,6 +303,7 @@ class ColumnService extends SuperService {
 		$this->validateCustomSettings($columnDto->getCustomSettings());
 
 		$item = Column::fromDto($columnDto);
+		$this->assertArrayColumnIsValid($item);
 		$this->assertFormatFitsColumn($item, true);
 		$this->assertAllowedPatternIsUsable($item);
 		$item->setTitle($newTitle);
@@ -386,8 +390,11 @@ class ColumnService extends SuperService {
 			$this->columnDtoValidator->validate($columnDto);
 			$title = $this->normalizeTitle($columnDto->getTitle(), false);
 			$previousType = $item->getType();
+			$previousStorageType = $item->getStorageType();
 			$previousFormat = $item->getFormat();
 			$previousAllowedPattern = $item->getTextAllowedPattern();
+			$wasMultiRelation = $item->isMultiRelation();
+			$previousMaxItems = $item->isArrayColumn() ? $item->getArrayMaxItems() : null;
 
 			if ($title !== null) {
 				$item->setTitle($title);
@@ -401,6 +408,7 @@ class ColumnService extends SuperService {
 			if ($columnDto->getSubtype() !== null) {
 				$item->setSubtype($columnDto->getSubtype());
 			}
+			$this->assertStorageIsKept($item, $previousType, $previousStorageType);
 			$requestedFormat = $columnDto->getFormat();
 			if ($requestedFormat !== null) {
 				$item->setFormat($requestedFormat === '' ? null : $requestedFormat);
@@ -448,19 +456,37 @@ class ColumnService extends SuperService {
 			$item->setShowUserStatus($columnDto->getShowUserStatus());
 			$this->validateCustomSettings($columnDto->getCustomSettings());
 			$item->setCustomSettings($this->authorizeRelationTarget($columnDto->getCustomSettings(), $userId, $item->getCustomSettings()));
+			$this->assertArrayColumnIsValid($item);
+			$switchesTargetCount = $item->getType() === Column::TYPE_RELATION && $item->isMultiRelation() !== $wasMultiRelation;
+			if ($switchesTargetCount && $wasMultiRelation) {
+				$this->assertHoldsOneTargetPerRow($item);
+			}
 			$checksValuesDifferently = $item->getType() !== $previousType
 				|| $item->getFormat() !== $previousFormat
 				|| (string)$item->getTextAllowedPattern() !== (string)$previousAllowedPattern;
 			if ($checksValuesDifferently) {
 				$this->assertAllowedPatternIsUsable($item);
 			}
+			$lowersMaxItems = $previousMaxItems !== null && $item->isArrayColumn() && $item->getArrayMaxItems() < $previousMaxItems;
 
 			$this->updateMetadata($item, $userId);
 			try {
 				$updatedColumn = $this->mapper->update($item);
-				// stored values are kept when they fail the new criteria; the count tells how many do
-				if ($checksValuesDifferently) {
-					$updatedColumn->setFailingValuesCount($this->countFailingValues($updatedColumn));
+				if ($switchesTargetCount) {
+					// the targets a row holds become a list of one, or the one target of the row
+					$this->rowCellRelationMapper->setPositionForColumn($updatedColumn->getId(), $updatedColumn->isMultiRelation() ? 0 : null);
+				}
+				// stored values are kept when they fail the new criteria; the count tells how many do:
+				// the values (elements of an array) that fail the format, plus the array cells that
+				// hold more elements than a lowered limit allows. When one of the counts fails there
+				// is no count: the other one alone would be too low
+				$failingValuesCount = $checksValuesDifferently ? $this->countFailingValues($updatedColumn) : null;
+				if ($lowersMaxItems) {
+					$cellsOverTheLimit = $this->countCellsOverTheLimit($updatedColumn);
+					$failingValuesCount = $failingValuesCount === false || $cellsOverTheLimit === false ? false : ($failingValuesCount ?? 0) + $cellsOverTheLimit;
+				}
+				if ($checksValuesDifferently || $lowersMaxItems) {
+					$updatedColumn->setFailingValuesCount($failingValuesCount === false ? null : $failingValuesCount);
 				}
 
 				$this->activityManager->triggerEvent(
@@ -517,6 +543,16 @@ class ColumnService extends SuperService {
 			}
 		}
 
+		if (isset($settings[Column::RELATION_MULTIPLE_ITEMS]) && !is_bool($settings[Column::RELATION_MULTIPLE_ITEMS])) {
+			$translatedMessage = $this->l->t('Multiple relation targets must be a boolean value.');
+			throw new BadRequestError(
+				$translatedMessage,
+				0,
+				null,
+				$translatedMessage
+			);
+		}
+
 		if (isset($settings['showPreview']) && !is_bool($settings['showPreview'])) {
 			$translatedMessage = $this->l->t('Show preview must be a boolean value.');
 			throw new BadRequestError(
@@ -542,9 +578,70 @@ class ColumnService extends SuperService {
 	}
 
 	/**
-	 * Only text line and plain number columns can have a format, and a newly set format has to be
-	 * installed, enabled and meant for the column's type. Only imports may set a format that is not
-	 * installed, so nothing is lost; the column is then broken.
+	 * An array column holds elements of a known type, at most the number a cell can hold,
+	 * and has no default value.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function assertArrayColumnIsValid(Column $column): void {
+		if (!$column->isArrayColumn()) {
+			return;
+		}
+		try {
+			ArrayColumnSettings::createFromInput($column->getSubtype(), $column->getCustomSettingsArray());
+		} catch (\InvalidArgumentException $e) {
+			throw new BadRequestError($e->getMessage(), 0, $e);
+		}
+		$defaults = [$column->getTextDefault(), $column->getNumberDefault(), $column->getDatetimeDefault()];
+		foreach ($defaults as $default) {
+			if ($default !== null && $default !== '') {
+				throw new BadRequestError('Array columns have no default value.');
+			}
+		}
+	}
+
+	/**
+	 * A relation can hold a single target again only when no row holds more than one.
+	 *
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 */
+	private function assertHoldsOneTargetPerRow(Column $column): void {
+		try {
+			$hasSeveralTargets = $this->rowCellRelationMapper->hasRowWithSeveralTargets($column->getId());
+		} catch (\OCP\DB\Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($hasSeveralTargets) {
+			$translatedMessage = $this->l->t('The relation cannot hold a single target, because some rows hold more than one. Remove the extra targets first.');
+			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+		}
+	}
+
+	/**
+	 * The values of a column stay in the cell table they are stored in: a column cannot become an
+	 * array column or stop being one, and an array column keeps the storage type of its elements.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function assertStorageIsKept(Column $column, string $previousType, string $previousStorageType): void {
+		$wasArray = $previousType === Column::TYPE_ARRAY;
+		if ($wasArray !== $column->isArrayColumn()) {
+			throw new BadRequestError('A column cannot become an array column, nor can an array column change its type.');
+		}
+		if (!$wasArray) {
+			return;
+		}
+		if (!isset(Column::ARRAY_ELEMENT_TYPES[$column->getSubtype()]) || $column->getStorageType() !== $previousStorageType) {
+			throw new BadRequestError('The elements of an array column can only change to a type that is stored the same way.');
+		}
+	}
+
+	/**
+	 * Only text line and plain number columns, and arrays of them, can have a format, and a newly
+	 * set format has to be installed, enabled and meant for the type the column stores. Only
+	 * imports may set a format that is not installed, so nothing is lost; the column is then broken.
 	 *
 	 * @throws BadRequestError
 	 */
@@ -557,8 +654,8 @@ class ColumnService extends SuperService {
 			$translatedMessage = $this->l->t('Only text line and plain number columns can have a format.');
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
 		}
-		if ($formatIsNew && !$allowMissingFormat && $this->formatService->findUsableFormat($format, $column->getType()) === null) {
-			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getType()]);
+		if ($formatIsNew && !$allowMissingFormat && $this->formatService->findUsableFormat($format, $column->getStorageType()) === null) {
+			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getStorageType()]);
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
 		}
 	}
@@ -566,24 +663,42 @@ class ColumnService extends SuperService {
 	/**
 	 * The count is only informative and the column is already stored, so a failure to count is
 	 * logged and leaves the count out instead of failing the update.
+	 *
+	 * @return int|null|false null when the column has no format to check, false when the count failed
 	 */
-	private function countFailingValues(Column $column): ?int {
+	private function countFailingValues(Column $column): int|null|false {
 		try {
 			return $this->formatValueValidator->countFailingValues($column);
 		} catch (Exception $e) {
 			$this->logger->error('Could not count the values of column ' . $column->getId() . ' that fail its criteria', ['exception' => $e]);
-			return null;
+			return false;
 		}
 	}
 
 	/**
-	 * Text columns with a format check values against their allowed pattern, so it has to compile.
+	 * Like countFailingValues(): a failure to count the array cells over a lowered limit is logged
+	 * and leaves the count out.
+	 *
+	 * @return int|false false when the count failed
+	 */
+	private function countCellsOverTheLimit(Column $column): int|false {
+		try {
+			return $this->formatValueValidator->countCellsOverTheLimit($column);
+		} catch (Exception $e) {
+			$this->logger->error('Could not count the cells of column ' . $column->getId() . ' that hold more elements than allowed', ['exception' => $e]);
+			return false;
+		}
+	}
+
+	/**
+	 * Text columns with a format, and arrays of text whose elements have one, check values
+	 * against their allowed pattern, so it has to compile.
 	 *
 	 * @throws BadRequestError
 	 */
 	private function assertAllowedPatternIsUsable(Column $column): void {
 		$allowedPattern = (string)$column->getTextAllowedPattern();
-		if ($column->getType() !== Column::TYPE_TEXT || $column->getFormat() === null || $allowedPattern === '') {
+		if ($column->getStorageType() !== Column::TYPE_TEXT || $column->getFormat() === null || $allowedPattern === '') {
 			return;
 		}
 		$this->formatValueValidator->assertPatternIsUsable($allowedPattern);
@@ -901,7 +1016,7 @@ class ColumnService extends SuperService {
 		$column->setCreatedByDisplayName($this->userHelper->getUserDisplayName($column->getCreatedBy()));
 		$column->setLastEditByDisplayName($this->userHelper->getUserDisplayName($column->getLastEditBy()));
 		$format = $column->getFormat();
-		$column->setBroken($format !== null && $this->formatService->findUsableFormat($format, $column->getType()) === null);
+		$column->setBroken($format !== null && $this->formatService->findUsableFormat($format, $column->getStorageType()) === null);
 
 		if ($viewColumnInformation) {
 			$column->setViewColumnInformation($viewColumnInformation);
@@ -978,6 +1093,8 @@ class ColumnService extends SuperService {
 		$item->setUsergroupSelectTeams($column['usergroupSelectTeams']);
 		$item->setShowUserStatus($column['showUserStatus']);
 		$item->setCustomSettings($this->setRelationTargetAuthor(json_encode($column['customSettings']) ?: null, $this->userId));
+		// an array column of an unknown element type could not be read or written
+		$this->assertArrayColumnIsValid($item);
 		$this->dropUnusableAllowedPattern($table, $item);
 
 		try {

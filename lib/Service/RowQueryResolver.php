@@ -38,6 +38,7 @@ class RowQueryResolver {
 		'updatedAt' => Column::TYPE_META_UPDATED_AT,
 	];
 	private const RESERVED_FIELDS = ['uuid'];
+	private const ARRAY_TYPE_PREFIX = Column::TYPE_ARRAY . '-';
 	private const SUBTYPE_MULTI = 'multi';
 
 	// the type a meta field holds, as a key of OPERATORS_BY_TYPE
@@ -50,7 +51,7 @@ class RowQueryResolver {
 	];
 	private const NUMBER_TYPES = ['number', 'number-stars', 'number-progress'];
 	// row ids, stored in INTEGER columns
-	private const ID_TYPES = ['relation', 'meta-id'];
+	private const ID_TYPES = ['relation', 'relation-multi', 'meta-id'];
 	private const MAX_ID = 2147483647;
 	/**
 	 * The format each date or time type stores its values in, and how to say it: date and
@@ -84,6 +85,16 @@ class RowQueryResolver {
 	 * filter without an operator on them is refused. A text column without a subtype is a
 	 * line of text.
 	 *
+	 * An array column (array-{element type}) takes the operators of its element type and
+	 * contains-item, the operator a filter without one uses there, and the value is checked as
+	 * for the element type. A row matches when any element matches, except for the negative
+	 * operators: does-not-contain and is-not-equal match a row when no element contains or
+	 * equals the value. is-empty matches a row without elements.
+	 *
+	 * A relation with several targets (relation-multi) is filtered by one target, which
+	 * is-equal, contains and contains-item (the operator a filter without one uses there)
+	 * match when the row holds it. It has no operator that matches rows lacking a target.
+	 *
 	 * @var array<string, list<FilterOperator>>
 	 */
 	private const OPERATORS_BY_TYPE = [
@@ -103,6 +114,12 @@ class RowQueryResolver {
 		'selection-check' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY],
 		'usergroup' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'relation' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'relation-multi' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::IS_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'array-text-line' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::BEGINS_WITH, FilterOperator::ENDS_WITH, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'array-number' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'array-datetime' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'array-datetime-date' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'array-datetime-time' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'meta-id' => [...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'meta-user' => [FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::BEGINS_WITH, FilterOperator::ENDS_WITH, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'meta-datetime' => [...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
@@ -237,11 +254,26 @@ class RowQueryResolver {
 	private function resolveSort(array $sort, array $columnsByName): array {
 		return array_map(
 			fn (array $sortRule): array => [
-				'columnId' => $this->resolveColumnId($sortRule['field'], $columnsByName),
+				'columnId' => $this->resolveSortColumnId($sortRule['field'], $columnsByName),
 				'mode' => $sortRule['mode'],
 			],
 			$sort,
 		);
+	}
+
+	/**
+	 * The elements of an array cell, and the targets of a relation with several, give no
+	 * single value to sort by.
+	 *
+	 * @param array<array-key, Column> $columnsByName
+	 * @throws BadRequestError
+	 */
+	private function resolveSortColumnId(string $field, array $columnsByName): int {
+		$columnId = $this->resolveColumnId($field, $columnsByName);
+		if ($columnId > 0 && $columnsByName[$columnId]->holdsList()) {
+			throw new BadRequestError(sprintf('%s holds a list and cannot be sorted by.', $field));
+		}
+		return $columnId;
 	}
 
 	/**
@@ -293,6 +325,7 @@ class RowQueryResolver {
 
 	private function holdsMultipleValues(Column $column): bool {
 		return $column->getType() === Column::TYPE_USERGROUP
+			|| $column->holdsList()
 			|| ($column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === self::SUBTYPE_MULTI);
 	}
 
@@ -314,6 +347,9 @@ class RowQueryResolver {
 	}
 
 	private function columnTypeKey(Column $column): string {
+		if ($column->isMultiRelation()) {
+			return 'relation-multi';
+		}
 		$subtype = (string)$column->getSubtype();
 		return $column->getType() . ($subtype === '' ? '' : '-' . $subtype);
 	}
@@ -329,6 +365,10 @@ class RowQueryResolver {
 		}
 		if (in_array($operator, [FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY], true)) {
 			return;
+		}
+		// the value of a filter on an array column is compared with its elements
+		if (str_starts_with($typeKey, self::ARRAY_TYPE_PREFIX)) {
+			$typeKey = substr($typeKey, strlen(self::ARRAY_TYPE_PREFIX));
 		}
 		if (in_array($typeKey, self::NUMBER_TYPES, true) && preg_match('/^-?\d{1,15}(\.\d+)?\z/', $value) !== 1) {
 			throw new BadRequestError(sprintf('%s can only be filtered by a number, written with digits and an optional decimal point.', $field));
@@ -359,7 +399,7 @@ class RowQueryResolver {
 	private function buildSearchFilters(string $search, array $columns): array {
 		$searchFilters = [];
 		foreach ($columns as $column) {
-			if ($column->getType() === Column::TYPE_TEXT) {
+			if ($column->getType() === Column::TYPE_TEXT || $this->columnTypeKey($column) === 'array-text-line') {
 				$searchFilters[] = ['columnId' => $column->getId(), 'operator' => FilterOperator::CONTAINS->value, 'value' => $search, 'literal' => true];
 				continue;
 			}
