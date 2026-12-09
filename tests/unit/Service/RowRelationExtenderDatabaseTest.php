@@ -114,12 +114,11 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 				default => throw new DoesNotExistException('No view ' . $id),
 			},
 		);
-		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper);
-
 		$permissionsService = $this->createMock(PermissionsService::class);
 		$permissionsService->method('canReadRowsByElementId')->willReturnCallback(
 			fn (int $id, string $type): bool => $this->readable[$type . ':' . $id] ?? false,
 		);
+		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper, $permissionsService);
 		$tableMapper = $this->createMock(TableMapper::class);
 		$tableMapper->method('find')->willReturnCallback(function (int $id): Table {
 			$table = new Table();
