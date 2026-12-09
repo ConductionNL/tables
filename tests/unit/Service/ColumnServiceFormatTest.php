@@ -38,6 +38,7 @@ class ColumnServiceFormatTest extends TestCase {
 	private ColumnMapper&MockObject $columnMapper;
 	private ColumnService $service;
 	private bool $countingFails = false;
+	private bool $countingCellsFails = false;
 	private ?Column $insertedColumn = null;
 
 	protected function setUp(): void {
@@ -78,7 +79,12 @@ class ColumnServiceFormatTest extends TestCase {
 			}
 			return 3;
 		});
-		$formatValueValidator->method('countCellsOverTheLimit')->willReturn(4);
+		$formatValueValidator->method('countCellsOverTheLimit')->willReturnCallback(function (): int {
+			if ($this->countingCellsFails) {
+				throw new \OCP\DB\Exception('The cells cannot be read');
+			}
+			return 4;
+		});
 		$formatValueValidator->method('assertPatternIsUsable')->willReturnCallback(static function (string $pattern): void {
 			if ($pattern === '(') {
 				throw new BadRequestError('The allowed pattern ( cannot be used');
@@ -421,6 +427,16 @@ class ColumnServiceFormatTest extends TestCase {
 		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
 
 		$this->assertSame(3 + 4, $column->jsonSerialize()['failingValuesCount']);
+	}
+
+	public function testAFailedCountOfTheCellsOverTheLimitLeavesTheCountOutButKeepsTheUpdate(): void {
+		$this->givenStoredArrayColumn(10, null);
+		$this->countingCellsFails = true;
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(2, $column->getArrayMaxItems());
+		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
 	}
 
 	public function testRaisingOrKeepingTheLimitOfAnArrayCountsNothing(): void {
