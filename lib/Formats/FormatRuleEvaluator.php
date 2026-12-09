@@ -27,7 +27,7 @@ class FormatRuleEvaluator {
 	/**
 	 * Patterns come from administrators and from anyone who manages a column, and run on every
 	 * stored value when a column's criteria change, so a pattern that backtracks without end
-	 * fails a value after this many steps instead of after PHP's default of a million.
+	 * fails a value after at most this many steps instead of after PHP's default of a million.
 	 */
 	private const PATTERN_BACKTRACK_LIMIT = 100000;
 	/**
@@ -142,7 +142,8 @@ class FormatRuleEvaluator {
 		}
 
 		$previousBacktrackLimit = ini_get('pcre.backtrack_limit');
-		ini_set('pcre.backtrack_limit', (string)self::PATTERN_BACKTRACK_LIMIT);
+		$backtrackLimit = $previousBacktrackLimit === false ? self::PATTERN_BACKTRACK_LIMIT : min((int)$previousBacktrackLimit, self::PATTERN_BACKTRACK_LIMIT);
+		ini_set('pcre.backtrack_limit', (string)$backtrackLimit);
 		try {
 			$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pattern . self::PATTERN_DELIMITER . 'D' . $flags, $value);
 		} finally {
