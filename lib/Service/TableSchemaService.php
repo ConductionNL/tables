@@ -503,14 +503,16 @@ class TableSchemaService {
 	}
 
 	/**
-	 * Whether a text column with a format could use the allowed pattern, as ColumnService checks
-	 * when the column changes.
+	 * Whether a text column, or an array of text, with a format could use the allowed pattern, as
+	 * ColumnService checks when the column changes.
 	 *
 	 * @param array<string, mixed> $column
 	 */
 	private function hasUsablePattern(array $column): bool {
 		$pattern = $column['textAllowedPattern'] ?? null;
-		if ($column['type'] !== Column::TYPE_TEXT || !is_string($column['format'] ?? null) || !is_string($pattern) || $pattern === '') {
+		// an array of text lines checks its elements against the pattern as well
+		$storageType = $column['type'] === Column::TYPE_ARRAY ? (Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']][0] ?? null) : $column['type'];
+		if ($storageType !== Column::TYPE_TEXT || !is_string($column['format'] ?? null) || !is_string($pattern) || $pattern === '') {
 			return true;
 		}
 		try {

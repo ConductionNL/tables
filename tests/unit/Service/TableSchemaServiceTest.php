@@ -402,6 +402,23 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertContains('The allowed pattern of the property email cannot be used, so the new column has none.', $result['warnings']);
 	}
 
+	public function testAnArrayOfTextGetsNoUnusablePatternAndIsWarned(): void {
+		$schema = self::export();
+		$schema['properties']['emails'] = [
+			'type' => ['array', 'null'],
+			'x-tables-type' => 'array',
+			'x-tables-subtype' => 'text-line',
+			'items' => ['type' => 'string', 'x-tables-format' => 'email', 'x-tables-allowed-pattern' => '(?<=a)b'],
+			'maxItems' => 5,
+		];
+
+		$result = $this->service->importAsNewTable($schema, [], 'alice');
+
+		$columns = array_column($this->importedColumns, null, 'technicalName');
+		$this->assertNull($columns['emails']['textAllowedPattern']);
+		$this->assertContains('The allowed pattern of the property emails cannot be used, so the new column has none.', $result['warnings']);
+	}
+
 	public function testAnAddedColumnGetsNoUnusablePatternAndThePreviewSaysSo(): void {
 		$schema = self::export();
 		$schema['properties']['work_email'] = [...$schema['properties']['email'], 'x-tables-allowed-pattern' => '(?<=a)b'];
