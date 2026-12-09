@@ -8803,7 +8803,7 @@ export interface operations {
                 readonly offset?: string | null;
                 /** @description The number of rows per page, an integer of at least 1, defaults to 25, a limit above 500 is lowered to 500 */
                 readonly limit?: string | null;
-                /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it, and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view */
+                /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it (by the target row id when the labels of its target may not be read), and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view */
                 readonly sort?: string | null;
                 /** @description Text to look for in the text cells and the selection labels */
                 readonly search?: string | null;
