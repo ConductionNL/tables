@@ -28,7 +28,8 @@ use OCP\IDBConnection;
 use OCP\IL10N;
 
 /**
- * Installs, previews and removes format packs.
+ * Installs, previews and removes format packs, and installs the format definitions a JSON Schema
+ * carries in the same way.
  *
  * @psalm-import-type TablesFormatPack from ResponseDefinitions
  * @psalm-import-type TablesFormatPackItem from ResponseDefinitions
@@ -81,7 +82,7 @@ class FormatPackService {
 				}
 				$installedCount++;
 				$updateAvailable = $updateAvailable
-					|| in_array($this->statusOf($pack, $packFormat, $installed), [self::STATUS_UPDATE, self::STATUS_REFRESH], true);
+					|| in_array($this->statusOf($pack->source(), $packFormat, $installed), [self::STATUS_UPDATE, self::STATUS_REFRESH], true);
 			}
 			$packs[] = [
 				'name' => $pack->name,
@@ -103,14 +104,27 @@ class FormatPackService {
 	 * @throws InternalError
 	 */
 	public function preview(FormatPack $pack): array {
+		return $this->previewDefinitions($pack->formats, $pack->source());
+	}
+
+	/**
+	 * What installing the definitions with the source would do to each of them. A definition is
+	 * an update when the installed format has the same source and an older version.
+	 *
+	 * @param array<string, PackFormat> $definitions
+	 * @return list<TablesFormatPackItem>
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	public function previewDefinitions(array $definitions, string $source): array {
 		$installedFormats = $this->installedFormatsByName();
 		$items = [];
-		foreach ($pack->formats as $packFormat) {
+		foreach ($definitions as $packFormat) {
 			$installed = $installedFormats[$packFormat->technicalName] ?? null;
-			$status = $this->statusOf($pack, $packFormat, $installed);
+			$status = $this->statusOf($source, $packFormat, $installed);
 			$impact = ['columnsCount' => 0, 'failingValuesCount' => 0];
 			if ($installed !== null && $installed->getType() === $packFormat->type && in_array($status, [self::STATUS_UPDATE, self::STATUS_CONFLICT], true)) {
-				$impact = $this->formatValueValidator->previewFormatChange($this->replacementOf($installed, $packFormat, $pack));
+				$impact = $this->formatValueValidator->previewFormatChange($this->replacementOf($installed, $packFormat, $source));
 			}
 			$items[] = [
 				'technicalName' => $packFormat->technicalName,
@@ -142,12 +156,27 @@ class FormatPackService {
 	 * @throws InternalError
 	 */
 	public function import(FormatPack $pack, array $resolutions, ?string $userId): array {
+		return $this->importDefinitions($pack->formats, $pack->source(), $resolutions, $userId);
+	}
+
+	/**
+	 * Installs the definitions with the source, as import() does for a pack.
+	 *
+	 * @param array<string, PackFormat> $definitions
+	 * @param array<string, string> $resolutions keep or replace, by technical name
+	 * @return TablesFormatPackImport
+	 * @throws BadRequestError when a resolution is not keep or replace
+	 * @throws FormatImportConflictError when formats that would change have no resolution
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	public function importDefinitions(array $definitions, string $source, array $resolutions, ?string $userId): array {
 		foreach ($resolutions as $technicalName => $resolution) {
 			if (!in_array($resolution, [self::RESOLUTION_KEEP, self::RESOLUTION_REPLACE], true)) {
 				throw $this->badRequest($this->l->t('The resolution for %1$s has to be keep or replace.', [(string)$technicalName]));
 			}
 		}
-		$preview = $this->preview($pack);
+		$preview = $this->previewDefinitions($definitions, $source);
 		$unresolved = array_values(array_filter(
 			$preview,
 			static fn (array $item): bool => in_array($item['status'], [self::STATUS_UPDATE, self::STATUS_CONFLICT], true) && !isset($resolutions[$item['technicalName']]),
@@ -159,43 +188,44 @@ class FormatPackService {
 		$installedFormats = $this->installedFormatsByName();
 		foreach ($preview as $item) {
 			$installed = $installedFormats[$item['technicalName']] ?? null;
-			if ($installed !== null && $item['status'] === self::STATUS_CONFLICT && $installed->getType() !== $pack->formats[$item['technicalName']]->type
+			if ($installed !== null && $item['status'] === self::STATUS_CONFLICT && $installed->getType() !== $definitions[$item['technicalName']]->type
 				&& $resolutions[$item['technicalName']] === self::RESOLUTION_REPLACE) {
 				throw $this->badRequest($this->l->t('The installed format %1$s has another type; remove the installed format first.', [$item['technicalName']]));
 			}
 		}
 
-		return $this->atomic(fn (): array => $this->applyImport($pack, $preview, $resolutions, $installedFormats, $userId), $this->db);
+		return $this->atomic(fn (): array => $this->applyImport($definitions, $source, $preview, $resolutions, $installedFormats, $userId), $this->db);
 	}
 
 	/**
+	 * @param array<string, PackFormat> $definitions
 	 * @param list<TablesFormatPackItem> $preview
 	 * @param array<string, string> $resolutions
 	 * @param array<string, Format> $installedFormats
 	 * @return TablesFormatPackImport
 	 * @throws Exception
 	 */
-	private function applyImport(FormatPack $pack, array $preview, array $resolutions, array $installedFormats, ?string $userId): array {
+	private function applyImport(array $definitions, string $source, array $preview, array $resolutions, array $installedFormats, ?string $userId): array {
 		$result = ['created' => [], 'updated' => [], 'replaced' => [], 'kept' => [], 'unchanged' => [], 'skipped' => []];
 		$now = $this->now();
 		foreach ($preview as $item) {
 			$technicalName = $item['technicalName'];
-			$packFormat = $pack->formats[$technicalName];
+			$packFormat = $definitions[$technicalName];
 			$installed = $installedFormats[$technicalName] ?? null;
 			if ($installed === null) {
-				$this->formatMapper->insert($this->createFormat($packFormat, $pack, $userId, $now));
+				$this->formatMapper->insert($this->createFormat($packFormat, $source, $userId, $now));
 				$result['created'][] = $technicalName;
 			} elseif ($item['status'] === self::STATUS_CORE) {
 				$result['skipped'][] = $technicalName;
 			} elseif ($item['status'] === self::STATUS_REFRESH) {
-				$this->storeReplacement($installed, $packFormat, $pack, $userId, $now);
+				$this->storeReplacement($installed, $packFormat, $source, $userId, $now);
 				$result['updated'][] = $technicalName;
 			} elseif ($item['status'] === self::STATUS_UNCHANGED) {
 				$result['unchanged'][] = $technicalName;
 			} elseif ($resolutions[$technicalName] === self::RESOLUTION_KEEP) {
 				$result['kept'][] = $technicalName;
 			} else {
-				$this->storeReplacement($installed, $packFormat, $pack, $userId, $now);
+				$this->storeReplacement($installed, $packFormat, $source, $userId, $now);
 				$result['replaced'][] = $technicalName;
 			}
 		}
@@ -231,31 +261,31 @@ class FormatPackService {
 	/**
 	 * @return 'new'|'unchanged'|'refresh'|'update'|'conflict'|'core'
 	 */
-	private function statusOf(FormatPack $pack, PackFormat $packFormat, ?Format $installed): string {
+	private function statusOf(string $source, PackFormat $packFormat, ?Format $installed): string {
 		if ($installed === null) {
 			return self::STATUS_NEW;
 		}
 		if ($installed->isShippedWithTables()) {
 			return self::STATUS_CORE;
 		}
-		if ($this->onlyMetadataIsNewer($pack, $packFormat, $installed)) {
+		if ($this->onlyMetadataIsNewer($source, $packFormat, $installed)) {
 			return self::STATUS_REFRESH;
 		}
 		if ($installed->getType() === $packFormat->type && $installed->getRuleAsArray() === $packFormat->rule) {
 			return self::STATUS_UNCHANGED;
 		}
-		if ($installed->getType() === $packFormat->type && $installed->getSource() === $pack->source() && version_compare($packFormat->version, $installed->getVersion(), '>')) {
+		if ($installed->getType() === $packFormat->type && $installed->getSource() === $source && version_compare($packFormat->version, $installed->getVersion(), '>')) {
 			return self::STATUS_UPDATE;
 		}
 		return self::STATUS_CONFLICT;
 	}
 
 	/**
-	 * Whether the pack has a newer version of a format it installed, with the same type and rule:
+	 * Whether the source has a newer version of a format it installed, with the same type and rule:
 	 * the status refresh, whose label, example and version an import takes over as updated.
 	 */
-	private function onlyMetadataIsNewer(FormatPack $pack, PackFormat $packFormat, Format $installed): bool {
-		return $installed->getSource() === $pack->source()
+	private function onlyMetadataIsNewer(string $source, PackFormat $packFormat, Format $installed): bool {
+		return $installed->getSource() === $source
 			&& $installed->getType() === $packFormat->type
 			&& $installed->getRuleAsArray() === $packFormat->rule
 			&& version_compare($packFormat->version, $installed->getVersion(), '>');
@@ -264,42 +294,42 @@ class FormatPackService {
 	/**
 	 * @throws Exception
 	 */
-	private function storeReplacement(Format $installed, PackFormat $packFormat, FormatPack $pack, ?string $userId, string $now): void {
-		$replacement = $this->replacementOf($installed, $packFormat, $pack);
+	private function storeReplacement(Format $installed, PackFormat $packFormat, string $source, ?string $userId, string $now): void {
+		$replacement = $this->replacementOf($installed, $packFormat, $source);
 		$replacement->setUpdatedAt($now);
 		$replacement->setUpdatedBy($userId);
 		$this->formatMapper->update($replacement);
 	}
 
-	private function createFormat(PackFormat $packFormat, FormatPack $pack, ?string $userId, string $now): Format {
+	private function createFormat(PackFormat $packFormat, string $source, ?string $userId, string $now): Format {
 		$format = new Format();
 		$format->setTechnicalName($packFormat->technicalName);
 		$format->setType($packFormat->type);
 		$format->setEnabled(true);
 		$format->setCreatedAt($now);
 		$format->setCreatedBy($userId);
-		$this->applyPackDefinition($format, $packFormat, $pack);
+		$this->applyPackDefinition($format, $packFormat, $source);
 		$format->setUpdatedAt($now);
 		$format->setUpdatedBy($userId);
 		return $format;
 	}
 
 	/**
-	 * The installed format with the pack's definition, not yet stored. Its type stays, as columns
+	 * The installed format with the incoming definition, not yet stored. Its type stays, as columns
 	 * refer to the format by name and type.
 	 */
-	private function replacementOf(Format $installed, PackFormat $packFormat, FormatPack $pack): Format {
+	private function replacementOf(Format $installed, PackFormat $packFormat, string $source): Format {
 		$replacement = clone $installed;
-		$this->applyPackDefinition($replacement, $packFormat, $pack);
+		$this->applyPackDefinition($replacement, $packFormat, $source);
 		return $replacement;
 	}
 
-	private function applyPackDefinition(Format $format, PackFormat $packFormat, FormatPack $pack): void {
+	private function applyPackDefinition(Format $format, PackFormat $packFormat, string $source): void {
 		$format->setLabel($packFormat->label);
 		$format->setExample($packFormat->example);
 		$format->setRule(json_encode($packFormat->rule, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 		$format->setVersion($packFormat->version);
-		$format->setSource($pack->source());
+		$format->setSource($source);
 	}
 
 	/**
