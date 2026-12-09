@@ -108,11 +108,15 @@ class TableSchemaService {
 		[$parsed, $columnWarnings] = $this->parse($schema);
 		$this->assertUsableTitle($parsed->title);
 		[$resolutions, $formatWarnings, $definitions] = $this->resolveFormats($parsed, $resolutions, $userId);
+		$columns = [];
+		foreach ($parsed->columns as $column) {
+			$columns[] = $this->withoutUnusablePattern($column, $columnWarnings);
+		}
 
-		return $this->inTransaction(function () use ($parsed, $resolutions, $definitions, $columnWarnings, $formatWarnings, $userId): array {
+		return $this->inTransaction(function () use ($parsed, $columns, $resolutions, $definitions, $columnWarnings, $formatWarnings, $userId): array {
 			$formatResult = $this->installFormats($definitions, $resolutions, $userId);
 			$table = $this->tableService->create($parsed->title, 'custom', $parsed->emoji, $parsed->description, $userId);
-			foreach ($parsed->columns as $column) {
+			foreach ($columns as $column) {
 				$this->columnService->importColumn($table, $this->withTimestamps($this->withFreeUuid($column)));
 			}
 			return [
@@ -394,7 +398,7 @@ class TableSchemaService {
 	 * name, and what would change for each.
 	 *
 	 * An allowed pattern that the column could not use is not imported: the column keeps the
-	 * pattern it has, and a warning says so.
+	 * pattern it has, a new column gets none, and a warning says so.
 	 *
 	 * @return array{add: list<array<string, mixed>>, modify: list<array{column: Column, to: array<string, mixed>, changes: array<string, array{from: mixed, to: mixed}>}>, remove: list<Column>, warnings: list<string>}
 	 * @throws BadRequestError when a column would change its type
@@ -430,7 +434,7 @@ class TableSchemaService {
 			$index = ($incoming['uuid'] === null ? null : $byUuid[(string)$incoming['uuid']] ?? null)
 				?? $byTechnicalName[(string)$incoming['technicalName']] ?? null;
 			if ($index === null || isset($matched[$index])) {
-				$add[] = $incoming;
+				$add[] = $this->withoutUnusablePattern($incoming, $warnings);
 				continue;
 			}
 			$matched[$index] = true;
@@ -455,6 +459,23 @@ class TableSchemaService {
 		}
 		$remove = array_values(array_filter($current, static fn (Column $column, int $index): bool => !isset($matched[$index]), ARRAY_FILTER_USE_BOTH));
 		return ['add' => $add, 'modify' => $modify, 'remove' => $remove, 'warnings' => $warnings];
+	}
+
+	/**
+	 * A new column without an allowed pattern it could not use, which ColumnService::importColumn
+	 * would leave out as well, with a warning that says so.
+	 *
+	 * @param array<string, mixed> $column
+	 * @param list<string> $warnings
+	 * @return array<string, mixed>
+	 */
+	private function withoutUnusablePattern(array $column, array &$warnings): array {
+		if ($this->hasUsablePattern($column)) {
+			return $column;
+		}
+		$warnings[] = $this->l->t('The allowed pattern of the property %1$s cannot be used, so the new column has none.', [(string)$column['technicalName']]);
+		$column['textAllowedPattern'] = null;
+		return $column;
 	}
 
 	/**

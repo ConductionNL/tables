@@ -364,6 +364,32 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertStringContainsString('The allowed pattern of the property email cannot be used', $changes['warnings'][0]);
 	}
 
+	public function testANewTableGetsNoUnusablePatternAndIsWarned(): void {
+		$schema = self::export();
+		$schema['properties']['email']['x-tables-allowed-pattern'] = '(?<=a)b';
+
+		$result = $this->service->importAsNewTable($schema, [], 'alice');
+
+		$columns = array_column($this->importedColumns, null, 'technicalName');
+		$this->assertNull($columns['email']['textAllowedPattern']);
+		$this->assertContains('The allowed pattern of the property email cannot be used, so the new column has none.', $result['warnings']);
+	}
+
+	public function testAnAddedColumnGetsNoUnusablePatternAndThePreviewSaysSo(): void {
+		$schema = self::export();
+		$schema['properties']['work_email'] = [...$schema['properties']['email'], 'x-tables-allowed-pattern' => '(?<=a)b'];
+		unset($schema['properties']['work_email']['x-tables-uuid']);
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+		$result = $this->service->importIntoTable(7, $schema, [], [], 'alice');
+
+		$warning = 'The allowed pattern of the property work_email cannot be used, so the new column has none.';
+		$this->assertContains($warning, $changes['warnings']);
+		$this->assertContains($warning, $result['warnings']);
+		$columns = array_column($this->importedColumns, null, 'technicalName');
+		$this->assertNull($columns['work_email']['textAllowedPattern']);
+	}
+
 	public function testAPreviewWarnsSomeoneElseThatNoFormatIsInstalled(): void {
 		$this->isAdmin = false;
 		$this->formatPreview = [['technicalName' => 'nl.bsn', 'status' => 'new']];
