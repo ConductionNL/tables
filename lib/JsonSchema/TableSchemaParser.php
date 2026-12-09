@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\PackFormat;
+use OCA\Tables\Model\ArrayColumnSettings;
 use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\IL10N;
@@ -133,7 +134,7 @@ class TableSchemaParser {
 		$isDeclared = isset($property['x-tables-type']);
 		if ($type === Column::TYPE_ARRAY) {
 			$column['format'] = $this->formatOf($name, $this->itemsOf($property), $type, $subtype, $isDeclared);
-			return $this->arrayDetails($column, $property);
+			return $this->arrayDetails($name, $column, $property);
 		}
 		$column['format'] = $this->formatOf($name, $property, $type, $subtype, $isDeclared);
 
@@ -150,13 +151,24 @@ class TableSchemaParser {
 
 	/**
 	 * The elements of an array are described by items as a column of the element type, and how
-	 * many a cell can hold by the custom setting, else by maxItems.
+	 * many a cell can hold by the custom setting, else by maxItems. Items that are no schema of
+	 * one element, a maxItems that is no whole number, a number of elements an array column
+	 * cannot hold and a default of the elements are refused, naming the property, as creating
+	 * the column would refuse them.
 	 *
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function arrayDetails(array $column, array $property): array {
+	private function arrayDetails(string $name, array $column, array $property): array {
+		$givenItems = $property['items'] ?? [];
+		if (!is_array($givenItems) || ($givenItems !== [] && array_is_list($givenItems))) {
+			throw $this->badRequest($this->l->t('The items of the property %1$s are not the schema of one element.', [$name]));
+		}
+		if (array_key_exists('maxItems', $property) && !is_int($property['maxItems'])) {
+			throw $this->badRequest($this->l->t('The property %1$s has a maxItems that is not a whole number.', [$name]));
+		}
 		[$elementType, $elementSubtype] = Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']];
 		$items = $this->itemsOf($property);
 		$element = $column;
@@ -173,6 +185,16 @@ class TableSchemaParser {
 			$settings[Column::ARRAY_MAX_ITEMS] = $property['maxItems'];
 		}
 		$element['customSettings'] = $settings;
+		try {
+			ArrayColumnSettings::createFromInput((string)$element['subtype'], $settings);
+		} catch (\InvalidArgumentException) {
+			throw $this->badRequest($this->l->t('The property %1$s can hold from 1 to %2$s elements.', [$name, (string)Column::ARRAY_MAX_ITEMS_LIMIT]));
+		}
+		foreach (['textDefault', 'numberDefault', 'datetimeDefault'] as $default) {
+			if (($element[$default] ?? null) !== null && $element[$default] !== '') {
+				throw $this->badRequest($this->l->t('The property %1$s is an array, whose elements have no default.', [$name]));
+			}
+		}
 		return $element;
 	}
 

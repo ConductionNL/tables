@@ -125,6 +125,14 @@ class TableSchemaArrayColumnTest extends TestCase {
 		return [
 			'an unknown element type' => [['type' => 'array', 'x-tables-type' => 'array', 'x-tables-subtype' => 'selection'], 'The property codes has the subtype selection, which columns of type array do not have.'],
 			'a format on dates' => [['type' => 'array', 'items' => ['type' => 'string', 'x-tables-format' => 'email'], 'x-tables-type' => 'array', 'x-tables-subtype' => 'datetime-date'], 'The property codes has a format, which only text line and plain number columns and arrays of them can have.'],
+			'items that are no schema' => [['type' => 'array', 'items' => 'string', 'x-tables-type' => 'array', 'x-tables-subtype' => 'text-line'], 'The items of the property codes are not the schema of one element.'],
+			'items as a tuple' => [['type' => 'array', 'items' => [['type' => 'string']], 'x-tables-type' => 'array', 'x-tables-subtype' => 'text-line'], 'The items of the property codes are not the schema of one element.'],
+			'a maxItems that is no whole number' => [['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => '5', 'x-tables-type' => 'array', 'x-tables-subtype' => 'text-line'], 'The property codes has a maxItems that is not a whole number.'],
+			'more elements than an array can hold' => [['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 5000, 'x-tables-type' => 'array', 'x-tables-subtype' => 'text-line'], 'The property codes can hold from 1 to 1000 elements.'],
+			'no elements' => [['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 0, 'x-tables-type' => 'array', 'x-tables-subtype' => 'text-line'], 'The property codes can hold from 1 to 1000 elements.'],
+			'a limit in the custom settings above the most' => [['type' => 'array', 'items' => ['type' => 'number'], 'x-tables-custom-settings' => [Column::ARRAY_MAX_ITEMS => 1001], 'x-tables-type' => 'array', 'x-tables-subtype' => 'number'], 'The property codes can hold from 1 to 1000 elements.'],
+			'a default of the elements' => [['type' => 'array', 'items' => ['type' => 'string', 'default' => 'x'], 'x-tables-type' => 'array', 'x-tables-subtype' => 'text-line'], 'The property codes is an array, whose elements have no default.'],
+			'a number default of the elements' => [['type' => 'array', 'items' => ['type' => 'number', 'default' => 3], 'x-tables-type' => 'array', 'x-tables-subtype' => 'number'], 'The property codes is an array, whose elements have no default.'],
 		];
 	}
 
