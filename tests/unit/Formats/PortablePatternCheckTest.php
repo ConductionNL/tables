@@ -15,7 +15,7 @@ use OCA\Tables\Formats\PortablePatternCheck;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The portable patterns are compiled by tests/frontend/patterns.test.mjs as well.
+ * tests/frontend/patterns.test.mjs compiles the portable patterns and runs the match vectors as well.
  */
 class PortablePatternCheckTest extends TestCase {
 	private const VECTORS_FILE = __DIR__ . '/../../formats/pattern-vectors.json';
@@ -54,11 +54,18 @@ class PortablePatternCheckTest extends TestCase {
 		}
 	}
 
+	/**
+	 * @dataProvider matchVectors
+	 */
+	public function testMatchesTheWayJavaScriptDoes(string $pattern, string $flags, string $value, bool $matches): void {
+		$this->assertSame($matches, (new FormatRuleEvaluator())->evaluate(['match' => [['var' => 'value'], $pattern, $flags]], $value));
+	}
+
 	public function testACatastrophicPatternFailsInsteadOfHanging(): void {
 		$started = microtime(true);
 		try {
-			$valid = (new FormatRuleEvaluator())->evaluate(['match' => [['var' => 'value'], '^(a+)+$']], str_repeat('a', 5000) . '!');
-			$this->assertFalse($valid);
+			(new FormatRuleEvaluator())->evaluate(['match' => [['var' => 'value'], '^(a+)+$']], str_repeat('a', 5000) . '!');
+			$this->fail('A pattern that hits the backtrack limit has to fail');
 		} catch (FormatRuleError $e) {
 			$this->assertStringContainsString('cannot be used', $e->getMessage());
 		}
@@ -84,7 +91,16 @@ class PortablePatternCheckTest extends TestCase {
 	}
 
 	/**
-	 * @return array{portable: list<string>, refused: list<array{pattern: string, uses: string}>}
+	 * @return iterable<string, array{string, string, string, bool}>
+	 */
+	public static function matchVectors(): iterable {
+		foreach (self::vectors()['matches'] as $vector) {
+			yield json_encode([$vector['pattern'], $vector['flags'], $vector['value']], JSON_THROW_ON_ERROR) => [$vector['pattern'], $vector['flags'], $vector['value'], $vector['matches']];
+		}
+	}
+
+	/**
+	 * @return array{portable: list<string>, refused: list<array{pattern: string, uses: string}>, matches: list<array{pattern: string, flags: string, value: string, matches: bool}>}
 	 */
 	private static function vectors(): array {
 		return json_decode((string)file_get_contents(self::VECTORS_FILE), true, flags: JSON_THROW_ON_ERROR);

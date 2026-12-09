@@ -10,12 +10,18 @@ declare(strict_types=1);
 namespace OCA\Tables\Formats;
 
 /**
- * Finds what in a pattern only PCRE understands, or understands differently from JavaScript.
+ * Finds what in a pattern only PCRE understands, or understands differently from JavaScript, and
+ * rewrites what both understand so that PCRE reads it the way JavaScript does.
  *
  * Browsers compile patterns as `new RegExp(pattern, 'u')`, which accepts far less than PCRE. The
  * server checks every pattern it stores against that dialect, as imports through occ, JSON Schema
- * or manifests have no browser to try them in. Only constructs both engines read the same way are
- * let through; PCRE then still has to compile the pattern.
+ * or manifests have no browser to try them in. Only constructs both engines can run are let
+ * through; PCRE then still has to compile the pattern.
+ *
+ * Some constructs compile in both engines but match different characters: `.`, `\s`, `\S`, `^`
+ * and `$` with the m flag, and back-references to groups that did not take part in the match.
+ * toPcre() rewrites those to JavaScript's meaning, so the server and the browser agree on every
+ * value. tests/formats/pattern-vectors.json holds the cases both engines run.
  */
 class PortablePatternCheck {
 	/** Escapes with the same meaning in both engines, outside and inside a character class */
@@ -24,6 +30,44 @@ class PortablePatternCheck {
 	private const SYNTAX_CHARACTERS = '^$\\.*+?()[]{}|/';
 	/** The groups JavaScript knows besides named ones */
 	private const PORTABLE_GROUP_OPENERS = ['(?:', '(?=', '(?!', '(?<=', '(?<!'];
+	private const LOOKAROUND_OPENERS = ['(?=', '(?!', '(?<=', '(?<!'];
+	/** How far ahead names such as (?<name> and \p{…} are read */
+	private const LOOKAHEAD = 256;
+	/** What JavaScript counts as the end of a line, for . and for ^ and $ with the m flag */
+	private const LINE_TERMINATORS = '\n\r\x{2028}\x{2029}';
+	/** What \s matches in JavaScript; PCRE without (*UCP) only knows the ASCII part */
+	private const WHITESPACE = '\t\n\x{0b}\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}';
+	/** General categories by their short names: JavaScript also knows the long ones, PCRE does not */
+	private const GENERAL_CATEGORIES = [
+		'C', 'Cc', 'Cf', 'Cn', 'Co', 'Cs', 'L', 'LC', 'Ll', 'Lm', 'Lo', 'Lt', 'Lu', 'M', 'Mc', 'Me', 'Mn',
+		'N', 'Nd', 'Nl', 'No', 'P', 'Pc', 'Pd', 'Pe', 'Pf', 'Pi', 'Po', 'Ps', 'S', 'Sc', 'Sk', 'Sm', 'So',
+		'Z', 'Zl', 'Zp', 'Zs',
+	];
+	/** The binary properties JavaScript knows; PCRE refuses the ones it does not know when compiling */
+	private const BINARY_PROPERTIES = [
+		'ASCII', 'ASCII_Hex_Digit', 'AHex', 'Alphabetic', 'Alpha', 'Any', 'Assigned', 'Bidi_Control', 'Bidi_C',
+		'Bidi_Mirrored', 'Bidi_M', 'Case_Ignorable', 'CI', 'Cased', 'Changes_When_Casefolded', 'CWCF',
+		'Changes_When_Casemapped', 'CWCM', 'Changes_When_Lowercased', 'CWL', 'Changes_When_NFKC_Casefolded',
+		'CWKCF', 'Changes_When_Titlecased', 'CWT', 'Changes_When_Uppercased', 'CWU', 'Dash',
+		'Default_Ignorable_Code_Point', 'DI', 'Deprecated', 'Dep', 'Diacritic', 'Dia', 'Emoji', 'Emoji_Component',
+		'EComp', 'Emoji_Modifier', 'EMod', 'Emoji_Modifier_Base', 'EBase', 'Emoji_Presentation', 'EPres',
+		'Extended_Pictographic', 'ExtPict', 'Extender', 'Ext', 'Grapheme_Base', 'Gr_Base', 'Grapheme_Extend',
+		'Gr_Ext', 'Hex_Digit', 'Hex', 'IDS_Binary_Operator', 'IDSB', 'IDS_Trinary_Operator', 'IDST',
+		'ID_Continue', 'IDC', 'ID_Start', 'IDS', 'Ideographic', 'Ideo', 'Join_Control', 'Join_C',
+		'Logical_Order_Exception', 'LOE', 'Lowercase', 'Lower', 'Math', 'Noncharacter_Code_Point', 'NChar',
+		'Pattern_Syntax', 'Pat_Syn', 'Pattern_White_Space', 'Pat_WS', 'Quotation_Mark', 'QMark', 'Radical',
+		'Regional_Indicator', 'RI', 'Sentence_Terminal', 'STerm', 'Soft_Dotted', 'SD', 'Terminal_Punctuation',
+		'Term', 'Unified_Ideograph', 'UIdeo', 'Uppercase', 'Upper', 'Variation_Selector', 'VS', 'White_Space',
+		'space', 'XID_Continue', 'XIDC', 'XID_Start', 'XIDS',
+	];
+	/**
+	 * Scripts as Script=Latin or sc=Latn. PCRE also takes them without Script= and in any case,
+	 * JavaScript only in the exact spelling.
+	 */
+	private const SCRIPT_PROPERTY = '/^(?:Script|sc|Script_Extensions|scx)=(?:[A-Z][a-z]{3}|[A-Z][a-z]+(?:_[A-Z][a-z]*)*)$/D';
+
+	/** @var array<string, ?string> */
+	private static array $translated = [];
 
 	/**
 	 * A description of the first construct JavaScript cannot run the same way, or null.
@@ -34,6 +78,9 @@ class PortablePatternCheck {
 		$inClass = false;
 		$classStart = 0;
 		$previousWasQuantifier = false;
+		$previousWasAssertion = false;
+		/** @var list<bool> $groupIsLookaround */
+		$groupIsLookaround = [];
 
 		for ($i = 0; $i < $count; $i++) {
 			$character = $characters[$i];
@@ -42,6 +89,7 @@ class PortablePatternCheck {
 				if ($problem !== null) {
 					return $problem;
 				}
+				$previousWasAssertion = !$inClass && in_array($characters[$i + 1], ['b', 'B'], true);
 				$i += self::escapeLength($characters, $i) - 1;
 				$previousWasQuantifier = false;
 				continue;
@@ -57,6 +105,13 @@ class PortablePatternCheck {
 				continue;
 			}
 
+			$isQuantifier = in_array($character, ['*', '+', '?'], true)
+				|| ($character === '{' && self::quantifierLength($characters, $i) > 0);
+			if ($isQuantifier && $previousWasAssertion) {
+				return 'a quantifier after an assertion such as ^, \\b or (?=…)';
+			}
+			$previousWasAssertion = false;
+
 			if ($character === '[') {
 				$classStart = ($characters[$i + 1] ?? '') === '^' ? $i + 2 : $i + 1;
 				if (($characters[$classStart] ?? '') === ']') {
@@ -71,6 +126,17 @@ class PortablePatternCheck {
 				if ($problem !== null) {
 					return $problem;
 				}
+				$groupIsLookaround[] = self::opensLookaround($characters, $i);
+				$previousWasQuantifier = false;
+				continue;
+			}
+			if ($character === ')') {
+				$previousWasAssertion = array_pop($groupIsLookaround) === true;
+				$previousWasQuantifier = false;
+				continue;
+			}
+			if ($character === '^' || $character === '$') {
+				$previousWasAssertion = true;
 				$previousWasQuantifier = false;
 				continue;
 			}
@@ -100,12 +166,93 @@ class PortablePatternCheck {
 	}
 
 	/**
+	 * The pattern as PCRE has to read it to match what JavaScript matches, with the flags to pass
+	 * along (m is taken care of in the pattern), or null when the pattern is not portable.
+	 *
+	 * @return array{string, string}|null
+	 */
+	public static function toPcre(string $pattern, string $flags): ?array {
+		$key = $flags . "\x01" . $pattern;
+		if (!array_key_exists($key, self::$translated)) {
+			if (count(self::$translated) >= 256) {
+				self::$translated = [];
+			}
+			self::$translated[$key] = self::findIncompatibility($pattern) === null ? self::translate($pattern, $flags) : null;
+		}
+		$translated = self::$translated[$key];
+		return $translated === null ? null : [$translated, str_replace('m', '', $flags)];
+	}
+
+	private static function translate(string $pattern, string $flags): string {
+		$characters = mb_str_split($pattern, 1, 'UTF-8');
+		$count = count($characters);
+		$dotAll = str_contains($flags, 's');
+		$multiline = str_contains($flags, 'm');
+		$inClass = false;
+		$classStart = 0;
+		$translated = '';
+
+		for ($i = 0; $i < $count; $i++) {
+			$character = $characters[$i];
+			if ($character === '\\') {
+				$length = self::escapeLength($characters, $i);
+				$escape = implode('', array_slice($characters, $i, $length));
+				$translated .= self::translateEscape($escape, $inClass);
+				$i += $length - 1;
+				continue;
+			}
+			if ($inClass) {
+				if ($character === ']' && $i > $classStart) {
+					$inClass = false;
+				}
+				$translated .= $character;
+				continue;
+			}
+			if ($character === '[') {
+				$classStart = ($characters[$i + 1] ?? '') === '^' ? $i + 2 : $i + 1;
+				$inClass = true;
+				$translated .= $character;
+				continue;
+			}
+			$translated .= match (true) {
+				$character === '.' && !$dotAll => '[^' . self::LINE_TERMINATORS . ']',
+				$character === '^' && $multiline => '(?<![^' . self::LINE_TERMINATORS . '])',
+				$character === '$' && $multiline => '(?![^' . self::LINE_TERMINATORS . '])',
+				default => $character,
+			};
+		}
+		return $translated;
+	}
+
+	private static function translateEscape(string $escape, bool $inClass): string {
+		$letter = substr($escape, 1, 1);
+		if ($letter === 's') {
+			return $inClass ? self::WHITESPACE : '[' . self::WHITESPACE . ']';
+		}
+		if ($letter === 'S') {
+			// findIncompatibility() refuses \S inside a class
+			return '[^' . self::WHITESPACE . ']';
+		}
+		// a back-reference to a group that did not take part matches the empty string in JavaScript
+		if (!$inClass && preg_match('/^\\\\([1-9])$/', $escape, $match) === 1) {
+			return '(?(' . $match[1] . ')' . $escape . '|)';
+		}
+		if (!$inClass && preg_match('/^\\\\k<([A-Za-z_][A-Za-z0-9_]*)>$/', $escape, $match) === 1) {
+			return '(?(<' . $match[1] . '>)' . $escape . '|)';
+		}
+		return $escape;
+	}
+
+	/**
 	 * @param list<string> $characters
 	 */
 	private static function checkEscape(array $characters, int $i, bool $inClass): ?string {
 		$next = $characters[$i + 1] ?? '';
 		if ($next === '') {
 			return 'a \\ at the end of the pattern';
+		}
+		if ($next === 'S' && $inClass) {
+			return '\\S inside a character class; write the characters it should not match as [^…]';
 		}
 		if (in_array($next, self::PORTABLE_ESCAPES, true) || str_contains(self::SYNTAX_CHARACTERS, $next)) {
 			return null;
@@ -124,7 +271,10 @@ class PortablePatternCheck {
 			return null;
 		}
 		if (!$inClass && preg_match('/^[1-9]$/', $next) === 1) {
-			return null;
+			// \10 is a back-reference in JavaScript and may be an octal escape in PCRE
+			return preg_match('/^[0-9]$/', $characters[$i + 2] ?? '') === 1
+				? 'a back-reference followed by a digit such as \\10; use a named group and \\k<name>'
+				: null;
 		}
 		if ($next === 'x') {
 			return self::followedBy($characters, $i + 2, '/^[0-9A-Fa-f]{2}/') ? null : '\\x{…} or \\x without two hexadecimal digits; write the character itself';
@@ -133,12 +283,30 @@ class PortablePatternCheck {
 			return '\\u, which only JavaScript knows; write the character itself';
 		}
 		if ($next === 'p' || $next === 'P') {
-			return self::followedBy($characters, $i + 2, '/^\{[A-Za-z_=]+\}/') ? null : '\\' . $next . ' without {…}, such as \\' . $next . 'L';
+			return self::checkProperty($characters, $i);
 		}
 		if ($next === 'k' && !$inClass) {
 			return self::followedBy($characters, $i + 2, '/^<[A-Za-z_][A-Za-z0-9_]*>/') ? null : '\\k without <name>';
 		}
 		return 'the escape \\' . $next . ', which only PCRE knows or reads differently';
+	}
+
+	/**
+	 * @param list<string> $characters
+	 */
+	private static function checkProperty(array $characters, int $i): ?string {
+		$next = $characters[$i + 1];
+		$rest = implode('', array_slice($characters, $i + 2, self::LOOKAHEAD));
+		if (preg_match('/^\{([A-Za-z_=]+)\}/', $rest, $match) !== 1) {
+			return '\\' . $next . ' without {…}, such as \\' . $next . 'L';
+		}
+		$property = $match[1];
+		if (in_array($property, self::GENERAL_CATEGORIES, true)
+			|| in_array($property, self::BINARY_PROPERTIES, true)
+			|| preg_match(self::SCRIPT_PROPERTY, $property) === 1) {
+			return null;
+		}
+		return 'the property \\' . $next . '{' . $property . '}; use a short category such as \\' . $next . '{L} or a script such as \\' . $next . '{Script=Latin}';
 	}
 
 	/**
@@ -148,7 +316,7 @@ class PortablePatternCheck {
 	 */
 	private static function escapeLength(array $characters, int $i): int {
 		$next = $characters[$i + 1] ?? '';
-		$rest = implode('', array_slice($characters, $i + 2, 12));
+		$rest = implode('', array_slice($characters, $i + 2, self::LOOKAHEAD));
 		return match (true) {
 			$next === 'c' => 3,
 			$next === 'x' => 4,
@@ -191,6 +359,19 @@ class PortablePatternCheck {
 	}
 
 	/**
+	 * @param list<string> $characters
+	 */
+	private static function opensLookaround(array $characters, int $i): bool {
+		$opener = implode('', array_slice($characters, $i, 4));
+		foreach (self::LOOKAROUND_OPENERS as $lookaround) {
+			if (str_starts_with($opener, $lookaround)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The length of a quantifier {n}, {n,} or {n,m} starting at $i, or 0 when there is none.
 	 *
 	 * @param list<string> $characters
@@ -204,6 +385,6 @@ class PortablePatternCheck {
 	 * @param list<string> $characters
 	 */
 	private static function followedBy(array $characters, int $from, string $pattern): bool {
-		return preg_match($pattern, implode('', array_slice($characters, $from, 12))) === 1;
+		return preg_match($pattern, implode('', array_slice($characters, $from, self::LOOKAHEAD))) === 1;
 	}
 }

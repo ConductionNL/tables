@@ -132,8 +132,9 @@ class FormatRuleEvaluator {
 	}
 
 	/**
-	 * Whether a string value matches an unanchored pattern. $ only matches at the very end, as in
-	 * JavaScript, unless the m flag is given. Values that are not strings never match.
+	 * Whether a string value matches an unanchored pattern, the way JavaScript matches it: a
+	 * portable pattern is rewritten by PortablePatternCheck::toPcre() first. $ only matches at the
+	 * very end unless the m flag is given. Values that are not strings never match.
 	 *
 	 * @throws FormatRuleError
 	 */
@@ -148,7 +149,8 @@ class FormatRuleEvaluator {
 			return false;
 		}
 
-		$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pattern . self::PATTERN_DELIMITER . 'D' . $flags, $value);
+		[$pcrePattern, $pcreFlags] = PortablePatternCheck::toPcre($pattern, $flags) ?? [$pattern, $flags];
+		$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pcrePattern . self::PATTERN_DELIMITER . 'D' . $pcreFlags, $value);
 		if ($result === false) {
 			if (preg_last_error() === PREG_BAD_UTF8_ERROR) {
 				return false;

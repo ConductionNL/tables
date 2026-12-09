@@ -16,7 +16,14 @@
 		"^[\\b\\-\\]]$",
 		"^\\/\\{\\}\\[\\]$",
 		"^(a)\\1$",
-		"^.{2,}$"
+		"^.{2,}$",
+		"^\\p{Script=Latin}+$",
+		"^\\p{sc=Latn}\\p{Script_Extensions=Latin}$",
+		"^\\p{Lu}\\P{N}\\p{Any}$",
+		"^(?<a_long_group_name>[0-9]{4})-\\k<a_long_group_name>$",
+		"^[\\s\\d]+$",
+		"^\\S+$",
+		"^(a)?b\\1$"
 	],
 	"refused": [
 		{"pattern": "^a++$", "uses": "possessive quantifiers"},
@@ -46,6 +53,36 @@
 		{"pattern": "(a)(?(1)b|c)", "uses": "conditional groups"},
 		{"pattern": "(a(?R)?b)", "uses": "recursion"},
 		{"pattern": "abc\\", "uses": "a \\ at the end"},
-		{"pattern": "[abc", "uses": "a character class that is not closed"}
+		{"pattern": "[abc", "uses": "a character class that is not closed"},
+		{"pattern": "^\\p{Latin}$", "uses": "the property \\p{Latin}"},
+		{"pattern": "^\\p{Xan}$", "uses": "the property \\p{Xan}"},
+		{"pattern": "^\\p{Letter}$", "uses": "the property \\p{Letter}"},
+		{"pattern": "(?=a)*b", "uses": "a quantifier after an assertion"},
+		{"pattern": "(?<=a)+b", "uses": "a quantifier after an assertion"},
+		{"pattern": "^*a", "uses": "a quantifier after an assertion"},
+		{"pattern": "a\\b{2}", "uses": "a quantifier after an assertion"},
+		{"pattern": "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\\10", "uses": "a back-reference followed by a digit"},
+		{"pattern": "^[\\S]$", "uses": "\\S inside a character class"}
+	],
+	"matches": [
+		{"pattern": "^.$", "flags": "", "value": "\r", "matches": false},
+		{"pattern": "^.$", "flags": "", "value": "\u2028", "matches": false},
+		{"pattern": "^.$", "flags": "", "value": "\n", "matches": false},
+		{"pattern": "^.$", "flags": "s", "value": "\r", "matches": true},
+		{"pattern": "^[.]$", "flags": "", "value": ".", "matches": true},
+		{"pattern": "^\\s$", "flags": "", "value": "\u00a0", "matches": true},
+		{"pattern": "^\\s$", "flags": "", "value": "\ufeff", "matches": true},
+		{"pattern": "^[\\s]$", "flags": "", "value": "\u3000", "matches": true},
+		{"pattern": "^[^\\s]$", "flags": "", "value": "\u00a0", "matches": false},
+		{"pattern": "^\\S+$", "flags": "", "value": "a\u00a0b", "matches": false},
+		{"pattern": "^\\S+$", "flags": "", "value": "ab", "matches": true},
+		{"pattern": "^a$", "flags": "m", "value": "a\rb", "matches": true},
+		{"pattern": "^b$", "flags": "m", "value": "a\u2028b", "matches": true},
+		{"pattern": "^b$", "flags": "m", "value": "ab", "matches": false},
+		{"pattern": "^a$", "flags": "", "value": "a\n", "matches": false},
+		{"pattern": "^(a)?b\\1$", "flags": "", "value": "b", "matches": true},
+		{"pattern": "^(a)?b\\1$", "flags": "", "value": "aba", "matches": true},
+		{"pattern": "^(?<x>a)?b\\k<x>$", "flags": "", "value": "b", "matches": true},
+		{"pattern": "^(?<x>a)?b\\k<x>$", "flags": "", "value": "ab", "matches": false}
 	]
 }
