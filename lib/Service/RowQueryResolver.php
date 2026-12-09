@@ -14,6 +14,7 @@ use DateTimeZone;
 use OCA\Tables\Constants\FilterOperator;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Model\RowExtension;
 use OCA\Tables\Model\RowListQuery;
 
 /**
@@ -26,7 +27,7 @@ use OCA\Tables\Model\RowListQuery;
  *
  * @psalm-type ResolvedFilter = array{columnId: int, operator: string, value: string, literal?: true}
  * @psalm-type ResolvedSortRule = array{columnId: int, mode: 'ASC'|'DESC'}
- * @psalm-type RowListCriteria = array{columnIds: list<int>, filter: list<list<ResolvedFilter>>, sort: list<ResolvedSortRule>, matchesNothing: bool}
+ * @psalm-type RowListCriteria = array{columnIds: list<int>, filter: list<list<ResolvedFilter>>, sort: list<ResolvedSortRule>, matchesNothing: bool, extendColumnIds: list<int>}
  */
 class RowQueryResolver {
 	public const META_FIELDS = [
@@ -123,12 +124,48 @@ class RowQueryResolver {
 		);
 		$searchFilters = $query->search === null ? [null] : $this->buildSearchFilters($query->search, $columns);
 
+		$columnIds = $this->resolveFields($query->fields, $columns, $columnsByName);
+
 		return [
-			'columnIds' => $this->resolveFields($query->fields, $columns, $columnsByName),
+			'columnIds' => $columnIds,
 			'filter' => $this->combineFilters($viewFilter, $requestFilters, $searchFilters),
 			'sort' => $query->sort === [] ? $defaultSort : $this->resolveSort($query->sort, $columnsByName),
 			'matchesNothing' => $searchFilters === [],
+			'extendColumnIds' => $this->resolveExtension($query->extend, $columns, $columnIds),
 		];
+	}
+
+	/**
+	 * The relation columns to extend, named as in the object shape: by technical name, or
+	 * as column_{id} for a column without one.
+	 *
+	 * @param Column[] $columns the columns the user can see
+	 * @param list<int>|null $returnedColumnIds the ids of the columns that are returned, null for all of them:
+	 *                                          a relation that is not returned cannot be extended
+	 * @return list<int>
+	 * @throws BadRequestError
+	 */
+	public function resolveExtension(RowExtension $extension, array $columns, ?array $returnedColumnIds = null): array {
+		$columnsByName = [];
+		foreach ($columns as $column) {
+			$columnsByName[RowObjectInputConverter::nameOf($column)] = $column;
+		}
+
+		$columnIds = [];
+		foreach ($extension->fields as $field) {
+			$column = $columnsByName[$field] ?? null;
+			if ($column === null) {
+				throw new BadRequestError(sprintf('%s is not a column of this table or view.', $field));
+			}
+			if ($column->getType() !== Column::TYPE_RELATION) {
+				throw new BadRequestError(sprintf('%s is not a relation, only relations can be extended.', $field));
+			}
+			if ($returnedColumnIds !== null && !in_array($column->getId(), $returnedColumnIds, true)) {
+				throw new BadRequestError(sprintf('%s is not among the fields, only a returned relation can be extended.', $field));
+			}
+			$columnIds[] = $column->getId();
+		}
+		return $columnIds;
 	}
 
 	/**

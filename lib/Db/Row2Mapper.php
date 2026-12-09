@@ -907,6 +907,79 @@ class Row2Mapper {
 	}
 
 	/**
+	 * The ids among the given ones of the rows in the view: in its table and matching its
+	 * filter, as isRowInViewPresent() decides for one row.
+	 *
+	 * @param int[] $rowIds
+	 * @return list<int>
+	 * @throws InternalError
+	 */
+	public function findIdsInView(array $rowIds, View $view, string $userId): array {
+		return $this->findIdsAmong($rowIds, $view->getTableId(), $view->getFilterArray(), $userId);
+	}
+
+	/**
+	 * The ids among the given ones of the rows in the table.
+	 *
+	 * @param int[] $rowIds
+	 * @return list<int>
+	 * @throws InternalError
+	 */
+	public function findIdsInTable(array $rowIds, int $tableId): array {
+		return $this->findIdsAmong($rowIds, $tableId, [], '');
+	}
+
+	/**
+	 * @param int[] $rowIds
+	 * @return list<int>
+	 * @throws InternalError
+	 */
+	private function findIdsAmong(array $rowIds, int $tableId, array $filter, string $userId): array {
+		if ($rowIds === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('sleeves.id')
+			->from('tables_row_sleeves', 'sleeves')
+			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->in('sleeves.id', $qb->createParameter('chunk')));
+		if ($filter) {
+			$this->addFilterToQuery($qb, $filter, $userId);
+		}
+
+		$foundIds = [];
+		try {
+			foreach (array_chunk(array_values(array_unique($rowIds)), self::DB_CHUNK_SIZE) as $chunk) {
+				$qb->setParameter('chunk', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+				$result = $qb->executeQuery();
+				$chunkIds = [];
+				while (($rowId = $result->fetchOne()) !== false) {
+					$chunkIds[] = (int)$rowId;
+				}
+				$result->closeCursor();
+				$foundIds[] = $chunkIds;
+			}
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		return array_merge(...$foundIds);
+	}
+
+	/**
+	 * The rows with the given ids, with the cells of the given columns, in no particular order.
+	 *
+	 * @param int[] $rowIds
+	 * @param int[] $columnIds
+	 * @return Row2[]
+	 * @throws InternalError
+	 */
+	public function findByIds(array $rowIds, array $columnIds): array {
+		$this->columnMapper->preloadColumns($columnIds);
+		return $this->getRows($rowIds, $columnIds);
+	}
+
+	/**
 	 * @param array<string> $userIds
 	 * @return list<string>
 	 */
