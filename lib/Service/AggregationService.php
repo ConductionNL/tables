@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use OCA\Tables\Constants\AggregateOrder;
 use OCA\Tables\Constants\UsergroupType;
 use OCA\Tables\Db\Column;
@@ -19,16 +21,18 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
+use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\AggregateKey;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Model\RowListQuery;
+use OCP\Config\IUserConfig;
 use Psr\Log\LoggerInterface;
 
 /**
  * Counts, sums and compares the values of the rows of a table or view in the database, in
- * total or per group of a column's values. The rows are those the rows listing returns for
- * the same filter and search.
+ * total, per group of a column's values or per period of a date and time. The rows are
+ * those the rows listing returns for the same filter and search.
  *
  * A row counts in the group of each value it holds, so on a column with several values per
  * row the groups can hold more rows than there are. A row without a value has the default of
@@ -39,15 +43,33 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type AggregateGroup from RowAggregateMapper
  * @psalm-type AggregateValue = array{rows: int, columns: array<int, ColumnAggregate>}
  * @psalm-type GroupValue = array{key: ?string, label: ?string, type: ?string, rows: int, columns: array<int, ColumnAggregate>}
+ * @psalm-type BucketValue = array{start: string, end: string, rows: int, columns: array<int, ColumnAggregate>}
  */
 class AggregationService {
 	public const DEFAULT_GROUPS = 100;
 	public const MAX_GROUPS = 1000;
+	public const MAX_BUCKETS = 1000;
+	public const INTERVALS = ['DAY', 'WEEK', 'MONTH', 'YEAR'];
 	private const USERGROUP_TYPES = [UsergroupType::USER => 'user', UsergroupType::GROUP => 'group', UsergroupType::CIRCLE => 'team'];
+	// the characters of a stored date and time that a period needs, as YYYY-MM-DD HH:MM
+	private const PREFIX_YEAR = 4;
+	private const PREFIX_MONTH = 7;
+	private const PREFIX_DAY = 10;
+	private const PREFIX_HOUR = 13;
+	private const PREFIX_MINUTE = 16;
+	private const PREFIX_FORMATS = [
+		self::PREFIX_YEAR => '!Y',
+		self::PREFIX_MONTH => '!Y-m',
+		self::PREFIX_DAY => '!Y-m-d',
+		self::PREFIX_HOUR => '!Y-m-d H',
+		self::PREFIX_MINUTE => '!Y-m-d H:i',
+	];
 
 	public function __construct(
 		private readonly RowService $rowService,
 		private readonly RowAggregateMapper $aggregateMapper,
+		private readonly InstanceTimezone $instanceTimezone,
+		private readonly IUserConfig $userConfig,
 		private readonly UserHelper $userHelper,
 		private readonly GroupHelper $groupHelper,
 		private readonly CircleHelper $circleHelper,
@@ -126,6 +148,78 @@ class AggregationService {
 			$groups = array_values(array_filter($groups, static fn (array $group): bool => $group['key'] !== null));
 		}
 		return array_slice($groups, 0, $limit);
+	}
+
+	/**
+	 * The periods of a date and time column, or of createdAt or updatedAt, in the timezone,
+	 * from the first to the last period with rows, or from and to as dates in the
+	 * timezone, with the periods between them that have no rows.
+	 *
+	 * @param Column|int $time a date and time column or the id of a meta time
+	 * @param 'DAY'|'WEEK'|'MONTH'|'YEAR' $interval
+	 * @param Column[] $measureColumns
+	 * @return list<BucketValue>
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 */
+	public function timeseries(AggregateTarget $target, Column|int $time, string $interval, DateTimeZone $timezone, ?string $from, ?string $to, array $measureColumns): array {
+		$firstDay = $from === null ? null : $this->parseDate('from', $from, $timezone);
+		$lastDay = $to === null ? null : $this->parseDate('to', $to, $timezone);
+		if ($firstDay !== null && $lastDay !== null && $lastDay < $firstDay) {
+			throw new BadRequestError('to lies before from.');
+		}
+		$afterLastDay = $lastDay?->modify('+1 day');
+		if ($firstDay !== null && $afterLastDay !== null) {
+			$this->assertBucketCount($this->bucketStart($firstDay, $interval), $afterLastDay, $interval);
+		}
+
+		$partials = [];
+		if (!$target->matchesNothing) {
+			$partials = $this->timePartials($target, $time, $interval, $timezone, $firstDay, $afterLastDay, $measureColumns);
+		}
+
+		$buckets = [];
+		foreach ($partials as $partial) {
+			$start = $this->bucketStart($partial['day'], $interval)->format('Y-m-d');
+			$part = ['rows' => $partial['rows'], 'columns' => $partial['columns']];
+			$buckets[$start] = isset($buckets[$start]) ? $this->mergePartials($buckets[$start], $part, $measureColumns) : $part;
+		}
+		ksort($buckets, SORT_STRING);
+		if ($buckets === [] && ($firstDay === null || $afterLastDay === null)) {
+			return [];
+		}
+
+		$current = $this->bucketStart($firstDay ?? new DateTimeImmutable(array_key_first($buckets), $timezone), $interval);
+		$end = $afterLastDay ?? $this->nextBucket(new DateTimeImmutable((string)array_key_last($buckets), $timezone), $interval);
+		$this->assertBucketCount($current, $end, $interval);
+		$series = [];
+		while ($current < $end) {
+			$next = $this->nextBucket($current, $interval);
+			$found = $buckets[$current->format('Y-m-d')] ?? ['rows' => 0, 'columns' => $this->emptyColumns($measureColumns)];
+			$series[] = ['start' => $current->format('Y-m-d'), 'end' => $next->format('Y-m-d'), 'rows' => $found['rows'], 'columns' => $found['columns']];
+			$current = $next;
+		}
+		return $series;
+	}
+
+	/**
+	 * The timezone periods are counted in: the requested one, else the user's, else the
+	 * instance's.
+	 *
+	 * @throws BadRequestError for a name that is no IANA timezone
+	 */
+	public function timezoneFor(string $userId, ?string $requested): DateTimeZone {
+		if ($requested !== null) {
+			if (!in_array($requested, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
+				throw new BadRequestError(sprintf('%s is no IANA timezone.', $requested));
+			}
+			return new DateTimeZone($requested);
+		}
+		$userTimezone = $this->userConfig->getValueString($userId, 'core', 'timezone');
+		if ($userTimezone !== '' && in_array($userTimezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
+			return new DateTimeZone($userTimezone);
+		}
+		return $this->instanceTimezone->get();
 	}
 
 	/**
@@ -246,6 +340,130 @@ class AggregationService {
 			$groups[] = ['key' => $key, 'label' => $label, 'type' => $type, 'rows' => $group['rows'], 'columns' => $group['columns']];
 		}
 		return $groups;
+	}
+
+	/**
+	 * The rows per stored day, hour or minute, each with the local day it falls on.
+	 *
+	 * The periods are counted in SQL on the stored text where the timezone does not
+	 * matter: for dates, and for times stored in the timezone of the periods. Otherwise
+	 * the rows are counted per stored hour, or per minute for a timezone whose offset is
+	 * no whole number of hours, and those are added up per local day here.
+	 *
+	 * @param Column[] $measureColumns
+	 * @return list<array{day: DateTimeImmutable, rows: int, columns: array<int, ColumnAggregate>}>
+	 * @throws InternalError
+	 */
+	private function timePartials(AggregateTarget $target, Column|int $time, string $interval, DateTimeZone $timezone, ?DateTimeImmutable $firstDay, ?DateTimeImmutable $afterLastDay, array $measureColumns): array {
+		$isDate = $time instanceof Column && $time->getSubtype() === Column::SUBTYPE_DATETIME_DATE;
+		$storedTimezone = $time instanceof Column ? $this->instanceTimezone->get() : new DateTimeZone('UTC');
+		$isLocal = $isDate || $storedTimezone->getName() === $timezone->getName();
+		$storedFormat = $time instanceof Column ? ($isDate ? 'Y-m-d' : 'Y-m-d H:i') : 'Y-m-d H:i:s';
+		$from = $firstDay === null ? null : ($isDate ? $firstDay : $firstDay->setTimezone($storedTimezone))->format($storedFormat);
+		$to = $afterLastDay === null ? null : ($isDate ? $afterLastDay : $afterLastDay->setTimezone($storedTimezone))->format($storedFormat);
+
+		$prefixLength = $isLocal
+			? match ($interval) {
+				'YEAR' => self::PREFIX_YEAR,
+				'MONTH' => self::PREFIX_MONTH,
+				default => self::PREFIX_DAY,
+			}
+		: self::PREFIX_HOUR;
+		$found = $this->timeGroups($target, $time, $prefixLength, $from, $to, $measureColumns);
+		if (!$isLocal && !$this->hasWholeHourOffsets([$storedTimezone, $timezone], $found)) {
+			$prefixLength = self::PREFIX_MINUTE;
+			$found = $this->timeGroups($target, $time, $prefixLength, $from, $to, $measureColumns);
+		}
+
+		$partials = [];
+		foreach ($found as $group) {
+			$stored = DateTimeImmutable::createFromFormat(self::PREFIX_FORMATS[$prefixLength], (string)$group['key'][0], $isLocal ? $timezone : $storedTimezone);
+			if ($stored === false) {
+				continue;
+			}
+			$local = $stored->setTimezone($timezone);
+			$partials[] = ['day' => $local->setTime(0, 0), 'rows' => $group['rows'], 'columns' => $group['columns']];
+		}
+		return $partials;
+	}
+
+	/**
+	 * @param Column[] $measureColumns
+	 * @return list<AggregateGroup>
+	 * @throws InternalError
+	 */
+	private function timeGroups(AggregateTarget $target, Column|int $time, int $prefixLength, ?string $from, ?string $to, array $measureColumns): array {
+		$key = $time instanceof Column
+			? AggregateKey::ofColumnPrefix($time, $prefixLength, $from, $to)
+			: AggregateKey::ofMetaPrefix($time, $prefixLength, $from, $to);
+		return $this->aggregate($target, $measureColumns, $key);
+	}
+
+	/**
+	 * Whether the timezones are a whole number of hours from UTC over the stored hours found,
+	 * so that an hour stored in one is an hour in the other.
+	 *
+	 * @param DateTimeZone[] $timezones
+	 * @param list<AggregateGroup> $found
+	 */
+	private function hasWholeHourOffsets(array $timezones, array $found): bool {
+		$hours = array_filter(array_map(static fn (array $group): ?string => $group['key'][0], $found));
+		if ($hours === []) {
+			return true;
+		}
+		$utc = new DateTimeZone('UTC');
+		$first = (new DateTimeImmutable(substr(min($hours), 0, 10), $utc))->modify('-2 days')->getTimestamp();
+		$last = (new DateTimeImmutable(substr(max($hours), 0, 10), $utc))->modify('+2 days')->getTimestamp();
+		foreach ($timezones as $timezone) {
+			foreach ($timezone->getTransitions($first, $last) ?: [] as $transition) {
+				if ($transition['offset'] % 3600 !== 0) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function parseDate(string $name, string $date, DateTimeZone $timezone): DateTimeImmutable {
+		$parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $timezone);
+		if ($parsed === false || $parsed->format('Y-m-d') !== $date) {
+			throw new BadRequestError(sprintf('%s must be a date as YYYY-MM-DD.', $name));
+		}
+		return $parsed;
+	}
+
+	private function bucketStart(DateTimeImmutable $day, string $interval): DateTimeImmutable {
+		$day = $day->setTime(0, 0);
+		return match ($interval) {
+			'WEEK' => $day->modify('-' . ((int)$day->format('N') - 1) . ' days'),
+			'MONTH' => $day->setDate((int)$day->format('Y'), (int)$day->format('m'), 1),
+			'YEAR' => $day->setDate((int)$day->format('Y'), 1, 1),
+			default => $day,
+		};
+	}
+
+	private function nextBucket(DateTimeImmutable $start, string $interval): DateTimeImmutable {
+		return match ($interval) {
+			'WEEK' => $start->modify('+1 week'),
+			'MONTH' => $start->modify('first day of next month'),
+			'YEAR' => $start->modify('+1 year'),
+			default => $start->modify('+1 day'),
+		};
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function assertBucketCount(DateTimeImmutable $start, DateTimeImmutable $end, string $interval): void {
+		$count = 0;
+		for ($current = $start; $current < $end; $current = $this->nextBucket($current, $interval)) {
+			if (++$count > self::MAX_BUCKETS) {
+				throw new BadRequestError(sprintf('A timeseries has at most %d periods, choose a longer interval or a shorter range.', self::MAX_BUCKETS));
+			}
+		}
 	}
 
 	/**

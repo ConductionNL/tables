@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use OCA\Tables\Constants\AggregateOrder;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Model\AggregateKey;
@@ -30,6 +32,16 @@ use Psr\Log\LoggerInterface;
  */
 class RowAggregateMapper {
 	private const TEXT_STORAGE_TYPES = [Column::TYPE_TEXT, Column::TYPE_DATETIME, Column::TYPE_SELECTION, Column::TYPE_USERGROUP];
+	private const META_TIME_COLUMNS = [
+		Column::TYPE_META_CREATED_AT => 'created_at',
+		Column::TYPE_META_UPDATED_AT => 'last_edit_at',
+	];
+	// the formats of the first characters of YYYY-MM-DD HH:MM, per platform
+	private const META_TIME_FORMATS = [
+		IDBConnection::PLATFORM_MYSQL => [4 => '%Y', 7 => '%Y-%m', 10 => '%Y-%m-%d', 13 => '%Y-%m-%d %H', 16 => '%Y-%m-%d %H:%i'],
+		IDBConnection::PLATFORM_SQLITE => [4 => '%Y', 7 => '%Y-%m', 10 => '%Y-%m-%d', 13 => '%Y-%m-%d %H', 16 => '%Y-%m-%d %H:%M'],
+		IDBConnection::PLATFORM_POSTGRES => [4 => 'YYYY', 7 => 'YYYY-MM', 10 => 'YYYY-MM-DD', 13 => 'YYYY-MM-DD HH24', 16 => 'YYYY-MM-DD HH24:MI'],
+	];
 
 	public function __construct(
 		private readonly IDBConnection $db,
@@ -60,7 +72,7 @@ class RowAggregateMapper {
 		// a sum needs each value of a row once; without sums the values are joined as stored, which
 		// is faster, and the rows are counted distinct
 		$joinsDistinctValues = array_filter($measureColumns, fn (Column $column): bool => $column->getStorageType() === Column::TYPE_NUMBER && !$this->hasSeveralValues($column)) !== [];
-		$countsDistinctRows = $key !== null && $this->hasSeveralValues($key->column) && !$joinsDistinctValues;
+		$countsDistinctRows = $key?->column !== null && $this->hasSeveralValues($key->column) && !$joinsDistinctValues;
 		$rowCount = $countsDistinctRows ? 'COUNT(DISTINCT ' . $qb->getColumnName('id', 'sleeves') . ')' : 'COUNT(*)';
 
 		$qb->selectAlias($qb->createFunction($rowCount), 'row_count')
@@ -104,10 +116,14 @@ class RowAggregateMapper {
 	 * @return list<string>
 	 */
 	private function addKey(IQueryBuilder $qb, AggregateKey $key, bool $joinsDistinctValues): array {
+		if ($key->column === null) {
+			return [$this->addMetaTimeKey($qb, $key)];
+		}
+
 		$column = $key->column;
 		$storageType = $column->getStorageType();
 		$hasDistinctValues = $joinsDistinctValues && $this->hasSeveralValues($column);
-		$default = $this->defaultLiteral($qb, $column);
+		$default = $key->onlyWithValue ? null : $this->defaultLiteral($qb, $column);
 		if ($hasDistinctValues) {
 			$values = $this->db->getQueryBuilder();
 			$values->selectDistinct('row_id')
@@ -131,14 +147,42 @@ class RowAggregateMapper {
 				...array_filter([$default === null ? $this->valuePresent($qb->getColumnName('value', 'g'), $column) : null]),
 			);
 		}
-		$qb->leftJoin('sleeves', $join, 'g', $condition);
+		if ($key->onlyWithValue) {
+			$qb->innerJoin('sleeves', $join, 'g', $condition);
+		} else {
+			$qb->leftJoin('sleeves', $join, 'g', $condition);
+		}
 
 		$value = $qb->getColumnName('value', 'g');
-		$expressions = [$default === null ? $value : $this->valueOrDefault($value, $column, $default)];
+		if ($key->from !== null) {
+			$qb->andWhere($value . ' >= ' . $qb->createNamedParameter($key->from));
+		}
+		if ($key->to !== null) {
+			$qb->andWhere($value . ' < ' . $qb->createNamedParameter($key->to));
+		}
+
+		$expressions = [match (true) {
+			$default !== null => $this->valueOrDefault($value, $column, $default),
+			$key->prefixLength !== null => 'SUBSTR(' . $value . ', 1, ' . $key->prefixLength . ')',
+			default => $value,
+		}];
 		if ($column->getType() === Column::TYPE_USERGROUP) {
 			$expressions[] = $qb->getColumnName('value_type', 'g');
 		}
 		return $expressions;
+	}
+
+	private function addMetaTimeKey(IQueryBuilder $qb, AggregateKey $key): string {
+		$columnName = self::META_TIME_COLUMNS[$key->metaColumnId] ?? throw new \InvalidArgumentException('Rows have no time with the id ' . (string)$key->metaColumnId . '.');
+		$utc = new DateTimeZone('UTC');
+		$qb->andWhere($qb->expr()->isNotNull('sleeves.' . $columnName));
+		if ($key->from !== null) {
+			$qb->andWhere($qb->expr()->gte('sleeves.' . $columnName, $qb->createNamedParameter(new DateTimeImmutable($key->from, $utc), IQueryBuilder::PARAM_DATE)));
+		}
+		if ($key->to !== null) {
+			$qb->andWhere($qb->expr()->lt('sleeves.' . $columnName, $qb->createNamedParameter(new DateTimeImmutable($key->to, $utc), IQueryBuilder::PARAM_DATE)));
+		}
+		return $this->formatMetaTime($qb->getColumnName($columnName, 'sleeves'), $key->prefixLength ?? 16);
 	}
 
 	/**
@@ -303,6 +347,23 @@ class RowAggregateMapper {
 		}
 		$isMultiSelection = $column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === 'multi';
 		return $isMultiSelection ? $value . ' <> \'\' AND ' . $value . ' <> \'[]\'' : $value . ' <> \'\'';
+	}
+
+	/**
+	 * The first characters of a time in the form YYYY-MM-DD HH:MM.
+	 */
+	private function formatMetaTime(string $column, int $length): string {
+		$platform = $this->db->getDatabaseProvider();
+		if ($platform === IDBConnection::PLATFORM_MARIADB) {
+			$platform = IDBConnection::PLATFORM_MYSQL;
+		}
+		$formats = self::META_TIME_FORMATS[$platform] ?? self::META_TIME_FORMATS[IDBConnection::PLATFORM_POSTGRES];
+		$format = $formats[$length] ?? throw new \InvalidArgumentException('A time is not cut to ' . $length . ' characters.');
+		return match ($platform) {
+			IDBConnection::PLATFORM_MYSQL => 'DATE_FORMAT(' . $column . ', \'' . $format . '\')',
+			IDBConnection::PLATFORM_SQLITE => 'STRFTIME(\'' . $format . '\', ' . $column . ')',
+			default => 'TO_CHAR(' . $column . ', \'' . $format . '\')',
+		};
 	}
 
 }
