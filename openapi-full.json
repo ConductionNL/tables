@@ -469,6 +469,7 @@
                 "type": "object",
                 "required": [
                     "created",
+                    "updated",
                     "replaced",
                     "kept",
                     "unchanged",
@@ -476,6 +477,12 @@
                 ],
                 "properties": {
                     "created": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "updated": {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -531,6 +538,7 @@
                         "enum": [
                             "new",
                             "unchanged",
+                            "refresh",
                             "update",
                             "conflict",
                             "core"
@@ -1340,6 +1348,7 @@
                     "formats",
                     "brokenColumns",
                     "unresolvedRelations",
+                    "warnings",
                     "hasChanges"
                 ],
                 "properties": {
@@ -1445,6 +1454,12 @@
                         }
                     },
                     "unresolvedRelations": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "warnings": {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -9100,7 +9115,7 @@
             "get": {
                 "operationId": "table_schema-export",
                 "summary": "[api v2] Export a table as JSON Schema",
-                "description": "The schema describes a row with one property per column, named as in the object shape. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead.\nThe target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column.",
+                "description": "The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.\nThe target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9141,28 +9156,8 @@
                             "application/json": {
                                 "schema": {
                                     "type": "object",
-                                    "required": [
-                                        "ocs"
-                                    ],
-                                    "properties": {
-                                        "ocs": {
-                                            "type": "object",
-                                            "required": [
-                                                "meta",
-                                                "data"
-                                            ],
-                                            "properties": {
-                                                "meta": {
-                                                    "$ref": "#/components/schemas/OCSMeta"
-                                                },
-                                                "data": {
-                                                    "type": "object",
-                                                    "additionalProperties": {
-                                                        "type": "object"
-                                                    }
-                                                }
-                                            }
-                                        }
+                                    "additionalProperties": {
+                                        "type": "object"
                                     }
                                 }
                             }
@@ -9317,7 +9312,7 @@
             "post": {
                 "operationId": "table_schema-import-as-new-table",
                 "summary": "[api v2] Create a table from a JSON Schema",
-                "description": "Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed as custom formats when they are missing. When one differs from an installed format, an administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace; for anyone else the installed format is kept and a warning says so. Columns whose format stays missing keep their subtype and are broken.\nA relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused.",
+                "description": "Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.\nA relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9832,7 +9827,7 @@
             "post": {
                 "operationId": "table_schema-import-into-table",
                 "summary": "[api v2] Import a JSON Schema into a table",
-                "description": "Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has.",
+                "description": "Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9866,6 +9861,14 @@
                                         "default": {},
                                         "description": "keep or replace, by technical name of a format",
                                         "additionalProperties": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "removeColumns": {
+                                        "type": "array",
+                                        "default": [],
+                                        "description": "Technical names of the columns the import removes, confirming their removal",
+                                        "items": {
                                             "type": "string"
                                         }
                                     }
@@ -9928,7 +9931,7 @@
                         }
                     },
                     "409": {
-                        "description": "Formats would change and have no resolution",
+                        "description": "Columns would be removed without being listed in removeColumns, or formats would change and have no resolution",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9951,7 +9954,8 @@
                                                     "type": "object",
                                                     "required": [
                                                         "message",
-                                                        "conflicts"
+                                                        "conflicts",
+                                                        "removeColumns"
                                                     ],
                                                     "properties": {
                                                         "message": {
@@ -9961,6 +9965,12 @@
                                                             "type": "array",
                                                             "items": {
                                                                 "$ref": "#/components/schemas/FormatPackItem"
+                                                            }
+                                                        },
+                                                        "removeColumns": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
                                                             }
                                                         }
                                                     }
@@ -17087,7 +17097,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid definition",
+                        "description": "Invalid definition, or a change to a format shipped with Tables",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19517,7 +19527,7 @@
                     {
                         "name": "sort",
                         "in": "query",
-                        "description": "Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it, and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view",
+                        "description": "Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it (by the target row id when the labels of its target may not be read), and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view",
                         "schema": {
                             "type": "string",
                             "nullable": true,
@@ -19570,7 +19580,7 @@
                     {
                         "name": "extend",
                         "in": "query",
-                        "description": "Comma separated names of relation columns, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. In the cells shape the value of the cell becomes the target; in XML a target is shaped as a row, with <self/> and an element per column",
+                        "description": "Comma separated names of relation columns among the returned fields, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. In the cells shape the value of the cell becomes the target; in XML a target is shaped as a row, with <self/> and an element per column",
                         "schema": {
                             "type": "string",
                             "nullable": true,
@@ -19665,7 +19675,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid query parameters, an extend that names a field that is no relation column, or the table or view is federated",
+                        "description": "Invalid query parameters, an extend that names a field that is no returned relation column, or the table or view is federated",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -21497,7 +21507,7 @@
                         }
                     },
                     "400": {
-                        "description": "No such pack, it cannot be read, or a resolution is not keep or replace",
+                        "description": "No such pack, it cannot be read, a resolution is not keep or replace, or it replaces a format of another type",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -21866,7 +21876,7 @@
             "post": {
                 "operationId": "format-preview-update",
                 "summary": "[api v2] Preview a change to a format",
-                "description": "Shows how many columns use the format and how many of their stored values would fail the changed definition, without storing it. Stored values stay readable after the change, but writes of failing values are refused.\nThis endpoint requires admin access",
+                "description": "Shows how many columns use the format and how many of their stored values would fail the changed definition or the column's allowed pattern, without storing it. Stored values stay readable after the change, but writes of failing values are refused.\nThis endpoint requires admin access",
                 "tags": [
                     "format"
                 ],
@@ -21985,7 +21995,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid definition",
+                        "description": "Invalid definition, or a change to a format shipped with Tables",
                         "content": {
                             "application/json": {
                                 "schema": {

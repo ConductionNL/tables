@@ -615,7 +615,7 @@ export type paths = {
         };
         /**
          * [api v2] Export a table as JSON Schema
-         * @description The schema describes a row with one property per column, named as in the object shape. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead.
+         * @description The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.
          *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column.
          */
         readonly get: operations["table_schema-export"];
@@ -638,7 +638,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Create a table from a JSON Schema
-         * @description Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed as custom formats when they are missing. When one differs from an installed format, an administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace; for anyone else the installed format is kept and a warning says so. Columns whose format stays missing keep their subtype and are broken.
+         * @description Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.
          *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused.
          */
         readonly post: operations["table_schema-import-as-new-table"];
@@ -679,7 +679,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has.
+         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -1372,6 +1372,7 @@ export type components = {
         };
         readonly FormatPackImport: {
             readonly created: readonly string[];
+            readonly updated: readonly string[];
             readonly replaced: readonly string[];
             readonly kept: readonly string[];
             readonly unchanged: readonly string[];
@@ -1381,7 +1382,7 @@ export type components = {
             readonly technicalName: string;
             readonly label: string;
             /** @enum {string} */
-            readonly status: "new" | "unchanged" | "update" | "conflict" | "core";
+            readonly status: "new" | "unchanged" | "refresh" | "update" | "conflict" | "core";
             readonly version: string;
             readonly installedVersion: string | null;
             readonly installedSource: string | null;
@@ -1632,6 +1633,7 @@ export type components = {
             readonly formats: readonly components["schemas"]["FormatPackItem"][];
             readonly brokenColumns: readonly string[];
             readonly unresolvedRelations: readonly string[];
+            readonly warnings: readonly string[];
             readonly hasChanges: boolean;
         };
         readonly SchemaColumnSummary: {
@@ -5664,12 +5666,7 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly [key: string]: Record<string, never>;
-                            };
-                        };
+                        readonly [key: string]: Record<string, never>;
                     };
                 };
             };
@@ -5986,6 +5983,11 @@ export interface operations {
                     readonly resolution?: {
                         readonly [key: string]: string;
                     };
+                    /**
+                     * @description Technical names of the columns the import removes, confirming their removal
+                     * @default []
+                     */
+                    readonly removeColumns?: readonly string[];
                 };
             };
         };
@@ -6066,7 +6068,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Formats would change and have no resolution */
+            /** @description Columns would be removed without being listed in removeColumns, or formats would change and have no resolution */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -6078,6 +6080,7 @@ export interface operations {
                             readonly data: {
                                 readonly message: string;
                                 readonly conflicts: readonly components["schemas"]["FormatPackItem"][];
+                                readonly removeColumns: readonly string[];
                             };
                         };
                     };
