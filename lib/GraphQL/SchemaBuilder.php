@@ -38,7 +38,7 @@ use OCA\Tables\Vendor\GraphQL\Type\Schema;
  * @psalm-import-type AggregateValue from AggregationService
  */
 class SchemaBuilder {
-	public const DATA_FIELDS = ['value', 'grouped', 'distinct'];
+	public const DATA_FIELDS = ['value', 'grouped', 'timeseries', 'distinct'];
 	public const AGGREGATE_FIELDS = ['count', 'sum', 'avg', 'min', 'max'];
 	public const DATA_FIELD_COMPLEXITY = 20;
 	private const NAME_PATTERN = '/^[_A-Za-z][_0-9A-Za-z]*$/';
@@ -50,6 +50,7 @@ class SchemaBuilder {
 	private ?FilterType $filterType = null;
 	private ?CellValueType $cellValueType = null;
 	private ?EnumType $orderType = null;
+	private ?EnumType $intervalType = null;
 	private ?ObjectType $distinctValueType = null;
 
 	public function __construct(
@@ -70,6 +71,11 @@ class SchemaBuilder {
 				array_map(static fn (AggregateOrder $order): string => $order->value, AggregateOrder::cases()),
 				AggregateOrder::cases(),
 			)),
+		]);
+		$this->intervalType = new EnumType([
+			'name' => 'TablesInterval',
+			'description' => 'A day, an ISO week from Monday, a month or a year',
+			'values' => AggregationService::INTERVALS,
 		]);
 		$this->distinctValueType = new ObjectType([
 			'name' => 'TablesDistinctValue',
@@ -152,6 +158,7 @@ class SchemaBuilder {
 		$numberEnum = $this->columnEnum($name . '_NumberColumn', 'A number column', array_filter($columns, $this->isNumber(...)));
 		$rangeEnum = $this->columnEnum($name . '_RangeColumn', 'A number or date and time column', array_filter($columns, fn (Column $column): bool => $this->isNumber($column) || $this->isDatetime($column)));
 		$groupEnum = $this->columnEnum($name . '_GroupColumn', 'A column whose values form groups', array_filter($columns, $this->isGroupable(...)));
+		$timeEnum = $this->columnEnum($name . '_TimeColumn', 'A date or date and time column, or the time a row was created or last updated', array_filter($columns, $this->isTimeline(...)), self::META_TIMES);
 
 		$aggregateFields = fn (): array => $this->aggregateFields($columnsById, $columnEnum, $numberEnum, $rangeEnum);
 		$aggregatesType = new ObjectType(['name' => $name . '_Aggregates', 'fields' => $aggregateFields]);
@@ -161,6 +168,13 @@ class SchemaBuilder {
 				'key' => ['type' => Type::string(), 'description' => 'The value of the group as the column stores it, null for the rows without a value'],
 				'label' => ['type' => Type::string(), 'description' => 'The label of a selection option, or the name of a user, group or team'],
 				'type' => ['type' => Type::string(), 'description' => 'user, group or team for a usergroup column'],
+			] + $aggregateFields(),
+		]);
+		$bucketType = new ObjectType([
+			'name' => $name . '_Bucket',
+			'fields' => fn (): array => [
+				'start' => ['type' => Type::nonNull(Type::string()), 'description' => 'The first day of the period, YYYY-MM-DD in the timezone'],
+				'end' => ['type' => Type::nonNull(Type::string()), 'description' => 'The first day after the period'],
 			] + $aggregateFields(),
 		]);
 
@@ -178,6 +192,31 @@ class SchemaBuilder {
 				'resolve' => fn (AggregateNode $node, array $args, mixed $context, ResolveInfo $info): array => $this->guard(function () use ($node, $args, $info, $userId): array {
 					$target = $this->target($node, $args, $userId);
 					return $this->aggregationService->value($target, $this->measureColumns($target, $info));
+				}),
+			],
+			'timeseries' => [
+				'type' => Type::nonNull(Type::listOf(Type::nonNull($bucketType))),
+				'description' => 'The aggregates per period of a date or time, from the first to the last period with rows, or from and to, with the periods without rows. Rows without a value are left out.',
+				'args' => $targetArgs + [
+					'column' => ['type' => Type::nonNull($timeEnum)],
+					'interval' => ['type' => Type::nonNull($this->intervalType)],
+					'timezone' => ['type' => Type::string(), 'description' => 'An IANA timezone, defaults to the timezone of the user'],
+					'from' => ['type' => Type::string(), 'description' => 'The first day, YYYY-MM-DD in the timezone'],
+					'to' => ['type' => Type::string(), 'description' => 'The last day, YYYY-MM-DD in the timezone'],
+				],
+				'complexity' => $complexity,
+				'resolve' => fn (AggregateNode $node, array $args, mixed $context, ResolveInfo $info): array => $this->guard(function () use ($node, $args, $info, $userId): array {
+					$target = $this->target($node, $args, $userId);
+					$columnId = (int)$args['column'];
+					return $this->aggregationService->timeseries(
+						$target,
+						$columnId < 0 ? $columnId : $target->column($columnId),
+						(string)$args['interval'],
+						$this->aggregationService->timezoneFor($userId, $args['timezone'] ?? null),
+						$args['from'] ?? null,
+						$args['to'] ?? null,
+						$this->measureColumns($target, $info),
+					);
 				}),
 			],
 		];
@@ -271,11 +310,15 @@ class SchemaBuilder {
 
 	/**
 	 * @param array<string, Column> $columns
+	 * @param array<string, int> $metaFields
 	 */
-	private function columnEnum(string $name, string $description, array $columns): ?EnumType {
+	private function columnEnum(string $name, string $description, array $columns, array $metaFields = []): ?EnumType {
 		$values = [];
 		foreach ($columns as $valueName => $column) {
 			$values[$valueName] = ['value' => $column->getId(), 'description' => $column->getTitle()];
+		}
+		foreach ($metaFields as $valueName => $metaId) {
+			$values[$valueName] = ['value' => $metaId];
 		}
 		return $values === [] ? null : new EnumType(['name' => $name, 'description' => $description, 'values' => $values]);
 	}
@@ -286,6 +329,10 @@ class SchemaBuilder {
 
 	private function isDatetime(Column $column): bool {
 		return $column->getType() === Column::TYPE_DATETIME;
+	}
+
+	private function isTimeline(Column $column): bool {
+		return $this->isDatetime($column) && in_array((string)$column->getSubtype(), ['', Column::SUBTYPE_DATETIME_DATE], true);
 	}
 
 	private function isGroupable(Column $column): bool {

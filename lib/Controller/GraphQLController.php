@@ -40,7 +40,7 @@ class GraphQLController extends AOCSController {
 	/**
 	 * [api v2] Read aggregates and distinct values of the tables and views of an application with GraphQL
 	 *
-	 * The schema has a field per table or view of the application that the user can read, named after its slug, with the aggregations value, grouped and distinct; introspection shows it. The response is a plain GraphQL response with data and errors, not wrapped in the OCS envelope. A query with more than 15 levels, a complexity above 1000, more than 10 aggregations or more than 50 aggregate fields is refused with an error.
+	 * The schema has a field per table or view of the application that the user can read, named after its slug, with the aggregations value, grouped, timeseries and distinct; introspection shows it. The response is a plain GraphQL response with data and errors, not wrapped in the OCS envelope. A query with more than 15 levels, a complexity above 1000, more than 10 aggregations or more than 50 aggregate fields is refused with an error.
 	 *
 	 * @param string $application The slug of the application
 	 * @param string $query The GraphQL query
