@@ -306,18 +306,43 @@ class Row2Mapper {
 	}
 
 	/**
-	 * A row matches a search when every token is in the search index for one of the columns.
+	 * A row matches a search when every token is in the search index for one of the columns and,
+	 * when the search has a phrase, the phrase is in one of its cells or every token is in one of
+	 * its user and group cells.
+	 *
+	 * @throws InternalError
 	 */
 	private function addSearchToQuery(IQueryBuilder $qb, int $tableId, RowSearch $search): void {
 		foreach ($search->tokens as $token) {
-			$subQuery = $this->db->getQueryBuilder();
-			$subQuery->select('si.row_id')
-				->from(SearchIndexMapper::TABLE, 'si')
-				->where($subQuery->expr()->eq('si.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)))
-				->andWhere($subQuery->expr()->eq('si.token', $qb->createNamedParameter($token)))
-				->andWhere($subQuery->expr()->in('si.column_id', $qb->createNamedParameter($search->columnIds, IQueryBuilder::PARAM_INT_ARRAY)));
-			$qb->andWhere($qb->expr()->in('sleeves.id', $qb->createFunction($subQuery->getSQL())));
+			$qb->andWhere($this->rowHasToken($qb, $tableId, $token, $search->columnIds));
 		}
+		if ($search->phraseFilters === null) {
+			return;
+		}
+		$alternatives = [];
+		if ($search->phraseFilters !== []) {
+			$alternatives[] = $qb->expr()->orX(...$this->getFilterGroups($qb, array_map(static fn (array $filter): array => [$filter], $search->phraseFilters)));
+		}
+		if ($search->phraseExemptColumnIds !== []) {
+			$alternatives[] = $qb->expr()->andX(...array_map(
+				fn (string $token) => $this->rowHasToken($qb, $tableId, $token, $search->phraseExemptColumnIds),
+				$search->tokens,
+			));
+		}
+		$qb->andWhere($qb->expr()->orX(...$alternatives));
+	}
+
+	/**
+	 * @param list<int> $columnIds
+	 */
+	private function rowHasToken(IQueryBuilder $qb, int $tableId, string $token, array $columnIds): string {
+		$subQuery = $this->db->getQueryBuilder();
+		$subQuery->select('si.row_id')
+			->from(SearchIndexMapper::TABLE, 'si')
+			->where($subQuery->expr()->eq('si.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)))
+			->andWhere($subQuery->expr()->eq('si.token', $qb->createNamedParameter($token)))
+			->andWhere($subQuery->expr()->in('si.column_id', $qb->createNamedParameter($columnIds, IQueryBuilder::PARAM_INT_ARRAY)));
+		return $qb->expr()->in('sleeves.id', $qb->createFunction($subQuery->getSQL()));
 	}
 
 	/**

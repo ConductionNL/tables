@@ -13,8 +13,10 @@ use OCA\Tables\Constants\UsergroupType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\SearchIndexMapper;
+use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowSearch;
 use OCA\Tables\Search\SearchTokenizer;
+use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\SearchIndexService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
@@ -237,6 +239,77 @@ class SearchIndexServiceTest extends DatabaseTestCase {
 		} finally {
 			$user->delete();
 		}
+	}
+
+	public function testASearchThatDropsWordsStillFindsAUserByTheirWholeName(): void {
+		$this->withUser('Jan de Vries', function (string $userId): void {
+			$this->insertUsergroupCell($this->rowIds['library'], $this->columnIds['owner'], $userId);
+			$this->givenRow('jan', ['line' => 'Jan Vries']);
+			$this->service->reindexTable($this->tableId);
+
+			$this->assertSame(['library'], $this->searchAsListed('jan de vries', ['line', 'status', 'owner']), 'the phrase is not in the text of the other row');
+			$this->assertSame(['library'], $this->searchAsListed('jan de vries', ['owner']), 'a table with only user and group columns');
+		});
+	}
+
+	public function testASearchThatDropsWordsKeepsTheFilterOfTheView(): void {
+		$this->withUser('Jan de Vries', function (string $userId): void {
+			$this->insertUsergroupCell($this->rowIds['library'], $this->columnIds['owner'], $userId);
+			$this->service->reindexTable($this->tableId);
+			$filterOn = fn (int $optionId): array => [[['columnId' => $this->columnIds['status'], 'operator' => 'is-equal', 'value' => (string)$optionId]]];
+
+			$this->assertSame(['library'], $this->searchAsListed('jan de vries', ['line', 'owner'], $filterOn(2)));
+			$this->assertSame([], $this->searchAsListed('jan de vries', ['line', 'owner'], $filterOn(1)));
+			$this->assertSame([], $this->searchAsListed('jan de vries', ['line', 'status']), 'the user column is not in the view');
+		});
+	}
+
+	public function testASearchThatDropsWordsMatchesTheTextAsWritten(): void {
+		$this->service->reindexTable($this->tableId);
+
+		$this->assertSame(['café'], $this->searchAsListed('café de paris', ['line', 'owner']));
+		$this->assertSame([], $this->searchAsListed('paris de café', ['line', 'owner']));
+	}
+
+	/**
+	 * @param callable(string): void $test
+	 */
+	private function withUser(string $displayName, callable $test): void {
+		$user = Server::get(IUserManager::class)->createUser('search_' . uniqid(), 'Search-Test-Passw0rd-1');
+		$user->setDisplayName($displayName);
+		try {
+			$test($user->getUID());
+		} finally {
+			$user->delete();
+		}
+	}
+
+	/**
+	 * A search the way the rows listing makes it, in the given columns of the table or a view.
+	 *
+	 * @param list<string> $columnKeys
+	 * @return list<string>
+	 */
+	private function searchAsListed(string $search, array $columnKeys, array $viewFilter = []): array {
+		$columns = array_map(fn (string $key): Column => $this->columnMapper->find($this->columnIds[$key]), $columnKeys);
+		$tokens = $this->service->queryTokensFor($this->tableId, $search);
+		$this->assertNotNull($tokens, 'searched through the index');
+		$criteria = (new RowQueryResolver())->resolve(
+			RowListQuery::createFromRequest(null, null, null, null, $search, null, null),
+			$columns,
+			$viewFilter,
+			[],
+			$tokens,
+			$this->service->searchNeedsPhrase($search),
+		);
+		if ($criteria['matchesNothing']) {
+			return [];
+		}
+		$rows = $this->mapper->findAll(array_values($this->columnIds), $this->tableId, null, null, $criteria['filter'] ?: null, null, 'user1', $criteria['search']);
+		$names = array_flip($this->rowIds);
+		$found = array_map(static fn ($row): string => $names[$row->getId()], $rows);
+		sort($found);
+		return $found;
 	}
 
 	private function insertUsergroupCell(int $rowId, int $columnId, string $userId): void {

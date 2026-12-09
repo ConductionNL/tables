@@ -129,11 +129,7 @@ class RowQueryResolver {
 		$search = null;
 		$searchFilters = [null];
 		if ($query->search !== null && $searchTokens !== null) {
-			$search = $this->buildIndexSearch($searchTokens, $columns);
-			if ($searchNeedsPhrase) {
-				// the index narrows the rows down, the phrase keeps the words the tokens left out
-				$searchFilters = $this->buildSearchFilters($query->search, $columns);
-			}
+			$search = $this->buildIndexSearch($searchTokens, $columns, $searchNeedsPhrase ? $query->search : null);
 		} elseif ($query->search !== null) {
 			$searchFilters = $this->buildSearchFilters($query->search, $columns);
 		}
@@ -148,18 +144,34 @@ class RowQueryResolver {
 	}
 
 	/**
-	 * A search through the index, in the searchable columns of the table or view.
+	 * A search through the index, in the searchable columns of the table or view. When the
+	 * tokens leave out words, the index narrows the rows down and the phrase keeps those words:
+	 * it has to be in a text cell or selection label, except for rows whose user and group
+	 * cells hold every token, as the phrase cannot be compared with display names.
 	 *
 	 * @param non-empty-list<string> $searchTokens
 	 * @param Column[] $columns
+	 * @param string|null $phrase the search, when its tokens leave out words
 	 * @return RowSearch|null null when no column can be searched
 	 */
-	private function buildIndexSearch(array $searchTokens, array $columns): ?RowSearch {
-		$columnIds = array_values(array_map(
+	private function buildIndexSearch(array $searchTokens, array $columns, ?string $phrase): ?RowSearch {
+		$searchable = array_filter($columns, SearchIndexService::isSearchable(...));
+		$columnIds = array_values(array_map(static fn (Column $column): int => $column->getId(), $searchable));
+		if ($columnIds === []) {
+			return null;
+		}
+		if ($phrase === null) {
+			return new RowSearch($searchTokens, $columnIds);
+		}
+		$phraseFilters = $this->buildSearchFilters($phrase, $columns);
+		$exemptColumnIds = array_values(array_map(
 			static fn (Column $column): int => $column->getId(),
-			array_filter($columns, SearchIndexService::isSearchable(...)),
+			array_filter($searchable, static fn (Column $column): bool => $column->getType() === Column::TYPE_USERGROUP),
 		));
-		return $columnIds === [] ? null : new RowSearch($searchTokens, $columnIds);
+		if ($phraseFilters === [] && $exemptColumnIds === []) {
+			return null;
+		}
+		return new RowSearch($searchTokens, $columnIds, $phraseFilters, $exemptColumnIds);
 	}
 
 	/**
