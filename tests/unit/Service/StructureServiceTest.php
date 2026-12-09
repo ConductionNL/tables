@@ -50,6 +50,47 @@ class StructureServiceTest extends TestCase {
 		$this->assertSame([], $this->service->modifiedViews());
 	}
 
+	/**
+	 * The current state comes from Column::jsonSerialize(), which always carries format and broken;
+	 * a scheme written before columns had a format carries neither.
+	 */
+	public function testColumnsWithoutFormatKeysAreNotModified(): void {
+		$current = $this->originalSchema;
+		foreach ($current['columns'] as &$column) {
+			$column['format'] = null;
+			$column['broken'] = false;
+		}
+		unset($column);
+
+		$this->service->resolveChanges($current, $this->originalSchema);
+
+		$this->assertSame([], $this->service->modifiedColumns());
+	}
+
+	public function testABrokenColumnIsNotModifiedByTheSchemeOfAServerWithItsFormat(): void {
+		$current = $this->originalSchema;
+		$update = $this->originalSchema;
+		$current['columns'][0]['format'] = 'postcode';
+		$current['columns'][0]['broken'] = true;
+		$update['columns'][0]['format'] = 'postcode';
+		$update['columns'][0]['broken'] = false;
+
+		$this->service->resolveChanges($current, $update);
+
+		$this->assertSame([], $this->service->modifiedColumns());
+	}
+
+	public function testAChangedFormatMarksTheColumnModified(): void {
+		$current = $this->originalSchema;
+		$update = $this->originalSchema;
+		$current['columns'][0]['format'] = 'email';
+		$update['columns'][0]['format'] = null;
+
+		$this->service->resolveChanges($current, $update);
+
+		$this->assertCount(1, $this->service->modifiedColumns());
+	}
+
 	public function testAChangedCardSourceMarksTheViewModified(): void {
 		$current = $this->originalSchema;
 		$update = $this->originalSchema;
