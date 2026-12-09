@@ -12,6 +12,7 @@ namespace OCA\Tables\Service;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\ContextNodeRelation;
 use OCA\Tables\Db\ContextNodeRelationMapper;
@@ -31,8 +32,11 @@ use OCP\DB\Exception;
  * instance that has them. Exports replace them by a reference: the uuid of the target, the slugs of
  * the application and of the target in it when the column's table and the target share exactly one
  * application, and the uuid and technical name of the label column. An import resolves the
- * reference by uuid, then by the slugs, and only to a target the importing user can read; an
- * unresolved target leaves the column without one.
+ * reference by uuid, then by the slugs, and only to a target the importing user can read and in
+ * which it finds the label column; an unresolved target leaves the column without one.
+ *
+ * The automatic slugs (application_<id>, table_<id>, view_<id>) are made of ids of one instance
+ * too, so a reference carries only slugs that were given.
  *
  * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  */
@@ -141,7 +145,7 @@ class RelationTargetService {
 		}
 
 		$valid = ['type' => $reference['type'], 'uuid' => $reference['uuid']];
-		if (self::isSlug($reference['application'] ?? null) && self::isSlug($reference['node'] ?? null)) {
+		if (self::isGivenSlugPair($reference['application'] ?? null, $reference['node'] ?? null)) {
 			$valid['application'] = $reference['application'];
 			$valid['node'] = $reference['node'];
 		}
@@ -154,6 +158,19 @@ class RelationTargetService {
 			$valid['labelColumn'] = $validLabelColumn;
 		}
 		return $valid;
+	}
+
+	/**
+	 * The reference in an imported column, when it is a relation column with a valid one.
+	 *
+	 * @param array<array-key, mixed> $column a column as a scheme carries it, with its type and custom settings
+	 * @return ?TablesRelationTarget
+	 */
+	public static function referenceOfColumn(array $column): ?array {
+		if (($column['type'] ?? null) !== Column::TYPE_RELATION || !is_array($column['customSettings'] ?? null)) {
+			return null;
+		}
+		return self::referenceIn($column['customSettings']);
 	}
 
 	/**
@@ -220,17 +237,18 @@ class RelationTargetService {
 	 * @throws InternalError
 	 */
 	public function canResolve(array $reference, string $userId, array $importedNodeKeys = []): bool {
+		// the label column of a node the import creates is not there yet, an export of it has it
 		return isset($importedNodeKeys[self::importedNodeKey($reference['type'], $reference['uuid'])])
-			|| $this->resolveTarget($reference, $userId, []) !== null;
+			|| $this->resolve($reference, $userId) !== null;
 	}
 
 	/**
-	 * The ids the reference resolves to: the target and, when it is found in the target, the
-	 * label column.
+	 * The ids the reference resolves to: the target and its label column. Without the label column
+	 * a relation has no target (RelationService, ColumnService), so it does not resolve then.
 	 *
 	 * @param TablesRelationTarget $reference
 	 * @param array<string, int> $importedNodes ids of the nodes the import created, by importedNodeKey()
-	 * @return ?array{relationType: 'table'|'view', targetId: int, labelColumn?: int}
+	 * @return ?array{relationType: 'table'|'view', targetId: int, labelColumn: int}
 	 * @throws InternalError
 	 */
 	public function resolve(array $reference, string $userId, array $importedNodes = []): ?array {
@@ -238,12 +256,11 @@ class RelationTargetService {
 		if ($targetId === null) {
 			return null;
 		}
-		$resolved = [Column::RELATION_TYPE => $reference['type'], Column::RELATION_TARGET_ID => $targetId];
 		$labelColumnId = $this->resolveLabelColumn($reference['labelColumn'] ?? [], $reference['type'], $targetId);
-		if ($labelColumnId !== null) {
-			$resolved[Column::RELATION_LABEL_COLUMN] = $labelColumnId;
+		if ($labelColumnId === null) {
+			return null;
 		}
-		return $resolved;
+		return [Column::RELATION_TYPE => $reference['type'], Column::RELATION_TARGET_ID => $targetId, Column::RELATION_LABEL_COLUMN => $labelColumnId];
 	}
 
 	/**
@@ -265,7 +282,7 @@ class RelationTargetService {
 				return $candidate;
 			}
 		}
-		if (!isset($reference['application'], $reference['node'])) {
+		if (!self::isGivenSlugPair($reference['application'] ?? null, $reference['node'] ?? null)) {
 			return null;
 		}
 		return $this->idBySlugs($type, $reference['application'], $reference['node'], $userId);
@@ -361,7 +378,8 @@ class RelationTargetService {
 		} catch (Exception|NotFoundError $e) {
 			throw new InternalError($e->getMessage(), 0, $e);
 		}
-		return ['application' => $application->getSlug(), 'node' => $targetPlaces[$shared[0]]->getSlug()];
+		$slugs = ['application' => $application->getSlug(), 'node' => $targetPlaces[$shared[0]]->getSlug()];
+		return self::isGivenSlugPair($slugs['application'], $slugs['node']) ? $slugs : [];
 	}
 
 	/**
@@ -432,6 +450,17 @@ class RelationTargetService {
 	 */
 	private static function nodeType(string $type): int {
 		return $type === Column::RELATION_TYPE_TABLE ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW;
+	}
+
+	/**
+	 * Whether both are slugs and neither has the automatic form, which is made of ids of one instance.
+	 *
+	 * @psalm-assert-if-true non-empty-string $application
+	 * @psalm-assert-if-true non-empty-string $node
+	 */
+	private static function isGivenSlugPair(mixed $application, mixed $node): bool {
+		return self::isSlug($application) && self::isSlug($node)
+			&& !Context::isDefaultSlug($application) && !ContextNodeRelation::isDefaultSlug($node);
 	}
 
 	/**
