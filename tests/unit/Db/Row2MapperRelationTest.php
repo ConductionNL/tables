@@ -19,6 +19,7 @@ use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\RowListQuery;
+use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -50,6 +51,8 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 	private array $tableIds = [];
 	/** @var array<int, View> */
 	private array $views = [];
+	/** @var list<string> the users who may not read the people table */
+	private array $peopleHiddenFrom = [];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -64,6 +67,10 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		$viewMapper->method('find')->willReturnCallback(
 			fn (int $id): View => $this->views[$id] ?? throw new DoesNotExistException('No view ' . $id),
 		);
+		$permissionsService = $this->createMock(PermissionsService::class);
+		$permissionsService->method('canReadRelationTarget')->willReturnCallback(
+			fn (string $relationType, int $targetId, ?string $userId): bool => !in_array($userId, $this->peopleHiddenFrom, true),
+		);
 		$this->mapper = new Row2Mapper(
 			'user1',
 			$this->connectionAdapter,
@@ -73,6 +80,7 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 			new ColumnsHelper($userHelper, $this->createMock(CircleHelper::class)),
 			$columnMapper,
 			$viewMapper,
+			$permissionsService,
 		);
 
 		$this->createFixture();
@@ -81,7 +89,7 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 	}
 
 	protected function tearDown(): void {
-		foreach (['text', 'number', 'relation'] as $cellType) {
+		foreach (['text', 'number', 'selection', 'relation'] as $cellType) {
 			$qb = $this->connection->getQueryBuilder();
 			$qb->delete('tables_row_cells_' . $cellType)
 				->where($qb->expr()->in('column_id', $qb->createNamedParameter(array_keys($this->columnsById), IQueryBuilder::PARAM_INT_ARRAY)))
@@ -103,12 +111,15 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		$peopleTableId = $this->peopleTableId = $this->createTable();
 		$personName = $this->createColumn($peopleTableId, 'name', Column::TYPE_TEXT);
 		$personRank = $this->createColumn($peopleTableId, 'rank', Column::TYPE_NUMBER);
-		$people = ['alice' => ['Alice', 3], 'bob' => ['Bob', 1], 'carol' => ['Carol', 2], 'nameless' => [null, null]];
-		foreach ($people as $person => [$name, $rank]) {
+		$personLevel = $this->createColumn($peopleTableId, 'level', Column::TYPE_SELECTION);
+		$people = ['alice' => ['Alice', 3, 2], 'bob' => ['Bob', 1, 3], 'carol' => ['Carol', 2, 1], 'nameless' => [null, null, null]];
+		foreach ($people as $person => [$name, $rank, $levelOptionId]) {
 			$this->personIds[$person] = $this->createTestRow($peopleTableId)['id'];
 			if ($name !== null) {
 				$this->insertCellData($this->personIds[$person], $personName->getId(), $name);
 				$this->insertCellData($this->personIds[$person], $personRank->getId(), $rank);
+				// the option id as a selection cell stores it, without looking up options
+				$this->insertCellIntoTypeTable($this->personIds[$person], $personLevel->getId(), (string)$levelOptionId, Column::TYPE_SELECTION, 'check');
 			}
 		}
 		$deletedPersonId = $this->createTestRow($peopleTableId)['id'];
@@ -123,9 +134,11 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 			'title' => $this->createColumn($this->taskTableId, 'title', Column::TYPE_TEXT),
 			'owner' => $this->createColumn($this->taskTableId, 'owner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
 			'ownerByRank' => $this->createColumn($this->taskTableId, 'ownerByRank', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => $personRank->getId()]),
+			'ownerByLevel' => $this->createColumn($this->taskTableId, 'ownerByLevel', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => $personLevel->getId()]),
 			'viewOwner' => $this->createColumn($this->taskTableId, 'viewOwner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::TARGET_VIEW_ID, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
 			'userOwner' => $this->createColumn($this->taskTableId, 'userOwner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::PERSON_OF_THE_USER_VIEW_ID, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
 			'rankOwner' => $this->createColumn($this->taskTableId, 'rankOwner', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_VIEW, Column::RELATION_TARGET_ID => self::RANKS_ONLY_VIEW_ID, Column::RELATION_LABEL_COLUMN => $personName->getId()]),
+			'ownerSetByAdmin' => $this->createColumn($this->taskTableId, 'ownerSetByAdmin', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => $personName->getId(), Column::RELATION_TARGET_SET_BY => 'admin']),
 			'unlabelled' => $this->createColumn($this->taskTableId, 'unlabelled', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $peopleTableId, Column::RELATION_LABEL_COLUMN => 999999]),
 		];
 		$tasks = [
@@ -140,7 +153,7 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 			$taskId = $this->createTestRow($this->taskTableId)['id'];
 			$this->insertCellData($taskId, $this->taskColumns['title']->getId(), $title);
 			if ($personId !== null) {
-				foreach (['owner', 'ownerByRank', 'viewOwner', 'userOwner', 'rankOwner', 'unlabelled'] as $relation) {
+				foreach (['owner', 'ownerByRank', 'ownerByLevel', 'viewOwner', 'userOwner', 'rankOwner', 'ownerSetByAdmin', 'unlabelled'] as $relation) {
 					$this->insertCellData($taskId, $this->taskColumns[$relation]->getId(), $personId);
 				}
 			}
@@ -275,6 +288,13 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		);
 	}
 
+	public function testSortByASelectionLabelSortsByTheOptionId(): void {
+		$this->assertSame(
+			$this->withEmptyRows(['for carol', 'for alice', 'for bob'], ['for nobody', 'for a deleted person', 'for the nameless'], 'ASC'),
+			$this->listTasks('ownerByLevel'),
+		);
+	}
+
 	public function testSortByARelationToAViewUsesTheLabelsOfTheRowsInsideIt(): void {
 		$this->assertSame(
 			$this->withEmptyRows(['for bob', 'for carol'], ['for alice', 'for nobody', 'for a deleted person', 'for the nameless'], 'ASC'),
@@ -312,6 +332,35 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		$this->assertSame(
 			$this->withEmptyRows(['for alice', 'for bob', 'for carol', 'for the nameless', 'for a deleted person'], ['for nobody'], 'ASC'),
 			$this->listTasks('unlabelled'),
+		);
+	}
+
+	public function testWithoutPermissionToReadTheTargetARelationSortsByTheTargetRowId(): void {
+		$this->peopleHiddenFrom = ['user1'];
+
+		$this->assertSame(
+			$this->withEmptyRows(['for alice', 'for bob', 'for carol', 'for the nameless', 'for a deleted person'], ['for nobody'], 'ASC'),
+			$this->listTasks('owner'),
+		);
+		$this->assertSame(
+			$this->withEmptyRows(['for alice', 'for bob', 'for carol', 'for the nameless', 'for a deleted person'], ['for nobody'], 'ASC'),
+			$this->listTasks('viewOwner'),
+		);
+	}
+
+	public function testTheLabelsAreReadAsTheUserWhoSetTheTarget(): void {
+		$this->peopleHiddenFrom = ['user1'];
+
+		$this->assertSame(
+			$this->withEmptyRows(['for alice', 'for bob', 'for carol'], ['for nobody', 'for a deleted person', 'for the nameless'], 'ASC'),
+			$this->listTasks('ownerSetByAdmin'),
+		);
+
+		$this->peopleHiddenFrom = ['admin'];
+
+		$this->assertSame(
+			$this->withEmptyRows(['for alice', 'for bob', 'for carol', 'for the nameless', 'for a deleted person'], ['for nobody'], 'ASC'),
+			$this->listTasks('ownerSetByAdmin'),
 		);
 	}
 

@@ -16816,7 +16816,7 @@
                     {
                         "name": "sort",
                         "in": "query",
-                        "description": "Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it, and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view",
+                        "description": "Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it (by the target row id when the labels of its target may not be read), and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view",
                         "schema": {
                             "type": "string",
                             "nullable": true,
