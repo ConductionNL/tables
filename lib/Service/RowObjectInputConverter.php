@@ -139,10 +139,11 @@ class RowObjectInputConverter {
 		if (self::isEmpty($value)) {
 			return null;
 		}
-		// order and duplicates count: [a, b] is not [b, a], and [a, a] is not [a]
+		// order and duplicates count: [a, b] is not [b, a], and [a, a] is not [a]; the keys are
+		// kept, so an object given for a list never equals the list read
 		if ($column->isArrayColumn() && is_array($value)) {
 			$elementColumn = $column->getElementColumn();
-			return array_map(fn (mixed $element): mixed => $this->comparable($elementColumn, $element), array_values($value));
+			return array_map(fn (mixed $element): mixed => $this->comparable($elementColumn, $element), $value);
 		}
 		if ($this->isPlainDatetime($column) && is_string($value) && preg_match(self::ISO_DATETIME_PATTERN, $value) === 1) {
 			try {
