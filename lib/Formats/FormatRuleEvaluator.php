@@ -25,6 +25,12 @@ class FormatRuleEvaluator {
 	private const PATTERN_DELIMITER = "\x01";
 	private const ALLOWED_PATTERN_FLAGS = '/^(?!.*(.).*\1)[ims]*$/';
 	/**
+	 * Patterns come from administrators and from anyone who manages a column, and run on every
+	 * stored value when a column's criteria change, so a pattern that backtracks without end
+	 * fails a value after this many steps instead of after PHP's default of a million.
+	 */
+	private const PATTERN_BACKTRACK_LIMIT = 100000;
+	/**
 	 * Operations a stored rule may use. log has side effects, and the method operation of
 	 * json-logic-js calls arbitrary methods in the browser, so neither is allowed.
 	 */
@@ -135,7 +141,15 @@ class FormatRuleEvaluator {
 			return false;
 		}
 
-		$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pattern . self::PATTERN_DELIMITER . 'D' . $flags, $value);
+		$previousBacktrackLimit = ini_get('pcre.backtrack_limit');
+		ini_set('pcre.backtrack_limit', (string)self::PATTERN_BACKTRACK_LIMIT);
+		try {
+			$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pattern . self::PATTERN_DELIMITER . 'D' . $flags, $value);
+		} finally {
+			if ($previousBacktrackLimit !== false) {
+				ini_set('pcre.backtrack_limit', $previousBacktrackLimit);
+			}
+		}
 		if ($result === false) {
 			if (preg_last_error() === PREG_BAD_UTF8_ERROR) {
 				return false;
