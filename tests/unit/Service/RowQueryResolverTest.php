@@ -416,6 +416,23 @@ class RowQueryResolverTest extends TestCase {
 		$this->resolve(['extend' => 'name']);
 	}
 
+	public function testARelationThatIsNotAmongTheFieldsCannotBeExtended(): void {
+		$columns = [$this->columns[0], $this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)];
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parent is not among the fields, only a returned relation can be extended.');
+
+		$this->resolve(['fields' => 'name', 'extend' => 'parent'], [], [], $columns);
+	}
+
+	public function testARelationAmongTheFieldsIsExtended(): void {
+		$columns = [$this->columns[0], $this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)];
+
+		$criteria = $this->resolve(['fields' => 'parent', 'extend' => 'parent'], [], [], $columns);
+
+		$this->assertSame([8], $criteria['extendColumnIds']);
+	}
+
 	public function testTheExtensionOfASingleRowIsResolvedAgainstItsColumns(): void {
 		$columns = [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)];
 
