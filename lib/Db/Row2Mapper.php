@@ -14,6 +14,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\TTransactional;
@@ -43,6 +44,7 @@ class Row2Mapper {
 		private ColumnsHelper $columnsHelper,
 		protected ColumnMapper $columnMapper,
 		private ViewMapper $viewMapper,
+		private PermissionsService $permissionsService,
 	) {
 	}
 
@@ -388,8 +390,10 @@ class Row2Mapper {
 	 * returns the value to sort by: the label as its column stores it, so a relation sorts
 	 * as its target table sorts on the label column (selections by option id, usergroups by
 	 * the highest user, group or team id). A row without a target, or whose target no longer
-	 * exists or has no label, sorts as an empty cell. Without a label column it is the
-	 * target row id.
+	 * exists or has no label, sorts as an empty cell. Without a label column, or when the
+	 * labels of the target may not be read, it is the target row id: the labels are read
+	 * with the same permission as RelationService shows them, as the user who set the
+	 * target or else as the requesting user.
 	 *
 	 * For a target view only the labels of rows inside the view count, by its filter with
 	 * the placeholders resolved for the user, and only when the view shows the label column:
@@ -409,14 +413,21 @@ class Row2Mapper {
 		if ($labelColumn === null) {
 			return $relationAlias . '.value';
 		}
+		$relationType = (string)($settings[Column::RELATION_TYPE] ?? '');
+		$targetId = $settings[Column::RELATION_TARGET_ID] ?? null;
+		$targetSetBy = (string)($settings[Column::RELATION_TARGET_SET_BY] ?? '');
+		if (!is_numeric($targetId)
+			|| !$this->permissionsService->canReadRelationTarget($relationType, (int)$targetId, $targetSetBy !== '' ? $targetSetBy : $userId)) {
+			return $relationAlias . '.value';
+		}
 
 		$labelAlias = $relationAlias . '_label';
 		$joinConditions = [
 			$qb->expr()->eq($relationAlias . '.value', $labelAlias . '.row_id'),
 			$qb->expr()->eq($labelAlias . '.column_id', $qb->createNamedParameter($labelColumn->getId(), IQueryBuilder::PARAM_INT)),
 		];
-		if (($settings[Column::RELATION_TYPE] ?? null) === Column::RELATION_TYPE_VIEW) {
-			$joinConditions[] = $this->getTargetViewCondition($qb, $labelAlias . '.row_id', $settings[Column::RELATION_TARGET_ID] ?? null, $labelColumn, $userId);
+		if ($relationType === Column::RELATION_TYPE_VIEW) {
+			$joinConditions[] = $this->getTargetViewCondition($qb, $labelAlias . '.row_id', $targetId, $labelColumn, $userId);
 		}
 		$qb->leftJoin($relationAlias, 'tables_row_cells_' . $labelColumn->getType(), $labelAlias, $qb->expr()->andX(...$joinConditions));
 		return $labelAlias . '.value';
@@ -1355,6 +1366,31 @@ class Row2Mapper {
 		} catch (MultipleObjectsReturnedException|Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+	}
+
+	/**
+	 * How many cells of an array column hold more than the given number of elements.
+	 *
+	 * @throws Exception
+	 */
+	public function countCellsWithMoreElementsThan(Column $column, int $maxItems): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('row_id')
+			->from('tables_row_cells_' . $column->getStorageType())
+			->where($qb->expr()->eq('column_id', $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT)))
+			->groupBy('row_id')
+			->having($qb->expr()->gt($qb->func()->count('*'), $qb->createNamedParameter($maxItems, IQueryBuilder::PARAM_INT)));
+
+		$result = $qb->executeQuery();
+		try {
+			$count = 0;
+			while ($result->fetch() !== false) {
+				$count++;
+			}
+			return $count;
+		} finally {
+			$result->closeCursor();
 		}
 	}
 

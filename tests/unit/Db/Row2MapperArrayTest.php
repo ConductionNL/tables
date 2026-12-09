@@ -170,6 +170,14 @@ class Row2MapperArrayTest extends DatabaseTestCase {
 		$this->assertSame([1.0, 5.0, 10.0], $values);
 	}
 
+	public function testCountsTheCellsWithMoreElementsThanALimit(): void {
+		// words holds 3 and 1 elements, scores 2 and 1
+		$this->assertSame(1, $this->mapper->countCellsWithMoreElementsThan($this->columns['words'], 2));
+		$this->assertSame(0, $this->mapper->countCellsWithMoreElementsThan($this->columns['words'], 3));
+		$this->assertSame(2, $this->mapper->countCellsWithMoreElementsThan($this->columns['words'], 0));
+		$this->assertSame(1, $this->mapper->countCellsWithMoreElementsThan($this->columns['scores'], 1));
+	}
+
 	private function givenColumn(string $name, string $type, string $subtype): void {
 		$column = new Column();
 		$column->setId($this->createTestColumn($this->tableId, ['title' => ucfirst($name), 'type' => $type, 'subtype' => $subtype])['id']);
