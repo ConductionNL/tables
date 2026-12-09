@@ -127,6 +127,45 @@ class Row2MapperTagTest extends DatabaseTestCase {
 		$this->assertArrayNotHasKey('beta', $tagsByRow);
 	}
 
+	public function testATagNobodySeesIsNotReadAndStaysWhenTheCellIsWritten(): void {
+		$hidden = $this->givenHiddenTag();
+		$this->insertCellIntoTypeTable($this->rows['beta'], $this->columnId, $hidden, Column::TYPE_TAG, '');
+
+		$this->assertSame([$this->tags['Beta']], $this->tagsByRow($this->find(null))['beta'], 'without a user only tags everyone sees are read');
+
+		$row = array_values(array_filter($this->find(null), fn (Row2 $row): bool => $row->getId() === $this->rows['beta']))[0];
+		$row->markAsLoaded();
+		$row->insertOrUpdateCell(['columnId' => $this->columnId, 'value' => [$this->tags['Gamma']]]);
+		$written = $this->mapper->update($row, 'user1');
+
+		$this->assertSame([$this->tags['Gamma']], array_column($this->getCellValue($written, $this->columnId), 'id'));
+		$stored = array_map(static fn ($cell): int => (int)$cell->getValue(), Server::get(RowCellTagMapper::class)->findAllByRowIdsAndColumnIds([$this->rows['beta']], [$this->columnId]));
+		sort($stored);
+		$expected = [$this->tags['Gamma'], $hidden];
+		sort($expected);
+		$this->assertSame($expected, $stored, 'the tag the writer could not see is kept');
+	}
+
+	public function testSortingLeavesOutTheNamesOfTagsNobodySees(): void {
+		// named to sort first if its name counted
+		$this->insertCellIntoTypeTable($this->rows['beta'], $this->columnId, $this->givenHiddenTag('Zzz'), Column::TYPE_TAG, '');
+
+		$rows = $this->find(null, [['columnId' => $this->columnId, 'mode' => 'DESC']]);
+
+		$this->assertSame(['gamma', 'alpha and beta', 'beta'], array_slice($this->namesOf($rows), 0, 3));
+	}
+
+	public function testAStoredFilterThatIsNoTagMatchesNoRowInsteadOfFailing(): void {
+		$this->assertSame([], $this->find([[['columnId' => $this->columnId, 'operator' => 'contains', 'value' => '@tag-id-abc']]]));
+		$this->assertSame([], $this->find([[['columnId' => $this->columnId, 'operator' => 'begins-with', 'value' => (string)$this->tags['Beta']]]]));
+	}
+
+	private function givenHiddenTag(string $name = 'Hidden'): int {
+		$tagId = (int)Server::get(ISystemTagManager::class)->createTag($name . ' ' . uniqid(), false, false)->getId();
+		$this->tags[$name] = $tagId;
+		return $tagId;
+	}
+
 	/**
 	 * @param list<string> $tagNames
 	 */

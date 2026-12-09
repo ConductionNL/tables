@@ -19,6 +19,7 @@ use OCP\SystemTag\ISystemTagManager;
 use OCP\SystemTag\TagAlreadyExistsException;
 use OCP\SystemTag\TagCreationForbiddenException;
 use OCP\SystemTag\TagNotFoundException;
+use OCP\Util;
 
 /**
  * The Nextcloud system tags as tag columns use them. Core decides who may see, assign and
@@ -59,7 +60,7 @@ class TagService {
 	 * @throws PermissionError when the user may not create tags, or not assign the existing one
 	 */
 	public function create(string $name, ?string $userId): ISystemTag {
-		$name = trim($name);
+		$name = self::storedName($name);
 		if ($name === '') {
 			throw $this->badRequest($this->l->t('A tag needs a name.'));
 		}
@@ -114,7 +115,8 @@ class TagService {
 	}
 
 	/**
-	 * The tags with these ids, by id.
+	 * The tags with these ids, by id. A tag the user cannot see is not found, also without a
+	 * user, as on a public link, where only tags everyone sees are found.
 	 *
 	 * @param list<int> $tagIds
 	 * @return array<int, ISystemTag>
@@ -124,8 +126,9 @@ class TagService {
 		if ($tagIds === []) {
 			return [];
 		}
+		$user = $this->user($userId);
 		try {
-			$tags = $this->tagManager->getTagsByIds(array_map(strval(...), $tagIds), $this->user($userId));
+			$tags = $this->tagManager->getTagsByIds(array_map(strval(...), $tagIds), $user);
 		} catch (TagNotFoundException $e) {
 			$missing = $e->getMissingTags()[0] ?? implode(', ', $tagIds);
 			throw $this->badRequest($this->l->t('There is no tag with id %1$s.', [$missing]));
@@ -134,20 +137,48 @@ class TagService {
 		}
 		$byId = [];
 		foreach ($tags as $tag) {
+			// core only hides tags when it is given a user
+			if ($user === null && !$this->tagManager->canUserSeeTag($tag, null)) {
+				throw $this->badRequest($this->l->t('There is no tag with id %1$s.', [$tag->getId()]));
+			}
 			$byId[(int)$tag->getId()] = $tag;
 		}
 		return $byId;
 	}
 
 	/**
+	 * Those of these tag ids that are tags the user cannot see. Tags that no longer exist are not
+	 * among them.
+	 *
+	 * @param list<int> $tagIds
+	 * @return list<int>
+	 */
+	public function hiddenIds(array $tagIds, ?string $userId): array {
+		$user = $this->user($userId);
+		$hidden = [];
+		foreach ($this->existingTags($tagIds) as $tag) {
+			if (!$this->tagManager->canUserSeeTag($tag, $user)) {
+				$hidden[] = (int)$tag->getId();
+			}
+		}
+		return $hidden;
+	}
+
+	/**
 	 * Throws unless the user may assign every tag; tags they could see but not assign name the
-	 * first one in the message.
+	 * first one in the message. Without a user, as on a public link, no tag can be assigned.
 	 *
 	 * @param list<int> $tagIds
 	 * @throws BadRequestError
 	 */
 	public function assertAssignable(array $tagIds, ?string $userId): void {
+		if ($tagIds === []) {
+			return;
+		}
 		$user = $this->user($userId);
+		if ($user === null) {
+			throw $this->badRequest($this->l->t('Tags can only be changed by a logged in user.'));
+		}
 		foreach ($this->findByIds($tagIds, $userId) as $tag) {
 			if (!$this->isAssignable($tag, $user)) {
 				throw $this->badRequest($this->l->t('The tag %1$s cannot be assigned.', [$tag->getName()]));
@@ -214,12 +245,64 @@ class TagService {
 	}
 
 	/**
-	 * The names of the tags with these ids, for exports. Tags that no longer exist are left out.
+	 * The names of the tags with these ids, for exports. Tags that no longer exist, or that the
+	 * user cannot see, are left out.
 	 *
 	 * @param list<int> $tagIds
 	 * @return array<int, string> by id
 	 */
-	public function namesForIds(array $tagIds): array {
+	public function namesForIds(array $tagIds, ?string $userId): array {
+		$user = $this->user($userId);
+		$names = [];
+		foreach ($this->existingTags($tagIds) as $tag) {
+			if ($this->tagManager->canUserSeeTag($tag, $user)) {
+				$names[(int)$tag->getId()] = $tag->getName();
+			}
+		}
+		return $names;
+	}
+
+	/**
+	 * Whether every name is a tag the user may assign, or a tag that does not exist yet and that
+	 * the user may create.
+	 *
+	 * @param list<string> $names
+	 */
+	public function canUseNames(array $names, ?string $userId): bool {
+		$user = $this->user($userId);
+		$assignable = [];
+		$existing = [];
+		foreach ($this->tagManager->getAllTags() as $tag) {
+			$key = mb_strtolower($tag->getName());
+			$existing[$key] = true;
+			if ($this->isAssignable($tag, $user)) {
+				$assignable[$key] = true;
+			}
+		}
+		$canCreate = null;
+		foreach ($names as $name) {
+			$key = mb_strtolower(trim($name));
+			if ($key === '' || isset($assignable[$key])) {
+				continue;
+			}
+			if (isset($existing[$key])) {
+				return false;
+			}
+			$canCreate ??= $this->tagManager->canUserCreateTag($user);
+			if (!$canCreate) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The tags with these ids that exist, whoever can see them.
+	 *
+	 * @param list<int> $tagIds
+	 * @return list<ISystemTag>
+	 */
+	private function existingTags(array $tagIds): array {
 		$wanted = array_map(strval(...), array_values(array_unique($tagIds)));
 		if ($wanted === []) {
 			return [];
@@ -230,11 +313,20 @@ class TagService {
 			$found = array_values(array_diff($wanted, $e->getMissingTags()));
 			$tags = $found === [] ? [] : $this->tagManager->getTagsByIds($found);
 		}
-		$names = [];
-		foreach ($tags as $tag) {
-			$names[(int)$tag->getId()] = $tag->getName();
+		return array_values($tags);
+	}
+
+	/**
+	 * The name as core stores a new tag, so the tag it already has under that name is found:
+	 * core drops characters that are no letters, spaces or symbols (from Nextcloud 34.0.2 on)
+	 * and keeps the first 64 bytes.
+	 */
+	private static function storedName(string $name): string {
+		$name = trim($name);
+		if (method_exists(Util::class, 'sanitizeWordsAndEmojis')) {
+			$name = (string)call_user_func([Util::class, 'sanitizeWordsAndEmojis'], $name);
 		}
-		return $names;
+		return trim(substr($name, 0, 64));
 	}
 
 	private function isAssignable(ISystemTag $tag, ?IUser $user): bool {

@@ -152,7 +152,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 			$rowCellUserGroup = $this->rowCellUsergroupMapper->findAllByRowIdsAndColumnIds($rowIds, $columnIds);
 			$exportDestination->addFileContents(self::FILE_ROW_CELL_USERGROUP, json_encode($rowCellUserGroup));
 
-			$exportDestination->addFileContents(self::FILE_ROW_CELL_TAG, json_encode($this->exportTagCells($rowIds, $columnIds)));
+			$exportDestination->addFileContents(self::FILE_ROW_CELL_TAG, json_encode($this->exportTagCells($rowIds, $columnIds, $uid)));
 
 		} catch (\Throwable $e) {
 			throw new TableMigratorException($e->getMessage(), 0, $e);
@@ -356,15 +356,15 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 
 	/**
 	 * Tag cells with the name of their tag, as tag ids differ between instances. Cells of tags
-	 * that no longer exist are left out.
+	 * that no longer exist, or that the user cannot see, are left out.
 	 *
 	 * @param int[] $rowIds
 	 * @param int[] $columnIds
 	 * @return list<array<string, mixed>>
 	 */
-	private function exportTagCells(array $rowIds, array $columnIds): array {
+	private function exportTagCells(array $rowIds, array $columnIds, string $userId): array {
 		$cells = $this->rowCellTagMapper->findAllByRowIdsAndColumnIds($rowIds, $columnIds);
-		$names = $this->tagService->namesForIds(array_map(static fn (RowCellTag $cell): int => (int)$cell->getValue(), $cells));
+		$names = $this->tagService->namesForIds(array_map(static fn (RowCellTag $cell): int => (int)$cell->getValue(), $cells), $userId);
 		$exported = [];
 		foreach ($cells as $cell) {
 			$name = $names[(int)$cell->getValue()] ?? null;

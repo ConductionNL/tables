@@ -114,12 +114,25 @@ class TagBusinessTest extends TestCase {
 		$this->assertSame('[7]', $this->business->parseDisplayValue('["Urgent, really"]', $this->column));
 	}
 
-	public function testAnUnknownNameCanOnlyBeImportedWhenTheUserMayCreateTags(): void {
-		$this->tagService->method('idsForNames')->willReturn(null);
-		$this->tagService->method('canCreate')->willReturnOnConsecutiveCalls(false, true);
+	public function testNamesCanOnlyBeImportedWhenEachCanBeUsed(): void {
+		$this->tagService->method('canUseNames')->willReturnCallback(static fn (array $names): bool => $names === ['Urgent']);
 
-		$this->assertFalse($this->business->canBeParsedDisplayValue('Nowhere', $this->column));
-		$this->assertTrue($this->business->canBeParsedDisplayValue('Nowhere', $this->column));
+		$this->assertTrue($this->business->canBeParsedDisplayValue('Urgent', $this->column));
+		$this->assertFalse($this->business->canBeParsedDisplayValue('Urgent, Secret', $this->column), 'one name that cannot be used refuses the cell instead of emptying it');
+	}
+
+	public function testANameThatCannotBeResolvedIsNotParsedAsAnEmptyCell(): void {
+		$this->tagService->method('idsForNames')->willReturn(null);
+
+		$this->assertFalse($this->business->parseDisplayValue('Secret', $this->column));
+	}
+
+	public function testTagsTheUserCannotSeeAreLeftOutOfTheComparison(): void {
+		$this->cellMapper->method('findAllByRowIdsAndColumnIds')->willReturn([$this->cell(7), $this->cell(8)]);
+		$this->tagService->method('hiddenIds')->with([7, 8], 'alice')->willReturn([8]);
+		$this->tagService->expects($this->once())->method('assertAssignable')->with([9, 7], 'alice');
+
+		$this->business->validateValue([9], $this->column, 'alice', 1, 5);
 	}
 
 	private function cell(int $tagId): RowCellTag {
