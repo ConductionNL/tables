@@ -1355,6 +1355,7 @@ export type components = {
         };
         readonly FormatPackImport: {
             readonly created: readonly string[];
+            readonly updated: readonly string[];
             readonly replaced: readonly string[];
             readonly kept: readonly string[];
             readonly unchanged: readonly string[];
@@ -1364,7 +1365,7 @@ export type components = {
             readonly technicalName: string;
             readonly label: string;
             /** @enum {string} */
-            readonly status: "new" | "unchanged" | "update" | "conflict" | "core";
+            readonly status: "new" | "unchanged" | "refresh" | "update" | "conflict" | "core";
             readonly version: string;
             readonly installedVersion: string | null;
             readonly installedSource: string | null;

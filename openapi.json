@@ -429,6 +429,7 @@
                 "type": "object",
                 "required": [
                     "created",
+                    "updated",
                     "replaced",
                     "kept",
                     "unchanged",
@@ -436,6 +437,12 @@
                 ],
                 "properties": {
                     "created": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "updated": {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -491,6 +498,7 @@
                         "enum": [
                             "new",
                             "unchanged",
+                            "refresh",
                             "update",
                             "conflict",
                             "core"
