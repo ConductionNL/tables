@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use DateTime;
-use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
@@ -19,6 +18,7 @@ use OCA\Tables\Errors\FormatInUseError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Formats\FormatLabelTranslator;
 use OCA\Tables\Formats\FormatRuleEvaluator;
+use OCA\Tables\Formats\PackFormat;
 use OCA\Tables\Service\FormatService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IL10N;
@@ -61,8 +61,8 @@ class FormatServiceTest extends TestCase {
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
 		$columnMapper = $this->createMock(ColumnMapper::class);
-		$columnMapper->method('findAllUsingFormat')->willReturnCallback(
-			static fn (string $type, string $technicalName): array => $technicalName === 'percentage' ? [new Column(), new Column()] : [],
+		$columnMapper->method('countUsingFormat')->willReturnCallback(
+			static fn (string $type, string $technicalName): int => $technicalName === 'percentage' ? 2 : 0,
 		);
 
 		$this->service = new FormatService($this->mapper, $columnMapper, new FormatRuleEvaluator(), new FormatLabelTranslator($l10n), $timeFactory, $l10n);
@@ -114,6 +114,37 @@ class FormatServiceTest extends TestCase {
 		$this->assertSame('nl.btw-id', $this->service->create('nl.btw-id', 'VAT number (NL)', 'text', self::POSTCODE_RULE, null, true, '1.0.0', 'admin')->getTechnicalName());
 	}
 
+	public function testADefinitionFromElsewhereMayNameAnInstalledFormat(): void {
+		$this->service->assertValidDefinition(new PackFormat('email', 'Email', null, 'text', '1.0.0', self::POSTCODE_RULE));
+		$this->addToAssertionCount(1);
+	}
+
+	public function testADefinitionFromElsewhereIsCheckedAsANewFormat(): void {
+		foreach ([
+			'Bad name' => new PackFormat('Bad name', 'Label', null, 'text', '1.0.0', self::POSTCODE_RULE),
+			'long label' => new PackFormat('nl.postcode', str_repeat('l', 256), null, 'text', '1.0.0', self::POSTCODE_RULE),
+			'long version' => new PackFormat('nl.postcode', 'Label', null, 'text', str_repeat('1', 33), self::POSTCODE_RULE),
+			'failing example' => new PackFormat('nl.postcode', 'Label', 'nope', 'text', '1.0.0', self::POSTCODE_RULE),
+		] as $case => $definition) {
+			try {
+				$this->service->assertValidDefinition($definition);
+				$this->fail('Accepted a definition with a ' . $case);
+			} catch (BadRequestError) {
+				$this->addToAssertionCount(1);
+			}
+		}
+	}
+
+	public function testForgottenFormatsAreReadAgain(): void {
+		$this->assertNotNull($this->service->findUsableFormat('email', 'text'));
+		$this->inserted[] = self::format(5, 'nl.kvk', 'text', true, 'pack:nl');
+		$this->assertNull($this->service->findUsableFormat('nl.kvk', 'text'));
+
+		$this->service->forgetEnabledFormats();
+
+		$this->assertNotNull($this->service->findUsableFormat('nl.kvk', 'text'));
+	}
+
 	public function testCreatedFormatsAreUsableRightAway(): void {
 		$this->assertNull($this->service->findUsableFormat('nl_postcode', 'text'));
 
@@ -162,16 +193,44 @@ class FormatServiceTest extends TestCase {
 		$this->assertSame('other_admin', $format->getUpdatedBy());
 	}
 
+	public function testAChangedPackFormatBecomesTheAdministratorsOwn(): void {
+		$this->assertSame(Format::SOURCE_CUSTOM, $this->service->update(4, 'KvK number', null, null, null, null, 'admin')->getSource());
+	}
+
+	public function testSendingTheSameDefinitionKeepsAPackFormatInThePack(): void {
+		$this->assertSame('pack:nl', $this->service->update(4, 'Label of nl.kvk', ['match' => [['var' => 'value'], '@']], null, true, '1.0.0', 'admin')->getSource());
+	}
+
+	public function testEnablingAPackFormatKeepsItInThePack(): void {
+		$this->assertSame('pack:nl', $this->service->update(4, null, null, null, false, null, 'admin')->getSource());
+	}
+
 	public function testOnlyEnablesOrDisablesAFormatShippedWithTables(): void {
 		$this->assertFalse($this->service->update(1, null, null, null, false, null, 'admin')->isEnabled());
 	}
 
-	public function testRefusesToChangeTheDefinitionOfAFormatShippedWithTables(): void {
+	/**
+	 * @return array<string, array{?string, ?array<string, mixed>, ?string, ?string}>
+	 */
+	public static function definitionChangesProvider(): array {
+		return [
+			'label' => ['Mail', null, null, null],
+			'rule' => [null, self::POSTCODE_RULE, null, null],
+			'example' => [null, null, '', null],
+			'version' => [null, null, null, '2.0.0'],
+		];
+	}
+
+	/**
+	 * @param array<string, mixed>|null $rule
+	 * @dataProvider definitionChangesProvider
+	 */
+	public function testRefusesToChangeTheDefinitionOfAFormatShippedWithTheApp(?string $label, ?array $rule, ?string $example, ?string $version): void {
 		$this->mapper->expects($this->never())->method('update');
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.');
 
-		$this->service->update(1, 'Mail', null, null, null, null, 'admin');
+		$this->service->update(1, $label, $rule, $example, null, $version, 'admin');
 	}
 
 	public function testPreviewsAChangeWithoutStoringIt(): void {
@@ -181,6 +240,13 @@ class FormatServiceTest extends TestCase {
 
 		$this->assertSame('Percent', $changed->getLabel());
 		$this->assertSame('Label of percentage', $this->service->find(3, true)->getLabel());
+	}
+
+	public function testRefusesToPreviewAChangeToAFormatShippedWithTables(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.');
+
+		$this->service->previewUpdate(1, 'Mail', null, null, null);
 	}
 
 	public function testDeletesAnUnusedFormat(): void {

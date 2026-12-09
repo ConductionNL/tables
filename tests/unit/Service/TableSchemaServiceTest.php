@@ -15,6 +15,7 @@ use OCA\Tables\Db\FormatMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\FormatImportConflictError;
+use OCA\Tables\Errors\SchemaImportConflictError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\JsonSchema\TableSchemaExporter;
@@ -22,10 +23,12 @@ use OCA\Tables\JsonSchema\TableSchemaParser;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FormatPackService;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\TableSchemaService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Tests\Unit\JsonSchema\SchemaFixtures;
+use OCA\Tables\Validation\ColumnDtoValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IDBConnection;
 use OCP\IGroupManager;
@@ -51,6 +54,7 @@ class TableSchemaServiceTest extends TestCase {
 	private IGroupManager&MockObject $groupManager;
 	private IL10N&MockObject $l10n;
 	private RelationTargetService&MockObject $relationTargetService;
+	private FormatValueValidator&MockObject $formatValueValidator;
 
 	protected function setUp(): void {
 		$l10n = $this->createMock(IL10N::class);
@@ -88,6 +92,12 @@ class TableSchemaServiceTest extends TestCase {
 		$this->formatService = $formatService;
 		$this->groupManager = $groupManager;
 		$this->l10n = $l10n;
+		$this->formatValueValidator = $this->createMock(FormatValueValidator::class);
+		$this->formatValueValidator->method('assertPatternIsUsable')->willReturnCallback(static function (string $pattern): void {
+			if ($pattern === '(?<=a)b') {
+				throw new BadRequestError('The allowed pattern cannot be used');
+			}
+		});
 		$this->service = $this->createService();
 	}
 
@@ -103,6 +113,8 @@ class TableSchemaServiceTest extends TestCase {
 			new TableSchemaExporter($formatService),
 			new TableSchemaParser(new FormatPackReader(new FormatRuleEvaluator(), $this->createMock(FormatMapper::class), $l10n), $l10n),
 			$this->groupManager,
+			new ColumnDtoValidator(),
+			$this->formatValueValidator,
 			$this->createMock(IDBConnection::class),
 			$this->createMock(IURLGenerator::class),
 			$l10n,
@@ -113,7 +125,7 @@ class TableSchemaServiceTest extends TestCase {
 	public function testCreatesATableWithEveryColumnOfTheSchema(): void {
 		$result = $this->service->importAsNewTable(self::export(), [], 'alice');
 
-		$this->assertCount(20, $this->importedColumns);
+		$this->assertCount(21, $this->importedColumns);
 		$this->assertSame('nl.postcode', $this->importedColumns[6]['format']);
 		$this->assertSame(['bsn'], $result['brokenColumns'], 'nl.bsn is installed nowhere, so the column keeps its format and is broken');
 	}
@@ -203,7 +215,7 @@ class TableSchemaServiceTest extends TestCase {
 		$this->columnService->expects($this->once())->method('update')
 			->with(102, 'alice', $this->callback(static fn (ColumnDto $dto): bool => $dto->getSubtype() === 'line' && $dto->getFormat() === 'nl.notes'), true);
 
-		$result = $this->service->importIntoTable(7, $schema, [], 'alice');
+		$result = $this->service->importIntoTable(7, $schema, [], [], 'alice');
 
 		$this->assertContains('notes', $result['brokenColumns']);
 	}
@@ -214,7 +226,266 @@ class TableSchemaServiceTest extends TestCase {
 		$this->columnService->expects($this->once())->method('update')
 			->with(105, 'alice', $this->callback(static fn (ColumnDto $dto): bool => $dto->getFormat() === ''), true);
 
-		$this->service->importIntoTable(7, $schema, [], 'alice');
+		$this->service->importIntoTable(7, $schema, [], [], 'alice');
+	}
+
+	public function testRemovesNoColumnsUnlessTheCallerConfirmsThem(): void {
+		$schema = self::export();
+		unset($schema['properties']['notes'], $schema['properties']['profile']);
+		$this->columnService->expects($this->never())->method('delete');
+
+		try {
+			$this->service->importIntoTable(7, $schema, [], ['notes'], 'alice');
+			$this->fail('The import removed columns that were not all confirmed.');
+		} catch (SchemaImportConflictError $e) {
+			$this->assertFalse($e->removalConfirmed);
+			$this->assertSame(['notes', 'profile'], $e->removeColumns);
+		}
+	}
+
+	public function testRemovesTheColumnsTheCallerConfirms(): void {
+		$schema = self::export();
+		unset($schema['properties']['notes'], $schema['properties']['profile']);
+		$this->columnService->expects($this->exactly(2))->method('delete')
+			->with($this->logicalOr(102, 103), false, 'alice');
+
+		$this->service->importIntoTable(7, $schema, [], ['profile', 'notes'], 'alice');
+	}
+
+	public function testAFormatConflictAlsoNamesTheColumnsToRemove(): void {
+		$this->formatPreview = [['technicalName' => 'nl.postcode', 'status' => 'conflict']];
+		$schema = self::export();
+		unset($schema['properties']['notes']);
+
+		try {
+			$this->service->importIntoTable(7, $schema, [], ['notes'], 'admin');
+			$this->fail('The import replaced or kept a conflicting format without a choice.');
+		} catch (SchemaImportConflictError $e) {
+			$this->assertTrue($e->removalConfirmed);
+			$this->assertSame('nl.postcode', $e->conflicts[0]['technicalName']);
+			$this->assertSame(['notes'], $e->removeColumns);
+		}
+	}
+
+	public function testSomeoneElseInstallsNoFormat(): void {
+		$this->isAdmin = false;
+		$this->formatPreview = [['technicalName' => 'nl.postcode', 'status' => 'new']];
+		$this->formatPackService->expects($this->once())->method('importDefinitions')
+			->with([], 'custom', [], 'alice');
+
+		$result = $this->service->importAsNewTable(self::export(), [], 'alice');
+
+		$this->assertStringContainsString('The format nl.postcode is not installed', $result['warnings'][0]);
+	}
+
+	public function testSomeoneElseDoesNotRefreshAnInstalledFormat(): void {
+		$this->isAdmin = false;
+		$this->formatPreview = [['technicalName' => 'nl.postcode', 'status' => 'refresh']];
+		$this->formatPackService->expects($this->once())->method('importDefinitions')
+			->with([], 'custom', [], 'alice');
+
+		$result = $this->service->importAsNewTable(self::export(), [], 'alice');
+
+		$this->assertStringContainsString('The format nl.postcode in the schema differs from the installed one', $result['warnings'][0]);
+	}
+
+	public function testAnAdministratorRefreshesAnInstalledFormatAndThePreviewSaysSo(): void {
+		$this->formatPreview = [['technicalName' => 'nl.postcode', 'status' => 'refresh']];
+		$this->formatService->expects($this->atLeastOnce())->method('assertValidDefinition');
+
+		$changes = $this->service->previewChanges(7, self::export(), 'alice');
+
+		$this->assertTrue($changes['hasChanges']);
+	}
+
+	public function testAnAdministratorInstallsOnlyValidDefinitions(): void {
+		$this->formatPreview = [['technicalName' => 'nl.postcode', 'status' => 'new']];
+		$this->formatService->method('assertValidDefinition')->willThrowException(new BadRequestError('The label is too long.'));
+		$this->formatPackService->expects($this->never())->method('importDefinitions');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The format nl.postcode in the schema cannot be installed: The label is too long.');
+
+		$this->service->importAsNewTable(self::export(), [], 'admin');
+	}
+
+	public function testFormatsAreReadAgainAfterInstalling(): void {
+		$this->formatService->expects($this->once())->method('forgetEnabledFormats');
+
+		$this->service->importAsNewTable(self::export(), [], 'admin');
+	}
+
+	public function testAPreviewCountsFormatsAnAdministratorInstallsAsUsable(): void {
+		$this->formatPreview = [['technicalName' => 'nl.bsn', 'status' => 'new']];
+
+		$this->assertSame([], $this->service->previewChanges(7, self::export(), 'admin')['brokenColumns']);
+		$this->isAdmin = false;
+		$this->assertSame(['bsn'], $this->service->previewChanges(7, self::export(), 'alice')['brokenColumns']);
+	}
+
+	public function testASchemaWithoutTitleOrDescriptionKeepsThoseOfTheTable(): void {
+		$schema = self::export();
+		unset($schema['title'], $schema['description']);
+		$table = SchemaFixtures::table();
+		$this->tableService->expects($this->once())->method('update')
+			->with(7, $table->getTitle(), $this->anything(), (string)$table->getDescription(), null, 'alice');
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+		$this->service->importIntoTable(7, $schema, [], [], 'alice');
+
+		$this->assertFalse($changes['hasChanges']);
+	}
+
+	public function testATableTitleThatIsTooLongIsRefused(): void {
+		$schema = self::export();
+		$schema['title'] = str_repeat('t', 201);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The title of the schema cannot be the title of a table');
+
+		$this->service->importAsNewTable($schema, [], 'alice');
+	}
+
+	public function testAReservedOrTooLongNameBecomesAnotherColumnName(): void {
+		$schema = self::export();
+		$schema['properties']['id'] = ['type' => 'string'];
+		$schema['properties'][str_repeat('a', 210)] = ['type' => 'string', 'title' => 'Long'];
+
+		$result = $this->service->importAsNewTable($schema, [], 'alice');
+
+		$names = array_column($this->importedColumns, 'technicalName');
+		$this->assertContains('id_column', $names);
+		$this->assertContains(str_repeat('a', 180) . '_column', $names);
+		$this->assertStringContainsString('The property id becomes the column id_column', $result['warnings'][0]);
+	}
+
+	public function testAColumnThatCannotBeCreatedIsRefusedByProperty(): void {
+		$schema = self::export();
+		$schema['properties']['name']['title'] = str_repeat('t', 201);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The property name cannot be imported');
+
+		$this->service->importAsNewTable($schema, [], 'alice');
+	}
+
+	public function testAUuidThatTwoPropertiesCarryStaysWithTheFirst(): void {
+		$schema = self::export();
+		$schema['properties']['copy'] = [...$schema['properties']['name'], 'title' => 'Copy'];
+
+		$this->service->importAsNewTable($schema, [], 'alice');
+
+		$uuids = array_column($this->importedColumns, 'uuid', 'technicalName');
+		$this->assertSame($schema['properties']['name']['x-tables-uuid'], $uuids['name']);
+		$this->assertNull($uuids['copy']);
+	}
+
+	public function testAnUnusablePatternLeavesTheColumnsOwn(): void {
+		$schema = self::export();
+		$schema['properties']['email']['x-tables-allowed-pattern'] = '(?<=a)b';
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame([], $changes['columns']['modify']);
+		$this->assertStringContainsString('The allowed pattern of the property email cannot be used', $changes['warnings'][0]);
+	}
+
+	public function testANewTableGetsNoUnusablePatternAndIsWarned(): void {
+		$schema = self::export();
+		$schema['properties']['email']['x-tables-allowed-pattern'] = '(?<=a)b';
+
+		$result = $this->service->importAsNewTable($schema, [], 'alice');
+
+		$columns = array_column($this->importedColumns, null, 'technicalName');
+		$this->assertNull($columns['email']['textAllowedPattern']);
+		$this->assertContains('The allowed pattern of the property email cannot be used, so the new column has none.', $result['warnings']);
+	}
+
+	public function testAnAddedColumnGetsNoUnusablePatternAndThePreviewSaysSo(): void {
+		$schema = self::export();
+		$schema['properties']['work_email'] = [...$schema['properties']['email'], 'x-tables-allowed-pattern' => '(?<=a)b'];
+		unset($schema['properties']['work_email']['x-tables-uuid']);
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+		$result = $this->service->importIntoTable(7, $schema, [], [], 'alice');
+
+		$warning = 'The allowed pattern of the property work_email cannot be used, so the new column has none.';
+		$this->assertContains($warning, $changes['warnings']);
+		$this->assertContains($warning, $result['warnings']);
+		$columns = array_column($this->importedColumns, null, 'technicalName');
+		$this->assertNull($columns['work_email']['textAllowedPattern']);
+	}
+
+	public function testAPreviewWarnsSomeoneElseThatNoFormatIsInstalled(): void {
+		$this->isAdmin = false;
+		$this->formatPreview = [['technicalName' => 'nl.bsn', 'status' => 'new']];
+
+		$changes = $this->service->previewChanges(7, self::export(), 'alice');
+
+		$this->assertSame(['bsn'], $changes['brokenColumns']);
+		$this->assertStringContainsString('The format nl.bsn is not installed', $changes['warnings'][0]);
+		$this->assertFalse($changes['hasChanges'], 'nothing would change for someone who cannot install formats');
+	}
+
+	public function testAPreviewRefusesWhatTheImportRefuses(): void {
+		$this->formatPreview = [['technicalName' => 'nl.postcode', 'status' => 'new']];
+		$this->formatService->method('assertValidDefinition')->willThrowException(new BadRequestError('The label is too long.'));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The format nl.postcode in the schema cannot be installed');
+
+		$this->service->previewChanges(7, self::export(), 'admin');
+	}
+
+	public function testNothingToRemoveNeedsNoConfirmation(): void {
+		$this->columnService->expects($this->never())->method('delete');
+
+		$this->service->importIntoTable(7, self::export(), [], ['gone'], 'alice');
+	}
+
+	public function testARenamedColumnDoesNotTakeTheNameOfAColumnOfTheTable(): void {
+		$taken = new Column();
+		$taken->setId(150);
+		$taken->setTechnicalName('id_column');
+		$taken->setTitle('Taken');
+		$taken->setType('text');
+		$taken->setSubtype('line');
+		$this->columnService = $this->createMock(ColumnService::class);
+		$this->columnService->method('findAllByTable')->willReturn([...SchemaFixtures::columns(), $taken]);
+		$this->service = $this->createService();
+		$schema = self::export();
+		$schema['properties']['id'] = ['type' => 'string'];
+		$schema['properties']['id_column'] = ['type' => 'string', 'title' => 'Taken'];
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame(['id_column_2'], array_column($changes['columns']['add'], 'technicalName'));
+	}
+
+	public function testImportsNullableProperties(): void {
+		$schema = [
+			'$schema' => 'https://json-schema.org/draft/2020-12/schema',
+			'type' => 'object',
+			'properties' => [
+				'name' => ['type' => 'string'],
+				'nickname' => ['type' => ['string', 'null']],
+				'age' => ['type' => ['integer', 'null']],
+				'status' => ['type' => ['string', 'null'], 'enum' => ['open', 'closed', null]],
+				'active' => ['type' => ['boolean', 'null']],
+			],
+			'required' => ['name'],
+		];
+
+		$this->service->importAsNewTable($schema, [], 'alice');
+
+		$columns = array_column($this->importedColumns, null, 'technicalName');
+		$this->assertSame('text', $columns['nickname']['type']);
+		$this->assertSame('number', $columns['age']['type']);
+		$this->assertSame('selection', $columns['status']['type']);
+		$this->assertSame(['open', 'closed'], array_column($columns['status']['selectionOptions'], 'label'));
+		$this->assertSame('check', $columns['active']['subtype']);
+		$this->assertTrue($columns['name']['mandatory']);
+		$this->assertFalse($columns['nickname']['mandatory']);
 	}
 
 	public function testARelationIsCreatedWithoutTargetAndPointedAtItOnceAllColumnsExist(): void {

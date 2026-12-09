@@ -22,10 +22,12 @@ use OCP\IL10N;
  * Reads a JSON Schema object schema, 2020-12 or draft-07, as a table.
  *
  * x-tables-type, x-tables-subtype and x-tables-format win over the standard keywords, so an export
- * imports back without loss. Schemas from other tools are mapped from their standard keywords: type,
- * format, enum, required, title, description, default, maxLength, pattern, minimum and maximum. A
- * string with a format becomes a text line with that format, which is broken until a format of that
- * name is installed.
+ * imports back without loss; an x-tables-* keyword with a value of the wrong shape is refused. Schemas
+ * from other tools are mapped from their standard keywords: type, format, enum, required, title,
+ * description, default, maxLength, pattern, minimum and maximum. A string with a format becomes a
+ * text line with that format, which is broken until a format of that name is installed. A pattern
+ * becomes the allowed pattern of the column, which only a column with a format enforces. Properties
+ * that combine or reference schemas ($ref, allOf, anyOf, oneOf, not, const, if) are refused.
  */
 class TableSchemaParser {
 	private const SUPPORTED_DIALECTS = [
@@ -33,6 +35,8 @@ class TableSchemaParser {
 		'http://json-schema.org/draft-07/schema',
 	];
 	private const TECHNICAL_NAME_PATTERN = '/^[a-z][a-z0-9_]*$/';
+	private const JSON_TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
+	private const SCHEMA_COMBINING_KEYWORDS = ['$ref', '$dynamicRef', 'allOf', 'anyOf', 'oneOf', 'not', 'const', 'if'];
 	private const DEFAULT_NUMBER_DECIMALS = 2;
 
 	/**
@@ -81,11 +85,18 @@ class TableSchemaParser {
 
 			$definition = $this->formatDefinition($name, $property, $column);
 			if ($definition !== null) {
+				$known = $formatDefinitions[$definition->technicalName] ?? null;
+				if ($known !== null && get_object_vars($known) !== get_object_vars($definition)) {
+					throw $this->badRequest($this->l->t('The property %1$s defines the format %2$s differently than another property.', [$name, $definition->technicalName]));
+				}
 				$formatDefinitions[$definition->technicalName] = $definition;
 			}
 		}
 
-		$table = is_array($schema['x-tables-table'] ?? null) ? $schema['x-tables-table'] : [];
+		$table = $schema['x-tables-table'] ?? [];
+		if (!is_array($table) || (isset($table['emoji']) && !is_string($table['emoji']))) {
+			throw $this->badRequest($this->l->t('The schema has an invalid x-tables-table.'));
+		}
 		return new ParsedTableSchema(
 			is_string($schema['title'] ?? null) && $schema['title'] !== '' ? $schema['title'] : $this->l->t('Imported table'),
 			is_string($schema['description'] ?? null) ? $schema['description'] : '',
@@ -118,14 +129,11 @@ class TableSchemaParser {
 		$column = self::emptyColumn();
 		$column['title'] = is_string($property['title'] ?? null) && $property['title'] !== '' ? $property['title'] : $name;
 		$column['description'] = is_string($property['description'] ?? null) ? $property['description'] : '';
-		if (is_string($property['x-tables-uuid'] ?? null) && Uuid::isValid($property['x-tables-uuid'])) {
-			$column['uuid'] = $property['x-tables-uuid'];
-		}
-		if (is_array($property['x-tables-custom-settings'] ?? null)) {
-			$column['customSettings'] = RelationTargetService::withoutTarget($property['x-tables-custom-settings']);
-		}
+		$column['uuid'] = $this->extension($name, $property, 'x-tables-uuid', static fn (mixed $uuid): bool => is_string($uuid) && Uuid::isValid($uuid));
+		// the target of a relation travels in x-tables-relation-target, never in the custom settings
+		$column['customSettings'] = RelationTargetService::withoutTarget($this->extension($name, $property, 'x-tables-custom-settings', is_array(...)) ?? []);
 
-		[$type, $subtype] = isset($property['x-tables-type'])
+		[$type, $subtype] = array_key_exists('x-tables-type', $property)
 			? $this->declaredType($name, $property)
 			: $this->inferredType($name, $property);
 		$column['type'] = $type;
@@ -133,11 +141,11 @@ class TableSchemaParser {
 		$column['format'] = $this->formatOf($name, $property, $type, $subtype);
 
 		return match ($type) {
-			Column::TYPE_TEXT => $this->textDetails($column, $property),
-			Column::TYPE_NUMBER => $this->numberDetails($column, $property),
-			Column::TYPE_SELECTION => $this->selectionDetails($column, $property),
-			Column::TYPE_DATETIME => $this->datetimeDetails($column, $property),
-			Column::TYPE_USERGROUP => $this->usergroupDetails($column, $property),
+			Column::TYPE_TEXT => $this->textDetails($name, $column, $property),
+			Column::TYPE_NUMBER => $this->numberDetails($name, $column, $property),
+			Column::TYPE_SELECTION => $this->selectionDetails($name, $column, $property),
+			Column::TYPE_DATETIME => $this->datetimeDetails($name, $column, $property),
+			Column::TYPE_USERGROUP => $this->usergroupDetails($name, $column, $property),
 			Column::TYPE_RELATION => $this->relationDetails($name, $column, $property),
 			default => $column,
 		};
@@ -176,9 +184,13 @@ class TableSchemaParser {
 	 */
 	private function declaredType(string $name, array $property): array {
 		$type = $property['x-tables-type'];
-		$subtype = $property['x-tables-subtype'] ?? '';
-		if (!is_string($type) || ColumnType::tryFrom($type) === null || !is_string($subtype)) {
+		if (!is_string($type) || ColumnType::tryFrom($type) === null) {
 			throw $this->badRequest($this->l->t('The property %1$s has an unknown x-tables-type.', [$name]));
+		}
+		$subtype = $this->extension($name, $property, 'x-tables-subtype', is_string(...)) ?? '';
+		// a text column stored without a subtype is a text line
+		if ($type === Column::TYPE_TEXT && $subtype === '') {
+			$subtype = Column::SUBTYPE_TEXT_LINE;
 		}
 		if (!in_array($subtype, self::SUBTYPES[$type] ?? [], true)) {
 			throw $this->badRequest($this->l->t('The property %1$s has the subtype %2$s, which columns of type %3$s do not have.', [$name, $subtype, $type]));
@@ -194,9 +206,17 @@ class TableSchemaParser {
 	 * @throws BadRequestError
 	 */
 	private function inferredType(string $name, array $property): array {
+		foreach (self::SCHEMA_COMBINING_KEYWORDS as $keyword) {
+			if (array_key_exists($keyword, $property)) {
+				throw $this->badRequest($this->l->t('The property %1$s uses %2$s, which cannot be imported.', [$name, $keyword]));
+			}
+		}
 		$type = $this->jsonType($property);
+		if (isset($property['type']) && !in_array($type, self::JSON_TYPES, true)) {
+			throw $this->badRequest($this->l->t('The property %1$s has a type that cannot be imported.', [$name]));
+		}
 		$format = is_string($property['format'] ?? null) ? $property['format'] : null;
-		if (isset($property['enum']) && in_array($type, ['string', 'integer', 'number'], true)) {
+		if (isset($property['enum']) && in_array($type, ['string', 'integer', 'number', null], true)) {
 			return [Column::TYPE_SELECTION, ''];
 		}
 		return match ($type) {
@@ -225,7 +245,7 @@ class TableSchemaParser {
 	 * @throws BadRequestError
 	 */
 	private function formatOf(string $name, array $property, string $type, string $subtype): ?string {
-		$format = isset($property['x-tables-type'])
+		$format = array_key_exists('x-tables-type', $property)
 			? ($property['x-tables-format'] ?? null)
 			: ($type === Column::TYPE_TEXT ? ($property['format'] ?? null) : null);
 		if ($format === null || $format === '') {
@@ -241,14 +261,16 @@ class TableSchemaParser {
 	}
 
 	/**
-	 * The JSON type of a property, ignoring null in a list such as ["string", "null"].
+	 * The JSON type of a property, ignoring null in a list such as ["string", "null"]. A list of
+	 * more than one other type has no type a column can hold, and reads as null.
 	 *
 	 * @param array<array-key, mixed> $property
 	 */
 	private function jsonType(array $property): ?string {
 		$type = $property['type'] ?? null;
 		if (is_array($type)) {
-			$type = array_values(array_filter($type, static fn (mixed $item): bool => $item !== 'null'))[0] ?? null;
+			$types = array_values(array_filter($type, static fn (mixed $item): bool => $item !== 'null'));
+			$type = count($types) === 1 ? $types[0] : null;
 		}
 		return is_string($type) ? $type : null;
 	}
@@ -257,21 +279,22 @@ class TableSchemaParser {
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function textDetails(array $column, array $property): array {
+	private function textDetails(string $name, array $column, array $property): array {
 		if (is_int($property['maxLength'] ?? null)) {
 			$column['textMaxLength'] = $property['maxLength'];
 		}
 		if (is_string($property['default'] ?? null)) {
 			$column['textDefault'] = $property['default'];
 		}
-		$column['textUnique'] = ($property['x-tables-unique'] ?? false) === true;
+		$column['textUnique'] = $this->extension($name, $property, 'x-tables-unique', is_bool(...)) ?? false;
 		if ($column['subtype'] === Column::SUBTYPE_TEXT_LINK) {
-			$providers = $property['x-tables-link-providers'] ?? null;
-			$column['textAllowedPattern'] = is_array($providers) ? implode(',', array_filter($providers, is_string(...))) : null;
+			$providers = $this->extension($name, $property, 'x-tables-link-providers', self::isListOfStrings(...));
+			$column['textAllowedPattern'] = $providers === null ? null : implode(',', $providers);
 			return $column;
 		}
-		$pattern = $property['x-tables-allowed-pattern'] ?? $property['pattern'] ?? null;
+		$pattern = $this->extension($name, $property, 'x-tables-allowed-pattern', is_string(...)) ?? $property['pattern'] ?? null;
 		if (is_string($pattern)) {
 			$column['textAllowedPattern'] = $pattern;
 		}
@@ -282,18 +305,19 @@ class TableSchemaParser {
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function numberDetails(array $column, array $property): array {
-		$decimals = $property['x-tables-decimals'] ?? null;
-		$column['numberDecimals'] = is_int($decimals) ? $decimals : ($this->jsonType($property) === 'integer' ? 0 : self::DEFAULT_NUMBER_DECIMALS);
+	private function numberDetails(string $name, array $column, array $property): array {
+		$decimals = $this->extension($name, $property, 'x-tables-decimals', static fn (mixed $decimals): bool => is_int($decimals) && $decimals >= 0);
+		$column['numberDecimals'] = $decimals ?? ($this->jsonType($property) === 'integer' ? 0 : self::DEFAULT_NUMBER_DECIMALS);
 		// stars and progress have their own fixed range
 		if ($column['subtype'] === '') {
 			$column['numberMin'] = self::numberOrNull($property['minimum'] ?? null);
 			$column['numberMax'] = self::numberOrNull($property['maximum'] ?? null);
 		}
 		$column['numberDefault'] = self::numberOrNull($property['default'] ?? null);
-		$column['numberPrefix'] = is_string($property['x-tables-prefix'] ?? null) ? $property['x-tables-prefix'] : '';
-		$column['numberSuffix'] = is_string($property['x-tables-suffix'] ?? null) ? $property['x-tables-suffix'] : '';
+		$column['numberPrefix'] = $this->extension($name, $property, 'x-tables-prefix', is_string(...)) ?? '';
+		$column['numberSuffix'] = $this->extension($name, $property, 'x-tables-suffix', is_string(...)) ?? '';
 		return $column;
 	}
 
@@ -304,8 +328,9 @@ class TableSchemaParser {
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function selectionDetails(array $column, array $property): array {
+	private function selectionDetails(string $name, array $column, array $property): array {
 		$default = $property['default'] ?? null;
 		if ($column['subtype'] === Column::SUBTYPE_SELECTION_CHECK) {
 			$column['selectionOptions'] = null;
@@ -313,43 +338,39 @@ class TableSchemaParser {
 			return $column;
 		}
 
-		$options = $this->options($property);
+		$declaredOptions = $this->extension($name, $property, 'x-tables-options', self::isListOfOptions(...));
+		$options = $declaredOptions === null
+			? $this->options($property)
+			: array_map(static fn (array $option): array => ['id' => $option['id'], 'label' => $option['label']], $declaredOptions);
 		$column['selectionOptions'] = $options;
-		$idOf = static function (mixed $value) use ($options, $property): ?int {
-			if (isset($property['x-tables-options'])) {
-				return is_int($value) ? $value : null;
-			}
+		$idOf = function (mixed $value) use ($name, $options, $declaredOptions): int {
 			foreach ($options as $option) {
-				if ($option['label'] === (string)$value) {
+				if ($declaredOptions !== null ? $option['id'] === $value : is_scalar($value) && $option['label'] === (string)$value) {
 					return $option['id'];
 				}
 			}
-			return null;
+			throw $this->badRequest($this->l->t('The default of the property %1$s is not one of its options.', [$name]));
 		};
-		if ($column['subtype'] === 'multi') {
-			$ids = is_array($default) ? array_values(array_filter(array_map($idOf, $default), is_int(...))) : [];
-			$column['selectionDefault'] = $ids === [] ? null : json_encode($ids);
+		if ($default === null) {
+			$column['selectionDefault'] = null;
+		} elseif ($column['subtype'] === 'multi') {
+			if (!is_array($default)) {
+				throw $this->badRequest($this->l->t('The default of the property %1$s is not one of its options.', [$name]));
+			}
+			$column['selectionDefault'] = $default === [] ? null : json_encode(array_map($idOf, array_values($default)));
 		} else {
-			$id = $default === null ? null : $idOf($default);
-			$column['selectionDefault'] = $id === null ? null : (string)$id;
+			$column['selectionDefault'] = (string)$idOf($default);
 		}
 		return $column;
 	}
 
 	/**
+	 * The options of a schema without x-tables-options: every enum value with that value as label.
+	 *
 	 * @param array<array-key, mixed> $property
 	 * @return list<array{id: int, label: string}>
 	 */
 	private function options(array $property): array {
-		if (is_array($property['x-tables-options'] ?? null)) {
-			$options = [];
-			foreach ($property['x-tables-options'] as $option) {
-				if (is_array($option) && is_int($option['id'] ?? null) && is_scalar($option['label'] ?? null)) {
-					$options[] = ['id' => $option['id'], 'label' => (string)$option['label']];
-				}
-			}
-			return $options;
-		}
 		$values = $property['enum'] ?? $property['items']['enum'] ?? [];
 		$options = [];
 		foreach (is_array($values) ? array_values($values) : [] as $index => $value) {
@@ -364,10 +385,10 @@ class TableSchemaParser {
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function datetimeDetails(array $column, array $property): array {
-		$default = $property['x-tables-default'] ?? null;
-		$column['datetimeDefault'] = is_string($default) ? $default : '';
+	private function datetimeDetails(string $name, array $column, array $property): array {
+		$column['datetimeDefault'] = $this->extension($name, $property, 'x-tables-default', is_string(...)) ?? '';
 		return $column;
 	}
 
@@ -375,15 +396,16 @@ class TableSchemaParser {
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function usergroupDetails(array $column, array $property): array {
-		$settings = is_array($property['x-tables-usergroup'] ?? null) ? $property['x-tables-usergroup'] : [];
-		$column['usergroupMultipleItems'] = ($settings['multipleItems'] ?? false) === true;
-		$column['usergroupSelectUsers'] = ($settings['selectUsers'] ?? true) === true;
-		$column['usergroupSelectGroups'] = ($settings['selectGroups'] ?? false) === true;
-		$column['usergroupSelectTeams'] = ($settings['selectTeams'] ?? false) === true;
-		$column['showUserStatus'] = ($settings['showUserStatus'] ?? false) === true;
-		$column['usergroupDefault'] = is_array($settings['default'] ?? null) ? array_values($settings['default']) : [];
+	private function usergroupDetails(string $name, array $column, array $property): array {
+		$settings = $this->extension($name, $property, 'x-tables-usergroup', self::isUsergroupSettings(...)) ?? [];
+		$column['usergroupMultipleItems'] = $settings['multipleItems'] ?? false;
+		$column['usergroupSelectUsers'] = $settings['selectUsers'] ?? true;
+		$column['usergroupSelectGroups'] = $settings['selectGroups'] ?? false;
+		$column['usergroupSelectTeams'] = $settings['selectTeams'] ?? false;
+		$column['showUserStatus'] = $settings['showUserStatus'] ?? false;
+		$column['usergroupDefault'] = $settings['default'] ?? [];
 		return $column;
 	}
 
@@ -395,12 +417,12 @@ class TableSchemaParser {
 	 * @throws BadRequestError
 	 */
 	private function formatDefinition(string $name, array $property, array $column): ?PackFormat {
-		$definition = $property['x-tables-format-definition'] ?? null;
-		if (!is_array($definition)) {
+		$definition = $this->extension($name, $property, 'x-tables-format-definition', is_array(...));
+		if ($definition === null) {
 			return null;
 		}
 		$formatName = $column['format'];
-		if (!is_string($formatName) || ($definition['technicalName'] ?? null) !== $formatName) {
+		if (!is_string($formatName) || ($definition['technicalName'] ?? null) !== $formatName || ($definition['type'] ?? null) !== $column['type']) {
 			throw $this->badRequest($this->l->t('The format definition of the property %1$s is not for its format.', [$name]));
 		}
 		$rule = $definition['rule'] ?? null;
@@ -431,6 +453,68 @@ class TableSchemaParser {
 			$unique = $technicalName . '_' . $i;
 		}
 		return $unique;
+	}
+
+	/**
+	 * The value of an x-tables-* keyword, or null without it.
+	 *
+	 * @param array<array-key, mixed> $property
+	 * @param callable(mixed): bool $isValid
+	 * @throws BadRequestError when the keyword has a value of the wrong shape
+	 */
+	private function extension(string $name, array $property, string $keyword, callable $isValid): mixed {
+		if (!array_key_exists($keyword, $property)) {
+			return null;
+		}
+		if (!$isValid($property[$keyword])) {
+			throw $this->badRequest($this->l->t('The property %1$s has an invalid %2$s.', [$name, $keyword]));
+		}
+		return $property[$keyword];
+	}
+
+	private static function isListOfStrings(mixed $value): bool {
+		return is_array($value) && array_is_list($value) && array_filter($value, is_string(...)) === $value;
+	}
+
+	/**
+	 * Options as an export lists them: each with its own integer id and a label.
+	 */
+	private static function isListOfOptions(mixed $value): bool {
+		if (!is_array($value) || !array_is_list($value)) {
+			return false;
+		}
+		$ids = [];
+		foreach ($value as $option) {
+			if (!is_array($option) || !is_int($option['id'] ?? null) || !is_string($option['label'] ?? null) || in_array($option['id'], $ids, true)) {
+				return false;
+			}
+			$ids[] = $option['id'];
+		}
+		return true;
+	}
+
+	/**
+	 * Usergroup settings as an export writes them: flags, and a default of users, groups and teams.
+	 */
+	private static function isUsergroupSettings(mixed $value): bool {
+		if (!is_array($value)) {
+			return false;
+		}
+		foreach (['multipleItems', 'selectUsers', 'selectGroups', 'selectTeams', 'showUserStatus'] as $flag) {
+			if (array_key_exists($flag, $value) && !is_bool($value[$flag])) {
+				return false;
+			}
+		}
+		$default = $value['default'] ?? [];
+		if (!is_array($default) || !array_is_list($default)) {
+			return false;
+		}
+		foreach ($default as $item) {
+			if (!is_array($item) || !is_string($item['id'] ?? null) || !is_int($item['type'] ?? null)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static function numberOrNull(mixed $value): ?float {

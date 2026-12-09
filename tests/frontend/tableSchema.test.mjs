@@ -29,6 +29,7 @@ const row = {
 	call_at: '09:30',
 	owner: [{ id: 'alice', type: 0 }],
 	contact: '0192a6e4-0000-7000-8000-000000000001',
+	nickname: 'JD',
 }
 
 describe('exported table schema', () => {
@@ -36,9 +37,19 @@ describe('exported table schema', () => {
 		assert.equal(ajv.validateSchema(schema), true, JSON.stringify(ajv.errors))
 	})
 
-	it('accepts a row in the object shape', () => {
+	it('accepts a row with a value for every column', () => {
 		const validate = ajv.compile(schema)
 		assert.equal(validate(row), true, JSON.stringify(validate.errors))
+	})
+
+	it('accepts null for a column that is not mandatory', () => {
+		const validate = ajv.compile(schema)
+		const empty = { ...row, notes: null, website: null, revenue: null, status: null, sectors: null, active: null, since: null, owner: null, contact: null, nickname: null }
+		assert.equal(validate(empty), true, JSON.stringify(validate.errors))
+	})
+
+	it('refuses null for a mandatory column', () => {
+		assert.equal(ajv.compile(schema)({ ...row, email: null }), false)
 	})
 
 	it('refuses an option id that is not in the column', () => {
@@ -46,7 +57,7 @@ describe('exported table schema', () => {
 	})
 
 	it('refuses a property that is no column', () => {
-		assert.equal(ajv.compile(schema)({ ...row, nickname: 'J' }), false)
+		assert.equal(ajv.compile(schema)({ ...row, alias: 'J' }), false)
 	})
 
 	it('refuses a row without a mandatory value', () => {
