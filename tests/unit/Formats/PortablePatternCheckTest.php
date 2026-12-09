@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Formats;
 use OCA\Tables\Errors\FormatRuleError;
 use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\Formats\PortablePatternCheck;
+use OCA\Tables\Migration\SeedCoreFormats;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -19,7 +20,6 @@ use PHPUnit\Framework\TestCase;
  */
 class PortablePatternCheckTest extends TestCase {
 	private const VECTORS_FILE = __DIR__ . '/../../formats/pattern-vectors.json';
-	private const CORE_FORMATS_FILE = __DIR__ . '/../../../lib/Formats/core-formats.json';
 
 	/**
 	 * @dataProvider portablePatterns
@@ -52,8 +52,8 @@ class PortablePatternCheckTest extends TestCase {
 	}
 
 	public function testEveryCorePatternIsPortable(): void {
-		$definitions = json_decode((string)file_get_contents(self::CORE_FORMATS_FILE), true, flags: JSON_THROW_ON_ERROR);
-		foreach ($definitions as $definition) {
+		// synonyms such as url carry the rule of the format they name
+		foreach (SeedCoreFormats::loadDefinitions() as $definition) {
 			array_walk_recursive($definition['rule'], function (mixed $value) use ($definition): void {
 				if (is_string($value) && str_starts_with($value, '^')) {
 					$this->assertNull(PortablePatternCheck::findIncompatibility($value), $definition['technicalName']);
