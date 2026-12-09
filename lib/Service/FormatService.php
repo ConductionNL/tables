@@ -130,6 +130,7 @@ class FormatService {
 
 	/**
 	 * The technical name and type stay as they are, so columns keep referring to the same format.
+	 * Formats shipped with Tables can only be enabled or disabled.
 	 *
 	 * @param array<array-key, mixed>|null $rule
 	 * @throws BadRequestError
@@ -138,6 +139,10 @@ class FormatService {
 	 */
 	public function update(int $id, ?string $label, ?array $rule, ?string $example, ?bool $enabled, ?string $version, string $userId): Format {
 		$format = $this->find($id, true);
+		$changesDefinition = $label !== null || $rule !== null || $example !== null || $version !== null;
+		if ($format->getCreatedBy() === null && $changesDefinition) {
+			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.'));
+		}
 		$this->applyDefinition(
 			$format,
 			$label ?? $format->getLabel(),
