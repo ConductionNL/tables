@@ -75,6 +75,7 @@
 		{"description": "the string 0 is valid", "rule": {"var": "value"}, "value": "0", "valid": true},
 		{"description": "an unknown operation is an error", "rule": {"nope": [1]}, "value": "abc", "error": true},
 		{"description": "the method operation of json-logic-js is an error", "rule": {"method": [{"var": "value"}, "toUpperCase"]}, "value": "abc", "error": true},
+		{"description": "the log operation is an error", "rule": {"log": [{"var": "value"}]}, "value": "abc", "error": true},
 		{"description": "an invalid pattern is an error", "rule": {"match": [{"var": "value"}, "("]}, "value": "abc", "error": true},
 		{"description": "a pattern that is not a string is an error", "rule": {"match": [{"var": "value"}, 1]}, "value": "abc", "error": true},
 		{"description": "an unsupported flag is an error", "rule": {"match": [{"var": "value"}, "a", "g"]}, "value": "abc", "error": true},
