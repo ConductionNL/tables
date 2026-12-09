@@ -79,9 +79,11 @@ class RowQueryResolver {
 	 * contains and does-not-contain are left out on relations, whose values are integers
 	 * that LIKE cannot compare, and on single selections, where they would match part of
 	 * an option id (1 in 10 and 21); and contains-item is added on usergroup columns, as
-	 * the operator a filter without one uses there. Long and rich text have no is-equal, so a
-	 * filter without an operator on them is refused. A text column without a subtype is a
-	 * line of text.
+	 * the operator a filter without one uses there. Tag columns compare whole tags by id:
+	 * contains, contains-item and is-equal match rows that have the tag, does-not-contain
+	 * and is-not-equal rows that lack it. Long and rich text have no is-equal, so a filter
+	 * without an operator on them is refused. A text column without a subtype is a line
+	 * of text.
 	 *
 	 * @var array<string, list<FilterOperator>>
 	 */
@@ -101,6 +103,7 @@ class RowQueryResolver {
 		'selection-multi' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'selection-check' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY],
 		'usergroup' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'tag' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'relation' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'meta-id' => [...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'meta-user' => [FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::BEGINS_WITH, FilterOperator::ENDS_WITH, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
@@ -256,6 +259,7 @@ class RowQueryResolver {
 
 	private function holdsMultipleValues(Column $column): bool {
 		return $column->getType() === Column::TYPE_USERGROUP
+			|| $column->getType() === Column::TYPE_TAG
 			|| ($column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === self::SUBTYPE_MULTI);
 	}
 
@@ -306,6 +310,9 @@ class RowQueryResolver {
 		}
 		if (in_array($typeKey, ['selection', 'selection-multi'], true) && preg_match('/^(0|[1-9]\d{0,9})\z/', $value) !== 1) {
 			throw new BadRequestError(sprintf('%s can only be filtered by the id of one of its options.', $field));
+		}
+		if ($typeKey === 'tag' && (preg_match('/^[1-9]\d{0,9}\z/', $value) !== 1 || (int)$value > self::MAX_ID)) {
+			throw new BadRequestError(sprintf('%s is filtered by tag id, %s is not one.', $field, $value));
 		}
 		if ($typeKey === 'selection-check' && !in_array($value, ['true', 'false'], true)) {
 			throw new BadRequestError(sprintf('%s can only be filtered by true or false.', $field));

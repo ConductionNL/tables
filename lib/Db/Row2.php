@@ -168,6 +168,17 @@ class Row2 implements JsonSerializable {
 	}
 
 	/**
+	 * Replaces how a cell's value is presented, without marking the cell as changed.
+	 */
+	public function presentCellValue(int $columnId, mixed $value): void {
+		foreach ($this->data as &$cell) {
+			if ($cell['columnId'] === $columnId) {
+				$cell['value'] = $value;
+			}
+		}
+	}
+
+	/**
 	 * @param int[] $columns
 	 */
 	public function filterDataByColumns(array $columns): array {

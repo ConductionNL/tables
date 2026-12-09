@@ -80,6 +80,16 @@ namespace OCA\Tables;
  *  isFederated: bool,
  * }
  *
+ * @psalm-type TablesTag = array{
+ *     id: int,
+ *     name: string,
+ * }
+ *
+ * @psalm-type TablesTagList = array{
+ *     tags: list<TablesTag>,
+ *     canCreate: bool,
+ * }
+ *
  * @psalm-type TablesIndex = array{
  * 	tables: list<TablesTable>,
  *  views: list<TablesView>,
