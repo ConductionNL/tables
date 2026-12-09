@@ -28,8 +28,10 @@ use OCA\Tables\Event\RowDeletedEvent;
 use OCA\Tables\Event\RowUpdatedEvent;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Model\RowDataInput;
+use OCA\Tables\Model\RowDeletionPlan;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
+use OCA\Tables\Model\TableDeleteRelationMode;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
@@ -1135,18 +1137,40 @@ class RowService extends SuperService {
 		}
 
 		$plan = $this->rowDeletionPlanner->plan(array_map(static fn (Row2 $row): int => (int)$row->getTableId(), $requestedRows), $userId);
-		$rows = $requestedRows;
+		$rows = $requestedRows + $this->findCascadedRows($plan);
+		$this->deleteAndAnnounce($rows, $userId, fn () => $this->row2Mapper->deleteRowsAndLinks($rows, $plan->unlinkedTargetIdsByColumnId));
+
+		return array_values(array_map(fn (Row2 $row): Row2 => $this->filterRowResult($view, $row), $requestedRows));
+	}
+
+	/**
+	 * @return array<int, Row2>
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findCascadedRows(RowDeletionPlan $plan): array {
+		$rows = [];
 		foreach ($plan->getCascadedRowIds() as $cascadedRowId) {
 			$rows[$cascadedRowId] = $this->findRowToDelete($cascadedRowId);
 		}
+		return $rows;
+	}
 
+	/**
+	 * Runs the delete of the rows and sends their events, activities and notifications.
+	 *
+	 * @param array<int, Row2> $rows
+	 * @param callable(): void $delete
+	 * @throws InternalError
+	 */
+	private function deleteAndAnnounce(array $rows, string $userId, callable $delete): void {
 		try {
 			// Delete activities and notifications only learn their view recipients from this snapshot, because the
 			// row is gone when they are sent. Any other code path deleting rows has to take the snapshot first.
 			foreach ($rows as $row) {
 				$this->activityManager->snapshotRowVisibility($row);
 			}
-			$this->row2Mapper->deleteRowsAndLinks($rows, $plan->unlinkedTargetIdsByColumnId);
+			$delete();
 			foreach ($rows as $row) {
 				$this->announceDeletedRow($row, $userId);
 			}
@@ -1158,8 +1182,6 @@ class RowService extends SuperService {
 				$this->rowVisibility->forget($rowId);
 			}
 		}
-
-		return array_values(array_map(fn (Row2 $row): Row2 => $this->filterRowResult($view, $row), $requestedRows));
 	}
 
 	/**
@@ -1258,21 +1280,33 @@ class RowService extends SuperService {
 	}
 
 	/**
-	 * @param int $tableId
-	 * @param null|string $userId
+	 * Deletes all rows of a table as part of deleting the table. The relations of other tables
+	 * that point at its rows follow the mode; the table's own relations are left out, as they
+	 * go with the table. When a relation refuses the delete, nothing is deleted.
 	 *
 	 * @throws PermissionError
+	 * @throws RowDeleteRefusedError
+	 * @throws InternalError
+	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function deleteAllByTable(int $tableId, ?string $userId = null): void {
+	public function deleteAllByTable(int $tableId, ?string $userId = null, TableDeleteRelationMode $mode = TableDeleteRelationMode::Follow): void {
 		// security
 		if (!$this->permissionsService->canDeleteRowsByTableId($tableId, $userId)) {
 			throw new PermissionError('delete all rows for table id = ' . $tableId . ' is not allowed.');
 		}
 
+		$userId ??= '';
+		$plan = $this->rowDeletionPlanner->planTableDelete($tableId, $userId, $mode);
+		$cascadedRows = $this->findCascadedRows($plan);
 		$columns = $this->columnMapper->findAllByTable($tableId);
-
-		$this->row2Mapper->deleteAllForTable($tableId, $columns);
+		$this->deleteAndAnnounce($cascadedRows, $userId, fn () => $this->row2Mapper->deleteTableRowsAndLinks(
+			$tableId,
+			$columns,
+			$cascadedRows,
+			$plan->unlinkedTargetIdsByColumnId,
+			$plan->columnIdsLinkingToDeletedTable,
+		));
 	}
 
 	/**

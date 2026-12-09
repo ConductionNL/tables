@@ -8,6 +8,7 @@
 namespace OCA\Tables\Listener;
 
 use OCA\Tables\Errors\InternalError;
+use OCA\Tables\Model\TableDeleteRelationMode;
 use OCA\Tables\Service\TableService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
@@ -36,7 +37,8 @@ class UserDeletedListener implements IEventListener {
 			// delete tables
 			$this->logger->debug('found ' . count($tables) . ' tables for the user');
 			foreach ($tables as $table) {
-				$this->tableService->delete($table->getId(), $event->getUser()->getUID());
+				// The relations of other users' tables only lose their links to the deleted user's rows.
+				$this->tableService->delete($table->getId(), $event->getUser()->getUID(), TableDeleteRelationMode::UnlinkOnly);
 			}
 			$this->logger->debug('tables for the deleted user removed');
 		} catch (InternalError) {
