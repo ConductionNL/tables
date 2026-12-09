@@ -175,6 +175,7 @@
                 "type": "object",
                 "required": [
                     "created",
+                    "updated",
                     "replaced",
                     "kept",
                     "unchanged",
@@ -182,6 +183,12 @@
                 ],
                 "properties": {
                     "created": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "updated": {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -237,6 +244,7 @@
                         "enum": [
                             "new",
                             "unchanged",
+                            "refresh",
                             "update",
                             "conflict",
                             "core"
@@ -829,7 +837,7 @@
                         }
                     },
                     "400": {
-                        "description": "No such pack, it cannot be read, or a resolution is not keep or replace",
+                        "description": "No such pack, it cannot be read, a resolution is not keep or replace, or it replaces a format of another type",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1556,7 +1564,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid definition",
+                        "description": "Invalid definition, or a change to a format shipped with Tables",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2026,7 +2034,7 @@
             "post": {
                 "operationId": "format-preview-update",
                 "summary": "[api v2] Preview a change to a format",
-                "description": "Shows how many columns use the format and how many of their stored values would fail the changed definition, without storing it. Stored values stay readable after the change, but writes of failing values are refused.\nThis endpoint requires admin access",
+                "description": "Shows how many columns use the format and how many of their stored values would fail the changed definition or the column's allowed pattern, without storing it. Stored values stay readable after the change, but writes of failing values are refused.\nThis endpoint requires admin access",
                 "tags": [
                     "format"
                 ],
@@ -2145,7 +2153,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid definition",
+                        "description": "Invalid definition, or a change to a format shipped with Tables",
                         "content": {
                             "application/json": {
                                 "schema": {

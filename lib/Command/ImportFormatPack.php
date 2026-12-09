@@ -33,7 +33,7 @@ class ImportFormatPack extends Command {
 		$this
 			->setName('tables:formats:import-pack')
 			->setDescription('Import a format pack Tables ships, or a pack file. Formats that would change an installed one need --keep or --replace.')
-			->addArgument('pack', InputArgument::REQUIRED, 'Name of a shipped pack, such as nl, or the path to a pack file')
+			->addArgument('pack', InputArgument::REQUIRED, 'Name of a shipped pack, such as nl, or the path to a pack file, which contains a / or ends in .json')
 			->addOption('keep', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Keep the installed format with this technical name')
 			->addOption('replace', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Replace the installed format with this technical name')
 			->addOption('keep-all', null, InputOption::VALUE_NONE, 'Keep every installed format that would change')
@@ -43,7 +43,7 @@ class ImportFormatPack extends Command {
 	protected function execute(InputInterface $input, OutputInterface $output): int {
 		$packArgument = (string)$input->getArgument('pack');
 		try {
-			$pack = is_file($packArgument) ? $this->packReader->readFile($packArgument) : $this->packReader->readShipped($packArgument);
+			$pack = self::isPath($packArgument) ? $this->packReader->readFile($packArgument) : $this->packReader->readShipped($packArgument);
 			$resolutions = $this->resolutions($input, $pack->formats);
 			$result = $this->packService->import($pack, $resolutions, null);
 		} catch (FormatImportConflictError $e) {
@@ -66,12 +66,19 @@ class ImportFormatPack extends Command {
 			return 1;
 		}
 
-		foreach (['created' => 'Created', 'replaced' => 'Replaced', 'kept' => 'Kept', 'unchanged' => 'Unchanged', 'skipped' => 'Skipped, as Tables ships them'] as $key => $title) {
+		foreach (['created' => 'Created', 'updated' => 'Updated', 'replaced' => 'Replaced', 'kept' => 'Kept', 'unchanged' => 'Unchanged', 'skipped' => 'Skipped, as Tables ships them'] as $key => $title) {
 			if ($result[$key] !== []) {
 				$output->writeln($title . ': ' . implode(', ', $result[$key]));
 			}
 		}
 		return 0;
+	}
+
+	/**
+	 * A path names the file explicitly, so a file called like a shipped pack never replaces it.
+	 */
+	private static function isPath(string $packArgument): bool {
+		return str_contains($packArgument, '/') || str_ends_with($packArgument, '.json');
 	}
 
 	/**

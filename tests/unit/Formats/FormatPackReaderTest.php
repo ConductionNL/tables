@@ -105,7 +105,54 @@ class FormatPackReaderTest extends TestCase {
 			'a sameAs that is nowhere' => [self::pack(['xx.code' => ['rule' => ['sameAs' => 'yy.code']]]), 'The format xx.code is the same as yy.code, which is neither in the pack nor installed.'],
 			'formats that are the same as each other' => [self::pack(['xx.a' => ['rule' => ['sameAs' => 'xx.b']], 'xx.b' => ['rule' => ['sameAs' => 'xx.a']]]), 'refer to each other with sameAs'],
 			'a type without formats' => [self::pack(['xx.code' => ['type' => 'selection']]), 'The format xx.code has to be for columns of type text or number.'],
+			'a technical name with capitals' => [self::pack(['xx.Code' => []]), 'The technical name xx.Code must contain only lowercase letters'],
+			'a technical name over 64 characters' => [self::pack(['xx.' . str_repeat('a', 62) => []]), 'be at most 64 characters long'],
+			'a label over 255 characters' => [self::pack(['xx.code' => ['label' => str_repeat('a', 256)]]), 'The label of the format xx.code must be at most 255 characters long.'],
+			'a version over 32 characters' => [self::pack(['xx.code' => ['version' => str_repeat('1', 33)]]), 'The version of the format xx.code must be at most 32 characters long.'],
+			'an example over 255 characters' => [self::pack(['xx.code' => ['example' => str_repeat('1', 256)]]), 'The example of the format xx.code must be at most 255 characters long.'],
+			'a pack name ending in a newline' => [['pack' => "xx\n", 'version' => '1.0.0', 'label' => 'Test', 'formats' => []], 'A format pack needs a name of lowercase letters'],
 		];
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function unreadableFiles(): array {
+		return [
+			'missing' => ['missing.json'],
+			'not JSON' => ['broken.json'],
+			'JSON that is not an object' => ['scalar.json'],
+		];
+	}
+
+	/**
+	 * @dataProvider unreadableFiles
+	 */
+	public function testRefusesAFileThatIsNotAPack(string $fileName): void {
+		$directory = sys_get_temp_dir() . '/tables-pack-test-' . uniqid();
+		mkdir($directory);
+		file_put_contents($directory . '/broken.json', '{"pack":');
+		file_put_contents($directory . '/scalar.json', '"nl"');
+		try {
+			$this->reader->readFile($directory . '/' . $fileName);
+			$this->fail('An unreadable file was read as a pack.');
+		} catch (BadRequestError $e) {
+			$this->assertStringContainsString('cannot be read as JSON', $e->getMessage());
+		} finally {
+			unlink($directory . '/broken.json');
+			unlink($directory . '/scalar.json');
+			rmdir($directory);
+		}
+	}
+
+	public function testReadsAPackFile(): void {
+		$path = sys_get_temp_dir() . '/tables-pack-test-' . uniqid() . '.json';
+		file_put_contents($path, json_encode(self::pack(['xx.code' => []]), JSON_THROW_ON_ERROR));
+		try {
+			$this->assertSame(['xx.code'], array_keys($this->reader->readFile($path)->formats));
+		} finally {
+			unlink($path);
+		}
 	}
 
 	/**
