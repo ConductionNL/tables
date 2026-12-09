@@ -283,8 +283,9 @@ class ContextController extends AOCSController {
 	 * The target of a relation column is not exported by id but as customSettings.relationTarget: its
 	 * type and uuid, the slugs of this application and of the target in it when the target is in it,
 	 * and its label column by uuid and technical name. What a delete does to linked rows,
-	 * relationOnDelete and relationOnTargetDelete, stays in customSettings; without them a relation
-	 * unlinks.
+	 * relationOnDelete and relationOnTargetDelete, is in customSettings, also when it unlinks. An
+	 * import keeps them of an existing relation when the scheme does not state them, and a new
+	 * relation without them unlinks.
 	 *
 	 * @param int $contextId ID of the context
 	 *
@@ -376,6 +377,9 @@ class ContextController extends AOCSController {
 		} catch (\InvalidArgumentException $e) {
 			$this->db->rollBack();
 			return $this->handleBadRequestError(new BadRequestError($e->getMessage(), $e->getCode(), $e));
+		} catch (BadRequestError $e) {
+			$this->db->rollBack();
+			return $this->handleBadRequestError($e);
 		} catch (Exception|MultipleObjectsReturnedException $e) {
 			$this->db->rollBack();
 			return $this->handleError($e);
