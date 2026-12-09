@@ -252,12 +252,18 @@ class Api1Controller extends ApiController {
 	/**
 	 * Delete a table
 	 *
+	 * The relation columns of other tables that point at the table's rows decide what happens to
+	 * their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade
+	 * deletes the linking rows as well, restrict refuses the delete. The table's own relation
+	 * columns go with it. When the delete is refused, nothing is deleted.
+	 *
 	 * @param int $tableId Table ID
-	 * @return DataResponse<Http::STATUS_OK, TablesTable, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesTable, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, array{message: string}, array{}>
 	 *
 	 * 200: Deleted table returned
-	 * 403: No permissions
+	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
+	 * 409: A relation restricts the delete, or would cascade too deep; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -267,6 +273,8 @@ class Api1Controller extends ApiController {
 	public function deleteTable(int $tableId): DataResponse {
 		try {
 			return new DataResponse($this->tableService->delete($tableId)->jsonSerialize());
+		} catch (RowDeleteRefusedError $e) {
+			return $this->handleRowDeleteRefusedError($e);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];

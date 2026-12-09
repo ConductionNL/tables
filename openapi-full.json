@@ -2558,7 +2558,7 @@
             "delete": {
                 "operationId": "api1-delete-table",
                 "summary": "Delete a table",
-                "description": "This endpoint allows CORS requests",
+                "description": "The relation columns of other tables that point at the table's rows decide what happens to their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade deletes the linking rows as well, restrict refuses the delete. The table's own relation columns go with it. When the delete is refused, nothing is deleted.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -2591,7 +2591,7 @@
                         }
                     },
                     "403": {
-                        "description": "No permissions",
+                        "description": "No permissions, also to delete the rows a relation cascades to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2628,6 +2628,24 @@
                     },
                     "404": {
                         "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A relation restricts the delete, or would cascade too deep; nothing was deleted",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8776,6 +8794,7 @@
             "delete": {
                 "operationId": "api_tables-destroy",
                 "summary": "[api v2] Delete a table",
+                "description": "The relation columns of other tables that point at the table's rows decide what happens to their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade deletes the linking rows as well, restrict refuses the delete. The table's own relation columns go with it. When the delete is refused, nothing is deleted.",
                 "tags": [
                     "api_tables"
                 ],
@@ -8841,7 +8860,7 @@
                         }
                     },
                     "403": {
-                        "description": "No permissions",
+                        "description": "No permissions, also to delete the rows a relation cascades to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8918,6 +8937,44 @@
                     },
                     "404": {
                         "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A relation restricts the delete, or would cascade too deep; nothing was deleted",
                         "content": {
                             "application/json": {
                                 "schema": {

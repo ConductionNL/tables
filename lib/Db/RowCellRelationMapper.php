@@ -125,6 +125,55 @@ class RowCellRelationMapper extends RowCellMapperSuper implements IPositionedRow
 	}
 
 	/**
+	 * The links in the columns that point at a row of the table, found through the table's
+	 * rows in the database, so that a large table does not have to be listed by row id.
+	 *
+	 * @param list<int> $columnIds
+	 * @return list<array{columnId: int, rowId: int, targetId: int}>
+	 * @throws Exception
+	 */
+	public function findLinksToTable(array $columnIds, int $tableId): array {
+		if ($columnIds === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('c.column_id', 'c.row_id', 'c.value')
+			->from($this->tableName, 'c')
+			->innerJoin('c', 'tables_row_sleeves', 's', $qb->expr()->eq('s.id', 'c.value'))
+			->where($qb->expr()->in('c.column_id', $qb->createNamedParameter($columnIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($qb->expr()->eq('s.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
+		$links = [];
+		$result = $qb->executeQuery();
+		while ($cell = $result->fetchAssociative()) {
+			$links[] = ['columnId' => (int)$cell['column_id'], 'rowId' => (int)$cell['row_id'], 'targetId' => (int)$cell['value']];
+		}
+		$result->closeCursor();
+		return $links;
+	}
+
+	/**
+	 * Removes the links in the columns that point at a row of the table; the other targets of
+	 * a list keep their order. Runs before the table's rows are deleted.
+	 *
+	 * @param list<int> $columnIds
+	 * @throws Exception
+	 */
+	public function deleteLinksToTable(array $columnIds, int $tableId): void {
+		if ($columnIds === []) {
+			return;
+		}
+		$qb = $this->db->getQueryBuilder();
+		$rowsOfTable = $this->db->getQueryBuilder();
+		$rowsOfTable->select('id')
+			->from('tables_row_sleeves')
+			->where($rowsOfTable->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
+		$qb->delete($this->tableName)
+			->where($qb->expr()->in('column_id', $qb->createNamedParameter($columnIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->andWhere($qb->expr()->in('value', $qb->createFunction($rowsOfTable->getSQL())));
+		$qb->executeStatement();
+	}
+
+	/**
 	 * @param list<int> $columnIds
 	 * @param 'row_id'|'value' $matchedField
 	 * @param list<int> $ids
