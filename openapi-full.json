@@ -15972,7 +15972,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid definition",
+                        "description": "Invalid definition, or a change to a format shipped with Tables",
                         "content": {
                             "application/json": {
                                 "schema": {
