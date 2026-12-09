@@ -36,11 +36,17 @@ class ColumnServiceFormatTest extends TestCase {
 
 	private ColumnMapper&MockObject $columnMapper;
 	private ColumnService $service;
+	private ?Column $insertedColumn = null;
 
 	protected function setUp(): void {
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->columnMapper->method('findAllByTable')->willReturn([]);
-		$this->columnMapper->method('insert')->willReturnArgument(0);
+		$this->columnMapper->method('insert')->willReturnCallback(function (Column $column): Column {
+			// importColumn returns the id the database gave the column
+			$column->setId($column->getId() ?? 1);
+			$this->insertedColumn = $column;
+			return $column;
+		});
 		$this->columnMapper->method('update')->willReturnArgument(0);
 
 		$permissionsService = $this->createMock(PermissionsService::class);
@@ -202,6 +208,58 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->expectExceptionMessage('There is no format email for columns of type number.');
 
 		$this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_NUMBER, subtype: '', format: 'email'));
+	}
+
+	public function testImportKeepsAFormatThatIsNotInstalled(): void {
+		$this->assertSame('postcode', $this->importedFormat(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'postcode'));
+	}
+
+	public function testImportDropsAFormatOnAColumnThatCannotHaveOne(): void {
+		$this->assertNull($this->importedFormat(Column::TYPE_TEXT, 'long', 'email'));
+	}
+
+	public function testImportDropsAFormatNameTooLongToStore(): void {
+		$this->assertNull($this->importedFormat(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, str_repeat('a', 65)));
+		$this->assertSame(str_repeat('a', 64), $this->importedFormat(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, str_repeat('a', 64)));
+	}
+
+	private function importedFormat(string $type, string $subtype, string $format): ?string {
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$table->setOwnership('alice');
+		$this->service->importColumn($table, [
+			'title' => 'Contact',
+			'technicalName' => 'contact',
+			'createdAt' => '2026-10-20 09:00:00',
+			'lastEditAt' => '2026-10-20 09:00:00',
+			'type' => $type,
+			'subtype' => $subtype,
+			'format' => $format,
+			'mandatory' => false,
+			'description' => '',
+			'numberDefault' => null,
+			'numberMin' => null,
+			'numberMax' => null,
+			'numberDecimals' => null,
+			'numberPrefix' => null,
+			'numberSuffix' => null,
+			'textDefault' => null,
+			'textAllowedPattern' => null,
+			'textMaxLength' => null,
+			'textUnique' => false,
+			'selectionOptions' => [],
+			'selectionDefault' => null,
+			'datetimeDefault' => null,
+			'usergroupDefault' => null,
+			'usergroupMultipleItems' => null,
+			'usergroupSelectUsers' => null,
+			'usergroupSelectGroups' => null,
+			'usergroupSelectTeams' => null,
+			'showUserStatus' => null,
+			'customSettings' => [],
+		]);
+		$this->assertInstanceOf(Column::class, $this->insertedColumn);
+		return $this->insertedColumn->getFormat();
 	}
 
 	private function dto(string $type, string $subtype, string $format): ColumnDto {

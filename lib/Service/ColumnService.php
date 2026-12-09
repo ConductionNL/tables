@@ -40,6 +40,9 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesColumn from ResponseDefinitions
  */
 class ColumnService extends SuperService {
+	// length of tables_columns.format and tables_formats.technical_name
+	private const FORMAT_NAME_MAX_LENGTH = 64;
+
 	/** @var array<int, int[]> Per-request cache of sorted column-id order, keyed by tableId. */
 	private array $columnOrderCache = [];
 
@@ -894,9 +897,12 @@ class ColumnService extends SuperService {
 		$item->setLastEditAt($column['lastEditAt']);
 		$item->setType($column['type']);
 		$item->setSubtype($column['subtype']);
-		// an imported format is kept even when it is not installed here, which leaves the column broken
+		// an imported format is kept even when it is not installed here, which leaves the column broken;
+		// a name longer than any format's technical name cannot be stored and names no format anywhere
 		$format = $column['format'] ?? null;
-		$item->setFormat(is_string($format) && $format !== '' && Column::acceptsFormat((string)$column['type'], (string)$column['subtype']) ? $format : null);
+		$keepsFormat = is_string($format) && $format !== '' && mb_strlen($format) <= self::FORMAT_NAME_MAX_LENGTH
+			&& Column::acceptsFormat((string)$column['type'], (string)$column['subtype']);
+		$item->setFormat($keepsFormat ? $format : null);
 		$item->setMandatory($column['mandatory']);
 		$item->setDescription($column['description']);
 		$item->setNumberDefault($column['numberDefault']);
