@@ -19,7 +19,14 @@ use Throwable;
  * Rules are JSON Logic with three extra operations, match, chars and indexOf. substr, === and !==
  * are replaced so that they give the same results as src/shared/utils/formatRules.js: strings are
  * sequences of Unicode code points and an integer equals the same float. Both evaluators run the
- * vectors in tests/formats/format-vectors.json.
+ * vectors in tests/formats/format-vectors.json. The log operation is refused.
+ *
+ * This evaluator is authoritative; the one in the browser only gives early feedback. The two
+ * agree on what the vectors cover and nothing more. Elsewhere they can differ: in patterns, .
+ * matches \r and U+2028 here but not in JavaScript, \s matches only ASCII whitespace here, and
+ * syntax such as \A, POSIX classes and inline flags works only here; and the library operations
+ * ==, in, %, /, cat, max and var with a dotted path into a string follow PHP's rules here and
+ * JavaScript's there. Rules other than the shipped ones have to stay within what the vectors cover.
  */
 class FormatRuleEvaluator {
 	private const PATTERN_DELIMITER = "\x01";
@@ -121,6 +128,10 @@ class FormatRuleEvaluator {
 		JsonLogic::add_operation('substr', self::substr(...));
 		JsonLogic::add_operation('===', self::strictEquals(...));
 		JsonLogic::add_operation('!==', static fn (mixed $a, mixed $b): bool => !self::strictEquals($a, $b));
+		// the library's log writes its argument to the server log, which a stored rule must not do
+		JsonLogic::add_operation('log', static function (): never {
+			throw new FormatRuleError('Unrecognized operation log');
+		});
 		self::$operationsRegistered = true;
 	}
 

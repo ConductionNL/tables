@@ -786,7 +786,7 @@ class TableService extends SuperService {
 			if ($updateColumn->getTableId() !== $tableId) {
 				throw new BadRequestError('Column with id ' . $fromColumn['id'] . ' does not belong to table with id ' . $tableId);
 			}
-			$this->columnService->update($fromColumn['id'], $userId, ColumnDto::createFromArray($toColumn));
+			$this->columnService->update($fromColumn['id'], $userId, ColumnDto::createFromSchemeColumn($toColumn));
 		}
 
 		$updatedColumns = $this->columnService->findAllByTable($tableId, $userId, $table);
