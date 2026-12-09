@@ -537,4 +537,201 @@ class TableSchemaNestedImportTest extends TestCase {
 			$this->assertSame([], $this->tables);
 		}
 	}
+
+	/**
+	 * Five levels of definitions, each with the given number of properties that refer to the next
+	 * level: a schema of about a kilobyte that describes the number to the fifth child tables.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function multiplyingSchema(int $perLevel): array {
+		$defs = ['L5' => ['type' => 'object', 'properties' => ['v' => ['type' => 'string']]]];
+		$properties = [];
+		for ($level = 4; $level >= 0; $level--) {
+			$properties = [];
+			for ($i = 0; $i < $perLevel; $i++) {
+				$properties['p' . $i] = ['$ref' => '#/$defs/L' . ($level + 1)];
+			}
+			if ($level > 0) {
+				$defs['L' . $level] = ['type' => 'object', 'properties' => $properties];
+			}
+		}
+		return ['title' => 'Customers', 'type' => 'object', 'properties' => $properties, '$defs' => $defs];
+	}
+
+	public function testASchemaThatMultipliesChildTablesByReferenceIsRefusedBeforeAnythingIsCreated(): void {
+		$schema = self::multiplyingSchema(8);
+		$this->assertLessThan(1500, strlen(json_encode($schema, JSON_THROW_ON_ERROR)));
+		$this->db->expects($this->never())->method('beginTransaction');
+
+		try {
+			$this->service->importAsNewTable($schema, [], 'alice');
+			$this->fail('A schema that describes 37448 child tables was imported.');
+		} catch (BadRequestError $e) {
+			$this->assertStringContainsString('more than 50 nested objects and lists of objects', $e->getMessage());
+			$this->assertSame([], $this->tables);
+		}
+	}
+
+	public function testThePreviewAndAnImportIntoATableRefuseTooManyChildTablesToo(): void {
+		$result = $this->service->importAsNewTable(['title' => 'Customers', 'type' => 'object', 'properties' => ['name' => ['type' => 'string']]], [], 'alice');
+		$tableId = $result['table']['id'];
+		$schema = self::multiplyingSchema(8);
+
+		foreach ([
+			fn () => $this->service->previewChanges($tableId, $schema, 'alice'),
+			fn () => $this->service->importIntoTable($tableId, $schema, [], 'alice'),
+		] as $call) {
+			try {
+				$call();
+				$this->fail('Too many child tables were accepted.');
+			} catch (BadRequestError $e) {
+				$this->assertStringContainsString('more than 50 nested objects', $e->getMessage());
+			}
+		}
+		$this->assertCount(1, $this->tables);
+	}
+
+	/**
+	 * Adds a relation column to the table that holds the child table as a nested object.
+	 */
+	private function addChildRelation(Table $table, string $technicalName, Table $child): Column {
+		$column = new Column();
+		$column->setId($this->nextColumnId++);
+		$column->setTableId($table->getId());
+		$column->setTitle($technicalName);
+		$column->setTechnicalName($technicalName);
+		$column->setType(Column::TYPE_RELATION);
+		$column->setSubtype('');
+		$column->setCustomSettings(json_encode([
+			Column::RELATION_TYPE => 'table', Column::RELATION_TARGET_ID => $child->getId(),
+			Column::RELATION_ON_DELETE => Column::RELATION_DELETE_CASCADE, Column::RELATION_CHILD_TABLE => true,
+		]));
+		return $this->columns[$column->getId()] = $column;
+	}
+
+	public function testAnExportHoldsEachChildTableOnceAndRefersToItElsewhere(): void {
+		$result = $this->service->importAsNewTable(['title' => 'Customers', 'type' => 'object', 'properties' => [
+			'home' => ['type' => 'object', 'title' => 'Addresses', 'properties' => ['street' => ['type' => 'string']]],
+		]], [], 'alice');
+		$customers = $this->tableByTitle('Customers');
+		$addresses = $this->tableByTitle('Addresses');
+		$this->addChildRelation($customers, 'work', $addresses);
+
+		$schema = $this->export($result['table']['id']);
+
+		$this->assertSame('object', $schema['properties']['home']['type']);
+		$this->assertArrayNotHasKey('x-tables-child-table', $schema['properties']['work']);
+		$this->assertSame($addresses->getUuid(), $schema['properties']['work']['x-tables-relation-target']['uuid']);
+
+		$preview = $this->service->previewChanges($customers->getId(), $schema, 'alice');
+		$this->assertFalse($preview['hasChanges'], 'the export of the tables imports back into them without changes');
+
+		$tablesBefore = count($this->tables);
+		$copy = $this->service->importAsNewTable($schema, [], 'alice');
+		$this->assertCount($tablesBefore + 2, $this->tables, 'the copy has one child table, as the original');
+		$copiedChild = $copy['childTables'][0]['id'];
+		$copied = array_values(array_filter($this->columns, static fn (Column $column): bool => $column->getTableId() === $copy['table']['id']));
+		$this->assertSame([$copiedChild, $copiedChild], array_map(static fn (Column $column): int => $column->getCustomSettingsArray()[Column::RELATION_TARGET_ID], $copied));
+	}
+
+	public function testAnExportOfChildTablesThatMultiplyStaysAsLargeAsTheTables(): void {
+		$this->service->importAsNewTable(['title' => 'Level 0', 'type' => 'object', 'properties' => ['name' => ['type' => 'string']]], [], 'alice');
+		$levels = [$this->tableByTitle('Level 0')];
+		for ($level = 1; $level <= 5; $level++) {
+			$this->service->importAsNewTable(['title' => 'Level ' . $level, 'type' => 'object', 'properties' => ['name' => ['type' => 'string']]], [], 'alice');
+			$levels[$level] = $this->tableByTitle('Level ' . $level);
+			for ($i = 0; $i < 8; $i++) {
+				$this->addChildRelation($levels[$level - 1], 'p' . $i, $levels[$level]);
+			}
+		}
+
+		$json = json_encode($this->service->export($levels[0]->getId(), 'alice'), JSON_THROW_ON_ERROR);
+
+		$this->assertSame(5, substr_count($json, '"x-tables-child-table"'), 'each level is nested once, the other relations refer to it');
+	}
+
+	public function testAnExportNestsAtMostTheChildTablesAnImportTakes(): void {
+		$properties = [];
+		for ($i = 0; $i <= TableSchemaParser::MAX_CHILD_TABLES; $i++) {
+			$properties['p' . $i] = ['type' => 'object', 'properties' => ['v' => ['type' => 'string']]];
+		}
+		unset($properties['p' . TableSchemaParser::MAX_CHILD_TABLES]);
+		$result = $this->service->importAsNewTable(['title' => 'Customers', 'type' => 'object', 'properties' => $properties], [], 'alice');
+		$this->assertCount(TableSchemaParser::MAX_CHILD_TABLES, $result['childTables'], 'a schema can hold as many child tables as the limit');
+		$customers = $this->tableByTitle('Customers');
+		$this->service->importAsNewTable(['title' => 'One more', 'type' => 'object', 'properties' => ['v' => ['type' => 'string']]], [], 'alice');
+		$oneMore = $this->tableByTitle('One more');
+		$this->addChildRelation($customers, 'extra', $oneMore);
+
+		$schema = $this->export($customers->getId());
+
+		$this->assertSame(TableSchemaParser::MAX_CHILD_TABLES, substr_count(json_encode($schema, JSON_THROW_ON_ERROR), '"x-tables-child-table"'));
+		$this->assertSame($oneMore->getUuid(), $schema['properties']['extra']['x-tables-relation-target']['uuid']);
+		$this->service->previewChanges($customers->getId(), $schema, 'alice');
+	}
+
+	public function testAChangedEmojiOfAChildTableTheUserCannotManageIsRefused(): void {
+		$result = $this->service->importAsNewTable(self::customerSchema(), [], 'alice');
+		$schema = $this->export($result['table']['id']);
+		$schema['properties']['address']['x-tables-child-table']['emoji'] = '🏠';
+		$this->unmanageable[$this->tableByTitle('Addresses')->getId()] = true;
+
+		$changes = null;
+		try {
+			$changes = $this->service->previewChanges($result['table']['id'], $schema, 'alice');
+		} catch (ChildTablePermissionError) {
+		}
+		$this->assertNull($changes, 'the preview refuses the change as the import does');
+		$this->expectException(ChildTablePermissionError::class);
+
+		$this->service->importIntoTable($result['table']['id'], $schema, [], 'alice');
+	}
+
+	public function testANestedObjectForARelationToATableThatIsNotItsChildTableIsRefused(): void {
+		$this->service->importAsNewTable(['title' => 'Contacts', 'type' => 'object', 'properties' => ['name' => ['type' => 'string']]], [], 'alice');
+		$contacts = $this->tableByTitle('Contacts');
+		$this->service->importAsNewTable(['title' => 'Customers', 'type' => 'object', 'properties' => [
+			'contact' => ['type' => 'string', 'format' => 'uuid', 'title' => 'Contact', 'x-tables-relation-target' => ['type' => 'table', 'uuid' => (string)$contacts->getUuid()]],
+		]], [], 'alice');
+		$customers = $this->tableByTitle('Customers');
+		$this->assertSame($contacts->getId(), $this->columnOf($customers, 'contact')->getCustomSettingsArray()[Column::RELATION_TARGET_ID]);
+		$schema = ['title' => 'Customers', 'type' => 'object', 'properties' => [
+			'contact' => ['type' => 'object', 'properties' => ['email' => ['type' => 'string']]],
+		]];
+		$message = 'The property contact holds a nested object, while the column Contact is a relation to the table Contacts, which is not its child table.';
+
+		foreach ([
+			fn () => $this->service->previewChanges($customers->getId(), $schema, 'alice'),
+			fn () => $this->service->importIntoTable($customers->getId(), $schema, [], 'alice'),
+		] as $call) {
+			try {
+				$call();
+				$this->fail('A nested object changed a table that is not a child table.');
+			} catch (BadRequestError $e) {
+				$this->assertSame($message, $e->getMessage());
+			}
+		}
+		$this->assertSame(['name'], array_map(static fn (Column $column): string => $column->getTechnicalName(), array_values(array_filter($this->columns, static fn (Column $column): bool => $column->getTableId() === $contacts->getId()))));
+	}
+
+	public function testASchemaOfAnotherToolKeepsTheTitleAndDescriptionOfAnExistingChildTable(): void {
+		$result = $this->service->importAsNewTable(['title' => 'Customers', 'type' => 'object', 'properties' => [
+			'address' => ['type' => 'object', 'properties' => ['street' => ['type' => 'string']]],
+		]], [], 'alice');
+		$address = $this->tableByTitle('Customers address');
+		$this->tables[$address->getId()]->setTitle('Postal addresses');
+		$this->tables[$address->getId()]->setDescription('Where to send the invoice');
+		$this->unmanageable[$address->getId()] = true;
+		$schema = $this->export($result['table']['id']);
+		$schema['properties']['address'] = ['type' => 'object', 'properties' => ['street' => ['type' => 'string']]];
+
+		$changes = $this->service->previewChanges($result['table']['id'], $schema, 'alice');
+		$this->service->importIntoTable($result['table']['id'], $schema, [], 'alice');
+
+		$this->assertSame(['from' => 'Postal addresses', 'to' => 'Postal addresses'], $changes['childTables']['change'][0]['title']);
+		$this->assertFalse($changes['childTables']['change'][0]['hasChanges']);
+		$this->assertSame('Postal addresses', $address->getTitle());
+		$this->assertSame('Where to send the invoice', $address->getDescription());
+	}
 }

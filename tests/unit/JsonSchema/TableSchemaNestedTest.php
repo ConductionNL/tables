@@ -275,4 +275,60 @@ class TableSchemaNestedTest extends TestCase {
 		$this->assertTrue($parsed->columns[1]['customSettings'][Column::RELATION_MULTIPLE_ITEMS]);
 		$this->assertNotNull($parsed->columns[2]['customSettings']['relationTarget']);
 	}
+
+	public function testASchemaDescribesAtMostTheLimitOfChildTables(): void {
+		$properties = [];
+		for ($i = 0; $i < TableSchemaParser::MAX_CHILD_TABLES; $i++) {
+			$properties['p' . $i] = ['$ref' => '#/$defs/Address'];
+		}
+		$defs = ['Address' => ['type' => 'object', 'properties' => ['street' => ['type' => 'string']]]];
+		$this->assertCount(TableSchemaParser::MAX_CHILD_TABLES, $this->parser->parse(self::schema($properties, ['$defs' => $defs]))->children);
+
+		$defs['Address']['properties']['owner'] = ['type' => 'object', 'properties' => ['name' => ['type' => 'string']]];
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The schema has more than 50 nested objects and lists of objects, each a child table; the property p25 is one too many.');
+
+		$this->parser->parse(self::schema($properties, ['$defs' => $defs]));
+	}
+
+	public function testASchemaDescribesAtMostTheLimitOfColumns(): void {
+		$fields = [];
+		for ($i = 0; $i < 100; $i++) {
+			$fields['f' . $i] = ['type' => 'string'];
+		}
+		$defs = ['Wide' => ['type' => 'object', 'properties' => $fields]];
+		$properties = ['name' => ['type' => 'string']];
+		for ($i = 0; $i < 9; $i++) {
+			$properties['w' . $i] = ['$ref' => '#/$defs/Wide'];
+		}
+		$this->assertCount(9, $this->parser->parse(self::schema($properties, ['$defs' => $defs]))->children, '1000 columns can be imported');
+
+		$properties['w9'] = ['$ref' => '#/$defs/Wide'];
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The schema has more than 1000 columns, counting those of child tables; the property w9.f89 is one too many.');
+
+		$this->parser->parse(self::schema($properties, ['$defs' => $defs]));
+	}
+
+	public function testAChildTableTitleOfMoreThan200BytesIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The property address gives its table a title of more than 200 bytes, which cannot be imported.');
+
+		$this->parser->parse(self::schema([
+			'address' => ['type' => 'object', 'title' => str_repeat('a', 201), 'properties' => ['street' => ['type' => 'string']]],
+		]));
+	}
+
+	public function testATitleFromTheParentTableIsShortenedToFit(): void {
+		$name = str_repeat('é', 120);
+		$parsed = $this->parser->parse(self::schema([
+			$name => ['type' => 'object', 'properties' => ['street' => ['type' => 'string']]],
+		]));
+
+		$title = array_values($parsed->children)[0]->title;
+		$this->assertLessThanOrEqual(200, strlen($title));
+		$this->assertStringStartsWith('Customers éé', $title);
+		$this->assertTrue(mb_check_encoding($title, 'UTF-8'));
+		$this->assertFalse(array_values($parsed->children)[0]->hasTitle);
+	}
 }

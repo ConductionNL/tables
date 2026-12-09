@@ -148,10 +148,11 @@ class TableSchemaController extends AOCSController {
 	 * not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by
 	 * technical name.
 	 *
-	 * A nested object or list of objects matched to a relation column applies to the table the
-	 * column points at: childTables.change shows what changes there, the same way. A new one
-	 * creates a child table: childTables.create lists them and relations the relations to them.
-	 * Changing a child table needs manage permission on it; without it the preview is refused.
+	 * A nested object or list of objects matched to a relation column applies to the child table
+	 * the column points at: childTables.change shows what changes there, the same way. One matched
+	 * to a relation to a table that is not its child table is refused. A new one creates a child
+	 * table: childTables.create lists them and relations the relations to them. Changing a child
+	 * table needs manage permission on it; without it the preview is refused.
 	 *
 	 * @param int $id Table ID
 	 * @param array<string, mixed> $schema The JSON Schema of the table

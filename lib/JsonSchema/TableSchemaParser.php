@@ -29,7 +29,8 @@ use OCP\IL10N;
  *
  * A nested object becomes a relation to one row of a child table, a list of objects a relation to a
  * list of them; the child table is read from the object as a table is. References within the schema,
- * such as #/$defs/Address, are followed.
+ * such as #/$defs/Address, are followed. As references can repeat a part of the schema, a schema
+ * describes at most MAX_CHILD_TABLES child tables and MAX_COLUMNS columns.
  */
 class TableSchemaParser {
 	private const SUPPORTED_DIALECTS = [
@@ -40,6 +41,12 @@ class TableSchemaParser {
 	private const DEFAULT_NUMBER_DECIMALS = 2;
 	/** How many levels of child tables a schema can nest */
 	public const MAX_NESTING_DEPTH = 5;
+	/** How many child tables a schema can describe, at all depths together */
+	public const MAX_CHILD_TABLES = 50;
+	/** How many columns a schema can describe, in the table and its child tables together */
+	public const MAX_COLUMNS = 1000;
+	/** How long the title of a table can be, as Service\ValueObject\Title takes it */
+	private const MAX_TITLE_BYTES = 200;
 
 	/**
 	 * The subtypes each column type has; a Tables export can only state these.
@@ -55,6 +62,9 @@ class TableSchemaParser {
 
 	/** @var array<array-key, mixed> the schema being read, which references point into */
 	private array $document = [];
+	/** How many child tables and columns the schema being read has so far, which references can multiply */
+	private int $childTableCount = 0;
+	private int $columnCount = 0;
 
 	public function __construct(
 		private readonly FormatPackReader $formatReader,
@@ -74,6 +84,8 @@ class TableSchemaParser {
 		}
 
 		$this->document = $schema;
+		$this->childTableCount = 0;
+		$this->columnCount = 0;
 		try {
 			return $this->table(
 				$schema,
@@ -99,7 +111,7 @@ class TableSchemaParser {
 	 * @param list<string> $references the references followed to reach the object
 	 * @throws BadRequestError
 	 */
-	private function table(array $object, string $title, string $description, ?array $identity, string $path, int $depth, array $references): ParsedTableSchema {
+	private function table(array $object, string $title, string $description, ?array $identity, string $path, int $depth, array $references, bool $hasTitle = true, bool $hasDescription = true): ParsedTableSchema {
 		$properties = is_array($object['properties'] ?? null) ? $object['properties'] : [];
 		$required = is_array($object['required'] ?? null) ? $object['required'] : [];
 
@@ -111,6 +123,9 @@ class TableSchemaParser {
 			$name = (string)$name;
 			if (!is_array($property)) {
 				throw $this->badRequest($this->l->t('The property %1$s is not a schema.', [$path . $name]));
+			}
+			if (++$this->columnCount > self::MAX_COLUMNS) {
+				throw $this->badRequest($this->l->t('The schema has more than %1$s columns, counting those of child tables; the property %2$s is one too many.', [self::MAX_COLUMNS, $path . $name]));
 			}
 			[$property, $followed] = $this->withReferencesFollowed($path . $name, $property, $references);
 			$technicalName = $this->uniqueTechnicalName($name, $technicalNames);
@@ -148,6 +163,8 @@ class TableSchemaParser {
 			is_string($uuid) && Uuid::isValid($uuid) ? $uuid : null,
 			$children,
 			$labelColumn,
+			$hasTitle,
+			$hasDescription,
 		);
 	}
 
@@ -184,26 +201,43 @@ class TableSchemaParser {
 
 	/**
 	 * The child table of a nested object or list of objects. Its title is the one of the export,
-	 * else the title of the property, else the title of the parent table with the property name.
+	 * else the title of the property, else, for a new child table, the title of the parent table
+	 * with the property name. An existing child table keeps a title or description the schema
+	 * does not give.
 	 *
 	 * @param array<array-key, mixed> $property
 	 * @param array<array-key, mixed> $object
 	 * @param list<string> $references
-	 * @throws BadRequestError when it nests too deep
+	 * @throws BadRequestError when it nests too deep, or its title is too long
 	 */
 	private function childTable(string $name, string $path, string $parentTitle, array $property, array $object, int $depth, array $references): ParsedTableSchema {
 		if ($depth > self::MAX_NESTING_DEPTH) {
 			throw $this->badRequest($this->l->t('The property %1$s nests objects more than %2$s levels deep, which cannot be imported.', [$path, self::MAX_NESTING_DEPTH]));
 		}
+		if (++$this->childTableCount > self::MAX_CHILD_TABLES) {
+			throw $this->badRequest($this->l->t('The schema has more than %1$s nested objects and lists of objects, each a child table; the property %2$s is one too many.', [self::MAX_CHILD_TABLES, $path]));
+		}
 		$identity = is_array($property['x-tables-child-table'] ?? null) ? $property['x-tables-child-table'] : null;
 		$title = self::nonEmptyString($identity['title'] ?? null)
 			?? self::nonEmptyString($property['title'] ?? null)
-			?? self::nonEmptyString($object['title'] ?? null)
-			?? $parentTitle . ' ' . $name;
+			?? self::nonEmptyString($object['title'] ?? null);
+		if ($title !== null && strlen(trim($title)) > self::MAX_TITLE_BYTES) {
+			throw $this->badRequest($this->l->t('The property %1$s gives its table a title of more than %2$s bytes, which cannot be imported.', [$path, self::MAX_TITLE_BYTES]));
+		}
 		$description = $identity !== null
 			? (self::nonEmptyString($identity['description'] ?? null) ?? '')
-			: ($object !== $property ? (self::nonEmptyString($object['description'] ?? null) ?? '') : '');
-		return $this->table($object, $title, $description, $identity, $path . '.', $depth, $references);
+			: ($object !== $property ? self::nonEmptyString($object['description'] ?? null) : null);
+		return $this->table(
+			$object,
+			$title ?? rtrim(mb_strcut($parentTitle . ' ' . $name, 0, self::MAX_TITLE_BYTES, 'UTF-8')),
+			$description ?? '',
+			$identity,
+			$path . '.',
+			$depth,
+			$references,
+			$title !== null,
+			$description !== null,
+		);
 	}
 
 	/**

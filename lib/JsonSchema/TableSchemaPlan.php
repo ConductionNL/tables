@@ -41,13 +41,29 @@ final class TableSchemaPlan {
 	}
 
 	/**
-	 * Whether the table itself changes: its title, description or columns, or a child table it gets.
+	 * Whether the table itself changes: its title, description, emoji or columns, or a child table
+	 * it gets. An absent emoji keeps the one the table has.
 	 */
 	public function changesTable(): bool {
-		return $this->table->getTitle() !== $this->parsed->title
-			|| (string)$this->table->getDescription() !== $this->parsed->description
+		return $this->table->getTitle() !== $this->title()
+			|| (string)$this->table->getDescription() !== $this->description()
+			|| ($this->parsed->emoji !== null && $this->parsed->emoji !== $this->table->getEmoji())
 			|| $this->changes['add'] !== [] || $this->changes['modify'] !== [] || $this->changes['remove'] !== []
 			|| $this->create !== [];
+	}
+
+	/**
+	 * The title the table gets: the one of the schema, else the one it has.
+	 */
+	public function title(): string {
+		return $this->parsed->hasTitle ? $this->parsed->title : $this->table->getTitle();
+	}
+
+	/**
+	 * The description the table gets: the one of the schema, else the one it has.
+	 */
+	public function description(): string {
+		return $this->parsed->hasDescription ? $this->parsed->description : (string)$this->table->getDescription();
 	}
 
 	/**

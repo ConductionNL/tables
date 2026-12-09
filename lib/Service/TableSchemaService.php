@@ -105,7 +105,8 @@ class TableSchemaService {
 	public function export(int $tableId, string $userId): array {
 		$table = $this->tableService->find($tableId, true, $userId);
 		$columns = $this->columnService->findAllByTable($tableId, $userId, $table);
-		return $this->exporter->export($table, $columns, $this->schemaUrl($tableId), $this->relationTargets($columns, $userId), $this->childTables($columns, $userId, [$tableId => true]));
+		$nested = [$tableId => true];
+		return $this->exporter->export($table, $columns, $this->schemaUrl($tableId), $this->relationTargets($columns, $userId), $this->childTables($columns, $userId, [$tableId => true], $nested));
 	}
 
 	/**
@@ -288,7 +289,7 @@ class TableSchemaService {
 	 * The table a relation column matched to a nested property points at, or null when it points
 	 * at none.
 	 *
-	 * @throws BadRequestError when it points at a view
+	 * @throws BadRequestError when it points at a view, or at a table that is not its child table
 	 * @throws ChildTablePermissionError when the user cannot read it
 	 * @throws InternalError
 	 */
@@ -302,12 +303,17 @@ class TableSchemaService {
 			throw $this->badRequest($this->l->t('The property %1$s holds a nested object, while the column %2$s points at a view; only a table can hold a nested object.', [$path, $column->getTitle()]));
 		}
 		try {
-			return $this->tableService->find((int)$targetId, true, $userId);
+			$table = $this->tableService->find((int)$targetId, true, $userId);
 		} catch (NotFoundError) {
 			return null;
 		} catch (PermissionError) {
 			throw new ChildTablePermissionError($this->l->t('The property %1$s describes a table you have no access to, so the import cannot change it.', [$path]));
 		}
+		// a nested object changes the table it describes, which a relation to a table of its own may not
+		if (!$column->isChildRelation()) {
+			throw $this->badRequest($this->l->t('The property %1$s holds a nested object, while the column %2$s is a relation to the table %3$s, which is not its child table.', [$path, $column->getTitle(), $table->getTitle()]));
+		}
+		return $table;
 	}
 
 	/**
@@ -483,10 +489,10 @@ class TableSchemaService {
 		$table = $plan->table;
 		$parsed = $plan->parsed;
 		if ($plan->path !== '') {
-			if ($table->getTitle() !== $parsed->title || (string)$table->getDescription() !== $parsed->description || ($parsed->emoji !== null && $parsed->emoji !== $table->getEmoji())) {
-				$this->tableService->update($table->getId(), $parsed->title, $parsed->emoji ?? $table->getEmoji(), $parsed->description, null, $userId);
+			if ($table->getTitle() !== $plan->title() || (string)$table->getDescription() !== $plan->description() || ($parsed->emoji !== null && $parsed->emoji !== $table->getEmoji())) {
+				$this->tableService->update($table->getId(), $plan->title(), $parsed->emoji ?? $table->getEmoji(), $plan->description(), null, $userId);
 			}
-			$progress->childTables[] = ['path' => $plan->path, 'id' => $table->getId(), 'title' => $parsed->title, 'created' => false];
+			$progress->childTables[] = ['path' => $plan->path, 'id' => $table->getId(), 'title' => $plan->title(), 'created' => false];
 		}
 		$place = $plan->create !== [] ? $this->applicationPlace($table->getId()) : null;
 		foreach ($plan->changes['add'] as $column) {
@@ -651,16 +657,18 @@ class TableSchemaService {
 
 	/**
 	 * The child tables of the relation columns, each with its own child tables. A child table the
-	 * user cannot read, one the columns are nested in already, or one nested too deep is exported
-	 * by reference, as other relations are.
+	 * user cannot read, one the columns are nested in already, one nested too deep, one the export
+	 * already holds for another relation, or one past MAX_CHILD_TABLES is exported by reference, as
+	 * other relations are; so the export stays as large as the tables are, however they relate.
 	 *
 	 * @param Column[] $columns
 	 * @param array<int, true> $ancestors the ids of the tables the columns are nested in, their own table included
+	 * @param array<int, true> $nested the ids of the tables the export holds so far, the exported table included
 	 * @return array<int, ExportedChildTable> by column id
 	 * @throws Exception
 	 * @throws InternalError
 	 */
-	private function childTables(array $columns, string $userId, array $ancestors): array {
+	private function childTables(array $columns, string $userId, array $ancestors, array &$nested): array {
 		if (count($ancestors) > TableSchemaParser::MAX_NESTING_DEPTH) {
 			return [];
 		}
@@ -669,7 +677,8 @@ class TableSchemaService {
 			$settings = $column->getCustomSettingsArray();
 			$childId = $settings[Column::RELATION_TARGET_ID] ?? null;
 			if (!$column->isChildRelation() || ($settings[Column::RELATION_TYPE] ?? null) !== Column::RELATION_TYPE_TABLE
-				|| !is_numeric($childId) || isset($ancestors[(int)$childId])) {
+				|| !is_numeric($childId) || isset($ancestors[(int)$childId]) || isset($nested[(int)$childId])
+				|| count($nested) > TableSchemaParser::MAX_CHILD_TABLES) {
 				continue;
 			}
 			try {
@@ -678,12 +687,13 @@ class TableSchemaService {
 			} catch (NotFoundError|PermissionError) {
 				continue;
 			}
+			$nested[$child->getId()] = true;
 			$children[$column->getId()] = [
 				'table' => $child,
 				'schema' => $this->exporter->objectSchema(
 					$childColumns,
 					$this->relationTargets($childColumns, $userId),
-					$this->childTables($childColumns, $userId, $ancestors + [$child->getId() => true]),
+					$this->childTables($childColumns, $userId, $ancestors + [$child->getId() => true], $nested),
 				),
 				'labelColumn' => self::technicalNameOf($settings[Column::RELATION_LABEL_COLUMN] ?? null, $childColumns),
 			];
@@ -760,8 +770,8 @@ class TableSchemaService {
 			$change[] = [
 				'path' => $child->path,
 				'id' => $child->table->getId(),
-				'title' => ['from' => $child->table->getTitle(), 'to' => $child->parsed->title],
-				'description' => ['from' => (string)$child->table->getDescription(), 'to' => $child->parsed->description],
+				'title' => ['from' => $child->table->getTitle(), 'to' => $child->title()],
+				'description' => ['from' => (string)$child->table->getDescription(), 'to' => $child->description()],
 				'columns' => self::columnPreview($child->changes),
 				'hasChanges' => $child->changesTable(),
 			];
