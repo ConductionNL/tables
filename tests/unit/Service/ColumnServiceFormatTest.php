@@ -36,6 +36,7 @@ class ColumnServiceFormatTest extends TestCase {
 	private const TABLE_ID = 7;
 
 	private ColumnMapper&MockObject $columnMapper;
+	private LoggerInterface&MockObject $logger;
 	private ColumnService $service;
 
 	protected function setUp(): void {
@@ -72,9 +73,10 @@ class ColumnServiceFormatTest extends TestCase {
 			}
 		});
 
+		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->service = new ColumnService(
 			$permissionsService,
-			$this->createMock(LoggerInterface::class),
+			$this->logger,
 			'alice',
 			$this->columnMapper,
 			$tableMapper,
@@ -234,6 +236,55 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->expectExceptionMessage('There is no format email for columns of type number.');
 
 		$this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_NUMBER, subtype: '', format: 'email'));
+	}
+
+	/**
+	 * @return array<string, array{?string, string, ?string, bool}>
+	 */
+	public static function importedPatternProvider(): array {
+		return [
+			'unusable pattern on a column with a format' => ['email', '(', null, true],
+			'usable pattern on a column with a format' => ['email', '^[a-z]+@example\\.org$', '^[a-z]+@example\\.org$', false],
+			'pattern on a column without a format' => [null, '(', '(', false],
+		];
+	}
+
+	/**
+	 * @dataProvider importedPatternProvider
+	 */
+	public function testImportKeepsTheColumnAndDropsOnlyAnUnusablePattern(?string $format, string $pattern, ?string $storedPattern, bool $warns): void {
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$table->setOwnership('alice');
+		$inserted = null;
+		$this->columnMapper->expects($this->once())->method('insert')->willReturnCallback(static function (Column $column) use (&$inserted): Column {
+			$column->setId(12);
+			$inserted = $column;
+			return $column;
+		});
+		$this->logger->expects($warns ? $this->once() : $this->never())->method('warning')
+			->with($this->logicalAnd($this->stringContains('Postcode'), $this->stringContains((string)self::TABLE_ID), $this->logicalNot($this->stringContains($pattern))));
+
+		$this->service->importColumn($table, $this->importedColumn($format, $pattern));
+
+		$this->assertInstanceOf(Column::class, $inserted);
+		$this->assertSame($storedPattern, $inserted->getTextAllowedPattern());
+		$this->assertSame($format, $inserted->getFormat());
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function importedColumn(?string $format, string $pattern): array {
+		return [
+			'title' => 'Postcode', 'technicalName' => 'postcode', 'createdAt' => '2026-01-01 00:00:00', 'lastEditAt' => '2026-01-01 00:00:00',
+			'type' => Column::TYPE_TEXT, 'subtype' => Column::SUBTYPE_TEXT_LINE, 'format' => $format, 'mandatory' => false, 'description' => '',
+			'numberDefault' => null, 'numberMin' => null, 'numberMax' => null, 'numberDecimals' => null, 'numberPrefix' => null, 'numberSuffix' => null,
+			'textDefault' => null, 'textAllowedPattern' => $pattern, 'textMaxLength' => null, 'textUnique' => false,
+			'selectionOptions' => [], 'selectionDefault' => null, 'datetimeDefault' => null,
+			'usergroupDefault' => null, 'usergroupMultipleItems' => false, 'usergroupSelectUsers' => false, 'usergroupSelectGroups' => false,
+			'usergroupSelectTeams' => false, 'showUserStatus' => false, 'customSettings' => [],
+		];
 	}
 
 	private function dto(string $type, string $subtype, string $format): ColumnDto {
