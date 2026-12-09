@@ -17,7 +17,8 @@ use OCP\Migration\IOutput;
 
 /**
  * The text, number and datetime cell tables get a nullable position without a default, so
- * that the column is added without rewriting the rows; the other cell tables get none.
+ * that the column is added without rewriting the rows; the selection and usergroup cell
+ * tables get none.
  */
 class ArrayElementPositionMigrationTest extends DatabaseTestCase {
 	/**
@@ -44,7 +45,7 @@ class ArrayElementPositionMigrationTest extends DatabaseTestCase {
 	}
 
 	public function testOtherCellTablesHaveNoPosition(): void {
-		foreach (['tables_row_cells_selection', 'tables_row_cells_usergroup', 'tables_row_cells_relation'] as $tableName) {
+		foreach (['tables_row_cells_selection', 'tables_row_cells_usergroup'] as $tableName) {
 			$this->assertFalse($this->schema()->getTable($tableName)->hasColumn('position'), $tableName);
 		}
 	}

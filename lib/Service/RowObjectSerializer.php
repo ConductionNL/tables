@@ -34,7 +34,7 @@ use Psr\Log\LoggerInterface;
  * view. A relation to a row that no longer exists reads as null, so writing it back
  * clears a writable relation and leaves a read-only or mandatory one as it is.
  *
- * @psalm-import-type TablesRowObject from ResponseDefinitions
+ * @psalm-import-type TablesRowRelationTarget from ResponseDefinitions
  * @psalm-import-type TablesRowSelf from ResponseDefinitions
  */
 class RowObjectSerializer {
@@ -51,7 +51,7 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * @return TablesRowObject
+	 * @return TablesRowRelationTarget a row without extended relations
 	 * @throws InternalError
 	 */
 	public function serialize(Row2 $row): array {
@@ -60,7 +60,7 @@ class RowObjectSerializer {
 
 	/**
 	 * @param Row2[] $rows
-	 * @return list<TablesRowObject>
+	 * @return list<TablesRowRelationTarget>
 	 * @throws InternalError
 	 */
 	public function serializeAll(array $rows): array {
@@ -133,6 +133,9 @@ class RowObjectSerializer {
 	 * @param array<int, true> $relationTargets the existing target row ids, as keys
 	 */
 	private function value(Column $column, mixed $value, array $relationTargets): mixed {
+		if ($column->isMultiRelation()) {
+			return $this->targets($value, $relationTargets);
+		}
 		if ($value === null || $value === '') {
 			return null;
 		}
@@ -163,6 +166,24 @@ class RowObjectSerializer {
 			fn (mixed $element): mixed => $this->value($elementColumn, $element, $relationTargets),
 			array_values($value),
 		);
+	}
+
+	/**
+	 * The targets of a relation with several, in their order, each as relation() reads it; a
+	 * target that no longer exists is left out, and a relation without targets is an empty list.
+	 *
+	 * @param array<int, true> $relationTargets
+	 * @return list<int>
+	 */
+	private function targets(mixed $value, array $relationTargets): array {
+		$targets = [];
+		foreach (is_array($value) ? $value : [] as $targetRowId) {
+			$target = is_numeric($targetRowId) ? $this->relation((int)$targetRowId, $relationTargets) : null;
+			if ($target !== null) {
+				$targets[] = $target;
+			}
+		}
+		return $targets;
 	}
 
 	/**
@@ -224,13 +245,22 @@ class RowObjectSerializer {
 		foreach ($rows as $row) {
 			$dataByAlias = $row->getDataByAlias();
 			foreach ($row->getColumnsByAlias() as $alias => $column) {
-				$value = $dataByAlias[$alias]['value'] ?? null;
-				if ($column->getType() === Column::TYPE_RELATION && is_numeric($value)) {
-					$targetRowIds[] = (int)$value;
+				if ($column->getType() === Column::TYPE_RELATION) {
+					array_push($targetRowIds, ...self::targetRowIdsOf($dataByAlias[$alias]['value'] ?? null));
 				}
 			}
 		}
 		return $this->findRelationTargets($targetRowIds);
+	}
+
+	/**
+	 * The row ids a relation cell refers to: its one target, or its list of targets.
+	 *
+	 * @return list<int>
+	 */
+	public static function targetRowIdsOf(mixed $value): array {
+		$values = is_array($value) ? array_values($value) : [$value];
+		return array_values(array_map(intval(...), array_filter($values, is_numeric(...))));
 	}
 
 	/**

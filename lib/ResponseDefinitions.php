@@ -129,7 +129,9 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesRowObjectValue = string|int|float|list<int>|list<string|int|float>|TablesRowLink|list<TablesRowUsergroup>
  *
- * @psalm-type TablesRowObject = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|null>
+ * @psalm-type TablesRowRelationTarget = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|null>
+ *
+ * @psalm-type TablesRowObject = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|TablesRowRelationTarget|list<TablesRowRelationTarget|string|int>|null>
  *
  * @psalm-type TablesRowObjectPage = array{
  * 	results: list<TablesRowObject>,

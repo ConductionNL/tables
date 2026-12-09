@@ -13,6 +13,7 @@ use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
+use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
@@ -109,6 +110,7 @@ class ColumnServiceFormatTest extends TestCase {
 			$this->createMock(AuditLogServiceInterface::class),
 			$formatService,
 			$formatValueValidator,
+			$this->createMock(RowCellRelationMapper::class),
 		);
 	}
 

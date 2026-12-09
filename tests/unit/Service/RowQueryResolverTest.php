@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Model\RowExtension;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\RowQueryResolver;
 use PHPUnit\Framework\TestCase;
@@ -44,6 +45,12 @@ class RowQueryResolverTest extends TestCase {
 		return $column;
 	}
 
+	private function relationColumn(int $id, string $technicalName, string $relationType, int $targetId): Column {
+		$column = $this->column($id, $technicalName, Column::TYPE_RELATION);
+		$column->setCustomSettings(json_encode([Column::RELATION_TYPE => $relationType, Column::RELATION_TARGET_ID => $targetId, Column::RELATION_LABEL_COLUMN => 1]));
+		return $column;
+	}
+
 	private function resolve(array $parameters, array $viewFilter = [], array $defaultSort = [], ?array $columns = null): array {
 		$query = RowListQuery::createFromRequest(
 			$parameters['page'] ?? null,
@@ -53,6 +60,7 @@ class RowQueryResolverTest extends TestCase {
 			$parameters['search'] ?? null,
 			$parameters['fields'] ?? null,
 			$parameters['filter'] ?? null,
+			$parameters['extend'] ?? null,
 		);
 		return $this->resolver->resolve($query, $columns ?? $this->columns, $viewFilter, $defaultSort);
 	}
@@ -163,6 +171,8 @@ class RowQueryResolverTest extends TestCase {
 			'a number that is no number' => [['age' => 'thirty']],
 			'a date that is no date' => [['due' => ['is-greater-than' => 'soon']]],
 			'a relation that is no row id' => [['parent' => 'abc']],
+			'a relation by the uuid of its target' => [['parent' => '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f']],
+			'a relation with a negative row id' => [['parent' => '-1']],
 			'an id that is no integer' => [['id' => 'abc']],
 			'an id with decimals' => [['id' => '2.5']],
 			'an id in exponent notation' => [['id' => '1e3']],
@@ -360,6 +370,76 @@ class RowQueryResolverTest extends TestCase {
 		$this->assertTrue($criteria['matchesNothing']);
 	}
 
+	public function testARelationIsFilteredByTheRowIdOfItsTarget(): void {
+		$criteria = $this->resolve(['filter' => ['parent' => '42']], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
+
+		$this->assertSame([[['columnId' => 8, 'operator' => 'is-equal', 'value' => '42', 'literal' => true]]], $criteria['filter']);
+	}
+
+	public function testARelationIsSortedLikeAnyColumn(): void {
+		$criteria = $this->resolve(['sort' => '-parent'], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
+
+		$this->assertSame([['columnId' => 8, 'mode' => 'DESC']], $criteria['sort']);
+	}
+
+	public function testNothingIsExtendedByDefault(): void {
+		$this->assertSame([], $this->resolve([])['extendColumnIds']);
+	}
+
+	public function testRelationsAreExtendedByTheirNameInTheObjectShape(): void {
+		$unnamed = $this->relationColumn(9, '', Column::RELATION_TYPE_TABLE, 40);
+		$columns = [$this->columns[0], $this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40), $unnamed];
+
+		$criteria = $this->resolve(['extend' => 'column_9,parent'], [], [], $columns);
+
+		$this->assertSame([9, 8], $criteria['extendColumnIds']);
+	}
+
+	public function testAColumnIdIsNoNameToExtend(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('8 is not a column of this table or view.');
+
+		$this->resolve(['extend' => '8'], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
+	}
+
+	public function testAnUnknownFieldCannotBeExtended(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('salary is not a column of this table or view.');
+
+		$this->resolve(['extend' => 'salary']);
+	}
+
+	public function testAColumnThatIsNoRelationCannotBeExtended(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('name is not a relation, only relations can be extended.');
+
+		$this->resolve(['extend' => 'name']);
+	}
+
+	public function testARelationThatIsNotAmongTheFieldsCannotBeExtended(): void {
+		$columns = [$this->columns[0], $this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)];
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parent is not among the fields, only a returned relation can be extended.');
+
+		$this->resolve(['fields' => 'name', 'extend' => 'parent'], [], [], $columns);
+	}
+
+	public function testARelationAmongTheFieldsIsExtended(): void {
+		$columns = [$this->columns[0], $this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)];
+
+		$criteria = $this->resolve(['fields' => 'parent', 'extend' => 'parent'], [], [], $columns);
+
+		$this->assertSame([8], $criteria['extendColumnIds']);
+	}
+
+	public function testTheExtensionOfASingleRowIsResolvedAgainstItsColumns(): void {
+		$columns = [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)];
+
+		$this->assertSame([8], $this->resolver->resolveExtension(new RowExtension(['parent']), $columns));
+		$this->assertSame([], $this->resolver->resolveExtension(new RowExtension(), $columns));
+	}
+
 	/**
 	 * @return Column[]
 	 */
@@ -430,5 +510,101 @@ class RowQueryResolverTest extends TestCase {
 		$criteria = $this->resolve(['search' => 'exa'], [], [], $this->arrayColumns());
 
 		$this->assertSame([[['columnId' => 11, 'operator' => 'contains', 'value' => 'exa', 'literal' => true]]], $criteria['filter']);
+	}
+
+	private function multiRelationColumn(): Column {
+		$column = $this->relationColumn(9, 'parents', Column::RELATION_TYPE_TABLE, 40);
+		$column->setCustomSettings(json_encode($column->getCustomSettingsArray() + [Column::RELATION_MULTIPLE_ITEMS => true]));
+		return $column;
+	}
+
+	public function testAFilterWithoutOperatorOnSeveralTargetsChecksForTheTarget(): void {
+		$criteria = $this->resolve(['filter' => ['parents' => '12']], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => 'contains-item', 'value' => '12', 'literal' => true]]], $criteria['filter']);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function targetOperatorProvider(): array {
+		return [
+			'contains-item' => ['contains-item'],
+			'contains' => ['contains'],
+			'is-equal' => ['is-equal'],
+		];
+	}
+
+	/**
+	 * @dataProvider targetOperatorProvider
+	 */
+	public function testSeveralTargetsAreFilteredByTheRowIdOfATarget(string $operator): void {
+		$criteria = $this->resolve(['filter' => ['parents' => [$operator => '12']]], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => $operator, 'value' => '12', 'literal' => true]]], $criteria['filter']);
+	}
+
+	public function testSeveralTargetsAreFilteredByEmptiness(): void {
+		$criteria = $this->resolve(['filter' => ['parents' => ['is-empty' => '']]], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => 'is-empty', 'value' => '', 'literal' => true]]], $criteria['filter']);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function lackedTargetOperatorProvider(): array {
+		return [
+			'does-not-contain' => ['does-not-contain'],
+			'is-not-equal' => ['is-not-equal'],
+		];
+	}
+
+	/**
+	 * @dataProvider lackedTargetOperatorProvider
+	 */
+	public function testSeveralTargetsHaveNoOperatorForALackedTarget(string $operator): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage(sprintf('parents does not support the %s operator.', $operator));
+
+		$this->resolve(['filter' => ['parents' => [$operator => '12']]], [], [], [$this->multiRelationColumn()]);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function noRowIdProvider(): array {
+		return [
+			'a label' => ['Alpha'],
+			'a uuid' => ['0199f1a0-7c3e-7d2a-9b1e-4f5a6b7c8d9e'],
+		];
+	}
+
+	/**
+	 * @dataProvider noRowIdProvider
+	 */
+	public function testATargetOfSeveralIsARowId(string $value): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parents can only be filtered by a row id.');
+
+		$this->resolve(['filter' => ['parents' => ['contains' => $value]]], [], [], [$this->multiRelationColumn()]);
+	}
+
+	public function testARelationWithOneTargetTakesNoContains(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parent does not support the contains operator.');
+
+		$this->resolve(['filter' => ['parent' => ['contains' => '12']]], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
+	}
+
+	public function testSortingBySeveralTargetsIsABadRequest(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parents holds a list and cannot be sorted by.');
+
+		$this->resolve(['sort' => '-parents'], [], [], [$this->multiRelationColumn()]);
+	}
+
+	public function testSeveralTargetsCanBeExtended(): void {
+		$this->assertSame([9], $this->resolve(['extend' => 'parents'], [], [], [$this->multiRelationColumn()])['extendColumnIds']);
 	}
 }

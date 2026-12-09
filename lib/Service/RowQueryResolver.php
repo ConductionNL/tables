@@ -14,6 +14,7 @@ use DateTimeZone;
 use OCA\Tables\Constants\FilterOperator;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Model\RowExtension;
 use OCA\Tables\Model\RowListQuery;
 
 /**
@@ -26,7 +27,7 @@ use OCA\Tables\Model\RowListQuery;
  *
  * @psalm-type ResolvedFilter = array{columnId: int, operator: string, value: string, literal?: true}
  * @psalm-type ResolvedSortRule = array{columnId: int, mode: 'ASC'|'DESC'}
- * @psalm-type RowListCriteria = array{columnIds: list<int>, filter: list<list<ResolvedFilter>>, sort: list<ResolvedSortRule>, matchesNothing: bool}
+ * @psalm-type RowListCriteria = array{columnIds: list<int>, filter: list<list<ResolvedFilter>>, sort: list<ResolvedSortRule>, matchesNothing: bool, extendColumnIds: list<int>}
  */
 class RowQueryResolver {
 	public const META_FIELDS = [
@@ -50,7 +51,7 @@ class RowQueryResolver {
 	];
 	private const NUMBER_TYPES = ['number', 'number-stars', 'number-progress'];
 	// row ids, stored in INTEGER columns
-	private const ID_TYPES = ['relation', 'meta-id'];
+	private const ID_TYPES = ['relation', 'relation-multi', 'meta-id'];
 	private const MAX_ID = 2147483647;
 	/**
 	 * The format each date or time type stores its values in, and how to say it: date and
@@ -90,6 +91,10 @@ class RowQueryResolver {
 	 * operators: does-not-contain and is-not-equal match a row when no element contains or
 	 * equals the value. is-empty matches a row without elements.
 	 *
+	 * A relation with several targets (relation-multi) is filtered by one target, which
+	 * is-equal, contains and contains-item (the operator a filter without one uses there)
+	 * match when the row holds it. It has no operator that matches rows lacking a target.
+	 *
 	 * @var array<string, list<FilterOperator>>
 	 */
 	private const OPERATORS_BY_TYPE = [
@@ -109,6 +114,7 @@ class RowQueryResolver {
 		'selection-check' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY],
 		'usergroup' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'relation' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'relation-multi' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::IS_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'array-text-line' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::BEGINS_WITH, FilterOperator::ENDS_WITH, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'array-number' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'array-datetime' => [FilterOperator::CONTAINS_ITEM, ...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
@@ -135,12 +141,48 @@ class RowQueryResolver {
 		);
 		$searchFilters = $query->search === null ? [null] : $this->buildSearchFilters($query->search, $columns);
 
+		$columnIds = $this->resolveFields($query->fields, $columns, $columnsByName);
+
 		return [
-			'columnIds' => $this->resolveFields($query->fields, $columns, $columnsByName),
+			'columnIds' => $columnIds,
 			'filter' => $this->combineFilters($viewFilter, $requestFilters, $searchFilters),
 			'sort' => $query->sort === [] ? $defaultSort : $this->resolveSort($query->sort, $columnsByName),
 			'matchesNothing' => $searchFilters === [],
+			'extendColumnIds' => $this->resolveExtension($query->extend, $columns, $columnIds),
 		];
+	}
+
+	/**
+	 * The relation columns to extend, named as in the object shape: by technical name, or
+	 * as column_{id} for a column without one.
+	 *
+	 * @param Column[] $columns the columns the user can see
+	 * @param list<int>|null $returnedColumnIds the ids of the columns that are returned, null for all of them:
+	 *                                          a relation that is not returned cannot be extended
+	 * @return list<int>
+	 * @throws BadRequestError
+	 */
+	public function resolveExtension(RowExtension $extension, array $columns, ?array $returnedColumnIds = null): array {
+		$columnsByName = [];
+		foreach ($columns as $column) {
+			$columnsByName[RowObjectInputConverter::nameOf($column)] = $column;
+		}
+
+		$columnIds = [];
+		foreach ($extension->fields as $field) {
+			$column = $columnsByName[$field] ?? null;
+			if ($column === null) {
+				throw new BadRequestError(sprintf('%s is not a column of this table or view.', $field));
+			}
+			if ($column->getType() !== Column::TYPE_RELATION) {
+				throw new BadRequestError(sprintf('%s is not a relation, only relations can be extended.', $field));
+			}
+			if ($returnedColumnIds !== null && !in_array($column->getId(), $returnedColumnIds, true)) {
+				throw new BadRequestError(sprintf('%s is not among the fields, only a returned relation can be extended.', $field));
+			}
+			$columnIds[] = $column->getId();
+		}
+		return $columnIds;
 	}
 
 	/**
@@ -220,14 +262,15 @@ class RowQueryResolver {
 	}
 
 	/**
-	 * The elements of an array cell give no single value to sort by.
+	 * The elements of an array cell, and the targets of a relation with several, give no
+	 * single value to sort by.
 	 *
 	 * @param array<array-key, Column> $columnsByName
 	 * @throws BadRequestError
 	 */
 	private function resolveSortColumnId(string $field, array $columnsByName): int {
 		$columnId = $this->resolveColumnId($field, $columnsByName);
-		if ($columnId > 0 && $columnsByName[$columnId]->isArrayColumn()) {
+		if ($columnId > 0 && $columnsByName[$columnId]->holdsList()) {
 			throw new BadRequestError(sprintf('%s holds a list and cannot be sorted by.', $field));
 		}
 		return $columnId;
@@ -282,7 +325,7 @@ class RowQueryResolver {
 
 	private function holdsMultipleValues(Column $column): bool {
 		return $column->getType() === Column::TYPE_USERGROUP
-			|| $column->isArrayColumn()
+			|| $column->holdsList()
 			|| ($column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === self::SUBTYPE_MULTI);
 	}
 
@@ -304,6 +347,9 @@ class RowQueryResolver {
 	}
 
 	private function columnTypeKey(Column $column): string {
+		if ($column->isMultiRelation()) {
+			return 'relation-multi';
+		}
 		$subtype = (string)$column->getSubtype();
 		return $column->getType() . ($subtype === '' ? '' : '-' . $subtype);
 	}
