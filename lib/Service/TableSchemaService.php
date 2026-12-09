@@ -462,6 +462,9 @@ class TableSchemaService {
 				throw new BadRequestError($this->l->t('The property %1$s would change the column %2$s from %3$s to %4$s, which an import cannot do.', [(string)$incoming['technicalName'], $column->getTitle(), $column->getType(), (string)$incoming['type']]));
 			}
 			$currentColumn = $currentParsed[$index];
+			if ($column->getType() === Column::TYPE_RELATION && is_array($incoming['customSettings']) && is_array($currentColumn['customSettings'])) {
+				$incoming['customSettings'] = RelationTargetService::withStoredDeleteBehaviours($incoming['customSettings'], $currentColumn['customSettings']);
+			}
 			// a schema without a relation target keeps the one the column has, so it is no change
 			if (is_array($currentColumn['customSettings']) && (!is_array($incoming['customSettings']) || !array_key_exists(RelationTargetService::REFERENCE, $incoming['customSettings']))) {
 				unset($currentColumn['customSettings'][RelationTargetService::REFERENCE]);
@@ -569,7 +572,7 @@ class TableSchemaService {
 			return $to;
 		}
 		$hasReference = RelationTargetService::referenceIn($to['customSettings']) !== null;
-		$to['customSettings'] = $this->relationTargetService->importSettings($to['customSettings'], $column->getCustomSettingsArray(), $userId, $importedTable);
+		$to['customSettings'] = $this->relationTargetService->importSettings($to['customSettings'], $column->getCustomSettingsArray(), $userId, $importedTable, $column->getTitle());
 		if ($hasReference && !isset($to['customSettings'][Column::RELATION_TARGET_ID])) {
 			$unresolved[] = (string)$column->getTechnicalName();
 		}

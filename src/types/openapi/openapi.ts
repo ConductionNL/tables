@@ -48,7 +48,8 @@ export type paths = {
         readonly post?: never;
         /**
          * Delete a table
-         * @description This endpoint allows CORS requests
+         * @description The relation columns of other tables that point at the table's rows decide what happens to their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade deletes the linking rows as well, restrict refuses the delete. The table's own relation columns go with it. When the delete is refused, nothing is deleted.
+         *     This endpoint allows CORS requests
          */
         readonly delete: operations["api1-delete-table"];
         readonly options?: never;
@@ -461,7 +462,8 @@ export type paths = {
         readonly post?: never;
         /**
          * Delete a row
-         * @description This endpoint allows CORS requests
+         * @description The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.
+         *     This endpoint allows CORS requests
          */
         readonly delete: operations["api1-delete-row"];
         readonly options?: never;
@@ -481,7 +483,8 @@ export type paths = {
         readonly post?: never;
         /**
          * Delete a row within a view
-         * @description This endpoint allows CORS requests
+         * @description The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.
+         *     This endpoint allows CORS requests
          */
         readonly delete: operations["api1-delete-row-by-view"];
         readonly options?: never;
@@ -579,7 +582,10 @@ export type paths = {
         /** [api v2] Update tables properties */
         readonly put: operations["api_tables-update"];
         readonly post?: never;
-        /** [api v2] Delete a table */
+        /**
+         * [api v2] Delete a table
+         * @description The relation columns of other tables that point at the table's rows decide what happens to their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade deletes the linking rows as well, restrict refuses the delete. The table's own relation columns go with it. When the delete is refused, nothing is deleted.
+         */
         readonly delete: operations["api_tables-destroy"];
         readonly options?: never;
         readonly head?: never;
@@ -616,7 +622,7 @@ export type paths = {
         /**
          * [api v2] Export a table as JSON Schema
          * @description The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.
-         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids.
+         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings, also when it unlinks.
          *     An array column is a list whose items describe one element as a column of the element type, with its format, and whose maxItems is the number of elements a cell can hold.
          */
         readonly get: operations["table_schema-export"];
@@ -640,7 +646,7 @@ export type paths = {
         /**
          * [api v2] Create a table from a JSON Schema
          * @description Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.
-         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets.
+         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets. A relation unlinks when its x-tables-custom-settings have no relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is refused. relationOnTargetDelete may only be cascade or restrict when the user may delete rows in the target.
          */
         readonly post: operations["table_schema-import-as-new-table"];
         readonly delete?: never;
@@ -660,7 +666,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a JSON Schema into a table
-         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.
+         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name. A relation delete behaviour the schema does not state is no change.
          */
         readonly post: operations["table_schema-preview-changes"];
         readonly delete?: never;
@@ -680,7 +686,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has. A relation with several targets cannot become one with a single target while a row holds more than one.
+         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has. A relation with several targets cannot become one with a single target while a row holds more than one. An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does not state them, as in a schema exported before relations had them. relationOnTargetDelete may only become cascade or restrict, or point at another target, when the user may delete rows in the target.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -981,7 +987,7 @@ export type paths = {
         };
         /**
          * [api v2] Export the scheme of a context
-         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and its label column by uuid and technical name.
+         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and its label column by uuid and technical name. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in customSettings, also when it unlinks. An import keeps them of an existing relation when the scheme does not state them, and a new relation without them unlinks.
          */
         readonly get: operations["context-export-scheme"];
         readonly put?: never;
@@ -1023,7 +1029,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import the scheme of a context
-         * @description Relation targets are resolved once all tables and views of the scheme exist: to a table or view the import created, else by uuid, else by the slugs of its application and of itself, and only to one the user can read. A target that does not resolve leaves the column without one.
+         * @description Relation targets are resolved once all tables and views of the scheme exist: to a table or view the import created, else by uuid, else by the slugs of its application and of itself, and only to one the user can read. A target that does not resolve leaves the column without one. A relation whose relationOnTargetDelete is cascade or restrict is refused unless the user may delete rows in its target.
          */
         readonly post: operations["context-import-scheme"];
         readonly delete?: never;
@@ -1203,7 +1209,10 @@ export type paths = {
         /** [api v2] Update a row in a link share */
         readonly put: operations["public_rowocs-update-row"];
         readonly post?: never;
-        /** [api v2] Delete a row in a link share */
+        /**
+         * [api v2] Delete a row in a link share
+         * @description The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted. A link share never cascades: a delete that would is refused with 403.
+         */
         readonly delete: operations["public_rowocs-delete-row"];
         readonly options?: never;
         readonly head?: never;
@@ -1243,7 +1252,10 @@ export type paths = {
         /** [api v2] Update a row in a table or a view */
         readonly put: operations["rowocs-update-row"];
         readonly post?: never;
-        /** [api v2] Delete a row in a table or a view */
+        /**
+         * [api v2] Delete a row in a table or a view
+         * @description The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.
+         */
         readonly delete: operations["rowocs-delete-row"];
         readonly options?: never;
         readonly head?: never;
@@ -1350,6 +1362,10 @@ export type components = {
                 /** Format: int64 */
                 readonly labelColumn?: number;
                 readonly relationTarget?: components["schemas"]["RelationTarget"];
+                /** @enum {string} */
+                readonly relationOnDelete?: "unlink" | "cascade" | "restrict";
+                /** @enum {string} */
+                readonly relationOnTargetDelete?: "unlink" | "cascade" | "restrict";
             } | null;
         };
         readonly Context: {
@@ -1512,6 +1528,10 @@ export type components = {
                 readonly targetId?: number;
                 /** Format: int64 */
                 readonly labelColumn?: number;
+                /** @enum {string} */
+                readonly relationOnDelete?: "unlink" | "cascade" | "restrict";
+                /** @enum {string} */
+                readonly relationOnTargetDelete?: "unlink" | "cascade" | "restrict";
             } | null;
         };
         readonly PublicRow: {
@@ -2115,7 +2135,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions */
+            /** @description No permissions, also to delete the rows a relation cascades to */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -2128,6 +2148,17 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                    };
+                };
+            };
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
+            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -3445,7 +3476,7 @@ export interface operations {
                      */
                     readonly selectedViewIds?: readonly number[] | null;
                     /**
-                     * @description Custom settings for the column
+                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -3715,7 +3746,7 @@ export interface operations {
                      */
                     readonly selectedViewIds?: readonly number[] | null;
                     /**
-                     * @description Custom settings for the column
+                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -3938,7 +3969,7 @@ export interface operations {
                     /** @description Whether to show the user's status, if column type is usergroup */
                     readonly usergroupShowUserStatus?: boolean | null;
                     /**
-                     * @description Custom settings for the column
+                     * @description Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
                      * @default {}
                      */
                     readonly customSettings?: {
@@ -4774,7 +4805,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions */
+            /** @description No permissions, also to delete the rows a relation cascades to */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4787,6 +4818,17 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                    };
+                };
+            };
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
+            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -4842,7 +4884,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions */
+            /** @description No permissions, also to delete the rows a relation cascades to */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4855,6 +4897,17 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                    };
+                };
+            };
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
+            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -5524,7 +5577,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions */
+            /** @description No permissions, also to delete the rows a relation cascades to */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -5542,6 +5595,22 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
+            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -9799,7 +9868,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions */
+            /** @description No permissions, also to delete the rows a relation cascades to */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -9817,6 +9886,22 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
+            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };
@@ -10398,7 +10483,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions */
+            /** @description No permissions, also to delete the rows a relation cascades to */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -10416,6 +10501,22 @@ export interface operations {
             };
             /** @description Not found */
             readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted */
+            readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
                 };

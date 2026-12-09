@@ -101,7 +101,7 @@ class TableSchemaParserTest extends TestCase {
 	 * @return array<string, mixed>
 	 */
 	private static function importedShapeOf(Column $column): array {
-		$customSettings = RelationTargetService::withoutTarget($column->getCustomSettingsArray());
+		$customSettings = RelationTargetService::withDeleteBehaviours($column, RelationTargetService::withoutTarget($column->getCustomSettingsArray()));
 		$shape = [
 			'uuid' => $column->getUuid(),
 			'title' => $column->getTitle(),

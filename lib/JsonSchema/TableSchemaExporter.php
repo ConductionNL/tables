@@ -118,7 +118,7 @@ class TableSchemaExporter {
 		$property['x-tables-subtype'] = self::subtypeOf($column);
 		// the target of a relation is stored by ids of this instance, so it travels as a reference;
 		// who set it is a user of this instance, which an import replaces anyway
-		$customSettings = RelationTargetService::withoutTarget($column->getCustomSettingsArray());
+		$customSettings = RelationTargetService::withDeleteBehaviours($column, RelationTargetService::withoutTarget($column->getCustomSettingsArray()));
 		if ($customSettings !== []) {
 			$property['x-tables-custom-settings'] = $customSettings;
 		}

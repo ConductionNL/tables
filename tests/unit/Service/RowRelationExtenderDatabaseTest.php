@@ -28,6 +28,7 @@ use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\RowDeletionPlanner;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
@@ -151,6 +152,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			$resolver,
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(FormatValueValidator::class),
+			$this->createMock(RowDeletionPlanner::class),
 		);
 		$this->extender = new RowRelationExtender($this->rowService, $this->serializer);
 

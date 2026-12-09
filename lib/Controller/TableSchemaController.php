@@ -65,7 +65,9 @@ class TableSchemaController extends AOCSController {
 	 * uuid, the slugs of the application and of the target in it when the table and the target share
 	 * exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or
 	 * view_<id>), and the uuid and technical name of its label column. A relation with one target is
-	 * a uuid, a relation with several targets a list of unique uuids.
+	 * a uuid, a relation with several targets a list of unique uuids. What a delete does to linked
+	 * rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings, also when it
+	 * unlinks.
 	 *
 	 * An array column is a list whose items describe one element as a column of the element type,
 	 * with its format, and whose maxItems is the number of elements a cell can hold.
@@ -108,7 +110,11 @@ class TableSchemaController extends AOCSController {
 	 * from points at the new table. A target that does not resolve leaves the column without one and
 	 * is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is
 	 * refused. A property with x-tables-relation-target is a relation: a list holds several targets,
-	 * a string one, also in a schema exported before relations could hold several targets.
+	 * a string one, also in a schema exported before relations could hold several targets. A
+	 * relation unlinks when its x-tables-custom-settings have no relationOnDelete or
+	 * relationOnTargetDelete; another value than unlink, cascade or restrict is refused.
+	 * relationOnTargetDelete may only be cascade or restrict when the user may delete rows in the
+	 * target.
 	 *
 	 * @param array<string, mixed> $schema The JSON Schema of the table
 	 * @param array<string, string> $resolution keep or replace, by technical name of a format
@@ -138,7 +144,7 @@ class TableSchemaController extends AOCSController {
 	 * Shows the columns that would be added, changed and removed, the format definitions that would
 	 * be installed or conflict, the columns that would be broken and the relations whose target would
 	 * not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by
-	 * technical name.
+	 * technical name. A relation delete behaviour the schema does not state is no change.
 	 *
 	 * @param int $id Table ID
 	 * @param array<string, mixed> $schema The JSON Schema of the table
@@ -176,6 +182,10 @@ class TableSchemaController extends AOCSController {
 	 * table; a relation to the table the schema was exported from points at this table, and a
 	 * relation column without x-tables-relation-target keeps the target it has. A relation with
 	 * several targets cannot become one with a single target while a row holds more than one.
+	 * An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does
+	 * not state them, as in a schema exported before relations had them. relationOnTargetDelete may
+	 * only become cascade or restrict, or point at another target, when the user may delete rows in
+	 * the target.
 	 *
 	 * @param int $id Table ID
 	 * @param array<string, mixed> $schema The JSON Schema of the table

@@ -518,7 +518,7 @@ class TableSchemaServiceTest extends TestCase {
 
 		$result = $this->service->importAsNewTable(self::export(), [], 'alice');
 
-		$this->assertSame(['width' => 200], $this->importedColumns[19]['customSettings']);
+		$this->assertSame(['width' => 200, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink'], $this->importedColumns[19]['customSettings']);
 		$this->assertSame([], $result['unresolvedRelations']);
 	}
 
@@ -568,7 +568,7 @@ class TableSchemaServiceTest extends TestCase {
 		unset($schema['properties']['contact']['x-tables-relation-target']);
 		$schema['properties']['contact']['title'] = 'Main contact';
 		$this->relationTargetService->expects($this->once())->method('importSettings')
-			->with(['width' => 200], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'alice', 'width' => 200], 'alice')
+			->with(['width' => 200, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink'], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'alice', 'width' => 200], 'alice')
 			->willReturn(['width' => 200, 'relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12]);
 		$this->columnService->expects($this->once())->method('update')
 			->with(120, 'alice', $this->callback(static fn (ColumnDto $dto): bool => json_decode((string)$dto->getCustomSettings(), true) === ['width' => 200, 'relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12]), true);
@@ -582,7 +582,7 @@ class TableSchemaServiceTest extends TestCase {
 		$schema = self::export();
 		$schema['properties']['contact']['x-tables-relation-target']['uuid'] = '0192a6e4-0000-7000-8000-000000000004';
 		$this->relationTargetService->expects($this->once())->method('importSettings')
-			->with(['width' => 200, 'relationTarget' => $schema['properties']['contact']['x-tables-relation-target']], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'alice', 'width' => 200], 'alice', ['table:0192a6e4-0000-7000-8000-000000000007' => 7])
+			->with(['width' => 200, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink', 'relationTarget' => $schema['properties']['contact']['x-tables-relation-target']], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'alice', 'width' => 200], 'alice', ['table:0192a6e4-0000-7000-8000-000000000007' => 7])
 			->willReturn(['width' => 200, 'relationType' => 'table', 'targetId' => 4]);
 		$this->columnService->expects($this->once())->method('update')
 			->with(120, 'alice', $this->callback(static fn (ColumnDto $dto): bool => json_decode((string)$dto->getCustomSettings(), true) === ['width' => 200, 'relationType' => 'table', 'targetId' => 4]), true);
@@ -614,6 +614,38 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertSame(['customSettings'], array_keys($changes['columns']['modify'][0]['changes']));
 		$this->assertTrue($changes['columns']['modify'][0]['changes']['customSettings']['to'][Column::RELATION_MULTIPLE_ITEMS]);
 		$this->assertArrayNotHasKey(Column::RELATION_MULTIPLE_ITEMS, $changes['columns']['modify'][0]['changes']['customSettings']['from']);
+	}
+
+	public function testASchemaWithoutDeleteBehavioursKeepsTheStoredOnesWithoutAChange(): void {
+		$this->withContactSettings([Column::RELATION_ON_TARGET_DELETE => 'restrict']);
+		$schema = self::export();
+		unset($schema['properties']['contact']['x-tables-custom-settings'][Column::RELATION_ON_DELETE], $schema['properties']['contact']['x-tables-custom-settings'][Column::RELATION_ON_TARGET_DELETE]);
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame([], $changes['columns']['modify']);
+		$this->assertFalse($changes['hasChanges']);
+	}
+
+	public function testASchemaThatSaysUnlinkChangesAStoredDeleteBehaviour(): void {
+		$this->withContactSettings([Column::RELATION_ON_TARGET_DELETE => 'restrict']);
+		$schema = self::export();
+		$schema['properties']['contact']['x-tables-custom-settings'][Column::RELATION_ON_TARGET_DELETE] = 'unlink';
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame('contact', $changes['columns']['modify'][0]['technicalName']);
+		$this->assertSame('restrict', $changes['columns']['modify'][0]['changes']['customSettings']['from'][Column::RELATION_ON_TARGET_DELETE]);
+		$this->assertSame('unlink', $changes['columns']['modify'][0]['changes']['customSettings']['to'][Column::RELATION_ON_TARGET_DELETE]);
+	}
+
+	public function testASchemaThatSaysUnlinkIsNoChangeForARelationWithoutDeleteBehaviours(): void {
+		$schema = self::export();
+		$this->assertSame('unlink', $schema['properties']['contact']['x-tables-custom-settings'][Column::RELATION_ON_TARGET_DELETE]);
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame([], $changes['columns']['modify']);
 	}
 
 	public function testATableWithAnArrayColumnImportsIntoItselfWithoutChangesOrBrokenColumns(): void {
@@ -649,5 +681,20 @@ class TableSchemaServiceTest extends TestCase {
 	 */
 	private static function export(): array {
 		return json_decode((string)file_get_contents(self::EXPORT_FILE), true, flags: JSON_THROW_ON_ERROR);
+	}
+
+	/**
+	 * @param array<string, string> $behaviours
+	 */
+	private function withContactSettings(array $behaviours): void {
+		$columns = SchemaFixtures::columns();
+		foreach ($columns as $column) {
+			if ($column->getTechnicalName() === 'contact') {
+				$column->setCustomSettings(json_encode($column->getCustomSettingsArray() + $behaviours));
+			}
+		}
+		$this->columnService = $this->createMock(ColumnService::class);
+		$this->columnService->method('findAllByTable')->willReturn($columns);
+		$this->service = $this->createService();
 	}
 }

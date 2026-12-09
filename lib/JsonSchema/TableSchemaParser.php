@@ -220,14 +220,21 @@ class TableSchemaParser {
 	 * the target an existing column has; one that is not a valid reference is refused. A relation
 	 * that is a list holds several targets, any other one target, also when its custom settings say
 	 * otherwise; a schema exported before relations could hold several targets imports as one target.
+	 * What a delete does to linked rows travels in the custom settings; a new relation without it
+	 * unlinks, an existing one keeps what it has.
 	 *
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
-	 * @throws BadRequestError
+	 * @throws BadRequestError when a delete behaviour is not unlink, cascade or restrict, or the target is no valid reference
 	 */
 	private function relationDetails(string $name, array $column, array $property): array {
 		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
+		foreach ([Column::RELATION_ON_DELETE, Column::RELATION_ON_TARGET_DELETE] as $deleteSetting) {
+			if (array_key_exists($deleteSetting, $settings) && !in_array($settings[$deleteSetting], Column::RELATION_DELETE_BEHAVIOURS, true)) {
+				throw $this->badRequest($this->l->t('The property %1$s has an unknown %2$s, which can be %3$s.', [$name, $deleteSetting, implode(', ', Column::RELATION_DELETE_BEHAVIOURS)]));
+			}
+		}
 		unset($settings[Column::RELATION_MULTIPLE_ITEMS]);
 		if ($this->jsonType($property) === 'array') {
 			$settings[Column::RELATION_MULTIPLE_ITEMS] = true;

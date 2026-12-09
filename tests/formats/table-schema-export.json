@@ -361,7 +361,9 @@
             "x-tables-type": "relation",
             "x-tables-subtype": "",
             "x-tables-custom-settings": {
-                "width": 200
+                "width": 200,
+                "relationOnDelete": "unlink",
+                "relationOnTargetDelete": "unlink"
             },
             "x-tables-relation-target": {
                 "type": "table",

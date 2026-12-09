@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\ContextController;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\TableService;
@@ -25,10 +26,12 @@ use Psr\Log\LoggerInterface;
 
 class ContextControllerTest extends TestCase {
 	private ContextService&MockObject $contextService;
+	private IDBConnection&MockObject $db;
 	private ContextController $controller;
 
 	protected function setUp(): void {
 		$this->contextService = $this->createMock(ContextService::class);
+		$this->db = $this->createMock(IDBConnection::class);
 		$this->controller = new ContextController(
 			$this->createMock(IRequest::class),
 			$this->createMock(LoggerInterface::class),
@@ -36,7 +39,7 @@ class ContextControllerTest extends TestCase {
 			'alice',
 			$this->contextService,
 			$this->createMock(TableService::class),
-			$this->createMock(IDBConnection::class),
+			$this->db,
 			$this->createMock(ColumnService::class),
 			$this->createMock(ViewService::class),
 		);
@@ -58,6 +61,17 @@ class ContextControllerTest extends TestCase {
 		$response = $this->controller->update(7, null, null, null, [
 			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_READ, 'order' => 10, 'slug' => ['customers']],
 		]);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testImportSchemeAnswersARefusedSchemeWithBadRequestAndRollsBack(): void {
+		$this->contextService->method('importScheme')
+			->willThrowException(new BadRequestError('relationOnDelete must be one of unlink, cascade, restrict.'));
+		$this->db->expects($this->once())->method('rollBack');
+		$this->db->expects($this->never())->method('commit');
+
+		$response = $this->controller->importScheme(7, 'CRM', 'equalizer', '', [], []);
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 	}

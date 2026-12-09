@@ -294,6 +294,22 @@
                             },
                             "relationTarget": {
                                 "$ref": "#/components/schemas/RelationTarget"
+                            },
+                            "relationOnDelete": {
+                                "type": "string",
+                                "enum": [
+                                    "unlink",
+                                    "cascade",
+                                    "restrict"
+                                ]
+                            },
+                            "relationOnTargetDelete": {
+                                "type": "string",
+                                "enum": [
+                                    "unlink",
+                                    "cascade",
+                                    "restrict"
+                                ]
                             }
                         }
                     }
@@ -867,6 +883,22 @@
                             "labelColumn": {
                                 "type": "integer",
                                 "format": "int64"
+                            },
+                            "relationOnDelete": {
+                                "type": "string",
+                                "enum": [
+                                    "unlink",
+                                    "cascade",
+                                    "restrict"
+                                ]
+                            },
+                            "relationOnTargetDelete": {
+                                "type": "string",
+                                "enum": [
+                                    "unlink",
+                                    "cascade",
+                                    "restrict"
+                                ]
                             }
                         }
                     }
@@ -2508,7 +2540,7 @@
             "delete": {
                 "operationId": "api1-delete-table",
                 "summary": "Delete a table",
-                "description": "This endpoint allows CORS requests",
+                "description": "The relation columns of other tables that point at the table's rows decide what happens to their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade deletes the linking rows as well, restrict refuses the delete. The table's own relation columns go with it. When the delete is refused, nothing is deleted.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -2541,7 +2573,7 @@
                         }
                     },
                     "403": {
-                        "description": "No permissions",
+                        "description": "No permissions, also to delete the rows a relation cascades to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2578,6 +2610,24 @@
                     },
                     "404": {
                         "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4916,7 +4966,7 @@
                                     "customSettings": {
                                         "type": "object",
                                         "default": {},
-                                        "description": "Custom settings for the column",
+                                        "description": "Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
@@ -5357,7 +5407,7 @@
                                     "customSettings": {
                                         "type": "object",
                                         "default": {},
-                                        "description": "Custom settings for the column",
+                                        "description": "Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
@@ -5627,7 +5677,7 @@
                                     "customSettings": {
                                         "type": "object",
                                         "default": {},
-                                        "description": "Custom settings for the column",
+                                        "description": "Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
@@ -7172,7 +7222,7 @@
             "delete": {
                 "operationId": "api1-delete-row",
                 "summary": "Delete a row",
-                "description": "This endpoint allows CORS requests",
+                "description": "The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -7205,7 +7255,7 @@
                         }
                     },
                     "403": {
-                        "description": "No permissions",
+                        "description": "No permissions, also to delete the rows a relation cascades to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7258,6 +7308,24 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "Current user is not logged in",
                         "content": {
@@ -7283,7 +7351,7 @@
             "delete": {
                 "operationId": "api1-delete-row-by-view",
                 "summary": "Delete a row within a view",
-                "description": "This endpoint allows CORS requests",
+                "description": "The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -7326,7 +7394,7 @@
                         }
                     },
                     "403": {
-                        "description": "No permissions",
+                        "description": "No permissions, also to delete the rows a relation cascades to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -7363,6 +7431,24 @@
                     },
                     "404": {
                         "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8690,6 +8776,7 @@
             "delete": {
                 "operationId": "api_tables-destroy",
                 "summary": "[api v2] Delete a table",
+                "description": "The relation columns of other tables that point at the table's rows decide what happens to their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade deletes the linking rows as well, restrict refuses the delete. The table's own relation columns go with it. When the delete is refused, nothing is deleted.",
                 "tags": [
                     "api_tables"
                 ],
@@ -8755,7 +8842,7 @@
                         }
                     },
                     "403": {
-                        "description": "No permissions",
+                        "description": "No permissions, also to delete the rows a relation cascades to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -8832,6 +8919,44 @@
                     },
                     "404": {
                         "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -9117,7 +9242,7 @@
             "get": {
                 "operationId": "table_schema-export",
                 "summary": "[api v2] Export a table as JSON Schema",
-                "description": "The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.\nThe target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids.\nAn array column is a list whose items describe one element as a column of the element type, with its format, and whose maxItems is the number of elements a cell can hold.",
+                "description": "The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.\nThe target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings, also when it unlinks.\nAn array column is a list whose items describe one element as a column of the element type, with its format, and whose maxItems is the number of elements a cell can hold.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9314,7 +9439,7 @@
             "post": {
                 "operationId": "table_schema-import-as-new-table",
                 "summary": "[api v2] Create a table from a JSON Schema",
-                "description": "Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.\nA relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets.",
+                "description": "Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.\nA relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets. A relation unlinks when its x-tables-custom-settings have no relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is refused. relationOnTargetDelete may only be cascade or restrict when the user may delete rows in the target.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9555,7 +9680,7 @@
             "post": {
                 "operationId": "table_schema-preview-changes",
                 "summary": "[api v2] Preview importing a JSON Schema into a table",
-                "description": "Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.",
+                "description": "Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name. A relation delete behaviour the schema does not state is no change.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9829,7 +9954,7 @@
             "post": {
                 "operationId": "table_schema-import-into-table",
                 "summary": "[api v2] Import a JSON Schema into a table",
-                "description": "Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has. A relation with several targets cannot become one with a single target while a row holds more than one.",
+                "description": "Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has. A relation with several targets cannot become one with a single target while a row holds more than one. An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does not state them, as in a schema exported before relations had them. relationOnTargetDelete may only become cascade or restrict, or point at another target, when the user may delete rows in the target.",
                 "tags": [
                     "table_schema"
                 ],
@@ -15375,7 +15500,7 @@
             "get": {
                 "operationId": "context-export-scheme",
                 "summary": "[api v2] Export the scheme of a context",
-                "description": "The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and its label column by uuid and technical name.",
+                "description": "The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and its label column by uuid and technical name. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in customSettings, also when it unlinks. An import keeps them of an existing relation when the scheme does not state them, and a new relation without them unlinks.",
                 "tags": [
                     "context"
                 ],
@@ -15866,7 +15991,7 @@
             "post": {
                 "operationId": "context-import-scheme",
                 "summary": "[api v2] Import the scheme of a context",
-                "description": "Relation targets are resolved once all tables and views of the scheme exist: to a table or view the import created, else by uuid, else by the slugs of its application and of itself, and only to one the user can read. A target that does not resolve leaves the column without one.",
+                "description": "Relation targets are resolved once all tables and views of the scheme exist: to a table or view the import created, else by uuid, else by the slugs of its application and of itself, and only to one the user can read. A target that does not resolve leaves the column without one. A relation whose relationOnTargetDelete is cascade or restrict is refused unless the user may delete rows in its target.",
                 "tags": [
                     "context"
                 ],
@@ -18459,6 +18584,7 @@
             "delete": {
                 "operationId": "public_rowocs-delete-row",
                 "summary": "[api v2] Delete a row in a link share",
+                "description": "The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted. A link share never cascades: a delete that would is refused with 403.",
                 "tags": [
                     "public_rowocs"
                 ],
@@ -18535,7 +18661,7 @@
                         }
                     },
                     "403": {
-                        "description": "No permissions",
+                        "description": "No permissions, also to delete the rows a relation cascades to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18612,6 +18738,44 @@
                     },
                     "500": {
                         "description": "Internal error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19967,6 +20131,7 @@
             "delete": {
                 "operationId": "rowocs-delete-row",
                 "summary": "[api v2] Delete a row in a table or a view",
+                "description": "The relation columns decide what happens to linked rows: relationOnDelete for the targets of the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default) removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The delete is one unit: when it is refused, nothing is deleted.",
                 "tags": [
                     "rowocs"
                 ],
@@ -20056,7 +20221,7 @@
                         }
                     },
                     "403": {
-                        "description": "No permissions",
+                        "description": "No permissions, also to delete the rows a relation cascades to",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20133,6 +20298,44 @@
                     },
                     "500": {
                         "description": "Internal error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted",
                         "content": {
                             "application/json": {
                                 "schema": {

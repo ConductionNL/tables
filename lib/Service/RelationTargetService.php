@@ -18,6 +18,7 @@ use OCA\Tables\Db\ContextNodeRelation;
 use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\ResponseDefinitions;
@@ -52,6 +53,12 @@ class RelationTargetService {
 		Column::RELATION_TARGET_SET_BY,
 	];
 
+	/** The keys of custom settings that say what a delete does to linked rows */
+	private const DELETE_SETTINGS = [
+		Column::RELATION_ON_DELETE,
+		Column::RELATION_ON_TARGET_DELETE,
+	];
+
 	public function __construct(
 		private readonly TableMapper $tableMapper,
 		private readonly ViewMapper $viewMapper,
@@ -71,7 +78,7 @@ class RelationTargetService {
 	 * @throws InternalError
 	 */
 	public function exportSettings(Column $column, ?string $userId, ?int $applicationId = null): array {
-		$settings = self::withoutTarget($column->getCustomSettingsArray());
+		$settings = self::withDeleteBehaviours($column, self::withoutTarget($column->getCustomSettingsArray()));
 		$reference = $this->reference($column, $userId, $applicationId);
 		if ($reference !== null) {
 			$settings[self::REFERENCE] = $reference;
@@ -114,6 +121,35 @@ class RelationTargetService {
 			$reference['labelColumn'] = $labelColumn;
 		}
 		return $reference;
+	}
+
+	/**
+	 * Custom settings of a relation as an export carries them: what a delete does to linked rows
+	 * is stated, also when it unlinks, so that an import can tell it from an export without it.
+	 *
+	 * @param array<array-key, mixed> $settings
+	 * @return array<array-key, mixed>
+	 */
+	public static function withDeleteBehaviours(Column $column, array $settings): array {
+		if ($column->getType() !== Column::TYPE_RELATION) {
+			return $settings;
+		}
+		foreach (self::DELETE_SETTINGS as $deleteSetting) {
+			$settings[$deleteSetting] = $column->getRelationDeleteBehaviour($deleteSetting);
+		}
+		return $settings;
+	}
+
+	/**
+	 * Imported custom settings of an existing relation, which keeps what a delete does to linked
+	 * rows where the import does not state it: it comes from an export that did not have it yet.
+	 *
+	 * @param array<array-key, mixed> $incoming
+	 * @param array<array-key, mixed> $stored
+	 * @return array<array-key, mixed>
+	 */
+	public static function withStoredDeleteBehaviours(array $incoming, array $stored): array {
+		return $incoming + array_intersect_key($stored, array_flip(self::DELETE_SETTINGS));
 	}
 
 	/**
@@ -185,32 +221,73 @@ class RelationTargetService {
 	/**
 	 * Custom settings an import sets on an existing column: the reference resolved to ids, or no
 	 * target when it does not resolve. Settings without a reference come from an export that did
-	 * not have one yet; their ids cannot be trusted, so the column keeps the target it has.
+	 * not have one yet; their ids cannot be trusted, so the column keeps the target it has. Settings
+	 * without a delete behaviour keep the stored one.
 	 *
 	 * @param array<array-key, mixed> $incoming
 	 * @param array<array-key, mixed> $stored
 	 * @param array<string, int> $importedNodes ids of the nodes the import created, by importedNodeKey()
+	 * @param string $columnTitle the title of the column, which a refusal names
 	 * @return array<array-key, mixed>
 	 * @throws InternalError
+	 * @throws BadRequestError when the relation would cascade or restrict in a target where the user may not delete rows
 	 */
-	public function importSettings(array $incoming, array $stored, string $userId, array $importedNodes = []): array {
-		$settings = self::withoutTarget($incoming);
+	public function importSettings(array $incoming, array $stored, string $userId, array $importedNodes = [], string $columnTitle = ''): array {
+		$settings = self::withStoredDeleteBehaviours(self::withoutTarget($incoming), $stored);
 		if (!array_key_exists(self::REFERENCE, $incoming)) {
-			return $settings + array_intersect_key($stored, array_flip(self::TARGET_SETTINGS));
+			$settings += array_intersect_key($stored, array_flip(self::TARGET_SETTINGS));
+		} else {
+			$reference = self::referenceIn($incoming);
+			$resolved = $reference !== null ? $this->resolve($reference, $userId, $importedNodes) : null;
+			$settings = $resolved !== null ? $settings + $resolved : $settings;
 		}
-		$reference = self::referenceIn($incoming);
-		$resolved = $reference !== null ? $this->resolve($reference, $userId, $importedNodes) : null;
-		return $resolved !== null ? $settings + $resolved : $settings;
+		$this->assertMayConstrainTargetDeletes($settings, $stored, $columnTitle, $userId);
+		return $settings;
+	}
+
+	/**
+	 * A relation that cascades or restricts when its targets are deleted decides over deletes in
+	 * the target, so an import may only set it, or point it elsewhere, for a user who may delete
+	 * rows there.
+	 *
+	 * @param array<array-key, mixed> $settings the imported settings, with the target as ids
+	 * @param array<array-key, mixed> $stored the settings the column has, empty for a new column
+	 * @throws BadRequestError
+	 */
+	private function assertMayConstrainTargetDeletes(array $settings, array $stored, string $columnTitle, string $userId): void {
+		$behaviour = self::targetDeleteBehaviour($settings);
+		$type = $settings[Column::RELATION_TYPE] ?? null;
+		$targetId = $settings[Column::RELATION_TARGET_ID] ?? null;
+		if ($behaviour === Column::RELATION_DELETE_UNLINK || !is_string($type) || !is_numeric($targetId)) {
+			return;
+		}
+		$unchanged = self::targetDeleteBehaviour($stored) === $behaviour
+			&& ($stored[Column::RELATION_TYPE] ?? null) === $type
+			&& (int)($stored[Column::RELATION_TARGET_ID] ?? 0) === (int)$targetId;
+		if (!$unchanged && !$this->permissionsService->canDeleteRowsInRelationTarget($type, (int)$targetId, $userId)) {
+			$message = 'The relation column "' . $columnTitle . '" may only cascade or restrict when its targets are deleted if you may delete rows in its target.';
+			throw new BadRequestError($message, 0, null, $message);
+		}
+	}
+
+	/**
+	 * @param array<array-key, mixed> $settings
+	 */
+	private static function targetDeleteBehaviour(array $settings): string {
+		$behaviour = $settings[Column::RELATION_ON_TARGET_DELETE] ?? null;
+		return in_array($behaviour, Column::RELATION_DELETE_BEHAVIOURS, true) ? $behaviour : Column::RELATION_DELETE_UNLINK;
 	}
 
 	/**
 	 * Points a column an import created at the target its reference resolves to, set by the
-	 * importing user. Without a resolved target the column keeps none.
+	 * importing user. Without a resolved target the column keeps none. A relation that cascades
+	 * or restricts when its targets are deleted needs a user who may delete rows in the target.
 	 *
 	 * @param TablesRelationTarget $reference
 	 * @param array<string, int> $importedNodes ids of the nodes the import created, by importedNodeKey()
 	 * @return bool whether the target resolved
 	 * @throws InternalError
+	 * @throws BadRequestError when the relation cascades or restricts in a target where the user may not delete rows
 	 */
 	public function attach(int $columnId, array $reference, string $userId, array $importedNodes = []): bool {
 		$resolved = $this->resolve($reference, $userId, $importedNodes);
@@ -221,6 +298,7 @@ class RelationTargetService {
 			$column = $this->columnMapper->find($columnId);
 			$settings = self::withoutTarget($column->getCustomSettingsArray()) + $resolved;
 			$settings[Column::RELATION_TARGET_SET_BY] = $userId;
+			$this->assertMayConstrainTargetDeletes($settings, [], (string)$column->getTitle(), $userId);
 			$column->setCustomSettings(json_encode($settings, JSON_THROW_ON_ERROR));
 			$this->columnMapper->update($column);
 		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception|\JsonException $e) {

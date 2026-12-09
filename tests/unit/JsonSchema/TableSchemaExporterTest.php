@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\JsonSchema;
 
+use OCA\Tables\Db\Column;
 use OCA\Tables\JsonSchema\TableSchemaExporter;
 use OCA\Tables\Service\FormatService;
 use PHPUnit\Framework\TestCase;
@@ -98,13 +99,13 @@ class TableSchemaExporterTest extends TestCase {
 	}
 
 	public function testARelationExportsItsSettingsWithoutWhoSetTheTarget(): void {
-		$this->assertSame(['width' => 200], $this->export['properties']['contact']['x-tables-custom-settings'], 'the target travels in x-tables-relation-target');
+		$this->assertSame(['width' => 200, 'relationOnDelete' => 'unlink', 'relationOnTargetDelete' => 'unlink'], $this->export['properties']['contact']['x-tables-custom-settings'], 'the target travels in x-tables-relation-target');
 	}
 
 	public function testARelationCarriesItsTargetByReferenceInsteadOfByIds(): void {
 		$contact = $this->export['properties']['contact'];
 
-		$this->assertSame(['width' => 200], $contact['x-tables-custom-settings']);
+		$this->assertSame(['width' => 200, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink'], $contact['x-tables-custom-settings']);
 		$this->assertSame(SchemaFixtures::relationTargets()[120], $contact['x-tables-relation-target']);
 	}
 
@@ -113,7 +114,7 @@ class TableSchemaExporterTest extends TestCase {
 		$export = (new TableSchemaExporter($formatService))->export(SchemaFixtures::table(), SchemaFixtures::columns(), SchemaFixtures::SCHEMA_URL);
 
 		$this->assertArrayNotHasKey('x-tables-relation-target', $export['properties']->contact);
-		$this->assertSame(['width' => 200], $export['properties']->contact['x-tables-custom-settings']);
+		$this->assertSame(['width' => 200, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink'], $export['properties']->contact['x-tables-custom-settings']);
 	}
 
 	public function testANumberWithoutDecimalsIsAnInteger(): void {
