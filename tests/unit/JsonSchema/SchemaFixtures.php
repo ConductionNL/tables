@@ -81,8 +81,9 @@ final class SchemaFixtures {
 			$column('last_contact', 'Last contact', 'datetime', ''),
 			$column('since', 'Customer since', 'datetime', 'date', ['datetimeDefault' => 'today']),
 			$column('call_at', 'Call at', 'datetime', 'time'),
-			$column('owner', 'Owner', 'usergroup', '', ['usergroupMultipleItems' => false, 'usergroupSelectUsers' => true, 'usergroupSelectGroups' => false, 'usergroupSelectTeams' => false, 'showUserStatus' => true, 'usergroupDefault' => '[]']),
-			$column('contact', 'Contact person', 'relation', '', ['customSettings' => json_encode(['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'width' => 200])]),
+			$column('owner', 'Owner', 'usergroup', '', ['usergroupMultipleItems' => false, 'usergroupSelectUsers' => true, 'usergroupSelectGroups' => false, 'usergroupSelectTeams' => false, 'showUserStatus' => true, 'usergroupDefault' => json_encode([['id' => 'alice', 'type' => 0, 'key' => 'users-alice', 'displayName' => 'Alice']])]),
+			$column('contact', 'Contact person', 'relation', '', ['customSettings' => json_encode(['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'alice', 'width' => 200])]),
+			$column('nickname', 'Nickname', 'text', '', ['textDefault' => 'none']),
 		];
 		$columns[7]->setBroken(true);
 		return $columns;

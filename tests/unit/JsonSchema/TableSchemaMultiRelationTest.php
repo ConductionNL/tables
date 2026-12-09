@@ -69,7 +69,7 @@ class TableSchemaMultiRelationTest extends TestCase {
 	public function testSeveralTargetsExportAsAListOfUniqueUuids(): void {
 		$parents = $this->export($this->relation(1, 'parents', true))['parents'];
 
-		$this->assertSame('array', $parents['type']);
+		$this->assertSame(['array', 'null'], $parents['type'], 'not mandatory');
 		$this->assertSame(['type' => 'string', 'format' => 'uuid'], $parents['items']);
 		$this->assertTrue($parents['uniqueItems']);
 		$this->assertSame(Column::ARRAY_DEFAULT_MAX_ITEMS, $parents['maxItems']);
@@ -80,7 +80,7 @@ class TableSchemaMultiRelationTest extends TestCase {
 	public function testOneTargetStillExportsAsAUuid(): void {
 		$owner = $this->export($this->relation(1, 'owner', false))['owner'];
 
-		$this->assertSame(['string', 'uuid'], [$owner['type'], $owner['format']]);
+		$this->assertSame([['string', 'null'], 'uuid'], [$owner['type'], $owner['format']]);
 		$this->assertArrayNotHasKey('items', $owner);
 		$this->assertSame(['width' => 200, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink'], $owner['x-tables-custom-settings']);
 	}
@@ -109,8 +109,9 @@ class TableSchemaMultiRelationTest extends TestCase {
 			'parents' => ['type' => ['array', 'null'], 'items' => ['type' => 'string'], 'x-tables-type' => 'relation'],
 		]]);
 
-		$this->assertSame(['relationTarget' => null], $parsed->columns[0]['customSettings']);
-		$this->assertSame([Column::RELATION_MULTIPLE_ITEMS => true, 'relationTarget' => null], $parsed->columns[1]['customSettings']);
+		// without x-tables-relation-target the schema states no target, so an import keeps the one a column has
+		$this->assertSame([], $parsed->columns[0]['customSettings']);
+		$this->assertSame([Column::RELATION_MULTIPLE_ITEMS => true], $parsed->columns[1]['customSettings']);
 	}
 
 	public function testATargetReferenceMakesARelationInASchemaWithoutTablesTypes(): void {

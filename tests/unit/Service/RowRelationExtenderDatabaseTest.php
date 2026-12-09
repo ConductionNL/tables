@@ -54,6 +54,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 	private const USER = 'user1';
 	private const TOP_PEOPLE_VIEW_ID = 900101;
 	private const MISSING_VIEW_ID = 900102;
+	private const MY_PEOPLE_VIEW_ID = 900103;
 
 	private RowService $rowService;
 	private RowRelationExtender $extender;
@@ -99,20 +100,36 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$topPeople = new View();
 		$topPeople->setId(self::TOP_PEOPLE_VIEW_ID);
 		$topPeople->setTableId($this->peopleTableId);
-		$topPeople->setColumns(json_encode([$this->personName->getId(), $this->personManager->getId()]));
+		$topPeople->setColumns(json_encode([$this->personManager->getId(), $this->personName->getId()]));
 		$topPeople->setFilter(json_encode([[['columnId' => $this->personRank->getId(), 'operator' => 'is-lower-than-or-equal', 'value' => 2]]]));
+		// people created by the user reading them, by a placeholder in the filter
+		$myPeople = new View();
+		$myPeople->setId(self::MY_PEOPLE_VIEW_ID);
+		$myPeople->setTableId($this->peopleTableId);
+		$myPeople->setColumns(json_encode([$this->personName->getId()]));
+		$myPeople->setFilter(json_encode([[['columnId' => Column::TYPE_META_CREATED_BY, 'operator' => 'is-equal', 'value' => '@me']]]));
 		$viewMapper = $this->createMock(ViewMapper::class);
 		$viewMapper->method('find')->willReturnCallback(
-			static fn (int $id): View => $id === self::TOP_PEOPLE_VIEW_ID ? $topPeople : throw new DoesNotExistException('No view ' . $id),
+			static fn (int $id): View => match ($id) {
+				self::TOP_PEOPLE_VIEW_ID => $topPeople,
+				self::MY_PEOPLE_VIEW_ID => $myPeople,
+				default => throw new DoesNotExistException('No view ' . $id),
+			},
 		);
-		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper);
-
 		$permissionsService = $this->createMock(PermissionsService::class);
 		$permissionsService->method('canReadRowsByElementId')->willReturnCallback(
 			fn (int $id, string $type): bool => $this->readable[$type . ':' . $id] ?? false,
 		);
+		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper, $permissionsService);
 		$tableMapper = $this->createMock(TableMapper::class);
-		$tableMapper->method('find')->willReturn(new Table());
+		$tableMapper->method('find')->willReturnCallback(function (int $id): Table {
+			$table = new Table();
+			$table->setId($id);
+			if ($id === $this->peopleTableId) {
+				$table->setColumnOrder(json_encode([$this->personRank->getId(), $this->personManager->getId(), $this->personName->getId()]));
+			}
+			return $table;
+		});
 
 		$config = $this->createMock(IConfig::class);
 		$config->method('getSystemValueString')->willReturn('UTC');
@@ -143,6 +160,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			'table:' . $this->taskTableId => true,
 			'table:' . $this->peopleTableId => true,
 			'view:' . self::TOP_PEOPLE_VIEW_ID => true,
+			'view:' . self::MY_PEOPLE_VIEW_ID => true,
 		];
 	}
 
@@ -169,7 +187,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$this->personManager = $this->createColumn($this->peopleTableId, 'manager', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => $this->peopleTableId, Column::RELATION_LABEL_COLUMN => $this->personName->getId()]);
 		foreach (['alice' => 1, 'bob' => 2, 'carol' => 3] as $person => $rank) {
 			$this->personUuids[$person] = Uuid::v7()->toRfc4122();
-			$this->personIds[$person] = $this->createTestRow($this->peopleTableId, ['uuid' => $this->personUuids[$person]])['id'];
+			$this->personIds[$person] = $this->createTestRow($this->peopleTableId, ['uuid' => $this->personUuids[$person], 'created_by' => $person === 'bob' ? 'user2' : self::USER])['id'];
 			$this->insertCellData($this->personIds[$person], $this->personName->getId(), ucfirst($person));
 			$this->insertCellData($this->personIds[$person], $this->personRank->getId(), $rank);
 		}
@@ -331,6 +349,28 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$this->assertArrayNotHasKey('rank', $bobsTask['top_owner']);
 	}
 
+	public function testATableTargetHasTheColumnsInTheOrderOfTheTable(): void {
+		$bobsTask = $this->objectTitled($this->listTasks('owner')['objects'], 'for bob');
+
+		$this->assertSame(['@self', 'rank', 'manager', 'name'], array_keys($bobsTask['owner']));
+	}
+
+	public function testAViewTargetHasTheColumnsInTheOrderOfTheView(): void {
+		$bobsTask = $this->objectTitled($this->listTasks('top_owner')['objects'], 'for bob');
+
+		$this->assertSame(['@self', 'manager', 'name'], array_keys($bobsTask['top_owner']));
+	}
+
+	public function testTheFilterOfATargetViewIsResolvedForTheReadingUser(): void {
+		$people = array_values($this->personIds);
+
+		$forUser1 = $this->rowService->findReadableRows($people, null, self::MY_PEOPLE_VIEW_ID, self::USER);
+		$forUser2 = $this->rowService->findReadableRows($people, null, self::MY_PEOPLE_VIEW_ID, 'user2');
+
+		$this->assertEqualsCanonicalizing([$this->personIds['alice'], $this->personIds['carol']], array_keys($forUser1));
+		$this->assertSame([$this->personIds['bob']], array_keys($forUser2));
+	}
+
 	public function testATargetOutsideTheViewIsNotExtended(): void {
 		$carolsTask = $this->objectTitled($this->listTasks('top_owner')['objects'], 'for carol');
 
@@ -432,5 +472,13 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$this->assertSame('Carol', $helpers[0]['name']);
 		$this->assertSame($this->deletedPersonId, $helpers[1]);
 		$this->assertSame('Bob', $helpers[2]['name']);
+	}
+
+	public function testReadableRowsOfAViewAreFoundAmongMoreIdsThanOneQueryTakes(): void {
+		$rowIds = [...range(-2000, -1), $this->personIds['carol'], $this->otherTableRowId, $this->personIds['bob'], $this->personIds['alice']];
+
+		$rows = $this->rowService->findReadableRows($rowIds, null, self::TOP_PEOPLE_VIEW_ID, self::USER);
+
+		$this->assertEqualsCanonicalizing([$this->personIds['alice'], $this->personIds['bob']], array_keys($rows));
 	}
 }

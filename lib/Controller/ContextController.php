@@ -281,7 +281,8 @@ class ContextController extends AOCSController {
 	 * [api v2] Export the scheme of a context
 	 *
 	 * The target of a relation column is not exported by id but as customSettings.relationTarget: its
-	 * type and uuid, the slugs of this application and of the target in it when the target is in it,
+	 * type and uuid, the slugs of this application and of the target in it when the target is in it
+	 * and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>),
 	 * and its label column by uuid and technical name. What a delete does to linked rows,
 	 * relationOnDelete and relationOnTargetDelete, is in customSettings, also when it unlinks. An
 	 * import keeps them of an existing relation when the scheme does not state them, and a new
@@ -313,8 +314,8 @@ class ContextController extends AOCSController {
 	/**
 	 * [api v2] Preview the changes that would be applied to a context scheme
 	 *
-	 * unresolvedRelations lists the relation columns the import would add or change whose target
-	 * would not resolve.
+	 * unresolvedRelationColumns lists the relation columns the import would add or change whose target
+	 * would not resolve, each as {tableUuid, columnUuid, columnTitle}.
 	 *
 	 * @param int $contextId ID of the context
 	 * @psalm-param TablesContext $updateScheme New scheme of the context

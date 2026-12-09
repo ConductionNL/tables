@@ -103,6 +103,11 @@ class ApiTablesController extends AOCSController {
 	/**
 	 * [api v2] Get a table Scheme
 	 *
+	 * The target of a relation column is not in its customSettings by id but as
+	 * customSettings.relationTarget: its type and uuid, the slugs of the application and of the
+	 * target in it when the table and the target share exactly one application and the slugs were
+	 * given, and its label column by uuid and technical name.
+	 *
 	 * @param int $id Table ID
 	 * @return DataResponse<Http::STATUS_OK, TablesTable, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
@@ -194,7 +199,7 @@ class ApiTablesController extends AOCSController {
 					)
 				);
 				$colMap[$column['id']] = $col->getId();
-				$reference = is_array($column['customSettings'] ?? null) ? RelationTargetService::referenceIn($column['customSettings']) : null;
+				$reference = RelationTargetService::referenceOfColumn($column);
 				if ($reference !== null) {
 					$relationTargets[$col->getId()] = $reference;
 				}

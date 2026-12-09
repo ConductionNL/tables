@@ -53,6 +53,12 @@ use Psr\Log\LoggerInterface;
 
 /**
  * @psalm-import-type TablesTable from ResponseDefinitions
+ * @psalm-import-type TablesRelationTarget from ResponseDefinitions
+ * @psalm-type PendingRelations = array{
+ *     attach: array<int, TablesRelationTarget>,
+ *     modify: list<array{columnId: int, to: array<string, mixed>, stored: array<array-key, mixed>, title: string}>,
+ *     importedNodes: array<string, int>,
+ * }
  */
 class TableService extends SuperService {
 	use TTransactional;
@@ -751,6 +757,10 @@ class TableService extends SuperService {
 	 * @param array $sort
 	 * @param string|null $userId
 	 * @param array<string, int> $importedNodes nodes created by the same import, for relation targets (see RelationTargetService::importedNodeKey())
+	 * @param ?array $pendingRelations null to point relations at their targets once the views of this
+	 *                                 table exist; given, the relations are added to it instead, for
+	 *                                 resolveRelations() once every table of the import is done
+	 * @psalm-param ?PendingRelations $pendingRelations
 	 *
 	 * @return Table
 	 *
@@ -759,7 +769,7 @@ class TableService extends SuperService {
 	 * @throws PermissionError
 	 * @throws BadRequestError
 	 */
-	public function updateTableStructure(int $tableId, array $columns, array $views, array $columnOrder = [], array $sort = [], ?string $userId = null, array $importedNodes = []): Table {
+	public function updateTableStructure(int $tableId, array $columns, array $views, array $columnOrder = [], array $sort = [], ?string $userId = null, array $importedNodes = [], ?array &$pendingRelations = null): Table {
 		$userId = $this->permissionsService->preCheckUserId($userId);
 
 		// Check if the user has permission to manage the table
@@ -781,15 +791,16 @@ class TableService extends SuperService {
 			throw new BadRequestError('Invalid views structure provided.');
 		}
 
-		// Add new columns, without their relation targets until all columns exist
-		$relationTargets = [];
+		// Add new columns, without their relation targets until all columns and views exist
+		$pending = ['attach' => [], 'modify' => [], 'importedNodes' => []];
 		foreach ($columns['addColumns'] as $columnData) {
-			$settings = is_array($columnData['customSettings'] ?? null) ? $columnData['customSettings'] : [];
-			$columnData['customSettings'] = RelationTargetService::withoutTarget($settings);
+			$reference = RelationTargetService::referenceOfColumn($columnData);
+			if (is_array($columnData['customSettings'] ?? null)) {
+				$columnData['customSettings'] = RelationTargetService::withoutTarget($columnData['customSettings']);
+			}
 			$columnId = $this->columnService->importColumn($table, $columnData);
-			$reference = RelationTargetService::referenceIn($settings);
 			if ($reference !== null) {
-				$relationTargets[$columnId] = $reference;
+				$pending['attach'][$columnId] = $reference;
 			}
 		}
 
@@ -811,13 +822,14 @@ class TableService extends SuperService {
 				throw new BadRequestError('Column with id ' . $fromColumn['id'] . ' does not belong to table with id ' . $tableId);
 			}
 			if ($updateColumn->getType() === Column::TYPE_RELATION && is_array($toColumn['customSettings'] ?? null)) {
+				if (RelationTargetService::referenceIn($toColumn['customSettings']) !== null) {
+					// changed once its target, which may be a view this import adds, can be resolved
+					$pending['modify'][] = ['columnId' => $updateColumn->getId(), 'to' => $toColumn, 'stored' => $updateColumn->getCustomSettingsArray(), 'title' => $updateColumn->getTitle()];
+					continue;
+				}
 				$toColumn['customSettings'] = $this->relationTargetService->importSettings($toColumn['customSettings'], $updateColumn->getCustomSettingsArray(), $userId, $importedNodes, $updateColumn->getTitle());
 			}
-			$this->columnService->update($fromColumn['id'], $userId, ColumnDto::createFromArray($toColumn));
-		}
-
-		foreach ($relationTargets as $columnId => $reference) {
-			$this->relationTargetService->attach($columnId, $reference, $userId, $importedNodes);
+			$this->columnService->update($fromColumn['id'], $userId, ColumnDto::createFromSchemeColumn($toColumn));
 		}
 
 		$updatedColumns = $this->columnService->findAllByTable($tableId, $userId, $table);
@@ -847,7 +859,10 @@ class TableService extends SuperService {
 			$view['columnSettings'] = ColumnSettings::createViewSettingsFromInputArray($view['columnSettings'], $columnsMap)->jsonSerialize();
 			$view['sort'] = SortRuleSet::createFromInputArray($view['sort'], $columnsMap)->jsonSerialize();
 			$view['filter'] = FilterSet::createFromInputArray($view['filter'], $columnsMap)->jsonSerialize();
-			$this->viewService->importView($tableId, $view, $userId);
+			$newView = $this->viewService->importView($tableId, $view, $userId);
+			if (is_string($view['uuid'] ?? null) && $view['uuid'] !== '') {
+				$pending['importedNodes'][RelationTargetService::importedNodeKey('view', $view['uuid'])] = $newView->getId();
+			}
 		}
 
 		// Modify views
@@ -867,7 +882,38 @@ class TableService extends SuperService {
 			$this->viewService->delete($viewData['id']);
 		}
 
+		if ($pendingRelations === null) {
+			$this->resolveRelations($pending, $userId, $importedNodes);
+		} else {
+			$pendingRelations['attach'] = ($pendingRelations['attach'] ?? []) + $pending['attach'];
+			$pendingRelations['modify'] = [...($pendingRelations['modify'] ?? []), ...$pending['modify']];
+			$pendingRelations['importedNodes'] = ($pendingRelations['importedNodes'] ?? []) + $pending['importedNodes'];
+		}
+
 		return $table;
+	}
+
+	/**
+	 * Points the relations updateTableStructure() left pending at their targets, now that the
+	 * tables and views of the import exist.
+	 *
+	 * @psalm-param PendingRelations $pending
+	 * @param array<string, int> $importedNodes nodes created by the same import, besides the views in $pending
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	public function resolveRelations(array $pending, string $userId, array $importedNodes = []): void {
+		$importedNodes += $pending['importedNodes'];
+		foreach ($pending['attach'] as $columnId => $reference) {
+			$this->relationTargetService->attach($columnId, $reference, $userId, $importedNodes);
+		}
+		foreach ($pending['modify'] as $change) {
+			$to = $change['to'];
+			$to['customSettings'] = $this->relationTargetService->importSettings($to['customSettings'], $change['stored'], $userId, $importedNodes, $change['title']);
+			$this->columnService->update($change['columnId'], $userId, ColumnDto::createFromSchemeColumn($to));
+		}
 	}
 
 	/**

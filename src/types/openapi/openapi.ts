@@ -66,7 +66,8 @@ export type paths = {
         };
         /**
          * returns table scheme
-         * @description This endpoint allows CORS requests
+         * @description The target of a relation column is not in its customSettings by id but as customSettings.relationTarget, a reference by uuid (see the scheme export of api v2).
+         *     This endpoint allows CORS requests
          */
         readonly get: operations["api1-show-scheme"];
         readonly put?: never;
@@ -598,7 +599,10 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** [api v2] Get a table Scheme */
+        /**
+         * [api v2] Get a table Scheme
+         * @description The target of a relation column is not in its customSettings by id but as customSettings.relationTarget: its type and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given, and its label column by uuid and technical name.
+         */
         readonly get: operations["api_tables-show-scheme"];
         readonly put?: never;
         readonly post?: never;
@@ -617,8 +621,8 @@ export type paths = {
         };
         /**
          * [api v2] Export a table as JSON Schema
-         * @description The schema describes a row with one property per column, named as in the object shape. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead.
-         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application, and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings, also when it unlinks.
+         * @description The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.
+         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings, also when it unlinks.
          *     An array column is a list whose items describe one element as a column of the element type, with its format, and whose maxItems is the number of elements a cell can hold.
          */
         readonly get: operations["table_schema-export"];
@@ -641,8 +645,8 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Create a table from a JSON Schema
-         * @description Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed as custom formats when they are missing. When one differs from an installed format, an administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace; for anyone else the installed format is kept and a warning says so. Columns whose format stays missing keep their subtype and are broken.
-         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets. A relation unlinks when its x-tables-custom-settings have no relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is refused. relationOnTargetDelete may only be cascade or restrict when the user may delete rows in the target.
+         * @description Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.
+         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets. A relation unlinks when its x-tables-custom-settings have no relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is refused. relationOnTargetDelete may only be cascade or restrict when the user may delete rows in the target.
          */
         readonly post: operations["table_schema-import-as-new-table"];
         readonly delete?: never;
@@ -682,7 +686,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table. A relation with several targets cannot become one with a single target while a row holds more than one. An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does not state them, as in a schema exported before relations had them. relationOnTargetDelete may only become cascade or restrict, or point at another target, when the user may delete rows in the target.
+         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has. A relation with several targets cannot become one with a single target while a row holds more than one. An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does not state them, as in a schema exported before relations had them. relationOnTargetDelete may only become cascade or restrict, or point at another target, when the user may delete rows in the target.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -983,7 +987,7 @@ export type paths = {
         };
         /**
          * [api v2] Export the scheme of a context
-         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it, and its label column by uuid and technical name. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in customSettings, also when it unlinks. An import keeps them of an existing relation when the scheme does not state them, and a new relation without them unlinks.
+         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and its label column by uuid and technical name. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in customSettings, also when it unlinks. An import keeps them of an existing relation when the scheme does not state them, and a new relation without them unlinks.
          */
         readonly get: operations["context-export-scheme"];
         readonly put?: never;
@@ -1005,7 +1009,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview the changes that would be applied to a context scheme
-         * @description unresolvedRelations lists the relation columns the import would add or change whose target would not resolve.
+         * @description unresolvedRelationColumns lists the relation columns the import would add or change whose target would not resolve, each as {tableUuid, columnUuid, columnTitle}.
          */
         readonly post: operations["context-preview-scheme-changes"];
         readonly delete?: never;
@@ -1405,6 +1409,7 @@ export type components = {
         };
         readonly FormatPackImport: {
             readonly created: readonly string[];
+            readonly updated: readonly string[];
             readonly replaced: readonly string[];
             readonly kept: readonly string[];
             readonly unchanged: readonly string[];
@@ -1414,7 +1419,7 @@ export type components = {
             readonly technicalName: string;
             readonly label: string;
             /** @enum {string} */
-            readonly status: "new" | "unchanged" | "update" | "conflict" | "core";
+            readonly status: "new" | "unchanged" | "refresh" | "update" | "conflict" | "core";
             readonly version: string;
             readonly installedVersion: string | null;
             readonly installedSource: string | null;
@@ -1669,6 +1674,7 @@ export type components = {
             readonly formats: readonly components["schemas"]["FormatPackItem"][];
             readonly brokenColumns: readonly string[];
             readonly unresolvedRelations: readonly string[];
+            readonly warnings: readonly string[];
             readonly hasChanges: boolean;
         };
         readonly SchemaColumnSummary: {
@@ -5750,12 +5756,7 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly [key: string]: Record<string, never>;
-                            };
-                        };
+                        readonly [key: string]: Record<string, never>;
                     };
                 };
             };
@@ -6072,6 +6073,11 @@ export interface operations {
                     readonly resolution?: {
                         readonly [key: string]: string;
                     };
+                    /**
+                     * @description Technical names of the columns the import removes, confirming their removal
+                     * @default []
+                     */
+                    readonly removeColumns?: readonly string[];
                 };
             };
         };
@@ -6152,7 +6158,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Formats would change and have no resolution */
+            /** @description Columns would be removed without being listed in removeColumns, or formats would change and have no resolution */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -6164,6 +6170,7 @@ export interface operations {
                             readonly data: {
                                 readonly message: string;
                                 readonly conflicts: readonly components["schemas"]["FormatPackItem"][];
+                                readonly removeColumns: readonly string[];
                             };
                         };
                     };
@@ -9936,7 +9943,7 @@ export interface operations {
                 readonly offset?: string | null;
                 /** @description The number of rows per page, an integer of at least 1, defaults to 25, a limit above 500 is lowered to 500 */
                 readonly limit?: string | null;
-                /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending; array columns and relations with several targets cannot be sorted by. A relation sorts by the value of the label column of its target row, as that column stores it, and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view */
+                /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending; array columns and relations with several targets cannot be sorted by. A relation sorts by the value of the label column of its target row, as that column stores it (by the target row id when the labels of its target may not be read), and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view */
                 readonly sort?: string | null;
                 /** @description Text to look for in the text cells, the elements of text arrays and the selection labels */
                 readonly search?: string | null;
@@ -9946,7 +9953,7 @@ export interface operations {
                 readonly filter?: string | null;
                 /** @description The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
-                /** @description Comma separated names of relation columns, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. A relation with several targets becomes the list of its targets in order, in which a target the user cannot read stays as it is. In the cells shape the value of the cell becomes the target, or the list of targets; in XML a target is shaped as a row, with <self/> and an element per column */
+                /** @description Comma separated names of relation columns among the returned fields, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. A relation with several targets becomes the list of its targets in order, in which a target the user cannot read stays as it is. In the cells shape the value of the cell becomes the target, or the list of targets; in XML a target is shaped as a row, with <self/> and an element per column */
                 readonly extend?: string | null;
             };
             readonly header: {
@@ -9977,7 +9984,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid query parameters, an extend that names a field that is no relation column, or the table or view is federated */
+            /** @description Invalid query parameters, an extend that names a field that is no returned relation column, or the table or view is federated */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

@@ -19,6 +19,7 @@ use OCA\Tables\Errors\FormatRuleError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Formats\FormatLabelTranslator;
 use OCA\Tables\Formats\FormatRuleEvaluator;
+use OCA\Tables\Formats\PackFormat;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -37,11 +38,11 @@ use OCP\IL10N;
  */
 class FormatService {
 	// dots separate a namespace, such as the pack in nl.bsn
-	private const TECHNICAL_NAME_PATTERN = '/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*$/';
-	private const TECHNICAL_NAME_MAX_LENGTH = 64;
-	private const LABEL_MAX_LENGTH = 255;
-	private const EXAMPLE_MAX_LENGTH = 255;
-	private const VERSION_MAX_LENGTH = 32;
+	public const TECHNICAL_NAME_PATTERN = '/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*$/';
+	public const TECHNICAL_NAME_MAX_LENGTH = 64;
+	public const LABEL_MAX_LENGTH = 255;
+	public const EXAMPLE_MAX_LENGTH = 255;
+	public const VERSION_MAX_LENGTH = 32;
 
 	/** @var array<string, Format>|null */
 	private ?array $enabledFormats = null;
@@ -64,6 +65,30 @@ class FormatService {
 	public function findUsableFormat(string $technicalName, string $columnType): ?Format {
 		$format = $this->getEnabledFormats()[$technicalName] ?? null;
 		return $format?->getType() === $columnType ? $format : null;
+	}
+
+	/**
+	 * Formats that were installed or changed without this service, as format packs and schemas
+	 * do, are read again on the next lookup.
+	 */
+	public function forgetEnabledFormats(): void {
+		$this->enabledFormats = null;
+	}
+
+	/**
+	 * Checks a definition from elsewhere, such as a JSON Schema, as create() checks a new format,
+	 * except that a format with that name may already be installed.
+	 *
+	 * @throws BadRequestError
+	 */
+	public function assertValidDefinition(PackFormat $definition): void {
+		$this->assertTechnicalNameForm($definition->technicalName);
+		if (!Column::supportsFormats($definition->type)) {
+			throw $this->badRequest($this->l->t('Formats can only be made for columns of type text or number.'));
+		}
+		$format = new Format();
+		$format->setType($definition->type);
+		$this->applyDefinition($format, $definition->label, $definition->rule, $definition->example, $definition->version);
 	}
 
 	/**
@@ -137,7 +162,8 @@ class FormatService {
 
 	/**
 	 * The technical name and type stay as they are, so columns keep referring to the same format.
-	 * Formats shipped with Tables can only be enabled or disabled.
+	 * Formats shipped with Tables can only be enabled or disabled. A format from a pack whose
+	 * definition is changed becomes the administrator's own: the pack no longer updates or removes it.
 	 *
 	 * @param array<array-key, mixed>|null $rule
 	 * @throws BadRequestError
@@ -146,11 +172,13 @@ class FormatService {
 	 */
 	public function update(int $id, ?string $label, ?array $rule, ?string $example, ?bool $enabled, ?string $version, string $userId): Format {
 		$format = $this->find($id, true);
-		$changesDefinition = $label !== null || $rule !== null || $example !== null || $version !== null;
-		if ($format->isShippedWithTables() && $changesDefinition) {
-			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.'));
-		}
+		$this->assertDefinitionCanChange($format, $label, $rule, $example, $version);
+		$definitionBefore = [$format->getLabel(), $format->getRule(), $format->getExample(), $format->getVersion()];
 		$this->applyChanges($format, $label, $rule, $example, $version);
+		$definitionChanged = $definitionBefore !== [$format->getLabel(), $format->getRule(), $format->getExample(), $format->getVersion()];
+		if ($definitionChanged && str_starts_with($format->getSource(), Format::SOURCE_PACK_PREFIX)) {
+			$format->setSource(Format::SOURCE_CUSTOM);
+		}
 		if ($enabled !== null) {
 			$format->setEnabled($enabled);
 		}
@@ -163,6 +191,7 @@ class FormatService {
 
 	/**
 	 * The format as it would be after the changes, without storing it, to see what they affect.
+	 * Changes that update() refuses are refused here too.
 	 *
 	 * @param array<array-key, mixed>|null $rule
 	 * @throws BadRequestError
@@ -171,8 +200,20 @@ class FormatService {
 	 */
 	public function previewUpdate(int $id, ?string $label, ?array $rule, ?string $example, ?string $version): Format {
 		$format = clone $this->find($id, true);
+		$this->assertDefinitionCanChange($format, $label, $rule, $example, $version);
 		$this->applyChanges($format, $label, $rule, $example, $version);
 		return $format;
+	}
+
+	/**
+	 * @param array<array-key, mixed>|null $rule
+	 * @throws BadRequestError
+	 */
+	private function assertDefinitionCanChange(Format $format, ?string $label, ?array $rule, ?string $example, ?string $version): void {
+		$changesDefinition = $label !== null || $rule !== null || $example !== null || $version !== null;
+		if ($format->isShippedWithTables() && $changesDefinition) {
+			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.'));
+		}
 	}
 
 	/**
@@ -191,7 +232,7 @@ class FormatService {
 		if ($format->isShippedWithTables()) {
 			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be deleted, but they can be disabled.'));
 		}
-		$brokenColumnsCount = count($this->columnMapper->findAllUsingFormat($format->getType(), $format->getTechnicalName()));
+		$brokenColumnsCount = $this->columnMapper->countUsingFormat($format->getType(), $format->getTechnicalName());
 		if ($brokenColumnsCount > 0 && $confirmedBrokenColumnsCount !== $brokenColumnsCount) {
 			throw new FormatInUseError($brokenColumnsCount);
 		}
@@ -264,13 +305,20 @@ class FormatService {
 	 * @throws Exception
 	 */
 	private function assertValidTechnicalName(string $technicalName): void {
-		if (strlen($technicalName) > self::TECHNICAL_NAME_MAX_LENGTH || preg_match(self::TECHNICAL_NAME_PATTERN, $technicalName) !== 1) {
-			throw $this->badRequest($this->l->t('The technical name must start with a letter, contain only lowercase letters, digits, underscores, hyphens and dots that separate a namespace, and be at most %1$s characters long.', [self::TECHNICAL_NAME_MAX_LENGTH]));
-		}
+		$this->assertTechnicalNameForm($technicalName);
 		foreach ($this->formatMapper->findAll() as $format) {
 			if ($format->getTechnicalName() === $technicalName) {
 				throw $this->badRequest($this->l->t('A format named %1$s already exists.', [$technicalName]));
 			}
+		}
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function assertTechnicalNameForm(string $technicalName): void {
+		if (strlen($technicalName) > self::TECHNICAL_NAME_MAX_LENGTH || preg_match(self::TECHNICAL_NAME_PATTERN, $technicalName) !== 1) {
+			throw $this->badRequest($this->l->t('The technical name must start with a letter, contain only lowercase letters, digits, underscores, hyphens and dots that separate a namespace, and be at most %1$s characters long.', [self::TECHNICAL_NAME_MAX_LENGTH]));
 		}
 	}
 
