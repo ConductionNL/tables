@@ -656,6 +656,30 @@ export async function createUsergroupColumn(
 	).toBeVisible()
 }
 
+export async function createTagColumn(
+	page: Page,
+	title: string,
+	isFirstColumn: boolean,
+) {
+	await openCreateColumnModal(page, isFirstColumn)
+	await page.locator('[data-cy="columnTypeFormInput"]').clear()
+	await page.locator('[data-cy="columnTypeFormInput"]').fill(title)
+	await page.locator('.columnTypeSelection .vs__open-indicator').click()
+	await page
+		.locator('.vs__dropdown-menu .multiSelectOptionLabel')
+		.filter({ hasText: 'Tags' })
+		.click()
+
+	await page.locator('[data-cy="createColumnSaveBtn"]').click()
+	await expect(page.locator('[class*="toast_success"]').first()).toBeVisible()
+	await expect(
+		page
+			.locator('[data-cy="ncTable"] table tr th')
+			.filter({ hasText: title })
+			.first(),
+	).toBeVisible()
+}
+
 export async function createTextLinkColumn(
 	page: Page,
 	title: string,
