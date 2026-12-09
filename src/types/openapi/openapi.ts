@@ -611,7 +611,7 @@ export type paths = {
         };
         /**
          * [api v2] Export a table as JSON Schema
-         * @description The schema describes a row with one property per column, named as in the object shape. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead.
+         * @description The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.
          */
         readonly get: operations["table_schema-export"];
         readonly put?: never;
@@ -5510,12 +5510,7 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly [key: string]: Record<string, never>;
-                            };
-                        };
+                        readonly [key: string]: Record<string, never>;
                     };
                 };
             };
