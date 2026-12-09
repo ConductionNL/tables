@@ -37,11 +37,11 @@ use OCP\IL10N;
  */
 class FormatService {
 	// dots separate a namespace, such as the pack in nl.bsn
-	private const TECHNICAL_NAME_PATTERN = '/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*$/';
-	private const TECHNICAL_NAME_MAX_LENGTH = 64;
-	private const LABEL_MAX_LENGTH = 255;
-	private const EXAMPLE_MAX_LENGTH = 255;
-	private const VERSION_MAX_LENGTH = 32;
+	public const TECHNICAL_NAME_PATTERN = '/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)*$/';
+	public const TECHNICAL_NAME_MAX_LENGTH = 64;
+	public const LABEL_MAX_LENGTH = 255;
+	public const EXAMPLE_MAX_LENGTH = 255;
+	public const VERSION_MAX_LENGTH = 32;
 
 	/** @var array<string, Format>|null */
 	private ?array $enabledFormats = null;
