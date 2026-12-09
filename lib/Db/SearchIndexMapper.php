@@ -164,6 +164,25 @@ class SearchIndexMapper {
 	}
 
 	/**
+	 * Rows of a table that have tokens but no longer exist, left by a failed delete.
+	 *
+	 * @return list<int>
+	 * @throws Exception
+	 */
+	public function findOrphanRowIds(int $tableId, int $limit): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->selectDistinct('si.row_id')->from(self::TABLE, 'si')
+			->leftJoin('si', 'tables_row_sleeves', 's', $qb->expr()->eq('s.id', 'si.row_id'))
+			->where($qb->expr()->eq('si.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('s.id'))
+			->setMaxResults($limit);
+		$result = $qb->executeQuery();
+		$rowIds = array_map(intval(...), $result->fetchFirstColumn());
+		$result->closeCursor();
+		return $rowIds;
+	}
+
+	/**
 	 * Where a user, group or team is in a user and group cell.
 	 *
 	 * @return list<array{tableId: int, rowId: int, columnId: int}>

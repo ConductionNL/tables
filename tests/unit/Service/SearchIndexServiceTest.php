@@ -176,6 +176,16 @@ class SearchIndexServiceTest extends DatabaseTestCase {
 		$this->assertTrue($this->service->isIndexed($this->tableId));
 	}
 
+	public function testRebuildingATableRemovesTheTokensOfRowsThatNoLongerExist(): void {
+		$this->service->reindexTable($this->tableId);
+		$tokens = $this->countTokens();
+		$this->indexMapper->insert([['tableId' => $this->tableId, 'rowId' => PHP_INT_MAX >> 33, 'columnId' => $this->columnIds['line'], 'token' => 'ghost']]);
+
+		$this->service->reindexTable($this->tableId);
+
+		$this->assertSame($tokens, $this->countTokens());
+	}
+
 	public function testAColumnThatIsNoLongerSearchableLosesItsTokens(): void {
 		$this->service->reindexTable($this->tableId);
 		$this->columnMapper->find($this->columnIds['status'])->setType('number');

@@ -79,6 +79,10 @@ class SearchIndexService {
 			$this->indexChunk($tableId, $rowIds, $columns, null);
 			$afterRowId = $rowIds[count($rowIds) - 1];
 		}
+		// tokens of rows whose delete did not reach the index; reads first, so only they are locked
+		while (($orphanRowIds = $this->mapper->findOrphanRowIds($tableId, self::ROW_CHUNK_SIZE)) !== []) {
+			$this->mapper->deleteForRows($orphanRowIds);
+		}
 		$this->mapper->markIndexed($tableId);
 	}
 
