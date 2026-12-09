@@ -119,7 +119,7 @@ class TableSchemaServiceTest extends TestCase {
 	public function testCreatesATableWithEveryColumnOfTheSchema(): void {
 		$result = $this->service->importAsNewTable(self::export(), [], 'alice');
 
-		$this->assertCount(20, $this->importedColumns);
+		$this->assertCount(21, $this->importedColumns);
 		$this->assertSame('nl.postcode', $this->importedColumns[6]['format']);
 		$this->assertSame(['bsn'], $result['brokenColumns'], 'nl.bsn is installed nowhere, so the column keeps its format and is broken');
 	}
