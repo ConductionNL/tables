@@ -75,6 +75,7 @@ class TableService extends SuperService {
 		private ActivityManager $activityManager,
 		private FederationService $federationService,
 		private AuditLogServiceInterface $auditLogService,
+		private SearchIndexService $searchIndexService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -326,6 +327,12 @@ class TableService extends SuperService {
 		} catch (OcpDbException $e) {
 			$this->logger->error($e->getMessage());
 			throw new InternalError($e->getMessage());
+		}
+		try {
+			$this->searchIndexService->markEmptyTableIndexed($newTable->getId());
+		} catch (OcpDbException $e) {
+			// the table exists; it is searched without the index until occ tables:search:reindex ran
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
 		}
 		if ($template !== 'custom') {
 			try {

@@ -16794,7 +16794,7 @@
                     {
                         "name": "search",
                         "in": "query",
-                        "description": "Text to look for in the text cells and the selection labels",
+                        "description": "Words to look for in the text cells and the selection labels, and, once the search index of the table is built, the display names in user and group cells. A row matches when each word begins a word in one of these cells; when the search also holds words shorter than three characters or common words of the instance language, the search has to be written as given in one text cell or selection label, or its other words have to begin words in the row's user and group cells. A search in a script written without spaces (such as Chinese, Japanese or Thai), or in a table whose index is not built yet, looks for the text as written anywhere in a text cell or selection label",
                         "schema": {
                             "type": "string",
                             "nullable": true,

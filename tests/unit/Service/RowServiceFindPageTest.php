@@ -24,6 +24,7 @@ use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
+use OCA\Tables\Service\SearchIndexService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -87,7 +88,15 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 			$this->createMock(RowObjectInputConverter::class),
+			$this->searchIndexService(),
 		);
+	}
+
+	/**
+	 * Without a search index the table is searched with LIKE, as before the index existed.
+	 */
+	protected function searchIndexService(): SearchIndexService {
+		return $this->createMock(SearchIndexService::class);
 	}
 
 	/**
@@ -177,6 +186,36 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 
 	public function testSearchMatchesSelectionLabels(): void {
 		$this->assertSame(['names' => ['Bob'], 'total' => 1], $this->listTable(['search' => 'inact']));
+	}
+
+	public function testASearchWithAWordItsTokensLeaveOutStillMatchesAsWritten(): void {
+		// "j" is too short for the index: Bob Thompson has no "Thompson-J"
+		$this->assertSame(['names' => ['Alice'], 'total' => 1], $this->listTable(['search' => 'Thompson-J']));
+	}
+
+	public function testASearchInAViewOnlyLooksAtTheColumnsOfTheView(): void {
+		$view = new View();
+		$view->setId(self::VIEW_ID);
+		$view->setTableId(self::$testTableId);
+		$view->setColumns(json_encode([$this->columnsByName['name']->getId(), $this->columnsByName['department']->getId()]));
+		$this->viewMapper->method('find')->willReturn($view);
+
+		$found = $this->rowService->findPage($this->query(['search' => 'thompson']), null, self::VIEW_ID, 'test_user');
+
+		$this->assertSame(['names' => [], 'total' => 0], $this->namesOf($found), 'the surname is not in the view');
+	}
+
+	public function testASearchInAViewKeepsTheFilterOfTheView(): void {
+		$view = new View();
+		$view->setId(self::VIEW_ID);
+		$view->setTableId(self::$testTableId);
+		$view->setColumns(json_encode([$this->columnsByName['name']->getId(), $this->columnsByName['surname']->getId()]));
+		$view->setFilter(json_encode([[['columnId' => $this->columnsByName['department']->getId(), 'operator' => 'is-equal', 'value' => 'HR']]]));
+		$this->viewMapper->method('find')->willReturn($view);
+
+		$found = $this->rowService->findPage($this->query(['search' => 'thompson']), null, self::VIEW_ID, 'test_user');
+
+		$this->assertSame(['names' => ['Bob'], 'total' => 1], $this->namesOf($found));
 	}
 
 	public function testASearchWithoutMatchesIsEmpty(): void {
