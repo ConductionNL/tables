@@ -606,13 +606,14 @@ class ColumnService extends SuperService {
 	}
 
 	/**
-	 * Text columns with a format check values against their allowed pattern, so it has to compile.
+	 * Text columns with a format, and arrays of text whose elements have one, check values
+	 * against their allowed pattern, so it has to compile.
 	 *
 	 * @throws BadRequestError
 	 */
 	private function assertAllowedPatternIsUsable(Column $column): void {
 		$allowedPattern = (string)$column->getTextAllowedPattern();
-		if ($column->getType() !== Column::TYPE_TEXT || $column->getFormat() === null || $allowedPattern === '') {
+		if ($column->getStorageType() !== Column::TYPE_TEXT || $column->getFormat() === null || $allowedPattern === '') {
 			return;
 		}
 		$this->formatValueValidator->assertPatternIsUsable($allowedPattern);
@@ -991,6 +992,8 @@ class ColumnService extends SuperService {
 		$item->setUsergroupSelectTeams($column['usergroupSelectTeams']);
 		$item->setShowUserStatus($column['showUserStatus']);
 		$item->setCustomSettings($this->setRelationTargetAuthor(json_encode($column['customSettings']) ?: null, $this->userId));
+		// an array column of an unknown element type could not be read or written
+		$this->assertArrayColumnIsValid($item);
 
 		try {
 			$newColumn = $this->mapper->insert($item);

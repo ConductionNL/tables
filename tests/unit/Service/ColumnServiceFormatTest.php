@@ -287,6 +287,52 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->service->create('alice', self::TABLE_ID, null, $dto);
 	}
 
+	public function testRefusesAnAllowedPatternThatCannotBeUsedOnAnArrayOfText(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The allowed pattern ( cannot be used');
+
+		$this->service->create('alice', self::TABLE_ID, null, new ColumnDto(title: 'Contacts', technicalName: 'contacts', type: Column::TYPE_ARRAY, subtype: 'text-line', textAllowedPattern: '(', format: 'email'));
+	}
+
+	public function testImportsAnArrayColumn(): void {
+		$this->columnMapper->expects($this->once())->method('insert')->willReturnCallback(static function (Column $column): Column {
+			$column->setId(12);
+			return $column;
+		});
+
+		$this->assertSame(12, $this->service->importColumn($this->importTable(), $this->importedColumn(Column::TYPE_ARRAY, 'number')));
+	}
+
+	public function testRefusesToImportAnArrayColumnOfAnUnknownElementType(): void {
+		$this->columnMapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+
+		$this->service->importColumn($this->importTable(), $this->importedColumn(Column::TYPE_ARRAY, 'selection'));
+	}
+
+	private function importTable(): Table {
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$table->setOwnership('alice');
+		return $table;
+	}
+
+	/**
+	 * @return array<string, mixed> a column as a user migration exports it
+	 */
+	private function importedColumn(string $type, string $subtype): array {
+		return [
+			'title' => 'List', 'technicalName' => 'list', 'createdAt' => '2026-12-01 10:00:00', 'lastEditAt' => '2026-12-01 10:00:00',
+			'type' => $type, 'subtype' => $subtype, 'format' => null, 'mandatory' => false, 'description' => '',
+			'numberDefault' => null, 'numberMin' => null, 'numberMax' => null, 'numberDecimals' => null, 'numberPrefix' => '', 'numberSuffix' => '',
+			'textDefault' => null, 'textAllowedPattern' => null, 'textMaxLength' => null, 'textUnique' => false,
+			'selectionOptions' => [], 'selectionDefault' => null, 'datetimeDefault' => null,
+			'usergroupDefault' => null, 'usergroupMultipleItems' => false, 'usergroupSelectUsers' => false, 'usergroupSelectGroups' => false, 'usergroupSelectTeams' => false, 'showUserStatus' => false,
+			'customSettings' => [],
+		];
+	}
+
 	public function testCreatesAnArrayColumnWithItsLimit(): void {
 		$column = $this->service->create('alice', self::TABLE_ID, null, new ColumnDto(title: 'List', technicalName: 'list', type: Column::TYPE_ARRAY, subtype: 'number', customSettings: '{"arrayMaxItems":1000}'));
 
