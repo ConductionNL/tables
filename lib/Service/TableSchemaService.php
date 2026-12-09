@@ -145,7 +145,7 @@ class TableSchemaService {
 			],
 			'formats' => $formats,
 			'brokenColumns' => $this->brokenColumns($parsed->columns),
-			'unresolvedRelations' => $this->unresolvableRelations($parsed, $userId),
+			'unresolvedRelations' => $this->unresolvableRelations($parsed, [...$changes['add'], ...array_column($changes['modify'], 'to')], $userId),
 			'hasChanges' => $changes['add'] !== [] || $changes['modify'] !== [] || $changes['remove'] !== []
 				|| $table->getTitle() !== $parsed->title || (string)$table->getDescription() !== $parsed->description
 				|| array_filter($formats, static fn (array $item): bool => $item['status'] !== FormatPackService::STATUS_UNCHANGED) !== [],
@@ -277,10 +277,15 @@ class TableSchemaService {
 			if ($incoming['type'] !== $column->getType()) {
 				throw new BadRequestError($this->l->t('The property %1$s would change the column %2$s from %3$s to %4$s, which an import cannot do.', [(string)$incoming['technicalName'], $column->getTitle(), $column->getType(), (string)$incoming['type']]));
 			}
+			$currentColumn = $currentParsed[$index];
+			// a schema without a relation target keeps the one the column has, so it is no change
+			if (is_array($currentColumn['customSettings']) && (!is_array($incoming['customSettings']) || !array_key_exists(RelationTargetService::REFERENCE, $incoming['customSettings']))) {
+				unset($currentColumn['customSettings'][RelationTargetService::REFERENCE]);
+			}
 			$differences = [];
 			foreach (self::COMPARED_FIELDS as $field) {
-				if ($currentParsed[$index][$field] != $incoming[$field]) {
-					$differences[$field] = ['from' => $currentParsed[$index][$field], 'to' => $incoming[$field]];
+				if ($currentColumn[$field] != $incoming[$field]) {
+					$differences[$field] = ['from' => $currentColumn[$field], 'to' => $incoming[$field]];
 				}
 			}
 			if ($differences !== []) {
@@ -301,10 +306,10 @@ class TableSchemaService {
 	 * @throws InternalError
 	 */
 	private function importColumn(Table $table, array $column): array {
+		$reference = RelationTargetService::referenceOfColumn($column);
 		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
 		$column['customSettings'] = RelationTargetService::withoutTarget($settings);
 		$columnId = $this->columnService->importColumn($table, $this->withTimestamps($this->withFreeUuid($column)));
-		$reference = RelationTargetService::referenceIn($settings);
 		return $reference !== null ? [(string)$column['technicalName'] => ['columnId' => $columnId, 'reference' => $reference]] : [];
 	}
 
@@ -346,16 +351,18 @@ class TableSchemaService {
 	}
 
 	/**
-	 * The technical names of the relation columns whose target an import would not resolve.
+	 * The technical names of the relation columns an import would add or change whose target it
+	 * would not resolve.
 	 *
+	 * @param list<array<string, mixed>> $importedColumns the columns the import would add, and the changed ones as they would be
 	 * @return list<string>
 	 * @throws InternalError
 	 */
-	private function unresolvableRelations(ParsedTableSchema $parsed, string $userId): array {
+	private function unresolvableRelations(ParsedTableSchema $parsed, array $importedColumns, string $userId): array {
 		$importedTable = array_map(static fn (): bool => true, $this->importedTable($parsed, 0));
 		$unresolvable = [];
-		foreach ($parsed->columns as $column) {
-			$reference = is_array($column['customSettings']) ? RelationTargetService::referenceIn($column['customSettings']) : null;
+		foreach ($importedColumns as $column) {
+			$reference = RelationTargetService::referenceOfColumn($column);
 			if ($reference !== null && !$this->relationTargetService->canResolve($reference, $userId, $importedTable)) {
 				$unresolvable[] = (string)$column['technicalName'];
 			}

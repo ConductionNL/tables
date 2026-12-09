@@ -241,15 +241,52 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertSame(['contact'], $result['unresolvedRelations']);
 	}
 
-	public function testThePreviewReportsTheRelationsWhoseTargetWouldNotResolve(): void {
+	public function testThePreviewReportsTheChangedRelationsWhoseTargetWouldNotResolve(): void {
+		$schema = self::export();
+		$schema['properties']['contact']['x-tables-relation-target']['uuid'] = '0192a6e4-0000-7000-8000-000000000004';
 		$this->relationTargetService->expects($this->once())->method('canResolve')
-			->with(SchemaFixtures::relationTargets()[120], 'alice', ['table:0192a6e4-0000-7000-8000-000000000007' => true])
+			->with($schema['properties']['contact']['x-tables-relation-target'], 'alice', ['table:0192a6e4-0000-7000-8000-000000000007' => true])
 			->willReturn(false);
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame(['contact'], $changes['unresolvedRelations']);
+	}
+
+	public function testThePreviewLeavesOutTheRelationsTheImportDoesNotTouch(): void {
+		$this->relationTargetService->expects($this->never())->method('canResolve');
 
 		$changes = $this->service->previewChanges(7, self::export(), 'alice');
 
-		$this->assertSame(['contact'], $changes['unresolvedRelations']);
+		$this->assertSame([], $changes['unresolvedRelations']);
 		$this->assertFalse($changes['hasChanges'], 'the same reference is no change');
+	}
+
+	public function testASchemaWithoutRelationTargetKeepsTheTargetOfAnExistingColumn(): void {
+		$schema = self::export();
+		unset($schema['properties']['contact']['x-tables-relation-target']);
+		$this->columnService->expects($this->never())->method('update');
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+		$result = $this->service->importIntoTable(7, $schema, [], 'alice');
+
+		$this->assertFalse($changes['hasChanges'], 'no target stated is no change');
+		$this->assertSame([], $result['unresolvedRelations']);
+	}
+
+	public function testAChangedRelationColumnWithoutRelationTargetKeepsItsTarget(): void {
+		$schema = self::export();
+		unset($schema['properties']['contact']['x-tables-relation-target']);
+		$schema['properties']['contact']['title'] = 'Main contact';
+		$this->relationTargetService->expects($this->once())->method('importSettings')
+			->with(['width' => 200], ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'width' => 200], 'alice')
+			->willReturn(['width' => 200, 'relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12]);
+		$this->columnService->expects($this->once())->method('update')
+			->with(120, 'alice', $this->callback(static fn (ColumnDto $dto): bool => json_decode((string)$dto->getCustomSettings(), true) === ['width' => 200, 'relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12]), true);
+
+		$result = $this->service->importIntoTable(7, $schema, [], 'alice');
+
+		$this->assertSame([], $result['unresolvedRelations']);
 	}
 
 	public function testAnImportResolvesAChangedRelationTargetOfAnExistingColumn(): void {

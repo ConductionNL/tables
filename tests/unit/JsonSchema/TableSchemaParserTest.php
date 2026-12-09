@@ -77,17 +77,24 @@ class TableSchemaParserTest extends TestCase {
 			],
 		]]);
 
-		$this->assertSame(['width' => 200, 'relationTarget' => null], $parsed->columns[0]['customSettings']);
+		$this->assertSame(['width' => 200], $parsed->columns[0]['customSettings'], 'no target stated, so an import keeps the one a column has');
 	}
 
-	public function testAnInvalidRelationTargetIsNone(): void {
+	public function testARelationTargetIsReadAsAReference(): void {
 		$parsed = $this->parser->parse(['type' => 'object', 'properties' => [
-			'contact' => ['type' => 'string', 'x-tables-type' => 'relation', 'x-tables-relation-target' => ['type' => 'row', 'uuid' => 'x']],
 			'company' => ['type' => 'string', 'x-tables-type' => 'relation', 'x-tables-relation-target' => ['type' => 'view', 'uuid' => 'u1', 'application' => 'crm', 'labelColumn' => ['technicalName' => 'name', 'uuid' => 5]]],
 		]]);
 
-		$this->assertNull($parsed->columns[0]['customSettings']['relationTarget']);
-		$this->assertSame(['type' => 'view', 'uuid' => 'u1', 'labelColumn' => ['technicalName' => 'name']], $parsed->columns[1]['customSettings']['relationTarget'], 'slugs only count in pairs');
+		$this->assertSame(['type' => 'view', 'uuid' => 'u1', 'labelColumn' => ['technicalName' => 'name']], $parsed->columns[0]['customSettings']['relationTarget'], 'slugs only count in pairs');
+	}
+
+	public function testAnInvalidRelationTargetIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The property contact has an x-tables-relation-target that is not a reference to a table or view.');
+
+		$this->parser->parse(['type' => 'object', 'properties' => [
+			'contact' => ['type' => 'string', 'x-tables-type' => 'relation', 'x-tables-relation-target' => ['type' => 'row', 'uuid' => 'x']],
+		]]);
 	}
 
 	public function testAnExportCarriesThePackFormatItUses(): void {

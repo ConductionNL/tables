@@ -138,22 +138,31 @@ class TableSchemaParser {
 			Column::TYPE_SELECTION => $this->selectionDetails($column, $property),
 			Column::TYPE_DATETIME => $this->datetimeDetails($column, $property),
 			Column::TYPE_USERGROUP => $this->usergroupDetails($column, $property),
-			Column::TYPE_RELATION => $this->relationDetails($column, $property),
+			Column::TYPE_RELATION => $this->relationDetails($name, $column, $property),
 			default => $column,
 		};
 	}
 
 	/**
-	 * The target of a relation travels as a reference in the custom settings, null when the
-	 * schema states none, until an import resolves it.
+	 * The target of a relation travels as a reference in the custom settings until an import
+	 * resolves it. A schema without x-tables-relation-target states no target, so an import keeps
+	 * the target an existing column has; one that is not a valid reference is refused.
 	 *
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
 	 * @return array<string, mixed>
+	 * @throws BadRequestError
 	 */
-	private function relationDetails(array $column, array $property): array {
+	private function relationDetails(string $name, array $column, array $property): array {
+		if (!array_key_exists('x-tables-relation-target', $property)) {
+			return $column;
+		}
+		$reference = RelationTargetService::referenceIn([RelationTargetService::REFERENCE => $property['x-tables-relation-target']]);
+		if ($reference === null) {
+			throw $this->badRequest($this->l->t('The property %1$s has an x-tables-relation-target that is not a reference to a table or view.', [$name]));
+		}
 		$settings = is_array($column['customSettings']) ? $column['customSettings'] : [];
-		$settings[RelationTargetService::REFERENCE] = RelationTargetService::referenceIn([RelationTargetService::REFERENCE => $property['x-tables-relation-target'] ?? null]);
+		$settings[RelationTargetService::REFERENCE] = $reference;
 		$column['customSettings'] = $settings;
 		return $column;
 	}
