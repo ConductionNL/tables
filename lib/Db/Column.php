@@ -90,6 +90,10 @@ use ValueError;
  * @method setViewColumnInformation(ViewColumnInformation $viewColumnInformation)
  * @method getCustomSettings(): ?string
  * @method setCustomSettings(?string $customSettings)
+ * @method getFormat(): ?string
+ * @method setFormat(?string $format)
+ * @method isBroken(): bool
+ * @method setBroken(bool $broken)
  */
 class Column extends EntitySuper implements JsonSerializable {
 	// Meta column types
@@ -126,6 +130,14 @@ class Column extends EntitySuper implements JsonSerializable {
 	public const RELATION_TYPE_TABLE = 'table';
 	public const RELATION_TYPE_VIEW = 'view';
 
+	/**
+	 * The subtype a column needs to have a format, per column type that supports formats.
+	 */
+	private const FORMAT_SUBTYPES = [
+		self::TYPE_TEXT => self::SUBTYPE_TEXT_LINE,
+		self::TYPE_NUMBER => '',
+	];
+
 	protected ?string $uuid = null;
 	protected ?string $title = null;
 	protected ?string $technicalName = null;
@@ -136,6 +148,8 @@ class Column extends EntitySuper implements JsonSerializable {
 	protected ?string $lastEditAt = null;
 	protected ?string $type = null;
 	protected ?string $subtype = null;
+	// technical name of the format the column's values are checked against
+	protected ?string $format = null;
 	protected ?bool $mandatory = null;
 	protected ?string $description = null;
 	protected ?int $orderWeight = null; // Deprecated
@@ -174,8 +188,10 @@ class Column extends EntitySuper implements JsonSerializable {
 	protected ?string $createdByDisplayName = null;
 	protected ?string $lastEditByDisplayName = null;
 	protected ?ViewColumnInformation $viewColumnInformation = null;
+	// a column whose format is not installed, enabled and meant for its type
+	protected bool $broken = false;
 
-	protected const VIRTUAL_PROPERTIES = ['createdByDisplayName', 'lastEditByDisplayName', 'viewColumnInformation'];
+	protected const VIRTUAL_PROPERTIES = ['createdByDisplayName', 'lastEditByDisplayName', 'viewColumnInformation', 'broken'];
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -201,8 +217,11 @@ class Column extends EntitySuper implements JsonSerializable {
 		$this->addType('showUserStatus', 'boolean');
 
 		$this->addType('customSettings', 'string');
+		$this->addType('format', 'string');
 
 		$this->addType('selectionOptions', 'string');
+
+		$this->addType('broken', 'boolean');
 	}
 
 	public static function isValidMetaTypeId(int $metaTypeId): bool {
@@ -213,6 +232,17 @@ class Column extends EntitySuper implements JsonSerializable {
 			self::TYPE_META_CREATED_AT,
 			self::TYPE_META_UPDATED_AT,
 		], true);
+	}
+
+	public static function supportsFormats(string $type): bool {
+		return isset(self::FORMAT_SUBTYPES[$type]);
+	}
+
+	/**
+	 * Whether columns of this type and subtype can have a format: text lines and plain numbers.
+	 */
+	public static function acceptsFormat(string $type, string $subtype): bool {
+		return self::supportsFormats($type) && self::FORMAT_SUBTYPES[$type] === $subtype;
 	}
 
 	public function setter(string $name, array $args): void {
@@ -247,6 +277,7 @@ class Column extends EntitySuper implements JsonSerializable {
 		$column->setTechnicalName($data->getTechnicalName());
 		$column->setType($data->getType());
 		$column->setSubtype($data->getSubtype() ?? '');
+		$column->setFormat($data->getFormat() === '' ? null : $data->getFormat());
 		$column->setMandatory($data->isMandatory() ?? false);
 		$column->setDescription($data->getDescription() ?? '');
 		$column->setTextDefault($data->getTextDefault());
@@ -319,6 +350,8 @@ class Column extends EntitySuper implements JsonSerializable {
 			'viewColumnInformation' => $this->viewColumnInformation?->jsonSerialize(),
 			'type' => $this->type,
 			'subtype' => $this->subtype,
+			'format' => $this->format,
+			'broken' => $this->broken,
 			'mandatory' => $this->mandatory,
 			'description' => $this->description,
 

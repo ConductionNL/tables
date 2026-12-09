@@ -36,6 +36,7 @@ class Column {
 		private readonly ?bool $showUserStatus = null,
 		private readonly ?string $customSettings = null,
 		private readonly ?string $uuid = null,
+		private readonly ?string $format = null,
 	) {
 	}
 
@@ -83,11 +84,30 @@ class Column {
 			showUserStatus: $data['showUserStatus'] ?? null,
 			customSettings: $customSettings,
 			uuid: $data['uuid'] ?? null,
+			format: $data['format'] ?? null,
 		);
+	}
+
+	/**
+	 * A column as a table scheme describes it. There a column without a format has the format
+	 * null, which an update would otherwise read as leaving the format as it is.
+	 */
+	public static function createFromSchemeColumn(array $data): self {
+		if (array_key_exists('format', $data) && $data['format'] === null) {
+			$data['format'] = '';
+		}
+		return self::createFromArray($data);
 	}
 
 	public function getUuid(): ?string {
 		return $this->uuid;
+	}
+
+	/**
+	 * The technical name of the column's format; an empty string removes it, null leaves it as it is.
+	 */
+	public function getFormat(): ?string {
+		return $this->format;
 	}
 
 	public function getType(): ?string {

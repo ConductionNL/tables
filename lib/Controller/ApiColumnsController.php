@@ -127,6 +127,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 *                                        should be added
 	 * @param array<string, mixed> $customSettings Custom settings for the
 	 *                                             column
+	 * @param string|null $valueFormat Technical name of the format that values are checked against
 	 *
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
@@ -145,7 +146,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
-	public function createNumberColumn(int $baseNodeId, string $title, ?string $technicalName, ?float $numberDefault, ?int $numberDecimals, ?string $numberPrefix, ?string $numberSuffix, ?float $numberMin, ?float $numberMax, ?string $subtype = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
+	public function createNumberColumn(int $baseNodeId, string $title, ?string $technicalName, ?float $numberDefault, ?int $numberDecimals, ?string $numberPrefix, ?string $numberSuffix, ?float $numberMin, ?float $numberMax, ?string $subtype = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = [], ?string $valueFormat = null): DataResponse {
 		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
 		$viewId = $baseNodeType === 'view' ? $baseNodeId : null;
 		try {
@@ -167,6 +168,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 					numberPrefix: $numberPrefix,
 					numberSuffix: $numberSuffix,
 					customSettings: json_encode($customSettings),
+					format: $valueFormat,
 				),
 				$selectedViewIds
 			);
@@ -199,6 +201,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @param 'table'|'view' $baseNodeType Context type of the column creation
 	 * @param array<string, mixed> $customSettings Custom settings for the
 	 *                                             column
+	 * @param string|null $valueFormat Technical name of the format that values are checked against
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
 	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
 	 *     array{message: string}, array{}>
@@ -215,7 +218,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
-	public function createTextColumn(int $baseNodeId, string $title, ?string $technicalName, ?string $textDefault, ?string $textAllowedPattern, ?int $textMaxLength, ?bool $textUnique = false, ?string $subtype = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
+	public function createTextColumn(int $baseNodeId, string $title, ?string $technicalName, ?string $textDefault, ?string $textAllowedPattern, ?int $textMaxLength, ?bool $textUnique = false, ?string $subtype = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = [], ?string $valueFormat = null): DataResponse {
 		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
 		$viewId = $baseNodeType === 'view' ? $baseNodeId : null;
 		try {
@@ -235,6 +238,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 					textMaxLength: $textMaxLength,
 					textUnique: $textUnique,
 					customSettings: json_encode($customSettings),
+					format: $valueFormat,
 				),
 				$selectedViewIds
 			);
