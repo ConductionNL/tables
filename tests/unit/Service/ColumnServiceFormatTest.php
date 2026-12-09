@@ -452,13 +452,6 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->assertSame($format, $inserted->getFormat());
 	}
 
-	private function importedTable(): Table {
-		$table = new Table();
-		$table->setId(self::TABLE_ID);
-		$table->setOwnership('alice');
-		return $table;
-	}
-
 	public function testLoweringTheLimitOfAnArrayCountsTheCellsOverIt(): void {
 		$this->givenStoredArrayColumn(10, null);
 
