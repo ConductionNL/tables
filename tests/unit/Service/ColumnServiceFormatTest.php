@@ -36,6 +36,7 @@ class ColumnServiceFormatTest extends TestCase {
 	private const TABLE_ID = 7;
 
 	private ColumnMapper&MockObject $columnMapper;
+	private LoggerInterface&MockObject $logger;
 	private ColumnService $service;
 	private bool $countingFails = false;
 	private ?Column $insertedColumn = null;
@@ -84,9 +85,10 @@ class ColumnServiceFormatTest extends TestCase {
 			}
 		});
 
+		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->service = new ColumnService(
 			$permissionsService,
-			$this->createMock(LoggerInterface::class),
+			$this->logger,
 			'alice',
 			$this->columnMapper,
 			$tableMapper,
@@ -241,14 +243,14 @@ class ColumnServiceFormatTest extends TestCase {
 	}
 
 	public function testImportsAColumnWithoutAnAllowedPatternThatCannotBeUsed(): void {
-		$this->service->importColumn($this->importedTable(), $this->importedColumn('('));
+		$this->service->importColumn($this->importedTable(), $this->importedColumn('email', '('));
 
 		$this->assertNull($this->insertedColumn?->getTextAllowedPattern());
 		$this->assertSame('email', $this->insertedColumn?->getFormat());
 	}
 
 	public function testImportsAUsableAllowedPattern(): void {
-		$this->service->importColumn($this->importedTable(), $this->importedColumn('^[a-z]+@'));
+		$this->service->importColumn($this->importedTable(), $this->importedColumn('email', '^[a-z]+@'));
 
 		$this->assertSame('^[a-z]+@', $this->insertedColumn?->getTextAllowedPattern());
 	}
@@ -271,6 +273,40 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_NUMBER, subtype: '', format: 'email'));
 	}
 
+	/**
+	 * @return array<string, array{?string, string, ?string, bool}>
+	 */
+	public static function importedPatternProvider(): array {
+		return [
+			'unusable pattern on a column with a format' => ['email', '(', null, true],
+			'usable pattern on a column with a format' => ['email', '^[a-z]+@example\\.org$', '^[a-z]+@example\\.org$', false],
+			'pattern on a column without a format' => [null, '(', '(', false],
+		];
+	}
+
+	/**
+	 * @dataProvider importedPatternProvider
+	 */
+	public function testImportKeepsTheColumnAndDropsOnlyAnUnusablePattern(?string $format, string $pattern, ?string $storedPattern, bool $warns): void {
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$table->setOwnership('alice');
+		$inserted = null;
+		$this->columnMapper->expects($this->once())->method('insert')->willReturnCallback(static function (Column $column) use (&$inserted): Column {
+			$column->setId(12);
+			$inserted = $column;
+			return $column;
+		});
+		$this->logger->expects($warns ? $this->once() : $this->never())->method('warning')
+			->with($this->logicalAnd($this->stringContains('Postcode'), $this->stringContains((string)self::TABLE_ID), $this->logicalNot($this->stringContains($pattern))));
+
+		$this->service->importColumn($table, $this->importedColumn($format, $pattern));
+
+		$this->assertInstanceOf(Column::class, $inserted);
+		$this->assertSame($storedPattern, $inserted->getTextAllowedPattern());
+		$this->assertSame($format, $inserted->getFormat());
+	}
+
 	private function importedTable(): Table {
 		$table = new Table();
 		$table->setId(self::TABLE_ID);
@@ -281,15 +317,15 @@ class ColumnServiceFormatTest extends TestCase {
 	/**
 	 * @return array<string, mixed>
 	 */
-	private function importedColumn(string $allowedPattern): array {
+	private function importedColumn(?string $format, string $pattern): array {
 		return [
-			'title' => 'Contact', 'technicalName' => 'contact', 'createdAt' => '2026-01-01 00:00:00', 'lastEditAt' => '2026-01-01 00:00:00',
-			'type' => Column::TYPE_TEXT, 'subtype' => Column::SUBTYPE_TEXT_LINE, 'format' => 'email', 'mandatory' => false, 'description' => '',
+			'title' => 'Postcode', 'technicalName' => 'postcode', 'createdAt' => '2026-01-01 00:00:00', 'lastEditAt' => '2026-01-01 00:00:00',
+			'type' => Column::TYPE_TEXT, 'subtype' => Column::SUBTYPE_TEXT_LINE, 'format' => $format, 'mandatory' => false, 'description' => '',
 			'numberDefault' => null, 'numberMin' => null, 'numberMax' => null, 'numberDecimals' => null, 'numberPrefix' => null, 'numberSuffix' => null,
-			'textDefault' => null, 'textAllowedPattern' => $allowedPattern, 'textMaxLength' => null, 'textUnique' => false,
-			'selectionOptions' => [], 'selectionDefault' => null, 'datetimeDefault' => null, 'usergroupDefault' => [],
-			'usergroupMultipleItems' => false, 'usergroupSelectUsers' => false, 'usergroupSelectGroups' => false, 'usergroupSelectTeams' => false,
-			'showUserStatus' => false, 'customSettings' => [],
+			'textDefault' => null, 'textAllowedPattern' => $pattern, 'textMaxLength' => null, 'textUnique' => false,
+			'selectionOptions' => [], 'selectionDefault' => null, 'datetimeDefault' => null,
+			'usergroupDefault' => null, 'usergroupMultipleItems' => false, 'usergroupSelectUsers' => false, 'usergroupSelectGroups' => false,
+			'usergroupSelectTeams' => false, 'showUserStatus' => false, 'customSettings' => [],
 		];
 	}
 

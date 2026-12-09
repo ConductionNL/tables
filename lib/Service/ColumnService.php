@@ -575,19 +575,6 @@ class ColumnService extends SuperService {
 	}
 
 	/**
-	 * An import keeps going like it does for a format that is not installed: an allowed pattern
-	 * that cannot be used would refuse every value, so the column is imported without it.
-	 */
-	private function dropUnusableAllowedPattern(Column $column): void {
-		try {
-			$this->assertAllowedPatternIsUsable($column);
-		} catch (BadRequestError $e) {
-			$this->logger->warning('The allowed pattern of imported column ' . $column->getTitle() . ' cannot be used and was left out: ' . $e->getMessage());
-			$column->setTextAllowedPattern(null);
-		}
-	}
-
-	/**
 	 * Text columns with a format check values against their allowed pattern, so it has to compile.
 	 *
 	 * @throws BadRequestError
@@ -598,6 +585,19 @@ class ColumnService extends SuperService {
 			return;
 		}
 		$this->formatValueValidator->assertPatternIsUsable($allowedPattern);
+	}
+
+	/**
+	 * An import does not fail on an allowed pattern the browser and the server would read
+	 * differently: the column is kept without it.
+	 */
+	private function dropUnusableAllowedPattern(Table $table, Column $column): void {
+		try {
+			$this->assertAllowedPatternIsUsable($column);
+		} catch (BadRequestError) {
+			$column->setTextAllowedPattern(null);
+			$this->logger->warning('Imported column ' . $column->getTitle() . ' of table ' . $table->getId() . ' lost its allowed pattern, which cannot be used to check values.');
+		}
 	}
 
 	private function hasRelationTarget(array $settings): bool {
@@ -976,7 +976,7 @@ class ColumnService extends SuperService {
 		$item->setUsergroupSelectTeams($column['usergroupSelectTeams']);
 		$item->setShowUserStatus($column['showUserStatus']);
 		$item->setCustomSettings($this->setRelationTargetAuthor(json_encode($column['customSettings']) ?: null, $this->userId));
-		$this->dropUnusableAllowedPattern($item);
+		$this->dropUnusableAllowedPattern($table, $item);
 
 		try {
 			$newColumn = $this->mapper->insert($item);
