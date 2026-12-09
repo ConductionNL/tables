@@ -11,6 +11,7 @@ use Exception;
 use OC\OCM\OCMSignatoryManager;
 use OCA\Analytics\Datasource\DatasourceEvent;
 use OCA\Circles\Events\CircleDestroyedEvent;
+use OCA\Circles\Events\CircleEditedEvent;
 use OCA\Tables\Capabilities;
 use OCA\Tables\Config\ConfigLexicon;
 use OCA\Tables\Event\RowAddedEvent;
@@ -115,6 +116,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(TableDeletedEvent::class, SearchIndexListener::class);
 		$context->registerEventListener(UserChangedEvent::class, DisplayNameChangedListener::class);
 		$context->registerEventListener(GroupChangedEvent::class, DisplayNameChangedListener::class);
+		$context->registerEventListener(CircleEditedEvent::class, DisplayNameChangedListener::class);
 		$context->registerEventListener(TableOwnershipTransferredEvent::class, WhenTableTransferredAuditLogListener::class);
 		$context->registerEventListener(AddMissingIndicesEvent::class, AddMissingIndicesListener::class);
 		$context->registerEventListener(UserDeletedEvent::class, ReceiverCleanupListener::class);
