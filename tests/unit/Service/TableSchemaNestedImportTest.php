@@ -21,6 +21,7 @@ use OCA\Tables\Errors\ChildTablePermissionError;
 use OCA\Tables\Errors\FormatImportConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\SchemaImportConflictError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\JsonSchema\TableSchemaExporter;
@@ -32,6 +33,8 @@ use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\TableSchemaService;
+use OCA\Tables\Service\FormatValueValidator;
+use OCA\Tables\Validation\ColumnDtoValidator;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Tests\Unit\JsonSchema\SchemaFixtures;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -116,6 +119,8 @@ class TableSchemaNestedImportTest extends TestCase {
 			new TableSchemaExporter($formatService),
 			new TableSchemaParser(new FormatPackReader(new FormatRuleEvaluator(), $this->createMock(FormatMapper::class), $l10n), $l10n),
 			$groupManager,
+			new ColumnDtoValidator(),
+			$this->createMock(FormatValueValidator::class),
 			$this->db,
 			$this->createMock(IURLGenerator::class),
 			$l10n,
@@ -389,7 +394,7 @@ class TableSchemaNestedImportTest extends TestCase {
 		$schema = $this->export($customers->getId());
 		$schema['properties']['address'] = self::customerSchema()['$defs']['Address'];
 
-		$result = $this->service->importIntoTable($customers->getId(), $schema, [], 'alice');
+		$result = $this->service->importIntoTable($customers->getId(), $schema, [], [], 'alice');
 
 		$this->assertSame([['path' => 'address', 'id' => 2, 'title' => 'Addresses', 'created' => true]], $result['childTables']);
 		$this->assertSame([['contextId' => 5, 'nodeId' => 2, 'permissions' => 15]], $this->placed);
@@ -402,7 +407,7 @@ class TableSchemaNestedImportTest extends TestCase {
 		$schema = $this->export($customers->getId());
 		$schema['properties']['address'] = self::customerSchema()['$defs']['Address'];
 
-		$this->service->importIntoTable($customers->getId(), $schema, [], 'alice');
+		$this->service->importIntoTable($customers->getId(), $schema, [], [], 'alice');
 
 		$this->assertSame([], $this->placed);
 	}
@@ -455,8 +460,15 @@ class TableSchemaNestedImportTest extends TestCase {
 		unset($schema['properties']['orders']['items']['properties']['lines']['items']['properties']['quantity']);
 		$schema['properties']['contacts'] = ['type' => 'array', 'title' => 'Contacts', 'items' => ['type' => 'object', 'properties' => ['phone' => ['type' => 'string']]]];
 		$tablesBefore = count($this->tables);
+		try {
+			$this->service->importIntoTable($customersId, $schema, [], [], 'alice');
+			$this->fail('The import removed a column of a child table without confirmation.');
+		} catch (SchemaImportConflictError $e) {
+			$this->assertSame(['orders.lines.quantity'], $e->removeColumns, 'a column of a child table is named by its path');
+			$this->assertSame($tablesBefore, count($this->tables));
+		}
 
-		$imported = $this->service->importIntoTable($customersId, $schema, [], 'alice');
+		$imported = $this->service->importIntoTable($customersId, $schema, [], ['orders.lines.quantity'], 'alice');
 
 		$this->assertSame($tablesBefore + 1, count($this->tables));
 		$addresses = $this->tableByTitle('Addresses');
@@ -481,7 +493,7 @@ class TableSchemaNestedImportTest extends TestCase {
 		$this->expectException(ChildTablePermissionError::class);
 		$this->expectExceptionMessage('The property address describes the table Addresses, which you cannot manage, so the import cannot change it.');
 
-		$this->service->importIntoTable($result['table']['id'], $schema, [], 'alice');
+		$this->service->importIntoTable($result['table']['id'], $schema, [], [], 'alice');
 	}
 
 	public function testAChildTableTheUserCannotManageMayStayAsItIs(): void {
@@ -490,7 +502,7 @@ class TableSchemaNestedImportTest extends TestCase {
 		$schema['properties']['name']['title'] = 'Full name';
 		$this->unmanageable[$this->tableByTitle('Addresses')->getId()] = true;
 
-		$this->service->importIntoTable($result['table']['id'], $schema, [], 'alice');
+		$this->service->importIntoTable($result['table']['id'], $schema, [], [], 'alice');
 
 		$this->assertSame('Full name', $this->columnOf($this->tableByTitle('Customers'), 'name')->getTitle());
 	}
@@ -580,7 +592,7 @@ class TableSchemaNestedImportTest extends TestCase {
 
 		foreach ([
 			fn () => $this->service->previewChanges($tableId, $schema, 'alice'),
-			fn () => $this->service->importIntoTable($tableId, $schema, [], 'alice'),
+			fn () => $this->service->importIntoTable($tableId, $schema, [], [], 'alice'),
 		] as $call) {
 			try {
 				$call();
@@ -620,7 +632,7 @@ class TableSchemaNestedImportTest extends TestCase {
 
 		$schema = $this->export($result['table']['id']);
 
-		$this->assertSame('object', $schema['properties']['home']['type']);
+		$this->assertSame(['object', 'null'], $schema['properties']['home']['type'], 'not mandatory');
 		$this->assertArrayNotHasKey('x-tables-child-table', $schema['properties']['work']);
 		$this->assertSame($addresses->getUuid(), $schema['properties']['work']['x-tables-relation-target']['uuid']);
 
@@ -685,7 +697,7 @@ class TableSchemaNestedImportTest extends TestCase {
 		$this->assertNull($changes, 'the preview refuses the change as the import does');
 		$this->expectException(ChildTablePermissionError::class);
 
-		$this->service->importIntoTable($result['table']['id'], $schema, [], 'alice');
+		$this->service->importIntoTable($result['table']['id'], $schema, [], [], 'alice');
 	}
 
 	public function testANestedObjectForARelationToATableThatIsNotItsChildTableIsRefused(): void {
@@ -703,7 +715,7 @@ class TableSchemaNestedImportTest extends TestCase {
 
 		foreach ([
 			fn () => $this->service->previewChanges($customers->getId(), $schema, 'alice'),
-			fn () => $this->service->importIntoTable($customers->getId(), $schema, [], 'alice'),
+			fn () => $this->service->importIntoTable($customers->getId(), $schema, [], [], 'alice'),
 		] as $call) {
 			try {
 				$call();
@@ -727,7 +739,7 @@ class TableSchemaNestedImportTest extends TestCase {
 		$schema['properties']['address'] = ['type' => 'object', 'properties' => ['street' => ['type' => 'string']]];
 
 		$changes = $this->service->previewChanges($result['table']['id'], $schema, 'alice');
-		$this->service->importIntoTable($result['table']['id'], $schema, [], 'alice');
+		$this->service->importIntoTable($result['table']['id'], $schema, [], [], 'alice');
 
 		$this->assertSame(['from' => 'Postal addresses', 'to' => 'Postal addresses'], $changes['childTables']['change'][0]['title']);
 		$this->assertFalse($changes['childTables']['change'][0]['hasChanges']);

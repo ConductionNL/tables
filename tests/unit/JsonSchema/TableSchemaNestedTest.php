@@ -54,7 +54,8 @@ class TableSchemaNestedTest extends TestCase {
 		]));
 
 		$this->assertSame([Column::TYPE_RELATION, ''], [$parsed->columns[1]['type'], $parsed->columns[1]['subtype']]);
-		$this->assertSame([Column::RELATION_ON_DELETE => Column::RELATION_DELETE_CASCADE, Column::RELATION_CHILD_TABLE => true], $parsed->columns[1]['customSettings']);
+		// a new relation to a child table cascades, which the import sets; an existing one keeps what it has
+		$this->assertSame([Column::RELATION_CHILD_TABLE => true], $parsed->columns[1]['customSettings']);
 		$child = $parsed->children['address'];
 		$this->assertSame('Address', $child->title);
 		$this->assertSame(['street', 'number'], array_column($child->columns, 'technicalName'));
@@ -123,7 +124,7 @@ class TableSchemaNestedTest extends TestCase {
 			'booleans' => [['type' => 'array', 'items' => ['type' => 'boolean']], 'The property codes is a list of boolean values, which an array column cannot hold.'],
 			'lists' => [['type' => 'array', 'items' => ['type' => 'array', 'items' => ['type' => 'string']]], 'The property codes is a list of lists, which cannot be imported.'],
 			'no item type' => [['type' => 'array'], 'The property codes is a list whose items have no type, which cannot be imported.'],
-			'too many items' => [['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 5000], 'The property codes holds at most 5000 items, while an array column holds from 1 to 1000.'],
+			'too many items' => [['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 5000], 'The property codes can hold from 1 to 1000 elements.'],
 		];
 	}
 
@@ -256,13 +257,13 @@ class TableSchemaNestedTest extends TestCase {
 		)), true);
 		$properties = $schema['properties'];
 
-		$this->assertSame('object', $properties['address']['type']);
+		$this->assertSame(['object', 'null'], $properties['address']['type'], 'not mandatory');
 		$this->assertSame(['street'], $properties['address']['required']);
 		$this->assertSame(['uuid' => '0192a6e4-0000-7000-8000-000000000002', 'title' => 'Addresses', 'labelColumn' => 'street'], $properties['address']['x-tables-child-table']);
 		$this->assertArrayNotHasKey('x-tables-relation-target', $properties['address']);
-		$this->assertSame([Column::RELATION_ON_DELETE => 'cascade', Column::RELATION_CHILD_TABLE => true], $properties['address']['x-tables-custom-settings']);
-		$this->assertSame(['array', 'object'], [$properties['offices']['type'], $properties['offices']['items']['type']]);
-		$this->assertSame(['type' => 'string', 'format' => 'uuid'], [
+		$this->assertSame([Column::RELATION_ON_DELETE => 'cascade', Column::RELATION_CHILD_TABLE => true, Column::RELATION_ON_TARGET_DELETE => 'unlink'], $properties['address']['x-tables-custom-settings']);
+		$this->assertSame([['array', 'null'], 'object'], [$properties['offices']['type'], $properties['offices']['items']['type']]);
+		$this->assertSame(['type' => ['string', 'null'], 'format' => 'uuid'], [
 			'type' => $properties['contact']['type'], 'format' => $properties['contact']['format'],
 		], 'a relation that holds no child table is a reference');
 		$this->assertSame('0192a6e4-0000-7000-8000-000000000009', $properties['contact']['x-tables-relation-target']['uuid']);

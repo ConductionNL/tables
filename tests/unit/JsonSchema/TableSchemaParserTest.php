@@ -228,7 +228,8 @@ class TableSchemaParserTest extends TestCase {
 				'The format definition of the property address is not for its format.',
 			],
 			'a definition that is no object' => [['x-tables-type' => 'text', 'x-tables-subtype' => 'line', 'x-tables-format' => 'xx.code', 'x-tables-format-definition' => 'xx.code'], 'The property address has an invalid x-tables-format-definition.'],
-			'a reference' => [['$ref' => '#/$defs/address'], 'The property address uses $ref, which cannot be imported.'],
+			// a reference is followed, see TableSchemaNestedTest
+			'a reference to nothing' => [['$ref' => '#/$defs/address'], 'The property address refers to #/$defs/address, which the schema does not have.'],
 			'a choice of schemas' => [['anyOf' => [['type' => 'string'], ['type' => 'integer']]], 'The property address uses anyOf, which cannot be imported.'],
 			'a constant' => [['const' => 'home'], 'The property address uses const, which cannot be imported.'],
 			'a dynamic reference' => [['$dynamicRef' => '#node'], 'The property address uses $dynamicRef, which cannot be imported.'],

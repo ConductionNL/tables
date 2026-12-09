@@ -708,5 +708,4 @@ class TableSchemaServiceTest extends TestCase {
 		$this->columnService->method('findAllByTable')->willReturn($columns);
 		$this->service = $this->createService();
 	}
-
 }

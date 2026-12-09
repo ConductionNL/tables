@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Controller;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\TableSchemaController;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -22,6 +23,8 @@ use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FormatPackService;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
+use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\TableSchemaService;
 use OCA\Tables\Service\TableService;
@@ -77,6 +80,9 @@ class TableSchemaControllerTest extends TestCase {
 				$urlGenerator,
 				$this->createMock(IL10N::class),
 				$this->createMock(RelationTargetService::class),
+				$this->createMock(PermissionsService::class),
+				$this->createMock(ContextService::class),
+				$this->createMock(ContextNodeRelationMapper::class),
 			),
 		);
 	}
