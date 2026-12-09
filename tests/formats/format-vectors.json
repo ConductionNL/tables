@@ -8,10 +8,6 @@
 			"valid": ["https://example.org/path?q=1#top", "mailto:jane@example.org", "urn:isbn:0451450523", "ftp://ftp.example.org/file.txt", "https://example.org/a%20b", "https://[2001:db8::1]:8080/"],
 			"invalid": ["example.org", "https://example.org/a b", "https://exämple.org", "https://example.org/a b", "1http://example.org", "https://example.org/\n", "", 42]
 		},
-		"url": {
-			"valid": ["https://example.org/path?q=1#top", "mailto:jane@example.org", "urn:isbn:0451450523", "ftp://ftp.example.org/file.txt", "https://example.org/a%20b", "https://[2001:db8::1]:8080/"],
-			"invalid": ["example.org", "https://example.org/a b", "https://exämple.org", "https://example.org/a b", "1http://example.org", "https://example.org/\n", "", 42]
-		},
 		"uuid": {
 			"valid": ["0192a6e4-3b7c-7d2e-9f10-5a6b7c8d9e0f", "123E4567-E89B-12D3-A456-426614174000", "00000000-0000-0000-0000-000000000000"],
 			"invalid": ["0192a6e4-3b7c-7d2e-9f10-5a6b7c8d9e0", "0192a6e43b7c7d2e9f105a6b7c8d9e0f", "{0192a6e4-3b7c-7d2e-9f10-5a6b7c8d9e0f}", "0192a6e4-3b7c-7d2e-9f10-5a6b7c8d9e0g", "", 42]

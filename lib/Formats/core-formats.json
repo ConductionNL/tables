@@ -19,9 +19,7 @@
 		"technicalName": "url",
 		"label": "URL",
 		"example": "https://example.org/path",
-		"type": "text",
-		"version": "1.0.0",
-		"rule": {"match": [{"var": "value"}, "^[a-zA-Z][a-zA-Z0-9+.-]*:[a-zA-Z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+$"]}
+		"aliasOf": "uri"
 	},
 	{
 		"technicalName": "uuid",
