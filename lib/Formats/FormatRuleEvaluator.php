@@ -19,11 +19,24 @@ use Throwable;
  * Rules are JSON Logic with three extra operations, match, chars and indexOf. substr, === and !==
  * are replaced so that they give the same results as src/shared/utils/formatRules.js: strings are
  * sequences of Unicode code points and an integer equals the same float. Both evaluators run the
- * vectors in tests/formats/format-vectors.json.
+ * vectors in tests/formats/format-vectors.json. The log operation is refused.
+ *
+ * This evaluator is authoritative; the one in the browser only gives early feedback. The two
+ * agree on what the vectors cover and nothing more. Elsewhere they can differ: in patterns, .
+ * matches \r and U+2028 here but not in JavaScript, \s matches only ASCII whitespace here, and
+ * syntax such as \A, POSIX classes and inline flags works only here; and the library operations
+ * ==, in, %, /, cat, max and var with a dotted path into a string follow PHP's rules here and
+ * JavaScript's there. Rules other than the shipped ones have to stay within what the vectors cover.
  */
 class FormatRuleEvaluator {
 	private const PATTERN_DELIMITER = "\x01";
 	private const ALLOWED_PATTERN_FLAGS = '/^(?!.*(.).*\1)[ims]*$/';
+	/**
+	 * Patterns come from administrators and from anyone who manages a column, and run on every
+	 * stored value when a column's criteria change, so a pattern that backtracks without end
+	 * fails a value after at most this many steps instead of after PHP's default of a million.
+	 */
+	private const PATTERN_BACKTRACK_LIMIT = 100000;
 	/**
 	 * Operations a stored rule may use. log has side effects, and the method operation of
 	 * json-logic-js calls arbitrary methods in the browser, so neither is allowed.
@@ -115,6 +128,10 @@ class FormatRuleEvaluator {
 		JsonLogic::add_operation('substr', self::substr(...));
 		JsonLogic::add_operation('===', self::strictEquals(...));
 		JsonLogic::add_operation('!==', static fn (mixed $a, mixed $b): bool => !self::strictEquals($a, $b));
+		// the library's log writes its argument to the server log, which a stored rule must not do
+		JsonLogic::add_operation('log', static function (): never {
+			throw new FormatRuleError('Unrecognized operation log');
+		});
 		self::$operationsRegistered = true;
 	}
 
@@ -135,7 +152,16 @@ class FormatRuleEvaluator {
 			return false;
 		}
 
-		$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pattern . self::PATTERN_DELIMITER . 'D' . $flags, $value);
+		$previousBacktrackLimit = ini_get('pcre.backtrack_limit');
+		$backtrackLimit = $previousBacktrackLimit === false ? self::PATTERN_BACKTRACK_LIMIT : min((int)$previousBacktrackLimit, self::PATTERN_BACKTRACK_LIMIT);
+		ini_set('pcre.backtrack_limit', (string)$backtrackLimit);
+		try {
+			$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pattern . self::PATTERN_DELIMITER . 'D' . $flags, $value);
+		} finally {
+			if ($previousBacktrackLimit !== false) {
+				ini_set('pcre.backtrack_limit', $previousBacktrackLimit);
+			}
+		}
 		if ($result === false) {
 			if (preg_last_error() === PREG_BAD_UTF8_ERROR) {
 				return false;

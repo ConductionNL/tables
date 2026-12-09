@@ -53,7 +53,7 @@ class ArrayBusiness extends SuperBusiness {
 	}
 
 	public function canBeParsed($value, Column $column): bool {
-		if ($value === null) {
+		if ($value === null || $value === '') {
 			return true;
 		}
 		$elements = self::listOf($value);
@@ -74,7 +74,8 @@ class ArrayBusiness extends SuperBusiness {
 	 * @throws BadRequestError
 	 */
 	public function validateValue(mixed $value, Column $column, string $userId, int $tableId, ?int $rowId): void {
-		if ($value === null) {
+		// an empty string clears the cell, as it does for the other column types
+		if ($value === null || $value === '') {
 			return;
 		}
 		$name = RowObjectInputConverter::nameOf($column);

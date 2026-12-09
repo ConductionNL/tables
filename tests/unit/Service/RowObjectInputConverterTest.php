@@ -375,6 +375,16 @@ class RowObjectInputConverterTest extends TestCase {
 		return $column;
 	}
 
+	public function testSeveralTargetsAreReadAsTheirRowIdsOnlyAsIntegers(): void {
+		$this->rowSleeveMapper->method('findExistingIds')->willReturn([42 => true, 43 => true]);
+		$column = $this->multiRelation();
+
+		$this->assertTrue($this->isReadAs($column, [42, 43], [42, 43]));
+		// a string may be the label of another row, which the write looks up first
+		$this->assertFalse($this->isReadAs($column, ['42', 43], [42, 43]));
+		$this->assertFalse($this->isReadAs($column, [42, '43'], [42, 43]));
+	}
+
 	public function testSeveralTargetsByRowIdOrLabelKeepTheirOrder(): void {
 		$result = $this->convert(['parents' => [43, 'Alpha', 42]], $this->multiRelation());
 
