@@ -20,6 +20,7 @@ use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\RowDeleteRefusedError;
 use OCA\Tables\Model\RowDeletionPlan;
+use OCA\Tables\Model\TableDeleteRelationMode;
 use OCP\DB\Exception;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
@@ -33,6 +34,10 @@ use Psr\Log\LoggerInterface;
  * goes at most MAX_CASCADE_DEPTH relations deep. The delete is refused as a whole when a
  * restricting link would remain, when a cascade reaches a row the user may not delete, or
  * when it would go deeper.
+ *
+ * Deleting a table plans the delete of all its rows, without listing them: only the relations
+ * of other tables that point at the table count, as the table's own relation columns go with
+ * it, and a link from or to one of its rows never holds the delete back.
  */
 class RowDeletionPlanner {
 	public const MAX_CASCADE_DEPTH = 5;
@@ -48,6 +53,10 @@ class RowDeletionPlanner {
 	private array $targetViews = [];
 	/** @var array<string, bool> */
 	private array $permissionCache = [];
+	/** the table whose rows all go, while planning a table delete */
+	private ?int $deletedTableId = null;
+	/** whether cascades skip the permission checks and refusals name every table */
+	private bool $asAdmin = false;
 
 	public function __construct(
 		private readonly ColumnMapper $columnMapper,
@@ -70,7 +79,7 @@ class RowDeletionPlanner {
 	 * @throws InternalError
 	 */
 	public function plan(array $requestedTableIdByRowId, string $userId): RowDeletionPlan {
-		$this->permissionCache = [];
+		$this->reset(null, false);
 		try {
 			$this->loadRelations();
 			$tableIdByRowId = $this->collectRows($requestedTableIdByRowId, $userId);
@@ -80,6 +89,36 @@ class RowDeletionPlanner {
 		}
 
 		return new RowDeletionPlan($tableIdByRowId, array_keys($requestedTableIdByRowId), $this->collectUnlinks($tableIdByRowId));
+	}
+
+	/**
+	 * Plans deleting all rows of a table, whose permission the caller has checked. The plan
+	 * lists the rows of other tables a cascade reaches, not the rows of the table itself.
+	 *
+	 * @param string $userId the user deleting the table; empty for an administrator
+	 * @throws RowDeleteRefusedError
+	 * @throws InternalError
+	 */
+	public function planTableDelete(int $tableId, string $userId, TableDeleteRelationMode $mode): RowDeletionPlan {
+		$this->reset($tableId, $mode === TableDeleteRelationMode::FollowAsAdmin);
+		try {
+			$this->loadRelations();
+			$tableIdByRowId = $mode === TableDeleteRelationMode::UnlinkOnly ? [] : $this->collectRows([], $userId);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		} finally {
+			$this->deletedTableId = null;
+			$this->asAdmin = false;
+		}
+
+		return new RowDeletionPlan($tableIdByRowId, [], $this->collectUnlinks($tableIdByRowId), $tableId, $this->columnIdsLinkingTo($tableId));
+	}
+
+	private function reset(?int $deletedTableId, bool $asAdmin): void {
+		$this->permissionCache = [];
+		$this->deletedTableId = $deletedTableId;
+		$this->asAdmin = $asAdmin;
 	}
 
 	/**
@@ -95,33 +134,36 @@ class RowDeletionPlanner {
 	 */
 	private function collectRows(array $requestedTableIdByRowId, string $userId): array {
 		$tableIdByRowId = $requestedTableIdByRowId;
-		/** @var list<array{linkedRowId: int, column: Column, byTargets: bool}> $restrictions */
+		/** @var list<array{linkedRowId: int, linkedTableId: int, column: Column, byTargets: bool}> $restrictions */
 		$restrictions = [];
 		$level = $requestedTableIdByRowId;
 		$depth = 0;
+		if ($this->deletedTableId !== null) {
+			$level = [];
+			foreach ($this->findSourceLinksToDeletedTable() as [$column, $sourceRowId]) {
+				$this->followSourceLink($column, $sourceRowId, 1, $userId, $tableIdByRowId, $level, $restrictions);
+			}
+			$depth = 1;
+		}
 		while ($level !== []) {
 			$reached = [];
 			foreach ($this->findTargetLinks($level) as [$column, $rowId, $targetId, $targetTableId]) {
 				if ($column->getRelationDeleteBehaviour(Column::RELATION_ON_DELETE) === Column::RELATION_DELETE_RESTRICT) {
-					$restrictions[] = ['linkedRowId' => $targetId, 'column' => $column, 'byTargets' => true];
+					$restrictions[] = ['linkedRowId' => $targetId, 'linkedTableId' => $targetTableId, 'column' => $column, 'byTargets' => true];
 					continue;
 				}
 				$viaView = $this->isViewRelation($column) ? ($this->targetViews[$this->getTargetId($column)] ?? null) : null;
 				$this->reach($targetId, $targetTableId, $viaView, $depth + 1, $userId, $tableIdByRowId, $reached);
 			}
 			foreach ($this->findSourceLinks($level) as [$column, $sourceRowId]) {
-				if ($column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE) === Column::RELATION_DELETE_RESTRICT) {
-					$restrictions[] = ['linkedRowId' => $sourceRowId, 'column' => $column, 'byTargets' => false];
-					continue;
-				}
-				$this->reach($sourceRowId, $column->getTableId(), null, $depth + 1, $userId, $tableIdByRowId, $reached);
+				$this->followSourceLink($column, $sourceRowId, $depth + 1, $userId, $tableIdByRowId, $reached, $restrictions);
 			}
 			$level = $reached;
 			$depth++;
 		}
 
 		foreach ($restrictions as $restriction) {
-			if (!isset($tableIdByRowId[$restriction['linkedRowId']])) {
+			if (!isset($tableIdByRowId[$restriction['linkedRowId']]) && $restriction['linkedTableId'] !== $this->deletedTableId) {
 				$message = $restriction['byTargets']
 					? $this->restrictedByTargetsMessage($restriction['column'], $userId)
 					: $this->restrictedBySourcesMessage($restriction['column'], $userId);
@@ -129,6 +171,24 @@ class RowDeletionPlanner {
 			}
 		}
 		return $tableIdByRowId;
+	}
+
+	/**
+	 * Follows a link that points at a deleted row: a restricting one is kept to check once all
+	 * rows that go are known, a cascading one reaches the row holding it.
+	 *
+	 * @param array<int, int> $tableIdByRowId
+	 * @param array<int, int> $reached
+	 * @param list<array{linkedRowId: int, linkedTableId: int, column: Column, byTargets: bool}> $restrictions
+	 * @throws RowDeleteRefusedError
+	 * @throws InternalError
+	 */
+	private function followSourceLink(Column $column, int $sourceRowId, int $depth, string $userId, array &$tableIdByRowId, array &$reached, array &$restrictions): void {
+		if ($column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE) === Column::RELATION_DELETE_RESTRICT) {
+			$restrictions[] = ['linkedRowId' => $sourceRowId, 'linkedTableId' => $column->getTableId(), 'column' => $column, 'byTargets' => false];
+			return;
+		}
+		$this->reach($sourceRowId, $column->getTableId(), null, $depth, $userId, $tableIdByRowId, $reached);
 	}
 
 	/**
@@ -140,7 +200,7 @@ class RowDeletionPlanner {
 	 * @throws InternalError
 	 */
 	private function reach(int $rowId, int $tableId, ?View $viaView, int $depth, string $userId, array &$tableIdByRowId, array &$reached): void {
-		if (isset($tableIdByRowId[$rowId])) {
+		if (isset($tableIdByRowId[$rowId]) || $tableId === $this->deletedTableId) {
 			return;
 		}
 		if ($depth > self::MAX_CASCADE_DEPTH) {
@@ -210,6 +270,43 @@ class RowDeletionPlanner {
 			}
 		}
 		return $sourceLinks;
+	}
+
+	/**
+	 * The rows of other tables that point at a row of the deleted table in relations that
+	 * cascade or restrict when a target is deleted.
+	 *
+	 * @return list<array{Column, int}> column and the row holding the link
+	 * @throws Exception
+	 */
+	private function findSourceLinksToDeletedTable(): array {
+		$tableId = (int)$this->deletedTableId;
+		$columns = [];
+		foreach ($this->relationsByTargetTable[$tableId] ?? [] as $column) {
+			if ($column->getTableId() !== $tableId && $column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE) !== Column::RELATION_DELETE_UNLINK) {
+				$columns[$column->getId()] = $column;
+			}
+		}
+		$sourceLinks = [];
+		foreach ($this->rowCellRelationMapper->findLinksToTable(array_keys($columns), $tableId) as $link) {
+			$sourceLinks[] = [$columns[$link['columnId']], $link['rowId']];
+		}
+		return $sourceLinks;
+	}
+
+	/**
+	 * The relation columns of other tables that point at the table.
+	 *
+	 * @return list<int>
+	 */
+	private function columnIdsLinkingTo(int $tableId): array {
+		$columnIds = [];
+		foreach ($this->relationsByTargetTable[$tableId] ?? [] as $column) {
+			if ($column->getTableId() !== $tableId) {
+				$columnIds[] = $column->getId();
+			}
+		}
+		return $columnIds;
 	}
 
 	/**
@@ -311,6 +408,9 @@ class RowDeletionPlanner {
 	 * @throws InternalError
 	 */
 	private function canDeleteCascadedRow(int $rowId, int $tableId, ?View $viaView, string $userId): bool {
+		if ($this->asAdmin) {
+			return true;
+		}
 		if ($userId === '') {
 			return false;
 		}
@@ -341,7 +441,7 @@ class RowDeletionPlanner {
 	 * tables the user has no access to.
 	 */
 	private function getReadableTableTitle(int $tableId, string $userId): ?string {
-		if ($userId === '' || !$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
+		if (!$this->asAdmin && ($userId === '' || !$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId))) {
 			return null;
 		}
 		try {

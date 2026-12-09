@@ -23,6 +23,7 @@ use OCA\Tables\Event\RowDeletedEvent;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Model\TableDeleteRelationMode;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
@@ -450,6 +451,130 @@ class RowDeletionDatabaseTest extends DatabaseTestCase {
 		$this->rowService->delete($task, null, self::USER);
 
 		$this->assertRowsGone([$task]);
+	}
+
+	public function testDeletingATableIsRefusedWhileARestrictingRelationOfAnotherTablePointsAtIt(): void {
+		$project = $this->relation($this->taskTableId, 'Project', $this->projectTableId, [Column::RELATION_ON_TARGET_DELETE => 'restrict']);
+		[$alpha, $beta] = [$this->createProject('Alpha'), $this->createProject('Beta')];
+		$task = $this->createTask('Write', [$project => $alpha]);
+
+		$refusal = $this->refusalOf(fn () => $this->rowService->deleteAllByTable($this->projectTableId, self::USER));
+
+		$this->assertSame(RowDeleteRefusedError::REASON_RESTRICTED, $refusal->reason);
+		$this->assertSame('Nothing was deleted, because rows of "Tasks" link to the rows in column "Project", which prevents deleting them.', $refusal->getMessage());
+		$this->assertRowsExist([$alpha, $beta, $task]);
+		$this->assertSame([$alpha], $this->storedTargets($project, $task));
+	}
+
+	public function testDeletingATableCascadesToTheRowsOfAnotherTablePointingAtIt(): void {
+		$project = $this->relation($this->taskTableId, 'Project', $this->projectTableId, [Column::RELATION_ON_TARGET_DELETE => 'cascade', Column::RELATION_ON_DELETE => 'cascade']);
+		[$alpha, $beta] = [$this->createProject('Alpha'), $this->createProject('Beta')];
+		$forAlpha = $this->createTask('Write', [$project => $alpha]);
+		$forBeta = $this->createTask('Read', [$project => $beta]);
+		$unlinked = $this->createTask('Rest', []);
+
+		$this->rowService->deleteAllByTable($this->projectTableId, self::USER);
+
+		$this->assertRowsGone([$alpha, $beta, $forAlpha, $forBeta]);
+		$this->assertRowsExist([$unlinked]);
+		$this->assertEqualsCanonicalizing([$forAlpha, $forBeta], $this->deletedEvents);
+		$this->assertEqualsCanonicalizing([$forAlpha, $forBeta], $this->deleteActivities);
+	}
+
+	public function testDeletingATableRemovesTheLinksOfAnotherTableThatUnlinks(): void {
+		$project = $this->relation($this->taskTableId, 'Project', $this->projectTableId, []);
+		$projects = $this->relation($this->taskTableId, 'Projects', $this->projectTableId, [Column::RELATION_MULTIPLE_ITEMS => true]);
+		[$alpha, $beta] = [$this->createProject('Alpha'), $this->createProject('Beta')];
+		$task = $this->createTask('Write', [$project => $alpha, $projects => [$alpha, $beta]]);
+
+		$this->rowService->deleteAllByTable($this->projectTableId, self::USER);
+
+		$this->assertRowsGone([$alpha, $beta]);
+		$this->assertRowsExist([$task]);
+		$this->assertSame([], $this->storedTargets($project, $task));
+		$this->assertSame([], $this->storedTargets($projects, $task));
+		$this->assertSame([], $this->deletedEvents);
+	}
+
+	public function testDeletingATableIgnoresItsOwnRelations(): void {
+		$parent = $this->relation($this->projectTableId, 'Parent', $this->projectTableId, [Column::RELATION_ON_DELETE => 'restrict', Column::RELATION_ON_TARGET_DELETE => 'restrict']);
+		$mainTask = $this->relation($this->projectTableId, 'Main task', $this->taskTableId, [Column::RELATION_ON_DELETE => 'cascade']);
+		$blocker = $this->relation($this->projectTableId, 'Blocker', $this->taskTableId, [Column::RELATION_ON_DELETE => 'restrict']);
+		[$alpha, $beta] = [$this->createProject('Alpha'), $this->createProject('Beta')];
+		$this->insertLink($beta, $parent, $alpha, null);
+		[$write, $read] = [$this->createTask('Write', []), $this->createTask('Read', [])];
+		$this->insertLink($alpha, $mainTask, $write, null);
+		$this->insertLink($beta, $blocker, $read, null);
+
+		$this->rowService->deleteAllByTable($this->projectTableId, self::USER);
+
+		$this->assertRowsGone([$alpha, $beta]);
+		$this->assertRowsExist([$write, $read]);
+		$this->assertSame([], $this->storedTargets($parent, $beta));
+		$this->assertSame([], $this->storedTargets($mainTask, $alpha));
+	}
+
+	public function testATableDeleteCascadeFollowsTheRelationsOfTheRowsItReaches(): void {
+		$project = $this->relation($this->taskTableId, 'Project', $this->projectTableId, [Column::RELATION_ON_TARGET_DELETE => 'cascade']);
+		$subtaskOf = $this->relation($this->taskTableId, 'Subtask of', $this->taskTableId, [Column::RELATION_ON_TARGET_DELETE => 'cascade']);
+		$alpha = $this->createProject('Alpha');
+		$task = $this->createTask('Write', [$project => $alpha]);
+		$subtask = $this->createTask('Outline', [$subtaskOf => $task]);
+		$other = $this->createTask('Read', []);
+
+		$this->rowService->deleteAllByTable($this->projectTableId, self::USER);
+
+		$this->assertRowsGone([$alpha, $task, $subtask]);
+		$this->assertRowsExist([$other]);
+	}
+
+	public function testATableDeleteCascadingIntoATableTheUserMayNotDeleteInDeletesNothing(): void {
+		$project = $this->relation($this->taskTableId, 'Project', $this->projectTableId, [Column::RELATION_ON_TARGET_DELETE => 'cascade']);
+		$alpha = $this->createProject('Alpha');
+		$task = $this->createTask('Write', [$project => $alpha]);
+		$this->denied['table:' . $this->taskTableId . ':delete'] = true;
+
+		$refusal = $this->refusalOf(fn () => $this->rowService->deleteAllByTable($this->projectTableId, self::USER));
+
+		$this->assertSame(RowDeleteRefusedError::REASON_NO_PERMISSION, $refusal->reason);
+		$this->assertSame('Nothing was deleted, because the delete would also delete rows of "Tasks", where you may not delete rows.', $refusal->getMessage());
+		$this->assertRowsExist([$alpha, $task]);
+	}
+
+	public function testAnAdminTableDeleteCascadesWithoutPermissionChecksAndNamesTheRestrictingTable(): void {
+		$project = $this->relation($this->taskTableId, 'Project', $this->projectTableId, [Column::RELATION_ON_TARGET_DELETE => 'cascade']);
+		$alpha = $this->createProject('Alpha');
+		$task = $this->createTask('Write', [$project => $alpha]);
+		$this->denied['table:' . $this->taskTableId . ':delete'] = true;
+		$this->denied['table:' . $this->taskTableId . ':read'] = true;
+
+		$this->rowService->deleteAllByTable($this->projectTableId, '', TableDeleteRelationMode::FollowAsAdmin);
+
+		$this->assertRowsGone([$alpha, $task]);
+
+		$otherProjects = $this->createTable('Other projects');
+		$otherProject = $this->relation($this->taskTableId, 'Other project', $otherProjects, [Column::RELATION_ON_TARGET_DELETE => 'restrict']);
+		$gamma = $this->createTestRow($otherProjects)['id'];
+		$read = $this->createTask('Read', [$otherProject => $gamma]);
+
+		$refusal = $this->refusalOf(fn () => $this->rowService->deleteAllByTable($otherProjects, '', TableDeleteRelationMode::FollowAsAdmin));
+
+		$this->assertSame('Nothing was deleted, because rows of "Tasks" link to the rows in column "Other project", which prevents deleting them.', $refusal->getMessage());
+		$this->assertRowsExist([$gamma, $read]);
+	}
+
+	public function testAnUnlinkOnlyTableDeleteOnlyRemovesTheLinks(): void {
+		$restricting = $this->relation($this->taskTableId, 'Project', $this->projectTableId, [Column::RELATION_ON_TARGET_DELETE => 'restrict']);
+		$cascading = $this->relation($this->taskTableId, 'Projects', $this->projectTableId, [Column::RELATION_ON_TARGET_DELETE => 'cascade', Column::RELATION_MULTIPLE_ITEMS => true]);
+		[$alpha, $beta] = [$this->createProject('Alpha'), $this->createProject('Beta')];
+		$task = $this->createTask('Write', [$restricting => $alpha, $cascading => [$alpha, $beta]]);
+
+		$this->rowService->deleteAllByTable($this->projectTableId, self::USER, TableDeleteRelationMode::UnlinkOnly);
+
+		$this->assertRowsGone([$alpha, $beta]);
+		$this->assertRowsExist([$task]);
+		$this->assertSame([], $this->storedTargets($restricting, $task));
+		$this->assertSame([], $this->storedTargets($cascading, $task));
 	}
 
 	private function refusalOf(callable $delete): RowDeleteRefusedError {

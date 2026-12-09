@@ -9,6 +9,8 @@ namespace OCA\Tables\Command;
 
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowDeleteRefusedError;
+use OCA\Tables\Model\TableDeleteRelationMode;
 use OCA\Tables\Service\TableService;
 use OCP\DB\Exception;
 use Psr\Log\LoggerInterface;
@@ -46,8 +48,11 @@ class RemoveTable extends Command {
 		$id = $input->getArgument('ID');
 
 		try {
-			$this->tableService->delete($id, '');
+			$this->tableService->delete($id, '', TableDeleteRelationMode::FollowAsAdmin);
 			$output->writeln('Table deleted.');
+		} catch (RowDeleteRefusedError $e) {
+			$output->writeln('The table was not deleted: ' . $e->getMessage());
+			return 1;
 		} catch (InternalError|PermissionError|Exception $e) {
 			$output->writeln('Error occurred: ' . $e->getMessage());
 			$this->logger->warning('Following error occurred during executing occ command "' . self::class . '"', ['exception' => $e]);

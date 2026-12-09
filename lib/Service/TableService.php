@@ -22,6 +22,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowDeleteRefusedError;
 use OCA\Tables\Event\TableDeletedEvent;
 use OCA\Tables\Event\TableOwnershipTransferredEvent;
 use OCA\Tables\Helper\UserHelper;
@@ -29,6 +30,7 @@ use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\Permissions;
 use OCA\Tables\Model\SortRuleSet;
+use OCA\Tables\Model\TableDeleteRelationMode;
 use OCA\Tables\Model\TableScheme;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\ViewUpdateInput;
@@ -418,14 +420,18 @@ class TableService extends SuperService {
 	}
 
 	/**
+	 * Deletes the table with its rows, views, columns and shares. The relations of other
+	 * tables that point at its rows follow the mode; when one refuses, nothing is deleted.
+	 *
 	 * @param int $id
 	 * @param null|string $userId
 	 * @return Table
 	 * @throws InternalError
 	 * @throws NotFoundError
 	 * @throws PermissionError
+	 * @throws RowDeleteRefusedError
 	 */
-	public function delete(int $id, ?string $userId = null): Table {
+	public function delete(int $id, ?string $userId = null, TableDeleteRelationMode $relationMode = TableDeleteRelationMode::Follow): Table {
 		$userId = $this->permissionsService->preCheckUserId($userId); // assume that $userId is set or ''
 
 		try {
@@ -445,7 +451,7 @@ class TableService extends SuperService {
 
 		// delete all rows for that table
 		try {
-			$this->rowService->deleteAllByTable($id, $userId);
+			$this->rowService->deleteAllByTable($id, $userId, $relationMode);
 		} catch (PermissionError|OcpDbException $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
