@@ -11,13 +11,22 @@ import { describe, it } from 'node:test'
 import { applyFormatRule, evaluateFormatRule, FormatRuleError } from '../../src/shared/utils/formatRules.js'
 
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
-const definitions = readJson('../../lib/Formats/core-formats.json')
+const entries = readJson('../../lib/Formats/core-formats.json')
 const vectors = readJson('../formats/format-vectors.json')
+// a synonym names another format in aliasOf and takes its rule, as SeedCoreFormats installs it
+const entriesByName = Object.fromEntries(entries.map(entry => [entry.technicalName, entry]))
+const definitions = entries.map(entry => entry.aliasOf === undefined ? entry : { ...entriesByName[entry.aliasOf], ...entry })
 const coreRules = Object.fromEntries(definitions.map(definition => [definition.technicalName, definition.rule]))
 
 describe('core formats', () => {
-	it('every core format has vectors', () => {
-		assert.deepEqual(Object.keys(vectors.formats).sort(), Object.keys(coreRules).sort())
+	it('every core format that is no synonym has vectors', () => {
+		const names = entries.filter(entry => entry.aliasOf === undefined).map(entry => entry.technicalName)
+		assert.deepEqual(Object.keys(vectors.formats).sort(), names.sort())
+	})
+
+	it('url is a synonym of uri', () => {
+		assert.equal(entriesByName.url.aliasOf, 'uri')
+		assert.deepEqual(coreRules.url, coreRules.uri)
 	})
 
 	it('every core format accepts its example', () => {

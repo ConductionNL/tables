@@ -121,7 +121,7 @@ class FormatController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesFormat, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Format changed
-	 * 400: Invalid definition
+	 * 400: Invalid definition, or a change to a format shipped with Tables
 	 * 404: Format not found
 	 */
 	#[UserRateLimit(limit: 20, period: 60)]

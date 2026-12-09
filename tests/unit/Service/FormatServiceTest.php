@@ -145,6 +145,37 @@ class FormatServiceTest extends TestCase {
 		$this->assertSame('other_admin', $format->getUpdatedBy());
 	}
 
+	public function testEnablesAndDisablesAFormatShippedWithTheApp(): void {
+		$format = $this->service->update(1, null, null, null, false, null, 'admin');
+
+		$this->assertFalse($format->isEnabled());
+		$this->assertSame('Label of email', $format->getLabel());
+	}
+
+	/**
+	 * @return array<string, array{?string, ?array<string, mixed>, ?string, ?string}>
+	 */
+	public static function definitionChangesProvider(): array {
+		return [
+			'label' => ['Mail', null, null, null],
+			'rule' => [null, self::POSTCODE_RULE, null, null],
+			'example' => [null, null, '', null],
+			'version' => [null, null, null, '2.0.0'],
+		];
+	}
+
+	/**
+	 * @param array<string, mixed>|null $rule
+	 * @dataProvider definitionChangesProvider
+	 */
+	public function testRefusesToChangeTheDefinitionOfAFormatShippedWithTheApp(?string $label, ?array $rule, ?string $example, ?string $version): void {
+		$this->mapper->expects($this->never())->method('update');
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.');
+
+		$this->service->update(1, $label, $rule, $example, null, $version, 'admin');
+	}
+
 	public function testDeletesAFormatAnAdministratorCreated(): void {
 		$this->mapper->expects($this->once())->method('delete');
 
