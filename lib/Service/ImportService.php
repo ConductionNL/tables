@@ -43,6 +43,7 @@ use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
 use OCP\Files\SimpleFS\ISimpleFolder;
+use OCP\IL10N;
 use OCP\ITempManager;
 use OCP\IUserManager;
 use Psr\Container\ContainerExceptionInterface;
@@ -104,6 +105,7 @@ class ImportService extends SuperService {
 		private readonly IFilenameValidator $filenameValidator,
 		IAppDataFactory $appDataFactory,
 		private readonly AuditLogServiceInterface $auditLogService,
+		private readonly IL10N $l,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 		$this->appData = $appDataFactory->get(Application::APP_ID);
@@ -636,6 +638,7 @@ class ImportService extends SuperService {
 					if ($rowId !== null && !is_numeric($rowId)) {
 						$this->logger->warning('ID column value is not numeric: ' . $rowId);
 						$this->countErrors++;
+						$this->reportRowError($row->getRowIndex(), $this->l->t('The ID %1$s is not a number.', [(string)$rowId]));
 						return;
 					}
 					$rowId = (int)$rowId;
@@ -657,6 +660,7 @@ class ImportService extends SuperService {
 					if ($column->getMandatory()) {
 						$this->logger->warning('Mandatory column "' . $column->getTitle() . '" was not set');
 						$this->countErrors++;
+						$this->reportRowError($row->getRowIndex(), $this->l->t('%1$s is mandatory but has no value.', [$column->getTitle()]));
 						return;
 					}
 					continue;
@@ -705,6 +709,7 @@ class ImportService extends SuperService {
 		} catch (PermissionError $e) {
 			$this->logger->error('Could not create/update row while importing, no permission.', ['exception' => $e]);
 			$this->countErrors++;
+			$this->reportRowError($row->getRowIndex(), $this->l->t('You are not allowed to store this row.'));
 		} catch (BadRequestError $e) {
 			$this->logger->info('Row ' . $row->getRowIndex() . ' was not imported: ' . $e->getMessage());
 			$this->countErrors++;
@@ -712,12 +717,14 @@ class ImportService extends SuperService {
 		} catch (InternalError $e) {
 			$this->logger->error('Error while creating/updating  new row for import.', ['exception' => $e]);
 			$this->countErrors++;
+			$this->reportRowError($row->getRowIndex(), $this->l->t('The row could not be stored because of an internal error.'));
 		} catch (NotFoundError $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new NotFoundError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
 		} catch (\Throwable $e) {
 			$this->countErrors++;
 			$this->logger->error('Error while creating/updating new row for import.', ['exception' => $e]);
+			$this->reportRowError($row->getRowIndex(), $this->l->t('The row could not be stored because of an internal error.'));
 		}
 	}
 

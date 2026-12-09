@@ -855,6 +855,27 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->assertNull($this->readObject($created->getId())['emails']);
 	}
 
+	public function testAnEmptyStringClearsAnArrayInCells(): void {
+		$created = $this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['emails']->getId(), ['a@example.org'])
+			->add($this->columnsByName['measures']->getId(), ''));
+
+		$row = $this->rowService->findInNode($created->getId(), self::$testTableId, null, 'test_user');
+		$this->assertSame(['a@example.org'], $this->cellOf($row, 'emails'));
+		$this->assertNull($this->readObject($created->getId())['measures']);
+	}
+
+	public function testAnObjectGivenForTheStoredListIsReported(): void {
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => ['a@example.org']]));
+
+		try {
+			$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['emails' => ['first' => 'a@example.org']]), 'test_user', self::$testTableId);
+			$this->fail('An object was taken for the stored list.');
+		} catch (RowValidationError $e) {
+			$this->assertSame(['emails' => 'Expected a list.'], $e->errors);
+		}
+	}
+
 	public function testTheStoredElementsThatFailANewFormatAreCounted(): void {
 		$this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => ['a@example.org', 'nope', 'nope either']]));
 		$this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => ['b@example.org']]));

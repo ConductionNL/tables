@@ -52,4 +52,16 @@ class ColumnFormatTest extends TestCase {
 		$this->assertNull($column->getFormat());
 		$this->assertNull($column->jsonSerialize()['format']);
 	}
+
+	public function testASchemeColumnWithoutAFormatRemovesTheFormat(): void {
+		$this->assertSame('', ColumnDto::createFromSchemeColumn(['type' => Column::TYPE_TEXT, 'format' => null])->getFormat());
+	}
+
+	public function testASchemeColumnKeepsItsFormat(): void {
+		$this->assertSame('email', ColumnDto::createFromSchemeColumn(['type' => Column::TYPE_TEXT, 'format' => 'email'])->getFormat());
+	}
+
+	public function testASchemeWrittenBeforeFormatsLeavesTheFormatAsItIs(): void {
+		$this->assertNull(ColumnDto::createFromSchemeColumn(['type' => Column::TYPE_TEXT])->getFormat());
+	}
 }

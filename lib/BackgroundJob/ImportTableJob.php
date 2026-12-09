@@ -90,7 +90,8 @@ class ImportTableJob extends QueuedJob {
 		}
 
 		if ($importSuccess) {
-			// the activity keeps the counts; the reasons per row are too long to store with it
+			// the activity keeps the counts; the reasons per row are too long to store with it, so only
+			// imports that run right away return them
 			$activityStats = clone $importStats;
 			$activityStats->rowErrors = [];
 			$this->activityManager->triggerEvent(
