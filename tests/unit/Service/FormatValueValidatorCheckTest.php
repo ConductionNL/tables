@@ -29,6 +29,7 @@ class FormatValueValidatorCheckTest extends TestCase {
 	private const EMAIL_RULE = ['match' => [['var' => 'value'], '^[^@\s]+@[^@\s]+$']];
 
 	private Row2Mapper&MockObject $row2Mapper;
+	private ColumnMapper&MockObject $columnMapper;
 	private LoggerInterface&MockObject $logger;
 	/** @var array<string, Format> */
 	private array $formats = [];
@@ -40,11 +41,12 @@ class FormatValueValidatorCheckTest extends TestCase {
 			fn (string $technicalName, string $columnType): ?Format => ($this->formats[$technicalName] ?? null)?->getType() === $columnType ? $this->formats[$technicalName] : null,
 		);
 		$this->row2Mapper = $this->createMock(Row2Mapper::class);
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
-		$this->validator = new FormatValueValidator($formatService, new FormatRuleEvaluator(), $this->row2Mapper, $this->createMock(ColumnMapper::class), $l10n, $this->logger);
+		$this->validator = new FormatValueValidator($formatService, new FormatRuleEvaluator(), $this->row2Mapper, $this->columnMapper, $l10n, $this->logger);
 		$this->givenFormat('email', Column::TYPE_TEXT, self::EMAIL_RULE, 'jane@example.org');
 	}
 
@@ -130,6 +132,27 @@ class FormatValueValidatorCheckTest extends TestCase {
 		$this->row2Mapper->expects($this->never())->method('findStoredValues');
 
 		$this->assertNull($this->validator->countFailingValues($this->column(Column::TYPE_TEXT, null)));
+	}
+
+	public function testPreviewCountsTheValuesOfEveryColumnThatWouldFailTheChangedFormat(): void {
+		$changedFormat = new Format();
+		$changedFormat->setTechnicalName('email');
+		$changedFormat->setLabel('Email address');
+		$changedFormat->setType(Column::TYPE_TEXT);
+		$changedFormat->setRule(json_encode(['match' => [['var' => 'value'], '@example\\.org$']], JSON_THROW_ON_ERROR));
+		$withPattern = $this->column(Column::TYPE_TEXT, 'email', '^z');
+		$withoutPattern = $this->column(Column::TYPE_TEXT, 'email');
+		$this->columnMapper->method('findAllUsingFormat')->with(Column::TYPE_TEXT, 'email')->willReturn([$withPattern, $withoutPattern]);
+		$this->row2Mapper->method('findStoredValues')->willReturnCallback(static function (Column $column) use ($withPattern): \Generator {
+			yield 'zed@example.org';
+			yield 'yara@example.org';
+			yield $column === $withPattern ? 'zed@example.com' : null;
+		});
+
+		$this->assertSame(
+			['columnsCount' => 2, 'failingValuesCount' => 2],
+			$this->validator->previewFormatChange($changedFormat),
+		);
 	}
 
 	public function testRefusesAPatternThatCannotBeCompiled(): void {
