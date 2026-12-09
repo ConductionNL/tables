@@ -466,14 +466,15 @@ class ColumnService extends SuperService {
 				$updatedColumn = $this->mapper->update($item);
 				// stored values are kept when they fail the new criteria; the count tells how many do:
 				// the values (elements of an array) that fail the format, plus the array cells that
-				// hold more elements than a lowered limit allows
+				// hold more elements than a lowered limit allows. When one of the counts fails there
+				// is no count: the other one alone would be too low
 				$failingValuesCount = $checksValuesDifferently ? $this->countFailingValues($updatedColumn) : null;
 				if ($lowersMaxItems) {
 					$cellsOverTheLimit = $this->countCellsOverTheLimit($updatedColumn);
-					$failingValuesCount = $cellsOverTheLimit === null ? null : ($failingValuesCount ?? 0) + $cellsOverTheLimit;
+					$failingValuesCount = $failingValuesCount === false || $cellsOverTheLimit === false ? false : ($failingValuesCount ?? 0) + $cellsOverTheLimit;
 				}
 				if ($checksValuesDifferently || $lowersMaxItems) {
-					$updatedColumn->setFailingValuesCount($failingValuesCount);
+					$updatedColumn->setFailingValuesCount($failingValuesCount === false ? null : $failingValuesCount);
 				}
 
 				$this->activityManager->triggerEvent(
@@ -620,26 +621,30 @@ class ColumnService extends SuperService {
 	/**
 	 * The count is only informative and the column is already stored, so a failure to count is
 	 * logged and leaves the count out instead of failing the update.
+	 *
+	 * @return int|null|false null when the column has no format to check, false when the count failed
 	 */
-	private function countFailingValues(Column $column): ?int {
+	private function countFailingValues(Column $column): int|null|false {
 		try {
 			return $this->formatValueValidator->countFailingValues($column);
 		} catch (Exception $e) {
 			$this->logger->error('Could not count the values of column ' . $column->getId() . ' that fail its criteria', ['exception' => $e]);
-			return null;
+			return false;
 		}
 	}
 
 	/**
 	 * Like countFailingValues(): a failure to count the array cells over a lowered limit is logged
 	 * and leaves the count out.
+	 *
+	 * @return int|false false when the count failed
 	 */
-	private function countCellsOverTheLimit(Column $column): ?int {
+	private function countCellsOverTheLimit(Column $column): int|false {
 		try {
 			return $this->formatValueValidator->countCellsOverTheLimit($column);
 		} catch (Exception $e) {
 			$this->logger->error('Could not count the cells of column ' . $column->getId() . ' that hold more elements than allowed', ['exception' => $e]);
-			return null;
+			return false;
 		}
 	}
 

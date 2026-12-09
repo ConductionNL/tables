@@ -39,6 +39,7 @@ class ColumnServiceFormatTest extends TestCase {
 	private ColumnService $service;
 	private bool $countingFails = false;
 	private bool $countingCellsFails = false;
+	private bool $formatHasNoValuesToCheck = false;
 	private ?Column $insertedColumn = null;
 
 	protected function setUp(): void {
@@ -73,11 +74,12 @@ class ColumnServiceFormatTest extends TestCase {
 		);
 
 		$formatValueValidator = $this->createMock(FormatValueValidator::class);
-		$formatValueValidator->method('countFailingValues')->willReturnCallback(function (): int {
+		$formatValueValidator->method('countFailingValues')->willReturnCallback(function (): ?int {
 			if ($this->countingFails) {
 				throw new \OCP\DB\Exception('The cells cannot be read');
 			}
-			return 3;
+			// the validator returns null when the column has no format it checks
+			return $this->formatHasNoValuesToCheck ? null : 3;
 		});
 		$formatValueValidator->method('countCellsOverTheLimit')->willReturnCallback(function (): int {
 			if ($this->countingCellsFails) {
@@ -437,6 +439,25 @@ class ColumnServiceFormatTest extends TestCase {
 
 		$this->assertSame(2, $column->getArrayMaxItems());
 		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
+	}
+
+	public function testAFailedCountOfTheFailingValuesLeavesTheCountOutWhenTheCellsAreCounted(): void {
+		$this->givenStoredArrayColumn(10, null);
+		$this->countingFails = true;
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(2, $column->getArrayMaxItems());
+		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
+	}
+
+	public function testLoweringTheLimitWithoutAFormatToCheckCountsOnlyTheCells(): void {
+		$this->givenStoredArrayColumn(10, null);
+		$this->formatHasNoValuesToCheck = true;
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(4, $column->jsonSerialize()['failingValuesCount']);
 	}
 
 	public function testRaisingOrKeepingTheLimitOfAnArrayCountsNothing(): void {
