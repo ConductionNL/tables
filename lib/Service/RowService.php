@@ -64,6 +64,7 @@ class RowService extends SuperService {
 		private readonly RowVisibilityService $rowVisibility,
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly RowObjectInputConverter $rowObjectInputConverter,
+		private readonly FormatValueValidator $formatValueValidator,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -618,6 +619,18 @@ class RowService extends SuperService {
 			if ($isStrict && $this->isBlankedByParsing($entry['value'], $parsedValue)) {
 				$errors[RowObjectInputConverter::nameOf($column)] = 'The value cannot be stored in a column of type ' . $column->getType() . ($column->getSubtype() ? '/' . $column->getSubtype() : '') . '.';
 				continue;
+			}
+			try {
+				$this->formatValueValidator->validate($column, $parsedValue);
+			} catch (BadRequestError $e) {
+				if (!$isStrict) {
+					throw $e;
+				}
+				$errors[RowObjectInputConverter::nameOf($column)] = $e->translatedMessage ?: $e->getMessage();
+				continue;
+			} catch (Exception $e) {
+				$this->logger->error($e->getMessage(), ['exception' => $e]);
+				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
 			$out->add((int)$entry['columnId'], $parsedValue);
 		}

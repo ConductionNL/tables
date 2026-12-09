@@ -77,6 +77,39 @@ class FormatRuleEvaluatorTest extends TestCase {
 		}
 	}
 
+	public function testEveryCoreRuleIsAValidRule(): void {
+		foreach (self::coreRules() as $rule) {
+			$this->evaluator->assertValidRule($rule);
+		}
+		$this->addToAssertionCount(1);
+	}
+
+	/**
+	 * @param array<array-key, mixed> $rule
+	 * @dataProvider invalidRules
+	 */
+	public function testRefusesAnInvalidRule(array $rule): void {
+		$this->expectException(FormatRuleError::class);
+
+		$this->evaluator->assertValidRule($rule);
+	}
+
+	/**
+	 * @return array<string, array{array<array-key, mixed>}>
+	 */
+	public static function invalidRules(): array {
+		return [
+			'a list instead of an operation' => [[['var' => 'value']]],
+			'two operations' => [['match' => [['var' => 'value'], 'a'], 'chars' => [['var' => 'value']]]],
+			'an unknown operation' => [['nope' => [1]]],
+			'log, which has side effects' => [['!!' => [['log' => [['var' => 'value']]]]]],
+			'method, which calls methods in the browser' => [['method' => [['var' => 'value'], 'toUpperCase']]],
+			'a nested forbidden operation' => [['and' => [true, ['if' => [true, ['method' => ['x', 'y']], false]]]]],
+			'an invalid pattern' => [['match' => [['var' => 'value'], '(']]],
+			'an invalid flag' => [['match' => [['var' => 'value'], 'a', 'g']]],
+		];
+	}
+
 	/**
 	 * @return iterable<string, array{string, mixed, bool}>
 	 */
@@ -97,6 +130,40 @@ class FormatRuleEvaluatorTest extends TestCase {
 	public static function operationVectors(): iterable {
 		foreach (self::vectors()['operations'] as $vector) {
 			yield $vector['description'] => [$vector];
+		}
+	}
+
+	public function testKeepsALowerBacktrackLimit(): void {
+		$previousLimit = ini_get('pcre.backtrack_limit');
+		ini_set('pcre.backtrack_limit', '1000');
+		try {
+			// needs more than 1,000 but fewer than 100,000 backtracking steps
+			$value = str_repeat('a', 12) . 'b';
+			try {
+				$this->evaluator->evaluate(['match' => [['var' => 'value'], '^(a|a)+$']], $value);
+				$this->fail('The pattern ran past the lower backtrack limit');
+			} catch (FormatRuleError) {
+			}
+			$this->assertSame('1000', ini_get('pcre.backtrack_limit'));
+		} finally {
+			ini_set('pcre.backtrack_limit', (string)$previousLimit);
+		}
+	}
+
+	public function testAPatternThatBacktracksWithoutEndFailsBeforePhpsDefaultLimit(): void {
+		$previousLimit = ini_get('pcre.backtrack_limit');
+		ini_set('pcre.backtrack_limit', '1000000');
+		try {
+			// needs more than 100,000 but fewer than 1,000,000 backtracking steps
+			$value = str_repeat('a', 17) . 'b';
+			try {
+				$this->evaluator->evaluate(['match' => [['var' => 'value'], '^(a|a)+$']], $value);
+				$this->fail('The pattern ran past the lowered backtrack limit');
+			} catch (FormatRuleError) {
+			}
+			$this->assertSame('1000000', ini_get('pcre.backtrack_limit'));
+		} finally {
+			ini_set('pcre.backtrack_limit', (string)$previousLimit);
 		}
 	}
 

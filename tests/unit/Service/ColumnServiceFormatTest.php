@@ -21,6 +21,7 @@ use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
@@ -36,6 +37,7 @@ class ColumnServiceFormatTest extends TestCase {
 
 	private ColumnMapper&MockObject $columnMapper;
 	private ColumnService $service;
+	private bool $countingFails = false;
 	private ?Column $insertedColumn = null;
 
 	protected function setUp(): void {
@@ -43,7 +45,7 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->columnMapper->method('findAllByTable')->willReturn([]);
 		$this->columnMapper->method('insert')->willReturnCallback(function (Column $column): Column {
 			// importColumn returns the id the database gave the column
-			$column->setId($column->getId() ?? 1);
+			$column->setId(5);
 			$this->insertedColumn = $column;
 			return $column;
 		});
@@ -69,6 +71,19 @@ class ColumnServiceFormatTest extends TestCase {
 			static fn (string $technicalName, string $columnType): ?Format => $technicalName === 'email' && $columnType === Column::TYPE_TEXT ? $email : null,
 		);
 
+		$formatValueValidator = $this->createMock(FormatValueValidator::class);
+		$formatValueValidator->method('countFailingValues')->willReturnCallback(function (): int {
+			if ($this->countingFails) {
+				throw new \OCP\DB\Exception('The cells cannot be read');
+			}
+			return 3;
+		});
+		$formatValueValidator->method('assertPatternIsUsable')->willReturnCallback(static function (string $pattern): void {
+			if ($pattern === '(') {
+				throw new BadRequestError('The allowed pattern ( cannot be used');
+			}
+		});
+
 		$this->service = new ColumnService(
 			$permissionsService,
 			$this->createMock(LoggerInterface::class),
@@ -84,6 +99,7 @@ class ColumnServiceFormatTest extends TestCase {
 			new ColumnDtoValidator(),
 			$this->createMock(AuditLogServiceInterface::class),
 			$formatService,
+			$formatValueValidator,
 		);
 	}
 
@@ -192,6 +208,51 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->assertNull($column->getFormat());
 	}
 
+	public function testChangingToAFormatReportsHowManyStoredValuesFailIt(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, null);
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email'));
+
+		$this->assertSame(3, $column->jsonSerialize()['failingValuesCount']);
+	}
+
+	public function testAnUpdateThatKeepsTheCriteriaReportsNoCount(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(title: 'Mail', format: 'email'));
+
+		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
+	}
+
+	public function testRefusesAnAllowedPatternThatCannotBeUsed(): void {
+		$this->expectException(BadRequestError::class);
+
+		$this->service->create('alice', self::TABLE_ID, null, new ColumnDto(title: 'Contact', technicalName: 'contact', type: Column::TYPE_TEXT, subtype: Column::SUBTYPE_TEXT_LINE, textAllowedPattern: '(', format: 'email'));
+	}
+
+	public function testAFailedCountLeavesTheCountOutButKeepsTheUpdate(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, null);
+		$this->countingFails = true;
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email'));
+
+		$this->assertSame('email', $column->getFormat());
+		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
+	}
+
+	public function testImportsAColumnWithoutAnAllowedPatternThatCannotBeUsed(): void {
+		$this->service->importColumn($this->importedTable(), $this->importedColumn('('));
+
+		$this->assertNull($this->insertedColumn?->getTextAllowedPattern());
+		$this->assertSame('email', $this->insertedColumn?->getFormat());
+	}
+
+	public function testImportsAUsableAllowedPattern(): void {
+		$this->service->importColumn($this->importedTable(), $this->importedColumn('^[a-z]+@'));
+
+		$this->assertSame('^[a-z]+@', $this->insertedColumn?->getTextAllowedPattern());
+	}
+
 	public function testRefusesAnExplicitFormatOnASubtypeWithoutFormats(): void {
 		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
 
@@ -208,6 +269,28 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->expectExceptionMessage('There is no format email for columns of type number.');
 
 		$this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_NUMBER, subtype: '', format: 'email'));
+	}
+
+	private function importedTable(): Table {
+		$table = new Table();
+		$table->setId(self::TABLE_ID);
+		$table->setOwnership('alice');
+		return $table;
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function importedColumn(string $allowedPattern): array {
+		return [
+			'title' => 'Contact', 'technicalName' => 'contact', 'createdAt' => '2026-01-01 00:00:00', 'lastEditAt' => '2026-01-01 00:00:00',
+			'type' => Column::TYPE_TEXT, 'subtype' => Column::SUBTYPE_TEXT_LINE, 'format' => 'email', 'mandatory' => false, 'description' => '',
+			'numberDefault' => null, 'numberMin' => null, 'numberMax' => null, 'numberDecimals' => null, 'numberPrefix' => null, 'numberSuffix' => null,
+			'textDefault' => null, 'textAllowedPattern' => $allowedPattern, 'textMaxLength' => null, 'textUnique' => false,
+			'selectionOptions' => [], 'selectionDefault' => null, 'datetimeDefault' => null, 'usergroupDefault' => [],
+			'usergroupMultipleItems' => false, 'usergroupSelectUsers' => false, 'usergroupSelectGroups' => false, 'usergroupSelectTeams' => false,
+			'showUserStatus' => false, 'customSettings' => [],
+		];
 	}
 
 	public function testImportKeepsAFormatThatIsNotInstalled(): void {
