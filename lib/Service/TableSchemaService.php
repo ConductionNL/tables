@@ -341,7 +341,7 @@ class TableSchemaService {
 			return $to;
 		}
 		$hasReference = RelationTargetService::referenceIn($to['customSettings']) !== null;
-		$to['customSettings'] = $this->relationTargetService->importSettings($to['customSettings'], $column->getCustomSettingsArray(), $userId, $importedTable);
+		$to['customSettings'] = $this->relationTargetService->importSettings($to['customSettings'], $column->getCustomSettingsArray(), $userId, $importedTable, $column->getTitle());
 		if ($hasReference && !isset($to['customSettings'][Column::RELATION_TARGET_ID])) {
 			$unresolved[] = (string)$column->getTechnicalName();
 		}

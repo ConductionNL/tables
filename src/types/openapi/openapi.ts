@@ -642,7 +642,7 @@ export type paths = {
         /**
          * [api v2] Create a table from a JSON Schema
          * @description Accepts JSON Schema 2020-12 and draft-07. Format definitions the schema carries are installed as custom formats when they are missing. When one differs from an installed format, an administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace; for anyone else the installed format is kept and a warning says so. Columns whose format stays missing keep their subtype and are broken.
-         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets. A relation unlinks when its x-tables-custom-settings have no relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is refused.
+         *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets. A relation unlinks when its x-tables-custom-settings have no relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is refused. relationOnTargetDelete may only be cascade or restrict when the user may delete rows in the target.
          */
         readonly post: operations["table_schema-import-as-new-table"];
         readonly delete?: never;
@@ -682,7 +682,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table. A relation with several targets cannot become one with a single target while a row holds more than one. An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does not state them, as in a schema exported before relations had them.
+         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table. A relation with several targets cannot become one with a single target while a row holds more than one. An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does not state them, as in a schema exported before relations had them. relationOnTargetDelete may only become cascade or restrict, or point at another target, when the user may delete rows in the target.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -1025,7 +1025,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import the scheme of a context
-         * @description Relation targets are resolved once all tables and views of the scheme exist: to a table or view the import created, else by uuid, else by the slugs of its application and of itself, and only to one the user can read. A target that does not resolve leaves the column without one.
+         * @description Relation targets are resolved once all tables and views of the scheme exist: to a table or view the import created, else by uuid, else by the slugs of its application and of itself, and only to one the user can read. A target that does not resolve leaves the column without one. A relation whose relationOnTargetDelete is cascade or restrict is refused unless the user may delete rows in its target.
          */
         readonly post: operations["context-import-scheme"];
         readonly delete?: never;

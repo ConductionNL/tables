@@ -101,7 +101,8 @@ class TableSchemaController extends AOCSController {
 	 * list holds several targets, a string one, also in a schema exported before relations could
 	 * hold several targets. A relation unlinks when its x-tables-custom-settings have no
 	 * relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is
-	 * refused.
+	 * refused. relationOnTargetDelete may only be cascade or restrict when the user may delete rows
+	 * in the target.
 	 *
 	 * @param array<string, mixed> $schema The JSON Schema of the table
 	 * @param array<string, string> $resolution keep or replace, by technical name of a format
@@ -166,7 +167,9 @@ class TableSchemaController extends AOCSController {
 	 * a table; a relation to the table the schema was exported from points at this table. A relation
 	 * with several targets cannot become one with a single target while a row holds more than one.
 	 * An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does
-	 * not state them, as in a schema exported before relations had them.
+	 * not state them, as in a schema exported before relations had them. relationOnTargetDelete may
+	 * only become cascade or restrict, or point at another target, when the user may delete rows in
+	 * the target.
 	 *
 	 * @param int $id Table ID
 	 * @param array<string, mixed> $schema The JSON Schema of the table

@@ -350,7 +350,9 @@ class ContextController extends AOCSController {
 	 *
 	 * Relation targets are resolved once all tables and views of the scheme exist: to a table or view
 	 * the import created, else by uuid, else by the slugs of its application and of itself, and only
-	 * to one the user can read. A target that does not resolve leaves the column without one.
+	 * to one the user can read. A target that does not resolve leaves the column without one. A
+	 * relation whose relationOnTargetDelete is cascade or restrict is refused unless the user may
+	 * delete rows in its target.
 	 *
 	 * @param int $contextId ID of the context
 	 * @param string $name Title of the context

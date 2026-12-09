@@ -811,7 +811,7 @@ class TableService extends SuperService {
 				throw new BadRequestError('Column with id ' . $fromColumn['id'] . ' does not belong to table with id ' . $tableId);
 			}
 			if ($updateColumn->getType() === Column::TYPE_RELATION && is_array($toColumn['customSettings'] ?? null)) {
-				$toColumn['customSettings'] = $this->relationTargetService->importSettings($toColumn['customSettings'], $updateColumn->getCustomSettingsArray(), $userId, $importedNodes);
+				$toColumn['customSettings'] = $this->relationTargetService->importSettings($toColumn['customSettings'], $updateColumn->getCustomSettingsArray(), $userId, $importedNodes, $updateColumn->getTitle());
 			}
 			$this->columnService->update($fromColumn['id'], $userId, ColumnDto::createFromArray($toColumn));
 		}
