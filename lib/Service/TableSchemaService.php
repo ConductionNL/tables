@@ -277,6 +277,9 @@ class TableSchemaService {
 			if ($incoming['type'] !== $column->getType()) {
 				throw new BadRequestError($this->l->t('The property %1$s would change the column %2$s from %3$s to %4$s, which an import cannot do.', [(string)$incoming['technicalName'], $column->getTitle(), $column->getType(), (string)$incoming['type']]));
 			}
+			if ($column->getType() === Column::TYPE_RELATION && is_array($incoming['customSettings']) && is_array($currentParsed[$index]['customSettings'])) {
+				$incoming['customSettings'] = RelationTargetService::withStoredDeleteBehaviours($incoming['customSettings'], $currentParsed[$index]['customSettings']);
+			}
 			$differences = [];
 			foreach (self::COMPARED_FIELDS as $field) {
 				if ($currentParsed[$index][$field] != $incoming[$field]) {

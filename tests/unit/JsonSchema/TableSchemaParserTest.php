@@ -45,7 +45,7 @@ class TableSchemaParserTest extends TestCase {
 			], [
 				$column['title'], $column['type'], $column['subtype'], $column['format'], $column['mandatory'], $column['uuid'],
 			], $original->getTechnicalName());
-			$expectedSettings = RelationTargetService::withoutTarget($original->getCustomSettingsArray());
+			$expectedSettings = RelationTargetService::withDeleteBehaviours($original, RelationTargetService::withoutTarget($original->getCustomSettingsArray()));
 			if ($original->getType() === 'relation') {
 				$expectedSettings['relationTarget'] = SchemaFixtures::relationTargets()[$original->getId()];
 			}

@@ -48,6 +48,12 @@ class RelationTargetService {
 		Column::RELATION_TARGET_SET_BY,
 	];
 
+	/** The keys of custom settings that say what a delete does to linked rows */
+	private const DELETE_SETTINGS = [
+		Column::RELATION_ON_DELETE,
+		Column::RELATION_ON_TARGET_DELETE,
+	];
+
 	public function __construct(
 		private readonly TableMapper $tableMapper,
 		private readonly ViewMapper $viewMapper,
@@ -67,7 +73,7 @@ class RelationTargetService {
 	 * @throws InternalError
 	 */
 	public function exportSettings(Column $column, ?string $userId, ?int $applicationId = null): array {
-		$settings = self::withoutTarget($column->getCustomSettingsArray());
+		$settings = self::withDeleteBehaviours($column, self::withoutTarget($column->getCustomSettingsArray()));
 		$reference = $this->reference($column, $userId, $applicationId);
 		if ($reference !== null) {
 			$settings[self::REFERENCE] = $reference;
@@ -110,6 +116,35 @@ class RelationTargetService {
 			$reference['labelColumn'] = $labelColumn;
 		}
 		return $reference;
+	}
+
+	/**
+	 * Custom settings of a relation as an export carries them: what a delete does to linked rows
+	 * is stated, also when it unlinks, so that an import can tell it from an export without it.
+	 *
+	 * @param array<array-key, mixed> $settings
+	 * @return array<array-key, mixed>
+	 */
+	public static function withDeleteBehaviours(Column $column, array $settings): array {
+		if ($column->getType() !== Column::TYPE_RELATION) {
+			return $settings;
+		}
+		foreach (self::DELETE_SETTINGS as $deleteSetting) {
+			$settings[$deleteSetting] = $column->getRelationDeleteBehaviour($deleteSetting);
+		}
+		return $settings;
+	}
+
+	/**
+	 * Imported custom settings of an existing relation, which keeps what a delete does to linked
+	 * rows where the import does not state it: it comes from an export that did not have it yet.
+	 *
+	 * @param array<array-key, mixed> $incoming
+	 * @param array<array-key, mixed> $stored
+	 * @return array<array-key, mixed>
+	 */
+	public static function withStoredDeleteBehaviours(array $incoming, array $stored): array {
+		return $incoming + array_intersect_key($stored, array_flip(self::DELETE_SETTINGS));
 	}
 
 	/**
@@ -168,7 +203,8 @@ class RelationTargetService {
 	/**
 	 * Custom settings an import sets on an existing column: the reference resolved to ids, or no
 	 * target when it does not resolve. Settings without a reference come from an export that did
-	 * not have one yet; their ids cannot be trusted, so the column keeps the target it has.
+	 * not have one yet; their ids cannot be trusted, so the column keeps the target it has. Settings
+	 * without a delete behaviour keep the stored one.
 	 *
 	 * @param array<array-key, mixed> $incoming
 	 * @param array<array-key, mixed> $stored
@@ -177,7 +213,7 @@ class RelationTargetService {
 	 * @throws InternalError
 	 */
 	public function importSettings(array $incoming, array $stored, string $userId, array $importedNodes = []): array {
-		$settings = self::withoutTarget($incoming);
+		$settings = self::withStoredDeleteBehaviours(self::withoutTarget($incoming), $stored);
 		if (!array_key_exists(self::REFERENCE, $incoming)) {
 			return $settings + array_intersect_key($stored, array_flip(self::TARGET_SETTINGS));
 		}

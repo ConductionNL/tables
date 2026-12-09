@@ -618,7 +618,7 @@ export type paths = {
         /**
          * [api v2] Export a table as JSON Schema
          * @description The schema describes a row with one property per column, named as in the object shape. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead.
-         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application, and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings.
+         *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application, and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings, also when it unlinks.
          *     An array column is a list whose items describe one element as a column of the element type, with its format, and whose maxItems is the number of elements a cell can hold.
          */
         readonly get: operations["table_schema-export"];
@@ -662,7 +662,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a JSON Schema into a table
-         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.
+         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name. A relation delete behaviour the schema does not state is no change.
          */
         readonly post: operations["table_schema-preview-changes"];
         readonly delete?: never;
@@ -682,7 +682,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table. A relation with several targets cannot become one with a single target while a row holds more than one.
+         * @description Applies what the preview shows: columns the schema has are changed, new ones are added and columns it does not have are removed. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table. A relation with several targets cannot become one with a single target while a row holds more than one. An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does not state them, as in a schema exported before relations had them.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -983,7 +983,7 @@ export type paths = {
         };
         /**
          * [api v2] Export the scheme of a context
-         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it, and its label column by uuid and technical name. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, stays in customSettings; without them a relation unlinks.
+         * @description The target of a relation column is not exported by id but as customSettings.relationTarget: its type and uuid, the slugs of this application and of the target in it when the target is in it, and its label column by uuid and technical name. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in customSettings, also when it unlinks. An import keeps them of an existing relation when the scheme does not state them, and a new relation without them unlinks.
          */
         readonly get: operations["context-export-scheme"];
         readonly put?: never;

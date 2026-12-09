@@ -113,7 +113,7 @@ class TableSchemaExporter {
 		$property['x-tables-type'] = $column->getType();
 		$property['x-tables-subtype'] = (string)$column->getSubtype();
 		// the target of a relation is stored by ids of this instance, so it travels as a reference
-		$customSettings = RelationTargetService::withoutTarget($column->getCustomSettingsArray());
+		$customSettings = RelationTargetService::withDeleteBehaviours($column, RelationTargetService::withoutTarget($column->getCustomSettingsArray()));
 		if ($customSettings !== []) {
 			$property['x-tables-custom-settings'] = $customSettings;
 		}

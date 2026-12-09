@@ -175,7 +175,7 @@ class RelationTargetServiceTest extends TestCase {
 		$this->table(3, self::PEOPLE_UUID);
 		$column = $this->relation(7, 'table', 3, 12);
 
-		$this->assertSame(['width' => 200, 'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID]], $this->service->exportSettings($column, 'alice'));
+		$this->assertSame(['width' => 200, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink', 'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID]], $this->service->exportSettings($column, 'alice'));
 	}
 
 	public function testAnImportResolvesByUuidFirst(): void {
@@ -391,19 +391,42 @@ class RelationTargetServiceTest extends TestCase {
 		);
 	}
 
-	public function testAnImportWithoutDeleteBehavioursUnlinks(): void {
+	public function testAnImportWithoutDeleteBehavioursKeepsTheStoredOnes(): void {
 		$this->readableTable(300, self::PEOPLE_UUID);
 		$this->column(301, 300, self::NAME_UUID, 'full_name');
 		$incoming = ['relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID, 'technicalName' => 'full_name']]];
-		$stored = [Column::RELATION_ON_DELETE => 'cascade', 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301];
+		$stored = [Column::RELATION_ON_DELETE => 'cascade', Column::RELATION_ON_TARGET_DELETE => 'restrict', 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301];
 
 		$settings = $this->service->importSettings($incoming, $stored, 'bob');
 
-		$column = new Column();
-		$column->setType(Column::TYPE_RELATION);
-		$column->setCustomSettings(json_encode($settings));
-		$this->assertSame(Column::RELATION_DELETE_UNLINK, $column->getRelationDeleteBehaviour(Column::RELATION_ON_DELETE));
-		$this->assertSame(Column::RELATION_DELETE_UNLINK, $column->getRelationDeleteBehaviour(Column::RELATION_ON_TARGET_DELETE));
+		$this->assertSame('cascade', $settings[Column::RELATION_ON_DELETE]);
+		$this->assertSame('restrict', $settings[Column::RELATION_ON_TARGET_DELETE]);
+	}
+
+	public function testAnImportThatSaysUnlinkResetsTheStoredDeleteBehaviours(): void {
+		$this->readableTable(300, self::PEOPLE_UUID);
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
+		$incoming = [
+			Column::RELATION_ON_DELETE => 'unlink',
+			Column::RELATION_ON_TARGET_DELETE => 'unlink',
+			'relationTarget' => ['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'labelColumn' => ['uuid' => self::NAME_UUID, 'technicalName' => 'full_name']],
+		];
+		$stored = [Column::RELATION_ON_DELETE => 'cascade', Column::RELATION_ON_TARGET_DELETE => 'restrict', 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301];
+
+		$settings = $this->service->importSettings($incoming, $stored, 'bob');
+
+		$this->assertSame('unlink', $settings[Column::RELATION_ON_DELETE]);
+		$this->assertSame('unlink', $settings[Column::RELATION_ON_TARGET_DELETE]);
+	}
+
+	public function testARelationThatUnlinksExportsItsDeleteBehavioursExplicitly(): void {
+		$this->readableTable(300, self::PEOPLE_UUID);
+		$this->column(301, 300, self::NAME_UUID, 'full_name');
+
+		$exported = $this->service->exportSettings($this->relation(1, 'table', 300, 301), 'alice');
+
+		$this->assertSame('unlink', $exported[Column::RELATION_ON_DELETE]);
+		$this->assertSame('unlink', $exported[Column::RELATION_ON_TARGET_DELETE]);
 	}
 
 	public function testSeveralTargetsTravelWithTheReferenceToAnotherInstance(): void {
@@ -425,11 +448,11 @@ class RelationTargetServiceTest extends TestCase {
 
 		$this->assertTrue($this->service->attach(400, RelationTargetService::referenceIn($exported), 'bob'));
 		$this->assertSame(
-			['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301, 'targetSetBy' => 'bob'],
+			['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink', 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301, 'targetSetBy' => 'bob'],
 			$this->updated[0]->getCustomSettingsArray(),
 		);
 		$this->assertSame(
-			['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301],
+			['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink', 'relationType' => 'table', 'targetId' => 300, 'labelColumn' => 301],
 			$this->service->importSettings($exported, ['relationType' => 'table', 'targetId' => 5], 'bob'),
 			'an existing column takes the number of targets of the import',
 		);
