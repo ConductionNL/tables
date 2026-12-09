@@ -47,6 +47,18 @@
 						]
 					},
 					{
+						"!": [
+							{
+								"match": [
+									{
+										"var": "value"
+									},
+									"^[0-9]{0,7}([0-9])\\1\\1"
+								]
+							}
+						]
+					},
+					{
 						"===": [
 							{
 								"+": [
@@ -1270,116 +1282,10 @@
 							},
 							"00000"
 						]
-					},
-					{
-						"===": [
-							{
-								"%": [
-									{
-										"-": [
-											11,
-											{
-												"reduce": [
-													{
-														"chars": [
-															{
-																"substr": [
-																	{
-																		"var": "value"
-																	},
-																	2,
-																	8
-																]
-															}
-														]
-													},
-													{
-														"%": [
-															{
-																"*": [
-																	2,
-																	{
-																		"if": [
-																			{
-																				"===": [
-																					{
-																						"%": [
-																							{
-																								"+": [
-																									{
-																										"*": [
-																											1,
-																											{
-																												"var": "current"
-																											}
-																										]
-																									},
-																									{
-																										"var": "accumulator"
-																									}
-																								]
-																							},
-																							10
-																						]
-																					},
-																					0
-																				]
-																			},
-																			10,
-																			{
-																				"%": [
-																					{
-																						"+": [
-																							{
-																								"*": [
-																									1,
-																									{
-																										"var": "current"
-																									}
-																								]
-																							},
-																							{
-																								"var": "accumulator"
-																							}
-																						]
-																					},
-																					10
-																				]
-																			}
-																		]
-																	}
-																]
-															},
-															11
-														]
-													},
-													10
-												]
-											}
-										]
-									},
-									10
-								]
-							},
-							{
-								"*": [
-									1,
-									{
-										"substr": [
-											{
-												"var": "value"
-											},
-											10,
-											1
-										]
-									}
-								]
-							}
-						]
 					}
 				]
 			},
-			"note": "Format from the BZSt notice, BStBl 2024 I p. 1269: DE + 9 digits (structured like the USt-IdNr) + '-' + 5-digit Unterscheidungsmerkmal (first 00001). The MOD 11,10 check on the 9 digits is inferred from 'entspricht im Aufbau der USt-IdNr'; certain for W-IdNrs derived from a USt-IdNr, not stated for newly issued ones."
+			"note": "Format from the BZSt notice, BStBl 2024 I p. 1269: DE + 9 digits + '-' + 5-digit Unterscheidungsmerkmal, the first being 00001. Only the shape is checked: the notice does not state a check digit for newly issued numbers."
 		}
 	}
 }
