@@ -61,7 +61,7 @@ class TableSchemaArrayColumnTest extends TestCase {
 
 		$property = $this->export($emails)['emails'];
 
-		$this->assertSame('array', $property['type']);
+		$this->assertSame(['array', 'null'], $property['type'], 'not mandatory');
 		$this->assertSame(5, $property['maxItems']);
 		$this->assertSame(['type' => 'string', 'maxLength' => 80, 'format' => 'email', 'x-tables-format' => 'email', 'x-tables-broken' => true], $property['items']);
 		$this->assertSame([Column::TYPE_ARRAY, 'text-line'], [$property['x-tables-type'], $property['x-tables-subtype']]);
