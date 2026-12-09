@@ -124,6 +124,14 @@ class RowObjectInputConverter {
 			// looks up before an id, so it is never taken as unchanged and is resolved on write
 			return is_int($given) && $given === (int)$stored;
 		}
+		if ($column->isMultiRelation() && is_array($given)) {
+			// as for one target: a target is its row id only as an int, a string may be a label
+			foreach ($given as $target) {
+				if (!is_int($target)) {
+					return false;
+				}
+			}
+		}
 		return $this->comparable($column, $given) === $this->comparable($column, $read);
 	}
 
