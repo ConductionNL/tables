@@ -51,6 +51,16 @@ class SeedCoreFormatsTest extends DatabaseTestCase {
 		}
 	}
 
+	public function testInstallsASynonymWithTheRuleOfTheFormatItNames(): void {
+		$this->runSeeder();
+
+		$formats = $this->formatsByName();
+		$this->assertSame('URL', $formats['url']->getLabel());
+		$this->assertSame($formats['uri']->getRule(), $formats['url']->getRule());
+		$this->assertSame($formats['uri']->getType(), $formats['url']->getType());
+		$this->assertSame($formats['uri']->getVersion(), $formats['url']->getVersion());
+	}
+
 	public function testRunningTwiceDoesNotDuplicateFormats(): void {
 		$this->runSeeder();
 		$this->runSeeder();

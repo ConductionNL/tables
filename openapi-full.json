@@ -462,6 +462,7 @@
                 "type": "object",
                 "required": [
                     "created",
+                    "updated",
                     "replaced",
                     "kept",
                     "unchanged",
@@ -469,6 +470,12 @@
                 ],
                 "properties": {
                     "created": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "updated": {
                         "type": "array",
                         "items": {
                             "type": "string"
@@ -524,6 +531,7 @@
                         "enum": [
                             "new",
                             "unchanged",
+                            "refresh",
                             "update",
                             "conflict",
                             "core"
@@ -9017,7 +9025,7 @@
             "get": {
                 "operationId": "table_schema-export",
                 "summary": "[api v2] Export a table as JSON Schema",
-                "description": "The schema describes a row with one property per column, named as in the object shape. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead.",
+                "description": "The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.",
                 "tags": [
                     "table_schema"
                 ],
@@ -9058,28 +9066,8 @@
                             "application/json": {
                                 "schema": {
                                     "type": "object",
-                                    "required": [
-                                        "ocs"
-                                    ],
-                                    "properties": {
-                                        "ocs": {
-                                            "type": "object",
-                                            "required": [
-                                                "meta",
-                                                "data"
-                                            ],
-                                            "properties": {
-                                                "meta": {
-                                                    "$ref": "#/components/schemas/OCSMeta"
-                                                },
-                                                "data": {
-                                                    "type": "object",
-                                                    "additionalProperties": {
-                                                        "type": "object"
-                                                    }
-                                                }
-                                            }
-                                        }
+                                    "additionalProperties": {
+                                        "type": "object"
                                     }
                                 }
                             }
@@ -17001,7 +16989,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid definition",
+                        "description": "Invalid definition, or a change to a format shipped with Tables",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -21391,7 +21379,7 @@
                         }
                     },
                     "400": {
-                        "description": "No such pack, it cannot be read, or a resolution is not keep or replace",
+                        "description": "No such pack, it cannot be read, a resolution is not keep or replace, or it replaces a format of another type",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -21760,7 +21748,7 @@
             "post": {
                 "operationId": "format-preview-update",
                 "summary": "[api v2] Preview a change to a format",
-                "description": "Shows how many columns use the format and how many of their stored values would fail the changed definition, without storing it. Stored values stay readable after the change, but writes of failing values are refused.\nThis endpoint requires admin access",
+                "description": "Shows how many columns use the format and how many of their stored values would fail the changed definition or the column's allowed pattern, without storing it. Stored values stay readable after the change, but writes of failing values are refused.\nThis endpoint requires admin access",
                 "tags": [
                     "format"
                 ],
@@ -21879,7 +21867,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid definition",
+                        "description": "Invalid definition, or a change to a format shipped with Tables",
                         "content": {
                             "application/json": {
                                 "schema": {

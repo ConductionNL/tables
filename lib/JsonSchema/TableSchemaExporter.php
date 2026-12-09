@@ -17,8 +17,9 @@ use OCA\Tables\Service\RowObjectInputConverter;
 use OCP\DB\Exception;
 
 /**
- * Describes a table as a JSON Schema 2020-12 object schema, with one property per column, named as
- * rows are in the object shape. Standard keywords carry what JSON Schema can express; the rest
+ * Describes a table as a JSON Schema 2020-12 object schema, with one property per column under the
+ * name the object shape gives the column, describing the values the column holds; a column that is
+ * not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest
  * travels in x-tables-* keywords, so an export imports back without loss. A relation references
  * its target row by uuid here, where the object shape uses the row id.
  */
@@ -54,10 +55,13 @@ class TableSchemaExporter {
 		$required = [];
 		foreach ($columns as $column) {
 			$name = RowObjectInputConverter::nameOf($column);
-			$properties[$name] = $this->property($column);
+			$property = $this->property($column);
 			if ($column->getMandatory()) {
 				$required[] = $name;
+			} else {
+				$property = self::nullable($property);
 			}
+			$properties[$name] = $property;
 		}
 
 		$schema = [
@@ -104,10 +108,36 @@ class TableSchemaExporter {
 			$property['x-tables-uuid'] = $column->getUuid();
 		}
 		$property['x-tables-type'] = $column->getType();
-		$property['x-tables-subtype'] = (string)$column->getSubtype();
+		$property['x-tables-subtype'] = self::subtypeOf($column);
 		$customSettings = $column->getCustomSettingsArray();
+		// who set the relation target is a user of this instance, which an import replaces anyway
+		unset($customSettings[Column::RELATION_TARGET_SET_BY]);
 		if ($customSettings !== []) {
 			$property['x-tables-custom-settings'] = $customSettings;
+		}
+		return $property;
+	}
+
+	/**
+	 * A text column stored without a subtype is a text line.
+	 */
+	private static function subtypeOf(Column $column): string {
+		$subtype = (string)$column->getSubtype();
+		return $column->getType() === Column::TYPE_TEXT && $subtype === '' ? Column::SUBTYPE_TEXT_LINE : $subtype;
+	}
+
+	/**
+	 * The property with null as one more value it accepts.
+	 *
+	 * @param array<string, mixed> $property
+	 * @return array<string, mixed>
+	 */
+	private static function nullable(array $property): array {
+		if (is_string($property['type'] ?? null)) {
+			$property['type'] = [$property['type'], 'null'];
+		}
+		if (is_array($property['enum'] ?? null)) {
+			$property['enum'][] = null;
 		}
 		return $property;
 	}

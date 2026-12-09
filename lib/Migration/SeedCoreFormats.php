@@ -20,6 +20,10 @@ use Override;
  * Installs the formats shipped with the app, and refreshes them when the app ships a new version.
  * Administrators can only enable or disable these formats, so a refresh keeps that choice.
  *
+ * A shipped format can be a synonym of another one: it names that format in aliasOf instead of
+ * having a type, version and rule of its own, and is installed with the other format's. url is
+ * such a synonym of uri, because some OpenAPI documents write url where they mean uri.
+ *
  * @psalm-type CoreFormatDefinition = array{
  *     technicalName: string,
  *     label: string,
@@ -27,6 +31,15 @@ use Override;
  *     type: string,
  *     version: string,
  *     rule: array<string, mixed>,
+ * }
+ * @psalm-type CoreFormatEntry = array{
+ *     technicalName: string,
+ *     label: string,
+ *     example: ?string,
+ *     aliasOf?: string,
+ *     type?: string,
+ *     version?: string,
+ *     rule?: array<string, mixed>,
  * }
  */
 class SeedCoreFormats implements IRepairStep {
@@ -51,7 +64,7 @@ class SeedCoreFormats implements IRepairStep {
 		}
 
 		$now = $this->timeFactory->getDateTime()->format('Y-m-d H:i:s');
-		foreach ($this->loadDefinitions() as $definition) {
+		foreach (self::loadDefinitions() as $definition) {
 			$installedFormat = $installedFormats[$definition['technicalName']] ?? null;
 			if ($installedFormat === null) {
 				$this->formatMapper->insert($this->createFormat($definition, $now));
@@ -103,11 +116,30 @@ class SeedCoreFormats implements IRepairStep {
 	}
 
 	/**
+	 * The shipped formats, each synonym with the type, version and rule of the format it names.
+	 *
 	 * @return list<CoreFormatDefinition>
 	 */
-	private function loadDefinitions(): array {
-		/** @var list<CoreFormatDefinition> $definitions */
-		$definitions = json_decode((string)file_get_contents(self::DEFINITIONS_FILE), true, flags: JSON_THROW_ON_ERROR);
+	public static function loadDefinitions(): array {
+		/** @var list<CoreFormatEntry> $entries */
+		$entries = json_decode((string)file_get_contents(self::DEFINITIONS_FILE), true, flags: JSON_THROW_ON_ERROR);
+		$entriesByName = array_column($entries, null, 'technicalName');
+
+		$definitions = [];
+		foreach ($entries as $entry) {
+			$source = isset($entry['aliasOf']) ? $entriesByName[$entry['aliasOf']] ?? null : $entry;
+			if ($source === null || isset($source['aliasOf']) || !isset($source['type'], $source['version'], $source['rule'])) {
+				throw new \UnexpectedValueException('The core format ' . $entry['technicalName'] . ' names no format with a rule');
+			}
+			$definitions[] = [
+				'technicalName' => $entry['technicalName'],
+				'label' => $entry['label'],
+				'example' => $entry['example'],
+				'type' => $source['type'],
+				'version' => $source['version'],
+				'rule' => $source['rule'],
+			];
+		}
 		return $definitions;
 	}
 }

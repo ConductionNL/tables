@@ -38,12 +38,11 @@ class TableSchemaParserTest extends TestCase {
 		$imported = array_column($parsed->columns, null, 'technicalName');
 		foreach (SchemaFixtures::columns() as $original) {
 			$column = $imported[$original->getTechnicalName()];
-			$this->assertSame([
-				$original->getTitle(), $original->getType(), $original->getSubtype(), $original->getFormat(), (bool)$original->getMandatory(), $original->getUuid(),
-			], [
-				$column['title'], $column['type'], $column['subtype'], $column['format'], $column['mandatory'], $column['uuid'],
-			], $original->getTechnicalName());
-			$this->assertSame($original->getCustomSettingsArray(), $column['customSettings'], $original->getTechnicalName());
+			$expected = self::importedShapeOf($original);
+			$actual = array_intersect_key($column, $expected);
+			ksort($expected);
+			ksort($actual);
+			$this->assertSame($expected, $actual, $original->getTechnicalName());
 		}
 
 		$this->assertSame(100, $imported['name']['textMaxLength']);
@@ -60,6 +59,54 @@ class TableSchemaParserTest extends TestCase {
 		$this->assertSame('true', $imported['active']['selectionDefault']);
 		$this->assertSame('today', $imported['since']['datetimeDefault']);
 		$this->assertSame([false, true, true], [$imported['owner']['usergroupMultipleItems'], $imported['owner']['usergroupSelectUsers'], $imported['owner']['showUserStatus']]);
+	}
+
+	/**
+	 * What an import has to restore of a column, as ColumnService::importColumn() takes it.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function importedShapeOf(Column $column): array {
+		$customSettings = $column->getCustomSettingsArray();
+		unset($customSettings[Column::RELATION_TARGET_SET_BY]);
+		$shape = [
+			'uuid' => $column->getUuid(),
+			'title' => $column->getTitle(),
+			'description' => (string)$column->getDescription(),
+			'type' => $column->getType(),
+			'subtype' => $column->getType() === Column::TYPE_TEXT && $column->getSubtype() === '' ? Column::SUBTYPE_TEXT_LINE : $column->getSubtype(),
+			'format' => $column->getFormat(),
+			'mandatory' => (bool)$column->getMandatory(),
+			'customSettings' => $customSettings,
+		];
+		return $shape + match ($column->getType()) {
+			Column::TYPE_TEXT => [
+				'textDefault' => $column->getTextDefault(),
+				'textMaxLength' => $column->getTextMaxLength(),
+				'textAllowedPattern' => $column->getTextAllowedPattern(),
+				'textUnique' => (bool)$column->getTextUnique(),
+			],
+			Column::TYPE_NUMBER => [
+				'numberDecimals' => $column->getNumberDecimals() ?? 0,
+				'numberDefault' => $column->getNumberDefault(),
+				'numberPrefix' => (string)$column->getNumberPrefix(),
+				'numberSuffix' => (string)$column->getNumberSuffix(),
+			] + ($column->getSubtype() === '' ? ['numberMin' => $column->getNumberMin(), 'numberMax' => $column->getNumberMax()] : []),
+			Column::TYPE_SELECTION => [
+				'selectionOptions' => $column->getSubtype() === Column::SUBTYPE_SELECTION_CHECK ? null : $column->getSelectionOptionsArray(),
+				'selectionDefault' => $column->getSelectionDefault(),
+			],
+			Column::TYPE_DATETIME => ['datetimeDefault' => (string)$column->getDatetimeDefault()],
+			Column::TYPE_USERGROUP => [
+				'usergroupDefault' => $column->getUsergroupDefaultArray(),
+				'usergroupMultipleItems' => (bool)$column->getUsergroupMultipleItems(),
+				'usergroupSelectUsers' => (bool)$column->getUsergroupSelectUsers(),
+				'usergroupSelectGroups' => (bool)$column->getUsergroupSelectGroups(),
+				'usergroupSelectTeams' => (bool)$column->getUsergroupSelectTeams(),
+				'showUserStatus' => (bool)$column->getShowUserStatus(),
+			],
+			default => [],
+		};
 	}
 
 	public function testAnExportCarriesThePackFormatItUses(): void {
@@ -143,7 +190,77 @@ class TableSchemaParserTest extends TestCase {
 				['type' => 'string', 'x-tables-type' => 'text', 'x-tables-subtype' => 'line', 'x-tables-format' => 'yy.code', 'x-tables-format-definition' => [...$definition, 'rule' => ['match' => [['var' => 'value'], '^[0-9]+$']]]],
 				'The format definition of the property address is not for its format.',
 			],
+			'a definition of another column type' => [
+				['type' => 'string', 'x-tables-type' => 'text', 'x-tables-subtype' => 'line', 'x-tables-format' => 'xx.code', 'x-tables-format-definition' => [...$definition, 'type' => 'number', 'example' => '12', 'rule' => ['>' => [['var' => 'value'], 0]]]],
+				'The format definition of the property address is not for its format.',
+			],
+			'a definition that is no object' => [['x-tables-type' => 'text', 'x-tables-subtype' => 'line', 'x-tables-format' => 'xx.code', 'x-tables-format-definition' => 'xx.code'], 'The property address has an invalid x-tables-format-definition.'],
+			'a reference' => [['$ref' => '#/$defs/address'], 'The property address uses $ref, which cannot be imported.'],
+			'a choice of schemas' => [['anyOf' => [['type' => 'string'], ['type' => 'integer']]], 'The property address uses anyOf, which cannot be imported.'],
+			'a constant' => [['const' => 'home'], 'The property address uses const, which cannot be imported.'],
+			'a dynamic reference' => [['$dynamicRef' => '#node'], 'The property address uses $dynamicRef, which cannot be imported.'],
+			'a negation' => [['not' => ['type' => 'string']], 'The property address uses not, which cannot be imported.'],
+			'a choice of types' => [['type' => ['integer', 'string']], 'The property address has a type that cannot be imported.'],
+			'a null x-tables-type' => [['type' => 'string', 'x-tables-type' => null], 'The property address has an unknown x-tables-type.'],
+			'a null x-tables-subtype' => [['x-tables-type' => 'text', 'x-tables-subtype' => null], 'The property address has an invalid x-tables-subtype.'],
+			'an unknown type' => [['type' => 'text'], 'The property address has a type that cannot be imported.'],
+			'only null' => [['type' => 'null'], 'The property address has a type that cannot be imported.'],
+			'an invalid uuid' => [['x-tables-type' => 'text', 'x-tables-uuid' => 'not-a-uuid'], 'The property address has an invalid x-tables-uuid.'],
+			'settings that are no object' => [['x-tables-type' => 'relation', 'x-tables-custom-settings' => 'table'], 'The property address has an invalid x-tables-custom-settings.'],
+			'decimals that are no integer' => [['x-tables-type' => 'number', 'x-tables-decimals' => '2'], 'The property address has an invalid x-tables-decimals.'],
+			'negative decimals' => [['x-tables-type' => 'number', 'x-tables-decimals' => -1], 'The property address has an invalid x-tables-decimals.'],
+			'a prefix that is no string' => [['x-tables-type' => 'number', 'x-tables-prefix' => 5], 'The property address has an invalid x-tables-prefix.'],
+			'an option without a label' => [['x-tables-type' => 'selection', 'x-tables-options' => [['id' => 1]]], 'The property address has an invalid x-tables-options.'],
+			'an option id twice' => [['x-tables-type' => 'selection', 'x-tables-options' => [['id' => 1, 'label' => 'a'], ['id' => 1, 'label' => 'b']]], 'The property address has an invalid x-tables-options.'],
+			'a default that is no option' => [['x-tables-type' => 'selection', 'x-tables-options' => [['id' => 1, 'label' => 'a']], 'default' => 2], 'The default of the property address is not one of its options.'],
+			'a list as default of a single selection' => [['x-tables-type' => 'selection', 'x-tables-options' => [['id' => 1, 'label' => 'a']], 'default' => [1]], 'The default of the property address is not one of its options.'],
+			'a default that is no enum value' => [['type' => 'string', 'enum' => ['a', 'b'], 'default' => 'c'], 'The default of the property address is not one of its options.'],
+			'a single default of a multiple selection' => [['x-tables-type' => 'selection', 'x-tables-subtype' => 'multi', 'x-tables-options' => [['id' => 1, 'label' => 'a']], 'default' => 1], 'The default of the property address is not one of its options.'],
+			'a usergroup default without type' => [['x-tables-type' => 'usergroup', 'x-tables-usergroup' => ['default' => [['id' => 'alice']]]], 'The property address has an invalid x-tables-usergroup.'],
+			'a usergroup flag that is no boolean' => [['x-tables-type' => 'usergroup', 'x-tables-usergroup' => ['selectUsers' => 'yes']], 'The property address has an invalid x-tables-usergroup.'],
+			'link providers that are no list' => [['x-tables-type' => 'text', 'x-tables-subtype' => 'link', 'x-tables-link-providers' => 'url'], 'The property address has an invalid x-tables-link-providers.'],
+			'a datetime default that is no string' => [['x-tables-type' => 'datetime', 'x-tables-default' => 0], 'The property address has an invalid x-tables-default.'],
 		];
+	}
+
+	public function testRefusesTwoDifferentDefinitionsOfOneFormat(): void {
+		$definition = ['technicalName' => 'xx.code', 'label' => 'Code', 'type' => 'text', 'version' => '1.0.0', 'example' => '1234'];
+		$property = static fn (string $pattern): array => ['x-tables-type' => 'text', 'x-tables-subtype' => 'line', 'x-tables-format' => 'xx.code', 'x-tables-format-definition' => [...$definition, 'rule' => ['match' => [['var' => 'value'], $pattern]]]];
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The property work defines the format xx.code differently than another property.');
+
+		$this->parser->parse(['type' => 'object', 'properties' => ['home' => $property('^[0-9]+$'), 'work' => $property('^[0-9]{4}$')]]);
+	}
+
+	public function testRefusesDefinitionsOfOneFormatThatDifferOnlyInValueTypes(): void {
+		$definition = ['technicalName' => 'xx.count', 'label' => 'Count', 'type' => 'number', 'version' => '1.0.0', 'example' => '2'];
+		$property = static fn (mixed $minimum): array => ['x-tables-type' => 'number', 'x-tables-format' => 'xx.count', 'x-tables-format-definition' => [...$definition, 'rule' => ['>' => [['var' => 'value'], $minimum]]]];
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The property work defines the format xx.count differently than another property.');
+
+		$this->parser->parse(['type' => 'object', 'properties' => ['home' => $property(1), 'work' => $property('1')]]);
+	}
+
+	public function testAnEnumWithNullAndNoTypeIsASelection(): void {
+		$parsed = $this->parser->parse(['type' => 'object', 'properties' => ['size' => ['enum' => ['small', 'large', null], 'default' => null]]]);
+
+		$this->assertSame([Column::TYPE_SELECTION, ''], [$parsed->columns[0]['type'], $parsed->columns[0]['subtype']]);
+		$this->assertSame([['id' => 1, 'label' => 'small'], ['id' => 2, 'label' => 'large']], $parsed->columns[0]['selectionOptions']);
+	}
+
+	public function testATextColumnWithoutSubtypeImportsAsTextLine(): void {
+		$parsed = $this->parser->parse(['type' => 'object', 'properties' => ['nickname' => ['type' => 'string', 'x-tables-type' => 'text', 'x-tables-subtype' => '']]]);
+
+		$this->assertSame(Column::SUBTYPE_TEXT_LINE, $parsed->columns[0]['subtype']);
+	}
+
+	public function testRefusesAnInvalidTableBlock(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The schema has an invalid x-tables-table.');
+
+		$this->parser->parse(['type' => 'object', 'properties' => ['a' => ['type' => 'string']], 'x-tables-table' => ['emoji' => 5]]);
 	}
 
 	public function testRefusesAnotherDialect(): void {

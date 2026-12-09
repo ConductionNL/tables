@@ -339,7 +339,7 @@ namespace OCA\Tables;
  * @psalm-type TablesFormatPackItem = array{
  *     technicalName: string,
  *     label: string,
- *     status: 'new'|'unchanged'|'update'|'conflict'|'core',
+ *     status: 'new'|'unchanged'|'refresh'|'update'|'conflict'|'core',
  *     version: string,
  *     installedVersion: ?string,
  *     installedSource: ?string,
@@ -348,6 +348,7 @@ namespace OCA\Tables;
  * }
  * @psalm-type TablesFormatPackImport = array{
  *     created: list<string>,
+ *     updated: list<string>,
  *     replaced: list<string>,
  *     kept: list<string>,
  *     unchanged: list<string>,
