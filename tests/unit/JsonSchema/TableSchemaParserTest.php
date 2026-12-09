@@ -208,8 +208,8 @@ class TableSchemaParserTest extends TestCase {
 	public static function refusedSchemas(): array {
 		$definition = ['technicalName' => 'xx.code', 'label' => 'Code', 'type' => 'text', 'version' => '1.0.0', 'example' => '1234'];
 		return [
-			'a nested object' => [['type' => 'object', 'properties' => ['street' => ['type' => 'string']]], 'The property address is a nested object'],
-			'a list of objects' => [['type' => 'array', 'items' => ['type' => 'object']], 'The property address is a list'],
+			'an object without properties' => [['type' => 'object'], 'The property address is an object without properties, which cannot be imported.'],
+			'a list of objects without properties' => [['type' => 'array', 'items' => ['type' => 'object']], 'The property address is a list of objects without properties, which cannot be imported.'],
 			'an unknown subtype of a selection' => [['x-tables-type' => 'selection', 'x-tables-subtype' => 'tree'], 'The property address has the subtype tree, which columns of type selection do not have.'],
 			'an unknown subtype of a datetime' => [['x-tables-type' => 'datetime', 'x-tables-subtype' => 'week'], 'columns of type datetime do not have'],
 			'an unknown subtype of a usergroup' => [['x-tables-type' => 'usergroup', 'x-tables-subtype' => 'team'], 'columns of type usergroup do not have'],
@@ -228,7 +228,8 @@ class TableSchemaParserTest extends TestCase {
 				'The format definition of the property address is not for its format.',
 			],
 			'a definition that is no object' => [['x-tables-type' => 'text', 'x-tables-subtype' => 'line', 'x-tables-format' => 'xx.code', 'x-tables-format-definition' => 'xx.code'], 'The property address has an invalid x-tables-format-definition.'],
-			'a reference' => [['$ref' => '#/$defs/address'], 'The property address uses $ref, which cannot be imported.'],
+			// a reference is followed, see TableSchemaNestedTest
+			'a reference to nothing' => [['$ref' => '#/$defs/address'], 'The property address refers to #/$defs/address, which the schema does not have.'],
 			'a choice of schemas' => [['anyOf' => [['type' => 'string'], ['type' => 'integer']]], 'The property address uses anyOf, which cannot be imported.'],
 			'a constant' => [['const' => 'home'], 'The property address uses const, which cannot be imported.'],
 			'a dynamic reference' => [['$dynamicRef' => '#node'], 'The property address uses $dynamicRef, which cannot be imported.'],

@@ -624,6 +624,7 @@ export type paths = {
          * @description The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.
          *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings, also when it unlinks.
          *     An array column is a list whose items describe one element as a column of the element type, with its format, and whose maxItems is the number of elements a cell can hold.
+         *     A relation to a child table, created by importing a nested object or list of objects, holds the schema of the child table: a nested object for a relation with one target, a list of objects for one with several. x-tables-child-table has the uuid, title, description and emoji of the child table and the technical name of the column the relation shows. A child table the user cannot read, or one the relation is already nested in, is a reference as above.
          */
         readonly get: operations["table_schema-export"];
         readonly put?: never;
@@ -647,6 +648,7 @@ export type paths = {
          * [api v2] Create a table from a JSON Schema
          * @description Accepts JSON Schema 2020-12 and draft-07. When an administrator imports, format definitions the schema carries are installed as custom formats when they are missing, and when one differs from an installed format, the administrator gets 409 with those formats and chooses with resolution[{technicalName}]=keep or replace. For anyone else no format is installed or changed and a warning says so. Columns whose format stays missing keep it and are broken.
          *     A relation target is resolved by uuid, then by the slugs of its application and of itself in it, and only to a table or view the user can read; a relation to the table the schema was exported from points at the new table. A target that does not resolve leaves the column without one and is listed in unresolvedRelations; an x-tables-relation-target that is no valid reference is refused. A property with x-tables-relation-target is a relation: a list holds several targets, a string one, also in a schema exported before relations could hold several targets. A relation unlinks when its x-tables-custom-settings have no relationOnDelete or relationOnTargetDelete; another value than unlink, cascade or restrict is refused. relationOnTargetDelete may only be cascade or restrict when the user may delete rows in the target.
+         *     A nested object becomes a relation to one row of a new child table, a list of objects a relation to several; a list of strings, numbers or dates becomes an array column. A child table gets its title from x-tables-child-table, else from the property, else from the parent table and the property name. Deleting a row deletes its child rows, unless x-tables-custom-settings say otherwise. References within the schema, such as #/$defs/Address, are followed; objects nest at most 5 levels deep. The created child tables are in childTables, and columns of child tables are named by their path, such as address.street. When anything fails, nothing is created.
          */
         readonly post: operations["table_schema-import-as-new-table"];
         readonly delete?: never;
@@ -667,6 +669,7 @@ export type paths = {
         /**
          * [api v2] Preview importing a JSON Schema into a table
          * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name. A relation delete behaviour the schema does not state is no change.
+         *     A nested object or list of objects matched to a relation column applies to the child table the column points at: childTables.change shows what changes there, the same way. One matched to a relation to a table that is not its child table is refused. A new one creates a child table: childTables.create lists them and relations the relations to them. Changing a child table needs manage permission on it; without it the preview is refused.
          */
         readonly post: operations["table_schema-preview-changes"];
         readonly delete?: never;
@@ -686,7 +689,8 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a JSON Schema into a table
-         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns by technical name, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has. A relation with several targets cannot become one with a single target while a row holds more than one. An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does not state them, as in a schema exported before relations had them. relationOnTargetDelete may only become cascade or restrict, or point at another target, when the user may delete rows in the target.
+         * @description Applies what the preview shows: columns the schema has are changed and new ones are added. Columns it does not have are removed with their values, so removeColumns has to list exactly those columns: by technical name, and in child tables by path such as address.street, as the preview gives them; otherwise nothing changes and 409 lists them in removeColumns. Formats and relation targets are handled as when creating a table; a relation to the table the schema was exported from points at this table, and a relation column without x-tables-relation-target keeps the target it has. A relation with several targets cannot become one with a single target while a row holds more than one. An existing relation keeps its relationOnDelete and relationOnTargetDelete when the schema does not state them, as in a schema exported before relations had them. relationOnTargetDelete may only become cascade or restrict, or point at another target, when the user may delete rows in the target.
+         *     Child tables are changed and created as the preview shows. The child table of a removed relation column stays. When anything fails, nothing is changed.
          */
         readonly post: operations["table_schema-import-into-table"];
         readonly delete?: never;
@@ -1366,6 +1370,7 @@ export type components = {
                 readonly relationOnDelete?: "unlink" | "cascade" | "restrict";
                 /** @enum {string} */
                 readonly relationOnTargetDelete?: "unlink" | "cascade" | "restrict";
+                readonly relationChildTable?: boolean;
             } | null;
         };
         readonly Context: {
@@ -1532,6 +1537,7 @@ export type components = {
                 readonly relationOnDelete?: "unlink" | "cascade" | "restrict";
                 /** @enum {string} */
                 readonly relationOnTargetDelete?: "unlink" | "cascade" | "restrict";
+                readonly relationChildTable?: boolean;
             } | null;
         };
         readonly PublicRow: {
@@ -1657,25 +1663,60 @@ export type components = {
                 readonly from: string;
                 readonly to: string;
             };
-            readonly columns: {
-                readonly add: readonly components["schemas"]["SchemaColumnSummary"][];
-                readonly modify: readonly {
-                    readonly technicalName: string;
-                    readonly title: string;
-                    readonly changes: {
-                        readonly [key: string]: {
-                            readonly from: Record<string, never>;
-                            readonly to: Record<string, never>;
-                        };
-                    };
-                }[];
-                readonly remove: readonly components["schemas"]["SchemaColumnSummary"][];
+            readonly columns: components["schemas"]["SchemaColumnChanges"];
+            readonly childTables: {
+                readonly create: readonly components["schemas"]["SchemaNewChildTable"][];
+                readonly change: readonly components["schemas"]["SchemaChildTableChanges"][];
             };
+            readonly relations: readonly components["schemas"]["SchemaChildRelation"][];
             readonly formats: readonly components["schemas"]["FormatPackItem"][];
             readonly brokenColumns: readonly string[];
             readonly unresolvedRelations: readonly string[];
             readonly warnings: readonly string[];
             readonly hasChanges: boolean;
+        };
+        readonly SchemaChildRelation: {
+            readonly path: string;
+            readonly title: string;
+            readonly childTable: string;
+            readonly multiple: boolean;
+            readonly onDelete: string;
+        };
+        readonly SchemaChildTableChanges: {
+            readonly path: string;
+            /** Format: int64 */
+            readonly id: number;
+            readonly title: {
+                readonly from: string;
+                readonly to: string;
+            };
+            readonly description: {
+                readonly from: string;
+                readonly to: string;
+            };
+            readonly columns: components["schemas"]["SchemaColumnChanges"];
+            readonly hasChanges: boolean;
+        };
+        readonly SchemaChildTableImport: {
+            readonly path: string;
+            /** Format: int64 */
+            readonly id: number;
+            readonly title: string;
+            readonly created: boolean;
+        };
+        readonly SchemaColumnChanges: {
+            readonly add: readonly components["schemas"]["SchemaColumnSummary"][];
+            readonly modify: readonly {
+                readonly technicalName: string;
+                readonly title: string;
+                readonly changes: {
+                    readonly [key: string]: {
+                        readonly from: Record<string, never>;
+                        readonly to: Record<string, never>;
+                    };
+                };
+            }[];
+            readonly remove: readonly components["schemas"]["SchemaColumnSummary"][];
         };
         readonly SchemaColumnSummary: {
             readonly technicalName: string;
@@ -1685,10 +1726,16 @@ export type components = {
         };
         readonly SchemaImport: {
             readonly table: components["schemas"]["Table"];
+            readonly childTables: readonly components["schemas"]["SchemaChildTableImport"][];
             readonly formats: components["schemas"]["FormatPackImport"];
             readonly brokenColumns: readonly string[];
             readonly unresolvedRelations: readonly string[];
             readonly warnings: readonly string[];
+        };
+        readonly SchemaNewChildTable: {
+            readonly path: string;
+            readonly title: string;
+            readonly columns: readonly components["schemas"]["SchemaColumnSummary"][];
         };
         readonly Share: {
             /** Format: int64 */
@@ -5997,7 +6044,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions */
+            /** @description No permissions, also on a child table the import would change */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -6074,7 +6121,7 @@ export interface operations {
                         readonly [key: string]: string;
                     };
                     /**
-                     * @description Technical names of the columns the import removes, confirming their removal
+                     * @description Technical names, or paths in child tables, of the columns the import removes, confirming their removal
                      * @default []
                      */
                     readonly removeColumns?: readonly string[];
@@ -6126,7 +6173,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No permissions */
+            /** @description No permissions, also on a child table the import would change */
             readonly 403: {
                 headers: {
                     readonly [name: string]: unknown;
