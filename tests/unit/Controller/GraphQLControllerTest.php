@@ -60,6 +60,7 @@ class GraphQLControllerTest extends TestCase {
 			'no query' => ['  ', null],
 			'variables that are a list' => ['{ a }', [1, 2]],
 			'variables that are no JSON object' => ['{ a }', '"text"'],
+			'variables that are no valid JSON' => ['{ a }', '{"open": '],
 		];
 	}
 
