@@ -170,6 +170,29 @@ class GraphQLServiceTest extends TestCase {
 		$this->assertArrayNotHasKey('errors', $result);
 	}
 
+	public function testFragmentsThatDoubleAtEachLevelAreRefusedBeforeTheyAreExpanded(): void {
+		$this->aggregationService->expects($this->never())->method('resolveTarget');
+		$this->contextService->expects($this->never())->method('findBySlug');
+		$fragments = implode(' ', array_map(static fn (int $level): string => 'fragment f' . $level . ' on Query { ...f' . ($level + 1) . ' ...f' . ($level + 1) . ' }', range(0, 20)));
+		$query = '{ ...f0 } ' . $fragments . ' fragment f21 on Query { application { name } }';
+
+		$start = microtime(true);
+		$result = $this->service->execute('sales', $query, null, null, 'user1');
+
+		$this->assertLessThan(1.0, microtime(true) - $start);
+		$this->assertSame([['message' => 'The query asks for more than 2000 fields, counting a fragment each time it is spread.']], $result['errors']);
+		$this->assertArrayNotHasKey('data', $result);
+	}
+
+	public function testRepeatedIntrospectionIsRefused(): void {
+		$query = '{' . implode(' ', array_map(static fn (int $index): string => 's' . $index . ': __schema { types { name } }', range(1, 700))) . ' }';
+
+		$result = $this->service->execute('sales', $query, null, null, 'user1');
+
+		$this->assertSame('The query asks for more than 2000 fields, counting a fragment each time it is spread.', $result['errors'][0]['message']);
+		$this->assertArrayNotHasKey('data', $result);
+	}
+
 	public function testAnInternalErrorIsLoggedAndNotShown(): void {
 		$this->aggregationService->method('resolveTarget')->willThrowException(new InternalError('SQLSTATE secret details'));
 		$this->logger->expects($this->once())->method('error')->with($this->stringContains('SQLSTATE secret details'));
