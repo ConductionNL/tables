@@ -184,6 +184,17 @@ class GraphQLServiceTest extends TestCase {
 		$this->assertArrayNotHasKey('data', $result);
 	}
 
+	public function testFragmentsAroundACycleAreRefusedBeforeTheyAreExpanded(): void {
+		$doubling = implode(' ', array_map(static fn (int $level): string => 'fragment d' . $level . ' on Query { ...d' . ($level - 1) . ' ...d' . ($level - 1) . ' }', range(1, 20)));
+		$query = '{ ...a ' . str_repeat('...b ', 900) . '} fragment a on Query { ...b ...d20 } fragment b on Query { ...a application { name } } ' . $doubling . ' fragment d0 on Query { application { name } }';
+
+		$start = microtime(true);
+		$result = $this->service->execute('sales', $query, null, null, 'user1');
+
+		$this->assertLessThan(1.0, microtime(true) - $start);
+		$this->assertSame('The query asks for more than 2000 fields, counting a fragment each time it is spread.', $result['errors'][0]['message']);
+	}
+
 	public function testRepeatedIntrospectionIsRefused(): void {
 		$query = '{' . implode(' ', array_map(static fn (int $index): string => 's' . $index . ': __schema { types { name } }', range(1, 700))) . ' }';
 

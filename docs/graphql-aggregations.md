@@ -57,7 +57,7 @@ A group has `key` (the value as the column stores it: an option id, a user, grou
 
 A query is refused, with an error and without running anything, when it
 
-- has more than 2000 fields, counting a fragment each time it is spread; this is checked first, so a query of fragments that multiply is refused before it is expanded,
+- has more than 2000 fields, counting a fragment each time it is spread; this is checked first, so a query of fragments that multiply, or of a fragment spread inside itself, is refused before it is expanded,
 - is more than 15 levels deep,
 - has a complexity above 1000 (every field counts 1, every aggregation 20 more),
 - asks for more than 10 aggregations (`value`, `grouped`, `distinct`), or

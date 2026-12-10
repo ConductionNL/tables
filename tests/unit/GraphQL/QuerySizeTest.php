@@ -25,7 +25,8 @@ class QuerySizeTest extends TestCase {
 			'a fragment spread twice' => ['{ a: orders { ...v } b: orders { ...v } } fragment v on orders_Node { value { count } }', 6],
 			'nested fragments' => ['{ ...a ...a } fragment a on Query { ...b ...b } fragment b on Query { application { name } }', 8],
 			'the largest operation' => ['query A { application { name } } query B { application { name slug } }', 3],
-			'a fragment inside itself' => ['{ ...a } fragment a on Query { application { name } ...a }', 2],
+			'a fragment inside itself' => ['{ ...a } fragment a on Query { application { name } ...a }', 101],
+			'a fragment inside itself through another' => ['{ ...b ...a } fragment a on Query { ...b application } fragment b on Query { ...a name }', 101],
 			'an unknown fragment' => ['{ ...a }', 0],
 		];
 	}

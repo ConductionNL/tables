@@ -72,14 +72,18 @@ final class QuerySize {
 	}
 
 	/**
-	 * An unknown fragment and a fragment spread inside itself count nothing: validation
-	 * refuses both.
+	 * An unknown fragment counts nothing, as validation refuses it. A fragment spread inside
+	 * itself counts as above the maximum: it would expand without end, and counting it as
+	 * less would let the fragments around it be expanded first.
 	 */
 	private function countFragment(string $name): int {
 		if (isset($this->fragmentSizes[$name])) {
 			return $this->fragmentSizes[$name];
 		}
-		if (!isset($this->fragments[$name]) || isset($this->counting[$name])) {
+		if (isset($this->counting[$name])) {
+			return $this->max + 1;
+		}
+		if (!isset($this->fragments[$name])) {
 			return 0;
 		}
 		$this->counting[$name] = true;
