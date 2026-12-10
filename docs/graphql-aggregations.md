@@ -56,7 +56,9 @@ A group has `key` (the value as the column stores it: an option id, a user, grou
 
 ## Periods
 
-`timeseries` counts the periods in the timezone of the user (the Nextcloud setting, else the instance's `default_timezone`), or in `timezone`, an IANA name such as `Europe/Amsterdam`. Date and time cells are read in the instance timezone, as everywhere in Tables; dates are calendar days and are not converted. Each period has `start` and `end` (the first day after it), as `YYYY-MM-DD`. The periods run from the first to the last period with rows, or from the period of `from` to the period of `to` (both `YYYY-MM-DD`, inclusive; rows outside them are left out), including the periods without rows. Rows without a value are left out. A timeseries has at most 1000 periods.
+`timeseries` counts the periods in the timezone of the user (the Nextcloud setting, else the instance's `default_timezone`), or in `timezone`, an IANA name such as `Europe/Amsterdam`. Date and time cells are read in the instance timezone, as everywhere in Tables; dates are calendar days and are not converted; `createdAt` and `updatedAt` are moments, converted to the timezone. Each period has `start` and `end` (the first day after it), as `YYYY-MM-DD`. The periods run from the period of `from` (else the first period with rows) to the period of `to` (else the last period with rows), including the periods without rows. `from` and `to` are `YYYY-MM-DD` and inclusive; rows outside them are left out. Without rows the timeseries is empty, unless both `from` and `to` are given: then it has all their periods, with a count of 0. Rows without a value are left out.
+
+A timeseries has at most 1000 periods. It also reads at most 50,000 distinct days, hours or minutes from the database (per hour when the timezone is not the one the times are stored in, per minute for a timezone that is not a whole number of hours from UTC); a timeseries with more is refused with an error: choose a shorter range or a longer interval.
 
 ## Limits
 
