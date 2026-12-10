@@ -14,7 +14,7 @@ Content-Type: application/json
 {"query": "...", "variables": {...}, "operationName": null}
 ```
 
-`{application}` is the slug of the application. Authentication and CSRF work as on the other `api/2` routes, so a browser session sends `OCS-APIRequest: true`. The response is a plain GraphQL response, `{"data": ..., "errors": [...]}`, without the OCS envelope. A query that fails or is refused still answers 200 with `errors`, each with a `message` and, for a field that failed, a `path`. The status is 400 without a query, with variables that are no JSON object, or when the slug matches applications of several owners, and 404 when the user cannot access an application with the slug. The endpoint allows 60 requests per user per minute.
+`{application}` is the slug of the application. Authentication and CSRF work as on the other `api/2` routes, so a browser session sends `OCS-APIRequest: true`. The response is a plain GraphQL response, `{"data": ..., "errors": [...]}`, without the OCS envelope. A query that fails or is refused still answers 200 with `errors`, each with a `message` and, for a field that failed, a `path`. An aggregation that fails, for example on a filter the listing refuses, is null with its error in `errors`; the other aggregations of the query still return their data. The status is 400 without a query, with variables that are no JSON object, or when the slug matches applications of several owners, and 404 when the user cannot access an application with the slug. The endpoint allows 60 requests per user per minute.
 
 ## Schema
 

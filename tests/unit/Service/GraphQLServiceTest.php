@@ -17,6 +17,7 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\GraphQL\SchemaBuilder;
@@ -109,6 +110,22 @@ class GraphQLServiceTest extends TestCase {
 		$result = $this->service->execute('sales', '{ open_orders { value { count } } }', null, null, 'user1');
 
 		$this->assertSame(['open_orders' => ['value' => ['count' => 2]]], $result['data']);
+	}
+
+	public function testAFailingAggregationLeavesTheOthersTheirData(): void {
+		$this->aggregationService->method('resolveTarget')->willReturnCallback(
+			static fn (?int $tableId, ?int $viewId, mixed $filter): AggregateTarget => $filter === null
+				? new AggregateTarget(1, [], [], 'user1', false, 'user1')
+				: throw new BadRequestError('The filter is not valid.'),
+		);
+		$this->aggregationService->method('value')->willReturn(['rows' => 2, 'columns' => []]);
+
+		$result = $this->service->execute('sales', '{ orders { bad: value(filter: {nope: 1}) { count } good: value { count } } }', null, null, 'user1');
+
+		$this->assertSame(['orders' => ['bad' => null, 'good' => ['count' => 2]]], $result['data']);
+		$this->assertCount(1, $result['errors']);
+		$this->assertSame('The filter is not valid.', $result['errors'][0]['message']);
+		$this->assertSame(['orders', 'bad'], $result['errors'][0]['path']);
 	}
 
 	public function testAnUnknownApplicationIsNotFound(): void {

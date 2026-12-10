@@ -177,8 +177,8 @@ class SchemaBuilder {
 		$complexity = static fn (int $childrenComplexity): int => self::DATA_FIELD_COMPLEXITY + $childrenComplexity;
 		$fields = [
 			'value' => [
-				'type' => Type::nonNull($aggregatesType),
-				'description' => 'The aggregates of the rows the filter and search select',
+				'type' => $aggregatesType,
+				'description' => 'The aggregates of the rows the filter and search select; null when the aggregation fails, with the reason in errors',
 				'args' => $targetArgs,
 				'complexity' => $complexity,
 				'resolve' => fn (AggregateNode $node, array $args, mixed $context, ResolveInfo $info): array => $this->guard(function () use ($node, $args, $info, $userId): array {
@@ -193,8 +193,8 @@ class SchemaBuilder {
 				'limit' => ['type' => Type::nonNull(Type::int()), 'defaultValue' => AggregationService::DEFAULT_GROUPS, 'description' => 'At most ' . AggregationService::MAX_GROUPS],
 			];
 			$fields['grouped'] = [
-				'type' => Type::nonNull(Type::listOf(Type::nonNull($groupType))),
-				'description' => 'The aggregates per value of a column. A row counts in the group of each value it holds, so on a column with several values per row the groups can hold more rows than there are. A row without a value has the default of a text line, selection or number column, as the filter of the rows listing reads it; without a default it is in the group null.',
+				'type' => Type::listOf(Type::nonNull($groupType)),
+				'description' => 'The aggregates per value of a column. A row counts in the group of each value it holds, so on a column with several values per row the groups can hold more rows than there are. A row without a value has the default of a text line, selection or number column, as the filter of the rows listing reads it; without a default it is in the group null. Null when the aggregation fails, with the reason in errors.',
 				'args' => ['by' => ['type' => Type::nonNull($groupEnum)]] + $groupArgs,
 				'complexity' => $complexity,
 				'resolve' => fn (AggregateNode $node, array $args, mixed $context, ResolveInfo $info): array => $this->guard(function () use ($node, $args, $info, $userId): array {
@@ -203,8 +203,8 @@ class SchemaBuilder {
 				}),
 			];
 			$fields['distinct'] = [
-				'type' => Type::nonNull(Type::listOf(Type::nonNull($this->distinctValueType))),
-				'description' => 'The values of a column with the number of rows that hold them; rows without a value are left out',
+				'type' => Type::listOf(Type::nonNull($this->distinctValueType)),
+				'description' => 'The values of a column with the number of rows that hold them; rows without a value are left out. Null when the aggregation fails, with the reason in errors.',
 				'args' => ['column' => ['type' => Type::nonNull($groupEnum)]] + $groupArgs,
 				'complexity' => $complexity,
 				'resolve' => fn (AggregateNode $node, array $args): array => $this->guard(function () use ($node, $args, $userId): array {
