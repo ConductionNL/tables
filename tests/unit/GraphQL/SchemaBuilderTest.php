@@ -214,7 +214,7 @@ class SchemaBuilderTest extends TestCase {
 		foreach ($this->columns as $column) {
 			$columns[$column->getId()] = $column;
 		}
-		return new AggregateTarget(1, $columns, [], 'user1', false);
+		return new AggregateTarget(1, $columns, [], 'user1', false, 'user1');
 	}
 
 	/**

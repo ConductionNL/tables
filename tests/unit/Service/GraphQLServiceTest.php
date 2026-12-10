@@ -103,7 +103,7 @@ class GraphQLServiceTest extends TestCase {
 		$this->aggregationService->expects($this->once())
 			->method('resolveTarget')
 			->with(null, 3, null, null, 'user1')
-			->willReturn(new AggregateTarget(1, [], [], 'user1', false));
+			->willReturn(new AggregateTarget(1, [], [], 'user1', false, 'user1'));
 		$this->aggregationService->method('value')->willReturn(['rows' => 2, 'columns' => []]);
 
 		$result = $this->service->execute('sales', '{ open_orders { value { count } } }', null, null, 'user1');
@@ -161,7 +161,7 @@ class GraphQLServiceTest extends TestCase {
 	}
 
 	public function testAQueryWithinTheLimitsRuns(): void {
-		$this->aggregationService->method('resolveTarget')->willReturn(new AggregateTarget(1, [], [], 'user1', false));
+		$this->aggregationService->method('resolveTarget')->willReturn(new AggregateTarget(1, [], [], 'user1', false, 'user1'));
 		$this->aggregationService->expects($this->exactly(GraphQLService::MAX_AGGREGATIONS))->method('value')->willReturn(['rows' => 1, 'columns' => []]);
 		$query = '{ orders { ' . implode(' ', array_map(static fn (int $index): string => 'v' . $index . ': value { count }', range(1, GraphQLService::MAX_AGGREGATIONS))) . ' } }';
 
