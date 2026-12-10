@@ -16,11 +16,13 @@ use OCA\Tables\Db\RowAggregateMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
+use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\AggregationService;
 use OCA\Tables\Service\RowService;
+use OCP\Config\IUserConfig;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -42,6 +44,8 @@ class AggregationServiceTest extends TestCase {
 		$this->service = new AggregationService(
 			$this->rowService,
 			$this->aggregateMapper,
+			$this->createMock(InstanceTimezone::class),
+			$this->createMock(IUserConfig::class),
 			$this->createMock(UserHelper::class),
 			$this->createMock(GroupHelper::class),
 			$this->circleHelper,
