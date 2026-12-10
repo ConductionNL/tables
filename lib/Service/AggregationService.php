@@ -169,8 +169,13 @@ class AggregationService {
 	 * @return list<BucketValue>
 	 * @throws BadRequestError
 	 * @throws InternalError
+	 * @throws \InvalidArgumentException for a column the user does not see in the target
 	 */
 	public function timeseries(AggregateTarget $target, Column|int $time, string $interval, DateTimeZone $timezone, ?string $from, ?string $to, array $measureColumns): array {
+		if ($time instanceof Column) {
+			$time = $target->column($time->getId());
+		}
+		$measureColumns = $this->targetColumns($target, $measureColumns);
 		$firstDay = $from === null ? null : $this->parseDate('from', $from, $timezone);
 		$lastDay = $to === null ? null : $this->parseDate('to', $to, $timezone);
 		if ($firstDay !== null && $lastDay !== null && $lastDay < $firstDay) {

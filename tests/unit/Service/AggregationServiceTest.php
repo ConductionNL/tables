@@ -95,6 +95,20 @@ class AggregationServiceTest extends TestCase {
 		$this->service->grouped($this->target([$this->column(5, Column::TYPE_NUMBER)]), $this->column(6, Column::TYPE_NUMBER), [], AggregateOrder::COUNT_DESC, 10);
 	}
 
+	public function testAColumnOutsideTheTargetIsNoTimeseries(): void {
+		$this->aggregateMapper->expects($this->never())->method('aggregate');
+
+		$this->expectException(\InvalidArgumentException::class);
+		$this->service->timeseries($this->target([$this->column(5, Column::TYPE_DATETIME)]), $this->column(6, Column::TYPE_DATETIME), 'DAY', new \DateTimeZone('UTC'), null, null, []);
+	}
+
+	public function testAColumnOutsideTheTargetIsNotMeasuredPerPeriod(): void {
+		$this->aggregateMapper->expects($this->never())->method('aggregate');
+
+		$this->expectException(\InvalidArgumentException::class);
+		$this->service->timeseries($this->target([$this->column(5, Column::TYPE_DATETIME)]), $this->column(5, Column::TYPE_DATETIME), 'DAY', new \DateTimeZone('UTC'), null, null, [$this->column(6, Column::TYPE_NUMBER)]);
+	}
+
 	public function testTeamsAreNamedAsTheReaderSeesThem(): void {
 		$owner = $this->column(5, Column::TYPE_USERGROUP);
 		$this->aggregateMapper->method('aggregate')->willReturn([
