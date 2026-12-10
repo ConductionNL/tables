@@ -14,15 +14,15 @@ Content-Type: application/json
 {"query": "...", "variables": {...}, "operationName": null}
 ```
 
-`{application}` is the slug of the application. Authentication and CSRF work as on the other `api/2` routes, so a browser session sends `OCS-APIRequest: true`. The response is a plain GraphQL response, `{"data": ..., "errors": [...]}`, without the OCS envelope. A query that fails or is refused still answers 200 with `errors`, each with a `message` and, for a field that failed, a `path`. The status is 400 without a query, or when the slug matches applications of several owners, and 404 when the user cannot access an application with the slug. The endpoint allows 60 requests per user per minute.
+`{application}` is the slug of the application. Authentication and CSRF work as on the other `api/2` routes, so a browser session sends `OCS-APIRequest: true`. The response is a plain GraphQL response, `{"data": ..., "errors": [...]}`, without the OCS envelope. A query that fails or is refused still answers 200 with `errors`, each with a `message` and, for a field that failed, a `path`. An aggregation that fails, for example on a filter the listing refuses, is null with its error in `errors`; the other aggregations of the query still return their data. The status is 400 without a query, with variables that are no JSON object, or when the slug matches applications of several owners, and 404 when the user cannot access an application with the slug. The endpoint allows 60 requests per user per minute.
 
 ## Schema
 
 The schema is built per request from the tables and views of the application that the user can read, so introspection only shows those. A table or view the user cannot read is absent: a query on it is refused as an unknown field. Federated tables and views are left out.
 
 - `application { name slug }` names the application.
-- Each table or view is a field named after its slug in the application, with dashes as underscores (`open-orders` becomes `open_orders`). A table or view without a usable slug, or whose name is taken, is called `table_{id}` or `view_{id}`.
-- Columns are enum values named after their technical name, or `column_{id}` for a column without one or whose name is no valid GraphQL name. Which columns a field accepts is part of the schema: `sum` and `avg` only take number columns, `min` and `max` number and date and time columns.
+- Each table or view is a field named after its slug in the application (`open_orders`). A table or view without a slug, or with the slug `application`, is called `table_{id}` or `view_{id}`.
+- Columns are enum values named after their technical name, or `column_{id}` for a column without one, whose name is no valid GraphQL name, or whose name is the `column_{id}` of another column. Which columns a field accepts is part of the schema: `sum` and `avg` only take number columns, `min` and `max` number and date and time columns.
 - A view aggregates the rows inside the view, with the columns it shows; its filter always applies.
 
 Every table or view field has these aggregations:
@@ -64,6 +64,7 @@ A timeseries has at most 1000 periods. It also reads at most 50,000 distinct day
 
 A query is refused, with an error and without running anything, when it
 
+- has more than 2000 fields, counting a fragment each time it is spread; this is checked first, so a query of fragments that multiply, or of a fragment spread inside itself, is refused before it is expanded,
 - is more than 15 levels deep,
 - has a complexity above 1000 (every field counts 1, every aggregation 20 more),
 - asks for more than 10 aggregations (`value`, `grouped`, `timeseries`, `distinct`), or

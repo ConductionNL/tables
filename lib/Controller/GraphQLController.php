@@ -40,7 +40,7 @@ class GraphQLController extends AOCSController {
 	/**
 	 * [api v2] Read aggregates and distinct values of the tables and views of an application with GraphQL
 	 *
-	 * The schema has a field per table or view of the application that the user can read, named after its slug, with the aggregations value, grouped, timeseries and distinct; introspection shows it. The response is a plain GraphQL response with data and errors, not wrapped in the OCS envelope. A query with more than 15 levels, a complexity above 1000, more than 10 aggregations or more than 50 aggregate fields is refused with an error.
+	 * The schema has a field per table or view of the application that the user can read, named after its slug, with the aggregations value, grouped, timeseries and distinct; introspection shows it. The response is a plain GraphQL response with data and errors, not wrapped in the OCS envelope. A query with more than 2000 fields (a fragment counting each time it is spread), more than 15 levels, a complexity above 1000, more than 10 aggregations or more than 50 aggregate fields is refused with an error.
 	 *
 	 * @param string $application The slug of the application
 	 * @param string $query The GraphQL query
@@ -49,7 +49,7 @@ class GraphQLController extends AOCSController {
 	 * @return JSONResponse<Http::STATUS_OK, array<string, mixed>, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{errors: list<array{message: string}>}, array{}>
 	 *
 	 * 200: The GraphQL response; a query that is refused or fails has errors with a message and a path
-	 * 400: No query, variables that are no object, or the slug matches applications of several owners
+	 * 400: No query, variables that are no object or no valid JSON, or the slug matches applications of several owners
 	 * 404: No application with the slug that the user can access
 	 * 500: Internal error
 	 */
@@ -58,7 +58,11 @@ class GraphQLController extends AOCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/2/apps/{application}/graphql', requirements: ['application' => TechnicalNameValidator::ROUTE_PATTERN])]
 	public function query(string $application, string $query = '', mixed $variables = null, ?string $operationName = null): JSONResponse {
 		if (is_string($variables)) {
-			$variables = $variables === '' ? null : json_decode($variables, true);
+			try {
+				$variables = $variables === '' ? null : json_decode($variables, true, 512, JSON_THROW_ON_ERROR);
+			} catch (\JsonException) {
+				return $this->requestError('The variables are no valid JSON.', Http::STATUS_BAD_REQUEST);
+			}
 		}
 		if (trim($query) === '') {
 			return $this->requestError('A query is needed.', Http::STATUS_BAD_REQUEST);

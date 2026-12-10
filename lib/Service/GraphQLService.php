@@ -18,9 +18,13 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\GraphQL\AggregateNode;
 use OCA\Tables\GraphQL\AggregationLimit;
+use OCA\Tables\GraphQL\QuerySize;
 use OCA\Tables\GraphQL\SchemaBuilder;
 use OCA\Tables\Vendor\GraphQL\Error\Error;
+use OCA\Tables\Vendor\GraphQL\Error\SyntaxError;
 use OCA\Tables\Vendor\GraphQL\GraphQL;
+use OCA\Tables\Vendor\GraphQL\Language\AST\DocumentNode;
+use OCA\Tables\Vendor\GraphQL\Language\Parser;
 use OCA\Tables\Vendor\GraphQL\Type\Schema;
 use OCA\Tables\Vendor\GraphQL\Validator\DocumentValidator;
 use OCA\Tables\Vendor\GraphQL\Validator\Rules\QueryComplexity;
@@ -40,6 +44,8 @@ class GraphQLService {
 	public const MAX_QUERY_COMPLEXITY = 1000;
 	public const MAX_AGGREGATIONS = 10;
 	public const MAX_AGGREGATE_FIELDS = 50;
+	// the introspection query of GraphQL clients has about 200 fields
+	public const MAX_QUERY_FIELDS = 2000;
 
 	public function __construct(
 		private readonly ContextService $contextService,
@@ -61,6 +67,11 @@ class GraphQLService {
 	 * @throws InternalError
 	 */
 	public function execute(string $applicationSlug, string $query, ?array $variables, ?string $operationName, string $userId): array {
+		// the size is checked first: the other limits expand every fragment each time it is spread
+		$document = $this->parse($query);
+		if ($document instanceof DocumentNode && QuerySize::fieldCount($document, self::MAX_QUERY_FIELDS) > self::MAX_QUERY_FIELDS) {
+			return ['errors' => [['message' => sprintf('The query asks for more than %d fields, counting a fragment each time it is spread.', self::MAX_QUERY_FIELDS)]]];
+		}
 		$schema = $this->buildSchema($applicationSlug, $userId);
 
 		$rules = DocumentValidator::allRules();
@@ -68,7 +79,7 @@ class GraphQLService {
 		$rules[QueryComplexity::class] = new QueryComplexity(self::MAX_QUERY_COMPLEXITY);
 		$rules[AggregationLimit::class] = new AggregationLimit(self::MAX_AGGREGATIONS, self::MAX_AGGREGATE_FIELDS);
 
-		$result = GraphQL::executeQuery($schema, $query, null, null, $variables, $operationName, null, array_values($rules));
+		$result = GraphQL::executeQuery($schema, $document, null, null, $variables, $operationName, null, array_values($rules));
 		$result->setErrorsHandler(function (array $errors, callable $formatter): array {
 			foreach ($errors as $error) {
 				if ($error instanceof Error && !$error->isClientSafe()) {
@@ -78,6 +89,18 @@ class GraphQLService {
 			return array_map($formatter, $errors);
 		});
 		return $result->toArray();
+	}
+
+	/**
+	 * The parsed query, or the query itself when it has a syntax error, which the execution
+	 * then reports.
+	 */
+	private function parse(string $query): DocumentNode|string {
+		try {
+			return Parser::parse($query);
+		} catch (SyntaxError) {
+			return $query;
+		}
 	}
 
 	/**

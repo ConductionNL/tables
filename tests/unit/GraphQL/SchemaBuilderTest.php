@@ -76,6 +76,16 @@ class SchemaBuilderTest extends TestCase {
 		$this->assertSame(['column_3', 'column_4', 'amount', 'column_6', 'column_7'], $names);
 	}
 
+	public function testAColumnNamedAfterTheIdOfAnotherDoesNotTakeItsName(): void {
+		$named = $this->builder->nameColumns([
+			$this->column(3, 'column_7', Column::TYPE_NUMBER),
+			$this->column(7, 'true', Column::TYPE_NUMBER),
+			$this->column(9, 'column_9', Column::TYPE_NUMBER),
+		]);
+
+		$this->assertSame(['column_3' => 3, 'column_7' => 7, 'column_9' => 9], array_map(static fn (Column $column): int => $column->getId(), $named));
+	}
+
 	public function testTheSchemaIsValidAndOffersTheColumnsPerUse(): void {
 		$schema = $this->schema();
 		$schema->assertValid();
@@ -221,7 +231,7 @@ class SchemaBuilderTest extends TestCase {
 		foreach ($this->columns as $column) {
 			$columns[$column->getId()] = $column;
 		}
-		return new AggregateTarget(1, $columns, [], 'user1', false);
+		return new AggregateTarget(1, $columns, [], 'user1', false, 'user1');
 	}
 
 	/**

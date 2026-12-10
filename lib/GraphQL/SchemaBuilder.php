@@ -18,6 +18,7 @@ use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Service\AggregationService;
 use OCA\Tables\Service\RowObjectInputConverter;
+use OCA\Tables\Validation\TechnicalNameValidator;
 use OCA\Tables\Vendor\GraphQL\Error\UserError;
 use OCA\Tables\Vendor\GraphQL\Type\Definition\EnumType;
 use OCA\Tables\Vendor\GraphQL\Type\Definition\ObjectType;
@@ -127,6 +128,9 @@ class SchemaBuilder {
 	}
 
 	/**
+	 * A column named column_{id} after another column's id is named after its own id too,
+	 * so that the name another column falls back to is never taken.
+	 *
 	 * @param Column[] $columns
 	 * @return array<string, Column>
 	 */
@@ -135,8 +139,10 @@ class SchemaBuilder {
 		$named = [];
 		foreach ($columns as $column) {
 			$name = RowObjectInputConverter::nameOf($column);
-			if (!$this->isValidName($name) || in_array($name, self::RESERVED_ENUM_VALUES, true) || isset(self::META_TIMES[$name]) || isset($named[$name])) {
-				$name = 'column_' . $column->getId();
+			$ownDefault = 'column_' . $column->getId();
+			if (!$this->isValidName($name) || in_array($name, self::RESERVED_ENUM_VALUES, true) || isset(self::META_TIMES[$name]) || isset($named[$name])
+				|| ($name !== $ownDefault && TechnicalNameValidator::isDefaultName($name, 'column_'))) {
+				$name = $ownDefault;
 			}
 			$named[$name] = $column;
 		}
@@ -185,8 +191,8 @@ class SchemaBuilder {
 		$complexity = static fn (int $childrenComplexity): int => self::DATA_FIELD_COMPLEXITY + $childrenComplexity;
 		$fields = [
 			'value' => [
-				'type' => Type::nonNull($aggregatesType),
-				'description' => 'The aggregates of the rows the filter and search select',
+				'type' => $aggregatesType,
+				'description' => 'The aggregates of the rows the filter and search select; null when the aggregation fails, with the reason in errors',
 				'args' => $targetArgs,
 				'complexity' => $complexity,
 				'resolve' => fn (AggregateNode $node, array $args, mixed $context, ResolveInfo $info): array => $this->guard(function () use ($node, $args, $info, $userId): array {
@@ -226,8 +232,8 @@ class SchemaBuilder {
 				'limit' => ['type' => Type::nonNull(Type::int()), 'defaultValue' => AggregationService::DEFAULT_GROUPS, 'description' => 'At most ' . AggregationService::MAX_GROUPS],
 			];
 			$fields['grouped'] = [
-				'type' => Type::nonNull(Type::listOf(Type::nonNull($groupType))),
-				'description' => 'The aggregates per value of a column. A row counts in the group of each value it holds, so on a column with several values per row the groups can hold more rows than there are. A row without a value has the default of a text line, selection or number column, as the filter of the rows listing reads it; without a default it is in the group null.',
+				'type' => Type::listOf(Type::nonNull($groupType)),
+				'description' => 'The aggregates per value of a column. A row counts in the group of each value it holds, so on a column with several values per row the groups can hold more rows than there are. A row without a value has the default of a text line, selection or number column, as the filter of the rows listing reads it; without a default it is in the group null. Null when the aggregation fails, with the reason in errors.',
 				'args' => ['by' => ['type' => Type::nonNull($groupEnum)]] + $groupArgs,
 				'complexity' => $complexity,
 				'resolve' => fn (AggregateNode $node, array $args, mixed $context, ResolveInfo $info): array => $this->guard(function () use ($node, $args, $info, $userId): array {
@@ -236,8 +242,8 @@ class SchemaBuilder {
 				}),
 			];
 			$fields['distinct'] = [
-				'type' => Type::nonNull(Type::listOf(Type::nonNull($this->distinctValueType))),
-				'description' => 'The values of a column with the number of rows that hold them; rows without a value are left out',
+				'type' => Type::listOf(Type::nonNull($this->distinctValueType)),
+				'description' => 'The values of a column with the number of rows that hold them; rows without a value are left out. Null when the aggregation fails, with the reason in errors.',
 				'args' => ['column' => ['type' => Type::nonNull($groupEnum)]] + $groupArgs,
 				'complexity' => $complexity,
 				'resolve' => fn (AggregateNode $node, array $args): array => $this->guard(function () use ($node, $args, $userId): array {

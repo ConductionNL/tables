@@ -17,6 +17,7 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\GraphQL\SchemaBuilder;
@@ -103,12 +104,28 @@ class GraphQLServiceTest extends TestCase {
 		$this->aggregationService->expects($this->once())
 			->method('resolveTarget')
 			->with(null, 3, null, null, 'user1')
-			->willReturn(new AggregateTarget(1, [], [], 'user1', false));
+			->willReturn(new AggregateTarget(1, [], [], 'user1', false, 'user1'));
 		$this->aggregationService->method('value')->willReturn(['rows' => 2, 'columns' => []]);
 
 		$result = $this->service->execute('sales', '{ open_orders { value { count } } }', null, null, 'user1');
 
 		$this->assertSame(['open_orders' => ['value' => ['count' => 2]]], $result['data']);
+	}
+
+	public function testAFailingAggregationLeavesTheOthersTheirData(): void {
+		$this->aggregationService->method('resolveTarget')->willReturnCallback(
+			static fn (?int $tableId, ?int $viewId, mixed $filter): AggregateTarget => $filter === null
+				? new AggregateTarget(1, [], [], 'user1', false, 'user1')
+				: throw new BadRequestError('The filter is not valid.'),
+		);
+		$this->aggregationService->method('value')->willReturn(['rows' => 2, 'columns' => []]);
+
+		$result = $this->service->execute('sales', '{ orders { bad: value(filter: {nope: 1}) { count } good: value { count } } }', null, null, 'user1');
+
+		$this->assertSame(['orders' => ['bad' => null, 'good' => ['count' => 2]]], $result['data']);
+		$this->assertCount(1, $result['errors']);
+		$this->assertSame('The filter is not valid.', $result['errors'][0]['message']);
+		$this->assertSame(['orders', 'bad'], $result['errors'][0]['path']);
 	}
 
 	public function testAnUnknownApplicationIsNotFound(): void {
@@ -161,13 +178,47 @@ class GraphQLServiceTest extends TestCase {
 	}
 
 	public function testAQueryWithinTheLimitsRuns(): void {
-		$this->aggregationService->method('resolveTarget')->willReturn(new AggregateTarget(1, [], [], 'user1', false));
+		$this->aggregationService->method('resolveTarget')->willReturn(new AggregateTarget(1, [], [], 'user1', false, 'user1'));
 		$this->aggregationService->expects($this->exactly(GraphQLService::MAX_AGGREGATIONS))->method('value')->willReturn(['rows' => 1, 'columns' => []]);
 		$query = '{ orders { ' . implode(' ', array_map(static fn (int $index): string => 'v' . $index . ': value { count }', range(1, GraphQLService::MAX_AGGREGATIONS))) . ' } }';
 
 		$result = $this->service->execute('sales', $query, null, null, 'user1');
 
 		$this->assertArrayNotHasKey('errors', $result);
+	}
+
+	public function testFragmentsThatDoubleAtEachLevelAreRefusedBeforeTheyAreExpanded(): void {
+		$this->aggregationService->expects($this->never())->method('resolveTarget');
+		$this->contextService->expects($this->never())->method('findBySlug');
+		$fragments = implode(' ', array_map(static fn (int $level): string => 'fragment f' . $level . ' on Query { ...f' . ($level + 1) . ' ...f' . ($level + 1) . ' }', range(0, 20)));
+		$query = '{ ...f0 } ' . $fragments . ' fragment f21 on Query { application { name } }';
+
+		$start = microtime(true);
+		$result = $this->service->execute('sales', $query, null, null, 'user1');
+
+		$this->assertLessThan(1.0, microtime(true) - $start);
+		$this->assertSame([['message' => 'The query asks for more than 2000 fields, counting a fragment each time it is spread.']], $result['errors']);
+		$this->assertArrayNotHasKey('data', $result);
+	}
+
+	public function testFragmentsAroundACycleAreRefusedBeforeTheyAreExpanded(): void {
+		$doubling = implode(' ', array_map(static fn (int $level): string => 'fragment d' . $level . ' on Query { ...d' . ($level - 1) . ' ...d' . ($level - 1) . ' }', range(1, 20)));
+		$query = '{ ...a ' . str_repeat('...b ', 900) . '} fragment a on Query { ...b ...d20 } fragment b on Query { ...a application { name } } ' . $doubling . ' fragment d0 on Query { application { name } }';
+
+		$start = microtime(true);
+		$result = $this->service->execute('sales', $query, null, null, 'user1');
+
+		$this->assertLessThan(1.0, microtime(true) - $start);
+		$this->assertSame('The query asks for more than 2000 fields, counting a fragment each time it is spread.', $result['errors'][0]['message']);
+	}
+
+	public function testRepeatedIntrospectionIsRefused(): void {
+		$query = '{' . implode(' ', array_map(static fn (int $index): string => 's' . $index . ': __schema { types { name } }', range(1, 700))) . ' }';
+
+		$result = $this->service->execute('sales', $query, null, null, 'user1');
+
+		$this->assertSame('The query asks for more than 2000 fields, counting a fragment each time it is spread.', $result['errors'][0]['message']);
+		$this->assertArrayNotHasKey('data', $result);
 	}
 
 	public function testAnInternalErrorIsLoggedAndNotShown(): void {
