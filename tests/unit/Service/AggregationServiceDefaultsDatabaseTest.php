@@ -160,7 +160,7 @@ class AggregationServiceDefaultsDatabaseTest extends DatabaseTestCase {
 		foreach ($this->columns as $column) {
 			$columns[$column->getId()] = $column;
 		}
-		return new AggregateTarget($this->tableId, $columns, $criteria['filter'], 'user1', $criteria['matchesNothing']);
+		return new AggregateTarget($this->tableId, $columns, $criteria['filter'], 'user1', $criteria['matchesNothing'], 'user1');
 	}
 
 	/**

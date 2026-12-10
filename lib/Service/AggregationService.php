@@ -82,15 +82,18 @@ class AggregationService {
 			$listing['criteria']['filter'],
 			$listing['filterUserId'],
 			$listing['criteria']['matchesNothing'],
+			$userId,
 		);
 	}
 
 	/**
-	 * @param Column[] $measureColumns
+	 * @param Column[] $measureColumns columns of the target
 	 * @return AggregateValue
 	 * @throws InternalError
+	 * @throws \InvalidArgumentException for a column the user does not see in the target
 	 */
 	public function value(AggregateTarget $target, array $measureColumns): array {
+		$measureColumns = $this->targetColumns($target, $measureColumns);
 		if ($target->matchesNothing) {
 			return ['rows' => 0, 'columns' => $this->emptyColumns($measureColumns)];
 		}
@@ -102,12 +105,15 @@ class AggregationService {
 	 * The groups of the values of a column, with the group null for rows without a value
 	 * unless only values are wanted.
 	 *
-	 * @param Column[] $measureColumns
+	 * @param Column[] $measureColumns columns of the target
 	 * @return list<GroupValue>
 	 * @throws BadRequestError
 	 * @throws InternalError
+	 * @throws \InvalidArgumentException for a column the user does not see in the target
 	 */
 	public function grouped(AggregateTarget $target, Column $groupColumn, array $measureColumns, AggregateOrder $order, int $limit, bool $onlyValues = false): array {
+		$groupColumn = $target->column($groupColumn->getId());
+		$measureColumns = $this->targetColumns($target, $measureColumns);
 		if ($limit < 1 || $limit > self::MAX_GROUPS) {
 			throw new BadRequestError(sprintf('limit must be between 1 and %d.', self::MAX_GROUPS));
 		}
@@ -120,12 +126,23 @@ class AggregationService {
 		} else {
 			// one more, in case the group null is left out
 			$found = $this->aggregate($target, $measureColumns, AggregateKey::ofColumn($groupColumn), $order, $limit + 1);
-			$groups = $this->labelGroups($groupColumn, $found);
+			$groups = $this->labelGroups($groupColumn, $found, $target->userId);
 		}
 		if ($onlyValues) {
 			$groups = array_values(array_filter($groups, static fn (array $group): bool => $group['key'] !== null));
 		}
 		return array_slice($groups, 0, $limit);
+	}
+
+	/**
+	 * The columns as the target has them, so that only columns the user sees are read.
+	 *
+	 * @param Column[] $columns
+	 * @return list<Column>
+	 * @throws \InvalidArgumentException for a column the user does not see in the target
+	 */
+	private function targetColumns(AggregateTarget $target, array $columns): array {
+		return array_values(array_map(static fn (Column $column): Column => $target->column($column->getId()), $columns));
 	}
 
 	/**
@@ -224,10 +241,13 @@ class AggregationService {
 	}
 
 	/**
+	 * The groups with the names of the users, groups and teams of a usergroup column, as the
+	 * user who reads them sees them.
+	 *
 	 * @param list<AggregateGroup> $found
 	 * @return list<GroupValue>
 	 */
-	private function labelGroups(Column $groupColumn, array $found): array {
+	private function labelGroups(Column $groupColumn, array $found, string $userId): array {
 		$groups = [];
 		foreach ($found as $group) {
 			$key = $group['key'][0];
@@ -239,7 +259,7 @@ class AggregationService {
 				$label = match ($typeId) {
 					UsergroupType::USER => $this->userHelper->getUserDisplayName($key),
 					UsergroupType::GROUP => $this->groupHelper->getGroupDisplayName($key),
-					UsergroupType::CIRCLE => $this->circleHelper->getCircleDisplayName($key, ''),
+					UsergroupType::CIRCLE => $this->circleHelper->getCircleDisplayName($key, $userId),
 					default => $key,
 				};
 			}
