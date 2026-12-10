@@ -18,6 +18,7 @@ use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Service\AggregationService;
 use OCA\Tables\Service\RowObjectInputConverter;
+use OCA\Tables\Validation\TechnicalNameValidator;
 use OCA\Tables\Vendor\GraphQL\Error\UserError;
 use OCA\Tables\Vendor\GraphQL\Type\Definition\EnumType;
 use OCA\Tables\Vendor\GraphQL\Type\Definition\ObjectType;
@@ -121,6 +122,9 @@ class SchemaBuilder {
 	}
 
 	/**
+	 * A column named column_{id} after another column's id is named after its own id too,
+	 * so that the name another column falls back to is never taken.
+	 *
 	 * @param Column[] $columns
 	 * @return array<string, Column>
 	 */
@@ -129,8 +133,10 @@ class SchemaBuilder {
 		$named = [];
 		foreach ($columns as $column) {
 			$name = RowObjectInputConverter::nameOf($column);
-			if (!$this->isValidName($name) || in_array($name, self::RESERVED_ENUM_VALUES, true) || isset(self::META_TIMES[$name]) || isset($named[$name])) {
-				$name = 'column_' . $column->getId();
+			$ownDefault = 'column_' . $column->getId();
+			if (!$this->isValidName($name) || in_array($name, self::RESERVED_ENUM_VALUES, true) || isset(self::META_TIMES[$name]) || isset($named[$name])
+				|| ($name !== $ownDefault && TechnicalNameValidator::isDefaultName($name, 'column_'))) {
+				$name = $ownDefault;
 			}
 			$named[$name] = $column;
 		}
