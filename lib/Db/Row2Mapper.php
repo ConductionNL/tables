@@ -289,6 +289,21 @@ class Row2Mapper {
 	}
 
 	/**
+	 * Puts the condition of a filter of OR groups on `sleeves.id`, as the rows listing does,
+	 * so that a query over the rows of a table under the alias sleeves selects the same rows.
+	 *
+	 * @param int[] $columnIds the columns the filter may refer to
+	 * @throws InternalError
+	 */
+	public function addRowFilter(IQueryBuilder $qb, array $columnIds, array $filter, string $userId): void {
+		if ($filter === []) {
+			return;
+		}
+		$this->columnMapper->preloadColumns($columnIds, $filter);
+		$this->addFilterToQuery($qb, $filter, $userId);
+	}
+
+	/**
 	 * The condition on `sleeves.id` that a filter of OR groups puts on a query, with its
 	 * placeholders resolved for the user and its parameters created on $qb.
 	 *
