@@ -49,6 +49,8 @@ class AggregationService {
 	public const DEFAULT_GROUPS = 100;
 	public const MAX_GROUPS = 1000;
 	public const MAX_BUCKETS = 1000;
+	// the stored days, hours or minutes a timeseries reads from the database at most
+	public const MAX_TIME_GROUPS = 50000;
 	public const INTERVALS = ['DAY', 'WEEK', 'MONTH', 'YEAR'];
 	private const USERGROUP_TYPES = [UsergroupType::USER => 'user', UsergroupType::GROUP => 'group', UsergroupType::CIRCLE => 'team'];
 	// the characters of a stored date and time that a period needs, as YYYY-MM-DD HH:MM
@@ -191,7 +193,9 @@ class AggregationService {
 
 		$current = $this->bucketStart($firstDay ?? new DateTimeImmutable(array_key_first($buckets), $timezone), $interval);
 		$end = $afterLastDay ?? $this->nextBucket(new DateTimeImmutable((string)array_key_last($buckets), $timezone), $interval);
-		$this->assertBucketCount($current, $end, $interval);
+		if ($firstDay === null || $afterLastDay === null) {
+			$this->assertBucketCount($current, $end, $interval);
+		}
 		$series = [];
 		while ($current < $end) {
 			$next = $this->nextBucket($current, $interval);
@@ -352,6 +356,7 @@ class AggregationService {
 	 *
 	 * @param Column[] $measureColumns
 	 * @return list<array{day: DateTimeImmutable, rows: int, columns: array<int, ColumnAggregate>}>
+	 * @throws BadRequestError
 	 * @throws InternalError
 	 */
 	private function timePartials(AggregateTarget $target, Column|int $time, string $interval, DateTimeZone $timezone, ?DateTimeImmutable $firstDay, ?DateTimeImmutable $afterLastDay, array $measureColumns): array {
@@ -360,7 +365,8 @@ class AggregationService {
 		$isLocal = $isDate || $storedTimezone->getName() === $timezone->getName();
 		$storedFormat = $time instanceof Column ? ($isDate ? 'Y-m-d' : 'Y-m-d H:i') : 'Y-m-d H:i:s';
 		$from = $firstDay === null ? null : ($isDate ? $firstDay : $firstDay->setTimezone($storedTimezone))->format($storedFormat);
-		$to = $afterLastDay === null ? null : ($isDate ? $afterLastDay : $afterLastDay->setTimezone($storedTimezone))->format($storedFormat);
+		// after 9999-12-31 comes a year of five digits, which sorts before every stored year
+		$to = $afterLastDay === null || (int)$afterLastDay->format('Y') > 9999 ? null : ($isDate ? $afterLastDay : $afterLastDay->setTimezone($storedTimezone))->format($storedFormat);
 
 		$prefixLength = $isLocal
 			? match ($interval) {
@@ -390,13 +396,18 @@ class AggregationService {
 	/**
 	 * @param Column[] $measureColumns
 	 * @return list<AggregateGroup>
+	 * @throws BadRequestError when the rows hold more than MAX_TIME_GROUPS distinct times
 	 * @throws InternalError
 	 */
 	private function timeGroups(AggregateTarget $target, Column|int $time, int $prefixLength, ?string $from, ?string $to, array $measureColumns): array {
 		$key = $time instanceof Column
 			? AggregateKey::ofColumnPrefix($time, $prefixLength, $from, $to)
 			: AggregateKey::ofMetaPrefix($time, $prefixLength, $from, $to);
-		return $this->aggregate($target, $measureColumns, $key);
+		$groups = $this->aggregate($target, $measureColumns, $key, null, self::MAX_TIME_GROUPS + 1);
+		if (count($groups) > self::MAX_TIME_GROUPS) {
+			throw new BadRequestError('There are too many distinct times, choose a shorter range or a longer interval.');
+		}
+		return $groups;
 	}
 
 	/**
