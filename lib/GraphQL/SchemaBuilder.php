@@ -201,8 +201,8 @@ class SchemaBuilder {
 				}),
 			],
 			'timeseries' => [
-				'type' => Type::nonNull(Type::listOf(Type::nonNull($bucketType))),
-				'description' => 'The aggregates per period of a date or time, from the first to the last period with rows, or from and to, with the periods without rows. Rows without a value are left out.',
+				'type' => Type::listOf(Type::nonNull($bucketType)),
+				'description' => 'The aggregates per period of a date or time, from the first to the last period with rows, or from and to, with the periods without rows. Rows without a value are left out. Null when the aggregation fails, with the reason in errors.',
 				'args' => $targetArgs + [
 					'column' => ['type' => Type::nonNull($timeEnum)],
 					'interval' => ['type' => Type::nonNull($this->intervalType)],

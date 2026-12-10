@@ -189,6 +189,19 @@ class SchemaBuilderTest extends TestCase {
 		$this->assertSame([['start' => '2025-12-29', 'end' => '2026-01-05', 'count' => 0, 'sum' => null]], $result['data']['orders']['timeseries']);
 	}
 
+	public function testAFailingTimeseriesLeavesTheOtherAggregatesTheirData(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->target());
+		$this->aggregationService->method('timezoneFor')->willThrowException(new BadRequestError('Mars/Olympus is no IANA timezone.'));
+		$this->aggregationService->method('value')->willReturn(['rows' => 4, 'columns' => []]);
+
+		$result = GraphQL::executeQuery($this->schema(), '{ orders { bad: timeseries(column: createdAt, interval: DAY, timezone: "Mars/Olympus") { count } good: value { count } } }')->toArray();
+
+		$this->assertSame(['orders' => ['bad' => null, 'good' => ['count' => 4]]], $result['data']);
+		$this->assertCount(1, $result['errors']);
+		$this->assertSame('Mars/Olympus is no IANA timezone.', $result['errors'][0]['message']);
+		$this->assertSame(['orders', 'bad'], $result['errors'][0]['path']);
+	}
+
 	public function testABadRequestIsAnErrorWithItsMessageAndPath(): void {
 		$this->aggregationService->method('resolveTarget')->willThrowException(new BadRequestError('nope is not a column of this table or view.'));
 
