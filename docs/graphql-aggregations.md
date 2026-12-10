@@ -31,9 +31,10 @@ Every table or view field has these aggregations:
 |---|---|
 | `value(filter, search)` | the aggregates of all rows the filter and search select |
 | `grouped(by, filter, search, orderBy, limit)` | the aggregates per value of a selection, usergroup, text line, number, date and time, relation or array column |
+| `timeseries(column, interval, timezone, from, to, filter, search)` | the aggregates per day, ISO week (from Monday), month or year of a date or date and time column, or of `createdAt` or `updatedAt` |
 | `distinct(column, filter, search, orderBy, limit)` | the values of a column with the number of rows that hold them |
 
-The aggregate fields of `value` and of each group are:
+The aggregate fields of `value`, of each group and of each period are:
 
 - `count`: the number of rows; `count(column: x)` the number of rows with a value in x;
 - `sum(column: x)` and `avg(column: x)` of a number column, null without values;
@@ -53,6 +54,12 @@ A group has `key` (the value as the column stores it: an option id, a user, grou
 
 `filter` takes the filter of the rows listing (`GET /api/2/{tables|views}/{id}/rows`) as one value: `{field: value}` or `{field: {operator: value}}`, all of which must match. Fields, operators and values are those of the listing, and are checked by the same code, so a widget and the list next to it show the same rows. Since a name with a dash cannot be written in a GraphQL object literal, operators can also be written in camel case (`isGreaterThan` for `is-greater-than`). Numbers and booleans are compared as the text they stand for. Pass the filter as a variable to use the names of the listing as they are. `search` searches as the listing does.
 
+## Periods
+
+`timeseries` counts the periods in the timezone of the user (the Nextcloud setting, else the instance's `default_timezone`), or in `timezone`, an IANA name such as `Europe/Amsterdam`. Date and time cells are read in the instance timezone, as everywhere in Tables; dates are calendar days and are not converted; `createdAt` and `updatedAt` are moments, converted to the timezone. Each period has `start` and `end` (the first day after it), as `YYYY-MM-DD`. The periods run from the period of `from` (else the first period with rows) to the period of `to` (else the last period with rows), including the periods without rows. `from` and `to` are `YYYY-MM-DD` and inclusive; rows outside them are left out. Without rows the timeseries is empty, unless both `from` and `to` are given: then it has all their periods, with a count of 0. Rows without a value are left out.
+
+A timeseries has at most 1000 periods. It also reads at most 50,000 distinct days, hours or minutes from the database (per hour when the timezone is not the one the times are stored in, per minute for a timezone that is not a whole number of hours from UTC); a timeseries with more is refused with an error: choose a shorter range or a longer interval.
+
 ## Limits
 
 A query is refused, with an error and without running anything, when it
@@ -60,7 +67,7 @@ A query is refused, with an error and without running anything, when it
 - has more than 2000 fields, counting a fragment each time it is spread; this is checked first, so a query of fragments that multiply, or of a fragment spread inside itself, is refused before it is expanded,
 - is more than 15 levels deep,
 - has a complexity above 1000 (every field counts 1, every aggregation 20 more),
-- asks for more than 10 aggregations (`value`, `grouped`, `distinct`), or
+- asks for more than 10 aggregations (`value`, `grouped`, `timeseries`, `distinct`), or
 - asks for more than 50 aggregate fields; a fragment counts each time it is spread.
 
 Introspection is allowed.
@@ -80,6 +87,10 @@ query Dashboard($open: TablesFilter) {
       label
       count
       sum(column: amount)
+    }
+    perMonth: timeseries(column: ordered, interval: MONTH, from: "2026-01-01", to: "2026-12-31") {
+      start
+      count
     }
     customers: distinct(column: customer, orderBy: VALUE_ASC, limit: 50) {
       value
@@ -101,6 +112,7 @@ with the variables `{"open": {"status": "1", "amount": {"is-greater-than": "100"
         {"key": "2", "label": "Closed", "count": 30, "sum": 9120},
         {"key": null, "label": null, "count": 2, "sum": null}
       ],
+      "perMonth": [{"start": "2026-01-01", "count": 7}, {"start": "2026-02-01", "count": 0}],
       "customers": [{"value": "Acme", "count": 4}]
     }
   }

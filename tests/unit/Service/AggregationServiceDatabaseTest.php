@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use DateTimeZone;
 use OCA\Tables\Constants\AggregateOrder;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
@@ -16,6 +17,7 @@ use OCA\Tables\Db\RowAggregateMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
+use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Model\RowListQuery;
@@ -25,10 +27,13 @@ use OCA\Tables\Service\RowService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\Config\IUserConfig;
+use PHPUnit\Framework\MockObject\MockObject;
 
 /**
  * Aggregates the rows of a real table: the numbers must match the rows that the rows
- * listing returns for the same filter, and groups count a row once per value.
+ * listing returns for the same filter, groups count a row once per value, and periods are
+ * counted in the timezone asked for.
  */
 class AggregationServiceDatabaseTest extends DatabaseTestCase {
 	use Row2MapperTestDependencies;
@@ -38,6 +43,7 @@ class AggregationServiceDatabaseTest extends DatabaseTestCase {
 	private array $targets = [];
 	/** @var array<string, Column> */
 	private array $columns = [];
+	private InstanceTimezone&MockObject $instanceTimezone;
 	private AggregationService $service;
 	private RowQueryResolver $resolver;
 
@@ -74,6 +80,8 @@ class AggregationServiceDatabaseTest extends DatabaseTestCase {
 		$this->givenRow(['status' => '3', 'labels' => [2], 'ordered' => '2026-10-24 22:30', 'name' => 'alpha']);
 		$this->givenRow(['amount' => 100, 'name' => '']);
 
+		$this->instanceTimezone = $this->createMock(InstanceTimezone::class);
+		$this->instanceTimezone->method('get')->willReturn(new DateTimeZone('UTC'));
 		$userHelper = $this->createMock(UserHelper::class);
 		$userHelper->method('getUserDisplayName')->willReturnCallback(static fn (string $userId): string => ucfirst($userId));
 		$groupHelper = $this->createMock(GroupHelper::class);
@@ -81,6 +89,8 @@ class AggregationServiceDatabaseTest extends DatabaseTestCase {
 		$this->service = new AggregationService(
 			$this->createMock(RowService::class),
 			new RowAggregateMapper($this->connectionAdapter, $this->mapper, $this->logger),
+			$this->instanceTimezone,
+			$this->createMock(IUserConfig::class),
 			$userHelper,
 			$groupHelper,
 			$this->createMock(CircleHelper::class),
@@ -234,6 +244,157 @@ class AggregationServiceDatabaseTest extends DatabaseTestCase {
 		$this->service->grouped($this->target(), $this->columns['name'], [], AggregateOrder::COUNT_DESC, AggregationService::MAX_GROUPS + 1);
 	}
 
+	public function testAMonthlyTimeseriesHasTheMonthsWithoutRows(): void {
+		$series = $this->service->timeseries($this->target(), $this->columns['ordered'], 'MONTH', new DateTimeZone('UTC'), null, null, [$this->columns['amount']]);
+
+		$this->assertSame(
+			['2026-01-01' => 2, '2026-02-01' => 0, '2026-03-01' => 1, '2026-04-01' => 0, '2026-05-01' => 0, '2026-06-01' => 0, '2026-07-01' => 0, '2026-08-01' => 0, '2026-09-01' => 0, '2026-10-01' => 1],
+			array_combine(array_column($series, 'start'), array_column($series, 'rows')),
+		);
+		$this->assertSame('2026-02-01', $series[0]['end']);
+		$this->assertSame(30.5, $series[0]['columns'][$this->columns['amount']->getId()]['sum']);
+		$this->assertNull($series[1]['columns'][$this->columns['amount']->getId()]['sum']);
+	}
+
+	public function testATimeseriesCountsTheDaysInTheTimezoneAcrossTheChangesOfDaylightSavingTime(): void {
+		// stored in UTC: 2026-03-29 00:30 is 01:30 in Amsterdam, before the clocks go forward at 02:00,
+		// and 2026-10-24 22:30 is 00:30 on the 25th, before they go back at 03:00
+		$amsterdam = new DateTimeZone('Europe/Amsterdam');
+
+		$march = $this->service->timeseries($this->target(), $this->columns['ordered'], 'DAY', $amsterdam, '2026-03-28', '2026-03-30', []);
+		$october = $this->service->timeseries($this->target(), $this->columns['ordered'], 'DAY', $amsterdam, '2026-10-24', '2026-10-25', []);
+		$january = $this->service->timeseries($this->target(), $this->columns['ordered'], 'DAY', $amsterdam, '2026-01-31', '2026-02-01', []);
+
+		$this->assertSame(['2026-03-28' => 0, '2026-03-29' => 1, '2026-03-30' => 0], array_combine(array_column($march, 'start'), array_column($march, 'rows')));
+		$this->assertSame(['2026-10-24' => 0, '2026-10-25' => 1], array_combine(array_column($october, 'start'), array_column($october, 'rows')));
+		$this->assertSame(['2026-01-31' => 0, '2026-02-01' => 1], array_combine(array_column($january, 'start'), array_column($january, 'rows')));
+	}
+
+	public function testATimeseriesReadsTheStoredTimesInTheInstanceTimezone(): void {
+		$this->instanceTimezone = $this->createMock(InstanceTimezone::class);
+		$this->instanceTimezone->method('get')->willReturn(new DateTimeZone('Europe/Amsterdam'));
+		$service = $this->serviceWithInstanceTimezone($this->instanceTimezone);
+
+		// 2026-01-31 23:30 in Amsterdam is 22:30 in UTC, still on the 31st
+		$series = $service->timeseries($this->target(), $this->columns['ordered'], 'DAY', new DateTimeZone('UTC'), '2026-01-31', '2026-02-01', []);
+
+		$this->assertSame(['2026-01-31' => 1, '2026-02-01' => 0], array_combine(array_column($series, 'start'), array_column($series, 'rows')));
+	}
+
+	public function testATimezoneWithHalfHoursIsCountedPerMinute(): void {
+		// 2026-01-31 23:30 UTC is 05:00 on 1 February in India
+		$series = $this->service->timeseries($this->target(), $this->columns['ordered'], 'DAY', new DateTimeZone('Asia/Kolkata'), '2026-01-31', '2026-02-01', []);
+
+		$this->assertSame(['2026-01-31' => 0, '2026-02-01' => 1], array_combine(array_column($series, 'start'), array_column($series, 'rows')));
+
+		// 18:30 UTC is midnight in India: per hour it would count from 18:00 UTC, 23:30 on the 30th
+		$this->givenRow(['ordered' => '2026-06-30 18:30']);
+		$series = $this->service->timeseries($this->target(), $this->columns['ordered'], 'DAY', new DateTimeZone('Asia/Kolkata'), '2026-06-30', '2026-07-01', []);
+
+		$this->assertSame(['2026-06-30' => 0, '2026-07-01' => 1], array_combine(array_column($series, 'start'), array_column($series, 'rows')));
+	}
+
+	public function testAnIsoWeekRunsAcrossTheNewYear(): void {
+		$this->givenRow(['due' => '2026-12-31']);
+		$this->givenRow(['due' => '2027-01-01']);
+
+		$series = $this->service->timeseries($this->target(), $this->columns['due'], 'WEEK', new DateTimeZone('UTC'), '2026-12-28', '2027-01-04', []);
+
+		$this->assertSame([['2026-12-28', '2027-01-04', 2], ['2027-01-04', '2027-01-11', 0]], array_map(static fn (array $bucket): array => [$bucket['start'], $bucket['end'], $bucket['rows']], $series));
+	}
+
+	public function testATimeseriesOfTheCreationTimeIsFoldedInAnotherTimezone(): void {
+		foreach (['Europe/Amsterdam', 'Asia/Kolkata'] as $timezone) {
+			$series = $this->service->timeseries($this->target(), Column::TYPE_META_CREATED_AT, 'DAY', new DateTimeZone($timezone), null, null, []);
+
+			$this->assertSame(5, array_sum(array_column($series, 'rows')), $timezone);
+		}
+	}
+
+	public function testATimeseriesUpToTheLastDayOfTheYear9999KeepsItsRows(): void {
+		$this->givenRow(['ordered' => '9999-06-01 10:00']);
+
+		$series = $this->service->timeseries($this->target(), $this->columns['ordered'], 'YEAR', new DateTimeZone('UTC'), '9000-01-01', '9999-12-31', []);
+
+		$this->assertCount(1000, $series);
+		$this->assertSame(['9999-01-01', 1], [end($series)['start'], end($series)['rows']]);
+	}
+
+	public function testATimeseriesWithToBeforeFromIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+
+		$this->service->timeseries($this->target(), $this->columns['ordered'], 'DAY', new DateTimeZone('UTC'), '2026-02-01', '2026-01-31', []);
+	}
+
+	public function testATimeseriesWithoutFromAndToWithTooManyPeriodsIsRefused(): void {
+		$this->givenRow(['ordered' => '2030-01-01 00:00']);
+		$this->expectException(BadRequestError::class);
+
+		$this->service->timeseries($this->target(), $this->columns['ordered'], 'DAY', new DateTimeZone('UTC'), null, null, []);
+	}
+
+	public function testATimeseriesOverTooManyDistinctTimesIsRefused(): void {
+		$mapper = $this->createMock(RowAggregateMapper::class);
+		$mapper->expects($this->once())
+			->method('aggregate')
+			->with($this->tableId, $this->anything(), $this->anything(), 'user1', [], $this->anything(), null, AggregationService::MAX_TIME_GROUPS + 1)
+			->willReturn(array_fill(0, AggregationService::MAX_TIME_GROUPS + 1, ['key' => ['2026-01-01'], 'rows' => 1, 'columns' => []]));
+		$service = $this->serviceWith(userConfig: $this->createMock(IUserConfig::class), aggregateMapper: $mapper);
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('too many distinct times');
+
+		$service->timeseries($this->target(), $this->columns['ordered'], 'MONTH', new DateTimeZone('UTC'), null, null, []);
+	}
+
+	public function testTheTimezoneIsTheOneAskedForElseTheUsersElseTheInstances(): void {
+		$userConfig = $this->createMock(IUserConfig::class);
+		$userConfig->method('getValueString')->willReturnCallback(static fn (string $userId): string => match ($userId) {
+			'tokyo' => 'Asia/Tokyo',
+			'nowhere' => 'Nowhere/Else',
+			default => '',
+		});
+		$service = $this->serviceWith(userConfig: $userConfig);
+
+		$this->assertSame('Pacific/Auckland', $service->timezoneFor('tokyo', 'Pacific/Auckland')->getName());
+		$this->assertSame('Asia/Tokyo', $service->timezoneFor('tokyo', null)->getName());
+		$this->assertSame('UTC', $service->timezoneFor('nowhere', null)->getName());
+		$this->assertSame('UTC', $service->timezoneFor('user1', null)->getName());
+		$this->expectException(BadRequestError::class);
+		$service->timezoneFor('user1', 'Nowhere/Else');
+	}
+
+	public function testAWeeklyTimeseriesOfDatesStartsOnMonday(): void {
+		$series = $this->service->timeseries($this->target(), $this->columns['due'], 'WEEK', new DateTimeZone('Pacific/Auckland'), null, null, []);
+
+		$this->assertSame('2026-01-19', $series[0]['start']);
+		$this->assertSame(1, $series[0]['rows']);
+		$this->assertSame(['2026-01-26', 1], [$series[1]['start'], $series[1]['rows']]);
+		$this->assertSame(['2026-03-23', 1], [end($series)['start'], end($series)['rows']]);
+		$this->assertCount(10, $series);
+	}
+
+	public function testATimeseriesOfTheCreationTimeCountsEveryRow(): void {
+		$series = $this->service->timeseries($this->target(), Column::TYPE_META_CREATED_AT, 'YEAR', new DateTimeZone('UTC'), null, null, []);
+
+		$this->assertSame(5, array_sum(array_column($series, 'rows')));
+	}
+
+	public function testATimeseriesWithTooManyPeriodsIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+
+		$this->service->timeseries($this->target(), $this->columns['ordered'], 'DAY', new DateTimeZone('UTC'), '2020-01-01', '2026-01-01', []);
+	}
+
+	public function testATimeseriesRefusesADateInAnotherFormat(): void {
+		$this->expectException(BadRequestError::class);
+
+		$this->service->timeseries($this->target(), $this->columns['ordered'], 'DAY', new DateTimeZone('UTC'), '2026-1-1', null, []);
+	}
+
+	public function testATimeseriesWithoutRowsIsEmpty(): void {
+		$this->assertSame([], $this->service->timeseries($this->target(['status' => '3']), $this->columns['due'], 'MONTH', new DateTimeZone('UTC'), null, null, []));
+	}
+
 	/**
 	 * @param array<string, mixed> $filter
 	 */
@@ -244,6 +405,32 @@ class AggregationServiceDatabaseTest extends DatabaseTestCase {
 			$columns[$column->getId()] = $column;
 		}
 		return new AggregateTarget($this->tableId, $columns, $criteria['filter'], 'user1', $criteria['matchesNothing'], 'user1');
+	}
+
+	private function serviceWith(IUserConfig $userConfig, ?RowAggregateMapper $aggregateMapper = null): AggregationService {
+		return new AggregationService(
+			$this->createMock(RowService::class),
+			$aggregateMapper ?? new RowAggregateMapper($this->connectionAdapter, $this->mapper, $this->logger),
+			$this->instanceTimezone,
+			$userConfig,
+			$this->createMock(UserHelper::class),
+			$this->createMock(GroupHelper::class),
+			$this->createMock(CircleHelper::class),
+			$this->logger,
+		);
+	}
+
+	private function serviceWithInstanceTimezone(InstanceTimezone $instanceTimezone): AggregationService {
+		return new AggregationService(
+			$this->createMock(RowService::class),
+			new RowAggregateMapper($this->connectionAdapter, $this->mapper, $this->logger),
+			$instanceTimezone,
+			$this->createMock(IUserConfig::class),
+			$this->createMock(UserHelper::class),
+			$this->createMock(GroupHelper::class),
+			$this->createMock(CircleHelper::class),
+			$this->logger,
+		);
 	}
 
 	/**

@@ -9,12 +9,14 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use DateTimeZone;
 use OCA\Tables\Constants\AggregateOrder;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\RowAggregateMapper;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
+use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Model\RowListQuery;
@@ -24,6 +26,7 @@ use OCA\Tables\Service\RowService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\Config\IUserConfig;
 
 /**
  * A row without a cell has the default of the column, as the filter of the rows listing
@@ -70,9 +73,13 @@ class AggregationServiceDefaultsDatabaseTest extends DatabaseTestCase {
 		$this->givenRow(['size' => 2]);
 		$this->givenRow(['amount' => 3, 'status' => '3', 'note' => '']);
 
+		$instanceTimezone = $this->createMock(InstanceTimezone::class);
+		$instanceTimezone->method('get')->willReturn(new DateTimeZone('UTC'));
 		$this->service = new AggregationService(
 			$this->createMock(RowService::class),
 			new RowAggregateMapper($this->connectionAdapter, $this->mapper, $this->logger),
+			$instanceTimezone,
+			$this->createMock(IUserConfig::class),
 			$this->createMock(UserHelper::class),
 			$this->createMock(GroupHelper::class),
 			$this->createMock(CircleHelper::class),
@@ -147,8 +154,10 @@ class AggregationServiceDefaultsDatabaseTest extends DatabaseTestCase {
 
 	public function testADateDefaultIsNotApplied(): void {
 		$value = $this->service->value($this->target(), [$this->columns['due']]);
+		$series = $this->service->timeseries($this->target(), $this->columns['due'], 'MONTH', new DateTimeZone('UTC'), null, null, []);
 
 		$this->assertSame(1, $value['columns'][$this->columns['due']->getId()]['count']);
+		$this->assertSame([['2026-01-01', 1]], array_map(static fn (array $bucket): array => [$bucket['start'], $bucket['rows']], $series));
 	}
 
 	/**

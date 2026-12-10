@@ -16,11 +16,13 @@ use OCA\Tables\Db\RowAggregateMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
+use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\AggregationService;
 use OCA\Tables\Service\RowService;
+use OCP\Config\IUserConfig;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
@@ -42,6 +44,8 @@ class AggregationServiceTest extends TestCase {
 		$this->service = new AggregationService(
 			$this->rowService,
 			$this->aggregateMapper,
+			$this->createMock(InstanceTimezone::class),
+			$this->createMock(IUserConfig::class),
 			$this->createMock(UserHelper::class),
 			$this->createMock(GroupHelper::class),
 			$this->circleHelper,
@@ -89,6 +93,20 @@ class AggregationServiceTest extends TestCase {
 
 		$this->expectException(\InvalidArgumentException::class);
 		$this->service->grouped($this->target([$this->column(5, Column::TYPE_NUMBER)]), $this->column(6, Column::TYPE_NUMBER), [], AggregateOrder::COUNT_DESC, 10);
+	}
+
+	public function testAColumnOutsideTheTargetIsNoTimeseries(): void {
+		$this->aggregateMapper->expects($this->never())->method('aggregate');
+
+		$this->expectException(\InvalidArgumentException::class);
+		$this->service->timeseries($this->target([$this->column(5, Column::TYPE_DATETIME)]), $this->column(6, Column::TYPE_DATETIME), 'DAY', new \DateTimeZone('UTC'), null, null, []);
+	}
+
+	public function testAColumnOutsideTheTargetIsNotMeasuredPerPeriod(): void {
+		$this->aggregateMapper->expects($this->never())->method('aggregate');
+
+		$this->expectException(\InvalidArgumentException::class);
+		$this->service->timeseries($this->target([$this->column(5, Column::TYPE_DATETIME)]), $this->column(5, Column::TYPE_DATETIME), 'DAY', new \DateTimeZone('UTC'), null, null, [$this->column(6, Column::TYPE_NUMBER)]);
 	}
 
 	public function testTeamsAreNamedAsTheReaderSeesThem(): void {
