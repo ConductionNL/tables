@@ -23,8 +23,8 @@ use Override;
  * Adds the format definitions that text line and plain number columns can have. The core
  * formats are seeded by the SeedCoreFormats repair step.
  *
- * Development builds ran this step as Version2500Date20261020000000; it creates
- * the table only when it is missing, so it does nothing there.
+ * Creates the table only when it is missing, so running it again changes
+ * nothing.
  */
 #[CreateTable(table: 'tables_formats',
 	columns: ['id', 'technical_name', 'label', 'example', 'type', 'rule', 'enabled', 'version', 'created_at', 'created_by', 'updated_at', 'updated_by'],
