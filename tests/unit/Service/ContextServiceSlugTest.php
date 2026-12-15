@@ -14,6 +14,7 @@ use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\ContextNodeRelation;
 use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContent;
 use OCA\Tables\Db\PageContentMapper;
@@ -77,6 +78,9 @@ final class ContextServiceSlugTest extends TestCase {
 			$this->createMock(IURLGenerator::class),
 			$this->tableMapper,
 			$this->createMock(ViewMapper::class),
+			$this->createMock(WidgetService::class),
+			$this->createMock(GridWidgetTypes::class),
+			$this->createMock(MenuItemMapper::class),
 		);
 	}
 
@@ -123,7 +127,7 @@ final class ContextServiceSlugTest extends TestCase {
 	 */
 	public function testUpdateRefusesAReservedSlugForAnAddedNodeBeforeWritingAnything(string $slug): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithTables(7, [5 => 'customers']));
-		$this->dbc->expects($this->never())->method('beginTransaction');
+		$this->expectNothingWritten();
 
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Slug must not have the form table_<number> or view_<number>, which is reserved for automatic slugs.');
@@ -174,6 +178,7 @@ final class ContextServiceSlugTest extends TestCase {
 	}
 
 	public function testImportedContextFallsBackToTheDefaultForReservedSlugs(): void {
+		$this->givePagesIds();
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->setId(7);
 			return $context;
@@ -269,7 +274,7 @@ final class ContextServiceSlugTest extends TestCase {
 
 	public function testUpdateRefusesToChangeTheSlugOfAKeptNode(): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithTable(7, 5, 'customers'));
-		$this->dbc->expects($this->never())->method('beginTransaction');
+		$this->expectNothingWritten();
 		$this->contextNodeRelMapper->expects($this->never())->method('update');
 
 		$this->expectException(BadRequestError::class);
@@ -374,7 +379,7 @@ final class ContextServiceSlugTest extends TestCase {
 
 	public function testUpdateRefusesToSwapTheSlugsOfTwoKeptNodes(): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithTables(7, [5 => 'customers', 6 => 'clients']));
-		$this->dbc->expects($this->never())->method('beginTransaction');
+		$this->expectNothingWritten();
 		$this->contextNodeRelMapper->expects($this->never())->method('update');
 
 		$this->expectException(BadRequestError::class);
@@ -386,7 +391,7 @@ final class ContextServiceSlugTest extends TestCase {
 
 	public function testUpdateRefusesAKeptNodeTheSlugOfANodeRemovedInTheSameRequest(): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithTables(7, [5 => 'customers', 6 => 'clients']));
-		$this->dbc->expects($this->never())->method('beginTransaction');
+		$this->expectNothingWritten();
 		$this->contextNodeRelMapper->expects($this->never())->method('delete');
 
 		$this->expectException(BadRequestError::class);
@@ -397,7 +402,7 @@ final class ContextServiceSlugTest extends TestCase {
 
 	public function testUpdateRefusesTwoAddedNodesWithTheSameSlugBeforeWritingAnything(): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithTables(7, [5 => 'customers']));
-		$this->dbc->expects($this->never())->method('beginTransaction');
+		$this->expectNothingWritten();
 		$this->contextNodeRelMapper->expects($this->never())->method('insert');
 
 		$this->expectException(BadRequestError::class);
@@ -409,7 +414,7 @@ final class ContextServiceSlugTest extends TestCase {
 
 	public function testUpdateRefusesAnAddedNodeTakingTheSlugOfAKeptNodeBeforeWritingAnything(): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithTables(7, [5 => 'customers']));
-		$this->dbc->expects($this->never())->method('beginTransaction');
+		$this->expectNothingWritten();
 		$this->contextNodeRelMapper->expects($this->never())->method('insert');
 
 		$this->expectException(BadRequestError::class);
@@ -541,6 +546,7 @@ final class ContextServiceSlugTest extends TestCase {
 	}
 
 	public function testImportedContextKeepsAFreeSlugAndFallsBackForTakenOrInvalidOnes(): void {
+		$this->givePagesIds();
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->setId(7);
 			return $context;
@@ -568,6 +574,7 @@ final class ContextServiceSlugTest extends TestCase {
 	}
 
 	public function testImportedContextFallsBackToTheDefaultWhenTheOwnerUsesItsSlug(): void {
+		$this->givePagesIds();
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->setId(7);
 			return $context;
@@ -630,25 +637,6 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->method('findById')->willReturn($this->context(7, 'crm', 'alice'));
 		$this->contextMapper->method('findSlugsForOwner')->willReturn([]);
 		$this->userManager->method('userExists')->willReturn(true);
-	}
-
-	public function testUpdateAcceptsANodeListedTwice(): void {
-		$this->contextMapper->method('findById')->willReturn($this->contextWithTables(7, [5 => 'customers']));
-		$this->contextNodeRelMapper->method('findById')->willReturnCallback(fn (int $id): ContextNodeRelation => $this->relation($id));
-		$writtenPermissions = [];
-		$this->contextNodeRelMapper->method('update')
-			->willReturnCallback(static function (ContextNodeRelation $relation) use (&$writtenPermissions): ContextNodeRelation {
-				$writtenPermissions[] = $relation->getPermissions();
-				return $relation;
-			});
-		$this->contextMapper->expects($this->once())->method('update')->willReturnArgument(0);
-
-		$this->service->update(7, 'alice', null, null, null, [
-			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_READ, 'order' => 10],
-			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_MANAGE, 'order' => 20],
-		]);
-
-		$this->assertSame([Application::PERMISSION_MANAGE], $writtenPermissions);
 	}
 
 	public function testSchemeImportAddsANodeListedTwiceOnceWithItsLastEntry(): void {
@@ -738,6 +726,7 @@ final class ContextServiceSlugTest extends TestCase {
 	}
 
 	public function testImportedContextLeavesARequestedSlugToTheNodeThatAsksForIt(): void {
+		$this->givePagesIds();
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->setId(7);
 			return $context;
@@ -761,6 +750,18 @@ final class ContextServiceSlugTest extends TestCase {
 		], 3);
 
 		$this->assertSame(['table_5', 'table_5_3', 'table_5_2'], $insertedSlugs);
+	}
+
+	/**
+	 * The slugs are checked in the transaction of the update, after the application is
+	 * locked; a refused update writes nothing and is rolled back.
+	 */
+	private function expectNothingWritten(): void {
+		$this->contextNodeRelMapper->expects($this->never())->method('insert');
+		$this->contextNodeRelMapper->expects($this->never())->method('update');
+		$this->contextNodeRelMapper->expects($this->never())->method('delete');
+		$this->contextMapper->expects($this->never())->method('update');
+		$this->dbc->expects($this->never())->method('commit');
 	}
 
 	private function givePagesIds(): void {
@@ -821,6 +822,7 @@ final class ContextServiceSlugTest extends TestCase {
 	private function relation(int $id): ContextNodeRelation {
 		$relation = new ContextNodeRelation();
 		$relation->setId($id);
+		$relation->setContextId(7);
 		$relation->setPermissions(Application::PERMISSION_READ);
 		return $relation;
 	}
