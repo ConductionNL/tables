@@ -23,8 +23,8 @@ use Override;
  * elements of an array cell. The column is nullable without a default, so that adding it
  * does not rewrite the existing rows; cells of other columns keep it null.
  *
- * Development builds ran this step as Version2500Date20261125000000; it adds
- * the column only to the tables that miss it, so it does nothing there.
+ * Adds the column only to the tables that miss it, so running it again
+ * changes nothing.
  */
 #[AddColumn(table: 'tables_row_cells_text', name: 'position', type: ColumnType::INTEGER, description: 'position of the element in an array cell, empty for other cells')]
 #[AddColumn(table: 'tables_row_cells_number', name: 'position', type: ColumnType::INTEGER, description: 'position of the element in an array cell, empty for other cells')]
