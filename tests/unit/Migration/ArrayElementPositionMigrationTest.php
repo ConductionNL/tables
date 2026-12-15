@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Migration;
 
 use OC\DB\SchemaWrapper;
-use OCA\Tables\Migration\Version2500Date20261125000000;
+use OCA\Tables\Migration\Version3000Date20261215012100;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\ISchemaWrapper;
 use OCP\Migration\IOutput;
@@ -50,10 +50,10 @@ class ArrayElementPositionMigrationTest extends DatabaseTestCase {
 	}
 
 	public function testTheMigrationChangesNothingWhenThePositionExists(): void {
-		$migration = new Version2500Date20261125000000();
+		$migration = new Version3000Date20261215012100();
 		$schema = $this->schema();
 
-		$this->assertNull($migration->changeSchema($this->createMock(IOutput::class), static fn (): ISchemaWrapper => $schema, []));
+		$this->assertSame($schema, $migration->changeSchema($this->createMock(IOutput::class), static fn (): ISchemaWrapper => $schema, []));
 	}
 
 	private function schema(): ISchemaWrapper {
