@@ -12,6 +12,8 @@ namespace OCA\Tables\Migration;
 use Closure;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\Types;
+use OCP\Migration\Attributes\AddColumn;
+use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
 use Override;
@@ -20,8 +22,12 @@ use Override;
  * Records where a format comes from: core for the formats Tables ships, pack:{name} for formats
  * installed from a format pack and custom for formats an administrator defines. The
  * SeedCoreFormats repair step marks the core formats that were installed before.
+ *
+ * Adds the column only when it is missing, so running it again changes
+ * nothing.
  */
-class Version2500Date20261021000000 extends SimpleMigrationStep {
+#[AddColumn(table: 'tables_formats', name: 'source', type: ColumnType::STRING, description: 'core, pack:{name} or custom', notes: ['existing formats get custom; the SeedCoreFormats repair step marks the core formats'])]
+class Version3000Date20261215011000 extends SimpleMigrationStep {
 	private const TABLE = 'tables_formats';
 	private const COL_SOURCE = 'source';
 
@@ -30,12 +36,12 @@ class Version2500Date20261021000000 extends SimpleMigrationStep {
 		/** @var ISchemaWrapper $schema */
 		$schema = $schemaClosure();
 		if (!$schema->hasTable(self::TABLE)) {
-			return null;
+			return $schema;
 		}
 
 		$table = $schema->getTable(self::TABLE);
 		if ($table->hasColumn(self::COL_SOURCE)) {
-			return null;
+			return $schema;
 		}
 		$table->addColumn(self::COL_SOURCE, Types::STRING, [
 			'notnull' => true,
