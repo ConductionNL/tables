@@ -129,7 +129,7 @@ class TableService extends SuperService {
 			}
 		}
 
-		$contexts = $this->contextService->findAll($userId);
+		$contexts = $this->contextService->findAll($userId, false);
 		foreach ($contexts as $context) {
 			$nodes = $context->getNodes();
 			foreach ($nodes as $node) {
@@ -199,7 +199,7 @@ class TableService extends SuperService {
 			$table->setRowsCount($rowCountsByTableId[$table->getId()] ?? 0);
 		} else {
 			try {
-				$table->setRowsCount($this->rowService->getRowsCount($table->getId()));
+				$table->setRowsCount($this->rowService->getRowsCount($table->getId(), $userId));
 			} catch (PermissionError) {
 				$table->setRowsCount(0);
 			}
@@ -207,7 +207,7 @@ class TableService extends SuperService {
 
 		// add the column count
 		try {
-			$table->setColumnsCount($this->columnService->getColumnsCount($table->getId()));
+			$table->setColumnsCount($this->columnService->getColumnsCount($table->getId(), $userId));
 		} catch (PermissionError) {
 			$table->setColumnsCount(0);
 		}
