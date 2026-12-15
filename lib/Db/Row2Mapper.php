@@ -327,7 +327,11 @@ class Row2Mapper {
 						$qb->expr()->eq($alias . '.value', $alias . 'tag.id'),
 						$qb->expr()->eq($alias . 'tag.visibility', $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)),
 					));
-					$qb->addOrderBy($qb->func()->max($alias . 'tag.name'), $sortData['mode']);
+					$tagName = $qb->func()->max($alias . 'tag.name');
+					// a row without a tag sorts as the lowest value on every database:
+					// MySQL puts NULL first, PostgreSQL last, when sorting ascending
+					$qb->addOrderBy($qb->createFunction('CASE WHEN ' . $tagName . ' IS NULL THEN 0 ELSE 1 END'), $sortData['mode']);
+					$qb->addOrderBy($tagName, $sortData['mode']);
 				} else {
 					$qb->addOrderBy($qb->func()->max($alias . '.value'), $sortData['mode']);
 				}
