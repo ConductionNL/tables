@@ -21,8 +21,8 @@ use Override;
 /**
  * Lets text line and plain number columns name the format their values are checked against.
  *
- * Development builds ran this step as Version2500Date20261020000001; it adds
- * the column only when it is missing, so it does nothing there.
+ * Adds the column only when it is missing, so running it again changes
+ * nothing.
  */
 #[AddColumn(table: 'tables_columns', name: 'format', type: ColumnType::STRING, description: 'technical name of the format in tables_formats the values are checked against, empty for none')]
 class Version3000Date20261215010800 extends SimpleMigrationStep {
