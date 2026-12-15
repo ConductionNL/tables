@@ -23,8 +23,8 @@ use Override;
  * installed from a format pack and custom for formats an administrator defines. The
  * SeedCoreFormats repair step marks the core formats that were installed before.
  *
- * Development builds ran this step as Version2500Date20261021000000; it adds
- * the column only when it is missing, so it does nothing there.
+ * Adds the column only when it is missing, so running it again changes
+ * nothing.
  */
 #[AddColumn(table: 'tables_formats', name: 'source', type: ColumnType::STRING, description: 'core, pack:{name} or custom', notes: ['existing formats get custom; the SeedCoreFormats repair step marks the core formats'])]
 class Version3000Date20261215011000 extends SimpleMigrationStep {
