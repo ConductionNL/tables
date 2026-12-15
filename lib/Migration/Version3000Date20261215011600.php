@@ -22,8 +22,8 @@ use Override;
 /**
  * Adds the cells of tag columns: one row per row, column and system tag.
  *
- * Development builds ran this step as Version2500Date20261103000000; it creates
- * the table and its indexes only when they are missing, so it does nothing there.
+ * Creates the table and its indexes only when they are missing, so running it
+ * again changes nothing.
  */
 #[CreateTable(table: 'tables_row_cells_tag',
 	columns: ['id', 'column_id', 'row_id', 'value', 'last_edit_at', 'last_edit_by'],
