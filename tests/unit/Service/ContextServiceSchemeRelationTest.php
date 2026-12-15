@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
@@ -22,12 +23,14 @@ use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Model\TableScheme;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
+use OCA\Tables\Service\WidgetService;
 use OCP\IDBConnection;
 use OCP\INavigationManager;
 use OCP\IURLGenerator;
@@ -83,6 +86,9 @@ final class ContextServiceSchemeRelationTest extends TestCase {
 			$this->createMock(IURLGenerator::class),
 			$this->createMock(TableMapper::class),
 			$this->createMock(ViewMapper::class),
+			$this->createMock(WidgetService::class),
+			$this->createMock(GridWidgetTypes::class),
+			$this->createMock(MenuItemMapper::class),
 			$this->relationTargetService,
 		);
 	}
@@ -229,6 +235,9 @@ final class ContextServiceSchemeRelationTest extends TestCase {
 			$this->createMock(IURLGenerator::class),
 			$tableMapper,
 			$this->createMock(ViewMapper::class),
+			$this->createMock(WidgetService::class),
+			$this->createMock(GridWidgetTypes::class),
+			$this->createMock(MenuItemMapper::class),
 			$this->relationTargetService,
 		);
 	}
