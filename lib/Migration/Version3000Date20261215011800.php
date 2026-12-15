@@ -25,9 +25,8 @@ use Override;
  * Adds the search index of row cells. Existing tables are indexed by a background job, so the
  * upgrade does not wait for it; until then they are searched without the index.
  *
- * Development builds ran this step as Version2500Date20261104000000; it creates the tables and
- * indexes only when they are missing, so it changes nothing there. It queues the background
- * job there again, which skips the tables already in the index.
+ * Creates the tables and indexes only when they are missing, so running it again changes
+ * nothing; the background job it queues skips the tables already in the index.
  */
 #[CreateTable(table: 'tables_search_index',
 	columns: ['id', 'table_id', 'row_id', 'column_id', 'token'],
