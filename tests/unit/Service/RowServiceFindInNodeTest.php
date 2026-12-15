@@ -24,7 +24,6 @@ use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -53,7 +52,6 @@ class RowServiceFindInNodeTest extends TestCase {
 			$this->createMock(ColumnsHelper::class),
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
-			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
 		);
 	}
