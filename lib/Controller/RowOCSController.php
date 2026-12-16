@@ -129,7 +129,8 @@ class RowOCSController extends AOCSController {
 				$view = $this->viewService->find($nodeId, false, $this->userId);
 				return new DataResponse($this->federationService->createRow($view, $data) + ['uuid' => null]);
 			}
-			return new DataResponse($this->shapeRow($this->rowService->create($tableId, $viewId, $newRowData), $rowShape));
+			$response = new DataResponse($this->shapeRow($this->rowService->create($tableId, $viewId, $newRowData), $rowShape));
+			return $rowShape === RowShape::Object ? $this->inResponseFormat($response, $this->rowObjectXmlShaper->shapeRow(...)) : $response;
 		} catch (RowValidationError $e) {
 			return $this->rowValidationError($e);
 		} catch (BadRequestError $e) {
@@ -160,7 +161,7 @@ class RowOCSController extends AOCSController {
 	 * @param string|null $search Text to look for in the text cells, the elements of text arrays and the selection labels
 	 * @param string|null $fields Comma separated technical names or column ids of the columns to return, the metadata of a row is always returned
 	 * @param array<string, string|array<string, string>>|null $filter Filters as filter[field]=value or filter[field][operator]=value, all of which must match. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for relations and id; YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, in UTC unless the time ends in Z or an offset such as +02:00 (written %2B02:00 in the query string, where + means a space), an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns, where is-equal matches a cell that holds only that id, whether as a user, a group or a team (an empty cell counts as the column default), and is-not-equal every other row; on array columns a filter compares the elements, written as for the element type: a row matches when any element does, except for does-not-contain and is-not-equal, which match when no element does, and is-empty, which matches a row without elements; a relation with several targets is filtered by one target, written as for a relation: is-equal, contains and contains-item (the default) match a row that holds it; it has no is-not-equal or does-not-contain
-	 * @param 'cells'|'object'|null $shape The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules
+	 * @param 'cells'|'object'|null $shape The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, checkboxes as true or false, selections as the id of their option and multiple selections as a list of option ids, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules
 	 * @param string|null $extend Comma separated names of relation columns among the returned fields, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. A relation with several targets becomes the list of its targets in order, in which a target the user cannot read stays as it is. In the cells shape the value of the cell becomes the target, or the list of targets; in XML a target is shaped as a row, with <self/> and an element per column
 	 * @return DataResponse<Http::STATUS_OK, TablesRowPage|TablesRowObjectPage, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
@@ -200,7 +201,7 @@ class RowOCSController extends AOCSController {
 
 			$found = $this->rowService->findPage($query, $tableId, $viewId, $this->userId);
 			$targets = $this->rowRelationExtender->findTargets($found['rows'], $found['extendColumnIds'], $this->userId);
-			return new DataResponse([
+			$response = new DataResponse([
 				'results' => $rowShape === RowShape::Object
 					? $this->rowObjects($found['rows'], $targets)
 					: $this->rowsInCells($found['rows'], $targets),
@@ -209,6 +210,9 @@ class RowOCSController extends AOCSController {
 				'page' => $query->getPage(),
 				'pages' => max(1, (int)ceil($found['total'] / $query->limit)),
 			]);
+			return $rowShape === RowShape::Object
+				? $this->inResponseFormat($response, fn (array $page): array => ['results' => $this->rowObjectXmlShaper->shapeRows($page['results'])] + $page)
+				: $response;
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -226,7 +230,7 @@ class RowOCSController extends AOCSController {
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to get a row from a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
 	 * @param int $rowId The identifier of the row
-	 * @param 'cells'|'object'|null $shape The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules
+	 * @param 'cells'|'object'|null $shape The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), relations with several targets as the list of those values in order, leaving out targets that no longer exist, and an empty list without targets, checkboxes as true or false, selections as the id of their option and multiple selections as a list of option ids, arrays as the list of their elements in order, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules
 	 * @param string|null $extend Comma separated names of relation columns whose target rows are returned in place of their value, see the extend of getRows
 	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
@@ -254,7 +258,8 @@ class RowOCSController extends AOCSController {
 			$row = $this->rowService->findInNode($rowId, $tableId, $viewId, $this->userId);
 			$extendColumnIds = $this->rowQueryResolver->resolveExtension($extension, array_values($row->getColumnsByAlias()));
 			$targets = $this->rowRelationExtender->findTargets([$row], $extendColumnIds, $this->userId);
-			return new DataResponse($this->shapeRow($row, $rowShape, $targets));
+			$response = new DataResponse($this->shapeRow($row, $rowShape, $targets));
+			return $rowShape === RowShape::Object ? $this->inResponseFormat($response, $this->rowObjectXmlShaper->shapeRow(...)) : $response;
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -314,7 +319,8 @@ class RowOCSController extends AOCSController {
 				$view = $this->viewService->find($nodeId, false, $this->userId);
 				return new DataResponse($this->federationService->updateRow($view, $rowId, $data) + ['uuid' => null]);
 			}
-			return new DataResponse($this->shapeRow($this->rowService->updateSet($rowId, $viewId, $values, $this->userId, $tableId), $rowShape));
+			$response = new DataResponse($this->shapeRow($this->rowService->updateSet($rowId, $viewId, $values, $this->userId, $tableId), $rowShape));
+			return $rowShape === RowShape::Object ? $this->inResponseFormat($response, $this->rowObjectXmlShaper->shapeRow(...)) : $response;
 		} catch (RowValidationError $e) {
 			return $this->rowValidationError($e);
 		} catch (BadRequestError $e) {
@@ -395,8 +401,7 @@ class RowOCSController extends AOCSController {
 		if ($rowShape === RowShape::Cells) {
 			return $this->rowsInCells([$row], $targets)[0];
 		}
-		$object = $this->rowRelationExtender->extendObjects([$this->rowObjectSerializer->serialize($row)], [$row], $targets)[0];
-		return $this->isXmlResponse() ? $this->rowObjectXmlShaper->shapeRow($object) : $object;
+		return $this->rowRelationExtender->extendObjects([$this->rowObjectSerializer->serialize($row)], [$row], $targets)[0];
 	}
 
 	/**
@@ -422,17 +427,29 @@ class RowOCSController extends AOCSController {
 	 */
 	private function rowObjects(array $rows, array $targets = []): array {
 		$rows = array_values($rows);
-		$objects = $this->rowRelationExtender->extendObjects($this->rowObjectSerializer->serializeAll($rows), $rows, $targets);
-		return $this->isXmlResponse() ? $this->rowObjectXmlShaper->shapeRows($objects) : $objects;
+		return $this->rowRelationExtender->extendObjects($this->rowObjectSerializer->serializeAll($rows), $rows, $targets);
 	}
 
 	/**
 	 * @return DataResponse<Http::STATUS_BAD_REQUEST, TablesRowValidationError, array{}>
 	 */
 	private function rowValidationError(RowValidationError $e): DataResponse {
-		$response = $this->handleRowValidationError($e);
+		return $this->inResponseFormat($this->handleRowValidationError($e), $this->rowObjectXmlShaper->shapeValidationError(...));
+	}
+
+	/**
+	 * The response in the format OCS renders: for XML, its data, which is in the object
+	 * shape, is replaced by the form RowObjectXmlShaper gives it. The declared data type of
+	 * the response describes the JSON form, so it does not describe the data then.
+	 *
+	 * @template TResponse of DataResponse
+	 * @param TResponse $response
+	 * @param \Closure(mixed): array<array-key, mixed> $shapeForXml
+	 * @return TResponse
+	 */
+	private function inResponseFormat(DataResponse $response, \Closure $shapeForXml): DataResponse {
 		if ($this->isXmlResponse()) {
-			$response->setData($this->rowObjectXmlShaper->shapeValidationError($response->getData()));
+			$response->setData($shapeForXml($response->getData()));
 		}
 		return $response;
 	}
