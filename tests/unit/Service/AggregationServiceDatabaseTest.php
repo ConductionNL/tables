@@ -128,15 +128,28 @@ class AggregationServiceDatabaseTest extends DatabaseTestCase {
 	 */
 	public function testCountSumAndAverageMatchTheRowsOfTheListing(array $filter, ?string $search): void {
 		$target = $this->target($filter, $search);
-		$rows = $this->mapper->findAll(array_keys($target->columns), $this->tableId, null, null, $target->filter ?: null, null, 'user1');
+		$rows = $this->mapper->findAll(array_keys($target->columns), $this->tableId, null, null, $target->filter ?: null, null, 'user1', $target->search ?: null);
 		$amounts = array_values(array_filter(array_map(fn (Row2 $row): mixed => $this->getCellValue($row, $this->columns['amount']->getId()), $rows), static fn (mixed $amount): bool => $amount !== '' && $amount !== null));
 
 		$value = $this->service->value($target, [$this->columns['amount']]);
 
 		$this->assertSame(count($rows), $value['rows']);
-		$this->assertSame($this->mapper->countRows($this->tableId, array_keys($target->columns), $target->filter, 'user1'), $value['rows']);
+		$this->assertSame($this->mapper->countRows($this->tableId, array_keys($target->columns), $target->filter, 'user1', $target->search), $value['rows']);
 		$this->assertSame(count($amounts), $value['columns'][$this->columns['amount']->getId()]['count']);
 		$this->assertEqualsWithDelta((float)array_sum($amounts), (float)$value['columns'][$this->columns['amount']->getId()]['sum'], 0.0001);
+	}
+
+	public function testASearchNarrowsTheRowsThatAreAggregated(): void {
+		$value = $this->service->value($this->target([], 'alp'), [$this->columns['amount']]);
+
+		$this->assertSame(2, $value['rows']);
+		$this->assertEqualsWithDelta(10.5, (float)$value['columns'][$this->columns['amount']->getId()]['sum'], 0.0001);
+	}
+
+	public function testASearchAndAFilterBothNarrowTheGroups(): void {
+		$groups = $this->service->grouped($this->target(['status' => ['is-not-equal' => '2']], 'ta'), $this->columns['name'], [], AggregateOrder::VALUE_ASC, 10, true);
+
+		$this->assertSame([['beta', 1]], array_map(static fn (array $group): array => [$group['key'], $group['rows']], $groups));
 	}
 
 	public function testValueCountsTheValuesOfEachKindOfColumn(): void {
@@ -404,7 +417,7 @@ class AggregationServiceDatabaseTest extends DatabaseTestCase {
 		foreach ($this->columns as $column) {
 			$columns[$column->getId()] = $column;
 		}
-		return new AggregateTarget($this->tableId, $columns, $criteria['filter'], 'user1', $criteria['matchesNothing'], 'user1');
+		return new AggregateTarget($this->tableId, $columns, $criteria['filter'], 'user1', $criteria['matchesNothing'], 'user1', $criteria['search']);
 	}
 
 	private function serviceWith(IUserConfig $userConfig, ?RowAggregateMapper $aggregateMapper = null): AggregationService {
