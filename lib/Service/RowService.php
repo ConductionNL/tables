@@ -206,22 +206,27 @@ class RowService extends SuperService {
 
 		$allColumnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
 		$total = $this->row2Mapper->countRows($tableId, $allColumnIds, $criteria['filter'], $filterUserId);
-		// Row2Mapper only returns rows that have columns to load, so a request for metadata only
-		// loads a single column and drops its values afterwards
-		$isMetadataOnly = $criteria['columnIds'] === [];
-		$rows = $this->row2Mapper->findAll(
-			$isMetadataOnly ? array_slice($allColumnIds, 0, 1) : $criteria['columnIds'],
-			$tableId,
-			$query->limit,
-			$query->offset,
-			$criteria['filter'] ?: null,
-			$criteria['sort'] ?: null,
-			$filterUserId,
-		);
-		if ($isMetadataOnly) {
-			foreach ($rows as $row) {
-				$row->filterDataByColumns([]);
-			}
+		// without columns to return, as for metadata only or a table or view without columns,
+		// the rows are read from their sleeves
+		if ($criteria['columnIds'] === []) {
+			$rows = $this->row2Mapper->findAllWithoutValues(
+				$tableId,
+				$filterUserId,
+				$query->limit,
+				$query->offset,
+				$criteria['filter'] ?: null,
+				$criteria['sort'] ?: null,
+			);
+		} else {
+			$rows = $this->row2Mapper->findAll(
+				$criteria['columnIds'],
+				$tableId,
+				$query->limit,
+				$query->offset,
+				$criteria['filter'] ?: null,
+				$criteria['sort'] ?: null,
+				$filterUserId,
+			);
 		}
 		$returnedColumnIds = $criteria['columnIds'];
 		$this->attachAliasPayloads($rows, array_values(array_filter(
@@ -335,11 +340,13 @@ class RowService extends SuperService {
 
 		try {
 			$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $this->tableMapper->find($tableId));
-		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+		} catch (DoesNotExistException) {
+			throw new NotFoundError('Row not found.');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
-		$row = $this->row2Mapper->find($rowId, $columns);
+		$row = $this->findWithColumns($rowId, $columns);
 		$this->attachAliasPayload($row, $columns);
 		return $row;
 	}
@@ -361,9 +368,24 @@ class RowService extends SuperService {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
-		$row = $this->row2Mapper->find($rowId, $columns);
+		$row = $this->findWithColumns($rowId, $columns);
 		$this->attachAliasPayload($row, $columns);
 		return $this->filterRowResult($view, $row);
+	}
+
+	/**
+	 * The row with the values of the given columns; without columns, the row with only its
+	 * metadata.
+	 *
+	 * @param Column[] $columns
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findWithColumns(int $rowId, array $columns): Row2 {
+		if ($columns === []) {
+			return $this->row2Mapper->findWithoutValues($rowId);
+		}
+		return $this->row2Mapper->find($rowId, $columns);
 	}
 
 	/**
@@ -1047,7 +1069,10 @@ class RowService extends SuperService {
 			}
 			try {
 				$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $this->tableMapper->find($tableId));
-			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+			} catch (DoesNotExistException $e) {
+				$this->logger->error($e->getMessage(), ['exception' => $e]);
+				throw new NotFoundError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+			} catch (MultipleObjectsReturnedException|Exception $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
