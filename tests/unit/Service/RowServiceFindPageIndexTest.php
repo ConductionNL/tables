@@ -21,6 +21,8 @@ require_once __DIR__ . '/RowServiceFindPageTest.php';
  * to find what the LIKE search finds.
  */
 class RowServiceFindPageIndexTest extends RowServiceFindPageTest {
+	private SearchIndexService $searchIndex;
+
 	protected function searchIndexService(): SearchIndexService {
 		$config = $this->createMock(IConfig::class);
 		$config->method('getSystemValueString')->willReturn('en');
@@ -33,6 +35,21 @@ class RowServiceFindPageIndexTest extends RowServiceFindPageTest {
 		);
 		$searchIndexService->reindexTable(self::$testTableId);
 		$this->assertTrue($searchIndexService->isIndexed(self::$testTableId));
+		$this->searchIndex = $searchIndexService;
 		return $searchIndexService;
+	}
+
+	protected function cellsWritten(): void {
+		$this->searchIndex->reindexTable(self::$testTableId);
+	}
+
+	/**
+	 * The index finds a word by its start, so a search for active does not find Inactive.
+	 */
+	public static function searchOverSelectionsProvider(): array {
+		$cases = parent::searchOverSelectionsProvider();
+		unset($cases['a single selection, option ids 0 and 1']);
+		$cases['a single selection, the start of a label only'] = ['active', ['Alice', 'Charlie', 'Eve']];
+		return $cases;
 	}
 }

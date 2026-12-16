@@ -22,12 +22,13 @@ use OCA\Tables\Model\RowSearch;
  * table or view, and builds the filter and sort that Row2Mapper understands.
  *
  * Filters are a list of OR groups, each a list of filters that must all match. The view
- * filter always applies: the request filters and one search condition are added to each
- * of its OR groups, so a request can never widen the view.
+ * filter always applies: the request filters are added to each of its OR groups, so a
+ * request can never widen the view. The search is kept apart from the filter, as a
+ * RowSearch that a row has to match as well.
  *
  * @psalm-type ResolvedFilter = array{columnId: int, operator: string, value: string, literal?: true}
  * @psalm-type ResolvedSortRule = array{columnId: int, mode: 'ASC'|'DESC'}
- * @psalm-type RowListCriteria = array{columnIds: list<int>, filter: list<list<ResolvedFilter>>, sort: list<ResolvedSortRule>, search: ?RowSearch, matchesNothing: bool}
+ * @psalm-type RowListCriteria = array{columnIds: list<int>, filter: list<list<ResolvedFilter>>, search: ?RowSearch, sort: list<ResolvedSortRule>, matchesNothing: bool}
  */
 class RowQueryResolver {
 	public const META_FIELDS = [
@@ -127,19 +128,18 @@ class RowQueryResolver {
 			$query->filters,
 		);
 		$search = null;
-		$searchFilters = [null];
-		if ($query->search !== null && $searchTokens !== null) {
-			$search = $this->buildIndexSearch($searchTokens, $columns, $searchNeedsPhrase ? $query->search : null);
-		} elseif ($query->search !== null) {
-			$searchFilters = $this->buildSearchFilters($query->search, $columns);
+		if ($query->search !== null) {
+			$search = $searchTokens !== null
+				? $this->buildIndexSearch($searchTokens, $columns, $searchNeedsPhrase ? $query->search : null)
+				: $this->buildSearchWithoutIndex($query->search, $columns);
 		}
 
 		return [
 			'columnIds' => $this->resolveFields($query->fields, $columns, $columnsByName),
-			'filter' => $this->combineFilters($viewFilter, $requestFilters, $searchFilters),
-			'sort' => $query->sort === [] ? $defaultSort : $this->resolveSort($query->sort, $columnsByName),
+			'filter' => $this->combineFilters($viewFilter, $requestFilters),
 			'search' => $search,
-			'matchesNothing' => $searchFilters === [] || ($query->search !== null && $searchTokens !== null && $search === null),
+			'sort' => $query->sort === [] ? $defaultSort : $this->resolveSort($query->sort, $columnsByName),
+			'matchesNothing' => $query->search !== null && $search === null,
 		];
 	}
 
@@ -172,6 +172,18 @@ class RowQueryResolver {
 			return null;
 		}
 		return new RowSearch($searchTokens, $columnIds, $phraseFilters, $exemptColumnIds);
+	}
+
+	/**
+	 * A search of a table without a search index: a row has to match one of the search
+	 * filters, at most one per searchable column.
+	 *
+	 * @param Column[] $columns
+	 * @return RowSearch|null null when no column can match the search
+	 */
+	private function buildSearchWithoutIndex(string $search, array $columns): ?RowSearch {
+		$searchFilters = $this->buildSearchFilters($search, $columns);
+		return $searchFilters === [] ? null : RowSearch::withoutIndex($searchFilters);
 	}
 
 	/**
@@ -358,7 +370,7 @@ class RowQueryResolver {
 	}
 
 	/**
-	 * One condition per searchable column, of which a row has to match at least one.
+	 * At most one condition per searchable column, of which a row has to match at least one.
 	 * An empty list means no column can match the search.
 	 *
 	 * @param Column[] $columns
@@ -372,7 +384,10 @@ class RowQueryResolver {
 				continue;
 			}
 			if ($column->getType() === Column::TYPE_SELECTION && $column->getSubtype() !== Column::SUBTYPE_SELECTION_CHECK) {
-				array_push($searchFilters, ...$this->buildSelectionSearchFilters($search, $column));
+				$selectionSearchFilter = $this->buildSelectionSearchFilter($search, $column);
+				if ($selectionSearchFilter !== null) {
+					$searchFilters[] = $selectionSearchFilter;
+				}
 			}
 		}
 		return $searchFilters;
@@ -380,40 +395,41 @@ class RowQueryResolver {
 
 	/**
 	 * Selection cells store option ids, so the search looks up the options whose label
-	 * matches and filters on their ids.
+	 * matches and filters on any of their ids, or returns null when none matches.
 	 *
-	 * @return list<ResolvedFilter>
+	 * @return ResolvedFilter|null
 	 */
-	private function buildSelectionSearchFilters(string $search, Column $column): array {
-		$operator = $column->getSubtype() === self::SUBTYPE_MULTI ? FilterOperator::CONTAINS : FilterOperator::IS_EQUAL;
-		$searchFilters = [];
+	private function buildSelectionSearchFilter(string $search, Column $column): ?array {
+		$optionIds = [];
 		foreach ($column->getSelectionOptionsArray() ?? [] as $option) {
 			if (mb_stripos((string)$option['label'], $search) !== false) {
-				$searchFilters[] = ['columnId' => $column->getId(), 'operator' => $operator->value, 'value' => (string)$option['id'], 'literal' => true];
+				$optionIds[] = (string)$option['id'];
 			}
 		}
-		return $searchFilters;
+		if ($optionIds === []) {
+			return null;
+		}
+		return ['columnId' => $column->getId(), 'operator' => FilterOperator::CONTAINS_ITEM->value, 'value' => json_encode($optionIds, JSON_THROW_ON_ERROR), 'literal' => true];
 	}
 
 	/**
-	 * @param array $viewFilter
+	 * @param array $viewFilter empty groups are left out; a view without groups has no filter
 	 * @param list<ResolvedFilter> $requestFilters
-	 * @param list<ResolvedFilter|null> $searchFilters null stands for no search
 	 * @return list<list<ResolvedFilter>>
 	 */
-	private function combineFilters(array $viewFilter, array $requestFilters, array $searchFilters): array {
-		$viewGroups = $viewFilter === [] ? [[]] : array_values($viewFilter);
+	private function combineFilters(array $viewFilter, array $requestFilters): array {
+		// an empty group adds no condition, as when the view filter is read (FilterSet);
+		// combined with the request filters it would match rows outside the view
+		$viewGroups = array_values(array_filter($viewFilter, static fn ($viewGroup): bool => $viewGroup !== []));
+		if ($viewGroups === []) {
+			$viewGroups = [[]];
+		}
 
 		$combinedGroups = [];
 		foreach ($viewGroups as $viewGroup) {
-			foreach ($searchFilters as $searchFilter) {
-				$group = [...array_values($viewGroup), ...$requestFilters];
-				if ($searchFilter !== null) {
-					$group[] = $searchFilter;
-				}
-				if ($group !== []) {
-					$combinedGroups[] = $group;
-				}
+			$group = [...array_values($viewGroup), ...$requestFilters];
+			if ($group !== []) {
+				$combinedGroups[] = $group;
 			}
 		}
 		return $combinedGroups;

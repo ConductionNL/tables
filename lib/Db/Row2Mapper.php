@@ -145,6 +145,7 @@ class Row2Mapper {
 	}
 
 	/**
+	 * @param RowSearch|null $search the search the rows have to match as well as the filter
 	 * @return int[]
 	 * @throws InternalError
 	 */
@@ -194,12 +195,13 @@ class Row2Mapper {
 	 * @param array|null $filter
 	 * @param array|null $sort
 	 * @param string|null $userId
+	 * @param RowSearch|null $search the search the rows have to match as well as the filter
 	 * @return Row2[]
 	 * @throws InternalError
 	 */
 	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null, ?RowSearch $search = null): array {
 		try {
-			$this->columnMapper->preloadColumns($showColumnIds, $filter, $sort);
+			$this->columnMapper->preloadColumns($showColumnIds, [...($filter ?? []), ...$this->searchFilterGroups($search)], $sort);
 
 			$wantedRowIdsArray = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $search);
 
@@ -234,12 +236,13 @@ class Row2Mapper {
 	 *
 	 * @param array|null $filter a list of OR groups, each a list of filters that must all match
 	 * @param array|null $sort
+	 * @param RowSearch|null $search the search the rows have to match as well as the filter
 	 * @return Row2[]
 	 * @throws InternalError
 	 */
 	public function findAllWithoutValues(int $tableId, string $userId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?RowSearch $search = null): array {
 		try {
-			$this->columnMapper->preloadColumns([], $filter, $sort);
+			$this->columnMapper->preloadColumns([], [...($filter ?? []), ...$this->searchFilterGroups($search)], $sort);
 			$wantedRowIds = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $search);
 
 			$rows = [];
@@ -353,7 +356,8 @@ class Row2Mapper {
 	/**
 	 * A row matches a search when every token is in the search index for one of the columns and,
 	 * when the search has a phrase, the phrase is in one of its cells or every token is in one of
-	 * its user and group cells.
+	 * its user and group cells. A search without tokens is the phrase alone: one group of
+	 * conditions, of which a row has to match one.
 	 *
 	 * @throws InternalError
 	 */
@@ -375,6 +379,15 @@ class Row2Mapper {
 			));
 		}
 		$qb->andWhere($qb->expr()->orX(...$alternatives));
+	}
+
+	/**
+	 * The phrase filters of a search as filter groups, for the columns to preload.
+	 *
+	 * @return list<list<array>>
+	 */
+	private function searchFilterGroups(?RowSearch $search): array {
+		return array_map(static fn (array $filter): array => [$filter], $search?->phraseFilters ?? []);
 	}
 
 	/**
@@ -1386,6 +1399,7 @@ class Row2Mapper {
 	 *
 	 * @param int[] $columnIds the columns the filter may refer to
 	 * @param array $filter a list of OR groups, each a list of filters that must all match
+	 * @param RowSearch|null $search the search the rows have to match as well as the filter
 	 * @throws InternalError
 	 */
 	public function countRows(int $tableId, array $columnIds, array $filter, string $userId, ?RowSearch $search = null): int {
@@ -1394,7 +1408,7 @@ class Row2Mapper {
 		}
 
 		try {
-			$this->columnMapper->preloadColumns($columnIds, $filter);
+			$this->columnMapper->preloadColumns($columnIds, [...$filter, ...$this->searchFilterGroups($search)]);
 
 			$qb = $this->db->getQueryBuilder();
 			$qb->select($qb->func()->count('*', 'counter'))
