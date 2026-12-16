@@ -350,7 +350,7 @@ class AggregationServiceDatabaseTest extends DatabaseTestCase {
 		$mapper = $this->createMock(RowAggregateMapper::class);
 		$mapper->expects($this->once())
 			->method('aggregate')
-			->with($this->tableId, $this->anything(), $this->anything(), 'user1', [], $this->anything(), null, AggregationService::MAX_TIME_GROUPS + 1)
+			->with($this->tableId, $this->anything(), $this->anything(), [], 'user1', [], $this->anything(), null, AggregationService::MAX_TIME_GROUPS + 1)
 			->willReturn(array_fill(0, AggregationService::MAX_TIME_GROUPS + 1, ['key' => ['2026-01-01'], 'rows' => 1, 'columns' => []]));
 		$service = $this->serviceWith(userConfig: $this->createMock(IUserConfig::class), aggregateMapper: $mapper);
 		$this->expectException(BadRequestError::class);
