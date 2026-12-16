@@ -57,7 +57,7 @@ class AggregationServiceTest extends TestCase {
 			->willReturn([
 				'tableId' => 3,
 				'columns' => [$shown],
-				'criteria' => ['filter' => [['view filter']], 'matchesNothing' => false],
+				'criteria' => ['filter' => [['view filter']], 'search' => [['search']], 'matchesNothing' => false],
 				'filterUserId' => 'owner',
 			]);
 
@@ -66,6 +66,7 @@ class AggregationServiceTest extends TestCase {
 		$this->assertSame(3, $target->tableId);
 		$this->assertSame([5 => $shown], $target->columns);
 		$this->assertSame([['view filter']], $target->filter);
+		$this->assertSame([['search']], $target->search);
 		$this->assertSame('owner', $target->filterUserId);
 		$this->assertSame('reader', $target->userId);
 	}

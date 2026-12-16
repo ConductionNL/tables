@@ -41,6 +41,7 @@ class RowAggregateMapper {
 	/**
 	 * @param int[] $filterColumnIds the columns the filter may refer to
 	 * @param array $filter OR groups of filters, as Row2Mapper takes them
+	 * @param array $search OR groups the rows have to match as well as the filter
 	 * @param Column[] $measureColumns the columns whose values are aggregated
 	 * @return list<AggregateGroup> a single group with an empty key when no key is given
 	 * @throws InternalError
@@ -49,6 +50,7 @@ class RowAggregateMapper {
 		int $tableId,
 		array $filterColumnIds,
 		array $filter,
+		array $search,
 		string $userId,
 		array $measureColumns,
 		?AggregateKey $key = null,
@@ -66,7 +68,7 @@ class RowAggregateMapper {
 		$qb->selectAlias($qb->createFunction($rowCount), 'row_count')
 			->from('tables_row_sleeves', 'sleeves')
 			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
-		$this->row2Mapper->addRowFilter($qb, $filterColumnIds, $filter, $userId);
+		$this->row2Mapper->addRowFilter($qb, $filterColumnIds, $filter, $userId, $search);
 
 		$keyExpressions = $key === null ? [] : $this->addKey($qb, $key, $joinsDistinctValues);
 		foreach ($keyExpressions as $index => $expression) {
