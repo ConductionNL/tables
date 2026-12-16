@@ -83,6 +83,7 @@ class AggregationService {
 			$listing['filterUserId'],
 			$listing['criteria']['matchesNothing'],
 			$userId,
+			$listing['criteria']['search'],
 		);
 	}
 
@@ -155,6 +156,7 @@ class AggregationService {
 			$target->tableId,
 			array_keys($target->columns),
 			$target->filter,
+			$target->search,
 			$target->filterUserId,
 			$measureColumns,
 			$key,
