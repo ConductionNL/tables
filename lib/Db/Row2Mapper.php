@@ -98,6 +98,23 @@ class Row2Mapper {
 	}
 
 	/**
+	 * A row with its metadata and without values, for a row read without columns.
+	 *
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	public function findWithoutValues(int $id): Row2 {
+		try {
+			return $this->rowFromSleeve($this->rowSleeveMapper->find($id));
+		} catch (DoesNotExistException) {
+			throw new NotFoundError('Row not found.');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+	}
+
+	/**
 	 * @throws InternalError
 	 */
 	public function findNextId(int $offsetId = -1): ?int {
@@ -188,6 +205,34 @@ class Row2Mapper {
 			// Sort rows in PHP to preserve the order from getWantedRowIds
 			return $this->sortRowsByIds($rows, $wantedRowIdsArray);
 		} catch (DoesNotExistException $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+	}
+
+	/**
+	 * The rows of a table that match a filter, in the order of the sort, with their
+	 * metadata and without values. Unlike findAll(), this also finds the rows when there
+	 * are no columns to load.
+	 *
+	 * @param array|null $filter a list of OR groups, each a list of filters that must all match
+	 * @param array|null $sort
+	 * @return Row2[]
+	 * @throws InternalError
+	 */
+	public function findAllWithoutValues(int $tableId, string $userId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null): array {
+		try {
+			$this->columnMapper->preloadColumns([], $filter, $sort);
+			$wantedRowIds = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset);
+
+			$rows = [];
+			foreach (array_chunk($wantedRowIds, self::DB_CHUNK_SIZE) as $rowIdChunk) {
+				foreach ($this->rowSleeveMapper->findMultiple($rowIdChunk) as $sleeve) {
+					$rows[] = $this->rowFromSleeve($sleeve);
+				}
+			}
+			return $this->sortRowsByIds($rows, $wantedRowIds);
+		} catch (DoesNotExistException|Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
@@ -946,14 +991,7 @@ class Row2Mapper {
 	private function parseEntities(IResult $result, array $sleeves): array {
 		$rows = [];
 		foreach ($sleeves as $sleeve) {
-			$rows[$sleeve->getId()] = new Row2();
-			$rows[$sleeve->getId()]->setId($sleeve->getId());
-			$rows[$sleeve->getId()]->setUuid($sleeve->getUuid());
-			$rows[$sleeve->getId()]->setCreatedBy($sleeve->getCreatedBy());
-			$rows[$sleeve->getId()]->setCreatedAt($sleeve->getCreatedAt());
-			$rows[$sleeve->getId()]->setLastEditBy($sleeve->getLastEditBy());
-			$rows[$sleeve->getId()]->setLastEditAt($sleeve->getLastEditAt());
-			$rows[$sleeve->getId()]->setTableId($sleeve->getTableId());
+			$rows[$sleeve->getId()] = $this->rowFromSleeve($sleeve);
 		}
 
 		$rowValues = [];
@@ -1000,6 +1038,18 @@ class Row2Mapper {
 		}
 
 		return array_values($rows);
+	}
+
+	private function rowFromSleeve(RowSleeve $sleeve): Row2 {
+		$row = new Row2();
+		$row->setId($sleeve->getId());
+		$row->setUuid($sleeve->getUuid());
+		$row->setCreatedBy($sleeve->getCreatedBy());
+		$row->setCreatedAt($sleeve->getCreatedAt());
+		$row->setLastEditBy($sleeve->getLastEditBy());
+		$row->setLastEditAt($sleeve->getLastEditAt());
+		$row->setTableId($sleeve->getTableId());
+		return $row;
 	}
 
 	/**
