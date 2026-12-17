@@ -461,15 +461,19 @@ class ColumnService extends SuperService {
 				|| (string)$item->getTextAllowedPattern() !== (string)$previousAllowedPattern;
 			if ($checksValuesDifferently) {
 				$this->assertAllowedPatternIsUsable($item);
-				// stored values are kept when they fail the new criteria; a background job counts them
+			}
+			$changesMaxItems = $previousMaxItems !== null && $item->isArrayColumn() && $item->getArrayMaxItems() !== $previousMaxItems;
+			$recountsValues = $checksValuesDifferently || $changesMaxItems;
+			if ($recountsValues) {
+				// stored values are kept when they fail the new criteria, and array cells when they hold
+				// more elements than a lowered limit allows; a background job counts them
 				$this->failingValuesCounter->markPending($item);
 			}
-			$lowersMaxItems = $previousMaxItems !== null && $item->isArrayColumn() && $item->getArrayMaxItems() < $previousMaxItems;
 
 			$this->updateMetadata($item, $userId);
 			try {
 				$updatedColumn = $this->mapper->update($item);
-				if ($checksValuesDifferently) {
+				if ($recountsValues) {
 					$this->failingValuesCounter->queue($updatedColumn->getId());
 				}
 

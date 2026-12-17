@@ -204,8 +204,8 @@ class Column extends EntitySuper implements JsonSerializable {
 	protected ?bool $usergroupSelectTeams = null;
 	protected ?bool $showUserStatus = null;
 	protected ?string $customSettings = null;
-	// how many stored values failed the format when a background job last counted them; null when
-	// the column is not checked against a format or was not counted
+	// how many stored values failed the format, plus for an array the cells over its limit, when a
+	// background job last counted them; null when there was nothing to check or no count
 	protected ?int $failingValuesCount = null;
 	protected ?bool $failingValuesCountPending = null;
 

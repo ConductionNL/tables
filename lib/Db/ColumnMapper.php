@@ -252,17 +252,25 @@ class ColumnMapper extends QBMapper {
 	}
 
 	/**
-	 * Clears the failing-values count of every column of this type that uses the format and marks
-	 * it pending.
+	 * Clears the failing-values count of every column of this type, or array column with elements
+	 * of this type, that uses the format and marks it pending.
 	 *
 	 * @return list<int> the ids of those columns
 	 * @throws Exception
 	 */
 	public function markFailingValuesCountPendingForFormat(string $type, string $technicalName): array {
+		$elementSubtypes = array_keys(array_filter(Column::ARRAY_ELEMENT_TYPES, static fn (array $elementType): bool => $elementType[0] === $type));
 		$qb = $this->db->getQueryBuilder();
+		$ofType = $qb->expr()->eq('type', $qb->createNamedParameter($type));
 		$qb->select('id')
 			->from($this->table)
-			->where($qb->expr()->eq('type', $qb->createNamedParameter($type)))
+			->where($elementSubtypes === [] ? $ofType : $qb->expr()->orX(
+				$ofType,
+				$qb->expr()->andX(
+					$qb->expr()->eq('type', $qb->createNamedParameter(Column::TYPE_ARRAY)),
+					$qb->expr()->in('subtype', $qb->createNamedParameter($elementSubtypes, IQueryBuilder::PARAM_STR_ARRAY)),
+				),
+			))
 			->andWhere($qb->expr()->eq('format', $qb->createNamedParameter($technicalName)));
 		$result = $qb->executeQuery();
 		$ids = [];
