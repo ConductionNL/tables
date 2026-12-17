@@ -63,4 +63,16 @@ class ColumnMapperFormatTest extends DatabaseTestCase {
 
 		$this->assertEqualsCanonicalizing($this->idsOf('amount', 'amounts'), array_map(static fn (Column $column): int => $column->getId(), $columns));
 	}
+
+	public function testCountsTheColumnsAndArraysUsingAFormat(): void {
+		$this->assertSame(2, $this->mapper->countUsingFormat(Column::TYPE_TEXT, 'email'));
+		$this->assertSame(2, $this->mapper->countUsingFormat(Column::TYPE_NUMBER, 'email'));
+		$this->assertSame(1, $this->mapper->countUsingFormat(Column::TYPE_TEXT, 'url'));
+	}
+
+	public function testMarksTheColumnsAndArraysUsingAFormatPending(): void {
+		$ids = $this->mapper->markFailingValuesCountPendingForFormat(Column::TYPE_TEXT, 'email');
+
+		$this->assertEqualsCanonicalizing($this->idsOf('email', 'emails'), $ids);
+	}
 }
