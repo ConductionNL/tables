@@ -131,6 +131,9 @@ class FormatPackReader {
 		if (!is_string($type) || !Column::supportsFormats($type)) {
 			throw $this->badRequest($this->l->t('The format %1$s has to be for columns of type text or number.', [$technicalName]));
 		}
+		if ($type === Column::TYPE_NUMBER && FormatService::matchesValue($rule)) {
+			throw $this->badRequest($this->l->t('The rule of the format %1$s cannot use match on the value, because match only matches text and the format is for numbers.', [$technicalName]));
+		}
 		try {
 			$this->evaluator->assertValidRule($rule);
 			if ($example !== null && !$this->evaluator->evaluate($rule, $type === Column::TYPE_NUMBER && is_numeric($example) ? (float)$example : $example)) {
