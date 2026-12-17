@@ -104,6 +104,7 @@ class FormatPackReaderTest extends TestCase {
 			'an example that fails its rule' => [self::pack(['xx.code' => ['example' => '123']]), 'The example of the format xx.code does not satisfy its rule.'],
 			'a sameAs that is nowhere' => [self::pack(['xx.code' => ['rule' => ['sameAs' => 'yy.code']]]), 'The format xx.code is the same as yy.code, which is neither in the pack nor installed.'],
 			'formats that are the same as each other' => [self::pack(['xx.a' => ['rule' => ['sameAs' => 'xx.b']], 'xx.b' => ['rule' => ['sameAs' => 'xx.a']]]), 'refer to each other with sameAs'],
+			'a number rule that matches the value' => [self::pack(['xx.code' => ['type' => 'number', 'example' => null]]), 'The rule of the format xx.code cannot use match on the value, because match only matches text and the format is for numbers.'],
 			'a type without formats' => [self::pack(['xx.code' => ['type' => 'selection']]), 'The format xx.code has to be for columns of type text or number.'],
 			'a technical name with capitals' => [self::pack(['xx.Code' => []]), 'The technical name xx.Code must contain only lowercase letters'],
 			'a technical name over 64 characters' => [self::pack(['xx.' . str_repeat('a', 62) => []]), 'be at most 64 characters long'],
