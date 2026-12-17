@@ -41,8 +41,8 @@ class FailingValuesCounter {
 	}
 
 	/**
-	 * Counts again for every column that uses the format, after its rule changed or it was
-	 * enabled or disabled.
+	 * Counts again for every column that uses the format, after the format was installed, deleted,
+	 * enabled or disabled, or its rule changed.
 	 *
 	 * @throws Exception
 	 */

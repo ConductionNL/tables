@@ -114,6 +114,7 @@ class FormatServiceTest extends TestCase {
 		$this->assertSame(self::POSTCODE_RULE, $format->getRuleAsArray());
 		$this->assertSame('admin', $format->getCreatedBy());
 		$this->assertSame(self::NOW, $format->getCreatedAt());
+		$this->assertSame([['text', 'nl_postcode']], $this->recounted, 'columns that already name the format are checked now');
 	}
 
 	public function testANamespaceIsSeparatedByDots(): void {
