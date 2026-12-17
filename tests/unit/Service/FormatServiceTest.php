@@ -15,6 +15,7 @@ use OCA\Tables\Db\FormatMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Formats\FormatRuleEvaluator;
+use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IL10N;
@@ -29,6 +30,8 @@ class FormatServiceTest extends TestCase {
 	/** @var list<Format> */
 	private array $inserted = [];
 	private FormatService $service;
+	/** @var list<array{string, string}> */
+	private array $recounted = [];
 
 	protected function setUp(): void {
 		$this->mapper = $this->createMock(FormatMapper::class);
@@ -55,7 +58,12 @@ class FormatServiceTest extends TestCase {
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
-		$this->service = new FormatService($this->mapper, new FormatRuleEvaluator(), $timeFactory, $l10n);
+		$failingValuesCounter = $this->createMock(FailingValuesCounter::class);
+		$failingValuesCounter->method('recountColumnsUsingFormat')->willReturnCallback(function (string $type, string $technicalName): void {
+			$this->recounted[] = [$type, $technicalName];
+		});
+
+		$this->service = new FormatService($this->mapper, new FormatRuleEvaluator(), $timeFactory, $l10n, $failingValuesCounter);
 	}
 
 	public function testFindsAnEnabledFormatForItsType(): void {
@@ -166,6 +174,24 @@ class FormatServiceTest extends TestCase {
 		$this->assertSame('Label of email', $format->getLabel());
 	}
 
+	public function testAChangedRuleRecountsTheColumnsUsingTheFormat(): void {
+		$this->service->update(3, null, ['<=' => [0, ['var' => 'value'], 10]], null, null, null, 'admin');
+
+		$this->assertSame([['number', 'percentage']], $this->recounted);
+	}
+
+	public function testEnablingOrDisablingRecountsTheColumnsUsingTheFormat(): void {
+		$this->service->update(1, null, null, null, false, null, 'admin');
+
+		$this->assertSame([['text', 'email']], $this->recounted);
+	}
+
+	public function testAChangeThatKeepsTheRuleAndStateRecountsNothing(): void {
+		$this->service->update(3, 'Percent', null, null, true, '2.0.0', 'admin');
+
+		$this->assertSame([], $this->recounted);
+	}
+
 	/**
 	 * @return array<string, array{?string, ?array<string, mixed>, ?string, ?string}>
 	 */
@@ -194,6 +220,7 @@ class FormatServiceTest extends TestCase {
 		$this->mapper->expects($this->once())->method('delete');
 
 		$this->assertSame('percentage', $this->service->delete(3)->getTechnicalName());
+		$this->assertSame([['number', 'percentage']], $this->recounted);
 	}
 
 	public function testRefusesToDeleteAFormatShippedWithTheApp(): void {

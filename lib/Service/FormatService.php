@@ -47,7 +47,16 @@ class FormatService {
 		private readonly FormatRuleEvaluator $evaluator,
 		private readonly ITimeFactory $timeFactory,
 		private readonly IL10N $l,
+		private readonly FailingValuesCounter $failingValuesCounter,
 	) {
+	}
+
+	/**
+	 * Lets the next lookup read the formats from the database again, for processes such as
+	 * background jobs that outlive a request.
+	 */
+	public function forgetEnabledFormats(): void {
+		$this->enabledFormats = null;
 	}
 
 	/**
@@ -130,7 +139,8 @@ class FormatService {
 
 	/**
 	 * The technical name and type stay as they are, so columns keep referring to the same format.
-	 * Formats shipped with Tables can only be enabled or disabled.
+	 * Formats shipped with Tables can only be enabled or disabled. When the rule changes, or the
+	 * format is enabled or disabled, the failing values of the columns using it are counted again.
 	 *
 	 * @param array<array-key, mixed>|null $rule
 	 * @throws BadRequestError
@@ -139,6 +149,8 @@ class FormatService {
 	 */
 	public function update(int $id, ?string $label, ?array $rule, ?string $example, ?bool $enabled, ?string $version, string $userId): Format {
 		$format = $this->find($id, true);
+		$previousRule = $format->getRuleAsArray();
+		$wasEnabled = $format->isEnabled();
 		$changesDefinition = $label !== null || $rule !== null || $example !== null || $version !== null;
 		if ($format->getCreatedBy() === null && $changesDefinition) {
 			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.'));
@@ -157,12 +169,17 @@ class FormatService {
 		$format->setUpdatedBy($userId);
 
 		$this->enabledFormats = null;
-		return $this->formatMapper->update($format);
+		$updatedFormat = $this->formatMapper->update($format);
+		if ($updatedFormat->getRuleAsArray() !== $previousRule || $updatedFormat->isEnabled() !== $wasEnabled) {
+			$this->failingValuesCounter->recountColumnsUsingFormat($updatedFormat->getType(), $updatedFormat->getTechnicalName());
+		}
+		return $updatedFormat;
 	}
 
 	/**
-	 * Columns that use a deleted format keep their values and are reported as broken. Formats
-	 * shipped with the app can only be disabled, as an upgrade would install them again.
+	 * Columns that use a deleted format keep their values and are reported as broken, and their
+	 * failing values are no longer counted. Formats shipped with the app can only be disabled, as
+	 * an upgrade would install them again.
 	 *
 	 * @throws BadRequestError
 	 * @throws NotFoundError
@@ -175,7 +192,9 @@ class FormatService {
 		}
 
 		$this->enabledFormats = null;
-		return $this->formatMapper->delete($format);
+		$deletedFormat = $this->formatMapper->delete($format);
+		$this->failingValuesCounter->recountColumnsUsingFormat($deletedFormat->getType(), $deletedFormat->getTechnicalName());
+		return $deletedFormat;
 	}
 
 	/**

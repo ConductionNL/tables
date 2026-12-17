@@ -62,6 +62,7 @@ class ColumnService extends SuperService {
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly FormatService $formatService,
 		private readonly FormatValueValidator $formatValueValidator,
+		private readonly FailingValuesCounter $failingValuesCounter,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -454,14 +455,15 @@ class ColumnService extends SuperService {
 				|| (string)$item->getTextAllowedPattern() !== (string)$previousAllowedPattern;
 			if ($checksValuesDifferently) {
 				$this->assertAllowedPatternIsUsable($item);
+				// stored values are kept when they fail the new criteria; a background job counts them
+				$this->failingValuesCounter->markPending($item);
 			}
 
 			$this->updateMetadata($item, $userId);
 			try {
 				$updatedColumn = $this->mapper->update($item);
-				// stored values are kept when they fail the new criteria; the count tells how many do
 				if ($checksValuesDifferently) {
-					$updatedColumn->setFailingValuesCount($this->countFailingValues($updatedColumn));
+					$this->failingValuesCounter->queue($updatedColumn->getId());
 				}
 
 				$this->activityManager->triggerEvent(
@@ -561,19 +563,6 @@ class ColumnService extends SuperService {
 		if ($formatIsNew && !$allowMissingFormat && $this->formatService->findUsableFormat($format, $column->getType()) === null) {
 			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getType()]);
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
-		}
-	}
-
-	/**
-	 * The count is only informative and the column is already stored, so a failure to count is
-	 * logged and leaves the count out instead of failing the update.
-	 */
-	private function countFailingValues(Column $column): ?int {
-		try {
-			return $this->formatValueValidator->countFailingValues($column);
-		} catch (Exception $e) {
-			$this->logger->error('Could not count the values of column ' . $column->getId() . ' that fail its criteria', ['exception' => $e]);
-			return null;
 		}
 	}
 
