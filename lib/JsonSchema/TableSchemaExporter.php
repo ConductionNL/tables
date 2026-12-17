@@ -27,7 +27,8 @@ use OCP\DB\Exception;
  * in x-tables-* keywords, so an export imports back without loss.
  *
  * A relation to a child table holds the schema of the child table: as a nested object for one row,
- * as a list of objects for several. x-tables-child-table says which table it is.
+ * as a list of objects for several. x-tables-child-table says which table it is. Such a property
+ * describes a nested document to import, not the object shape, which reads the relation as row ids.
  *
  * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  * @psalm-type ExportedChildTable = array{table: Table, schema: array<string, mixed>, labelColumn: ?string}
