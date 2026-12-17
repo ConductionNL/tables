@@ -326,7 +326,8 @@ class MenuService {
 				if ($entity === null) {
 					continue;
 				}
-				$target = [$node['node_type'] === Application::NODE_TYPE_TABLE ? 'table' : 'view' => (string)$entity->getUuid()];
+				$uuid = (string)$entity->getUuid();
+				$target = $node['node_type'] === Application::NODE_TYPE_TABLE ? ['table' => $uuid] : ['view' => $uuid];
 			}
 			$positions[$item['id']] = count($exported);
 			$exported[] = [
