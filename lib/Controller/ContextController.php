@@ -227,7 +227,7 @@ class ContextController extends AOCSController {
 	 * @psalm-param int<0, 0> $newOwnerType
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_OWNER, typeParam: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: Application::PERMISSION_OWNER, type: 'context', idParam: 'contextId')]
 	public function transfer(int $contextId, string $newOwnerId, int $newOwnerType = 0): DataResponse {
 		try {
 			return new DataResponse($this->contextService->transfer($contextId, $newOwnerId, $newOwnerType)->jsonSerialize());
@@ -286,7 +286,7 @@ class ContextController extends AOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function exportScheme(int $contextId): DataResponse {
 		try {
 			$contextScheme = $this->contextService->getScheme($contextId, $this->userId);
@@ -319,7 +319,7 @@ class ContextController extends AOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function previewSchemeChanges(int $contextId, array $updateScheme): DataResponse {
 		try {
 			$changes = $this->contextService->compareSchemeChanges($contextId, $updateScheme, $this->userId);
@@ -354,7 +354,7 @@ class ContextController extends AOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function importScheme(int $contextId, string $name, string $iconName, string $description, array $nodes, array $tables, ?array $menu = null): DataResponse {
 		try {
 			$this->db->beginTransaction();
