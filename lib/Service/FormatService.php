@@ -321,9 +321,10 @@ class FormatService {
 	}
 
 	/**
-	 * Whether the rule contains a match operation whose subject is the value itself.
+	 * Whether the rule contains a match operation whose subject is the value itself, which a rule
+	 * for numbers cannot use, as match only matches text.
 	 */
-	private static function matchesValue(mixed $logic): bool {
+	public static function matchesValue(mixed $logic): bool {
 		if (!is_array($logic)) {
 			return false;
 		}
