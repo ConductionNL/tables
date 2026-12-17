@@ -5,6 +5,60 @@
     "description": "Everyone we work for",
     "type": "object",
     "properties": {
+        "@self": {
+            "type": "object",
+            "readOnly": true,
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "uuid": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "uuid"
+                },
+                "tableId": {
+                    "type": "integer"
+                },
+                "createdBy": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "createdAt": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                },
+                "updatedBy": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "updatedAt": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "format": "date-time"
+                }
+            },
+            "required": [
+                "id",
+                "uuid",
+                "tableId",
+                "createdBy",
+                "createdAt",
+                "updatedBy",
+                "updatedAt"
+            ]
+        },
         "name": {
             "title": "Name",
             "description": "Full name",
@@ -352,10 +406,9 @@
         "contact": {
             "title": "Contact person",
             "type": [
-                "string",
+                "integer",
                 "null"
             ],
-            "format": "uuid",
             "x-tables-column-id": 120,
             "x-tables-uuid": "0192a6e4-0000-7000-8000-000000000120",
             "x-tables-type": "relation",

@@ -11,11 +11,13 @@ namespace OCA\Tables\Tests\Unit\JsonSchema;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Format;
+use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Table;
 
 /**
- * A table with a column of every type and subtype, and the formats it uses, for the exported
- * schema in tests/formats/table-schema-export.json.
+ * A table with a column of every type and subtype, the formats it uses and two of its rows, for
+ * the exported schema in tests/formats/table-schema-export.json and the rows in
+ * tests/formats/table-schema-rows.json that tests/frontend/tableSchema.test.mjs validates against it.
  */
 final class SchemaFixtures {
 	public const SCHEMA_URL = 'https://cloud.example.org/ocs/v2.php/apps/tables/api/2/tables/7/schema';
@@ -87,6 +89,67 @@ final class SchemaFixtures {
 		];
 		$columns[7]->setBroken(true);
 		return $columns;
+	}
+
+	/**
+	 * Rows of the fixture table as they are stored: one with a value in every column, and one with
+	 * only the mandatory values. The relation points at row 5, which exists.
+	 *
+	 * @return list<Row2>
+	 */
+	public static function rows(): array {
+		$values = [
+			'name' => 'Jane Doe',
+			'notes' => 'Met at the fair',
+			'profile' => '<p>Long-standing customer</p>',
+			'website' => '{"title":"Example","value":"https://example.org","providerId":"url"}',
+			'email' => 'jane@example.org',
+			'homepage' => 'https://example.org/jane',
+			'postcode' => '1234 AB',
+			'bsn' => '123456782',
+			'revenue' => 1250.5,
+			'employees' => 12.0,
+			'rating' => 4.0,
+			'progress' => 60.0,
+			'status' => '2',
+			'sectors' => [1, 2],
+			'active' => 'false',
+			'last_contact' => '2026-10-16 14:30',
+			'since' => '2026-01-01',
+			'call_at' => '09:30',
+			'owner' => [['id' => 'alice', 'type' => 0]],
+			'contact' => 5,
+			'nickname' => 'JD',
+		];
+		return [
+			self::row(21, $values),
+			self::row(22, ['name' => 'John Doe', 'email' => 'john@example.org']),
+		];
+	}
+
+	/**
+	 * @param array<string, mixed> $values the stored values by technical name
+	 */
+	private static function row(int $id, array $values): Row2 {
+		$columnsByAlias = [];
+		foreach (self::columns() as $column) {
+			$columnsByAlias[(string)$column->getTechnicalName()] = $column;
+		}
+		$row = new Row2();
+		$row->setId($id);
+		$row->setUuid(sprintf('0192a6e4-0000-7000-9000-%012d', $id));
+		$row->setTableId(7);
+		$row->setCreatedBy('alice');
+		$row->setCreatedAt('2026-10-16 12:30:00');
+		$row->setLastEditBy('bob');
+		$row->setLastEditAt('2026-11-02 08:00:00');
+		$row->setColumnsByAlias($columnsByAlias);
+		$dataByAlias = [];
+		foreach ($values as $alias => $value) {
+			$dataByAlias[$alias] = ['columnId' => (int)$columnsByAlias[$alias]->getId(), 'value' => $value];
+		}
+		$row->setDataByAlias($dataByAlias);
+		return $row;
 	}
 
 	private static function format(string $technicalName, string $label, string $example, string $source, string $rule): Format {
