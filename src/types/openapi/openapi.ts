@@ -1338,7 +1338,8 @@ export type components = {
             readonly format: string | null;
             readonly broken: boolean;
             /** Format: int64 */
-            readonly failingValuesCount?: number;
+            readonly failingValuesCount: number | null;
+            readonly failingValuesCountPending: boolean;
             readonly mandatory: boolean | null;
             readonly description: string | null;
             /** Format: double */
