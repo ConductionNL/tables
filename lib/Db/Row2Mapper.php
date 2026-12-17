@@ -380,10 +380,24 @@ class Row2Mapper {
 						$qb->expr()->eq($alias . '.column_id', $qb->createNamedParameter($sortData['columnId']))
 					)
 				);
-				$sortValue = $column->getType() === Column::TYPE_RELATION
-					? $this->joinRelationLabel($qb, $alias, $column, $userId)
-					: $alias . '.value';
-				$qb->addOrderBy($qb->func()->max($sortValue), $sortData['mode']);
+				if ($column->getType() === Column::TYPE_TAG) {
+					// tags sort by name; their cells store the id of the system tag. Only tags
+					// everyone sees count, so the order tells nothing about the names of others
+					$qb->leftJoin($alias, 'systemtag', $alias . 'tag', $qb->expr()->andX(
+						$qb->expr()->eq($alias . '.value', $alias . 'tag.id'),
+						$qb->expr()->eq($alias . 'tag.visibility', $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)),
+					));
+					$tagName = $qb->func()->max($alias . 'tag.name');
+					// a row without a tag sorts as the lowest value on every database:
+					// MySQL puts NULL first, PostgreSQL last, when sorting ascending
+					$qb->addOrderBy($qb->createFunction('CASE WHEN ' . $tagName . ' IS NULL THEN 0 ELSE 1 END'), $sortData['mode']);
+					$qb->addOrderBy($tagName, $sortData['mode']);
+				} else {
+					$sortValue = $column->getType() === Column::TYPE_RELATION
+						? $this->joinRelationLabel($qb, $alias, $column, $userId)
+						: $alias . '.value';
+					$qb->addOrderBy($qb->func()->max($sortValue), $sortData['mode']);
+				}
 			} elseif (Column::isValidMetaTypeId($sortData['columnId'])) {
 				$fieldName = match ($sortData['columnId']) {
 					Column::TYPE_META_ID => 'id',
@@ -604,6 +618,10 @@ class Row2Mapper {
 		);
 		if ($rowIdParameter !== null) {
 			$qb2->andWhere($qb->expr()->eq('sl.id', $rowIdParameter));
+		}
+
+		if ($column->getType() === Column::TYPE_TAG) {
+			return $this->getTagFilterExpression($qb, $qb2, $column, $operator, $value);
 		}
 
 		switch ($operator) {
@@ -846,6 +864,43 @@ class Row2Mapper {
 	}
 
 	/**
+	 * A tag cell has one row per tag, so a row has a tag when one of its rows holds it, and lacks
+	 * it when none does. Request filters are checked before; a stored view filter whose value is
+	 * not a tag id, or whose operator tags do not have, matches no row instead of failing every
+	 * read of the view. A cell is empty when it has no tag the user can see.
+	 *
+	 * @throws InternalError
+	 */
+	private function getTagFilterExpression(IQueryBuilder $qb, IQueryBuilder $qb2, Column $column, string $operator, mixed $value): IQueryBuilder {
+		if (in_array($operator, ['is-empty', 'is-not-empty'], true)) {
+			$cellMapper = $this->getCellMapper($column);
+			$hidden = $cellMapper instanceof RowCellTagMapper ? $cellMapper->hiddenTagIds() : [];
+			$hasTag = $hidden === []
+				? $qb->expr()->isNotNull('value')
+				: $qb->expr()->notIn('value', $qb->createNamedParameter($hidden, IQueryBuilder::PARAM_INT_ARRAY));
+			$isPositive = $operator === 'is-not-empty';
+		} else {
+			$tagIds = is_numeric($value) ? [(int)$value] : RowCellTag::idsOf($value);
+			$isPositive = in_array($operator, ['contains', 'contains-item', 'is-equal'], true);
+			if ($tagIds === null || $tagIds === [] || (!$isPositive && !in_array($operator, ['does-not-contain', 'is-not-equal'], true))) {
+				// no tag has id 0
+				$tagIds = [0];
+				$isPositive = true;
+			}
+			$hasTag = $qb->expr()->in('value', $qb->createNamedParameter($tagIds, IQueryBuilder::PARAM_INT_ARRAY));
+		}
+		if ($isPositive) {
+			return $qb2->andWhere($hasTag);
+		}
+		$qb2->andWhere($hasTag);
+		return $this->db->getQueryBuilder()
+			->selectAlias('sl3.id', 'row_id')
+			->from('tables_row_sleeves', 'sl3')
+			->where($qb->expr()->eq('sl3.table_id', $qb->createNamedParameter($column->getTableId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->notIn('sl3.id', $qb->createFunction($qb2->getSQL())));
+	}
+
+	/**
 	 * Matches a row (`sl.id`) whose usergroup cell holds the given user and nothing
 	 * else, as the client-side "is equal" filter does. A row without a stored cell
 	 * matches when the column default is that user alone.
@@ -1015,6 +1070,10 @@ class Row2Mapper {
 			$columnType = $column->getType();
 			$cellMapperCache[$columnType] ??= $this->getCellMapperFromType($columnType);
 			$value = $cellMapperCache[$columnType]->formatRowData($column, $rowData);
+			if ($value === null && $columnType === Column::TYPE_TAG) {
+				// a tag the user cannot see
+				continue;
+			}
 			$compositeKey = (string)$rowData['row_id'] . ',' . (string)$rowData['column_id'];
 			if ($cellMapperCache[$columnType]->hasMultipleValues()) {
 				if (array_key_exists($compositeKey, $rowValues)) {
@@ -1220,6 +1279,7 @@ class Row2Mapper {
 		}
 		$this->addUsergroupDisplayNames($row, $row->getData());
 
+		$this->presentTagCells($row);
 		return $row;
 	}
 
@@ -1257,7 +1317,32 @@ class Row2Mapper {
 		}
 		$this->addUsergroupDisplayNames($row, $changedCells);
 
+		$this->presentTagCells($row);
 		return $row;
+	}
+
+	/**
+	 * Tag cells are written as tag ids; the written row returns them as they are read, with
+	 * their names.
+	 *
+	 * @throws InternalError
+	 */
+	private function presentTagCells(Row2 $row): void {
+		foreach ($row->getData() as $cell) {
+			try {
+				$column = $this->columnMapper->find($cell['columnId']);
+			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
+			}
+			if ($column->getType() !== Column::TYPE_TAG) {
+				continue;
+			}
+			$cellMapper = $this->getCellMapper($column);
+			$row->presentCellValue($column->getId(), array_values(array_filter(array_map(
+				static fn (int $tagId): mixed => $cellMapper->formatRowData($column, ['value' => $tagId]),
+				RowCellTag::idsOf($cell['value']) ?? [],
+			), static fn (mixed $tag): bool => $tag !== null)));
+		}
 	}
 
 	/**
