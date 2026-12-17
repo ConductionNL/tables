@@ -736,6 +736,209 @@ Feature: APIv2
     Then the reported status is 200
 
   @api2 @rows
+  Scenario: Read rows via v2 in the object shape
+    Given table "Object shape" with emoji "🧩" exists for user "participant1-v2" as "base1" via v2
+    And column "one" exists with following properties
+      | type          | text                    |
+      | subtype       | line                    |
+      | mandatory     | 0                       |
+    And column "two" exists with following properties
+      | type          | number                  |
+      | mandatory     | 0                       |
+    And column "four" exists with following properties
+      | type          | datetime                |
+      | subtype       | date                    |
+      | mandatory     | 0                       |
+    When row exists using v2 with following values
+      | one           | AHA                     |
+      | four          | 2023-12-24              |
+    And the rows of the table are listed using v2 in the object shape
+    Then the object of the last created row has following values
+      | one           | "AHA"                   |
+      | two           | null                    |
+      | four          | "2023-12-24"            |
+
+  @api2 @rows
+  Scenario: Read rows of a table and a view via v2 in the object shape
+    Given table "Object targets" with emoji "🎯" exists for user "participant1-v2" as "object-targets" via v2
+    And column "label" exists with following properties
+      | type          | text                    |
+      | subtype       | line                    |
+      | mandatory     | 0                       |
+    And using table "object-targets"
+    And user "participant1-v2" creates row "target" with following values:
+      | label         | Target                  |
+    And table "Object shape" with emoji "🧩" exists for user "participant1-v2" as "object-shape" via v2
+    And column "name" exists with following properties
+      | type          | text                    |
+      | subtype       | line                    |
+      | mandatory     | 0                       |
+    And column "meeting" exists with following properties
+      | type          | datetime                |
+      | mandatory     | 0                       |
+    And column "starts" exists with following properties
+      | type          | datetime                |
+      | subtype       | time                    |
+      | mandatory     | 0                       |
+    And column "website" exists with following properties
+      | type          | text                    |
+      | subtype       | link                    |
+      | textAllowedPattern | url                |
+      | mandatory     | 0                       |
+    And relation column "project" exists on table "object-shape" pointing to table "object-targets" using label column "label"
+    And using table "object-shape"
+    And user "participant1-v2" creates row "first" relating "project" to row "target" with following values:
+      | name          | AHA                     |
+      | meeting       | 2026-10-16 14:30        |
+      | starts        | 09:30                   |
+      | website       | {"title":"Nextcloud","subline":"URL","providerId":"url","value":"https://nextcloud.com"} |
+    And user "participant1-v2" creates row "second" with following values:
+      | name          | Empty                   |
+    When user "participant1-v2" lists the rows of table "object-shape" using v2 in the object shape
+    Then the listed objects have exactly the properties "name,meeting,starts,website,project"
+    And the listed object of row "first" has following values
+      | name          | "AHA"                   |
+      | meeting       | "2026-10-16T14:30:00+00:00" |
+      | starts        | "09:30"                 |
+      | website       | {"title":"Nextcloud","url":"https://nextcloud.com","providerId":"url"} |
+    And the listed object of row "first" has the row id of row "target" as "project"
+    And the listed object of row "second" has following values
+      | name          | "Empty"                 |
+      | meeting       | null                    |
+      | starts        | null                    |
+      | website       | null                    |
+      | project       | null                    |
+    When user "participant1-v2" create view "Object view" with emoji "👁" for "object-shape" as "object-view"
+    And user "participant1-v2" sets columnSettings "name,project" to view "object-view"
+    And user "participant1-v2" lists the rows of view "object-view" using v2 in the object shape
+    Then the listed objects have exactly the properties "name,project"
+    And the listed object of row "first" has following values
+      | name          | "AHA"                   |
+    And the listed object of row "first" has the row id of row "target" as "project"
+    When user "participant1-v2" gets row "first" of table "object-shape" using v2 in the object shape
+    Then the reported status is 200
+    And the listed objects have exactly the properties "name,meeting,starts,website,project"
+    And the listed object of row "first" has following values
+      | name          | "AHA"                   |
+      | meeting       | "2026-10-16T14:30:00+00:00" |
+    And the listed object of row "first" has the row id of row "target" as "project"
+    When user "participant1-v2" gets row "first" of view "object-view" using v2 in the object shape
+    Then the reported status is 200
+    And the listed objects have exactly the properties "name,project"
+    # the properties follow the column order of the table, then its other columns as created
+    When user "participant1-v2" sets columnSettings "project,website" to table "object-shape"
+    And user "participant1-v2" lists the rows of table "object-shape" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,website,name,meeting,starts"
+    When user "participant1-v2" gets row "first" of table "object-shape" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,website,name,meeting,starts"
+    # and in a view the column order of the view
+    When user "participant1-v2" sets columnSettings "project,meeting,name" to view "object-view"
+    And user "participant1-v2" lists the rows of view "object-view" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,meeting,name"
+    When user "participant1-v2" gets row "first" of view "object-view" using v2 in the object shape
+    Then the listed objects have exactly the properties "project,meeting,name"
+    When user "participant1-v2" gets row "target" of table "object-shape" using v2 in the object shape
+    Then the reported status is 404
+    # only a row id is a row identifier: a uuid in the path matches no route
+    When user "participant1-v2" gets row "first" of table "object-shape" by its uuid using v2
+    Then the reported status is 404
+    When user "participant1-v2" updates row "first" of table "object-shape" by its uuid using v2 with following values
+      | name          | Changed                 |
+    Then the reported status is 404
+    When user "participant1-v2" deletes row "first" of table "object-shape" by its uuid using v2
+    Then the reported status is 404
+    When user "participant1-v2" deletes row "second" of view "object-view" by its uuid using v2
+    Then the reported status is 404
+    And the user "participant1-v2" fetches table "object-shape", it has exactly these rows "first,second"
+    When user "participant1-v2" gets row "first" of table "object-shape" using v2 in the object shape
+    Then the reported status is 200
+    And the listed object of row "first" has following values
+      | name          | "AHA"                   |
+
+  @api2 @rows
+  Scenario: Write a relation via v2 in the object shape by row id or label, never by uuid
+    Given table "Object write targets" with emoji "🎯" exists for user "participant1-v2" as "write-targets" via v2
+    And column "label" exists with following properties
+      | type          | text                    |
+      | subtype       | line                    |
+      | mandatory     | 0                       |
+    And using table "write-targets"
+    And user "participant1-v2" creates row "alpha" with following values:
+      | label         | Alpha                   |
+    And user "participant1-v2" creates row "beta" with following values:
+      | label         | Beta                    |
+    And table "Object write" with emoji "🧩" exists for user "participant1-v2" as "object-write" via v2
+    And column "title" exists with following properties
+      | type          | text                    |
+      | subtype       | line                    |
+      | mandatory     | 0                       |
+    And relation column "target" exists on table "object-write" pointing to table "write-targets" using label column "label"
+    And using table "object-write"
+    And user "participant1-v2" creates row "source" relating "target" to row "alpha" with following values:
+      | title         | Source                  |
+    When user "participant1-v2" sets "target" of row "source" of table "object-write" to the id of row "beta" using v2 in the object shape
+    Then the reported status is 200
+    And the listed object of row "source" has the row id of row "beta" as "target"
+    When user "participant1-v2" updates row "source" of table "object-write" using v2 in the object shape with following values
+      | target        | "Alpha"                 |
+    Then the reported status is 200
+    And the listed object of row "source" has the row id of row "alpha" as "target"
+    When user "participant1-v2" sets "target" of row "source" of table "object-write" to the uuid of row "beta" using v2 in the object shape
+    Then the write is refused with an error for exactly "target"
+    When user "participant1-v2" updates row "source" of table "object-write" using v2 in the object shape with following values
+      | target        | "Gamma"                 |
+    Then the write is refused with an error for exactly "target"
+    When user "participant1-v2" gets row "source" of table "object-write" using v2 in the object shape
+    Then the listed object of row "source" has the row id of row "alpha" as "target"
+
+  @api2 @rows
+  Scenario: Read and write rows via v2 in the object shape as XML
+    Given table "Object targets" with emoji "🎯" exists for user "participant1-v2" as "xml-targets" via v2
+    And column "label" exists with following properties
+      | type          | text                    |
+      | subtype       | line                    |
+      | mandatory     | 0                       |
+    And using table "xml-targets"
+    And user "participant1-v2" creates row "xml-target" with following values:
+      | label         | Target                  |
+    And table "Object XML" with emoji "🧩" exists for user "participant1-v2" as "xml-shape" via v2
+    And column "name" exists with following properties
+      | type          | text                    |
+      | subtype       | line                    |
+      | mandatory     | 0                       |
+    And column "amount" exists with following properties
+      | type          | number                  |
+      | mandatory     | 0                       |
+    And column "done" exists with following properties
+      | type          | selection               |
+      | subtype       | check                   |
+      | mandatory     | 0                       |
+    And column "website" exists with following properties
+      | type          | text                    |
+      | subtype       | link                    |
+      | textAllowedPattern | url                |
+      | mandatory     | 0                       |
+    And relation column "project" exists on table "xml-shape" pointing to table "xml-targets" using label column "label"
+    And using table "xml-shape"
+    And user "participant1-v2" creates row "xml-first" relating "project" to row "xml-target" with following values:
+      | name          | AHA                     |
+      | done          | true                    |
+      | website       | {"title":"Nextcloud","subline":"URL","providerId":"url","value":"https://nextcloud.com"} |
+    When user "participant1-v2" gets row "xml-first" of table "xml-shape" using v2 in the object shape as XML
+    Then the XML object is row "xml-first" with following values
+      | name          | AHA                     |
+      | amount        | nil                     |
+      | done          | true                    |
+      | website       | <title>Nextcloud</title><url>https://nextcloud.com</url><providerId>url</providerId> |
+    And the XML object of row "xml-first" has the row id of row "xml-target" as "project"
+    When user "participant1-v2" creates a row in table "xml-shape" using v2 in the object shape as XML with
+      | missing       | "x"                     |
+      | 1st           | "x"                     |
+    Then the XML validation error has following errors
+      | missing       | There is no column with this technical name. |
+      | 1st           | There is no column with this technical name. |
+
+  @api2 @rows
   Scenario: Try to create rows via v2 with permissions
     Given table "Rows check" with emoji "👨🏻‍💻" exists for user "participant1-v2" as "base1" via v2
     And column "one" exists with following properties

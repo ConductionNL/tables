@@ -72,6 +72,9 @@ class FeatureContext implements Context {
 
 	/** @var array|null Decoded relations response data, stored to allow multiple assertion steps */
 	private ?array $relationsData = null;
+	/** @var list<array<string, mixed>> */
+	private array $listedObjects = [];
+	private ?\SimpleXMLElement $xmlData = null;
 
 	/**
 	 * FeatureContext constructor.
@@ -1734,6 +1737,288 @@ class FeatureContext implements Context {
 	}
 
 	/**
+	 * @When the rows of the table are listed using v2 in the object shape
+	 */
+	public function listRowsV2InTheObjectShape(): void {
+		$this->sendOcsRequest('GET', '/apps/tables/api/2/tables/' . $this->tableId . '/rows?shape=object');
+		Assert::assertEquals(200, $this->response->getStatusCode());
+	}
+
+	/**
+	 * @Then the object of the last created row has following values
+	 *
+	 * @param TableNode $properties column aliases and the expected value as JSON
+	 */
+	public function theObjectOfTheLastCreatedRowHas(TableNode $properties): void {
+		$objects = $this->getDataFromResponse($this->response)['ocs']['data']['results'];
+		$matching = array_values(array_filter($objects, fn (array $object): bool => $object['@self']['id'] === $this->rowId));
+		Assert::assertCount(1, $matching);
+		$object = $matching[0];
+		Assert::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $object['@self']['uuid']);
+		foreach ($properties->getRows() as $row) {
+			$technicalName = $this->collectionManager->getByAlias('column', $row[0])['technicalName'];
+			Assert::assertArrayHasKey($technicalName, $object);
+			Assert::assertSame(json_decode($row[1], true), $object[$technicalName]);
+		}
+	}
+
+	/**
+	 * @When user :user lists the rows of :nodeType :nodeAlias using v2 in the object shape
+	 */
+	public function userListsRowsV2InTheObjectShape(string $user, string $nodeType, string $nodeAlias): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows?shape=object', $nodeType, $node['id']));
+		Assert::assertEquals(200, $this->response->getStatusCode());
+		$this->listedObjects = $this->getDataFromResponse($this->response)['ocs']['data']['results'];
+	}
+
+	/**
+	 * @When user :user gets row :rowAlias of :nodeType :nodeAlias using v2 in the object shape as XML
+	 */
+	public function userGetsRowV2InTheObjectShapeAsXml(string $user, string $rowAlias, string $nodeType, string $nodeAlias): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows/%d?shape=object&format=xml', $nodeType, $node['id'], $row['id']));
+		$this->xmlData = $this->xmlDataFromResponse();
+	}
+
+	/**
+	 * @When user :user creates a row in :nodeType :nodeAlias using v2 in the object shape as XML with
+	 *
+	 * @param TableNode $properties property names and values as JSON
+	 */
+	public function userCreatesRowV2InTheObjectShapeAsXml(string $user, string $nodeType, string $nodeAlias, TableNode $properties): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$data = [];
+		foreach ($properties->getRows() as $row) {
+			$data[$row[0]] = json_decode($row[1], true, 512, JSON_THROW_ON_ERROR);
+		}
+		$this->sendOcsRequest('POST', sprintf('/apps/tables/api/2/%ss/%d/rows?format=xml', $nodeType, $node['id']), [
+			'data' => json_encode($data, JSON_THROW_ON_ERROR),
+			'shape' => 'object',
+		]);
+		$this->xmlData = $this->xmlDataFromResponse();
+	}
+
+	private function xmlDataFromResponse(): \SimpleXMLElement {
+		$body = (string)$this->response->getBody();
+		Assert::assertStringStartsWith('application/xml', $this->response->getHeaderLine('Content-Type'), $body);
+		$document = simplexml_load_string($body);
+		Assert::assertNotFalse($document, $body);
+		return $document->data;
+	}
+
+	/**
+	 * @Then the XML object is row :rowAlias with following values
+	 *
+	 * @param TableNode $properties column aliases and the expected inner XML of their element, or nil
+	 */
+	public function theXmlObjectIsRowWithFollowingValues(string $rowAlias, TableNode $properties): void {
+		Assert::assertEquals(200, $this->response->getStatusCode());
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		Assert::assertSame((string)$row['id'], (string)$this->xmlData->self['id']);
+		Assert::assertNotEmpty($row['uuid']);
+		Assert::assertSame($row['uuid'], (string)$this->xmlData->self['uuid']);
+		Assert::assertNull($this->xmlData->self['rowId']);
+		foreach ($properties->getRows() as $property) {
+			$technicalName = $this->collectionManager->getByAlias('column', $property[0])['technicalName'];
+			$element = $this->xmlData->{$technicalName};
+			Assert::assertCount(1, $element, $technicalName);
+			$this->assertXmlValue($property[1], $element, $technicalName);
+		}
+	}
+
+	/**
+	 * @Then the XML object of row :rowAlias has the row id of row :targetRowAlias as :columnAlias
+	 */
+	public function theXmlObjectHasTheRowIdOfRowAs(string $rowAlias, string $targetRowAlias, string $columnAlias): void {
+		Assert::assertSame((string)$this->collectionManager->getByAlias('row', $rowAlias)['id'], (string)$this->xmlData->self['id']);
+		$technicalName = $this->collectionManager->getByAlias('column', $columnAlias)['technicalName'];
+		Assert::assertSame((string)$this->collectionManager->getByAlias('row', $targetRowAlias)['id'], (string)$this->xmlData->{$technicalName});
+	}
+
+	/**
+	 * @Then the XML validation error has following errors
+	 *
+	 * @param TableNode $errors property names and the expected message
+	 */
+	public function theXmlValidationErrorHasFollowingErrors(TableNode $errors): void {
+		Assert::assertEquals(400, $this->response->getStatusCode());
+		$actual = [];
+		foreach ($this->xmlData->errors->children() as $name => $element) {
+			$actual[$name === 'element' ? (string)$element['name'] : $name] = $name === 'element' ? (string)$element->value : (string)$element;
+		}
+		$expected = $errors->getRowsHash();
+		ksort($expected);
+		ksort($actual);
+		Assert::assertSame($expected, $actual);
+	}
+
+	private function assertXmlValue(string $expected, \SimpleXMLElement $element, string $name): void {
+		if ($expected === 'nil') {
+			Assert::assertSame('true', (string)$element['nil'], $name);
+			Assert::assertSame('', (string)$element, $name);
+			return;
+		}
+		Assert::assertNull($element['nil'], $name);
+		$inner = '';
+		foreach ($element->children() as $child) {
+			$inner .= $child->asXML();
+		}
+		Assert::assertSame($expected, $inner === '' ? (string)$element : $inner, $name);
+	}
+
+	/**
+	 * Reads one row; when it is found it is the only listed object, for the steps below.
+	 *
+	 * @When user :user gets row :rowAlias of :nodeType :nodeAlias using v2 in the object shape
+	 */
+	public function userGetsRowV2InTheObjectShape(string $user, string $rowAlias, string $nodeType, string $nodeAlias): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows/%d?shape=object', $nodeType, $node['id'], $row['id']));
+		$this->listedObjects = $this->response->getStatusCode() === 200
+			? [$this->getDataFromResponse($this->response)['ocs']['data']]
+			: [];
+	}
+
+	/**
+	 * @When user :user gets row :rowAlias of :nodeType :nodeAlias by its uuid using v2
+	 */
+	public function userGetsRowV2ByItsUuid(string $user, string $rowAlias, string $nodeType, string $nodeAlias): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$this->sendOcsRequest('GET', sprintf('/apps/tables/api/2/%ss/%d/rows/%s', $nodeType, $node['id'], $row['uuid']));
+	}
+
+	/**
+	 * @When user :user updates row :rowAlias of :nodeType :nodeAlias by its uuid using v2 with following values
+	 *
+	 * @param TableNode $properties column aliases and their values
+	 */
+	public function userUpdatesRowV2ByItsUuid(string $user, string $rowAlias, string $nodeType, string $nodeAlias, TableNode $properties): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$data = [];
+		foreach ($properties->getRows() as $property) {
+			$data[$this->collectionManager->getByAlias('column', $property[0])['id']] = $property[1];
+		}
+		$this->sendOcsRequest('PUT', sprintf('/apps/tables/api/2/%ss/%d/rows/%s', $nodeType, $node['id'], $row['uuid']), ['data' => $data]);
+	}
+
+	/**
+	 * @When user :user deletes row :rowAlias of :nodeType :nodeAlias by its uuid using v2
+	 */
+	public function userDeletesRowV2ByItsUuid(string $user, string $rowAlias, string $nodeType, string $nodeAlias): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$this->sendOcsRequest('DELETE', sprintf('/apps/tables/api/2/%ss/%d/rows/%s', $nodeType, $node['id'], $row['uuid']));
+	}
+
+	/**
+	 * Writes values in the object shape; when the write succeeds the row returned is the
+	 * only listed object, for the steps below.
+	 *
+	 * @When user :user updates row :rowAlias of :nodeType :nodeAlias using v2 in the object shape with following values
+	 *
+	 * @param TableNode $properties column aliases and the value as JSON
+	 */
+	public function userUpdatesRowV2InTheObjectShape(string $user, string $rowAlias, string $nodeType, string $nodeAlias, TableNode $properties): void {
+		$values = [];
+		foreach ($properties->getRows() as $row) {
+			$technicalName = $this->collectionManager->getByAlias('column', $row[0])['technicalName'];
+			$values[$technicalName] = json_decode($row[1], true, 512, JSON_THROW_ON_ERROR);
+		}
+		$this->updateRowV2InTheObjectShape($user, $rowAlias, $nodeType, $nodeAlias, $values);
+	}
+
+	/**
+	 * @When user :user sets :columnAlias of row :rowAlias of :nodeType :nodeAlias to the :identifier of row :targetRowAlias using v2 in the object shape
+	 */
+	public function userSetsRelationV2InTheObjectShape(string $user, string $columnAlias, string $rowAlias, string $nodeType, string $nodeAlias, string $identifier, string $targetRowAlias): void {
+		Assert::assertContains($identifier, ['id', 'uuid']);
+		$technicalName = $this->collectionManager->getByAlias('column', $columnAlias)['technicalName'];
+		$target = $this->collectionManager->getByAlias('row', $targetRowAlias);
+		$this->updateRowV2InTheObjectShape($user, $rowAlias, $nodeType, $nodeAlias, [$technicalName => $target[$identifier]]);
+	}
+
+	/**
+	 * @param array<string, mixed> $values
+	 */
+	private function updateRowV2InTheObjectShape(string $user, string $rowAlias, string $nodeType, string $nodeAlias, array $values): void {
+		$this->setCurrentUser($user);
+		$node = $this->collectionManager->getByAlias($nodeType, $nodeAlias);
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$this->sendOcsRequest('PUT', sprintf('/apps/tables/api/2/%ss/%d/rows/%d?shape=object', $nodeType, $node['id'], $row['id']), ['data' => $values]);
+		$this->listedObjects = $this->response->getStatusCode() === 200
+			? [$this->getDataFromResponse($this->response)['ocs']['data']]
+			: [];
+	}
+
+	/**
+	 * @Then the write is refused with an error for exactly :columnAliasList
+	 */
+	public function theWriteIsRefusedWithAnErrorFor(string $columnAliasList): void {
+		Assert::assertSame(400, $this->response->getStatusCode());
+		$errors = $this->getDataFromResponse($this->response)['ocs']['data']['errors'];
+		$expected = array_map(fn (string $columnAlias): string => $this->collectionManager->getByAlias('column', $columnAlias)['technicalName'], explode(',', $columnAliasList));
+		Assert::assertSame($expected, array_keys($errors));
+	}
+
+	/**
+	 * @Then the listed objects have exactly the properties :columnAliasList
+	 */
+	public function theListedObjectsHaveExactlyTheProperties(string $columnAliasList): void {
+		$expected = ['@self'];
+		foreach (explode(',', $columnAliasList) as $columnAlias) {
+			$expected[] = $this->collectionManager->getByAlias('column', $columnAlias)['technicalName'];
+		}
+		Assert::assertNotEmpty($this->listedObjects);
+		foreach ($this->listedObjects as $object) {
+			Assert::assertSame($expected, array_keys($object));
+		}
+	}
+
+	/**
+	 * @Then the listed object of row :rowAlias has following values
+	 *
+	 * @param TableNode $properties column aliases and the expected value as JSON
+	 */
+	public function theListedObjectOfRowHas(string $rowAlias, TableNode $properties): void {
+		$object = $this->findListedObject($rowAlias);
+		foreach ($properties->getRows() as $row) {
+			$technicalName = $this->collectionManager->getByAlias('column', $row[0])['technicalName'];
+			Assert::assertArrayHasKey($technicalName, $object);
+			Assert::assertSame(json_decode($row[1], true, 512, JSON_THROW_ON_ERROR), $object[$technicalName]);
+		}
+	}
+
+	/**
+	 * @Then the listed object of row :rowAlias has the row id of row :targetRowAlias as :columnAlias
+	 */
+	public function theListedObjectOfRowRelatesTo(string $rowAlias, string $targetRowAlias, string $columnAlias): void {
+		$object = $this->findListedObject($rowAlias);
+		$technicalName = $this->collectionManager->getByAlias('column', $columnAlias)['technicalName'];
+		Assert::assertSame($this->collectionManager->getByAlias('row', $targetRowAlias)['id'], $object[$technicalName]);
+	}
+
+	private function findListedObject(string $rowAlias): array {
+		$row = $this->collectionManager->getByAlias('row', $rowAlias);
+		$matching = array_values(array_filter($this->listedObjects, static fn (array $object): bool => $object['@self']['id'] === $row['id']));
+		Assert::assertCount(1, $matching);
+		Assert::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $matching[0]['@self']['uuid']);
+		Assert::assertSame($row['uuid'], $matching[0]['@self']['uuid']);
+		return $matching[0];
+	}
+
+	/**
 	 * @Then row exists with following values via legacy interface
 	 *
 	 * @param TableNode|null $properties
@@ -3070,13 +3355,33 @@ class FeatureContext implements Context {
 	 * @Given user :user creates row :rowAlias with following values:
 	 */
 	public function userCreatesRowWithFollowingValues(string $user, string $rowAlias, TableNode $properties): void {
-		$this->setCurrentUser($user);
-
 		$props = [];
 		foreach ($properties->getRows() as $row) {
 			$columnId = $this->collectionManager->getByAlias('column', $row[0])['id'];
 			$props[$columnId] = $row[1];
 		}
+		$this->createRowInActiveNode($user, $rowAlias, $props);
+	}
+
+	/**
+	 * @Given user :user creates row :rowAlias relating :columnAlias to row :targetRowAlias with following values:
+	 */
+	public function userCreatesRelatingRowWithFollowingValues(string $user, string $rowAlias, string $columnAlias, string $targetRowAlias, TableNode $properties): void {
+		$props = [];
+		foreach ($properties->getRows() as $row) {
+			$columnId = $this->collectionManager->getByAlias('column', $row[0])['id'];
+			$props[$columnId] = $row[1];
+		}
+		$props[$this->collectionManager->getByAlias('column', $columnAlias)['id']] = $this->collectionManager->getByAlias('row', $targetRowAlias)['id'];
+		$this->createRowInActiveNode($user, $rowAlias, $props);
+		Assert::assertEquals(200, $this->response->getStatusCode());
+	}
+
+	/**
+	 * @param array<int, mixed> $props
+	 */
+	private function createRowInActiveNode(string $user, string $rowAlias, array $props): void {
+		$this->setCurrentUser($user);
 
 		if (!$this->activeNode) {
 			throw new \LogicException('Set an active node via "@And using table|view nodeAlias"');
