@@ -134,7 +134,10 @@ class FormatService {
 		$format->setUpdatedBy($userId);
 
 		$this->enabledFormats = null;
-		return $this->formatMapper->insert($format);
+		$createdFormat = $this->formatMapper->insert($format);
+		// columns imported with this format before it was installed here are checked against it now
+		$this->failingValuesCounter->recountColumnsUsingFormat($createdFormat->getType(), $createdFormat->getTechnicalName());
+		return $createdFormat;
 	}
 
 	/**
