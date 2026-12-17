@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use DateTime;
-use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
@@ -50,9 +49,10 @@ class FormatPackServiceTest extends TestCase {
 		$this->formatMapper->method('update')->willReturnArgument(0);
 		$this->formatMapper->method('delete')->willReturnArgument(0);
 		$columnMapper = $this->createMock(ColumnMapper::class);
-		$columnMapper->method('findAllUsingFormat')->willReturnCallback(
-			fn (string $type, string $technicalName): array => array_fill(0, $this->columnsUsing[$technicalName] ?? 0, new Column()),
+		$columnMapper->method('countUsingFormat')->willReturnCallback(
+			fn (string $type, string $technicalName): int => $this->columnsUsing[$technicalName] ?? 0,
 		);
+		$columnMapper->expects($this->never())->method('findAllUsingFormat');
 		$validator = $this->createMock(FormatValueValidator::class);
 		$validator->method('previewFormatChange')->willReturn(['columnsCount' => 2, 'failingValuesCount' => 5]);
 		$timeFactory = $this->createMock(ITimeFactory::class);

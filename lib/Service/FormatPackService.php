@@ -215,7 +215,7 @@ class FormatPackService {
 		$formats = array_values(array_filter($this->formatMapper->findAll(), static fn (Format $format): bool => $format->getSource() === $source));
 		$brokenColumnsCount = 0;
 		foreach ($formats as $format) {
-			$brokenColumnsCount += count($this->columnMapper->findAllUsingFormat($format->getType(), $format->getTechnicalName()));
+			$brokenColumnsCount += $this->columnMapper->countUsingFormat($format->getType(), $format->getTechnicalName());
 		}
 		if ($brokenColumnsCount > 0 && $confirmedBrokenColumnsCount !== $brokenColumnsCount) {
 			throw new FormatInUseError($brokenColumnsCount);
