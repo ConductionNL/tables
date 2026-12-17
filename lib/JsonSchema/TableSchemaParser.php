@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\PackFormat;
+use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\IL10N;
 
@@ -26,7 +27,8 @@ use OCP\IL10N;
  * description, default, maxLength, pattern, minimum and maximum. A string with a format becomes a
  * text line with that format, which is broken until a format of that name is installed. A pattern
  * becomes the allowed pattern of the column, which only a column with a format enforces. Properties
- * that combine or reference schemas ($ref, allOf, anyOf, oneOf, not, const, if) are refused.
+ * that combine or reference schemas ($ref, allOf, anyOf, oneOf, not, const, if) are refused. The
+ * @self property, which describes the row's metadata, becomes no column.
  */
 class TableSchemaParser {
 	private const SUPPORTED_DIALECTS = [
@@ -73,6 +75,10 @@ class TableSchemaParser {
 		$technicalNames = [];
 		foreach ($properties as $name => $property) {
 			$name = (string)$name;
+			if ($name === RowObjectInputConverter::SELF_KEY) {
+				// the row's metadata, which the object shape adds to every row; no column
+				continue;
+			}
 			if (!is_array($property)) {
 				throw $this->badRequest($this->l->t('The property %1$s is not a schema.', [$name]));
 			}
