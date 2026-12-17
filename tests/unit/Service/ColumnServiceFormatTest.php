@@ -210,6 +210,29 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->service->update(1, 'alice', new ColumnDto(type: Column::TYPE_NUMBER, subtype: '', format: 'email'));
 	}
 
+	public function testSchemeImportKeepsAFormatThatIsNotInstalled(): void {
+		$column = $this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'nl_bsn'), allowMissingFormat: true);
+
+		$this->assertSame('nl_bsn', $column->getFormat());
+		$this->assertTrue($column->isBroken());
+	}
+
+	public function testSchemeImportStillRefusesAFormatOnAColumnThatCannotHaveOne(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Only text line and plain number columns can have a format.');
+
+		$this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_TEXT, 'long', 'nl_bsn'), allowMissingFormat: true);
+	}
+
+	public function testSchemeUpdateKeepsAFormatThatIsNotInstalled(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'nl_bsn'), allowMissingFormat: true);
+
+		$this->assertSame('nl_bsn', $column->getFormat());
+		$this->assertTrue($column->isBroken());
+	}
+
 	public function testImportKeepsAFormatThatIsNotInstalled(): void {
 		$this->assertSame('postcode', $this->importedFormat(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'postcode'));
 	}
