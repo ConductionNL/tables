@@ -57,6 +57,7 @@ class FormatPackService {
 		private readonly ITimeFactory $timeFactory,
 		private readonly IDBConnection $db,
 		private readonly IL10N $l,
+		private readonly FailingValuesCounter $failingValuesCounter,
 	) {
 	}
 
@@ -183,7 +184,9 @@ class FormatPackService {
 			$packFormat = $pack->formats[$technicalName];
 			$installed = $installedFormats[$technicalName] ?? null;
 			if ($installed === null) {
-				$this->formatMapper->insert($this->createFormat($packFormat, $pack, $userId, $now));
+				$created = $this->formatMapper->insert($this->createFormat($packFormat, $pack, $userId, $now));
+				// columns imported with this format before it was installed here are checked against it now
+				$this->failingValuesCounter->recountColumnsUsingFormat($created->getType(), $created->getTechnicalName());
 				$result['created'][] = $technicalName;
 			} elseif ($item['status'] === self::STATUS_CORE) {
 				$result['skipped'][] = $technicalName;
@@ -223,6 +226,7 @@ class FormatPackService {
 		$this->atomic(function () use ($formats): void {
 			foreach ($formats as $format) {
 				$this->formatMapper->delete($format);
+				$this->failingValuesCounter->recountColumnsUsingFormat($format->getType(), $format->getTechnicalName());
 			}
 		}, $this->db);
 		return array_map(static fn (Format $format): string => $format->getTechnicalName(), $formats);
@@ -262,6 +266,9 @@ class FormatPackService {
 	}
 
 	/**
+	 * A replaced rule can accept or refuse other values, so the columns using the format are
+	 * counted again.
+	 *
 	 * @throws Exception
 	 */
 	private function storeReplacement(Format $installed, PackFormat $packFormat, FormatPack $pack, ?string $userId, string $now): void {
@@ -269,6 +276,9 @@ class FormatPackService {
 		$replacement->setUpdatedAt($now);
 		$replacement->setUpdatedBy($userId);
 		$this->formatMapper->update($replacement);
+		if ($replacement->getRuleAsArray() !== $installed->getRuleAsArray()) {
+			$this->failingValuesCounter->recountColumnsUsingFormat($replacement->getType(), $replacement->getTechnicalName());
+		}
 	}
 
 	private function createFormat(PackFormat $packFormat, FormatPack $pack, ?string $userId, string $now): Format {
