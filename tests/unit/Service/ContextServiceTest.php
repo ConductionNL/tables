@@ -1276,6 +1276,22 @@ final class ContextServiceTest extends TestCase {
 		self::assertSame([20, 502], [$record['widgets'][0][3]['gridY'], $record['widgets'][0][5]]);
 	}
 
+	public function testAnImportedNodeOfAnUnknownTypeIsLeftOut(): void {
+		$record = $this->recordImport();
+
+		$this->service->importContext([
+			'name' => 'Projects',
+			'nodes' => [
+				['id' => 101, 'node_id' => 4, 'node_type' => 'view', 'permissions' => 1],
+				['id' => 102, 'node_id' => 4, 'node_type' => ['x'], 'permissions' => 1],
+				['id' => 103, 'node_id' => 4, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
+			],
+			'pages' => [['id' => 301, 'page_type' => Page::TYPE_STARTPAGE, 'slug' => 'home', 'content' => []]],
+		], 'user-1', [4 => 77], [4 => 90]);
+
+		self::assertSame([[Application::NODE_TYPE_VIEW, 90]], array_map(static fn (ContextNodeRelation $relation): array => [$relation->getNodeType(), $relation->getNodeId()], $record['relations']));
+	}
+
 	public function testAnImportedPageKeepsAtMostTheMaximumNumberOfWidgets(): void {
 		$record = $this->recordImport();
 		$widgets = [];
