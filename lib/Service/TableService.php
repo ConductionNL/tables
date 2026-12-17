@@ -830,7 +830,7 @@ class TableService extends SuperService {
 				}
 				$toColumn['customSettings'] = $this->relationTargetService->importSettings($toColumn['customSettings'], $updateColumn->getCustomSettingsArray(), $userId, $importedNodes, $updateColumn->getTitle());
 			}
-			$this->columnService->update($fromColumn['id'], $userId, ColumnDto::createFromSchemeColumn($toColumn));
+			$this->columnService->update($fromColumn['id'], $userId, ColumnDto::createFromSchemeColumn($toColumn), allowMissingFormat: true);
 		}
 
 		$updatedColumns = $this->columnService->findAllByTable($tableId, $userId, $table);
@@ -913,7 +913,7 @@ class TableService extends SuperService {
 		foreach ($pending['modify'] as $change) {
 			$to = $change['to'];
 			$to['customSettings'] = $this->relationTargetService->importSettings($to['customSettings'], $change['stored'], $userId, $importedNodes, $change['title']);
-			$this->columnService->update($change['columnId'], $userId, ColumnDto::createFromSchemeColumn($to));
+			$this->columnService->update($change['columnId'], $userId, ColumnDto::createFromSchemeColumn($to), allowMissingFormat: true);
 		}
 	}
 

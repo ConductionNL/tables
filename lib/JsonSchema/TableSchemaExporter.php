@@ -19,11 +19,12 @@ use OCA\Tables\Service\RowObjectInputConverter;
 use OCP\DB\Exception;
 
 /**
- * Describes a table as a JSON Schema 2020-12 object schema, with one property per column under the
- * name the object shape gives the column, describing the values the column holds; a column that is
- * not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest
- * travels in x-tables-* keywords, so an export imports back without loss. A relation references
- * its target row by uuid here, where the object shape uses the row id.
+ * Describes a table as a JSON Schema 2020-12 object schema of a row in the object shape: one
+ * property per column under the name the object shape gives the column, describing the values the
+ * column holds as the object shape reads and writes them, and the row's metadata in @self, which
+ * is read-only and not required, so a row to write validates without it. A column that is not
+ * mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels
+ * in x-tables-* keywords, so an export imports back without loss.
  *
  * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  */
@@ -56,7 +57,7 @@ class TableSchemaExporter {
 	 * @throws Exception
 	 */
 	public function export(Table $table, array $columns, string $schemaUrl, array $relationTargets = []): array {
-		$properties = [];
+		$properties = [RowObjectInputConverter::SELF_KEY => self::selfProperty()];
 		$required = [];
 		foreach ($columns as $column) {
 			$name = RowObjectInputConverter::nameOf($column);
@@ -88,6 +89,30 @@ class TableSchemaExporter {
 			'emoji' => $table->getEmoji(),
 		], static fn (mixed $value): bool => $value !== null && $value !== '');
 		return $schema;
+	}
+
+	/**
+	 * The row's metadata as RowObjectSerializer returns it.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function selfProperty(): array {
+		$nullableString = ['type' => ['string', 'null']];
+		$nullableDatetime = ['type' => ['string', 'null'], 'format' => 'date-time'];
+		return [
+			'type' => 'object',
+			'readOnly' => true,
+			'properties' => [
+				'id' => ['type' => 'integer'],
+				'uuid' => ['type' => ['string', 'null'], 'format' => 'uuid'],
+				'tableId' => ['type' => 'integer'],
+				'createdBy' => $nullableString,
+				'createdAt' => $nullableDatetime,
+				'updatedBy' => $nullableString,
+				'updatedAt' => $nullableDatetime,
+			],
+			'required' => ['id', 'uuid', 'tableId', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'],
+		];
 	}
 
 	/**
@@ -390,15 +415,14 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * In an exported schema a relation references its target row by the row's uuid, and a relation
-	 * with several targets the list of the uuids of its targets, as import and export carry rows
-	 * between instances; the object shape of the API reads and writes relations as row ids instead
-	 * (nextcloud/tables#3093). Where they point travels in x-tables-relation-target.
+	 * A relation holds the row id of its target row, and a relation with several targets the list
+	 * of the row ids of its targets, as the object shape reads and writes them. Where they point
+	 * travels in x-tables-relation-target.
 	 *
 	 * @return array<string, mixed>
 	 */
 	private function relationKeywords(Column $column): array {
-		$target = ['type' => 'string', 'format' => 'uuid'];
+		$target = ['type' => 'integer'];
 		if (!$column->isMultiRelation()) {
 			return $target;
 		}

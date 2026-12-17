@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use DateTime;
-use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
@@ -21,6 +20,7 @@ use OCA\Tables\Formats\FormatLabelTranslator;
 use OCA\Tables\Formats\FormatPack;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\PackFormat;
+use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatPackService;
 use OCA\Tables\Service\FormatValueValidator;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -42,6 +42,8 @@ class FormatPackServiceTest extends TestCase {
 	/** @var array<string, int> columns using a format, by technical name */
 	private array $columnsUsing = [];
 	private FormatPackService $service;
+	/** @var list<string> technical names of the formats whose columns are counted again */
+	private array $recounted = [];
 
 	protected function setUp(): void {
 		$this->formatMapper = $this->createMock(FormatMapper::class);
@@ -50,9 +52,10 @@ class FormatPackServiceTest extends TestCase {
 		$this->formatMapper->method('update')->willReturnArgument(0);
 		$this->formatMapper->method('delete')->willReturnArgument(0);
 		$columnMapper = $this->createMock(ColumnMapper::class);
-		$columnMapper->method('findAllUsingFormat')->willReturnCallback(
-			fn (string $type, string $technicalName): array => array_fill(0, $this->columnsUsing[$technicalName] ?? 0, new Column()),
+		$columnMapper->method('countUsingFormat')->willReturnCallback(
+			fn (string $type, string $technicalName): int => $this->columnsUsing[$technicalName] ?? 0,
 		);
+		$columnMapper->expects($this->never())->method('findAllUsingFormat');
 		$validator = $this->createMock(FormatValueValidator::class);
 		$validator->method('previewFormatChange')->willReturn(['columnsCount' => 2, 'failingValuesCount' => 5]);
 		$timeFactory = $this->createMock(ITimeFactory::class);
@@ -63,6 +66,11 @@ class FormatPackServiceTest extends TestCase {
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
+		$failingValuesCounter = $this->createMock(FailingValuesCounter::class);
+		$failingValuesCounter->method('recountColumnsUsingFormat')->willReturnCallback(function (string $type, string $technicalName): void {
+			$this->recounted[] = $technicalName;
+		});
+
 		$this->service = new FormatPackService(
 			$this->reader,
 			$this->formatMapper,
@@ -72,6 +80,7 @@ class FormatPackServiceTest extends TestCase {
 			$timeFactory,
 			$this->db,
 			$l10n,
+			$failingValuesCounter,
 		);
 	}
 
@@ -116,6 +125,7 @@ class FormatPackServiceTest extends TestCase {
 		$this->assertSame(['xx.new', 'xx.same', 'xx.newer', 'xx.other', 'xx.core'], $result['created']);
 		$this->assertSame(['pack:xx'], array_values(array_unique(array_map(static fn (Format $format): string => $format->getSource(), $inserted))));
 		$this->assertSame('2.0.0', $inserted[2]->getVersion());
+		$this->assertSame($result['created'], $this->recounted, 'columns that already name a new format are checked now');
 	}
 
 	public function testRefusesAnImportThatChangesFormatsWithoutAChoice(): void {
@@ -147,6 +157,8 @@ class FormatPackServiceTest extends TestCase {
 		$this->assertSame(['xx.other'], $result['kept']);
 		$this->assertSame(self::RULE, $updated[0]->getRuleAsArray());
 		$this->assertSame('2.0.0', $updated[0]->getVersion());
+		$this->assertContains('xx.newer', $this->recounted, 'a replaced rule counts the failing values again');
+		$this->assertNotContains('xx.other', $this->recounted);
 	}
 
 	public function testTakesOverANewerLabelAndVersionWithTheSameRuleWithoutAChoice(): void {
@@ -165,6 +177,7 @@ class FormatPackServiceTest extends TestCase {
 		$this->assertSame(['xx.newer'], $result['updated']);
 		$this->assertSame('2.0.0', $updated[0]->getVersion());
 		$this->assertSame('Label', $updated[0]->getLabel());
+		$this->assertNotContains('xx.newer', $this->recounted, 'the same rule needs no new count');
 	}
 
 	public function testLeavesTheSameRuleFromAnotherSourceAlone(): void {
@@ -242,6 +255,7 @@ class FormatPackServiceTest extends TestCase {
 		];
 
 		$this->assertSame(['xx.one', 'xx.two'], $this->service->remove('xx', null));
+		$this->assertSame(['xx.one', 'xx.two'], $this->recounted);
 	}
 
 	public function testRemovingAPackInUseNeedsTheBrokenColumnsConfirmed(): void {
