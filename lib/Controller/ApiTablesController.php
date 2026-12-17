@@ -187,7 +187,8 @@ class ApiTablesController extends AOCSController {
 						customSettings: empty($column['customSettings']) ? null : json_encode($column['customSettings']),
 						uuid: $column['uuid'] ?? null,
 						format: $column['format'] ?? null,
-					)
+					),
+					allowMissingFormat: true,
 				);
 				$colMap[$column['id']] = $col->getId();
 			}

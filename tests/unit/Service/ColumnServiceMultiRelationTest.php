@@ -20,6 +20,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
@@ -82,6 +83,7 @@ class ColumnServiceMultiRelationTest extends TestCase {
 			$this->createMock(FormatService::class),
 			$this->createMock(FormatValueValidator::class),
 			$this->rowCellRelationMapper,
+			$this->createMock(FailingValuesCounter::class),
 		);
 	}
 

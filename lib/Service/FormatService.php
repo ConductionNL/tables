@@ -47,7 +47,16 @@ class FormatService {
 		private readonly FormatRuleEvaluator $evaluator,
 		private readonly ITimeFactory $timeFactory,
 		private readonly IL10N $l,
+		private readonly FailingValuesCounter $failingValuesCounter,
 	) {
+	}
+
+	/**
+	 * Lets the next lookup read the formats from the database again, for processes such as
+	 * background jobs that outlive a request.
+	 */
+	public function forgetEnabledFormats(): void {
+		$this->enabledFormats = null;
 	}
 
 	/**
@@ -125,12 +134,16 @@ class FormatService {
 		$format->setUpdatedBy($userId);
 
 		$this->enabledFormats = null;
-		return $this->formatMapper->insert($format);
+		$createdFormat = $this->formatMapper->insert($format);
+		// columns imported with this format before it was installed here are checked against it now
+		$this->failingValuesCounter->recountColumnsUsingFormat($createdFormat->getType(), $createdFormat->getTechnicalName());
+		return $createdFormat;
 	}
 
 	/**
 	 * The technical name and type stay as they are, so columns keep referring to the same format.
-	 * Formats shipped with Tables can only be enabled or disabled.
+	 * Formats shipped with Tables can only be enabled or disabled. When the rule changes, or the
+	 * format is enabled or disabled, the failing values of the columns using it are counted again.
 	 *
 	 * @param array<array-key, mixed>|null $rule
 	 * @throws BadRequestError
@@ -139,6 +152,8 @@ class FormatService {
 	 */
 	public function update(int $id, ?string $label, ?array $rule, ?string $example, ?bool $enabled, ?string $version, string $userId): Format {
 		$format = $this->find($id, true);
+		$previousRule = $format->getRuleAsArray();
+		$wasEnabled = $format->isEnabled();
 		$changesDefinition = $label !== null || $rule !== null || $example !== null || $version !== null;
 		if ($format->getCreatedBy() === null && $changesDefinition) {
 			throw $this->badRequest($this->l->t('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.'));
@@ -157,12 +172,17 @@ class FormatService {
 		$format->setUpdatedBy($userId);
 
 		$this->enabledFormats = null;
-		return $this->formatMapper->update($format);
+		$updatedFormat = $this->formatMapper->update($format);
+		if ($updatedFormat->getRuleAsArray() !== $previousRule || $updatedFormat->isEnabled() !== $wasEnabled) {
+			$this->failingValuesCounter->recountColumnsUsingFormat($updatedFormat->getType(), $updatedFormat->getTechnicalName());
+		}
+		return $updatedFormat;
 	}
 
 	/**
-	 * Columns that use a deleted format keep their values and are reported as broken. Formats
-	 * shipped with the app can only be disabled, as an upgrade would install them again.
+	 * Columns that use a deleted format keep their values and are reported as broken, and their
+	 * failing values are no longer counted. Formats shipped with the app can only be disabled, as
+	 * an upgrade would install them again.
 	 *
 	 * @throws BadRequestError
 	 * @throws NotFoundError
@@ -175,7 +195,9 @@ class FormatService {
 		}
 
 		$this->enabledFormats = null;
-		return $this->formatMapper->delete($format);
+		$deletedFormat = $this->formatMapper->delete($format);
+		$this->failingValuesCounter->recountColumnsUsingFormat($deletedFormat->getType(), $deletedFormat->getTechnicalName());
+		return $deletedFormat;
 	}
 
 	/**
@@ -204,7 +226,9 @@ class FormatService {
 	}
 
 	/**
-	 * The example is shown in validation errors, so it has to satisfy the rule.
+	 * The example is shown in validation errors, so it has to satisfy the rule. A number rule cannot
+	 * match the value against a pattern: match only matches text, and number values are checked as
+	 * numbers, so such a rule would refuse every value.
 	 *
 	 * @param array<array-key, mixed> $rule
 	 * @throws BadRequestError
@@ -212,6 +236,9 @@ class FormatService {
 	private function assertValidRule(array $rule, ?string $example, string $type): void {
 		try {
 			$this->evaluator->assertValidRule($rule);
+			if ($type === Column::TYPE_NUMBER && self::matchesValue($rule)) {
+				throw $this->badRequest($this->l->t('A rule for numbers cannot use match on the value, because match only matches text.'));
+			}
 			if ($example !== null) {
 				$exampleValue = $type === Column::TYPE_NUMBER && is_numeric($example) ? (float)$example : $example;
 				if (!$this->evaluator->evaluate($rule, $exampleValue)) {
@@ -221,6 +248,31 @@ class FormatService {
 		} catch (FormatRuleError $e) {
 			throw $this->badRequest($this->l->t('The rule cannot be used: %1$s', [$e->getMessage()]));
 		}
+	}
+
+	/**
+	 * Whether the rule contains a match operation whose subject is the value itself.
+	 */
+	private static function matchesValue(mixed $logic): bool {
+		if (!is_array($logic)) {
+			return false;
+		}
+		if (count($logic) === 1 && array_key_first($logic) === 'match') {
+			$arguments = $logic['match'];
+			$subject = is_array($arguments) && array_is_list($arguments) ? ($arguments[0] ?? null) : $arguments;
+			if (is_array($subject) && count($subject) === 1 && array_key_exists('var', $subject)) {
+				$name = is_array($subject['var']) ? ($subject['var'][0] ?? null) : $subject['var'];
+				if ($name === 'value') {
+					return true;
+				}
+			}
+		}
+		foreach ($logic as $item) {
+			if (self::matchesValue($item)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
