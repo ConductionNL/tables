@@ -199,6 +199,74 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertTrue($changes['hasChanges']);
 	}
 
+	/**
+	 * @return array<string, array{string, string, mixed, string, mixed, mixed}>
+	 */
+	public static function changesFromAndToNothingProvider(): array {
+		return [
+			'a minimum of 0 where there was none' => ['employees', 'minimum', 0, 'numberMin', null, 0.0],
+			'a number default of 0 where there was none' => ['revenue', 'default', 0, 'numberDefault', null, 0.0],
+			'a maximum length of 0 where there was none' => ['notes', 'maxLength', 0, 'textMaxLength', null, 0],
+		];
+	}
+
+	/**
+	 * @dataProvider changesFromAndToNothingProvider
+	 */
+	public function testAChangeFromNothingToZeroIsAChange(string $property, string $keyword, mixed $value, string $field, mixed $from, mixed $to): void {
+		$schema = self::export();
+		$schema['properties'][$property][$keyword] = $value;
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame($property, $changes['columns']['modify'][0]['technicalName'] ?? null);
+		$this->assertSame(['from' => $from, 'to' => $to], $changes['columns']['modify'][0]['changes'][$field]);
+		$this->assertTrue($changes['hasChanges']);
+	}
+
+	public function testAnImportAppliesAMinimumOfZeroWhereThereWasNone(): void {
+		$schema = self::export();
+		$schema['properties']['employees']['minimum'] = 0;
+		$this->columnService->expects($this->once())->method('update')
+			->with(110, 'alice', $this->callback(static fn (ColumnDto $dto): bool => $dto->getNumberMin() === 0.0), true);
+
+		$this->service->importIntoTable(7, $schema, [], [], 'alice');
+	}
+
+	public function testRemovingAMinimumOfZeroIsAChange(): void {
+		$schema = self::export();
+		unset($schema['properties']['revenue']['minimum']);
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame('revenue', $changes['columns']['modify'][0]['technicalName']);
+		$this->assertSame(['from' => 0.0, 'to' => null], $changes['columns']['modify'][0]['changes']['numberMin']);
+	}
+
+	public function testAnEmptyTextDefaultIsNoDefault(): void {
+		$schema = self::export();
+		$schema['properties']['notes']['default'] = '';
+
+		$this->assertFalse($this->service->previewChanges(7, $schema, 'alice')['hasChanges']);
+	}
+
+	public function testRemovingATextDefaultIsAChange(): void {
+		$schema = self::export();
+		$schema['properties']['nickname']['default'] = '';
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame('nickname', $changes['columns']['modify'][0]['technicalName']);
+		$this->assertSame(['from' => 'none', 'to' => ''], $changes['columns']['modify'][0]['changes']['textDefault']);
+	}
+
+	public function testSettingsInAnotherOrderAreNoChange(): void {
+		$schema = self::export();
+		$schema['properties']['contact']['x-tables-custom-settings'] = array_reverse($schema['properties']['contact']['x-tables-custom-settings'], true);
+
+		$this->assertFalse($this->service->previewChanges(7, $schema, 'alice')['hasChanges']);
+	}
+
 	public function testRefusesToChangeTheTypeOfAColumn(): void {
 		$schema = self::export();
 		$schema['properties']['notes'] = ['type' => 'integer', 'x-tables-uuid' => $schema['properties']['notes']['x-tables-uuid']];

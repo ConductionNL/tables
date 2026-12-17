@@ -65,6 +65,7 @@ class ColumnService extends SuperService {
 		private readonly FormatService $formatService,
 		private readonly FormatValueValidator $formatValueValidator,
 		private readonly RowCellRelationMapper $rowCellRelationMapper,
+		private readonly FailingValuesCounter $failingValuesCounter,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -231,6 +232,7 @@ class ColumnService extends SuperService {
 		?int $viewId,
 		ColumnDto $columnDto,
 		array $selectedViewIds = [],
+		bool $allowMissingFormat = false,
 	):Column {
 		if (ColumnType::tryFrom($columnDto->getType()) === null) {
 			throw new BadRequestError('Column type ' . $columnDto->getType() . ' does not exist.');
@@ -304,7 +306,7 @@ class ColumnService extends SuperService {
 
 		$item = Column::fromDto($columnDto);
 		$this->assertArrayColumnIsValid($item);
-		$this->assertFormatFitsColumn($item, true);
+		$this->assertFormatFitsColumn($item, true, $allowMissingFormat);
 		$this->assertAllowedPatternIsUsable($item);
 		$item->setTitle($newTitle);
 		$item->setTableId($table->getId());
@@ -467,7 +469,13 @@ class ColumnService extends SuperService {
 			if ($checksValuesDifferently) {
 				$this->assertAllowedPatternIsUsable($item);
 			}
-			$lowersMaxItems = $previousMaxItems !== null && $item->isArrayColumn() && $item->getArrayMaxItems() < $previousMaxItems;
+			$changesMaxItems = $previousMaxItems !== null && $item->isArrayColumn() && $item->getArrayMaxItems() !== $previousMaxItems;
+			$recountsValues = $checksValuesDifferently || $changesMaxItems;
+			if ($recountsValues) {
+				// stored values are kept when they fail the new criteria, and array cells when they hold
+				// more elements than a lowered limit allows; a background job counts them
+				$this->failingValuesCounter->markPending($item);
+			}
 
 			$this->updateMetadata($item, $userId);
 			try {
@@ -476,17 +484,8 @@ class ColumnService extends SuperService {
 					// the targets a row holds become a list of one, or the one target of the row
 					$this->rowCellRelationMapper->setPositionForColumn($updatedColumn->getId(), $updatedColumn->isMultiRelation() ? 0 : null);
 				}
-				// stored values are kept when they fail the new criteria; the count tells how many do:
-				// the values (elements of an array) that fail the format, plus the array cells that
-				// hold more elements than a lowered limit allows. When one of the counts fails there
-				// is no count: the other one alone would be too low
-				$failingValuesCount = $checksValuesDifferently ? $this->countFailingValues($updatedColumn) : null;
-				if ($lowersMaxItems) {
-					$cellsOverTheLimit = $this->countCellsOverTheLimit($updatedColumn);
-					$failingValuesCount = $failingValuesCount === false || $cellsOverTheLimit === false ? false : ($failingValuesCount ?? 0) + $cellsOverTheLimit;
-				}
-				if ($checksValuesDifferently || $lowersMaxItems) {
-					$updatedColumn->setFailingValuesCount($failingValuesCount === false ? null : $failingValuesCount);
+				if ($recountsValues) {
+					$this->failingValuesCounter->queue($updatedColumn->getId());
 				}
 
 				$this->activityManager->triggerEvent(
@@ -657,36 +656,6 @@ class ColumnService extends SuperService {
 		if ($formatIsNew && !$allowMissingFormat && $this->formatService->findUsableFormat($format, $column->getStorageType()) === null) {
 			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getStorageType()]);
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
-		}
-	}
-
-	/**
-	 * The count is only informative and the column is already stored, so a failure to count is
-	 * logged and leaves the count out instead of failing the update.
-	 *
-	 * @return int|null|false null when the column has no format to check, false when the count failed
-	 */
-	private function countFailingValues(Column $column): int|null|false {
-		try {
-			return $this->formatValueValidator->countFailingValues($column);
-		} catch (Exception $e) {
-			$this->logger->error('Could not count the values of column ' . $column->getId() . ' that fail its criteria', ['exception' => $e]);
-			return false;
-		}
-	}
-
-	/**
-	 * Like countFailingValues(): a failure to count the array cells over a lowered limit is logged
-	 * and leaves the count out.
-	 *
-	 * @return int|false false when the count failed
-	 */
-	private function countCellsOverTheLimit(Column $column): int|false {
-		try {
-			return $this->formatValueValidator->countCellsOverTheLimit($column);
-		} catch (Exception $e) {
-			$this->logger->error('Could not count the cells of column ' . $column->getId() . ' that hold more elements than allowed', ['exception' => $e]);
-			return false;
 		}
 	}
 

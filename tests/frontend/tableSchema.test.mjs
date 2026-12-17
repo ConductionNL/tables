@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-// The export that tests/unit/JsonSchema/TableSchemaExporterTest.php produces for its fixture table.
+// The export that tests/unit/JsonSchema/TableSchemaExporterTest.php produces for its fixture table,
+// and the rows of that table as the object shape returns them (tests/unit/JsonSchema/TableSchemaRowsTest.php).
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -11,6 +12,7 @@ import { describe, it } from 'node:test'
 import Ajv2020 from 'ajv/dist/2020.js'
 
 const schema = JSON.parse(readFileSync(new URL('../formats/table-schema-export.json', import.meta.url), 'utf8'))
+const serializedRows = JSON.parse(readFileSync(new URL('../formats/table-schema-rows.json', import.meta.url), 'utf8'))
 // x-tables-* keywords are annotations, and formats such as nl.bsn are not JSON Schema's to check
 const ajv = new Ajv2020({ strict: false, validateFormats: false })
 
@@ -28,13 +30,29 @@ const row = {
 	since: '2026-01-01',
 	call_at: '09:30',
 	owner: [{ id: 'alice', type: 0 }],
-	contact: '0192a6e4-0000-7000-8000-000000000001',
+	contact: 5,
 	nickname: 'JD',
 }
 
 describe('exported table schema', () => {
 	it('is valid against the JSON Schema 2020-12 meta-schema', () => {
 		assert.equal(ajv.validateSchema(schema), true, JSON.stringify(ajv.errors))
+	})
+
+	it('accepts every row the object shape returns, with its metadata', () => {
+		const validate = ajv.compile(schema)
+		for (const serialized of serializedRows) {
+			assert.equal(validate(serialized), true, JSON.stringify(validate.errors))
+		}
+	})
+
+	it('describes the metadata as read-only and does not require it', () => {
+		assert.equal(schema.properties['@self'].readOnly, true)
+		assert.equal(schema.required.includes('@self'), false)
+	})
+
+	it('refuses a relation given as a uuid instead of a row id', () => {
+		assert.equal(ajv.compile(schema)({ ...row, contact: '0192a6e4-0000-7000-8000-000000000001' }), false)
 	})
 
 	it('accepts a row with a value for every column', () => {
