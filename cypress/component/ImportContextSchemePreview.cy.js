@@ -13,6 +13,7 @@ const REFUSAL = '[data-cy="importSchemeMenuRefusal"]'
 const PAGES_SWITCH = '[data-cy="importSchemePages"]'
 const PAGES_SKIPPED = '[data-cy="importSchemePagesSkipped"]'
 const PAGES_LIST = '[data-cy="importSchemePagesList"]'
+const REFUSED = '[data-cy="importSchemeNodesRefused"]'
 
 const schemeMenu = [
 	{ parent: null, title: 'Reports', displayTitle: 'Reports', icon: null, description: null, target: null },
@@ -93,7 +94,7 @@ describe('Import application scheme preview', () => {
 			{ parent: null, title: null, displayTitle: 'Projects', icon: null, description: null, target: { table: 'table-uuid' } },
 			{ parent: null, title: null, displayTitle: '', icon: null, description: null, target: { page: 'dashboard' } },
 		]
-		mountPreview({ from: [], to, skipped: [] }, { from: [], to: [{ node_type: 0, node_uuid: 'table-uuid', node_title: 'Projects' }] })
+		mountPreview({ from: [], to, skipped: [] }, { nodes: { from: [], to: [{ node_type: 0, node_uuid: 'table-uuid', node_title: 'Projects' }] } })
 
 		cy.get(TO_ITEMS).should('have.length', 4)
 		cy.get(TO_ITEMS).eq(0).should('contain', 'Reports').and('contain', 'Group')
@@ -145,6 +146,26 @@ describe('Import application scheme preview', () => {
 			})
 	})
 
+	it('leaves out the nodes of a new table that is switched off', () => {
+		const newTable = { uuid: 'new-table', title: 'Requests', emoji: null, description: '', columns: [], views: [{ uuid: 'new-view', title: 'Open' }] }
+		const nodes = [
+			{ node_type: 0, node_uuid: 'here', node_title: 'Projects', permissions: 1 },
+			{ node_type: 0, node_uuid: 'new-table', node_title: 'Requests', permissions: 1 },
+			{ node_type: 1, node_uuid: 'new-view', node_title: 'Open', permissions: 1 },
+		]
+		mountPreview(undefined, { nodes: { from: [], to: nodes, unresolved: [] }, addTables: [newTable] })
+			.then(({ wrapper }) => {
+				cy.wrap(null).then(() => {
+					expect(lastPayload(wrapper).nodes).to.deep.equal(nodes)
+				})
+				cy.contains('.preview-card', 'Requests').find('input').click({ force: true })
+				cy.contains('.preview-card', 'Requests').find('.preview-card__meta').should('not.exist')
+				cy.wrap(null).then(() => {
+					expect(lastPayload(wrapper).nodes).to.deep.equal([nodes[0]])
+				})
+			})
+	})
+
 	it('lists the pages and widgets the import would skip, with the reason', () => {
 		mountPreview(undefined, undefined, {
 			to: [],
@@ -167,6 +188,12 @@ describe('Import application scheme preview', () => {
 
 		cy.get(PAGES_LIST).should('contain', 'New page R&D overview')
 		cy.get(PAGES_SKIPPED).should('contain', 'Sales & Marketing <Q1>: A & B')
+	})
+
+	it('lists the nodes the import would refuse', () => {
+		mountPreview(undefined, { nodes: { from: [], to: [], unresolved: [{ index: 0, uuid: 'elsewhere', title: 'Somebody else\'s table', reason: 'is not a table or view that is here and can be managed by the user' }] } })
+
+		cy.get(REFUSED).should('contain', 'Somebody else\'s table')
 	})
 
 	it('has no menu section for a preview without a menu', () => {
@@ -194,21 +221,22 @@ const pageSummary = [
 
 /**
  * @param {object|undefined} menu the menu part of the preview response
- * @param {object} nodes the nodes part of the preview response
+ * @param {object} preview other parts of the preview response
  * @param {object|undefined} pages the pages part of the preview response
  * @return {Cypress.Chainable} the mount result
  */
-function mountPreview(menu, nodes = { from: [], to: [] }, pages = undefined) {
+function mountPreview(menu, preview = {}, pages = undefined) {
 	return cy.mount(ImportContextSchemePreview, {
 		props: {
 			previewData: {
 				name: { from: 'Intake', to: 'Intake' },
 				icon: { from: 'star', to: 'star' },
 				description: { from: '', to: '' },
-				nodes,
+				nodes: { from: [], to: [] },
 				addTables: {},
 				modifyTables: {},
 				...(menu === undefined ? {} : { menu }),
+				...preview,
 				...(pages === undefined ? {} : { pages }),
 			},
 		},
