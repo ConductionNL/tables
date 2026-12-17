@@ -130,7 +130,21 @@ class FormatServiceTest extends TestCase {
 			'a forbidden operation' => ['nl_postcode', 'text', ['log' => [['var' => 'value']]], null, 'The operation log cannot be used in a rule.'],
 			'an invalid pattern' => ['nl_postcode', 'text', ['match' => [['var' => 'value'], '(']], null, 'The rule cannot be used'],
 			'an example that fails the rule' => ['nl_postcode', 'text', self::POSTCODE_RULE, '12345', 'The example 12345 does not satisfy the rule.'],
+			'a number rule matching the value' => ['house_number', 'number', ['match' => [['var' => 'value'], '^[0-9]+$']], null, 'A rule for numbers cannot use match on the value'],
+			'a number rule matching the value inside another operation' => ['house_number', 'number', ['and' => [['>' => [['var' => 'value'], 0]], ['match' => [['var' => ['value']], '^[0-9]+$']]]], null, 'A rule for numbers cannot use match on the value'],
 		];
+	}
+
+	public function testAcceptsANumberRuleWithoutMatch(): void {
+		$format = $this->service->create('house_number', 'House number', 'number', ['and' => [['>' => [['var' => 'value'], 0]], ['<' => [['var' => 'value'], 100000]]]], '12', true, '1.0.0', 'admin');
+
+		$this->assertSame('number', $format->getType());
+	}
+
+	public function testAcceptsATextRuleMatchingTheValue(): void {
+		$format = $this->service->create('nl_postcode', 'Dutch postcode', 'text', ['match' => [['var' => 'value'], '^[0-9]+$']], null, true, '1.0.0', 'admin');
+
+		$this->assertSame('text', $format->getType());
 	}
 
 	public function testUpdatesTheDefinitionButKeepsTheNameAndType(): void {
@@ -196,7 +210,7 @@ class FormatServiceTest extends TestCase {
 		$format->setTechnicalName($technicalName);
 		$format->setLabel('Label of ' . $technicalName);
 		$format->setType($type);
-		$format->setRule('{"match":[{"var":"value"},"@"]}');
+		$format->setRule($type === 'number' ? '{"<=":[0,{"var":"value"},100]}' : '{"match":[{"var":"value"},"@"]}');
 		$format->setEnabled($enabled);
 		$format->setVersion('1.0.0');
 		$format->setCreatedBy($createdBy);

@@ -204,7 +204,9 @@ class FormatService {
 	}
 
 	/**
-	 * The example is shown in validation errors, so it has to satisfy the rule.
+	 * The example is shown in validation errors, so it has to satisfy the rule. A number rule cannot
+	 * match the value against a pattern: match only matches text, and number values are checked as
+	 * numbers, so such a rule would refuse every value.
 	 *
 	 * @param array<array-key, mixed> $rule
 	 * @throws BadRequestError
@@ -212,6 +214,9 @@ class FormatService {
 	private function assertValidRule(array $rule, ?string $example, string $type): void {
 		try {
 			$this->evaluator->assertValidRule($rule);
+			if ($type === Column::TYPE_NUMBER && self::matchesValue($rule)) {
+				throw $this->badRequest($this->l->t('A rule for numbers cannot use match on the value, because match only matches text.'));
+			}
 			if ($example !== null) {
 				$exampleValue = $type === Column::TYPE_NUMBER && is_numeric($example) ? (float)$example : $example;
 				if (!$this->evaluator->evaluate($rule, $exampleValue)) {
@@ -221,6 +226,31 @@ class FormatService {
 		} catch (FormatRuleError $e) {
 			throw $this->badRequest($this->l->t('The rule cannot be used: %1$s', [$e->getMessage()]));
 		}
+	}
+
+	/**
+	 * Whether the rule contains a match operation whose subject is the value itself.
+	 */
+	private static function matchesValue(mixed $logic): bool {
+		if (!is_array($logic)) {
+			return false;
+		}
+		if (count($logic) === 1 && array_key_first($logic) === 'match') {
+			$arguments = $logic['match'];
+			$subject = is_array($arguments) && array_is_list($arguments) ? ($arguments[0] ?? null) : $arguments;
+			if (is_array($subject) && count($subject) === 1 && array_key_exists('var', $subject)) {
+				$name = is_array($subject['var']) ? ($subject['var'][0] ?? null) : $subject['var'];
+				if ($name === 'value') {
+					return true;
+				}
+			}
+		}
+		foreach ($logic as $item) {
+			if (self::matchesValue($item)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
