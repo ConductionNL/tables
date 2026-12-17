@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Activity\ActivityManager;
+use OCA\Tables\BackgroundJob\CountFailingValues;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
@@ -21,6 +22,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
@@ -28,6 +30,7 @@ use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\ViewService;
 use OCA\Tables\Validation\ColumnDtoValidator;
+use OCP\BackgroundJob\IJobList;
 use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -38,9 +41,8 @@ class ColumnServiceFormatTest extends TestCase {
 
 	private ColumnMapper&MockObject $columnMapper;
 	private ColumnService $service;
-	private bool $countingFails = false;
-	private bool $countingCellsFails = false;
-	private bool $formatHasNoValuesToCheck = false;
+	/** @var list<array{string, mixed}> */
+	private array $queuedJobs = [];
 	private ?Column $insertedColumn = null;
 
 	protected function setUp(): void {
@@ -75,23 +77,16 @@ class ColumnServiceFormatTest extends TestCase {
 		);
 
 		$formatValueValidator = $this->createMock(FormatValueValidator::class);
-		$formatValueValidator->method('countFailingValues')->willReturnCallback(function (): ?int {
-			if ($this->countingFails) {
-				throw new \OCP\DB\Exception('The cells cannot be read');
-			}
-			// the validator returns null when the column has no format it checks
-			return $this->formatHasNoValuesToCheck ? null : 3;
-		});
-		$formatValueValidator->method('countCellsOverTheLimit')->willReturnCallback(function (): int {
-			if ($this->countingCellsFails) {
-				throw new \OCP\DB\Exception('The cells cannot be read');
-			}
-			return 4;
-		});
+		$formatValueValidator->expects($this->never())->method('countFailingValues');
 		$formatValueValidator->method('assertPatternIsUsable')->willReturnCallback(static function (string $pattern): void {
 			if ($pattern === '(') {
 				throw new BadRequestError('The allowed pattern ( cannot be used');
 			}
+		});
+
+		$jobList = $this->createMock(IJobList::class);
+		$jobList->method('add')->willReturnCallback(function (string $job, mixed $argument): void {
+			$this->queuedJobs[] = [$job, $argument];
 		});
 
 		$this->service = new ColumnService(
@@ -111,6 +106,7 @@ class ColumnServiceFormatTest extends TestCase {
 			$formatService,
 			$formatValueValidator,
 			$this->createMock(RowCellRelationMapper::class),
+			new FailingValuesCounter($this->columnMapper, $jobList),
 		);
 	}
 
@@ -219,36 +215,38 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->assertNull($column->getFormat());
 	}
 
-	public function testChangingToAFormatReportsHowManyStoredValuesFailIt(): void {
+	public function testChangingToAFormatQueuesTheCountOfStoredValuesThatFailIt(): void {
 		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, null);
 
 		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email'));
 
-		$this->assertSame(3, $column->jsonSerialize()['failingValuesCount']);
+		$this->assertNull($column->jsonSerialize()['failingValuesCount']);
+		$this->assertTrue($column->jsonSerialize()['failingValuesCountPending']);
+		$this->assertSame([[CountFailingValues::class, ['columnId' => 1]]], $this->queuedJobs);
 	}
 
-	public function testAnUpdateThatKeepsTheCriteriaReportsNoCount(): void {
+	public function testChangingTheAllowedPatternQueuesTheCount(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(textAllowedPattern: '^a'));
+
+		$this->assertTrue($column->jsonSerialize()['failingValuesCountPending']);
+		$this->assertCount(1, $this->queuedJobs);
+	}
+
+	public function testAnUpdateThatKeepsTheCriteriaQueuesNoCount(): void {
 		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
 
 		$column = $this->service->update(1, 'alice', new ColumnDto(title: 'Mail', format: 'email'));
 
-		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
+		$this->assertFalse($column->jsonSerialize()['failingValuesCountPending']);
+		$this->assertSame([], $this->queuedJobs);
 	}
 
 	public function testRefusesAnAllowedPatternThatCannotBeUsed(): void {
 		$this->expectException(BadRequestError::class);
 
 		$this->service->create('alice', self::TABLE_ID, null, new ColumnDto(title: 'Contact', technicalName: 'contact', type: Column::TYPE_TEXT, subtype: Column::SUBTYPE_TEXT_LINE, textAllowedPattern: '(', format: 'email'));
-	}
-
-	public function testAFailedCountLeavesTheCountOutButKeepsTheUpdate(): void {
-		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, null);
-		$this->countingFails = true;
-
-		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email'));
-
-		$this->assertSame('email', $column->getFormat());
-		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
 	}
 
 	public function testImportsAColumnWithoutAnAllowedPatternThatCannotBeUsed(): void {
@@ -416,57 +414,32 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->assertSame('datetime-date', $column->getSubtype());
 	}
 
-	public function testLoweringTheLimitOfAnArrayCountsTheCellsOverIt(): void {
-		$this->givenStoredArrayColumn(10, null);
-
-		$column = $this->service->update(1, 'alice', new ColumnDto(customSettings: '{"arrayMaxItems":2}'));
-
-		$this->assertSame(2, $column->getArrayMaxItems());
-		$this->assertSame(4, $column->jsonSerialize()['failingValuesCount']);
-	}
-
-	public function testLoweringTheLimitAndSettingAFormatCountsBoth(): void {
-		$this->givenStoredArrayColumn(10, null);
-
-		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
-
-		$this->assertSame(3 + 4, $column->jsonSerialize()['failingValuesCount']);
-	}
-
-	public function testAFailedCountOfTheCellsOverTheLimitLeavesTheCountOutButKeepsTheUpdate(): void {
-		$this->givenStoredArrayColumn(10, null);
-		$this->countingCellsFails = true;
-
-		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
-
-		$this->assertSame(2, $column->getArrayMaxItems());
-		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
-	}
-
-	public function testAFailedCountOfTheFailingValuesLeavesTheCountOutWhenTheCellsAreCounted(): void {
-		$this->givenStoredArrayColumn(10, null);
-		$this->countingFails = true;
-
-		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
-
-		$this->assertSame(2, $column->getArrayMaxItems());
-		$this->assertArrayNotHasKey('failingValuesCount', $column->jsonSerialize());
-	}
-
-	public function testLoweringTheLimitWithoutAFormatToCheckCountsOnlyTheCells(): void {
-		$this->givenStoredArrayColumn(10, null);
-		$this->formatHasNoValuesToCheck = true;
-
-		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
-
-		$this->assertSame(4, $column->jsonSerialize()['failingValuesCount']);
-	}
-
-	public function testRaisingOrKeepingTheLimitOfAnArrayCountsNothing(): void {
+	public function testLoweringTheLimitOfAnArrayQueuesTheCount(): void {
 		$this->givenStoredArrayColumn(10, 'email');
 
-		$raised = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":20}'));
-		$this->assertArrayNotHasKey('failingValuesCount', $raised->jsonSerialize());
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":2}'));
+
+		$this->assertSame(2, $column->getArrayMaxItems());
+		$this->assertTrue($column->jsonSerialize()['failingValuesCountPending']);
+		$this->assertSame([[CountFailingValues::class, ['columnId' => 1]]], $this->queuedJobs);
+	}
+
+	public function testRaisingTheLimitOfAnArrayQueuesTheCount(): void {
+		$this->givenStoredArrayColumn(10, 'email');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":20}'));
+
+		$this->assertTrue($column->jsonSerialize()['failingValuesCountPending']);
+		$this->assertCount(1, $this->queuedJobs);
+	}
+
+	public function testKeepingTheLimitAndFormatOfAnArrayQueuesNothing(): void {
+		$this->givenStoredArrayColumn(10, 'email');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'email', customSettings: '{"arrayMaxItems":10}'));
+
+		$this->assertFalse($column->jsonSerialize()['failingValuesCountPending']);
+		$this->assertSame([], $this->queuedJobs);
 	}
 
 	private function givenStoredArrayColumn(int $maxItems, ?string $format): void {
@@ -495,6 +468,29 @@ class ColumnServiceFormatTest extends TestCase {
 			'usergroupMultipleItems' => false, 'usergroupSelectUsers' => false, 'usergroupSelectGroups' => false, 'usergroupSelectTeams' => false,
 			'showUserStatus' => false, 'customSettings' => [],
 		];
+	}
+
+	public function testSchemeImportKeepsAFormatThatIsNotInstalled(): void {
+		$column = $this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'nl_bsn'), allowMissingFormat: true);
+
+		$this->assertSame('nl_bsn', $column->getFormat());
+		$this->assertTrue($column->isBroken());
+	}
+
+	public function testSchemeImportStillRefusesAFormatOnAColumnThatCannotHaveOne(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Only text line and plain number columns can have a format.');
+
+		$this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_TEXT, 'long', 'nl_bsn'), allowMissingFormat: true);
+	}
+
+	public function testSchemeUpdateKeepsAFormatThatIsNotInstalled(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: 'nl_bsn'), allowMissingFormat: true);
+
+		$this->assertSame('nl_bsn', $column->getFormat());
+		$this->assertTrue($column->isBroken());
 	}
 
 	public function testImportKeepsAFormatThatIsNotInstalled(): void {

@@ -19,6 +19,7 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
@@ -63,6 +64,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			$this->createMock(FormatService::class),
 			$this->createMock(FormatValueValidator::class),
 			$this->createMock(RowCellRelationMapper::class),
+			$this->createMock(FailingValuesCounter::class),
 		);
 
 		$column = new Column();
