@@ -10491,7 +10491,7 @@ export interface operations {
                 readonly limit?: string | null;
                 /** @description Comma separated technical names, column ids or meta fields (id, createdBy, createdAt, updatedBy, updatedAt), a minus sorts descending. A relation sorts by the value of the label column of its target row, as that column stores it (by the target row id when the labels of its target may not be read), and a relation without a target, or whose target no longer exists, as an empty cell; for a relation to a view only the rows inside the view count, a target outside it sorts as an empty cell. Defaults to the sort of the table or view */
                 readonly sort?: string | null;
-                /** @description Text to look for in the text cells and the selection labels */
+                /** @description Words to look for in the text cells and the selection labels, and, once the search index of the table is built, the display names in user and group cells. A row matches when each word begins a word in one of these cells; when the search also holds words shorter than three characters or common words of the instance language, the search has to be written as given in one text cell or selection label, or its other words have to begin words in the row's user and group cells. A search in a script written without spaces (such as Chinese, Japanese or Thai), or in a table whose index is not built yet, looks for the text as written anywhere in a text cell or selection label */
                 readonly search?: string | null;
                 /** @description Comma separated technical names or column ids of the columns to return, the metadata of a row is always returned */
                 readonly fields?: string | null;

@@ -36,6 +36,7 @@ use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\TagService;
 use OCA\Tables\Service\ViewService;
 use OCA\Tables\UserMigration\TablesMigrator;
+use OCP\BackgroundJob\IJobList;
 use OCP\IDBConnection;
 use OCP\IL10N;
 use OCP\IUser;
@@ -121,6 +122,7 @@ class TablesMigratorTest extends TestCase {
 			$this->contextService,
 			$this->shareService,
 			$this->menuService,
+			$this->createMock(IJobList::class),
 		);
 	}
 

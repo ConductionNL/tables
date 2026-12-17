@@ -24,6 +24,7 @@ use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
+use OCA\Tables\Service\SearchIndexService;
 use OCA\Tables\Service\TagService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -65,6 +66,7 @@ class RowServiceUpdateSetTest extends TestCase {
 			new RowQueryResolver(),
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(TagService::class),
+			$this->createMock(SearchIndexService::class),
 		);
 
 		$this->expectException(NotFoundError::class);

@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\RowExtension;
 use OCA\Tables\Model\RowListQuery;
+use OCA\Tables\Model\RowSearch;
 use OCA\Tables\Service\RowQueryResolver;
 use PHPUnit\Framework\TestCase;
 
@@ -358,10 +359,10 @@ class RowQueryResolverTest extends TestCase {
 		]], $criteria['filter']);
 	}
 
-	public function testWithoutASearchTheSearchIsEmpty(): void {
+	public function testWithoutASearchThereIsNoSearch(): void {
 		$criteria = $this->resolve(['filter' => ['name' => 'jane']]);
 
-		$this->assertSame([], $criteria['search']);
+		$this->assertNull($criteria['search']);
 		$this->assertFalse($criteria['matchesNothing']);
 	}
 
@@ -369,16 +370,16 @@ class RowQueryResolverTest extends TestCase {
 		$criteria = $this->resolve(['search' => 'act']);
 
 		$this->assertSame([], $criteria['filter']);
-		$this->assertSame([
-			[['columnId' => 1, 'operator' => 'contains', 'value' => 'act', 'literal' => true]],
-			[['columnId' => 3, 'operator' => 'contains-item', 'value' => '["0","1"]', 'literal' => true]],
-		], $criteria['search']);
+		$this->assertEquals(RowSearch::withoutIndex([
+			['columnId' => 1, 'operator' => 'contains', 'value' => 'act', 'literal' => true],
+			['columnId' => 3, 'operator' => 'contains-item', 'value' => '["0","1"]', 'literal' => true],
+		]), $criteria['search']);
 	}
 
 	public function testSearchOnAMultiSelectionMatchesTheItem(): void {
 		$criteria = $this->resolve(['search' => 'urg', 'fields' => 'tags'], [], [], [$this->columns[3]]);
 
-		$this->assertSame([[['columnId' => 4, 'operator' => 'contains-item', 'value' => '["5"]', 'literal' => true]]], $criteria['search']);
+		$this->assertEquals(RowSearch::withoutIndex([['columnId' => 4, 'operator' => 'contains-item', 'value' => '["5"]', 'literal' => true]]), $criteria['search']);
 	}
 
 	public function testASearchMatchesAllOptionsOfASelectionInOneCondition(): void {
@@ -388,10 +389,10 @@ class RowQueryResolverTest extends TestCase {
 		$criteria = $this->resolve(['search' => 'o'], [], [], $columns);
 
 		$allIds = json_encode(array_map('strval', range(1, 1000)));
-		$this->assertSame([
-			[['columnId' => 7, 'operator' => 'contains-item', 'value' => $allIds, 'literal' => true]],
-			[['columnId' => 8, 'operator' => 'contains-item', 'value' => $allIds, 'literal' => true]],
-		], $criteria['search']);
+		$this->assertEquals(RowSearch::withoutIndex([
+			['columnId' => 7, 'operator' => 'contains-item', 'value' => $allIds, 'literal' => true],
+			['columnId' => 8, 'operator' => 'contains-item', 'value' => $allIds, 'literal' => true],
+		]), $criteria['search']);
 	}
 
 	public function testSearchIsKeptApartFromTheViewFilterAndTheRequestFilters(): void {
@@ -409,16 +410,16 @@ class RowQueryResolverTest extends TestCase {
 			['columnId' => 2, 'operator' => 'is-lower-than', 'value' => '5'],
 			['columnId' => 1, 'operator' => 'is-equal', 'value' => 'jane', 'literal' => true],
 		]], $criteria['filter']);
-		$this->assertSame([
-			[['columnId' => 1, 'operator' => 'contains', 'value' => 'later', 'literal' => true]],
-			[['columnId' => 4, 'operator' => 'contains-item', 'value' => '["6"]', 'literal' => true]],
-		], $criteria['search']);
+		$this->assertEquals(RowSearch::withoutIndex([
+			['columnId' => 1, 'operator' => 'contains', 'value' => 'later', 'literal' => true],
+			['columnId' => 4, 'operator' => 'contains-item', 'value' => '["6"]', 'literal' => true],
+		]), $criteria['search']);
 	}
 
 	public function testASearchNoColumnCanMatchMatchesNothing(): void {
 		$criteria = $this->resolve(['search' => 'anything'], [], [], [$this->columns[1]]);
 
-		$this->assertSame([], $criteria['search']);
+		$this->assertNull($criteria['search']);
 		$this->assertTrue($criteria['matchesNothing']);
 	}
 

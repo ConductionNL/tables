@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowSleeveMapper;
+use OCA\Tables\Db\SearchIndexMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\ColumnsHelper;
@@ -70,6 +71,7 @@ trait Row2MapperTestDependencies {
 			$this->columnMapper,
 			$this->createMock(ViewMapper::class),
 			$this->createMock(PermissionsService::class),
+			new SearchIndexMapper($this->connectionAdapter),
 		);
 
 		if (!self::$testDataInitialized) {

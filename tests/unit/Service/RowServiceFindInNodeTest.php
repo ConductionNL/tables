@@ -26,6 +26,7 @@ use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
+use OCA\Tables\Service\SearchIndexService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\EventDispatcher\IEventDispatcher;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -62,6 +63,7 @@ class RowServiceFindInNodeTest extends TestCase {
 			new RowQueryResolver(),
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
+			$this->createMock(SearchIndexService::class),
 		);
 	}
 

@@ -32,6 +32,7 @@ use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
+use OCA\Tables\Service\SearchIndexService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -140,6 +141,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			new RowQueryResolver(),
 			new RowObjectInputConverter($instanceTimezone, $this->serializer),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
+			$this->createMock(SearchIndexService::class),
 		);
 	}
 

@@ -15,6 +15,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Model\RowSearch;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -44,6 +45,7 @@ class Row2Mapper {
 		protected ColumnMapper $columnMapper,
 		private ViewMapper $viewMapper,
 		private PermissionsService $permissionsService,
+		private SearchIndexMapper $searchIndexMapper,
 	) {
 	}
 
@@ -146,11 +148,11 @@ class Row2Mapper {
 	}
 
 	/**
-	 * @param array|null $search a list of OR groups the rows have to match as well as the filter
+	 * @param RowSearch|null $search the search the rows have to match as well as the filter
 	 * @return int[]
 	 * @throws InternalError
 	 */
-	private function getWantedRowIds(string $userId, int $tableId, ?array $filter = null, ?array $sort = null, ?int $limit = null, ?int $offset = null, ?array $search = null): array {
+	private function getWantedRowIds(string $userId, int $tableId, ?array $filter = null, ?array $sort = null, ?int $limit = null, ?int $offset = null, ?RowSearch $search = null): array {
 		$qb = $this->db->getQueryBuilder();
 
 		$qb->select('sleeves.id')
@@ -160,8 +162,8 @@ class Row2Mapper {
 		if ($filter) {
 			$this->addFilterToQuery($qb, $filter, $userId);
 		}
-		if ($search) {
-			$this->addFilterToQuery($qb, $search, $userId);
+		if ($search !== null) {
+			$this->addSearchToQuery($qb, $tableId, $search);
 		}
 
 		$this->addSortQueryForMultipleSleeveFinder($qb, 'sleeves', $sort, $userId);
@@ -196,13 +198,13 @@ class Row2Mapper {
 	 * @param array|null $filter
 	 * @param array|null $sort
 	 * @param string|null $userId
-	 * @param array|null $search a list of OR groups the rows have to match as well as the filter
+	 * @param RowSearch|null $search the search the rows have to match as well as the filter
 	 * @return Row2[]
 	 * @throws InternalError
 	 */
-	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null, ?array $search = null): array {
+	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null, ?RowSearch $search = null): array {
 		try {
-			$this->columnMapper->preloadColumns($showColumnIds, [...($filter ?? []), ...($search ?? [])], $sort);
+			$this->columnMapper->preloadColumns($showColumnIds, [...($filter ?? []), ...$this->searchFilterGroups($search)], $sort);
 
 			$wantedRowIdsArray = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $search);
 
@@ -218,19 +220,32 @@ class Row2Mapper {
 	}
 
 	/**
-	 * The rows of a table that match a filter, in the order of the sort, with their
+	 * The rows with these ids, with the values of these columns.
+	 *
+	 * @param list<int> $rowIds
+	 * @param list<int> $columnIds
+	 * @return Row2[]
+	 * @throws InternalError
+	 */
+	public function findByIds(array $rowIds, array $columnIds): array {
+		$this->columnMapper->preloadColumns($columnIds);
+		return $this->getRows($rowIds, $columnIds);
+	}
+
+	/**
+	 * The rows of a table that match a filter and a search, in the order of the sort, with their
 	 * metadata and without values. Unlike findAll(), this also finds the rows when there
 	 * are no columns to load.
 	 *
 	 * @param array|null $filter a list of OR groups, each a list of filters that must all match
 	 * @param array|null $sort
-	 * @param array|null $search a list of OR groups the rows have to match as well as the filter
+	 * @param RowSearch|null $search the search the rows have to match as well as the filter
 	 * @return Row2[]
 	 * @throws InternalError
 	 */
-	public function findAllWithoutValues(int $tableId, string $userId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?array $search = null): array {
+	public function findAllWithoutValues(int $tableId, string $userId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?RowSearch $search = null): array {
 		try {
-			$this->columnMapper->preloadColumns([], [...($filter ?? []), ...($search ?? [])], $sort);
+			$this->columnMapper->preloadColumns([], [...($filter ?? []), ...$this->searchFilterGroups($search)], $sort);
 			$wantedRowIds = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $search);
 
 			$rows = [];
@@ -345,6 +360,56 @@ class Row2Mapper {
 
 		$rowIdParameter = $rowId !== null ? $qb->createNamedParameter($rowId, IQueryBuilder::PARAM_INT) : null;
 		return $qb->expr()->orX(...$this->getFilterGroups($qb, $filters, $rowIdParameter));
+	}
+
+	/**
+	 * A row matches a search when every token is in the search index for one of the columns and,
+	 * when the search has a phrase, the phrase is in one of its cells or every token is in one of
+	 * its user and group cells. A search without tokens is the phrase alone: one group of
+	 * conditions, of which a row has to match one.
+	 *
+	 * @throws InternalError
+	 */
+	private function addSearchToQuery(IQueryBuilder $qb, int $tableId, RowSearch $search): void {
+		foreach ($search->tokens as $token) {
+			$qb->andWhere($this->rowHasToken($qb, $tableId, $token, $search->columnIds));
+		}
+		if ($search->phraseFilters === null) {
+			return;
+		}
+		$alternatives = [];
+		if ($search->phraseFilters !== []) {
+			$alternatives[] = $qb->expr()->orX(...$this->getFilterGroups($qb, array_map(static fn (array $filter): array => [$filter], $search->phraseFilters)));
+		}
+		if ($search->phraseExemptColumnIds !== []) {
+			$alternatives[] = $qb->expr()->andX(...array_map(
+				fn (string $token) => $this->rowHasToken($qb, $tableId, $token, $search->phraseExemptColumnIds),
+				$search->tokens,
+			));
+		}
+		$qb->andWhere($qb->expr()->orX(...$alternatives));
+	}
+
+	/**
+	 * The phrase filters of a search as filter groups, for the columns to preload.
+	 *
+	 * @return list<list<array>>
+	 */
+	private function searchFilterGroups(?RowSearch $search): array {
+		return array_map(static fn (array $filter): array => [$filter], $search?->phraseFilters ?? []);
+	}
+
+	/**
+	 * @param list<int> $columnIds
+	 */
+	private function rowHasToken(IQueryBuilder $qb, int $tableId, string $token, array $columnIds): string {
+		$subQuery = $this->db->getQueryBuilder();
+		$subQuery->select('si.row_id')
+			->from(SearchIndexMapper::TABLE, 'si')
+			->where($subQuery->expr()->eq('si.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)))
+			->andWhere($subQuery->expr()->eq('si.token', $qb->createNamedParameter($token)))
+			->andWhere($subQuery->expr()->in('si.column_id', $qb->createNamedParameter($columnIds, IQueryBuilder::PARAM_INT_ARRAY)));
+		return $qb->expr()->in('sleeves.id', $qb->createFunction($subQuery->getSQL()));
 	}
 
 	/**
@@ -1196,19 +1261,6 @@ class Row2Mapper {
 	}
 
 	/**
-	 * The rows with the given ids, with the cells of the given columns, in no particular order.
-	 *
-	 * @param int[] $rowIds
-	 * @param int[] $columnIds
-	 * @return Row2[]
-	 * @throws InternalError
-	 */
-	public function findByIds(array $rowIds, array $columnIds): array {
-		$this->columnMapper->preloadColumns($columnIds);
-		return $this->getRows($rowIds, $columnIds);
-	}
-
-	/**
 	 * @param array<string> $userIds
 	 * @return list<string>
 	 */
@@ -1526,6 +1578,7 @@ class Row2Mapper {
 	public function deleteDataForColumn(Column $column): void {
 		try {
 			$this->getCellMapper($column)->deleteAllForColumn($column->getId());
+			$this->searchIndexMapper->deleteForColumn($column->getId());
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
@@ -1583,23 +1636,27 @@ class Row2Mapper {
 	 *
 	 * @param int[] $columnIds the columns the filter may refer to
 	 * @param array $filter a list of OR groups, each a list of filters that must all match
-	 * @param array $search a list of OR groups the rows have to match as well as the filter
+	 * @param RowSearch|null $search the search the rows have to match as well as the filter
 	 * @throws InternalError
 	 */
-	public function countRows(int $tableId, array $columnIds, array $filter, string $userId, array $search = []): int {
-		if ($filter === [] && $search === []) {
+	public function countRows(int $tableId, array $columnIds, array $filter, string $userId, ?RowSearch $search = null): int {
+		if ($filter === [] && $search === null) {
 			return $this->countRowsForTable($tableId);
 		}
 
 		try {
-			$this->columnMapper->preloadColumns($columnIds, [...$filter, ...$search]);
+			$this->columnMapper->preloadColumns($columnIds, [...$filter, ...$this->searchFilterGroups($search)]);
 
 			$qb = $this->db->getQueryBuilder();
 			$qb->select($qb->func()->count('*', 'counter'))
 				->from('tables_row_sleeves', 'sleeves')
 				->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
-			$this->addFilterToQuery($qb, $filter, $userId);
-			$this->addFilterToQuery($qb, $search, $userId);
+			if ($filter !== []) {
+				$this->addFilterToQuery($qb, $filter, $userId);
+			}
+			if ($search !== null) {
+				$this->addSearchToQuery($qb, $tableId, $search);
+			}
 
 			$result = $this->db->executeQuery($qb->getSQL(), $qb->getParameters(), $qb->getParameterTypes());
 			$count = (int)$result->fetchOne();
