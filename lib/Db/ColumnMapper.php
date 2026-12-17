@@ -12,6 +12,7 @@ use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\Cache\CappedMemoryCache;
 use OCP\DB\Exception;
+use OCP\DB\QueryBuilder\ICompositeExpression;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use Psr\Log\LoggerInterface;
@@ -235,26 +236,10 @@ class ColumnMapper extends QBMapper {
 	 * @throws Exception
 	 */
 	public function findAllUsingFormat(string $type, string $technicalName): array {
-		$arraySubtypes = array_keys(array_filter(
-			Column::ARRAY_ELEMENT_TYPES,
-			static fn (array $elementType): bool => $elementType[0] === $type,
-		));
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->table)
-			->where($qb->expr()->eq('format', $qb->createNamedParameter($technicalName)));
-		$ofType = $qb->expr()->eq('type', $qb->createNamedParameter($type));
-		if ($arraySubtypes === []) {
-			$qb->andWhere($ofType);
-		} else {
-			$qb->andWhere($qb->expr()->orX(
-				$ofType,
-				$qb->expr()->andX(
-					$qb->expr()->eq('type', $qb->createNamedParameter(Column::TYPE_ARRAY)),
-					$qb->expr()->in('subtype', $qb->createNamedParameter($arraySubtypes, IQueryBuilder::PARAM_STR_ARRAY)),
-				),
-			));
-		}
+			->where($this->usesFormat($qb, $type, $technicalName));
 
 		return $this->findEntities($qb);
 	}
@@ -268,8 +253,7 @@ class ColumnMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select($qb->func()->count('id', 'columns_count'))
 			->from($this->table)
-			->where($qb->expr()->eq('type', $qb->createNamedParameter($type)))
-			->andWhere($qb->expr()->eq('format', $qb->createNamedParameter($technicalName)));
+			->where($this->usesFormat($qb, $type, $technicalName));
 
 		$result = $qb->executeQuery();
 		try {
@@ -311,19 +295,10 @@ class ColumnMapper extends QBMapper {
 	 * @throws Exception
 	 */
 	public function markFailingValuesCountPendingForFormat(string $type, string $technicalName): array {
-		$elementSubtypes = array_keys(array_filter(Column::ARRAY_ELEMENT_TYPES, static fn (array $elementType): bool => $elementType[0] === $type));
 		$qb = $this->db->getQueryBuilder();
-		$ofType = $qb->expr()->eq('type', $qb->createNamedParameter($type));
 		$qb->select('id')
 			->from($this->table)
-			->where($elementSubtypes === [] ? $ofType : $qb->expr()->orX(
-				$ofType,
-				$qb->expr()->andX(
-					$qb->expr()->eq('type', $qb->createNamedParameter(Column::TYPE_ARRAY)),
-					$qb->expr()->in('subtype', $qb->createNamedParameter($elementSubtypes, IQueryBuilder::PARAM_STR_ARRAY)),
-				),
-			))
-			->andWhere($qb->expr()->eq('format', $qb->createNamedParameter($technicalName)));
+			->where($this->usesFormat($qb, $type, $technicalName));
 		$result = $qb->executeQuery();
 		$ids = [];
 		try {
@@ -372,5 +347,27 @@ class ColumnMapper extends QBMapper {
 				: $qb->expr()->eq($field, $qb->createNamedParameter($value)));
 		}
 		$qb->executeStatement();
+	}
+
+	/**
+	 * The condition for the columns that use the format: columns of the format's type and array
+	 * columns whose elements are of that type.
+	 */
+	private function usesFormat(IQueryBuilder $qb, string $type, string $technicalName): ICompositeExpression {
+		$elementSubtypes = array_keys(array_filter(
+			Column::ARRAY_ELEMENT_TYPES,
+			static fn (array $elementType): bool => $elementType[0] === $type,
+		));
+		$ofType = $qb->expr()->eq('type', $qb->createNamedParameter($type));
+		return $qb->expr()->andX(
+			$qb->expr()->eq('format', $qb->createNamedParameter($technicalName)),
+			$elementSubtypes === [] ? $ofType : $qb->expr()->orX(
+				$ofType,
+				$qb->expr()->andX(
+					$qb->expr()->eq('type', $qb->createNamedParameter(Column::TYPE_ARRAY)),
+					$qb->expr()->in('subtype', $qb->createNamedParameter($elementSubtypes, IQueryBuilder::PARAM_STR_ARRAY)),
+				),
+			),
+		);
 	}
 }
