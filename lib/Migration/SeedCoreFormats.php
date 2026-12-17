@@ -11,6 +11,7 @@ namespace OCA\Tables\Migration;
 
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
+use OCA\Tables\Service\FailingValuesCounter;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Migration\IOutput;
 use OCP\Migration\IRepairStep;
@@ -18,7 +19,8 @@ use Override;
 
 /**
  * Installs the formats shipped with the app, and refreshes them when the app ships a new version.
- * Administrators can only enable or disable these formats, so a refresh keeps that choice.
+ * Administrators can only enable or disable these formats, so a refresh keeps that choice. When a
+ * refresh changes a rule, the failing values of the columns using the format are counted again.
  *
  * A shipped format can be a synonym of another one: it names that format in aliasOf instead of
  * having a type, version and rule of its own, and is installed with the other format's. url is
@@ -48,6 +50,7 @@ class SeedCoreFormats implements IRepairStep {
 	public function __construct(
 		private readonly FormatMapper $formatMapper,
 		private readonly ITimeFactory $timeFactory,
+		private readonly FailingValuesCounter $failingValuesCounter,
 	) {
 	}
 
@@ -73,12 +76,16 @@ class SeedCoreFormats implements IRepairStep {
 			if ($this->isCoreFormatWithoutSource($installedFormat)) {
 				$installedFormat->setSource(Format::SOURCE_CORE);
 			}
+			$previousRule = $installedFormat->getRuleAsArray();
 			if ($installedFormat->isShippedWithTables() && $installedFormat->getVersion() !== $definition['version']) {
 				$this->applyDefinition($installedFormat, $definition);
 			}
 			if ($installedFormat->getUpdatedFields() !== []) {
 				$installedFormat->setUpdatedAt($now);
 				$this->formatMapper->update($installedFormat);
+			}
+			if ($installedFormat->getRuleAsArray() !== $previousRule) {
+				$this->failingValuesCounter->recountColumnsUsingFormat($installedFormat->getType(), $installedFormat->getTechnicalName());
 			}
 		}
 	}
