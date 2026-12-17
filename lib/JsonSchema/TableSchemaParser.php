@@ -294,8 +294,8 @@ class TableSchemaParser {
 		if (isset($property['enum']) && in_array($type, ['string', 'integer', 'number', null], true)) {
 			return [Column::TYPE_SELECTION, ''];
 		}
-		// a reference to rows of a table or view, one or a list of them
-		if (isset($property['x-tables-relation-target']) && in_array($type, ['string', 'array'], true)) {
+		// a reference to rows of a table or view by their row ids, one or a list of them
+		if (isset($property['x-tables-relation-target']) && in_array($type, ['integer', 'array'], true)) {
 			return [Column::TYPE_RELATION, ''];
 		}
 		return match ($type) {
