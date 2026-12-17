@@ -86,6 +86,8 @@
                     "subtype",
                     "format",
                     "broken",
+                    "failingValuesCount",
+                    "failingValuesCountPending",
                     "mandatory",
                     "description",
                     "numberDefault",
@@ -165,7 +167,11 @@
                     },
                     "failingValuesCount": {
                         "type": "integer",
-                        "format": "int64"
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "failingValuesCountPending": {
+                        "type": "boolean"
                     },
                     "mandatory": {
                         "type": "boolean",

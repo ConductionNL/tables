@@ -234,4 +234,91 @@ class ColumnMapper extends QBMapper {
 			->where($qb->expr()->eq('uuid', $qb->createNamedParameter($uuid)));
 		return $this->findEntity($qb);
 	}
+
+	/**
+	 * Reads the column from the database, past the cache, for processes such as background jobs
+	 * that outlive a request.
+	 *
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function findUncached(int $id): Column {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+		return $this->findEntity($qb);
+	}
+
+	/**
+	 * Clears the failing-values count of every column of this type, or array column with elements
+	 * of this type, that uses the format and marks it pending.
+	 *
+	 * @return list<int> the ids of those columns
+	 * @throws Exception
+	 */
+	public function markFailingValuesCountPendingForFormat(string $type, string $technicalName): array {
+		$elementSubtypes = array_keys(array_filter(Column::ARRAY_ELEMENT_TYPES, static fn (array $elementType): bool => $elementType[0] === $type));
+		$qb = $this->db->getQueryBuilder();
+		$ofType = $qb->expr()->eq('type', $qb->createNamedParameter($type));
+		$qb->select('id')
+			->from($this->table)
+			->where($elementSubtypes === [] ? $ofType : $qb->expr()->orX(
+				$ofType,
+				$qb->expr()->andX(
+					$qb->expr()->eq('type', $qb->createNamedParameter(Column::TYPE_ARRAY)),
+					$qb->expr()->in('subtype', $qb->createNamedParameter($elementSubtypes, IQueryBuilder::PARAM_STR_ARRAY)),
+				),
+			))
+			->andWhere($qb->expr()->eq('format', $qb->createNamedParameter($technicalName)));
+		$result = $qb->executeQuery();
+		$ids = [];
+		try {
+			while (($id = $result->fetchOne()) !== false) {
+				$ids[] = (int)$id;
+			}
+		} finally {
+			$result->closeCursor();
+		}
+
+		foreach (array_chunk($ids, 1000) as $chunk) {
+			$update = $this->db->getQueryBuilder();
+			$update->update($this->table)
+				->set('failing_values_count', $update->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+				->set('failing_values_count_pending', $update->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+				->where($update->expr()->in('id', $update->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+			$update->executeStatement();
+		}
+		return $ids;
+	}
+
+	/**
+	 * Stores the failing-values count of a column and clears its pending mark, but only while the
+	 * column still checks its values the way it did when they were counted: its type, subtype,
+	 * format and allowed pattern are unchanged. Otherwise a newer count is queued and the column
+	 * stays pending.
+	 *
+	 * @throws Exception
+	 */
+	public function storeFailingValuesCount(Column $countedColumn, ?int $count): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->table)
+			->set('failing_values_count', $count === null
+				? $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL)
+				: $qb->createNamedParameter($count, IQueryBuilder::PARAM_INT))
+			->set('failing_values_count_pending', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($countedColumn->getId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('type', $qb->createNamedParameter($countedColumn->getType())));
+		foreach ([
+			'subtype' => $countedColumn->getSubtype(),
+			'format' => $countedColumn->getFormat(),
+			'text_allowed_pattern' => $countedColumn->getTextAllowedPattern(),
+		] as $field => $value) {
+			$qb->andWhere($value === null
+				? $qb->expr()->isNull($field)
+				: $qb->expr()->eq($field, $qb->createNamedParameter($value)));
+		}
+		$qb->executeStatement();
+	}
 }
