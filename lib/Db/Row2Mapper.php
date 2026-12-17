@@ -249,7 +249,7 @@ class Row2Mapper {
 			$wantedRowIds = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $search);
 
 			$rows = [];
-			foreach (array_chunk($wantedRowIds, self::DB_CHUNK_SIZE) as $rowIdChunk) {
+			foreach (array_chunk($wantedRowIds, Application::MAX_IN_PARAMETERS) as $rowIdChunk) {
 				foreach ($this->rowSleeveMapper->findMultiple($rowIdChunk) as $sleeve) {
 					$rows[] = $this->rowFromSleeve($sleeve);
 				}
@@ -1243,7 +1243,7 @@ class Row2Mapper {
 
 		$foundIds = [];
 		try {
-			foreach (array_chunk(array_values(array_unique($rowIds)), self::DB_CHUNK_SIZE) as $chunk) {
+			foreach (array_chunk(array_values(array_unique($rowIds)), Application::MAX_IN_PARAMETERS) as $chunk) {
 				$qb->setParameter('chunk', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 				$result = $qb->executeQuery();
 				$chunkIds = [];

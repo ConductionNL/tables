@@ -60,7 +60,7 @@ class ViewMapper extends QBMapper {
 	 */
 	public function findAllByUuids(array $uuids): array {
 		$result = [];
-		foreach (array_chunk(array_values(array_unique($uuids)), self::DB_CHUNK_SIZE) as $chunk) {
+		foreach (array_chunk(array_values(array_unique($uuids)), Application::MAX_IN_PARAMETERS) as $chunk) {
 			$qb = $this->db->getQueryBuilder();
 			$qb->select('v.*', 't.ownership')
 				->from($this->table, 'v')
