@@ -18,6 +18,7 @@ use OCA\Tables\Errors\FormatInUseError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Formats\FormatLabelTranslator;
 use OCA\Tables\Formats\FormatRuleEvaluator;
+use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IL10N;
@@ -32,6 +33,8 @@ class FormatServiceTest extends TestCase {
 	/** @var list<Format> */
 	private array $inserted = [];
 	private FormatService $service;
+	/** @var list<array{string, string}> */
+	private array $recounted = [];
 
 	protected function setUp(): void {
 		$this->mapper = $this->createMock(FormatMapper::class);
@@ -64,7 +67,12 @@ class FormatServiceTest extends TestCase {
 			static fn (string $type, string $technicalName): int => $technicalName === 'percentage' ? 2 : 0,
 		);
 
-		$this->service = new FormatService($this->mapper, $columnMapper, new FormatRuleEvaluator(), new FormatLabelTranslator($l10n), $timeFactory, $l10n);
+		$failingValuesCounter = $this->createMock(FailingValuesCounter::class);
+		$failingValuesCounter->method('recountColumnsUsingFormat')->willReturnCallback(function (string $type, string $technicalName): void {
+			$this->recounted[] = [$type, $technicalName];
+		});
+
+		$this->service = new FormatService($this->mapper, $columnMapper, new FormatRuleEvaluator(), new FormatLabelTranslator($l10n), $timeFactory, $l10n, $failingValuesCounter);
 	}
 
 	public function testFindsAnEnabledFormatForItsType(): void {
@@ -146,7 +154,21 @@ class FormatServiceTest extends TestCase {
 			'a forbidden operation' => ['nl_postcode', 'text', ['log' => [['var' => 'value']]], null, 'The operation log cannot be used in a rule.'],
 			'an invalid pattern' => ['nl_postcode', 'text', ['match' => [['var' => 'value'], '(']], null, 'The rule cannot be used'],
 			'an example that fails the rule' => ['nl_postcode', 'text', self::POSTCODE_RULE, '12345', 'The example 12345 does not satisfy the rule.'],
+			'a number rule matching the value' => ['house_number', 'number', ['match' => [['var' => 'value'], '^[0-9]+$']], null, 'A rule for numbers cannot use match on the value'],
+			'a number rule matching the value inside another operation' => ['house_number', 'number', ['and' => [['>' => [['var' => 'value'], 0]], ['match' => [['var' => ['value']], '^[0-9]+$']]]], null, 'A rule for numbers cannot use match on the value'],
 		];
+	}
+
+	public function testAcceptsANumberRuleWithoutMatch(): void {
+		$format = $this->service->create('house_number', 'House number', 'number', ['and' => [['>' => [['var' => 'value'], 0]], ['<' => [['var' => 'value'], 100000]]]], '12', true, '1.0.0', 'admin');
+
+		$this->assertSame('number', $format->getType());
+	}
+
+	public function testAcceptsATextRuleMatchingTheValue(): void {
+		$format = $this->service->create('nl_postcode', 'Dutch postcode', 'text', ['match' => [['var' => 'value'], '^[0-9]+$']], null, true, '1.0.0', 'admin');
+
+		$this->assertSame('text', $format->getType());
 	}
 
 	public function testUpdatesTheDefinitionButKeepsTheNameAndType(): void {
@@ -175,6 +197,24 @@ class FormatServiceTest extends TestCase {
 
 	public function testOnlyEnablesOrDisablesAFormatShippedWithTables(): void {
 		$this->assertFalse($this->service->update(1, null, null, null, false, null, 'admin')->isEnabled());
+	}
+
+	public function testAChangedRuleRecountsTheColumnsUsingTheFormat(): void {
+		$this->service->update(3, null, ['<=' => [0, ['var' => 'value'], 10]], null, null, null, 'admin');
+
+		$this->assertSame([['number', 'percentage']], $this->recounted);
+	}
+
+	public function testEnablingOrDisablingRecountsTheColumnsUsingTheFormat(): void {
+		$this->service->update(1, null, null, null, false, null, 'admin');
+
+		$this->assertSame([['text', 'email']], $this->recounted);
+	}
+
+	public function testAChangeThatKeepsTheRuleAndStateRecountsNothing(): void {
+		$this->service->update(3, 'Percent', null, null, true, '2.0.0', 'admin');
+
+		$this->assertSame([], $this->recounted);
 	}
 
 	/**
@@ -244,6 +284,7 @@ class FormatServiceTest extends TestCase {
 		$this->mapper->expects($this->once())->method('delete');
 
 		$this->assertSame('percentage', $this->service->delete(3, 2)->getTechnicalName());
+		$this->assertSame([['number', 'percentage']], $this->recounted);
 	}
 
 	public function testRefusesToDeleteAFormatShippedWithTheApp(): void {
@@ -260,7 +301,7 @@ class FormatServiceTest extends TestCase {
 		$format->setTechnicalName($technicalName);
 		$format->setLabel('Label of ' . $technicalName);
 		$format->setType($type);
-		$format->setRule('{"match":[{"var":"value"},"@"]}');
+		$format->setRule($type === 'number' ? '{"<=":[0,{"var":"value"},100]}' : '{"match":[{"var":"value"},"@"]}');
 		$format->setEnabled($enabled);
 		$format->setVersion('1.0.0');
 		$format->setSource($source);

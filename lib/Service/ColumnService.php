@@ -62,6 +62,7 @@ class ColumnService extends SuperService {
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly FormatService $formatService,
 		private readonly FormatValueValidator $formatValueValidator,
+		private readonly FailingValuesCounter $failingValuesCounter,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -228,6 +229,7 @@ class ColumnService extends SuperService {
 		?int $viewId,
 		ColumnDto $columnDto,
 		array $selectedViewIds = [],
+		bool $allowMissingFormat = false,
 	):Column {
 		if (ColumnType::tryFrom($columnDto->getType()) === null) {
 			throw new BadRequestError('Column type ' . $columnDto->getType() . ' does not exist.');
@@ -300,7 +302,7 @@ class ColumnService extends SuperService {
 		$this->validateCustomSettings($columnDto->getCustomSettings());
 
 		$item = Column::fromDto($columnDto);
-		$this->assertFormatFitsColumn($item, true);
+		$this->assertFormatFitsColumn($item, true, $allowMissingFormat);
 		$this->assertAllowedPatternIsUsable($item);
 		$item->setTitle($newTitle);
 		$item->setTableId($table->getId());
@@ -373,6 +375,7 @@ class ColumnService extends SuperService {
 		int $columnId,
 		?string $userId,
 		ColumnDto $columnDto,
+		bool $allowMissingFormat = false,
 	):Column {
 		try {
 			/** @var Column $item */
@@ -408,7 +411,7 @@ class ColumnService extends SuperService {
 				$item->setFormat(null);
 			}
 			// a column whose format went missing can still be edited, as long as it keeps that format
-			$this->assertFormatFitsColumn($item, $item->getFormat() !== $previousFormat || $item->getType() !== $previousType);
+			$this->assertFormatFitsColumn($item, $item->getFormat() !== $previousFormat || $item->getType() !== $previousType, $allowMissingFormat);
 			if ($columnDto->getNumberPrefix() !== null) {
 				$item->setNumberPrefix($columnDto->getNumberPrefix());
 			}
@@ -452,14 +455,15 @@ class ColumnService extends SuperService {
 				|| (string)$item->getTextAllowedPattern() !== (string)$previousAllowedPattern;
 			if ($checksValuesDifferently) {
 				$this->assertAllowedPatternIsUsable($item);
+				// stored values are kept when they fail the new criteria; a background job counts them
+				$this->failingValuesCounter->markPending($item);
 			}
 
 			$this->updateMetadata($item, $userId);
 			try {
 				$updatedColumn = $this->mapper->update($item);
-				// stored values are kept when they fail the new criteria; the count tells how many do
 				if ($checksValuesDifferently) {
-					$updatedColumn->setFailingValuesCount($this->countFailingValues($updatedColumn));
+					$this->failingValuesCounter->queue($updatedColumn->getId());
 				}
 
 				$this->activityManager->triggerEvent(
@@ -542,11 +546,12 @@ class ColumnService extends SuperService {
 
 	/**
 	 * Only text line and plain number columns can have a format, and a newly set format has to be
-	 * installed, enabled and meant for the column's type.
+	 * installed, enabled and meant for the column's type. Only imports may set a format that is not
+	 * installed, so nothing is lost; the column is then broken.
 	 *
 	 * @throws BadRequestError
 	 */
-	private function assertFormatFitsColumn(Column $column, bool $formatIsNew): void {
+	private function assertFormatFitsColumn(Column $column, bool $formatIsNew, bool $allowMissingFormat = false): void {
 		$format = $column->getFormat();
 		if ($format === null) {
 			return;
@@ -555,22 +560,9 @@ class ColumnService extends SuperService {
 			$translatedMessage = $this->l->t('Only text line and plain number columns can have a format.');
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
 		}
-		if ($formatIsNew && $this->formatService->findUsableFormat($format, $column->getType()) === null) {
+		if ($formatIsNew && !$allowMissingFormat && $this->formatService->findUsableFormat($format, $column->getType()) === null) {
 			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getType()]);
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
-		}
-	}
-
-	/**
-	 * The count is only informative and the column is already stored, so a failure to count is
-	 * logged and leaves the count out instead of failing the update.
-	 */
-	private function countFailingValues(Column $column): ?int {
-		try {
-			return $this->formatValueValidator->countFailingValues($column);
-		} catch (Exception $e) {
-			$this->logger->error('Could not count the values of column ' . $column->getId() . ' that fail its criteria', ['exception' => $e]);
-			return null;
 		}
 	}
 
