@@ -524,7 +524,7 @@ class TableSchemaNestedImportTest extends TestCase {
 
 	public function testANestedObjectForARelationToAViewIsRefused(): void {
 		$this->service->importAsNewTable(['title' => 'Customers', 'type' => 'object', 'properties' => [
-			'contact' => ['type' => 'string', 'format' => 'uuid', 'x-tables-relation-target' => ['type' => 'view', 'uuid' => '0192a6e4-0000-7000-8000-000000000009']],
+			'contact' => ['type' => 'integer', 'x-tables-relation-target' => ['type' => 'view', 'uuid' => '0192a6e4-0000-7000-8000-000000000009']],
 		]], [], 'alice');
 		$customers = $this->tableByTitle('Customers');
 		$this->columnOf($customers, 'contact')->setCustomSettings(json_encode([Column::RELATION_TYPE => 'view', Column::RELATION_TARGET_ID => 9]));
@@ -708,7 +708,7 @@ class TableSchemaNestedImportTest extends TestCase {
 		$this->service->importAsNewTable(['title' => 'Contacts', 'type' => 'object', 'properties' => ['name' => ['type' => 'string']]], [], 'alice');
 		$contacts = $this->tableByTitle('Contacts');
 		$this->service->importAsNewTable(['title' => 'Customers', 'type' => 'object', 'properties' => [
-			'contact' => ['type' => 'string', 'format' => 'uuid', 'title' => 'Contact', 'x-tables-relation-target' => ['type' => 'table', 'uuid' => (string)$contacts->getUuid()]],
+			'contact' => ['type' => 'integer', 'title' => 'Contact', 'x-tables-relation-target' => ['type' => 'table', 'uuid' => (string)$contacts->getUuid()]],
 		]], [], 'alice');
 		$customers = $this->tableByTitle('Customers');
 		$this->assertSame($contacts->getId(), $this->columnOf($customers, 'contact')->getCustomSettingsArray()[Column::RELATION_TARGET_ID]);

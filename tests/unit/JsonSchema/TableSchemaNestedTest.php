@@ -263,9 +263,7 @@ class TableSchemaNestedTest extends TestCase {
 		$this->assertArrayNotHasKey('x-tables-relation-target', $properties['address']);
 		$this->assertSame([Column::RELATION_ON_DELETE => 'cascade', Column::RELATION_CHILD_TABLE => true, Column::RELATION_ON_TARGET_DELETE => 'unlink'], $properties['address']['x-tables-custom-settings']);
 		$this->assertSame([['array', 'null'], 'object'], [$properties['offices']['type'], $properties['offices']['items']['type']]);
-		$this->assertSame(['type' => ['string', 'null'], 'format' => 'uuid'], [
-			'type' => $properties['contact']['type'], 'format' => $properties['contact']['format'],
-		], 'a relation that holds no child table is a reference');
+		$this->assertSame(['integer', 'null'], $properties['contact']['type'], 'a relation that holds no child table is the row id of its target');
 		$this->assertSame('0192a6e4-0000-7000-8000-000000000009', $properties['contact']['x-tables-relation-target']['uuid']);
 
 		$parsed = $this->parser->parse($schema);
