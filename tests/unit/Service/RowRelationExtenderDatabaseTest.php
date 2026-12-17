@@ -16,6 +16,7 @@ use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowSleeveMapper;
+use OCA\Tables\Db\SearchIndexMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -118,7 +119,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 		$permissionsService->method('canReadRowsByElementId')->willReturnCallback(
 			fn (int $id, string $type): bool => $this->readable[$type . ':' . $id] ?? false,
 		);
-		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper, $permissionsService);
+		$row2Mapper = new Row2Mapper(self::USER, $this->connectionAdapter, $logger, $userHelper, $rowSleeveMapper, $columnsHelper, $columnMapper, $viewMapper, $permissionsService, new SearchIndexMapper($this->connectionAdapter));
 		$tableMapper = $this->createMock(TableMapper::class);
 		$tableMapper->method('find')->willReturnCallback(function (int $id): Table {
 			$table = new Table();
@@ -149,6 +150,8 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			$this->createMock(RowVisibilityService::class),
 			$resolver,
 			$this->createMock(RowObjectInputConverter::class),
+			$this->createMock(\OCA\Tables\Service\TagService::class),
+			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
 		);
 		$this->extender = new RowRelationExtender($this->rowService, $this->serializer);
 

@@ -72,6 +72,7 @@ final class TableServiceFindAllTest extends TestCase {
 			$this->createMock(ActivityManager::class),
 			$this->createMock(FederationService::class),
 			$this->createMock(AuditLogServiceInterface::class),
+			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
 		);
 	}
 

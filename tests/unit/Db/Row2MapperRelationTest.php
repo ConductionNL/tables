@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowSleeveMapper;
+use OCA\Tables\Db\SearchIndexMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\CircleHelper;
@@ -81,6 +82,7 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 			$columnMapper,
 			$viewMapper,
 			$permissionsService,
+			new SearchIndexMapper($this->connectionAdapter),
 		);
 
 		$this->createFixture();

@@ -25,7 +25,6 @@ use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -85,8 +84,11 @@ class RowServiceRowNotFoundTest extends TestCase {
 			$this->createMock(ColumnsHelper::class),
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
-			$this->createMock(IDBConnection::class),
 			$this->createMock(RowVisibilityService::class),
+			new \OCA\Tables\Service\RowQueryResolver(),
+			$this->createMock(\OCA\Tables\Service\RowObjectInputConverter::class),
+			$this->createMock(\OCA\Tables\Service\TagService::class),
+			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
 		);
 	}
 

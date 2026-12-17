@@ -68,6 +68,10 @@ final class RowServiceViewDefaultsTest extends TestCase {
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
 			$this->createMock(RowVisibilityService::class),
+			new \OCA\Tables\Service\RowQueryResolver(),
+			$this->createMock(\OCA\Tables\Service\RowObjectInputConverter::class),
+			$this->createMock(\OCA\Tables\Service\TagService::class),
+			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
 		);
 	}
 

@@ -18,6 +18,7 @@ use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
@@ -312,7 +313,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->permissionsService->method('canManageNodeById')->willReturnCallback(static fn (int $type, int $id): bool => $id !== 5199);
 		$this->permissionsService->method('canManageContext')->willReturn(true);
 		$this->tableMapper->method('findMany')->willReturnCallback(static fn (array $ids): array => array_combine($ids, array_map(static fn (): Table => new Table(), $ids)));
-		$node = static fn (int $id, int $type): array => ['id' => $id, 'type' => $type, 'permissions' => Application::PERMISSION_MANAGE];
+		$node = static fn (int $id, int $type): array => ['id' => $id, 'type' => $type, 'permissions' => Application::PERMISSION_READ | Application::PERMISSION_MANAGE];
 		$source = $this->service->create('Source', 'tables', '', [$node(4181, Application::NODE_TYPE_TABLE), $node(4182, Application::NODE_TYPE_VIEW)], self::OWNER, Application::OWNER_TYPE_USER);
 		$this->contextIds[] = $source->getId();
 		$relationIds = array_column($this->contextMapper->findById($source->getId(), self::OWNER)->getNodes(), 'id', 'node_id');
@@ -326,36 +327,40 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->menuService->create($source->getId(), 'Notes', null, null, MenuTarget::fromArray(['pageId' => $notes->getId()]), self::OWNER);
 
 		$tableService = $this->createMock(TableService::class);
-		$tableService->method('find')->willReturnCallback(static fn (int $id): Table => self::withUuid(new Table(), $id, 'table-' . $id));
+		$tableService->method('find')->willReturnCallback(static fn (int $id): Table => self::withUuid(new Table(), $id, sprintf('00000001-0000-4000-8000-%012d', $id)));
 		$tableService->method('getScheme')->willReturn($this->createMock(TableScheme::class));
-		$tableService->method('findAll')->willReturn([self::withUuid(new Table(), 5181, 'table-4181')]);
+		$tableService->method('findAll')->willReturn([self::withUuid(new Table(), 5181, '00000001-0000-4000-8000-000000004181')]);
 		$tableService->method('compareTableSchemeChanges')->willReturn(['hasChanges' => false]);
 		$viewService = $this->createMock(ViewService::class);
 		$viewService->method('find')->willReturnCallback(static function (int $id): View {
-			$view = self::withUuid(new View(), $id, 'view-' . $id);
+			$view = self::withUuid(new View(), $id, sprintf('00000002-0000-4000-8000-%012d', $id));
 			$view->setTableId(4181);
 			return $view;
 		});
 		$scheme = $this->withServices([TableService::class => $tableService, ViewService::class => $viewService], fn (): array => json_decode(json_encode($this->service->getScheme($source->getId(), self::OWNER)), true));
-		$this->assertSame(['targetType' => 'view', 'targetUuid' => 'view-4182'], array_diff_key(array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))[0]['widgets'][2]['source'], ['nodeRelId' => true]));
+		$this->assertSame(['targetType' => 'view', 'targetUuid' => '00000002-0000-4000-8000-000000004182'], array_diff_key(array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))[0]['widgets'][2]['source'], ['nodeRelId' => true]));
 		// the columns of the tables are not under test here
-		$scheme['tables'] = [['uuid' => 'table-4181', 'views' => [['uuid' => 'view-4182']]]];
+		$scheme['tables'] = [['uuid' => '00000001-0000-4000-8000-000000004181', 'views' => [['uuid' => '00000002-0000-4000-8000-000000004182']]]];
 		$overviewWidgets = &$scheme['pages'][array_key_first(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))]['widgets'];
-		$overviewWidgets[] = ['type' => 'data', 'title' => 'Elsewhere', 'gridX' => 0, 'gridY' => 12, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => 'table', 'targetUuid' => 'table-4199']];
+		$overviewWidgets[] = ['type' => 'data', 'title' => 'Elsewhere', 'gridX' => 0, 'gridY' => 12, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => 'table', 'targetUuid' => '00000001-0000-4000-8000-000000004199']];
 		// here and manageable, but not a node of the scheme: a widget does not add it
-		$overviewWidgets[] = ['type' => 'data', 'title' => 'Not a resource', 'gridX' => 0, 'gridY' => 17, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => 'table', 'targetUuid' => 'table-4198']];
+		$overviewWidgets[] = ['type' => 'data', 'title' => 'Not a resource', 'gridX' => 0, 'gridY' => 17, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => 'table', 'targetUuid' => '00000001-0000-4000-8000-000000004198']];
 		unset($overviewWidgets);
 		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
 		$this->contextIds[] = $targetId = $target->getId();
 
 		$this->tableMapper->method('findByUuid')->willReturnCallback(static fn (string $uuid): Table => match ($uuid) {
-			'table-4181' => self::withUuid(new Table(), 5181, $uuid),
-			'table-4198' => self::withUuid(new Table(), 5198, $uuid),
-			'table-4199' => self::withUuid(new Table(), 5199, $uuid),
+			'00000001-0000-4000-8000-000000004181' => self::withUuid(new Table(), 5181, $uuid),
+			'00000001-0000-4000-8000-000000004198' => self::withUuid(new Table(), 5198, $uuid),
+			'00000001-0000-4000-8000-000000004199' => self::withUuid(new Table(), 5199, $uuid),
 			default => throw new DoesNotExistException('No table'),
 		});
-		$this->viewMapper->method('findByUuid')->willReturnCallback(static fn (string $uuid): View => $uuid === 'view-4182' ? self::withUuid(new View(), 5182, $uuid) : throw new DoesNotExistException('No view'));
-		$this->viewMapper->method('findByTableIdsAndUuids')->willReturnCallback(static fn (array $tableIds, array $uuids): array => $tableIds === [5181] && $uuids === ['view-4182'] ? [self::viewOfTable(5182, 'view-4182', 5181)] : []);
+		$this->viewMapper->method('findByUuid')->willReturnCallback(static fn (string $uuid): View => $uuid === '00000002-0000-4000-8000-000000004182' ? self::withUuid(new View(), 5182, $uuid) : throw new DoesNotExistException('No view'));
+		$this->viewMapper->method('findByTableIdsAndUuids')->willReturnCallback(static fn (array $tableIds, array $uuids): array => $tableIds === [5181] && $uuids === ['00000002-0000-4000-8000-000000004182'] ? [self::viewOfTable(5182, '00000002-0000-4000-8000-000000004182', 5181)] : []);
+		$this->tableMapper->method('findAllByUuids')->willReturnCallback(static fn (array $uuids): array => array_values(array_filter([
+			in_array('00000001-0000-4000-8000-000000004181', $uuids, true) ? self::withUuid(new Table(), 5181, '00000001-0000-4000-8000-000000004181') : null,
+		])));
+		$this->viewMapper->method('findAllByUuids')->willReturnCallback(static fn (array $uuids): array => in_array('00000002-0000-4000-8000-000000004182', $uuids, true) ? [self::viewOfTable(5182, '00000002-0000-4000-8000-000000004182', 5181)] : []);
 		$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($targetId, $scheme, self::OWNER));
 
 		$this->assertSame([], $preview['pages']['skipped']);
