@@ -41,8 +41,23 @@ class TableSchemaExporterTest extends TestCase {
 	public function testDescribesTheTableAsAnObjectWithOnePropertyPerColumn(): void {
 		$this->assertSame('https://json-schema.org/draft/2020-12/schema', $this->export['$schema']);
 		$this->assertSame('object', $this->export['type']);
-		$this->assertCount(21, $this->export['properties']);
+		$this->assertCount(21 + 1, $this->export['properties'], 'the columns and @self');
 		$this->assertSame(['name', 'email'], $this->export['required']);
+		$this->assertFalse($this->export['additionalProperties']);
+	}
+
+	public function testDescribesTheRowMetadataAsReadOnlyAndNotRequired(): void {
+		$self = $this->export['properties']['@self'];
+
+		$this->assertTrue($self['readOnly']);
+		$this->assertSame(['id', 'uuid', 'tableId', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'], array_keys($self['properties']));
+		$this->assertSame(['id', 'uuid', 'tableId', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'], $self['required']);
+		$this->assertNotContains('@self', $this->export['required']);
+	}
+
+	public function testARelationHoldsTheRowIdOfItsTarget(): void {
+		$this->assertSame(['integer', 'null'], $this->export['properties']['contact']['type']);
+		$this->assertArrayNotHasKey('format', $this->export['properties']['contact']);
 	}
 
 	public function testAUrlColumnExportsAsUriAndKeepsItsFormat(): void {

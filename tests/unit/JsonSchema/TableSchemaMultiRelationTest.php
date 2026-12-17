@@ -20,8 +20,8 @@ use OCP\IL10N;
 use PHPUnit\Framework\TestCase;
 
 /**
- * A relation with several targets is a list of unique uuids in JSON Schema, a relation with one
- * target a uuid; the import takes the number of targets from that, so an export imports back as
+ * A relation with several targets is a list of unique row ids in JSON Schema, a relation with one
+ * target a row id, as the object shape reads and writes them; the import takes the number of targets from that, so an export imports back as
  * it was and an export made before relations could hold several targets imports as one target.
  */
 class TableSchemaMultiRelationTest extends TestCase {
@@ -66,21 +66,22 @@ class TableSchemaMultiRelationTest extends TestCase {
 		return json_decode(json_encode($schema['properties']), true);
 	}
 
-	public function testSeveralTargetsExportAsAListOfUniqueUuids(): void {
+	public function testSeveralTargetsExportAsAListOfUniqueRowIds(): void {
 		$parents = $this->export($this->relation(1, 'parents', true))['parents'];
 
 		$this->assertSame(['array', 'null'], $parents['type'], 'not mandatory');
-		$this->assertSame(['type' => 'string', 'format' => 'uuid'], $parents['items']);
+		$this->assertSame(['type' => 'integer'], $parents['items']);
 		$this->assertTrue($parents['uniqueItems']);
 		$this->assertSame(Column::ARRAY_DEFAULT_MAX_ITEMS, $parents['maxItems']);
 		$this->assertSame(self::TARGET, $parents['x-tables-relation-target']);
 		$this->assertSame(['width' => 200, Column::RELATION_MULTIPLE_ITEMS => true, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink'], $parents['x-tables-custom-settings']);
 	}
 
-	public function testOneTargetStillExportsAsAUuid(): void {
+	public function testOneTargetExportsAsARowId(): void {
 		$owner = $this->export($this->relation(1, 'owner', false))['owner'];
 
-		$this->assertSame([['string', 'null'], 'uuid'], [$owner['type'], $owner['format']]);
+		$this->assertSame(['integer', 'null'], $owner['type']);
+		$this->assertArrayNotHasKey('format', $owner);
 		$this->assertArrayNotHasKey('items', $owner);
 		$this->assertSame(['width' => 200, Column::RELATION_ON_DELETE => 'unlink', Column::RELATION_ON_TARGET_DELETE => 'unlink'], $owner['x-tables-custom-settings']);
 	}
@@ -105,8 +106,8 @@ class TableSchemaMultiRelationTest extends TestCase {
 
 	public function testTheJsonTypeDecidesOverTheCustomSettings(): void {
 		$parsed = $this->parser->parse(['type' => 'object', 'properties' => [
-			'owner' => ['type' => 'string', 'format' => 'uuid', 'x-tables-type' => 'relation', 'x-tables-custom-settings' => [Column::RELATION_MULTIPLE_ITEMS => true]],
-			'parents' => ['type' => ['array', 'null'], 'items' => ['type' => 'string'], 'x-tables-type' => 'relation'],
+			'owner' => ['type' => 'integer', 'x-tables-type' => 'relation', 'x-tables-custom-settings' => [Column::RELATION_MULTIPLE_ITEMS => true]],
+			'parents' => ['type' => ['array', 'null'], 'items' => ['type' => 'integer'], 'x-tables-type' => 'relation'],
 		]]);
 
 		// without x-tables-relation-target the schema states no target, so an import keeps the one a column has
@@ -116,13 +117,21 @@ class TableSchemaMultiRelationTest extends TestCase {
 
 	public function testATargetReferenceMakesARelationInASchemaWithoutTablesTypes(): void {
 		$parsed = $this->parser->parse(['type' => 'object', 'properties' => [
-			'owner' => ['type' => 'string', 'format' => 'uuid', 'x-tables-relation-target' => self::TARGET],
-			'parents' => ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'x-tables-relation-target' => self::TARGET],
+			'owner' => ['type' => 'integer', 'x-tables-relation-target' => self::TARGET],
+			'parents' => ['type' => 'array', 'items' => ['type' => 'integer'], 'x-tables-relation-target' => self::TARGET],
 		]]);
 
 		$this->assertSame([Column::TYPE_RELATION, ''], [$parsed->columns[0]['type'], $parsed->columns[0]['subtype']]);
 		$this->assertSame(['relationTarget' => self::TARGET], $parsed->columns[0]['customSettings']);
 		$this->assertSame(Column::TYPE_RELATION, $parsed->columns[1]['type']);
 		$this->assertSame([Column::RELATION_MULTIPLE_ITEMS => true, 'relationTarget' => self::TARGET], $parsed->columns[1]['customSettings']);
+	}
+
+	public function testATargetReferenceOnTextIsNoRelation(): void {
+		$parsed = $this->parser->parse(['type' => 'object', 'properties' => [
+			'owner' => ['type' => 'string', 'x-tables-relation-target' => self::TARGET],
+		]]);
+
+		$this->assertSame(Column::TYPE_TEXT, $parsed->columns[0]['type']);
 	}
 }

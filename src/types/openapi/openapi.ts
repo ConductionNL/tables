@@ -621,7 +621,7 @@ export type paths = {
         };
         /**
          * [api v2] Export a table as JSON Schema
-         * @description The schema has one property per column, under the name the object shape gives the column, and describes the values the column holds; a column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss. A relation references its target row by the row's uuid, as an export carries rows between instances; the object shape of the API reads and writes relations as the row id instead. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.
+         * @description The schema describes a row in the object shape: one property per column, under the name the object shape gives the column, with the values the column holds as the object shape reads and writes them (a relation holds the row id of its target), and the row's metadata in @self, which is read-only and not required. A column that is not mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels in x-tables-* keywords, so the export imports back without loss; @self becomes no column. The schema is the response itself, as application/schema+json without the OCS envelope and whatever the requested format, so its $id resolves to it.
          *     The target of a relation column is in x-tables-relation-target: its type (table or view) and uuid, the slugs of the application and of the target in it when the table and the target share exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or view_<id>), and the uuid and technical name of its label column. A relation with one target is a uuid, a relation with several targets a list of unique uuids. What a delete does to linked rows, relationOnDelete and relationOnTargetDelete, is in x-tables-custom-settings, also when it unlinks.
          *     An array column is a list whose items describe one element as a column of the element type, with its format, and whose maxItems is the number of elements a cell can hold.
          *     A relation to a child table, created by importing a nested object or list of objects, holds the schema of the child table: a nested object for a relation with one target, a list of objects for one with several. x-tables-child-table has the uuid, title, description and emoji of the child table and the technical name of the column the relation shows. A child table the user cannot read, or one the relation is already nested in, is a reference as above.
@@ -1450,7 +1450,8 @@ export type components = {
             readonly format: string | null;
             readonly broken: boolean;
             /** Format: int64 */
-            readonly failingValuesCount?: number;
+            readonly failingValuesCount: number | null;
+            readonly failingValuesCountPending: boolean;
             readonly mandatory: boolean | null;
             readonly description: string | null;
             /** Format: double */

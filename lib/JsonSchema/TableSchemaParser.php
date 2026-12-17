@@ -16,6 +16,7 @@ use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\PackFormat;
 use OCA\Tables\Model\ArrayColumnSettings;
 use OCA\Tables\Service\RelationTargetService;
+use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\IL10N;
 
@@ -35,7 +36,8 @@ use OCP\IL10N;
  * such as #/$defs/Address, are followed. As references can repeat a part of the schema, a schema
  * describes at most MAX_CHILD_TABLES child tables and MAX_COLUMNS columns. Properties and nested
  * objects that combine schemas otherwise (allOf, anyOf, oneOf, not, const, if, $dynamicRef) are
- * refused, and so is a format defined differently by two properties, in any of the tables.
+ * refused, and so is a format defined differently by two properties, in any of the tables. The
+ * @self property, which describes the row's metadata, becomes no column.
  */
 class TableSchemaParser {
 	private const SUPPORTED_DIALECTS = [
@@ -139,6 +141,10 @@ class TableSchemaParser {
 		$children = [];
 		foreach ($properties as $name => $property) {
 			$name = (string)$name;
+			if ($name === RowObjectInputConverter::SELF_KEY) {
+				// the row's metadata, which the object shape adds to every row; no column
+				continue;
+			}
 			if (!is_array($property)) {
 				throw $this->badRequest($this->l->t('The property %1$s is not a schema.', [$path . $name]));
 			}
@@ -600,8 +606,8 @@ class TableSchemaParser {
 		if (isset($property['enum']) && in_array($type, ['string', 'integer', 'number', null], true)) {
 			return [Column::TYPE_SELECTION, ''];
 		}
-		// a reference to rows of a table or view, one or a list of them
-		if (isset($property['x-tables-relation-target']) && in_array($type, ['string', 'array'], true)) {
+		// a reference to rows of a table or view by their row ids, one or a list of them
+		if (isset($property['x-tables-relation-target']) && in_array($type, ['integer', 'array'], true)) {
 			return [Column::TYPE_RELATION, ''];
 		}
 		return match ($type) {

@@ -13,19 +13,28 @@ use OC\AppFramework\Utility\TimeFactory;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
 use OCA\Tables\Migration\SeedCoreFormats;
+use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\Migration\IOutput;
+use PHPUnit\Framework\MockObject\MockObject;
 
 class SeedCoreFormatsTest extends DatabaseTestCase {
 	private const CORE_FORMATS = ['color', 'duration', 'email', 'iban', 'semver', 'uri', 'url', 'uuid'];
 
 	private FormatMapper $mapper;
 	private SeedCoreFormats $seeder;
+	private FailingValuesCounter&MockObject $failingValuesCounter;
+	/** @var list<string> */
+	private array $recounted = [];
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->mapper = new FormatMapper($this->connectionAdapter);
-		$this->seeder = new SeedCoreFormats($this->mapper, new TimeFactory());
+		$this->failingValuesCounter = $this->createMock(FailingValuesCounter::class);
+		$this->failingValuesCounter->method('recountColumnsUsingFormat')->willReturnCallback(function (string $type, string $technicalName): void {
+			$this->recounted[] = $technicalName;
+		});
+		$this->seeder = new SeedCoreFormats($this->mapper, new TimeFactory(), $this->failingValuesCounter);
 		$this->deleteAllFormats();
 	}
 
@@ -66,6 +75,7 @@ class SeedCoreFormatsTest extends DatabaseTestCase {
 		$this->runSeeder();
 
 		$this->assertCount(count(self::CORE_FORMATS), $this->mapper->findAll());
+		$this->assertSame([], $this->recounted, 'an unchanged rule needs no new count');
 	}
 
 	public function testRefreshesAnUnmodifiedCoreFormatFromAnOlderVersion(): void {
@@ -78,6 +88,7 @@ class SeedCoreFormatsTest extends DatabaseTestCase {
 
 		$this->runSeeder();
 
+		$this->assertSame(['email'], $this->recounted, 'a refreshed rule counts the failing values again');
 		$email = $this->formatsByName()['email'];
 		$this->assertSame('1.0.0', $email->getVersion());
 		$this->assertArrayHasKey('match', $email->getRuleAsArray());
