@@ -228,6 +228,7 @@ class ColumnService extends SuperService {
 		?int $viewId,
 		ColumnDto $columnDto,
 		array $selectedViewIds = [],
+		bool $allowMissingFormat = false,
 	):Column {
 		if (ColumnType::tryFrom($columnDto->getType()) === null) {
 			throw new BadRequestError('Column type ' . $columnDto->getType() . ' does not exist.');
@@ -300,7 +301,7 @@ class ColumnService extends SuperService {
 		$this->validateCustomSettings($columnDto->getCustomSettings());
 
 		$item = Column::fromDto($columnDto);
-		$this->assertFormatFitsColumn($item, true);
+		$this->assertFormatFitsColumn($item, true, $allowMissingFormat);
 		$this->assertAllowedPatternIsUsable($item);
 		$item->setTitle($newTitle);
 		$item->setTableId($table->getId());
@@ -373,6 +374,7 @@ class ColumnService extends SuperService {
 		int $columnId,
 		?string $userId,
 		ColumnDto $columnDto,
+		bool $allowMissingFormat = false,
 	):Column {
 		try {
 			/** @var Column $item */
@@ -408,7 +410,7 @@ class ColumnService extends SuperService {
 				$item->setFormat(null);
 			}
 			// a column whose format went missing can still be edited, as long as it keeps that format
-			$this->assertFormatFitsColumn($item, $item->getFormat() !== $previousFormat || $item->getType() !== $previousType);
+			$this->assertFormatFitsColumn($item, $item->getFormat() !== $previousFormat || $item->getType() !== $previousType, $allowMissingFormat);
 			if ($columnDto->getNumberPrefix() !== null) {
 				$item->setNumberPrefix($columnDto->getNumberPrefix());
 			}
@@ -542,11 +544,12 @@ class ColumnService extends SuperService {
 
 	/**
 	 * Only text line and plain number columns can have a format, and a newly set format has to be
-	 * installed, enabled and meant for the column's type.
+	 * installed, enabled and meant for the column's type. Only imports may set a format that is not
+	 * installed, so nothing is lost; the column is then broken.
 	 *
 	 * @throws BadRequestError
 	 */
-	private function assertFormatFitsColumn(Column $column, bool $formatIsNew): void {
+	private function assertFormatFitsColumn(Column $column, bool $formatIsNew, bool $allowMissingFormat = false): void {
 		$format = $column->getFormat();
 		if ($format === null) {
 			return;
@@ -555,7 +558,7 @@ class ColumnService extends SuperService {
 			$translatedMessage = $this->l->t('Only text line and plain number columns can have a format.');
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
 		}
-		if ($formatIsNew && $this->formatService->findUsableFormat($format, $column->getType()) === null) {
+		if ($formatIsNew && !$allowMissingFormat && $this->formatService->findUsableFormat($format, $column->getType()) === null) {
 			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getType()]);
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
 		}
