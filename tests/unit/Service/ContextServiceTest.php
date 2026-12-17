@@ -1353,8 +1353,8 @@ final class ContextServiceTest extends TestCase {
 			301 => ['id' => 301, 'page_type' => Page::TYPE_STARTPAGE, 'slug' => 'dashboard', 'title' => null, 'icon' => null, 'description' => null, 'content' => []],
 			302 => ['id' => 302, 'page_type' => Page::TYPE_GRID, 'slug' => 'overview', 'title' => 'Overview', 'icon' => 'star', 'description' => null, 'content' => []],
 		]);
-		// once in update(), once after it for the pages and the menu, once for the answer
-		$this->contextMapper->expects($this->exactly(3))->method('findById')->willReturn($context);
+		// once to resolve the nodes, once in update(), once after it for the pages and the menu, once for the answer
+		$this->contextMapper->expects($this->exactly(4))->method('findById')->willReturn($context);
 		$this->contextMapper->method('update')->willReturnArgument(0);
 		$this->pageMapper->expects($this->never())->method('findById');
 		$raised = [];

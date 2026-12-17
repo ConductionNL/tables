@@ -959,6 +959,22 @@ class ContextService {
 	}
 
 	/**
+	 * The node relation of an application for a table or view (by kind, `table` or `view`) and id.
+	 */
+	private function nodeRelId(Context $context, string $kind, ?int $nodeId): ?int {
+		if ($nodeId === null) {
+			return null;
+		}
+		$nodeType = $kind === 'table' ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW;
+		foreach ($context->getNodes() ?? [] as $relId => $relation) {
+			if ($relation['node_type'] === $nodeType && $relation['node_id'] === $nodeId) {
+				return (int)$relId;
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * The tables and views the nodes of a scheme name, for the preview and the import alike.
 	 * A node resolves to a table or view that is a node of the application, comes with a
 	 * table the import adds (id null until it is added), or is the only one with its uuid
@@ -1887,12 +1903,11 @@ class ContextService {
 		}
 		$menuSkipped = [];
 		if ($menu !== null) {
-			$nodeRelIds = $this->menuService->nodeRelIdsByUuid($withNodes);
-			$pageIds = array_flip(array_map(static fn (array $page): string => (string)$page['slug'], $withNodes->getPages() ?? []));
+			$pageIds = array_flip(array_map(static fn (array $page): string => (string)($page['slug'] ?? ''), $withNodes->getPages() ?? []));
 			$menuSkipped = $this->menuService->import(
 				$withNodes,
 				$menu,
-				static fn (string $kind, string $uuid): ?int => $nodeRelIds[$kind][$uuid] ?? null,
+				fn (string $kind, string $uuid): ?int => $this->nodeRelId($withNodes, $kind, $nodeIds[($kind === 'table' ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW) . ':' . $uuid] ?? null),
 				static fn (string $slug): ?int => MenuService::addedPagePosition($slug) !== null
 					? ($importedPageIds[MenuService::addedPagePosition($slug)] ?? null)
 					: ($pageIds[$slug] ?? $schemePageIds[$slug] ?? null),
