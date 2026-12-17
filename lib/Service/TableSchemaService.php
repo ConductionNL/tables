@@ -472,7 +472,7 @@ class TableSchemaService {
 			}
 			$differences = [];
 			foreach (self::COMPARED_FIELDS as $field) {
-				if ($currentColumn[$field] != $incoming[$field]) {
+				if (self::comparable($field, $currentColumn[$field]) !== self::comparable($field, $incoming[$field])) {
 					$differences[$field] = ['from' => $currentColumn[$field], 'to' => $incoming[$field]];
 				}
 			}
@@ -483,6 +483,29 @@ class TableSchemaService {
 		}
 		$remove = array_values(array_filter($current, static fn (Column $column, int $index): bool => !isset($matched[$index]), ARRAY_FILTER_USE_BOTH));
 		return ['add' => $add, 'modify' => $modify, 'remove' => $remove, 'warnings' => $warnings];
+	}
+
+	/**
+	 * A field of a parsed column as it is compared: strictly, so that null differs from 0, false
+	 * and an empty string, but with lists of settings independent of their key order, and with an
+	 * empty text default read as no default, as Tables reads it.
+	 */
+	private static function comparable(string $field, mixed $value): mixed {
+		if ($field === 'textDefault' && $value === '') {
+			return null;
+		}
+		return is_array($value) ? self::sortedByKey($value) : $value;
+	}
+
+	/**
+	 * @param array<array-key, mixed> $value
+	 * @return array<array-key, mixed>
+	 */
+	private static function sortedByKey(array $value): array {
+		if (!array_is_list($value)) {
+			ksort($value);
+		}
+		return array_map(static fn (mixed $item): mixed => is_array($item) ? self::sortedByKey($item) : $item, $value);
 	}
 
 	/**

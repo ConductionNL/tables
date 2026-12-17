@@ -34,6 +34,9 @@ class TableSchemaParserTest extends TestCase {
 	public function testAnExportImportsBackAsTheSameColumns(): void {
 		$parsed = $this->parser->parse(json_decode((string)file_get_contents(self::EXPORT_FILE), true, flags: JSON_THROW_ON_ERROR));
 
+		$this->assertNotContains('@self', array_column($parsed->columns, 'technicalName'), 'the row metadata is no column');
+		$this->assertCount(count(SchemaFixtures::columns()), $parsed->columns);
+
 		$this->assertSame('Customers', $parsed->title);
 		$this->assertSame('0192a6e4-0000-7000-8000-000000000007', $parsed->uuid);
 		$this->assertSame('🏢', $parsed->emoji);

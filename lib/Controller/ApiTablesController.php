@@ -195,7 +195,8 @@ class ApiTablesController extends AOCSController {
 						customSettings: is_array($column['customSettings'] ?? null) && $column['customSettings'] !== [] ? json_encode(RelationTargetService::withoutTarget($column['customSettings'])) : null,
 						uuid: $column['uuid'] ?? null,
 						format: $column['format'] ?? null,
-					)
+					),
+					allowMissingFormat: true,
 				);
 				$colMap[$column['id']] = $col->getId();
 				$reference = RelationTargetService::referenceOfColumn($column);
