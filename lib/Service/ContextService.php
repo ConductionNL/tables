@@ -38,6 +38,7 @@ use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
+use OCA\Tables\Service\ValueObject\ContextNodeInput;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -742,6 +743,7 @@ class ContextService {
 				]);
 				continue;
 			}
+			$node['permissions'] = $this->importedNodePermissions($nodeArr['permissions'] ?? null);
 			$nodes[] = $node;
 		}
 
@@ -901,13 +903,13 @@ class ContextService {
 	}
 
 	/**
-	 * An exported node as it is imported, or null when its table or view was not imported.
-	 * Permissions that are not a number become none.
+	 * An exported node as it is imported, without its permissions, or null when its table or
+	 * view was not imported.
 	 *
 	 * @param array<array-key, mixed> $nodeArr
 	 * @param array<int, int> $tableIds new table ids by exported id
 	 * @param array<int, int> $viewIds new view ids by exported id
-	 * @return array{oldRelId: int|string|null, nodeType: int, nodeId: int, permissions: int}|null
+	 * @return array{oldRelId: int|string|null, nodeType: int, nodeId: int}|null
 	 */
 	private static function importedNode(array $nodeArr, array $tableIds, array $viewIds): ?array {
 		$nodeType = $nodeArr['node_type'] ?? $nodeArr['nodeType'] ?? null;
@@ -927,7 +929,6 @@ class ContextService {
 			'oldRelId' => self::importedKey($nodeArr['id'] ?? null),
 			'nodeType' => $nodeType,
 			'nodeId' => $nodeId,
-			'permissions' => is_int($nodeArr['permissions'] ?? null) ? $nodeArr['permissions'] : 0,
 		];
 	}
 
@@ -1255,6 +1256,20 @@ class ContextService {
 			$this->logger->warning('Dropping an imported ' . $what . ': it is ' . $e->getMessage() . '.');
 			return null;
 		}
+	}
+
+	/**
+	 * The exported permissions of a node, or read when they are missing or none.
+	 */
+	private function importedNodePermissions(mixed $permissions): int {
+		if ($permissions === null) {
+			return Application::PERMISSION_READ;
+		}
+		if (!is_numeric($permissions) || (int)$permissions <= 0) {
+			$this->logger->warning('An imported application node has the permissions ' . json_encode($permissions) . ', it gets read permissions instead.');
+			return Application::PERMISSION_READ;
+		}
+		return (int)$permissions;
 	}
 
 	/**
@@ -1797,6 +1812,11 @@ class ContextService {
 			|| !isset($tables['modifyTables']) || !is_array($tables['modifyTables'])) {
 			throw new BadRequestError('Invalid tables structure provided.');
 		}
+		foreach ($nodes as $index => $node) {
+			if (isset($node['permissions'])) {
+				$nodes[$index]['permissions'] = ContextNodeInput::toPermissions($node['permissions']);
+			}
+		}
 		foreach ([...$tables['addTables'], ...$tables['modifyTables']] as $tableScheme) {
 			if (!is_array($tableScheme)) {
 				throw new BadRequestError('Invalid tables structure provided.');
@@ -1876,8 +1896,7 @@ class ContextService {
 			$resolvedNodes[] = [
 				'id' => $id,
 				'type' => $node['type'],
-				'permissions' => $node['permissions'],
-			];
+			] + ($node['permissions'] === null ? [] : ['permissions' => $node['permissions']]);
 		}
 
 		// the application stays locked by update() until the caller's transaction ends, so

@@ -997,6 +997,74 @@ final class ContextServiceTest extends TestCase {
 		self::assertSame(array_map(static fn (int $id): string => $inserted[$id][1], $untitledGridPages), array_values($titles), 'every grid page without a title is named after its slug');
 	}
 
+	public static function invalidSchemeNodePermissions(): array {
+		return [
+			'none' => [0],
+			'without read' => [2],
+			'unknown bit' => [33],
+			'negative' => [-1],
+			'not a number' => ['all'],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidSchemeNodePermissions
+	 */
+	public function testASchemeImportWithInvalidNodePermissionsIsRefusedBeforeAnyWrite(mixed $permissions): void {
+		$this->tableMapper->expects($this->never())->method('findByUuid');
+		$this->viewMapper->expects($this->never())->method('findByUuid');
+		$this->contextMapper->expects($this->never())->method('findById');
+		$this->contextMapper->expects($this->never())->method('update');
+		$this->contextNodeRelMapper->expects($this->never())->method('insert');
+		$this->contextNodeRelMapper->expects($this->never())->method('update');
+
+		$this->expectException(\InvalidArgumentException::class);
+		$this->expectExceptionMessage('Node permissions must include read (1) and may only combine 1, 2, 4, 8 and 16');
+		$this->service->importScheme(7, 'Projects', 'star', '', [
+			['node_type' => 0, 'node_uuid' => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'permissions' => 1],
+			['node_type' => 0, 'node_uuid' => 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'permissions' => $permissions],
+		], ['addTables' => [['title' => 'New', 'columns' => [], 'views' => []]], 'modifyTables' => []], 'user-1');
+	}
+
+	public static function importedNodePermissions(): array {
+		return [
+			'missing' => [[], 1, false],
+			'none, from an old export' => [['permissions' => 0], 1, true],
+			'not a number' => [['permissions' => 'all'], 1, true],
+			'read' => [['permissions' => 1], 1, false],
+			'read, create and update' => [['permissions' => 7], 7, false],
+		];
+	}
+
+	/**
+	 * @dataProvider importedNodePermissions
+	 */
+	public function testAnImportedNodeWithoutPermissionsGetsRead(array $permissions, int $expected, bool $logged): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->id = 8;
+			return $context;
+		});
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 80;
+			return $page;
+		});
+		$inserted = [];
+		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ContextNodeRelation $relation) use (&$inserted): ContextNodeRelation {
+			$relation->id = 501;
+			$inserted[] = $relation->getPermissions();
+			return $relation;
+		});
+		$warnings = [];
+		$this->logger->method('warning')->willReturnCallback(static function (string $message) use (&$warnings): void {
+			$warnings[] = $message;
+		});
+
+		$this->service->importContext(['name' => 'Projects', 'nodes' => [['id' => 1, 'node_id' => 4, 'node_type' => 0] + $permissions]], 'user-1', [4 => 77], []);
+
+		self::assertSame([$expected], $inserted);
+		self::assertCount($logged ? 1 : 0, array_filter($warnings, static fn (string $message): bool => str_contains($message, 'it gets read permissions instead')));
+	}
+
 	public function testImportKeepsTheTitleIconAndDescriptionOfAPage(): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->id = 9;
@@ -1306,17 +1374,6 @@ final class ContextServiceTest extends TestCase {
 		], 'user-1', [5 => 77], []);
 
 		self::assertCount(GridWidgetTypes::MAX_WIDGETS_PER_PAGE, $record['widgets']);
-	}
-
-	public function testANodeWhosePermissionsAreNotANumberIsImportedWithoutPermissions(): void {
-		$record = $this->recordImport();
-
-		$this->service->importContext([
-			'name' => 'Projects',
-			'nodes' => [['id' => 101, 'node_id' => 5, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => '15']],
-		], 'user-1', [5 => 77], []);
-
-		self::assertSame([[77, 0]], array_map(static fn (ContextNodeRelation $relation): array => [$relation->getNodeId(), $relation->getPermissions()], $record['relations']));
 	}
 
 	public function testAnEmptyMenuIsNotImported(): void {
