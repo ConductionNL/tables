@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Controller;
+
+use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Controller\ManifestController;
+use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\Service\ManifestService;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Http;
+use OCP\IL10N;
+use OCP\IRequest;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+class ManifestControllerTest extends TestCase {
+	private ManifestService&MockObject $service;
+
+	protected function setUp(): void {
+		$this->service = $this->createMock(ManifestService::class);
+	}
+
+	public function testExportRequiresManageOnAFixedContextNodeType(): void {
+		$attributes = (new \ReflectionMethod(ManifestController::class, 'export'))->getAttributes(RequirePermission::class);
+
+		$this->assertCount(1, $attributes);
+		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+	}
+
+	public function testExportReturnsTheManifest(): void {
+		$this->service->expects($this->once())->method('export')->with(7, 'alice')->willReturn(['formatVersion' => 1]);
+
+		$response = $this->controller('alice')->export(7);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['formatVersion' => 1], $response->getData());
+	}
+
+	public function testAReaderGetsForbidden(): void {
+		$this->service->method('export')->willThrowException(new PermissionError('no'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller('reader')->export(7)->getStatus());
+	}
+
+	public function testAMissingApplicationIsNotFound(): void {
+		$this->service->method('export')->willThrowException(new DoesNotExistException('gone'));
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller('alice')->export(7)->getStatus());
+	}
+
+	private function controller(string $userId): ManifestController {
+		return new ManifestController(
+			$this->createMock(IRequest::class),
+			$this->createMock(LoggerInterface::class),
+			$this->createMock(IL10N::class),
+			$userId,
+			$this->service,
+		);
+	}
+}
