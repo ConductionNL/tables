@@ -58,18 +58,16 @@ class ContextNodeRelationMapperTest extends DatabaseTestCase {
 	}
 
 	public function testFindsANodeByTheSlugsOfItsApplicationAndItself(): void {
-		$alices = $this->application('rel_test_crm', 'alice');
-		$bobs = $this->application('rel_test_crm', 'bob');
-		$other = $this->application('rel_test_sales', 'alice');
-		$this->node($alices, Application::NODE_TYPE_TABLE, self::NODE_ID, 'people');
-		$this->node($bobs, Application::NODE_TYPE_TABLE, self::NODE_ID + 1, 'people');
-		$this->node($bobs, Application::NODE_TYPE_VIEW, self::NODE_ID + 2, 'people_view');
-		$this->node($other, Application::NODE_TYPE_TABLE, self::NODE_ID + 3, 'people');
+		$crm = $this->application('rel_test_crm', 'alice');
+		$sales = $this->application('rel_test_sales', 'bob');
+		$this->node($crm, Application::NODE_TYPE_TABLE, self::NODE_ID, 'people');
+		$this->node($crm, Application::NODE_TYPE_VIEW, self::NODE_ID + 1, 'people_view');
+		$this->node($sales, Application::NODE_TYPE_TABLE, self::NODE_ID + 2, 'people');
 
-		$found = $this->mapper->findAllByApplicationSlug('rel_test_crm', 'people', Application::NODE_TYPE_TABLE);
-
-		$this->assertEqualsCanonicalizing([self::NODE_ID, self::NODE_ID + 1], array_map(static fn (ContextNodeRelation $relation): int => $relation->getNodeId(), $found));
-		$this->assertSame([], $this->mapper->findAllByApplicationSlug('rel_test_crm', 'people', Application::NODE_TYPE_VIEW));
+		$this->assertSame(self::NODE_ID, $this->mapper->findByApplicationSlug('rel_test_crm', 'people', Application::NODE_TYPE_TABLE)?->getNodeId());
+		$this->assertSame(self::NODE_ID + 2, $this->mapper->findByApplicationSlug('rel_test_sales', 'people', Application::NODE_TYPE_TABLE)?->getNodeId());
+		$this->assertNull($this->mapper->findByApplicationSlug('rel_test_crm', 'people', Application::NODE_TYPE_VIEW));
+		$this->assertNull($this->mapper->findByApplicationSlug('rel_test_hr', 'people', Application::NODE_TYPE_TABLE));
 	}
 
 	private function application(string $slug, string $owner): int {
