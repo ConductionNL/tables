@@ -40,6 +40,7 @@ class GridWidgetTypes {
 	public const TYPE_STATS_BLOCK = 'statsblock';
 	public const TYPE_CHART = 'chart';
 	public const TYPE_STACKED_BAR = 'stackedbar';
+	public const TYPE_PAGE_FILTER = 'pagefilter';
 	/** Types that show one or more numbers over the rows of their source. */
 	public const AGGREGATE_TYPES = [self::TYPE_STAT, self::TYPE_DELTA, self::TYPE_GAUGE, self::TYPE_STATS_BLOCK, self::TYPE_CHART, self::TYPE_STACKED_BAR];
 	public const MAX_FILTERS = 10;
@@ -174,6 +175,7 @@ class GridWidgetTypes {
 				'settings' => [
 					'stats' => ['type' => 'stats', 'title' => $this->l10n->t('Numbers'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_STATS, 'options' => $this->aggregateOptions()],
 					'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
+					'pageFilter' => $this->aggregateSettings()['pageFilter'],
 				],
 			],
 			self::TYPE_CHART => [
@@ -204,6 +206,16 @@ class GridWidgetTypes {
 					'bucket' => $this->bucketSetting(),
 				] + $this->aggregateSettings(),
 			],
+			self::TYPE_PAGE_FILTER => [
+				'type' => self::TYPE_PAGE_FILTER,
+				'title' => $this->l10n->t('Page filter'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => 2,
+				'hasSource' => false,
+				'settings' => [
+					'fields' => ['type' => 'string', 'title' => $this->l10n->t('Columns'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Comma separated technical names of the columns a viewer can filter on')],
+				],
+			],
 		];
 	}
 
@@ -217,6 +229,10 @@ class GridWidgetTypes {
 			'aggregate' => ['type' => 'enum', 'title' => $this->l10n->t('Calculation'), 'default' => AggregateService::COUNT, 'options' => $this->aggregateOptions()],
 			'field' => ['type' => 'string', 'title' => $this->l10n->t('Column'), 'default' => '', 'hint' => $this->l10n->t('Technical name or id of a number column, not needed to count rows')],
 			'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
+			'pageFilter' => ['type' => 'enum', 'title' => $this->l10n->t('Page filter'), 'default' => 'ignore', 'options' => [
+				['value' => 'ignore', 'label' => $this->l10n->t('Keep its own filter only')],
+				['value' => 'follow', 'label' => $this->l10n->t('Also follow the page filter')],
+			]],
 		];
 	}
 
@@ -352,6 +368,16 @@ class GridWidgetTypes {
 			return $value;
 		}
 		throw new BadRequestError('Widget setting ' . $label . ' must be a number.');
+	}
+
+	/**
+	 * A filter list kept outside a widget, such as the one a viewer picks with a page filter.
+	 *
+	 * @return list<array{field: string, operator: string, value: string}>
+	 * @throws BadRequestError
+	 */
+	public function sanitizeFilters(string $label, mixed $value): array {
+		return $this->sanitizeFilter($label, $value, self::MAX_FILTERS);
 	}
 
 	/**

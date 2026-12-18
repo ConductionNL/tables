@@ -306,12 +306,12 @@ class GridWidgetTypesTest extends TestCase {
 	}
 
 	public function testAStatCountsRowsByDefault(): void {
-		$this->assertSame(['aggregate' => 'count', 'field' => '', 'filter' => []], $this->types->sanitizeSettings('stat', null));
+		$this->assertSame(['aggregate' => 'count', 'field' => '', 'filter' => [], 'pageFilter' => 'ignore'], $this->types->sanitizeSettings('stat', null));
 	}
 
 	public function testAStatOverAColumnNeedsTheColumn(): void {
 		$this->assertSame(
-			['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']]],
+			['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']], 'pageFilter' => 'ignore'],
 			$this->types->sanitizeSettings('stat', ['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open', 'extra' => 1]]]),
 		);
 		$this->expectException(BadRequestError::class);
@@ -342,7 +342,7 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testADeltaComparesAPeriodOnADateColumn(): void {
 		$this->assertSame(
-			['aggregate' => 'count', 'field' => '', 'filter' => [], 'dateField' => 'createdAt', 'period' => 'month'],
+			['aggregate' => 'count', 'field' => '', 'filter' => [], 'pageFilter' => 'ignore', 'dateField' => 'createdAt', 'period' => 'month'],
 			$this->types->sanitizeSettings('delta', null),
 		);
 		$this->expectException(BadRequestError::class);
@@ -351,7 +351,7 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testAStatsBlockHoldsLabelledNumbers(): void {
 		$this->assertSame(
-			['stats' => [['label' => 'Open', 'aggregate' => 'count', 'field' => ''], ['label' => 'Total', 'aggregate' => 'sum', 'field' => 'price']], 'filter' => []],
+			['stats' => [['label' => 'Open', 'aggregate' => 'count', 'field' => ''], ['label' => 'Total', 'aggregate' => 'sum', 'field' => 'price']], 'filter' => [], 'pageFilter' => 'ignore'],
 			$this->types->sanitizeSettings('statsblock', ['stats' => [['label' => ' Open '], ['label' => 'Total', 'aggregate' => 'sum', 'field' => 'price']]]),
 		);
 	}
@@ -373,7 +373,7 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testAChartGroupsByAColumnInBucketsOfDates(): void {
 		$this->assertSame(
-			['chartType' => 'line', 'groupBy' => 'createdAt', 'bucket' => 'month', 'aggregate' => 'count', 'field' => '', 'filter' => []],
+			['chartType' => 'line', 'groupBy' => 'createdAt', 'bucket' => 'month', 'aggregate' => 'count', 'field' => '', 'filter' => [], 'pageFilter' => 'ignore'],
 			$this->types->sanitizeSettings('chart', ['chartType' => 'line', 'groupBy' => 'createdAt', 'bucket' => 'month']),
 		);
 		$this->assertSame(['bar', 'line', 'pie'], array_column($this->types->get('chart')['settings']['chartType']['options'], 'value'));
@@ -392,7 +392,7 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testAStackedBarNeedsBothGroupings(): void {
 		$this->assertSame(
-			['groupBy' => 'owner', 'stackBy' => 'status', 'bucket' => 'none', 'aggregate' => 'count', 'field' => '', 'filter' => []],
+			['groupBy' => 'owner', 'stackBy' => 'status', 'bucket' => 'none', 'aggregate' => 'count', 'field' => '', 'filter' => [], 'pageFilter' => 'ignore'],
 			$this->types->sanitizeSettings('stackedbar', ['groupBy' => 'owner', 'stackBy' => 'status']),
 		);
 		$this->expectException(BadRequestError::class);

@@ -52,6 +52,7 @@ class PageService {
 		private readonly GridWidgetTypes $gridWidgetTypes,
 		private readonly IDBConnection $dbc,
 		private readonly MenuItemMapper $menuItemMapper,
+		private readonly PageFilterService $pageFilterService,
 	) {
 	}
 
@@ -188,6 +189,7 @@ class PageService {
 			$this->menuItemMapper->deleteByPageIds([$pageId]);
 			$this->pageContentMapper->deleteByPageId($pageId);
 			$this->pageMapper->deleteByPageId($pageId);
+			$this->pageFilterService->deleteForPages([$pageId]);
 			return $widgets;
 		}, $this->dbc);
 

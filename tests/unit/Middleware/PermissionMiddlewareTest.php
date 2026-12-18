@@ -16,6 +16,7 @@ use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Middleware\PermissionMiddleware;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\GridWidgetTypes;
+use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Controller;
@@ -93,9 +94,35 @@ class PermissionMiddlewareTest extends TestCase {
 			'alice',
 			$pageService,
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+			$this->createMock(PageFilterService::class),
 		);
 
 		$this->expectException(PermissionError::class);
 		$this->middleware->beforeController($controller, 'update');
+	}
+
+	public function testAUserWithoutAccessToTheApplicationCannotKeepAPageFilter(): void {
+		$this->params = ['contextId' => '7', 'pageId' => '2', 'filters' => [['field' => 'status', 'value' => 'open']]];
+		$this->permissionsService->method('canAccessContextById')->with(7, 'alice')->willReturn(false);
+		$pageFilterService = $this->createMock(PageFilterService::class);
+		$pageFilterService->expects($this->never())->method('set');
+		$l10n = $this->createMock(IL10N::class);
+		$controller = new ContextPageController(
+			$this->createMock(IRequest::class),
+			$this->createMock(LoggerInterface::class),
+			$l10n,
+			'alice',
+			$this->createMock(PageService::class),
+			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+			$pageFilterService,
+		);
+
+		try {
+			$this->middleware->beforeController($controller, 'updateFilter');
+			$this->fail('a user without access kept a page filter');
+		} catch (\Exception $e) {
+			$response = $this->middleware->afterException($controller, 'updateFilter', $e);
+			$this->assertSame(404, $response->getStatus());
+		}
 	}
 }
