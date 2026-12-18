@@ -11,7 +11,8 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 /** @template-extends RowCellMapperSuper<RowCellNumber, int|float|null, int|float|null> */
-class RowCellNumberMapper extends RowCellMapperSuper {
+class RowCellNumberMapper extends RowCellMapperSuper implements IPositionedRowCellMapper {
+	use PositionedRowCellMapperTrait;
 	use RowCellBulkFetchTrait;
 
 	protected string $table = 'tables_row_cells_number';
