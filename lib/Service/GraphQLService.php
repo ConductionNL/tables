@@ -13,7 +13,6 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
-use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\GraphQL\AggregateNode;
@@ -62,7 +61,6 @@ class GraphQLService {
 	/**
 	 * @param array<string, mixed>|null $variables
 	 * @return array<string, mixed> the GraphQL response, with data and errors
-	 * @throws BadRequestError when the slug matches applications of several owners
 	 * @throws NotFoundError when the user cannot access an application with the slug
 	 * @throws InternalError
 	 */
@@ -104,7 +102,6 @@ class GraphQLService {
 	}
 
 	/**
-	 * @throws BadRequestError
 	 * @throws NotFoundError
 	 * @throws InternalError
 	 */
