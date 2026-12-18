@@ -10624,22 +10624,6 @@ export interface operations {
                     };
                 };
             };
-            /** @description The slug matches more than one context */
-            readonly 400: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
             /** @description Current user is not logged in */
             readonly 401: {
                 headers: {
@@ -10744,7 +10728,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid request parameters, or the slug matches more than one context */
+            /** @description Invalid request parameters */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -10857,7 +10841,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The table or view is federated, or the slug matches more than one context */
+            /** @description The table or view is federated */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -10979,7 +10963,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid request parameters, or the slug matches more than one context */
+            /** @description Invalid request parameters */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -11088,22 +11072,6 @@ export interface operations {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: components["schemas"]["Row"] | components["schemas"]["PublicRow"];
-                        };
-                    };
-                };
-            };
-            /** @description The slug matches more than one context */
-            readonly 400: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
                         };
                     };
                 };
