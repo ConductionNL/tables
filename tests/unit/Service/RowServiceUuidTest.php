@@ -24,6 +24,7 @@ use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
+use OCA\Tables\Service\SearchIndexService;
 use OCP\EventDispatcher\IEventDispatcher;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -37,7 +38,8 @@ class RowServiceUuidTest extends TestCase {
 		$this->service = new RowService(new NullLogger(), 'alice', $this->createMock(PermissionsService::class), $this->createMock(ColumnMapper::class),
 			$this->createMock(ViewMapper::class), $this->createMock(TableMapper::class), $this->rows, $this->createMock(IEventDispatcher::class),
 			$this->createMock(ColumnsHelper::class), $this->createMock(ActivityManager::class), $this->createMock(NotificationHelper::class),
-			$this->createMock(RowVisibilityService::class), $this->createMock(RowQueryResolver::class), $this->createMock(RowObjectInputConverter::class));
+			$this->createMock(RowVisibilityService::class), $this->createMock(RowQueryResolver::class), $this->createMock(RowObjectInputConverter::class),
+			$this->createMock(SearchIndexService::class));
 	}
 
 	private function row(): Row2 {

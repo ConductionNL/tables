@@ -14,6 +14,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\SearchIndexService;
 use OCA\Tables\Service\TableService;
 use OCP\DB\Exception;
 use Psr\Log\LoggerInterface;
@@ -30,6 +31,7 @@ class TransferLegacyRows extends Command {
 		protected LegacyRowMapper $legacyRowMapper,
 		protected Row2Mapper $rowMapper,
 		protected ColumnService $columnService,
+		protected SearchIndexService $searchIndexService,
 	) {
 		parent::__construct();
 	}
@@ -135,10 +137,14 @@ class TransferLegacyRows extends Command {
 		$legacyRows = $this->legacyRowMapper->findAllByTable($table->getId());
 		$output->writeln('---- Found ' . count($legacyRows) . ' rows');
 
+		// rows are written without row events, so the table is searched without its index until it is rebuilt
+		$this->searchIndexService->unmarkIndexed($table->getId());
 		foreach ($legacyRows as $legacyRow) {
 			$this->legacyRowMapper->transferLegacyRow($legacyRow, $columns);
 		}
 		$output->writeln('---- ✅  All rows transferred.');
+		$this->searchIndexService->reindexTable($table->getId());
+		$output->writeln('---- ✅  Search index rebuilt.');
 	}
 
 	/**

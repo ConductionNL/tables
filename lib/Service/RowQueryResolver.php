@@ -15,6 +15,7 @@ use OCA\Tables\Constants\FilterOperator;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\RowListQuery;
+use OCA\Tables\Model\RowSearch;
 
 /**
  * Resolves the field names of a rows listing against the columns a user can see in a
@@ -22,12 +23,12 @@ use OCA\Tables\Model\RowListQuery;
  *
  * Filters are a list of OR groups, each a list of filters that must all match. The view
  * filter always applies: the request filters are added to each of its OR groups, so a
- * request can never widen the view. The search is a separate list of OR groups, which a
- * row has to match as well.
+ * request can never widen the view. The search is kept apart from the filter, as a
+ * RowSearch that a row has to match as well.
  *
  * @psalm-type ResolvedFilter = array{columnId: int, operator: string, value: string, literal?: true}
  * @psalm-type ResolvedSortRule = array{columnId: int, mode: 'ASC'|'DESC'}
- * @psalm-type RowListCriteria = array{columnIds: list<int>, filter: list<list<ResolvedFilter>>, search: list<list<ResolvedFilter>>, sort: list<ResolvedSortRule>, matchesNothing: bool}
+ * @psalm-type RowListCriteria = array{columnIds: list<int>, filter: list<list<ResolvedFilter>>, search: ?RowSearch, sort: list<ResolvedSortRule>, matchesNothing: bool}
  */
 class RowQueryResolver {
 	public const META_FIELDS = [
@@ -112,25 +113,77 @@ class RowQueryResolver {
 	 * @param Column[] $columns the columns the user can see, in display order
 	 * @param array $viewFilter the filter of the view, or an empty array for a table
 	 * @param list<ResolvedSortRule> $defaultSort the sort of the table or view
+	 * @param non-empty-list<string>|null $searchTokens the search as tokens of the search index, when
+	 *                                                  the table can be searched through it
+	 * @param bool $searchNeedsPhrase whether the tokens leave out words of the search, so a row
+	 *                                also has to hold the whole search in one cell
 	 * @return RowListCriteria
 	 * @throws BadRequestError
 	 */
-	public function resolve(RowListQuery $query, array $columns, array $viewFilter, array $defaultSort): array {
+	public function resolve(RowListQuery $query, array $columns, array $viewFilter, array $defaultSort, ?array $searchTokens = null, bool $searchNeedsPhrase = false): array {
 		$columnsByName = $this->indexColumnsByName($columns);
 
 		$requestFilters = array_map(
 			fn (array $filter): array => $this->resolveFilter($filter, $columnsByName),
 			$query->filters,
 		);
-		$searchFilters = $query->search === null ? null : $this->buildSearchFilters($query->search, $columns);
+		$search = null;
+		if ($query->search !== null) {
+			$search = $searchTokens !== null
+				? $this->buildIndexSearch($searchTokens, $columns, $searchNeedsPhrase ? $query->search : null)
+				: $this->buildSearchWithoutIndex($query->search, $columns);
+		}
 
 		return [
 			'columnIds' => $this->resolveFields($query->fields, $columns, $columnsByName),
 			'filter' => $this->combineFilters($viewFilter, $requestFilters),
-			'search' => array_map(static fn (array $searchFilter): array => [$searchFilter], $searchFilters ?? []),
+			'search' => $search,
 			'sort' => $query->sort === [] ? $defaultSort : $this->resolveSort($query->sort, $columnsByName),
-			'matchesNothing' => $searchFilters === [],
+			'matchesNothing' => $query->search !== null && $search === null,
 		];
+	}
+
+	/**
+	 * A search through the index, in the searchable columns of the table or view. When the
+	 * tokens leave out words, the index narrows the rows down and the phrase keeps those words:
+	 * it has to be in a text cell or selection label, except for rows whose user and group
+	 * cells hold every token, as the phrase cannot be compared with display names.
+	 *
+	 * @param non-empty-list<string> $searchTokens
+	 * @param Column[] $columns
+	 * @param string|null $phrase the search, when its tokens leave out words
+	 * @return RowSearch|null null when no column can be searched
+	 */
+	private function buildIndexSearch(array $searchTokens, array $columns, ?string $phrase): ?RowSearch {
+		$searchable = array_filter($columns, SearchIndexService::isSearchable(...));
+		$columnIds = array_values(array_map(static fn (Column $column): int => $column->getId(), $searchable));
+		if ($columnIds === []) {
+			return null;
+		}
+		if ($phrase === null) {
+			return new RowSearch($searchTokens, $columnIds);
+		}
+		$phraseFilters = $this->buildSearchFilters($phrase, $columns);
+		$exemptColumnIds = array_values(array_map(
+			static fn (Column $column): int => $column->getId(),
+			array_filter($searchable, static fn (Column $column): bool => $column->getType() === Column::TYPE_USERGROUP),
+		));
+		if ($phraseFilters === [] && $exemptColumnIds === []) {
+			return null;
+		}
+		return new RowSearch($searchTokens, $columnIds, $phraseFilters, $exemptColumnIds);
+	}
+
+	/**
+	 * A search of a table without a search index: a row has to match one of the search
+	 * filters, at most one per searchable column.
+	 *
+	 * @param Column[] $columns
+	 * @return RowSearch|null null when no column can match the search
+	 */
+	private function buildSearchWithoutIndex(string $search, array $columns): ?RowSearch {
+		$searchFilters = $this->buildSearchFilters($search, $columns);
+		return $searchFilters === [] ? null : RowSearch::withoutIndex($searchFilters);
 	}
 
 	/**
