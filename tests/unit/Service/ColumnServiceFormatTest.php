@@ -336,6 +336,26 @@ class ColumnServiceFormatTest extends TestCase {
 		$this->assertSame(str_repeat('a', 64), $this->importedFormat(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, str_repeat('a', 64)));
 	}
 
+	public function testSchemeImportDropsAFormatNameTooLongToStore(): void {
+		$column = $this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, str_repeat('a', 65)), allowMissingFormat: true);
+
+		$this->assertNull($column->getFormat());
+	}
+
+	public function testSchemeUpdateDropsAFormatNameTooLongToStore(): void {
+		$this->givenStoredColumn(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, 'email');
+
+		$column = $this->service->update(1, 'alice', new ColumnDto(format: str_repeat('a', 65)), allowMissingFormat: true);
+
+		$this->assertNull($column->getFormat());
+	}
+
+	public function testColumnApiStillRefusesAFormatNameTooLongToStore(): void {
+		$this->expectException(BadRequestError::class);
+
+		$this->service->create('alice', self::TABLE_ID, null, $this->dto(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE, str_repeat('a', 65)));
+	}
+
 	private function importedFormat(string $type, string $subtype, string $format): ?string {
 		$table = new Table();
 		$table->setId(self::TABLE_ID);
