@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Service;
+
+use DateTimeImmutable;
+use OCA\Tables\Db\Link;
+use OCA\Tables\Db\LinkMapper;
+use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Service\LinkService;
+use OCA\Tables\Service\PermissionsService;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Utility\ITimeFactory;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+
+class LinkServiceTest extends TestCase {
+	private LinkMapper&MockObject $linkMapper;
+	private Row2Mapper&MockObject $rowMapper;
+	private PermissionsService&MockObject $permissionsService;
+	private LinkService $service;
+
+	protected function setUp(): void {
+		$this->linkMapper = $this->createMock(LinkMapper::class);
+		$this->rowMapper = $this->createMock(Row2Mapper::class);
+		$this->rowMapper->method('getTableIdForRow')->willReturnMap([[12, 3]]);
+		$this->permissionsService = $this->createMock(PermissionsService::class);
+		$timeFactory = $this->createMock(ITimeFactory::class);
+		$timeFactory->method('now')->willReturn(new DateTimeImmutable('2026-12-18 10:00:00'));
+		$this->service = new LinkService($this->linkMapper, $this->rowMapper, $this->permissionsService, $timeFactory);
+	}
+
+	private function grant(bool $read, bool $update): void {
+		$this->permissionsService->method('canReadRowsByElementId')->with(3, 'table', 'alice')->willReturn($read);
+		$this->permissionsService->method('canUpdateRowsByTableId')->with(3, 'alice')->willReturn($update);
+	}
+
+	public function testAReaderListsTheLinksOfARow(): void {
+		$this->grant(true, false);
+		$link = new Link();
+		$this->linkMapper->expects($this->once())->method('findBySource')->with('tables_row', '12')->willReturn([$link]);
+
+		$this->assertSame([$link], $this->service->findForRow(12, 'alice'));
+	}
+
+	public function testSomeoneWithoutReadAccessListsNothing(): void {
+		$this->grant(false, false);
+		$this->linkMapper->expects($this->never())->method('findBySource');
+
+		$this->expectException(PermissionError::class);
+		$this->service->findForRow(12, 'alice');
+	}
+
+	public function testAReaderWhoMayNotWriteCannotAddALink(): void {
+		$this->grant(true, false);
+		$this->linkMapper->expects($this->never())->method('insert');
+
+		$this->expectException(PermissionError::class);
+		$this->service->createForRow(12, 'mail-message', '<abc@example.org>', Link::TYPE_CORRESPONDENCE, null, 'alice');
+	}
+
+	public function testAnEditorAddsALinkWithBothEndsAndTheCreator(): void {
+		$this->grant(true, true);
+		$this->linkMapper->expects($this->once())->method('insert')->willReturnArgument(0);
+
+		$link = $this->service->createForRow(12, 'mail-message', '<abc@example.org>', Link::TYPE_CORRESPONDENCE, 'Offerte', 'alice');
+
+		$this->assertSame('tables_row', $link->getSourceType());
+		$this->assertSame('12', $link->getSourceId());
+		$this->assertSame('<abc@example.org>', $link->getTargetId());
+		$this->assertSame(Link::TYPE_CORRESPONDENCE, $link->getLinkType());
+		$this->assertSame('Offerte', $link->getNote());
+		$this->assertSame('alice', $link->getCreatedBy());
+		$this->assertSame('2026-12-18 10:00:00', $link->getCreatedAt());
+	}
+
+	public function testAnUnknownLinkTypeIsRefusedBeforeAnyLookup(): void {
+		$this->rowMapper->expects($this->never())->method('getTableIdForRow');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->createForRow(12, 'mail-message', 'x', 'owner', null, 'alice');
+	}
+
+	public function testALinkOnAMissingRowIsNotFound(): void {
+		$this->grant(true, true);
+
+		$this->expectException(NotFoundError::class);
+		$this->service->findForRow(99, 'alice');
+	}
+
+	public function testAReaderWhoMayNotWriteCannotRemoveALink(): void {
+		$this->grant(true, false);
+		$link = new Link();
+		$link->setEnds('tables_row', '12', 'deck-card', '7');
+		$this->linkMapper->method('find')->with(5)->willReturn($link);
+		$this->linkMapper->expects($this->never())->method('delete');
+
+		$this->expectException(PermissionError::class);
+		$this->service->delete(5, 'alice');
+	}
+
+	public function testAnEditorRemovesALinkAndAMissingOneIsNotFound(): void {
+		$this->grant(true, true);
+		$link = new Link();
+		$link->setEnds('tables_row', '12', 'deck-card', '7');
+		$this->linkMapper->method('find')->willReturnCallback(static function (int $id) use ($link): Link {
+			if ($id === 5) {
+				return $link;
+			}
+			throw new DoesNotExistException('none');
+		});
+		$this->linkMapper->expects($this->once())->method('delete')->with($link)->willReturn($link);
+
+		$this->assertSame($link, $this->service->delete(5, 'alice'));
+		$this->expectException(NotFoundError::class);
+		$this->service->delete(6, 'alice');
+	}
+}

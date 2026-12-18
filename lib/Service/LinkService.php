@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Service;
+
+use OCA\Tables\Db\Link;
+use OCA\Tables\Db\LinkMapper;
+use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\InternalError;
+use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\MultipleObjectsReturnedException;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\DB\Exception;
+
+/**
+ * Links between a row and an object of another app. Reading the links of a
+ * row needs read access to its rows, adding or removing one needs update access.
+ */
+class LinkService {
+	public const ROW_TYPE = 'tables_row';
+	public const MAX_NOTE_LENGTH = 1000;
+
+	public function __construct(
+		private LinkMapper $linkMapper,
+		private Row2Mapper $rowMapper,
+		private PermissionsService $permissionsService,
+		private ITimeFactory $timeFactory,
+	) {
+	}
+
+	/**
+	 * @return Link[]
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws InternalError
+	 */
+	public function findForRow(int $rowId, string $userId): array {
+		$tableId = $this->tableIdOfRow($rowId);
+		if (!$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
+			throw new PermissionError('Cannot read the links of row ' . $rowId);
+		}
+		try {
+			return $this->linkMapper->findBySource(self::ROW_TYPE, (string)$rowId);
+		} catch (Exception $e) {
+			throw new InternalError($e->getMessage());
+		}
+	}
+
+	/**
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws InternalError
+	 */
+	public function createForRow(int $rowId, string $targetType, string $targetId, string $linkType, ?string $note, string $userId): Link {
+		if ($targetType === '' || $targetId === '') {
+			throw new BadRequestError('A link needs a target type and id');
+		}
+		if (!in_array($linkType, Link::LINK_TYPES, true)) {
+			throw new BadRequestError('Unknown link type ' . $linkType);
+		}
+		if ($note !== null && mb_strlen($note) > self::MAX_NOTE_LENGTH) {
+			throw new BadRequestError('The note is longer than ' . self::MAX_NOTE_LENGTH . ' characters');
+		}
+		$this->assertCanUpdateRow($rowId, $userId);
+
+		$link = new Link();
+		$link->setEnds(self::ROW_TYPE, (string)$rowId, $targetType, $targetId);
+		$link->setLinkType($linkType);
+		$link->setNote($note);
+		$link->setCreatedBy($userId);
+		$link->setCreatedAt($this->timeFactory->now()->format('Y-m-d H:i:s'));
+		try {
+			return $this->linkMapper->insert($link);
+		} catch (Exception $e) {
+			if ($e->getReason() === Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+				throw new BadRequestError('This object is already linked to the row as ' . $linkType);
+			}
+			throw new InternalError($e->getMessage());
+		}
+	}
+
+	/**
+	 * Removes one link of a row.
+	 *
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws InternalError
+	 */
+	public function delete(int $linkId, string $userId): Link {
+		try {
+			$link = $this->linkMapper->find($linkId);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
+			throw new NotFoundError('Link ' . $linkId . ' does not exist');
+		} catch (Exception $e) {
+			throw new InternalError($e->getMessage());
+		}
+		if ($link->getSourceType() !== self::ROW_TYPE) {
+			throw new NotFoundError('Link ' . $linkId . ' does not start at a row');
+		}
+		$this->assertCanUpdateRow((int)$link->getSourceId(), $userId);
+		try {
+			return $this->linkMapper->delete($link);
+		} catch (Exception $e) {
+			throw new InternalError($e->getMessage());
+		}
+	}
+
+	/**
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	private function assertCanUpdateRow(int $rowId, string $userId): void {
+		$tableId = $this->tableIdOfRow($rowId);
+		if (!$this->permissionsService->canUpdateRowsByTableId($tableId, $userId)) {
+			throw new PermissionError('Cannot change the links of row ' . $rowId);
+		}
+	}
+
+	/**
+	 * @throws NotFoundError
+	 */
+	private function tableIdOfRow(int $rowId): int {
+		try {
+			$tableId = $this->rowMapper->getTableIdForRow($rowId);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+			$tableId = null;
+		}
+		if ($tableId === null) {
+			throw new NotFoundError('Row ' . $rowId . ' does not exist');
+		}
+		return $tableId;
+	}
+}
