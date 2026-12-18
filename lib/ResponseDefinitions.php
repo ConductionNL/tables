@@ -241,6 +241,7 @@ namespace OCA\Tables;
  *     relationTarget?: TablesRelationTarget,
  *     relationOnDelete?: 'unlink'|'cascade'|'restrict',
  *     relationOnTargetDelete?: 'unlink'|'cascade'|'restrict',
+ *     relationChildTable?: bool,
  *  },
  * }
  *
@@ -291,6 +292,7 @@ namespace OCA\Tables;
  *      labelColumn?: int,
  *      relationOnDelete?: 'unlink'|'cascade'|'restrict',
  *      relationOnTargetDelete?: 'unlink'|'cascade'|'restrict',
+ *      relationChildTable?: bool,
  *   },
  *  }
  *
@@ -452,8 +454,15 @@ namespace OCA\Tables;
  *     unchanged: list<string>,
  *     skipped: list<string>,
  * }
+ * @psalm-type TablesSchemaChildTableImport = array{
+ *     path: string,
+ *     id: int,
+ *     title: string,
+ *     created: bool,
+ * }
  * @psalm-type TablesSchemaImport = array{
  *     table: TablesTable,
+ *     childTables: list<TablesSchemaChildTableImport>,
  *     formats: TablesFormatPackImport,
  *     brokenColumns: list<string>,
  *     unresolvedRelations: list<string>,
@@ -465,14 +474,40 @@ namespace OCA\Tables;
  *     type: string,
  *     subtype: string,
  * }
+ * @psalm-type TablesSchemaColumnChanges = array{
+ *     add: list<TablesSchemaColumnSummary>,
+ *     modify: list<array{technicalName: string, title: string, changes: array<string, array{from: mixed, to: mixed}>}>,
+ *     remove: list<TablesSchemaColumnSummary>,
+ * }
+ * @psalm-type TablesSchemaNewChildTable = array{
+ *     path: string,
+ *     title: string,
+ *     columns: list<TablesSchemaColumnSummary>,
+ * }
+ * @psalm-type TablesSchemaChildTableChanges = array{
+ *     path: string,
+ *     id: int,
+ *     title: array{from: string, to: string},
+ *     description: array{from: string, to: string},
+ *     columns: TablesSchemaColumnChanges,
+ *     hasChanges: bool,
+ * }
+ * @psalm-type TablesSchemaChildRelation = array{
+ *     path: string,
+ *     title: string,
+ *     childTable: string,
+ *     multiple: bool,
+ *     onDelete: string,
+ * }
  * @psalm-type TablesSchemaChanges = array{
  *     title: array{from: string, to: string},
  *     description: array{from: string, to: string},
- *     columns: array{
- *         add: list<TablesSchemaColumnSummary>,
- *         modify: list<array{technicalName: string, title: string, changes: array<string, array{from: mixed, to: mixed}>}>,
- *         remove: list<TablesSchemaColumnSummary>,
+ *     columns: TablesSchemaColumnChanges,
+ *     childTables: array{
+ *         create: list<TablesSchemaNewChildTable>,
+ *         change: list<TablesSchemaChildTableChanges>,
  *     },
+ *     relations: list<TablesSchemaChildRelation>,
  *     formats: list<TablesFormatPackItem>,
  *     brokenColumns: list<string>,
  *     unresolvedRelations: list<string>,
