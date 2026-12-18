@@ -222,6 +222,7 @@ class ColumnServiceFormatTest extends TestCase {
 
 		$this->assertNull($column->jsonSerialize()['failingValuesCount']);
 		$this->assertTrue($column->jsonSerialize()['failingValuesCountPending']);
+		$this->assertSame(1, $column->getFailingValuesCountGeneration());
 		$this->assertSame([[CountFailingValues::class, ['columnId' => 1]]], $this->queuedJobs);
 	}
 
