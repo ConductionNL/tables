@@ -164,6 +164,63 @@ class PageServiceTest extends TestCase {
 		$this->service->createGridPage(7, 'Planning', 'taken', null, null);
 	}
 
+	public function testCreateDetailPageBindsItToATableOfTheApplication(): void {
+		$this->pageMapper->method('hasDetailPageForNodeRel')->with(7, self::NODE_REL)->willReturn(false);
+		$this->pageMapper->expects($this->once())->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 10;
+			$page->setSlug('page_10');
+			return $page;
+		});
+
+		$page = $this->service->createDetailPage(7, ' Case ', self::NODE_REL, null, null, null);
+
+		$this->assertSame([10, Page::TYPE_DETAIL, 'Case', self::NODE_REL, []], [
+			$page['id'], $page['pageType'], $page['title'], $page['nodeRelId'], $page['widgets'],
+		]);
+	}
+
+	public function testCreateDetailPageRefusesANodeThatIsNotATableOfTheApplication(): void {
+		$context = new Context();
+		$context->id = 7;
+		$context->setNodes([
+			self::NODE_REL => ['id' => self::NODE_REL, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
+			21 => ['id' => 21, 'node_id' => 5, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
+		]);
+		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper->method('findById')->willReturn($context);
+		$contextMapper->method('lock')->willReturn(true);
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class));
+
+		foreach (['a view' => 21, 'a node of another application' => 99] as $case => $nodeRelId) {
+			try {
+				$service->createDetailPage(7, 'Case', $nodeRelId, null, null, null);
+				$this->fail($case . ' was accepted.');
+			} catch (BadRequestError $e) {
+				$this->assertStringContainsString('is not a table of application 7', $e->getMessage());
+			}
+		}
+	}
+
+	public function testATableHasAtMostOneDetailPagePerApplication(): void {
+		$this->pageMapper->method('hasDetailPageForNodeRel')->willReturn(true);
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('already has a detail page');
+		$this->service->createDetailPage(7, 'Case', self::NODE_REL, null, null, null);
+	}
+
+	public function testADetailPageIsFoundLikeAGridPage(): void {
+		$this->pages[11] = $this->page(11, Page::TYPE_DETAIL, 'case', 'Case');
+		$this->pages[11]->setNodeRelId(self::NODE_REL);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+
+		$page = $this->service->find(7, 11);
+
+		$this->assertSame([Page::TYPE_DETAIL, self::NODE_REL], [$page['pageType'], $page['nodeRelId']]);
+	}
+
 	public function testCreateInAnApplicationThatIsGoneIsNotFound(): void {
 		$contextMapper = $this->createMock(ContextMapper::class);
 		$contextMapper->method('lock')->willReturn(false);

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
@@ -105,6 +106,52 @@ class PageService {
 		}, $this->dbc), $slug);
 
 		return $this->response($page, []);
+	}
+
+	/**
+	 * Adds a detail page to an application: a page that shows one row of the table
+	 * behind `$nodeRelId`, a table node of this application. An application has at
+	 * most one detail page per table, so opening a row is never ambiguous.
+	 *
+	 * @return TablesPage
+	 * @throws BadRequestError when the node is not a table of this application, or the table already has a detail page
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function createDetailPage(int $contextId, string $title, int $nodeRelId, ?string $slug, ?string $icon, ?string $description): array {
+		$page = new Page();
+		$page->setContextId($contextId);
+		$page->setPageType(Page::TYPE_DETAIL);
+		$page->setTitle($this->validateTitle($title, Page::TYPE_DETAIL));
+		$page->setIcon(IconHelper::optional($icon, 'a page'));
+		$page->setDescription(TextHelper::description($description, 'a page'));
+		$page->setNodeRelId($nodeRelId);
+		if ($slug !== null) {
+			$page->setSlug($this->validateSlug($slug));
+		}
+
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $nodeRelId, $page): Page {
+			$this->lockApplication($contextId);
+			$this->assertTableNodeOfApplication($contextId, $nodeRelId);
+			if ($this->pageMapper->hasDetailPageForNodeRel($contextId, $nodeRelId)) {
+				throw new BadRequestError('This table already has a detail page in the application.');
+			}
+			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
+		}, $this->dbc), $slug);
+
+		return $this->response($page, []);
+	}
+
+	/**
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function assertTableNodeOfApplication(int $contextId, int $nodeRelId): void {
+		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+		$node = $nodes[$nodeRelId] ?? null;
+		if ($node === null || (int)$node['node_type'] !== Application::NODE_TYPE_TABLE) {
+			throw new BadRequestError('Node relation ' . $nodeRelId . ' is not a table of application ' . $contextId . '.');
+		}
 	}
 
 	/**
@@ -207,8 +254,8 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if ($page->getPageType() !== Page::TYPE_GRID && $page->getPageType() !== Page::TYPE_STARTPAGE) {
-			throw new NotFoundError('Page ' . $pageId . ' is neither a grid page nor a start page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_DETAIL], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a grid, start or detail page');
 		}
 		return $page;
 	}
