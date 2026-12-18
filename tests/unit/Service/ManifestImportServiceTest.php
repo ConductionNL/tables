@@ -9,11 +9,18 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Table;
+use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
+use OCA\Tables\Service\TableService;
+use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -22,6 +29,11 @@ class ManifestImportServiceTest extends TestCase {
 
 	private ManifestService&MockObject $manifestService;
 	private ManifestImportService $service;
+	private TableService&MockObject $tableService;
+	private ColumnService&MockObject $columnService;
+	private ContextService&MockObject $contextService;
+	private IDBConnection&MockObject $db;
+	private const IDS = ['tables' => ['projects' => 100, 'clients-contacts' => 101], 'columns' => ['projects' => ['name' => 1000, 'client' => 1001, 'budget' => 1002], 'clients-contacts' => ['company' => 1100]]];
 	/** @var array<string, mixed> */
 	private array $example;
 
@@ -29,8 +41,12 @@ class ManifestImportServiceTest extends TestCase {
 		$this->example = json_decode((string)file_get_contents(self::FIXTURE), true, 512, JSON_THROW_ON_ERROR);
 		$this->manifestService = $this->createMock(ManifestService::class);
 		$this->manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
-		$this->manifestService->method('export')->willReturn($this->example);
-		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator());
+		$this->manifestService->method('exportWithIds')->willReturn(['manifest' => $this->example, 'ids' => self::IDS]);
+		$this->tableService = $this->createMock(TableService::class);
+		$this->columnService = $this->createMock(ColumnService::class);
+		$this->contextService = $this->createMock(ContextService::class);
+		$this->db = $this->createMock(IDBConnection::class);
+		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db);
 	}
 
 	public function testImportingTheSameManifestKeepsEverything(): void {
@@ -88,10 +104,70 @@ class ManifestImportServiceTest extends TestCase {
 	public function testAReaderCannotPreview(): void {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
-		$manifestService->method('export')->willThrowException(new PermissionError('no'));
+		$manifestService->method('exportWithIds')->willThrowException(new PermissionError('no'));
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db);
+		$this->tableService->expects($this->never())->method('create');
 
-		$this->expectException(PermissionError::class);
-		(new ManifestImportService($manifestService, new ManifestValidator()))->preview(1, $this->example, 'reader');
+		foreach (['preview', 'import'] as $method) {
+			try {
+				$service->$method(1, $this->example, 'reader');
+				$this->fail($method . ' did not refuse a reader');
+			} catch (PermissionError) {
+				$this->addToAssertionCount(1);
+			}
+		}
+	}
+
+	public function testImportCreatesAndUpdatesInOneTransactionKeepingIds(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['title'] = 'All projects';
+		$incoming['tables'][0]['columns'][0]['title'] = 'Project name';
+		$incoming['tables'][] = ['slug' => 'invoices', 'title' => 'Invoices', 'emoji' => null, 'description' => '', 'views' => [], 'columns' => [
+			['technicalName' => 'amount', 'title' => 'Amount', 'type' => 'number', 'subtype' => '', 'mandatory' => true, 'description' => '', 'settings' => ['numberDecimals' => 2]],
+			['technicalName' => 'project', 'title' => 'Project', 'type' => 'relation', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => [], 'relation' => ['type' => 'table', 'target' => ['table' => 'projects'], 'labelColumn' => 'name']],
+		]];
+		$incoming['nodes'][] = ['type' => 'table', 'table' => 'invoices', 'permissions' => 15];
+		$created = new Table();
+		$created->setId(300);
+
+		$this->db->expects($this->once())->method('beginTransaction');
+		$this->db->expects($this->once())->method('commit');
+		$this->db->expects($this->never())->method('rollBack');
+		$this->tableService->expects($this->once())->method('create')->with('Invoices', 'custom', null, '', 'alice')->willReturn($created);
+		$this->tableService->expects($this->once())->method('update')->with(100, 'All projects', null, '', null, 'alice');
+		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 300, Application::NODE_TYPE_TABLE, 15, 100, 'alice');
+		$this->columnService->expects($this->once())->method('update')->with(1000, 'alice', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTitle() === 'Project name' && $dto->getTechnicalName() === 'name'));
+		$createdColumns = [];
+		$this->columnService->expects($this->exactly(2))->method('create')->willReturnCallback(function (?string $userId, ?int $tableId, ?int $viewId, ColumnDto $dto) use (&$createdColumns) {
+			$createdColumns[] = [$tableId, $dto->getTechnicalName(), $dto->getCustomSettings()];
+			return new \OCA\Tables\Db\Column();
+		});
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame([[300, 'amount', null], [300, 'project', '{"relationType":"table","targetId":100,"labelColumn":1000}']], $createdColumns);
+		$this->assertSame(['projects' => 100, 'clients-contacts' => 101, 'invoices' => 300], $result['tables']);
+	}
+
+	public function testAFailedImportRollsBack(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['title'] = 'All projects';
+		$this->tableService->method('update')->willThrowException(new \RuntimeException('disk full'));
+		$this->db->expects($this->once())->method('rollBack');
+		$this->db->expects($this->never())->method('commit');
+
+		$this->expectException(\RuntimeException::class);
+		$this->service->import(1, $incoming, 'alice');
+	}
+
+	public function testARefusedPlanIsNotApplied(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['columns'][2]['type'] = 'text';
+		$this->db->expects($this->never())->method('beginTransaction');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('projects.budget: type number cannot become text');
+		$this->service->import(1, $incoming, 'alice');
 	}
 
 	/**

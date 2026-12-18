@@ -9,12 +9,16 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
+use OCP\IDBConnection;
 
 /**
  * Plans the import of a manifest into an existing application: what an import would
@@ -39,6 +43,10 @@ class ManifestImportService {
 	public function __construct(
 		private ManifestService $manifestService,
 		private ManifestValidator $validator,
+		private TableService $tableService,
+		private ColumnService $columnService,
+		private ContextService $contextService,
+		private IDBConnection $db,
 	) {
 	}
 
@@ -55,19 +63,138 @@ class ManifestImportService {
 	 * @throws Exception
 	 */
 	public function preview(int $contextId, array $manifest, string $userId): array {
+		return $this->plan($contextId, $manifest, $userId)['plan'];
+	}
+
+	/**
+	 * Imports a manifest into an application: creates the tables and columns that are
+	 * missing and updates the ones that changed, in one transaction, keeping the ids of
+	 * existing items. Nothing is deleted. A plan with a refused item is not applied.
+	 *
+	 * Views, pages and the menu are not imported yet.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return array{plan: array<string, mixed>, tables: array<string, int>}
+	 *                                                                       the plan that was applied and the id of every table of the manifest by slug
+	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
+	 * @throws PermissionError when the user may not manage the application
+	 * @throws InternalError
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function import(int $contextId, array $manifest, string $userId): array {
+		['plan' => $plan, 'ids' => $ids, 'manifest' => $manifest] = $this->plan($contextId, $manifest, $userId);
+		$refused = [];
+		foreach ($plan['tables'] as $table) {
+			if ($table['action'] === self::REFUSE) {
+				$refused[] = $table['slug'] . ': ' . $table['reason'];
+			}
+			foreach ($table['columns'] ?? [] as $column) {
+				if ($column['action'] === self::REFUSE) {
+					$refused[] = $table['slug'] . '.' . $column['technicalName'] . ': ' . $column['reason'];
+				}
+			}
+		}
+		if ($refused !== []) {
+			throw new BadRequestError('The import refuses: ' . implode('; ', $refused));
+		}
+		if ($plan['relations'] !== []) {
+			throw new BadRequestError('Relation targets are missing: ' . implode(', ', array_column($plan['relations'], 'target')));
+		}
+
+		$planBySlug = array_column($plan['tables'], null, 'slug');
+		$permissions = [];
+		foreach ($manifest['nodes'] as $node) {
+			if ($node['type'] === 'table') {
+				$permissions[$node['table']] = $node['permissions'];
+			}
+		}
+
+		$this->db->beginTransaction();
+		try {
+			$tableIds = $ids['tables'];
+			foreach ($manifest['tables'] as $table) {
+				$action = $planBySlug[$table['slug']]['action'];
+				if ($action === self::CREATE) {
+					$created = $this->tableService->create($table['title'], 'custom', $table['emoji'], $table['description'], $userId);
+					$tableIds[$table['slug']] = $created->getId();
+					$this->contextService->addNodeToContextAndStartpage($contextId, $created->getId(), Application::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? Application::PERMISSION_READ, 100, $userId);
+				} elseif ($action === self::CHANGE && $planBySlug[$table['slug']]['changed'] !== []) {
+					$this->tableService->update($tableIds[$table['slug']], $table['title'], $table['emoji'], $table['description'], null, $userId);
+				}
+			}
+			// Relations last, so their target tables exist.
+			foreach ([false, true] as $relations) {
+				foreach ($manifest['tables'] as $table) {
+					$columnPlan = array_column($planBySlug[$table['slug']]['columns'], null, 'technicalName');
+					foreach ($table['columns'] as $column) {
+						if (($column['type'] === Column::TYPE_RELATION) !== $relations) {
+							continue;
+						}
+						$action = $columnPlan[$column['technicalName']]['action'];
+						if ($action === self::KEEP) {
+							continue;
+						}
+						$dto = ColumnDto::createFromArray(self::columnData($column, $tableIds, $ids['columns']));
+						if ($action === self::CREATE) {
+							$this->columnService->create($userId, $tableIds[$table['slug']], null, $dto);
+						} else {
+							$this->columnService->update($ids['columns'][$table['slug']][$column['technicalName']], $userId, $dto);
+						}
+					}
+				}
+			}
+			$this->db->commit();
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
+		return ['plan' => $plan, 'tables' => $tableIds];
+	}
+
+	/**
+	 * The column as the column API takes it; a relation's target and label column are
+	 * turned back from slug and technical name into ids.
+	 *
+	 * @param array<string, mixed> $column
+	 * @param array<string, int> $tableIds
+	 * @param array<string, array<string, int>> $columnIds
+	 * @return array<string, mixed>
+	 */
+	private static function columnData(array $column, array $tableIds, array $columnIds): array {
+		$data = ['title' => $column['title'], 'technicalName' => $column['technicalName'], 'type' => $column['type'], 'subtype' => $column['subtype'], 'mandatory' => $column['mandatory'], 'description' => $column['description']] + (array)$column['settings'];
+		$relation = $column['relation'] ?? null;
+		if (is_array($relation) && isset($relation['target']['table'])) {
+			$target = $relation['target']['table'];
+			$data['customSettings'] = [
+				Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE,
+				Column::RELATION_TARGET_ID => $tableIds[$target],
+				Column::RELATION_LABEL_COLUMN => $relation['labelColumn'] !== null ? ($columnIds[$target][$relation['labelColumn']] ?? null) : null,
+			];
+		}
+		return $data;
+	}
+
+	/**
+	 * @param array<string, mixed> $manifest
+	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>}, manifest: array<string, mixed>}
+	 */
+	private function plan(int $contextId, array $manifest, string $userId): array {
 		$errors = $this->validator->validate($manifest, $this->manifestService->schema());
 		if ($errors !== []) {
 			throw new BadRequestError('The manifest does not match its schema: ' . implode('; ', array_slice($errors, 0, 10)));
 		}
-		$current = json_decode(json_encode($this->manifestService->export($contextId, $userId), JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+		['manifest' => $current, 'ids' => $ids] = $this->manifestService->exportWithIds($contextId, $userId);
+		$current = json_decode(json_encode($current, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 		$manifest = json_decode(json_encode($manifest, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 
-		return [
+		return ['ids' => $ids, 'manifest' => $manifest, 'plan' => [
 			'tables' => $this->planTables($current['tables'], $manifest['tables'], array_column($current['dependencies'], 'slug')),
 			'pages' => self::planList($current['pages'], $manifest['pages'], 'slug', self::PAGE_FIELDS),
 			'menu' => self::planMenu($current['menu'], $manifest['menu']),
 			'relations' => self::missingRelationTargets($manifest, array_merge(array_column($current['tables'], 'slug'), array_column($current['dependencies'], 'slug'))),
-		];
+		]];
 	}
 
 	/**

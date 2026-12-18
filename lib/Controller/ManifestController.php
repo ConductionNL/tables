@@ -100,4 +100,38 @@ class ManifestController extends AOCSController {
 			return $this->handleError($e);
 		}
 	}
+
+	/**
+	 * [api v2] Import a manifest into an application
+	 *
+	 * Creates the tables and columns that are missing and updates the ones that changed,
+	 * matched by slug and technical name, in one transaction. Existing ids are kept and
+	 * nothing is deleted. A manifest the preview refuses an item of is not applied.
+	 * Views, pages and the menu are not imported yet.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param array<string, mixed> $manifest the manifest to import
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: the applied plan and the id of every table of the manifest by slug
+	 * 400: The manifest is invalid or the import refuses an item
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	public function import(int $contextId, array $manifest): DataResponse {
+		try {
+			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (DoesNotExistException $e) {
+			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
 }

@@ -72,6 +72,21 @@ class ManifestService {
 	 * @throws Exception
 	 */
 	public function export(int $contextId, string $userId): array {
+		return $this->exportWithIds($contextId, $userId)['manifest'];
+	}
+
+	/**
+	 * The manifest of an application, with the database id of each exported table by
+	 * slug and of each column by table slug and technical name, for an import.
+	 *
+	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>}}
+	 * @throws PermissionError when the user may not manage the application
+	 * @throws InternalError when the export does not validate against the manifest schema
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function exportWithIds(int $contextId, string $userId): array {
 		$context = $this->contextMapper->findById($contextId, $userId);
 		if (!$this->permissionsService->canManageContext($context, $userId)) {
 			throw new PermissionError('User may not export application ' . $contextId);
@@ -90,6 +105,11 @@ class ManifestService {
 				$columnRefs[$column->getId()] = ['table' => $tableSlugs[$tableId], 'column' => $names[$index]];
 			}
 			$columnsByTable[$tableId] = $columns;
+		}
+
+		$ids = ['tables' => array_flip($tableSlugs), 'columns' => []];
+		foreach ($columnRefs as $columnId => $ref) {
+			$ids['columns'][$ref['table']][$ref['column']] = $columnId;
 		}
 
 		$manifestTables = [];
@@ -143,7 +163,7 @@ class ManifestService {
 		if ($errors !== []) {
 			throw new InternalError('Exported manifest does not match its schema: ' . implode('; ', $errors));
 		}
-		return $manifest;
+		return ['manifest' => $manifest, 'ids' => $ids];
 	}
 
 	/**

@@ -37,11 +37,13 @@ class ManifestControllerTest extends TestCase {
 		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
 	}
 
-	public function testPreviewRequiresManageOnAFixedContextNodeType(): void {
-		$attributes = (new \ReflectionMethod(ManifestController::class, 'preview'))->getAttributes(RequirePermission::class);
+	public function testPreviewAndImportRequireManageOnAFixedContextNodeType(): void {
+		foreach (['preview', 'import'] as $method) {
+			$attributes = (new \ReflectionMethod(ManifestController::class, $method))->getAttributes(RequirePermission::class);
 
-		$this->assertCount(1, $attributes);
-		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+			$this->assertCount(1, $attributes);
+			$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+		}
 	}
 
 	public function testExportReturnsTheManifest(): void {
