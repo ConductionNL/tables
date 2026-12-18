@@ -34,6 +34,7 @@ class FailingValuesCounter {
 	public function markPending(Column $column): void {
 		$column->setFailingValuesCount(null);
 		$column->setFailingValuesCountPending(true);
+		$column->setFailingValuesCountGeneration(($column->getFailingValuesCountGeneration() ?? 0) + 1);
 	}
 
 	public function queue(int $columnId): void {
