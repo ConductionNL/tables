@@ -9,6 +9,7 @@ import TablesWidget from './widgets/TablesWidget.vue'
 import TabsWidget from './widgets/TabsWidget.vue'
 import DividerWidget from './widgets/DividerWidget.vue'
 import LabelWidget from './widgets/LabelWidget.vue'
+import BannerWidget from './widgets/BannerWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -17,6 +18,7 @@ export const WIDGET_TYPE_TABLES = 'tables'
 export const WIDGET_TYPE_TABS = 'tabs'
 export const WIDGET_TYPE_DIVIDER = 'divider'
 export const WIDGET_TYPE_LABEL = 'label'
+export const WIDGET_TYPE_BANNER = 'banner'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -31,6 +33,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_TABS]: TabsWidget,
 	[WIDGET_TYPE_DIVIDER]: DividerWidget,
 	[WIDGET_TYPE_LABEL]: LabelWidget,
+	[WIDGET_TYPE_BANNER]: BannerWidget,
 }
 
 /**

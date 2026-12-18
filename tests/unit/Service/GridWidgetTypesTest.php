@@ -44,6 +44,19 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
 	}
 
+	public function testABannerIsANoteCardWithAnOptionalLink(): void {
+		$this->assertSame(
+			['heading' => 'Closed on Friday', 'text' => '', 'variant' => 'info', 'linkLabel' => '', 'linkUrl' => ''],
+			$this->types->sanitizeSettings('banner', ['heading' => 'Closed on Friday']),
+		);
+		$this->assertSame(
+			['heading' => 'New form', 'text' => 'Use it from Monday', 'variant' => 'neutral', 'linkLabel' => 'Open', 'linkUrl' => '/apps/forms/s/abc'],
+			$this->types->sanitizeSettings('banner', ['heading' => 'New form', 'text' => 'Use it from Monday', 'variant' => 'neutral', 'linkLabel' => 'Open', 'linkUrl' => ' /apps/forms/s/abc ']),
+		);
+		$this->assertSame('https://example.org/help', $this->types->sanitizeSettings('banner', ['heading' => 'A', 'linkUrl' => 'https://example.org/help'])['linkUrl']);
+		$this->assertSame(['info', 'success', 'warning', 'error', 'neutral'], array_column($this->types->get('banner')['settings']['variant']['options'], 'value'));
+	}
+
 	public function testALabelNeedsItsTextAndDefaultsToNormalSize(): void {
 		$this->assertSame(['text' => 'Open cases', 'size' => 'normal', 'textAlign' => 'start'], $this->types->sanitizeSettings('label', ['text' => 'Open cases']));
 		$this->assertSame(['text' => 'Open cases', 'size' => 'large', 'textAlign' => 'center'], $this->types->sanitizeSettings('label', ['text' => 'Open cases', 'size' => 'large', 'textAlign' => 'center', 'color' => '#000']));
@@ -87,6 +100,11 @@ class GridWidgetTypesTest extends TestCase {
 			'text not a string' => ['text', ['text' => 3], 'text.text must be a string'],
 			'a free color' => ['header', ['heading' => 'A', 'color' => '#123456'], 'header.color must be one of'],
 			'alignment unknown' => ['header', ['heading' => 'A', 'textAlign' => 'left'], 'header.textAlign must be one of'],
+			'a banner without heading' => ['banner', [], 'banner.heading is required'],
+			'a banner variant outside the note card types' => ['banner', ['heading' => 'A', 'variant' => 'primary'], 'banner.variant must be one of'],
+			'a banner link that runs script' => ['banner', ['heading' => 'A', 'linkUrl' => 'javascript:alert(1)'], 'banner.linkUrl must be an http or https address'],
+			'a banner link to another host without scheme' => ['banner', ['heading' => 'A', 'linkUrl' => '//evil.example'], 'banner.linkUrl must be an http or https address'],
+			'a banner link that is not text' => ['banner', ['heading' => 'A', 'linkUrl' => 5], 'banner.linkUrl must be a string'],
 			'a label without text' => ['label', ['text' => ' '], 'label.text is required'],
 			'a label size unknown' => ['label', ['text' => 'A', 'size' => 'huge'], 'label.size must be one of'],
 			'a divider style unknown' => ['divider', ['style' => 'double'], 'divider.style must be one of'],
