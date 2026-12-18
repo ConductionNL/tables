@@ -300,14 +300,12 @@ class ContextMapper extends QBMapper {
 	}
 
 	/**
-	 * The ids of the applications the user can access that carry the given
-	 * slug. Slugs are unique per owner, so more than one means applications of
-	 * different owners.
+	 * The id of the application with the given slug, or null when there is
+	 * none or the user cannot access it.
 	 *
-	 * @return list<int>
 	 * @throws Exception
 	 */
-	public function findIdsBySlug(string $slug, string $userId): array {
+	public function findIdBySlug(string $slug, string $userId): ?int {
 		$qb = $this->db->getQueryBuilder();
 		$qb->selectDistinct('c.id')
 			->from($this->table, 'c');
@@ -315,24 +313,26 @@ class ContextMapper extends QBMapper {
 		$qb->andWhere($qb->expr()->eq('c.slug', $qb->createNamedParameter($slug)));
 
 		$result = $qb->executeQuery();
-		$ids = [];
-		while ($row = $result->fetchAssociative()) {
-			$ids[] = (int)$row['id'];
-		}
+		$id = $result->fetchOne();
 		$result->closeCursor();
-		return $ids;
+		return $id === false ? null : (int)$id;
 	}
 
 	/**
-	 * @return array<string, true> the slugs of the owner's applications
+	 * The application slugs that are the base or the base with a suffix _...,
+	 * the slugs a suffixed form of the base can collide with.
+	 *
+	 * @return array<string, true>
 	 * @throws Exception
 	 */
-	public function findSlugsForOwner(int $ownerType, string $ownerId): array {
+	public function findSlugsWithBase(string $base): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('slug')
 			->from($this->table)
-			->where($qb->expr()->eq('owner_type', $qb->createNamedParameter($ownerType, IQueryBuilder::PARAM_INT)))
-			->andWhere($qb->expr()->eq('owner_id', $qb->createNamedParameter($ownerId)));
+			->where($qb->expr()->orX(
+				$qb->expr()->eq('slug', $qb->createNamedParameter($base)),
+				$qb->expr()->like('slug', $qb->createNamedParameter($this->db->escapeLikeParameter($base . '_') . '%')),
+			));
 
 		$result = $qb->executeQuery();
 		$slugs = [];

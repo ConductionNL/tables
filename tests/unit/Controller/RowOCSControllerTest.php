@@ -17,7 +17,6 @@ use OCA\Tables\Db\ContextNodeRelation;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\View;
-use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -682,7 +681,6 @@ class RowOCSControllerTest extends TestCase {
 	public static function resolveNodeFailureProvider(): array {
 		$cases = [];
 		foreach (self::contextRouteProvider() as $route => [$call]) {
-			$cases[$route . ', ambiguous context'] = [$call, new BadRequestError('ambiguous'), Http::STATUS_BAD_REQUEST];
 			$cases[$route . ', unknown context or node'] = [$call, new NotFoundError('not found'), Http::STATUS_NOT_FOUND];
 			$cases[$route . ', database failure'] = [$call, new \Exception('database'), Http::STATUS_INTERNAL_SERVER_ERROR];
 		}
