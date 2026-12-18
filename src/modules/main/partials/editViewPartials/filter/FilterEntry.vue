@@ -75,6 +75,8 @@ import DeleteOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import { ColumnTypes } from '../../../../../shared/components/ncTable/mixins/columnHandler.js'
 import { AdditionalInputTypes } from '../../../../../shared/components/ncTable/mixins/magicFields.js'
 import { FilterIds } from '../../../../../shared/components/ncTable/mixins/filter.js'
+import { useTagsStore } from '../../../../../store/tags.js'
+import TagColumn from '../../../../../shared/components/ncTable/mixins/columnsTypes/tag.js'
 import { useDataStore } from '../../../../../store/data.js'
 
 export default {
@@ -196,6 +198,7 @@ export default {
 			if (this.selectedColumn
 				&& (this.selectedColumn.type.substr(0, 9) !== 'selection' || this.selectedColumn?.type === 'selection-check')
 				&& this.selectedColumn?.type !== ColumnTypes.Relation
+				&& this.selectedColumn?.type !== ColumnTypes.Tag
 			) {
 				const fields = []
 				this.selectedColumn.getPossibleMagicFields().forEach(field => {
@@ -222,6 +225,12 @@ export default {
 					})
 				})
 				return options
+			} else if (this.selectedColumn?.type === ColumnTypes.Tag) {
+				const tags = useTagsStore().tags
+				if (this.isContainsItemOperator) {
+					return tags.map(tag => ({ id: tag.id, label: tag.name }))
+				}
+				return tags.map(tag => ({ id: TagColumn.filterValueOf(tag.id), label: tag.name }))
 			} else if (this.selectedColumn && this.selectedColumn.type === ColumnTypes.Relation) {
 				if (this.relationsLoading) {
 					return []
@@ -286,6 +295,9 @@ export default {
 		},
 	},
 	beforeMount() {
+		if (this.columns?.some(column => column.type === ColumnTypes.Tag)) {
+			useTagsStore().load()
+		}
 		const tableId = this.columns?.[0]?.tableId
 		if (tableId) {
 			this.loadRelationsFromBE({ tableId })
