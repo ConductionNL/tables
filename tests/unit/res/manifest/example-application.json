@@ -157,6 +157,14 @@
                     }
                 }
             ]
+        },
+        {
+            "slug": "client_report",
+            "type": "grid",
+            "title": "Client report",
+            "icon": null,
+            "description": null,
+            "widgets": []
         }
     ],
     "menu": [
@@ -186,6 +194,15 @@
             "target": {
                 "table": "projects",
                 "view": "open_projects"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "client_report"
             }
         }
     ],

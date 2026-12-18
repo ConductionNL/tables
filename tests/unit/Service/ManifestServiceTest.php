@@ -67,7 +67,7 @@ class ManifestServiceTest extends TestCase {
 				self::column(1002, 100, 'Budget', 'budget', Column::TYPE_NUMBER, '', ['numberDecimals' => 2, 'numberPrefix' => 'EUR ']),
 			],
 			101 => [
-				self::column(1100, 101, 'Company', 'company', Column::TYPE_TEXT, 'line'),
+				self::column(1100, 101, 'Company', 'column_1100', Column::TYPE_TEXT, 'line'),
 			],
 		];
 		$this->unreadableTables = [102 => true];
@@ -83,6 +83,11 @@ class ManifestServiceTest extends TestCase {
 			11 => ['id' => 11, 'node_id' => 200, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
 			12 => ['id' => 12, 'node_id' => 101, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
 			13 => ['id' => 13, 'node_id' => 102, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
+		]);
+
+		$this->context->setPages([
+			5 => ['id' => 5, 'page_type' => 'grid', 'slug' => 'home', 'title' => 'Home', 'icon' => 'home', 'description' => null, 'content' => []],
+			6 => ['id' => 6, 'page_type' => 'grid', 'slug' => 'page_6', 'title' => 'Client report', 'icon' => null, 'description' => null, 'content' => []],
 		]);
 
 		$this->contextMapper = $this->createMock(ContextMapper::class);
@@ -111,6 +116,7 @@ class ManifestServiceTest extends TestCase {
 					['id' => 52, 'type' => 'data', 'title' => 'Secret', 'icon' => null, 'description' => null, 'gridX' => 0, 'gridY' => 6, 'gridWidth' => 6, 'gridHeight' => 4, 'settings' => new \stdClass(), 'source' => ['nodeRelId' => 13], 'parentId' => null, 'parentTab' => null],
 				],
 			],
+			6 => ['id' => 6, 'page_type' => 'grid', 'slug' => 'page_6', 'title' => 'Client report', 'icon' => null, 'description' => null, 'widgets' => []],
 		]);
 
 		$this->menuService = $this->createMock(MenuService::class);
@@ -118,6 +124,7 @@ class ManifestServiceTest extends TestCase {
 			['parent' => null, 'title' => 'Start', 'displayTitle' => 'Start', 'icon' => null, 'description' => null, 'target' => ['page' => 'home']],
 			['parent' => null, 'title' => null, 'displayTitle' => 'Projects', 'icon' => null, 'description' => null, 'target' => ['table' => 'uuid-t-100']],
 			['parent' => 1, 'title' => 'Open', 'displayTitle' => 'Open', 'icon' => null, 'description' => null, 'target' => ['view' => 'uuid-v-200']],
+			['parent' => null, 'title' => null, 'displayTitle' => 'Client report', 'icon' => null, 'description' => null, 'target' => ['page' => 'page_6']],
 			['parent' => null, 'title' => 'Secret', 'displayTitle' => 'Secret', 'icon' => null, 'description' => null, 'target' => ['table' => 'uuid-t-102']],
 		]);
 
@@ -149,6 +156,8 @@ class ManifestServiceTest extends TestCase {
 		$this->assertStringNotContainsString('"id"', $json);
 		$this->assertStringNotContainsString('nodeRelId', $json);
 		$this->assertStringNotContainsString('uuid', $json);
+		$this->assertStringNotContainsString('page_6', $json);
+		$this->assertStringNotContainsString('column_1100', $json);
 		foreach (['100', '101', '200', '1000', '1100'] as $id) {
 			$this->assertDoesNotMatchRegularExpression('/[:\[,]' . $id . '[,\]}]/', $json, 'database id ' . $id . ' leaked');
 		}
@@ -176,7 +185,7 @@ class ManifestServiceTest extends TestCase {
 		$this->assertStringNotContainsString('secret', $json);
 		$this->assertSame(['open_projects'], array_column($manifest['tables'][0]['views'], 'technicalName'));
 		$this->assertCount(2, $manifest['pages'][0]['widgets']);
-		$this->assertCount(3, $manifest['menu']);
+		$this->assertCount(4, $manifest['menu']);
 	}
 
 	public function testAUserWhoMayNotManageCannotExport(): void {
@@ -186,6 +195,14 @@ class ManifestServiceTest extends TestCase {
 
 		$this->expectException(PermissionError::class);
 		$service->export(1, 'reader');
+	}
+
+	public function testAutomaticNamesThatCarryTheIdAreReplaced(): void {
+		$manifest = $this->service->export(1, self::OWNER);
+
+		$this->assertSame('company', $manifest['tables'][0]['columns'][1]['relation']['labelColumn']);
+		$this->assertSame(['home', 'client_report'], array_column($manifest['pages'], 'slug'));
+		$this->assertSame(['page' => 'client_report'], $manifest['menu'][3]['target']);
 	}
 
 	public function testSlugsAreUniqueAndStartWithALetter(): void {

@@ -14,12 +14,14 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Page;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
@@ -83,7 +85,7 @@ class ManifestService {
 		$columnRefs = [];
 		foreach ($tables as $tableId => $table) {
 			$columns = $this->columnMapper->findAllByTable($tableId);
-			$names = self::uniqueSlugs(array_map(static fn (Column $column): string => $column->getTechnicalName() ?: (string)$column->getTitle(), $columns), 'column', '_');
+			$names = self::uniqueSlugs(array_map(static fn (Column $column): string => self::givenName($column->getTechnicalName(), 'column_') ?? (string)$column->getTitle(), $columns), 'column', '_');
 			foreach ($columns as $index => $column) {
 				$columnRefs[$column->getId()] = ['table' => $tableSlugs[$tableId], 'column' => $names[$index]];
 			}
@@ -108,6 +110,18 @@ class ManifestService {
 			}
 		}
 
+		$pages = $context->getPages() ?? [];
+		$pageSlugs = [];
+		foreach ($pages as $pageId => $page) {
+			$pageSlugs[$pageId] = self::givenName((string)$page['slug'], Page::DEFAULT_SLUG_PREFIX);
+		}
+		$derived = self::uniqueSlugs(array_map(static fn (array $page): string => (string)($page['title'] ?? ''), array_filter($pages, static fn (int $pageId): bool => $pageSlugs[$pageId] === null, ARRAY_FILTER_USE_KEY)), 'page', '_', array_filter($pageSlugs));
+		$pageSlugs = array_map(static fn (?string $slug): string => (string)$slug, array_replace($pageSlugs, $derived));
+		$pageSlugByName = [];
+		foreach ($pages as $pageId => $page) {
+			$pageSlugByName[(string)$page['slug']] = $pageSlugs[$pageId];
+		}
+
 		$manifest = [
 			'format' => self::FORMAT,
 			'formatVersion' => self::FORMAT_VERSION,
@@ -120,8 +134,8 @@ class ManifestService {
 			'tables' => $manifestTables,
 			'dependencies' => $dependencies,
 			'nodes' => array_values(array_map(static fn (int $relId): array => $nodeRefs[$relId] + ['permissions' => (int)$nodes[$relId]['permissions']], array_keys($nodeRefs))),
-			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $nodeRefs),
-			'menu' => $this->exportMenu($context, $tables, $views, $tableSlugs),
+			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs),
+			'menu' => $this->exportMenu($context, $tables, $views, $tableSlugs, $pageSlugByName),
 			'links' => [],
 		];
 
@@ -184,7 +198,7 @@ class ManifestService {
 			$this->viewMapper->findAll($table->getId()),
 			fn (View $view): bool => $this->permissionsService->canReadColumnsByViewId($view->getId(), $userId),
 		));
-		$viewNames = self::uniqueSlugs(array_map(static fn (View $view): string => $view->getTechnicalName() ?: (string)$view->getTitle(), $views), 'view', '_');
+		$viewNames = array_map(self::viewName(...), $views);
 
 		return [
 			'slug' => $slug,
@@ -242,8 +256,8 @@ class ManifestService {
 		} elseif ($type === Column::RELATION_TYPE_VIEW) {
 			try {
 				$view = $this->viewMapper->find($targetId);
-				if (isset($tableSlugs[$view->getTableId()]) && $view->getTechnicalName()) {
-					$target = ['table' => $tableSlugs[$view->getTableId()], 'view' => $view->getTechnicalName()];
+				if (isset($tableSlugs[$view->getTableId()])) {
+					$target = ['table' => $tableSlugs[$view->getTableId()], 'view' => self::viewName($view)];
 				}
 			} catch (DoesNotExistException|MultipleObjectsReturnedException) {
 			}
@@ -302,7 +316,7 @@ class ManifestService {
 		}
 		if ($node['node_type'] === Application::NODE_TYPE_VIEW && isset($views[$node['node_id']])) {
 			$view = $views[$node['node_id']];
-			return ['type' => 'view', 'table' => $tableSlugs[$view->getTableId()], 'view' => (string)($view->getTechnicalName() ?: self::slugify((string)$view->getTitle(), 'view', '_'))];
+			return ['type' => 'view', 'table' => $tableSlugs[$view->getTableId()], 'view' => self::viewName($view)];
 		}
 		return null;
 	}
@@ -313,12 +327,13 @@ class ManifestService {
 	 * view is left out of the manifest is left out too.
 	 *
 	 * @param array<int, array<string, mixed>> $pages
+	 * @param array<int, string> $pageSlugs the exported slug of each page, by page id
 	 * @param array<array-key, array{type: string, table: string, view?: string}> $nodeRefs
 	 * @return list<array<string, mixed>>
 	 */
-	private function exportPages(array $pages, array $nodeRefs): array {
+	private function exportPages(array $pages, array $pageSlugs, array $nodeRefs): array {
 		$exported = [];
-		foreach ($pages as $page) {
+		foreach ($pages as $pageId => $page) {
 			$widgets = array_values(array_filter(
 				$page['widgets'] ?? [],
 				static fn (array $widget): bool => !isset($widget['source']['nodeRelId']) || isset($nodeRefs[$widget['source']['nodeRelId']]),
@@ -328,7 +343,7 @@ class ManifestService {
 				$positions[$widget['id']] = $index;
 			}
 			$exported[] = [
-				'slug' => (string)$page['slug'],
+				'slug' => $pageSlugs[$pageId],
 				'type' => (string)$page['page_type'],
 				'title' => $page['title'],
 				'icon' => $page['icon'],
@@ -361,23 +376,26 @@ class ManifestService {
 	 * @param array<int, Table> $tables
 	 * @param array<int, View> $views
 	 * @param array<int, string> $tableSlugs
+	 * @param array<string, string> $pageSlugByName the exported slug of each page, by its stored slug
 	 * @return list<array<string, mixed>>
 	 */
-	private function exportMenu(Context $context, array $tables, array $views, array $tableSlugs): array {
+	private function exportMenu(Context $context, array $tables, array $views, array $tableSlugs, array $pageSlugByName): array {
 		$tableByUuid = [];
 		foreach ($tables as $id => $table) {
 			$tableByUuid[(string)$table->getUuid()] = $tableSlugs[$id];
 		}
 		$viewByUuid = [];
 		foreach ($views as $view) {
-			$viewByUuid[(string)$view->getUuid()] = ['table' => $tableSlugs[$view->getTableId()], 'view' => (string)$view->getTechnicalName()];
+			$viewByUuid[(string)$view->getUuid()] = ['table' => $tableSlugs[$view->getTableId()], 'view' => self::viewName($view)];
 		}
 
 		$menu = [];
 		$positions = [];
 		foreach ($this->menuService->export($context) as $index => $item) {
 			$target = $item['target'];
-			if (isset($target['table'])) {
+			if (isset($target['page'])) {
+				$target = isset($pageSlugByName[$target['page']]) ? ['page' => $pageSlugByName[$target['page']]] : null;
+			} elseif (isset($target['table'])) {
 				$target = isset($tableByUuid[$target['table']]) ? ['table' => $tableByUuid[$target['table']]] : null;
 			} elseif (isset($target['view'])) {
 				$target = $viewByUuid[$target['view']] ?? null;
@@ -398,13 +416,30 @@ class ManifestService {
 	}
 
 	/**
+	 * The technical name a view is exported under. The name of a view must be unique
+	 * within its table; one view is resolved the same way from every place that names it.
+	 */
+	private static function viewName(View $view): string {
+		return self::slugify(self::givenName($view->getTechnicalName(), 'view_') ?? (string)$view->getTitle(), 'view', '_');
+	}
+
+	/**
+	 * A name someone gave, or null for none or an automatic `<prefix><id>` name, which
+	 * carries the database id and so cannot travel to another instance.
+	 */
+	private static function givenName(?string $name, string $prefix): ?string {
+		return $name === null || $name === '' || TechnicalNameValidator::isDefaultName($name, $prefix) ? null : $name;
+	}
+
+	/**
 	 * A slug for each title, unique within the list, by the same keys.
 	 *
 	 * @param array<array-key, string> $titles
+	 * @param array<array-key, string> $reserved slugs already taken
 	 * @return array<array-key, string>
 	 */
-	public static function uniqueSlugs(array $titles, string $fallback, string $separator = '-'): array {
-		$taken = [];
+	public static function uniqueSlugs(array $titles, string $fallback, string $separator = '-', array $reserved = []): array {
+		$taken = array_fill_keys($reserved, true);
 		$slugs = [];
 		foreach ($titles as $key => $title) {
 			$base = self::slugify($title, $fallback, $separator);
