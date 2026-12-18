@@ -289,26 +289,24 @@ class RelationTargetService {
 	}
 
 	/**
-	 * The one readable node with the slug in an application with the slug that the user can
-	 * access; when there are several, the reference is ambiguous and resolves to none.
+	 * The node with the slug in the application with the slug, when the user can access the
+	 * application and read the node.
 	 *
 	 * @param 'table'|'view' $type
 	 * @throws InternalError
 	 */
 	private function idBySlugs(string $type, string $applicationSlug, string $nodeSlug, string $userId): ?int {
 		try {
-			$relations = $this->contextNodeRelationMapper->findAllByApplicationSlug($applicationSlug, $nodeSlug, self::nodeType($type));
+			$relation = $this->contextNodeRelationMapper->findByApplicationSlug($applicationSlug, $nodeSlug, self::nodeType($type));
 		} catch (Exception $e) {
 			throw new InternalError($e->getMessage(), 0, $e);
 		}
-		$found = [];
-		foreach ($relations as $relation) {
-			if ($this->canAccessApplication($relation->getContextId(), $userId)
-				&& $this->permissionsService->canReadRelationTarget($type, $relation->getNodeId(), $userId)) {
-				$found[$relation->getNodeId()] = true;
-			}
+		if ($relation === null
+			|| !$this->canAccessApplication($relation->getContextId(), $userId)
+			|| !$this->permissionsService->canReadRelationTarget($type, $relation->getNodeId(), $userId)) {
+			return null;
 		}
-		return count($found) === 1 ? (int)array_key_first($found) : null;
+		return $relation->getNodeId();
 	}
 
 	/**
