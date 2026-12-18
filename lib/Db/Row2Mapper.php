@@ -1570,7 +1570,7 @@ class Row2Mapper {
 		$result = $qb->executeQuery();
 		try {
 			$count = 0;
-			while ($result->fetch() !== false) {
+			while ($result->fetchAssociative() !== false) {
 				$count++;
 			}
 			return $count;
