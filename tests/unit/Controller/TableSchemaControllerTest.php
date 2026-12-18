@@ -21,6 +21,7 @@ use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FormatPackService;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\TableSchemaService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Tests\Unit\JsonSchema\SchemaFixtures;
@@ -74,6 +75,7 @@ class TableSchemaControllerTest extends TestCase {
 				$this->createMock(IDBConnection::class),
 				$urlGenerator,
 				$this->createMock(IL10N::class),
+				$this->createMock(RelationTargetService::class),
 			),
 		);
 	}

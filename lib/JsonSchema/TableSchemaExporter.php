@@ -12,7 +12,9 @@ namespace OCA\Tables\JsonSchema;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\Table;
+use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCP\DB\Exception;
 
@@ -23,6 +25,11 @@ use OCP\DB\Exception;
  * is read-only and not required, so a row to write validates without it. A column that is not
  * mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels
  * in x-tables-* keywords, so an export imports back without loss.
+ *
+ * The schema describes rows as they are read without extend: an extended relation holds the target
+ * row in the object shape, with its own @self, in place of the row id, which it does not describe.
+ *
+ * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  */
 class TableSchemaExporter {
 	public const SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
@@ -48,15 +55,16 @@ class TableSchemaExporter {
 
 	/**
 	 * @param Column[] $columns
+	 * @param array<int, TablesRelationTarget> $relationTargets the targets of relation columns, by column id
 	 * @return array<string, mixed>
 	 * @throws Exception
 	 */
-	public function export(Table $table, array $columns, string $schemaUrl): array {
+	public function export(Table $table, array $columns, string $schemaUrl, array $relationTargets = []): array {
 		$properties = [RowObjectInputConverter::SELF_KEY => self::selfProperty()];
 		$required = [];
 		foreach ($columns as $column) {
 			$name = RowObjectInputConverter::nameOf($column);
-			$property = $this->property($column);
+			$property = $this->property($column, $relationTargets[$column->getId()] ?? null);
 			if ($column->getMandatory()) {
 				$required[] = $name;
 			} else {
@@ -111,10 +119,11 @@ class TableSchemaExporter {
 	}
 
 	/**
+	 * @param ?TablesRelationTarget $relationTarget
 	 * @return array<string, mixed>
 	 * @throws Exception
 	 */
-	private function property(Column $column): array {
+	private function property(Column $column, ?array $relationTarget): array {
 		$property = ['title' => $column->getTitle()];
 		if ((string)$column->getDescription() !== '') {
 			$property['description'] = $column->getDescription();
@@ -134,11 +143,14 @@ class TableSchemaExporter {
 		}
 		$property['x-tables-type'] = $column->getType();
 		$property['x-tables-subtype'] = self::subtypeOf($column);
-		$customSettings = $column->getCustomSettingsArray();
-		// who set the relation target is a user of this instance, which an import replaces anyway
-		unset($customSettings[Column::RELATION_TARGET_SET_BY]);
+		// the target of a relation is stored by ids of this instance, so it travels as a reference;
+		// who set it is a user of this instance, which an import replaces anyway
+		$customSettings = RelationTargetService::withoutTarget($column->getCustomSettingsArray());
 		if ($customSettings !== []) {
 			$property['x-tables-custom-settings'] = $customSettings;
+		}
+		if ($column->getType() === Column::TYPE_RELATION && $relationTarget !== null) {
+			$property['x-tables-relation-target'] = $relationTarget;
 		}
 		return $property;
 	}
@@ -387,8 +399,8 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * A relation holds the row id of its target row, as the object shape reads and writes it. Where
-	 * it points travels in the custom settings.
+	 * A relation holds the row id of its target row, as the object shape reads and writes it without
+	 * extend. Where it points travels in x-tables-relation-target.
 	 *
 	 * @return array<string, mixed>
 	 */

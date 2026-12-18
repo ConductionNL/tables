@@ -92,6 +92,19 @@ final class SchemaFixtures {
 	}
 
 	/**
+	 * @return array<int, array<string, mixed>> the reference to the target of the relation column, by column id
+	 */
+	public static function relationTargets(): array {
+		return [120 => [
+			'type' => 'table',
+			'uuid' => '0192a6e4-0000-7000-8000-000000000003',
+			'application' => 'crm',
+			'node' => 'people',
+			'labelColumn' => ['uuid' => '0192a6e4-0000-7000-8000-000000000012', 'technicalName' => 'full_name'],
+		]];
+	}
+
+	/**
 	 * Rows of the fixture table as they are stored: one with a value in every column, and one with
 	 * only the mandatory values. The relation points at row 5, which exists.
 	 *

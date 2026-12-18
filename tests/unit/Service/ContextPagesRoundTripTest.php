@@ -29,6 +29,7 @@ use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\WidgetService;
@@ -88,6 +89,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			$this->widgetService,
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->createMock(MenuItemMapper::class),
+			$this->createMock(RelationTargetService::class),
 		);
 	}
 
