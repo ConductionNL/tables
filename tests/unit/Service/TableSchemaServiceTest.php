@@ -243,6 +243,23 @@ class TableSchemaServiceTest extends TestCase {
 		$this->assertFalse($this->service->previewChanges(7, $schema, 'alice')['hasChanges']);
 	}
 
+	public function testAnEmptyAllowedPatternIsNoPattern(): void {
+		$schema = self::export();
+		$schema['properties']['name']['x-tables-allowed-pattern'] = '';
+
+		$this->assertFalse($this->service->previewChanges(7, $schema, 'alice')['hasChanges']);
+	}
+
+	public function testRemovingAnAllowedPatternIsAChange(): void {
+		$schema = self::export();
+		$schema['properties']['postcode']['x-tables-allowed-pattern'] = '';
+
+		$changes = $this->service->previewChanges(7, $schema, 'alice');
+
+		$this->assertSame('postcode', $changes['columns']['modify'][0]['technicalName']);
+		$this->assertArrayHasKey('textAllowedPattern', $changes['columns']['modify'][0]['changes']);
+	}
+
 	public function testRemovingATextDefaultIsAChange(): void {
 		$schema = self::export();
 		$schema['properties']['nickname']['default'] = '';
