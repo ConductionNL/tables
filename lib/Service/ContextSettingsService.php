@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Service;
+
+use OCA\Tables\Db\ContextSetting;
+use OCA\Tables\Db\ContextSettingMapper;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\InternalError;
+use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
+use OCP\DB\Exception;
+
+/**
+ * Settings of an application: every member reads them, only its managers write the schema and
+ * the values, and values are checked against the schema before they are stored.
+ */
+class ContextSettingsService {
+	private const SCALAR_TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
+
+	public function __construct(
+		private readonly ContextSettingMapper $mapper,
+		private readonly PermissionsService $permissions,
+	) {
+	}
+
+	/**
+	 * @return array{contextId: int, schema: array<string, mixed>, values: array<string, mixed>}
+	 * @throws NotFoundError
+	 * @throws InternalError
+	 */
+	public function get(int $contextId, string $userId): array {
+		if (!$this->permissions->canAccessContextById($contextId, $userId)) {
+			throw new NotFoundError('Application not found');
+		}
+		$setting = $this->find($contextId);
+		return [
+			'contextId' => $contextId,
+			'schema' => $setting?->getSchemaArray() ?? [],
+			'values' => $setting?->getValuesArray() ?? [],
+		];
+	}
+
+	/**
+	 * @param array<string, mixed> $schema
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 */
+	public function setSchema(int $contextId, array $schema, string $userId): array {
+		$this->assertManager($contextId, $userId);
+		$this->assertValidSchema($schema);
+		$setting = $this->find($contextId) ?? $this->newSetting($contextId);
+		$setting->setSettingsSchema(json_encode($schema, JSON_THROW_ON_ERROR));
+		$setting->setLastEditBy($userId);
+		return $this->save($setting)->jsonSerialize();
+	}
+
+	/**
+	 * @param array<string, mixed> $values
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 */
+	public function setValues(int $contextId, array $values, string $userId): array {
+		$this->assertManager($contextId, $userId);
+		$setting = $this->find($contextId) ?? $this->newSetting($contextId);
+		$this->assertValuesMatch($values, $setting->getSchemaArray());
+		$setting->setSettingValues(json_encode($values, JSON_THROW_ON_ERROR));
+		$setting->setLastEditBy($userId);
+		return $this->save($setting)->jsonSerialize();
+	}
+
+	/**
+	 * Removes the settings of an application; called inside the transaction that deletes it.
+	 *
+	 * @throws InternalError
+	 */
+	public function deleteForContext(int $contextId): void {
+		try {
+			$this->mapper->deleteByContextId($contextId);
+		} catch (Exception $e) {
+			throw new InternalError($e->getMessage(), 0, $e);
+		}
+	}
+
+	/**
+	 * A member who may not see the application gets "not found", a member who may see it but
+	 * not manage it gets "permission denied".
+	 *
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	private function assertManager(int $contextId, string $userId): void {
+		if (!$this->permissions->canAccessContextById($contextId, $userId)) {
+			throw new NotFoundError('Application not found');
+		}
+		if (!$this->permissions->canManageContextById($contextId, $userId)) {
+			throw new PermissionError('Only managers of the application can change its settings');
+		}
+	}
+
+	/**
+	 * @param array<string, mixed> $schema
+	 * @throws BadRequestError
+	 */
+	private function assertValidSchema(array $schema): void {
+		if (($schema['type'] ?? 'object') !== 'object') {
+			throw new BadRequestError('The settings schema must describe an object');
+		}
+		$properties = $schema['properties'] ?? [];
+		if (!is_array($properties)) {
+			throw new BadRequestError('The properties of the settings schema must be an object');
+		}
+		foreach ($properties as $name => $property) {
+			$type = is_array($property) ? ($property['type'] ?? null) : null;
+			if (!is_string($name) || !in_array($type, self::SCALAR_TYPES, true)) {
+				throw new BadRequestError('Setting ' . $name . ' needs one of the types ' . implode(', ', self::SCALAR_TYPES));
+			}
+		}
+		foreach ((array)($schema['required'] ?? []) as $required) {
+			if (!isset($properties[$required])) {
+				throw new BadRequestError('Required setting ' . $required . ' is not declared');
+			}
+		}
+	}
+
+	/**
+	 * Values are checked against the declared properties: unknown names, wrong types, values
+	 * outside an enum and missing required settings are refused.
+	 *
+	 * @param array<string, mixed> $values
+	 * @param array<string, mixed> $schema
+	 * @throws BadRequestError
+	 */
+	private function assertValuesMatch(array $values, array $schema): void {
+		$properties = $schema['properties'] ?? [];
+		foreach ($values as $name => $value) {
+			if (!isset($properties[$name])) {
+				throw new BadRequestError('Setting ' . $name . ' is not declared in the schema of the application');
+			}
+			$this->assertValueMatches((string)$name, $value, $properties[$name]);
+		}
+		foreach ((array)($schema['required'] ?? []) as $required) {
+			if (!array_key_exists($required, $values)) {
+				throw new BadRequestError('Setting ' . $required . ' is required');
+			}
+		}
+	}
+
+	/**
+	 * @param array<string, mixed> $property
+	 * @throws BadRequestError
+	 */
+	private function assertValueMatches(string $name, mixed $value, array $property): void {
+		$matches = match ($property['type']) {
+			'string' => is_string($value),
+			'integer' => is_int($value),
+			'number' => is_int($value) || is_float($value),
+			'boolean' => is_bool($value),
+			'array' => is_array($value) && array_is_list($value),
+			'object' => is_array($value) && ($value === [] || !array_is_list($value)),
+			default => false,
+		};
+		if (!$matches) {
+			throw new BadRequestError('Setting ' . $name . ' must be of type ' . $property['type']);
+		}
+		if (isset($property['enum']) && is_array($property['enum']) && !in_array($value, $property['enum'], true)) {
+			throw new BadRequestError('Setting ' . $name . ' must be one of the allowed values');
+		}
+	}
+
+	/**
+	 * @throws InternalError
+	 */
+	private function find(int $contextId): ?ContextSetting {
+		try {
+			return $this->mapper->findByContextId($contextId);
+		} catch (Exception $e) {
+			throw new InternalError($e->getMessage(), 0, $e);
+		}
+	}
+
+	private function newSetting(int $contextId): ContextSetting {
+		$setting = new ContextSetting();
+		$setting->setContextId($contextId);
+		return $setting;
+	}
+
+	/**
+	 * @throws InternalError
+	 */
+	private function save(ContextSetting $setting): ContextSetting {
+		try {
+			return $setting->getId() === null ? $this->mapper->insert($setting) : $this->mapper->update($setting);
+		} catch (Exception $e) {
+			throw new InternalError($e->getMessage(), 0, $e);
+		}
+	}
+}
