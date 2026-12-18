@@ -26,6 +26,9 @@ use OCP\DB\Exception;
  * mandatory may hold null. Standard keywords carry what JSON Schema can express; the rest travels
  * in x-tables-* keywords, so an export imports back without loss.
  *
+ * The schema describes rows as they are read without extend: an extended relation holds the target
+ * row in the object shape, with its own @self, in place of the row id, which it does not describe.
+ *
  * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  */
 class TableSchemaExporter {
@@ -396,8 +399,8 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * A relation holds the row id of its target row, as the object shape reads and writes it. Where
-	 * it points travels in x-tables-relation-target.
+	 * A relation holds the row id of its target row, as the object shape reads and writes it without
+	 * extend. Where it points travels in x-tables-relation-target.
 	 *
 	 * @return array<string, mixed>
 	 */

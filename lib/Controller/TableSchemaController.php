@@ -66,6 +66,10 @@ class TableSchemaController extends AOCSController {
 	 * exactly one application and the slugs were given (not the automatic application_<id>, table_<id> or
 	 * view_<id>), and the uuid and technical name of its label column.
 	 *
+	 * The schema describes rows as they are read without extend. A relation that a row listing
+	 * extends holds the target row in the object shape, with its own @self, in place of the row id,
+	 * which this schema does not describe.
+	 *
 	 * @param int $id Table ID
 	 * @return JSONResponse<Http::STATUS_OK, array<string, mixed>, array{'Content-Type': string}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
