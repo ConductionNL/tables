@@ -9,21 +9,102 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\AggregateService;
+use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 final class AggregateServiceTest extends TestCase {
 	private RowService&MockObject $rowService;
+	private ColumnService&MockObject $columnService;
 	private AggregateService $service;
 
 	protected function setUp(): void {
 		$this->rowService = $this->createMock(RowService::class);
-		$this->service = new AggregateService($this->rowService);
+		$this->columnService = $this->createMock(ColumnService::class);
+		$this->service = new AggregateService($this->rowService, $this->columnService, new RowQueryResolver());
+	}
+
+	private function column(int $id, string $technicalName): Column {
+		$column = new Column();
+		$column->setId($id);
+		$column->setTechnicalName($technicalName);
+		$column->setType('number');
+		return $column;
+	}
+
+	/**
+	 * @param list<array{0: ?string, 1: mixed, 2?: string}> $rows status, price, createdAt
+	 * @return list<Row2>
+	 */
+	private function groupRows(array $rows): array {
+		$result = [];
+		foreach ($rows as $index => $row) {
+			$r = new Row2();
+			$r->setId($index + 1);
+			$r->setCreatedAt($row[2] ?? '2026-12-01 10:00:00');
+			$r->setData([['columnId' => 5, 'value' => $row[0]], ['columnId' => 4, 'value' => $row[1]]]);
+			$result[] = $r;
+		}
+		return $result;
+	}
+
+	public function testGroupsTheRowsByAColumnAndSumsEachGroup(): void {
+		$this->columnService->method('findAllByTable')->with(3, 'reader')->willReturn([$this->column(4, 'price'), $this->column(5, 'status')]);
+		$this->rowService->expects($this->once())->method('findPage')
+			->with($this->callback(fn (RowListQuery $q): bool => $q->fields === ['status', 'price']), 3, null, 'reader')
+			->willReturn(['rows' => $this->groupRows([['open', 10], ['closed', 5], ['open', '7'], [null, 2]]), 'total' => 4, 'extendColumnIds' => []]);
+
+		$result = $this->service->grouped($this->query(), 3, null, 'reader', 'sum', 'price', ['status'], null);
+
+		$this->assertSame([
+			['keys' => ['closed'], 'value' => 5.0],
+			['keys' => ['open'], 'value' => 17.0],
+			['keys' => [null], 'value' => 2.0],
+		], $result['groups']);
+		$this->assertSame(4, $result['rows']);
+	}
+
+	public function testCountsPerMonthOfCreationAndStatus(): void {
+		$this->columnService->method('findAllByView')->with(8, 'reader')->willReturn([$this->column(4, 'price'), $this->column(5, 'status')]);
+		$this->rowService->method('findPage')->willReturn(['rows' => $this->groupRows([
+			['open', 1, '2026-11-03 08:00:00'],
+			['open', 1, '2026-11-20 08:00:00'],
+			['closed', 1, '2026-12-01 08:00:00'],
+		]), 'total' => 3, 'extendColumnIds' => []]);
+
+		$result = $this->service->grouped($this->query(), null, 8, 'reader', 'count', null, ['createdAt', 'status'], 'month');
+
+		$this->assertSame([
+			['keys' => ['2026-11', 'open'], 'value' => 2],
+			['keys' => ['2026-12', 'closed'], 'value' => 1],
+		], $result['groups']);
+	}
+
+	public function testGroupingRefusesAnUnknownFieldABadBucketAndTooManyFields(): void {
+		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price')]);
+		foreach ([[['nope'], null], [['price'], 'hour'], [['price', 'id', 'createdAt'], null], [[], null]] as [$groupBy, $bucket]) {
+			try {
+				$this->service->grouped($this->query(), 3, null, 'reader', 'count', null, $groupBy, $bucket);
+				$this->fail('accepted ' . json_encode([$groupBy, $bucket]));
+			} catch (BadRequestError) {
+				$this->addToAssertionCount(1);
+			}
+		}
+	}
+
+	public function testBuckets(): void {
+		$this->assertSame('2026-12-18', AggregateService::bucket('2026-12-18 23:10:00', 'day'));
+		$this->assertSame('2026-W51', AggregateService::bucket('2026-12-18', 'week'));
+		$this->assertSame('2026-12', AggregateService::bucket('2026-12-18', 'month'));
+		$this->assertSame('2026', AggregateService::bucket('2026-12-18', 'year'));
+		$this->assertSame('soon', AggregateService::bucket('soon', 'month'));
 	}
 
 	private function query(): RowListQuery {

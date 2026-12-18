@@ -238,7 +238,9 @@ class RowOCSController extends AOCSController {
 	 * @param string|null $field Technical name or column id of the column to compute over, required for every aggregate but count
 	 * @param string|null $search Words to look for, as for the rows listing
 	 * @param array<string, string|array<string, string>>|null $filter Filters as for the rows listing
-	 * @return DataResponse<Http::STATUS_OK, array{aggregate: string, field: ?string, value: int|float|null, rows: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @param string|null $groupBy One or two comma separated technical names, column ids or meta fields; with it the value is given per group of rows instead of once
+	 * @param 'day'|'week'|'month'|'year'|null $bucket Puts the dates of the first groupBy field in buckets, for a timeseries
+	 * @return DataResponse<Http::STATUS_OK, array{aggregate: string, field: ?string, value: int|float|null, rows: int}|array{aggregate: string, field: ?string, groupBy: list<string>, bucket: ?string, groups: list<array{keys: list<?string>, value: int|float|null}>, rows: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Value returned
 	 * 400: Invalid query parameters, or the table or view is federated
@@ -256,6 +258,8 @@ class RowOCSController extends AOCSController {
 		?string $field = null,
 		?string $search = null,
 		mixed $filter = null,
+		?string $groupBy = null,
+		?string $bucket = null,
 	): DataResponse {
 		[$tableId, $viewId] = $this->splitNode($nodeCollection, $nodeId);
 		try {
@@ -266,6 +270,9 @@ class RowOCSController extends AOCSController {
 				$query = RowListQuery::createFromRequest(null, null, null, null, $search, null, $filter);
 			} catch (\InvalidArgumentException $e) {
 				throw new BadRequestError($e->getMessage());
+			}
+			if ($groupBy !== null) {
+				return new DataResponse($this->aggregateService->grouped($query, $tableId, $viewId, $this->userId, $aggregate, $field, explode(',', $groupBy), $bucket));
 			}
 			return new DataResponse($this->aggregateService->value($query, $tableId, $viewId, $this->userId, $aggregate, $field));
 		} catch (BadRequestError $e) {

@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -31,9 +33,138 @@ class AggregateService {
 	/** The most rows a value over a column reads. */
 	public const MAX_ROWS = 10000;
 
+	public const BUCKETS = ['day', 'week', 'month', 'year'];
+	public const MAX_GROUP_BY = 2;
+	/** The most groups a grouped value returns. */
+	public const MAX_GROUPS = 500;
+
 	public function __construct(
 		private readonly RowService $rowService,
+		private readonly ColumnService $columnService,
+		private readonly RowQueryResolver $rowQueryResolver,
 	) {
+	}
+
+	/**
+	 * The value per group of rows: rows grouped by one or two fields, the first of which may be
+	 * a date put in buckets of a day, week, month or year for a timeseries. A group is keyed by
+	 * the values as stored; an empty cell is a group of its own with a null key.
+	 *
+	 * @param list<string> $groupBy technical names, column ids or meta fields
+	 * @return array{aggregate: string, field: ?string, groupBy: list<string>, bucket: ?string, groups: list<array{keys: list<?string>, value: int|float|null}>, rows: int}
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	public function grouped(RowListQuery $query, ?int $tableId, ?int $viewId, string $userId, string $aggregate, ?string $field, array $groupBy, ?string $bucket): array {
+		if (!in_array($aggregate, self::AGGREGATES, true)) {
+			throw new BadRequestError('aggregate must be one of: ' . implode(', ', self::AGGREGATES) . '.');
+		}
+		$field = $field === null || trim($field) === '' ? null : trim($field);
+		if ($aggregate !== self::COUNT && $field === null) {
+			throw new BadRequestError('The ' . $aggregate . ' aggregate needs a field.');
+		}
+		$groupBy = array_values(array_filter(array_map('trim', $groupBy), static fn (string $name): bool => $name !== ''));
+		if ($groupBy === [] || count($groupBy) > self::MAX_GROUP_BY) {
+			throw new BadRequestError('groupBy names one or ' . self::MAX_GROUP_BY . ' fields.');
+		}
+		if ($bucket !== null && !in_array($bucket, self::BUCKETS, true)) {
+			throw new BadRequestError('bucket must be one of: ' . implode(', ', self::BUCKETS) . '.');
+		}
+
+		$columns = $viewId !== null ? $this->columnService->findAllByView($viewId, $userId) : $this->columnService->findAllByTable((int)$tableId, $userId);
+		$groupIds = array_map(fn (string $name): int => $this->rowQueryResolver->resolveField($name, $columns), $groupBy);
+		$fieldId = $field === null ? null : $this->rowQueryResolver->resolveField($field, $columns);
+		$fields = array_values(array_filter([...$groupBy, $field], static fn (?string $name): bool => $name !== null));
+
+		/** @var array<string, array{keys: list<?string>, values: list<float>, count: int}> $groups */
+		$groups = [];
+		$offset = 0;
+		do {
+			$found = $this->rowService->findPage($this->page($query, $fields, RowListQuery::MAX_LIMIT, $offset), $tableId, $viewId, $userId);
+			if ($found['total'] > self::MAX_ROWS) {
+				throw new BadRequestError('A grouped ' . $aggregate . ' reads at most ' . self::MAX_ROWS . ' rows; narrow the filter.');
+			}
+			foreach ($found['rows'] as $row) {
+				$cells = [];
+				foreach ($row->getData() ?? [] as $cell) {
+					$cells[$cell['columnId']] = $cell['value'] ?? null;
+				}
+				$keys = [];
+				foreach ($groupIds as $position => $columnId) {
+					$key = self::stringKey(self::fieldValue($row, $columnId, $cells));
+					$keys[] = $position === 0 && $bucket !== null && $key !== null ? self::bucket($key, $bucket) : $key;
+				}
+				$hash = json_encode($keys);
+				if (!isset($groups[$hash])) {
+					if (count($groups) >= self::MAX_GROUPS) {
+						throw new BadRequestError('A grouped value returns at most ' . self::MAX_GROUPS . ' groups.');
+					}
+					$groups[$hash] = ['keys' => $keys, 'values' => [], 'count' => 0];
+				}
+				$groups[$hash]['count']++;
+				$value = $fieldId === null ? null : ($cells[$fieldId] ?? null);
+				if (is_int($value) || is_float($value) || (is_string($value) && is_numeric($value))) {
+					$groups[$hash]['values'][] = (float)$value;
+				}
+			}
+			$offset += RowListQuery::MAX_LIMIT;
+		} while ($offset < $found['total']);
+
+		ksort($groups);
+		return [
+			'aggregate' => $aggregate,
+			'field' => $field,
+			'groupBy' => $groupBy,
+			'bucket' => $bucket,
+			'groups' => array_values(array_map(static fn (array $group): array => [
+				'keys' => $group['keys'],
+				'value' => $aggregate === self::COUNT ? $group['count'] : self::reduce($aggregate, $group['values']),
+			], $groups)),
+			'rows' => $found['total'],
+		];
+	}
+
+	/**
+	 * @param array<int, mixed> $cells
+	 */
+	private static function fieldValue(Row2 $row, int $columnId, array $cells): mixed {
+		return match ($columnId) {
+			Column::TYPE_META_ID => $row->getId(),
+			Column::TYPE_META_CREATED_BY => $row->getCreatedBy(),
+			Column::TYPE_META_UPDATED_BY => $row->getLastEditBy(),
+			Column::TYPE_META_CREATED_AT => $row->getCreatedAt(),
+			Column::TYPE_META_UPDATED_AT => $row->getLastEditAt(),
+			default => $cells[$columnId] ?? null,
+		};
+	}
+
+	private static function stringKey(mixed $value): ?string {
+		if ($value === null || $value === '' || $value === []) {
+			return null;
+		}
+		if (is_scalar($value)) {
+			return is_bool($value) ? ($value ? 'true' : 'false') : (string)$value;
+		}
+		return json_encode($value) ?: null;
+	}
+
+	/**
+	 * The bucket a date falls in: 2026-12-18 for a day, 2026-W51 for a week, 2026-12 for a
+	 * month and 2026 for a year. A value that is no date stays as it is.
+	 */
+	public static function bucket(string $date, string $bucket): string {
+		$time = strtotime($date);
+		if ($time === false) {
+			return $date;
+		}
+		return match ($bucket) {
+			'day' => gmdate('Y-m-d', $time),
+			'week' => gmdate('o-\\WW', $time),
+			'month' => gmdate('Y-m', $time),
+			default => gmdate('Y', $time),
+		};
 	}
 
 	/**

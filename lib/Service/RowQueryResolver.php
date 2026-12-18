@@ -243,6 +243,17 @@ class RowQueryResolver {
 	}
 
 	/**
+	 * The column id a field names among the columns of a table or view: a meta field, a
+	 * technical name or a column id.
+	 *
+	 * @param Column[] $columns
+	 * @throws BadRequestError
+	 */
+	public function resolveField(string $field, array $columns): int {
+		return $this->resolveColumnId($field, $this->indexColumnsByName($columns));
+	}
+
+	/**
 	 * Meta fields take precedence over technical names; a column whose technical name is a
 	 * meta field name stays reachable by its column id.
 	 *

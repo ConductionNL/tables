@@ -20,6 +20,7 @@ use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\AggregateService;
+use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
@@ -68,7 +69,7 @@ class RowOCSControllerTest extends TestCase {
 			new RowObjectXmlShaper(),
 			new RowQueryResolver(),
 			new RowRelationExtender($this->rowService, $this->rowObjectSerializer),
-			new AggregateService($this->rowService),
+			new AggregateService($this->rowService, $this->createMock(ColumnService::class), new RowQueryResolver()),
 		);
 	}
 
