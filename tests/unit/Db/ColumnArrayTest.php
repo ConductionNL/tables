@@ -36,6 +36,7 @@ class ColumnArrayTest extends TestCase {
 		$elementColumn = $column->getElementColumn();
 
 		$this->assertSame($elementType, $column->getStorageType());
+		$this->assertSame($elementType, Column::storageTypeOf(Column::TYPE_ARRAY, $subtype));
 		$this->assertSame($elementType, $elementColumn->getType());
 		$this->assertSame($elementSubtype, $elementColumn->getSubtype());
 		$this->assertSame(Column::TYPE_ARRAY, $column->getType());
@@ -51,6 +52,12 @@ class ColumnArrayTest extends TestCase {
 		$this->assertSame(Column::TYPE_USERGROUP, $column->getStorageType());
 		$this->expectException(ValueError::class);
 		$column->getElementColumn();
+	}
+
+	public function testTheStorageTypeOfATypeAndSubtype(): void {
+		$this->assertSame(Column::TYPE_TEXT, Column::storageTypeOf(Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINE));
+		$this->assertSame(Column::TYPE_RELATION, Column::storageTypeOf(Column::TYPE_RELATION, ''));
+		$this->assertNull(Column::storageTypeOf(Column::TYPE_ARRAY, 'selection'));
 	}
 
 	public function testAnElementIsNotCheckedForUniqueness(): void {
