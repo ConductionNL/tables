@@ -190,10 +190,11 @@ class ContextNodeRelationMapper extends QBMapper {
 	}
 
 	/**
-	 * @return ContextNodeRelation[] the nodes of that type with the slug in applications with the slug, of any owner
+	 * The node of that type with the slug in the application with the slug, null when there is none.
+	 *
 	 * @throws Exception
 	 */
-	public function findAllByApplicationSlug(string $applicationSlug, string $nodeSlug, int $nodeType): array {
+	public function findByApplicationSlug(string $applicationSlug, string $nodeSlug, int $nodeType): ?ContextNodeRelation {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('r.*')
 			->from($this->tableName, 'r')
@@ -202,6 +203,6 @@ class ContextNodeRelationMapper extends QBMapper {
 			->andWhere($qb->expr()->eq('r.slug', $qb->createNamedParameter($nodeSlug)))
 			->andWhere($qb->expr()->eq('r.node_type', $qb->createNamedParameter($nodeType, IQueryBuilder::PARAM_INT)));
 
-		return $this->findEntities($qb);
+		return $this->findEntities($qb)[0] ?? null;
 	}
 }
