@@ -36,7 +36,7 @@ class PageFilterService {
 	 */
 	public function get(int $contextId, int $pageId, string $userId): array {
 		$this->assertPageOfApplication($contextId, $pageId);
-		$stored = json_decode($this->userConfig->getValueString($userId, Application::APP_ID, self::key($pageId), '[]'), true);
+		$stored = json_decode($this->userConfig->getValueString($userId, Application::APP_ID, self::key($pageId), '[]', true), true);
 		try {
 			return $this->gridWidgetTypes->sanitizeFilters('page filter', is_array($stored) ? $stored : []);
 		} catch (BadRequestError) {

@@ -88,3 +88,38 @@ export async function fetchGrouped(target, settings, groupBy, bucket = null) {
 	const response = await axios.get(generateOcsUrl('/apps/tables/api/2/' + collection + '/' + target.id + '/aggregate'), { params })
 	return response.data.ocs.data.groups
 }
+
+/**
+ * The settings a widget computes with: its own, plus the page filter when it follows it.
+ *
+ * @param {object} settings the widget's settings
+ * @param {{filters: Array}|null} pageFilter the page filter state
+ * @return {object} settings with the filters combined
+ */
+export function withPageFilter(settings, pageFilter) {
+	if (settings.pageFilter !== 'follow' || !pageFilter?.filters?.length) {
+		return settings
+	}
+	return { ...settings, filter: [...(settings.filter ?? []), ...pageFilter.filters] }
+}
+
+/**
+ * @param {number} contextId the application
+ * @param {number} pageId the page
+ * @return {Promise<Array>} the filter the user kept for the page
+ */
+export async function fetchPageFilter(contextId, pageId) {
+	const response = await axios.get(generateOcsUrl('/apps/tables/api/2/contexts/' + contextId + '/pages/' + pageId + '/filter'))
+	return response.data.ocs.data
+}
+
+/**
+ * @param {number} contextId the application
+ * @param {number} pageId the page
+ * @param {Array} filters the filter to keep, an empty list forgets it
+ * @return {Promise<Array>} the filter as kept
+ */
+export async function savePageFilter(contextId, pageId, filters) {
+	const response = await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/' + contextId + '/pages/' + pageId + '/filter'), { filters })
+	return response.data.ocs.data
+}
