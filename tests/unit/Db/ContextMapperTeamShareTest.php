@@ -78,7 +78,7 @@ class ContextMapperTeamShareTest extends DatabaseTestCase {
 
 	private function insertContext(): int {
 		$qb = $this->connectionAdapter->getQueryBuilder();
-		$qb->insert('tables_contexts_context')
+		$qb->insert('tables_applications_application')
 			->values([
 				'name' => $qb->createNamedParameter('Team application'),
 				'icon' => $qb->createNamedParameter('app'),

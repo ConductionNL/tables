@@ -48,7 +48,7 @@ class ReceiverCleanupListenerTest extends DatabaseTestCase {
 
 	protected function tearDown(): void {
 		if ($this->shareIds !== []) {
-			foreach (['tables_contexts_navigation' => 'share_id', 'tables_shares' => 'id'] as $table => $column) {
+			foreach (['tables_applications_navigation' => 'share_id', 'tables_shares' => 'id'] as $table => $column) {
 				$qb = $this->connectionAdapter->getQueryBuilder();
 				$qb->delete($table)
 					->where($qb->expr()->in($column, $qb->createNamedParameter($this->shareIds, IQueryBuilder::PARAM_INT_ARRAY)))
@@ -184,7 +184,7 @@ class ReceiverCleanupListenerTest extends DatabaseTestCase {
 	private function storedNavigation(): array {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$rows = $qb->select('share_id', 'user_id')
-			->from('tables_contexts_navigation')
+			->from('tables_applications_navigation')
 			->where($qb->expr()->in('share_id', $qb->createNamedParameter($this->shareIds, IQueryBuilder::PARAM_INT_ARRAY)))
 			->orderBy('share_id')
 			->addOrderBy('user_id')
