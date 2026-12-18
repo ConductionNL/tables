@@ -1187,7 +1187,7 @@ class TableSchemaService {
 				'childTable' => $child->title,
 				'multiple' => ($settings[Column::RELATION_MULTIPLE_ITEMS] ?? false) === true,
 				'onDelete' => (string)($settings[Column::RELATION_ON_DELETE]
-					?? ($existing !== null ? $existing->getRelationDeleteBehaviour(Column::RELATION_ON_DELETE) : Column::RELATION_DELETE_CASCADE)),
+					?? ($existing?->getRelationDeleteBehaviour(Column::RELATION_ON_DELETE) ?? Column::RELATION_DELETE_CASCADE)),
 			];
 		}
 		foreach ($child->children as $name => $grandchild) {
