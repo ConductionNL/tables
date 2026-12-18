@@ -45,6 +45,7 @@ use Psr\Log\LoggerInterface;
 /**
  * @psalm-import-type TablesRow from ResponseDefinitions
  * @psalm-import-type TablesPublicRow from ResponseDefinitions
+ * @psalm-import-type RowListCriteria from RowQueryResolver
  */
 class RowService extends SuperService {
 	private array $tmpRows = []; // holds already loaded rows as a small cache
@@ -169,37 +170,7 @@ class RowService extends SuperService {
 	 * @throws PermissionError
 	 */
 	public function findPage(RowListQuery $query, ?int $tableId, ?int $viewId, string $userId): array {
-		if ($viewId !== null) {
-			$view = $this->findViewOrFail($viewId);
-			if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)) {
-				throw new PermissionError('no read access to view id = ' . $viewId);
-			}
-			$tableId = $view->getTableId();
-			$columns = $this->inViewOrder($this->findColumns($view->getColumnIds()), $view);
-			$viewFilter = $view->getFilterArray();
-			$defaultSort = $view->getSortArray();
-			$filterUserId = $this->resolveFilterUserId($userId, $view);
-		} elseif ($tableId !== null) {
-			if (!$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
-				throw new PermissionError('no read access to table id = ' . $tableId);
-			}
-			try {
-				$table = $this->tableMapper->find($tableId);
-				$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $table);
-				$defaultSort = $table->getSortArray();
-			} catch (DoesNotExistException) {
-				throw new NotFoundError('Table not found.');
-			} catch (MultipleObjectsReturnedException|Exception $e) {
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
-			$viewFilter = [];
-			$filterUserId = $userId;
-		} else {
-			throw new InternalError('Rows are listed without a table or view.');
-		}
-
-		$criteria = $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort);
+		['tableId' => $tableId, 'columns' => $columns, 'criteria' => $criteria, 'filterUserId' => $filterUserId] = $this->resolveListing($query, $tableId, $viewId, $userId);
 		if ($criteria['matchesNothing']) {
 			return ['rows' => [], 'total' => 0, 'extendColumnIds' => $criteria['extendColumnIds']];
 		}
@@ -236,6 +207,55 @@ class RowService extends SuperService {
 			static fn (Column $column): bool => in_array($column->getId(), $returnedColumnIds, true),
 		)));
 		return ['rows' => $rows, 'total' => $total, 'extendColumnIds' => $criteria['extendColumnIds']];
+	}
+
+	/**
+	 * Checks that the user can read the rows of the table or view, and resolves the query
+	 * against the columns the user sees there, as the rows listing does.
+	 *
+	 * @return array{tableId: int, columns: Column[], criteria: RowListCriteria, filterUserId: string}
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	public function resolveListing(RowListQuery $query, ?int $tableId, ?int $viewId, string $userId): array {
+		if ($viewId !== null) {
+			$view = $this->findViewOrFail($viewId);
+			if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)) {
+				throw new PermissionError('no read access to view id = ' . $viewId);
+			}
+			$tableId = $view->getTableId();
+			$columns = $this->inViewOrder($this->findColumns($view->getColumnIds()), $view);
+			$viewFilter = $view->getFilterArray();
+			$defaultSort = $view->getSortArray();
+			$filterUserId = $this->resolveFilterUserId($userId, $view);
+		} elseif ($tableId !== null) {
+			if (!$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
+				throw new PermissionError('no read access to table id = ' . $tableId);
+			}
+			try {
+				$table = $this->tableMapper->find($tableId);
+				$columns = $this->inTableOrder($this->columnMapper->findAllByTable($tableId), $table);
+				$defaultSort = $table->getSortArray();
+			} catch (DoesNotExistException) {
+				throw new NotFoundError('Table not found.');
+			} catch (MultipleObjectsReturnedException|Exception $e) {
+				$this->logger->error($e->getMessage(), ['exception' => $e]);
+				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+			}
+			$viewFilter = [];
+			$filterUserId = $userId;
+		} else {
+			throw new InternalError('Rows are listed without a table or view.');
+		}
+
+		return [
+			'tableId' => $tableId,
+			'columns' => $columns,
+			'criteria' => $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort),
+			'filterUserId' => $filterUserId,
+		];
 	}
 
 	/**

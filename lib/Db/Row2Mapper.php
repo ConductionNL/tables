@@ -340,6 +340,24 @@ class Row2Mapper {
 	}
 
 	/**
+	 * Puts the conditions of a filter and a search of OR groups on `sleeves.id`, as the rows
+	 * listing does, so that a query over the rows of a table under the alias sleeves selects
+	 * the same rows.
+	 *
+	 * @param int[] $columnIds the columns the filter may refer to
+	 * @param array $search a list of OR groups the rows have to match as well as the filter
+	 * @throws InternalError
+	 */
+	public function addRowFilter(IQueryBuilder $qb, array $columnIds, array $filter, string $userId, array $search = []): void {
+		if ($filter === [] && $search === []) {
+			return;
+		}
+		$this->columnMapper->preloadColumns($columnIds, [...$filter, ...$search]);
+		$this->addFilterToQuery($qb, $filter, $userId);
+		$this->addFilterToQuery($qb, $search, $userId);
+	}
+
+	/**
 	 * The condition on `sleeves.id` that a filter of OR groups puts on a query, with its
 	 * placeholders resolved for the user and its parameters created on $qb.
 	 *
