@@ -20,7 +20,8 @@ use Override;
 /**
  * Installs the formats shipped with the app, and refreshes them when the app ships a new version.
  * Administrators can only enable or disable these formats, so a refresh keeps that choice. When a
- * refresh changes a rule, the failing values of the columns using the format are counted again.
+ * format is installed or a refresh changes its rule, the failing values of the columns using the
+ * format are counted again.
  *
  * A shipped format can be a synonym of another one: it names that format in aliasOf instead of
  * having a type, version and rule of its own, and is installed with the other format's. url is
@@ -71,6 +72,8 @@ class SeedCoreFormats implements IRepairStep {
 			$installedFormat = $installedFormats[$definition['technicalName']] ?? null;
 			if ($installedFormat === null) {
 				$this->formatMapper->insert($this->createFormat($definition, $now));
+				// columns imported with this format before it was shipped are checked from now on
+				$this->failingValuesCounter->recountColumnsUsingFormat($definition['type'], $definition['technicalName']);
 				continue;
 			}
 			if ($this->isCoreFormatWithoutSource($installedFormat)) {
