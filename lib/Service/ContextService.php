@@ -147,14 +147,14 @@ class ContextService {
 	 * title, opening the start page.
 	 *
 	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
-	 * @param ?string $slug unique among the owner's applications; application_{id} when null
+	 * @param ?string $slug unique on the instance; application_{id} when null
 	 * @throws Exception|PermissionError|InvalidArgumentException|BadRequestError
 	 */
 	public function create(string $name, string $iconName, string $description, array $nodes, string $ownerId, int $ownerType, ?string $slug = null): Context {
 		if ($slug !== null) {
 			$this->assertApplicationSlugValid($slug);
-			if (isset($this->contextMapper->findSlugsForOwner($ownerType, $ownerId)[$slug])) {
-				throw new BadRequestError('The slug ' . $slug . ' is already used by another application of the owner.');
+			if (isset($this->contextMapper->findSlugsWithBase($slug)[$slug])) {
+				throw new BadRequestError('The slug ' . $slug . ' is already used by another application.');
 			}
 		}
 
@@ -186,20 +186,23 @@ class ContextService {
 	}
 
 	/**
-	 * Slugs are fixed once given: a node the application keeps cannot get a new
-	 * slug. The slugs in the request are checked against the nodes the
+	 * Slugs are fixed once given: the application and a node it keeps cannot get a
+	 * new slug. A node gets another slug only by being removed and added again,
+	 * which deletes its menu items, widget sources and page placements and gives
+	 * it a new relation id. The slugs in the request are checked against the nodes the
 	 * application has after the update, before anything is written, so an added
 	 * node can take the slug of a node removed in the same request. All changes
 	 * are written in one transaction.
 	 *
 	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
+	 * @param ?string $slug the current slug of the application; another slug is refused
 	 * @throws Exception
 	 * @throws DoesNotExistException
 	 * @throws PermissionError|MultipleObjectsReturnedException|BadRequestError
 	 */
-	public function update(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes): Context {
+	public function update(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug = null): Context {
 		// a refused or failing request changes nothing
-		[$context, $changes] = $this->atomic(fn (): array => $this->updateInTransaction($contextId, $userId, $name, $iconName, $description, $nodes), $this->dbc);
+		[$context, $changes] = $this->atomic(fn (): array => $this->updateInTransaction($contextId, $userId, $name, $iconName, $description, $nodes, $slug), $this->dbc);
 		$this->auditLogService->log(Operation::ContextUpdated, 'Tables application with ID %s was updated', ['contextId' => $contextId] + $changes);
 		return $context;
 	}
@@ -209,9 +212,13 @@ class ContextService {
 	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}>|null $nodes
 	 * @throws Exception|PermissionError|NotFoundError|BadRequestError
 	 */
-	private function updateInTransaction(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes): array {
+	private function updateInTransaction(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug): array {
 		$this->contextMapper->lock($contextId);
 		$context = $this->contextMapper->findById($contextId, $userId);
+
+		if ($slug !== null && $slug !== $context->getSlug()) {
+			throw new BadRequestError('The slug of an application cannot be changed.');
+		}
 
 		if ($name !== null) {
 			$context->setName(trim($name));
@@ -502,11 +509,6 @@ class ContextService {
 			throw new BadRequestError('User does not exist');
 		}
 
-		$isOwnerChanging = $newOwnerId !== $context->getOwnerId() || $newOwnerType !== $context->getOwnerType();
-		if ($isOwnerChanging && isset($this->contextMapper->findSlugsForOwner($newOwnerType, $newOwnerId)[$context->getSlug()])) {
-			throw new BadRequestError('The new owner already has an application with the slug ' . $context->getSlug() . '.');
-		}
-
 		$oldOwnerId = $context->getOwnerId();
 		$context->setOwnerId($newOwnerId);
 		$context->setOwnerType($newOwnerType);
@@ -517,13 +519,6 @@ class ContextService {
 				$this->shareService->transferSharesForContext($contextId, $newOwnerId, $oldOwnerId);
 				return $context;
 			}, $this->dbc);
-		} catch (Exception $e) {
-			$conflict = $this->toSlugConflict($e, 'The new owner already has an application with the slug ' . $context->getSlug() . '.');
-			if ($conflict instanceof BadRequestError) {
-				throw $conflict;
-			}
-			$this->logger->error('Failed to transfer context ownership: ' . $e->getMessage(), ['exception' => $e]);
-			throw new InternalError('Failed to transfer context ownership: ' . $e->getMessage());
 		} catch (\Exception $e) {
 			$this->logger->error('Failed to transfer context ownership: ' . $e->getMessage(), ['exception' => $e]);
 			throw new InternalError('Failed to transfer context ownership: ' . $e->getMessage());
@@ -713,17 +708,15 @@ class ContextService {
 			try {
 				$this->contextMapper->insert($context);
 			} catch (Exception $e) {
-				throw $this->toSlugConflict($e, 'The slug ' . $slug . ' is already used by another application of the owner.');
+				throw $this->toSlugConflict($e, 'The slug ' . $slug . ' is already used by another application.');
 			}
 			return;
 		}
 
 		$context->setSlug('_' . bin2hex(random_bytes(16)));
 		$this->contextMapper->insert($context);
-		$context->setSlug(self::uniqueSlug(
-			Context::DEFAULT_SLUG_PREFIX . $context->getId(),
-			$this->contextMapper->findSlugsForOwner($context->getOwnerType(), $context->getOwnerId()),
-		));
+		$defaultSlug = Context::DEFAULT_SLUG_PREFIX . $context->getId();
+		$context->setSlug(self::uniqueSlug($defaultSlug, $this->contextMapper->findSlugsWithBase($defaultSlug)));
 		$this->contextMapper->update($context);
 	}
 
@@ -821,15 +814,21 @@ class ContextService {
 	}
 
 	/**
-	 * The requested application slug when it is valid, unreserved and free, else null.
+	 * The requested application slug when it is valid and unreserved, with the
+	 * lowest free suffix when another application has it. Null when it is invalid
+	 * or reserved, or when its suffixed form is too long or reserved.
 	 *
-	 * @param array<string, true> $taken
+	 * @throws Exception
 	 */
-	private static function availableApplicationSlug(mixed $requested, array $taken): ?string {
-		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || Context::isDefaultSlug($requested) || isset($taken[$requested])) {
+	private function importableApplicationSlug(mixed $requested): ?string {
+		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || Context::isDefaultSlug($requested)) {
 			return null;
 		}
-		return $requested;
+		$slug = self::uniqueSlug($requested, $this->contextMapper->findSlugsWithBase($requested));
+		if (!TechnicalNameValidator::isValid($slug) || Context::isDefaultSlug($slug)) {
+			return null;
+		}
+		return $slug;
 	}
 
 	/**
@@ -975,10 +974,7 @@ class ContextService {
 		$newContext->setDescription($context['description'] ?? '');
 		$newContext->setOwnerId($table->getOwnership() ?? '');
 		$newContext->setOwnerType($context['ownerType'] ?? 0);
-		$this->insertContext($newContext, self::availableApplicationSlug(
-			$context['slug'] ?? null,
-			$this->contextMapper->findSlugsForOwner($newContext->getOwnerType(), $newContext->getOwnerId()),
-		));
+		$this->insertContext($newContext, $this->importableApplicationSlug($context['slug'] ?? null));
 
 		// insert nodes
 		$nodeRelMap = [];
@@ -1526,11 +1522,7 @@ class ContextService {
 		// every table and view of the scheme exists now, also the views added to changed tables
 		$tableService->resolveRelations($pendingRelations, $userId, $importedNodes);
 
-		$context = $this->contextMapper->findById($contextId, $userId);
-		$currentNodeSlugs = [];
-		foreach ($context->getNodes() ?? [] as $currentNode) {
-			$currentNodeSlugs[sprintf('t%di%d', $currentNode['node_type'], $currentNode['node_id'])] = $currentNode['slug'];
-		}
+		$currentNodes = $this->contextMapper->findById($contextId, $userId)->getNodes() ?? [];
 
 		// Resolve node ids for the new tables and views
 		$resolvedNodes = [];
@@ -1556,26 +1548,25 @@ class ContextService {
 			$name,
 			$iconName,
 			$description,
-			$this->withImportableNodeSlugs($resolvedNodes, $currentNodeSlugs),
+			$this->withImportableNodeSlugs($resolvedNodes, $currentNodes),
 		);
 	}
 
 	/**
 	 * Nodes the application already has keep their slug. A new node takes the
-	 * slug from the scheme when it is valid, unreserved and free, else it gets the default.
+	 * slug from the scheme when it is valid, unreserved and not kept by another
+	 * relation of the application, else it gets the default.
 	 * A node the scheme lists more than once is imported once, with its last entry and at its place.
 	 *
 	 * @param list<array{id: int, type: int, permissions: int, slug: mixed}> $nodes
-	 * @param array<string, string> $currentNodeSlugs
+	 * @param array<int, array{id: int, node_id: int, node_type: int, permissions: int, slug: ?string}> $currentNodes the relations of the application by id
 	 * @return list<array{id: int, type: int, permissions: int, slug?: string}>
 	 */
-	private function withImportableNodeSlugs(array $nodes, array $currentNodeSlugs): array {
-		$takenSlugs = [];
-		foreach ($nodes as $node) {
-			$key = sprintf('t%di%d', $node['type'], $node['id']);
-			if (isset($currentNodeSlugs[$key])) {
-				$takenSlugs[$currentNodeSlugs[$key]] = true;
-			}
+	private function withImportableNodeSlugs(array $nodes, array $currentNodes): array {
+		$takenSlugs = self::slugsKeptByImport($currentNodes, $nodes);
+		$currentKeys = [];
+		foreach ($currentNodes as $currentNode) {
+			$currentKeys[sprintf('t%di%d', $currentNode['node_type'], $currentNode['node_id'])] = true;
 		}
 
 		// the update takes every node only once, so a node listed more than once keeps its last entry, values and position
@@ -1590,7 +1581,7 @@ class ContextService {
 		foreach ($nodesByKey as $key => $node) {
 			$requestedSlug = $node['slug'];
 			unset($node['slug']);
-			$isNew = !isset($currentNodeSlugs[$key]);
+			$isNew = !isset($currentKeys[$key]);
 			$slug = $isNew ? self::availableNodeSlug($requestedSlug, $takenSlugs) : null;
 			if ($slug !== null) {
 				$node['slug'] = $slug;
@@ -1599,5 +1590,36 @@ class ContextService {
 			$importableNodes[] = $node;
 		}
 		return $importableNodes;
+	}
+
+	/**
+	 * The slugs of the relations that stay in the application after the import.
+	 * The update removes the relation of a node the scheme does not list, but
+	 * only when the application has one relation to it: of several relations to
+	 * one node it resolves only one, so their slugs all count as kept.
+	 *
+	 * @param array<int, array{id: int, node_id: int, node_type: int, permissions: int, slug: ?string}> $currentNodes
+	 * @param list<array{id: int, type: int, permissions: int, slug: mixed}> $nodes
+	 * @return array<string, true>
+	 */
+	private static function slugsKeptByImport(array $currentNodes, array $nodes): array {
+		$listedKeys = [];
+		foreach ($nodes as $node) {
+			$listedKeys[sprintf('t%di%d', $node['type'], $node['id'])] = true;
+		}
+		$relationCounts = [];
+		foreach ($currentNodes as $currentNode) {
+			$key = sprintf('t%di%d', $currentNode['node_type'], $currentNode['node_id']);
+			$relationCounts[$key] = ($relationCounts[$key] ?? 0) + 1;
+		}
+
+		$keptSlugs = [];
+		foreach ($currentNodes as $currentNode) {
+			$key = sprintf('t%di%d', $currentNode['node_type'], $currentNode['node_id']);
+			if ($currentNode['slug'] !== null && (isset($listedKeys[$key]) || $relationCounts[$key] > 1)) {
+				$keptSlugs[$currentNode['slug']] = true;
+			}
+		}
+		return $keptSlugs;
 	}
 }
