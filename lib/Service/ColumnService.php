@@ -532,7 +532,8 @@ class ColumnService extends SuperService {
 	/**
 	 * Only text line and plain number columns can have a format, and a newly set format has to be
 	 * installed, enabled and meant for the column's type. Only imports may set a format that is not
-	 * installed, so nothing is lost; the column is then broken.
+	 * installed, so nothing is lost; the column is then broken. Like importColumn(), an import drops a
+	 * format name too long to store, as it names no format anywhere.
 	 *
 	 * @throws BadRequestError
 	 */
@@ -544,6 +545,10 @@ class ColumnService extends SuperService {
 		if (!Column::acceptsFormat($column->getType(), $column->getSubtype())) {
 			$translatedMessage = $this->l->t('Only text line and plain number columns can have a format.');
 			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+		}
+		if ($formatIsNew && $allowMissingFormat && mb_strlen($format) > self::FORMAT_NAME_MAX_LENGTH) {
+			$column->setFormat(null);
+			return;
 		}
 		if ($formatIsNew && !$allowMissingFormat && $this->formatService->findUsableFormat($format, $column->getType()) === null) {
 			$translatedMessage = $this->l->t('There is no format %1$s for columns of type %2$s.', [$format, $column->getType()]);
