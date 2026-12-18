@@ -75,6 +75,31 @@ class CountFailingValuesTest extends DatabaseTestCase {
 		$this->assertTrue($stored->getFailingValuesCountPending());
 	}
 
+	public function testTheNewerCountIsStoredWhenTheFormatChangedWhileCounting(): void {
+		$column = $this->insertColumn('email', true);
+		$counts = [4, 7];
+		$this->validator->expects($this->exactly(2))->method('countFailingValues')->willReturnCallback(function () use ($column, &$counts): int {
+			if (count($counts) === 2) {
+				// the rule of the format changes while the first job counts
+				$this->assertContains($column->getId(), $this->mapper->markFailingValuesCountPendingForFormat(Column::TYPE_TEXT, 'email'));
+			}
+			return array_shift($counts);
+		});
+
+		$this->runJob($column->getId());
+
+		$stored = $this->mapper->findUncached($column->getId());
+		$this->assertNull($stored->getFailingValuesCount());
+		$this->assertTrue($stored->getFailingValuesCountPending());
+
+		// the job queued for the change of the format
+		$this->runJob($column->getId());
+
+		$stored = $this->mapper->findUncached($column->getId());
+		$this->assertSame(7, $stored->getFailingValuesCount());
+		$this->assertFalse($stored->getFailingValuesCountPending());
+	}
+
 	public function testAFailedCountLeavesTheColumnWithoutACount(): void {
 		$column = $this->insertColumn('email', true);
 		$this->validator->method('countFailingValues')->willThrowException(new \OCP\DB\Exception('The cells cannot be read'));
@@ -111,8 +136,10 @@ class CountFailingValuesTest extends DatabaseTestCase {
 			$stored = $this->mapper->findUncached($column->getId());
 			$this->assertNull($stored->getFailingValuesCount());
 			$this->assertTrue($stored->getFailingValuesCountPending());
+			$this->assertSame(1, $stored->getFailingValuesCountGeneration());
 		}
 		$this->assertSame(1, $this->mapper->findUncached($other->getId())->getFailingValuesCount());
+		$this->assertSame(0, $this->mapper->findUncached($other->getId())->getFailingValuesCountGeneration());
 	}
 
 	public function testCountsTheCellsOfAnArrayOverItsLimitWithTheFailingElements(): void {
