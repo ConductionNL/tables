@@ -9808,7 +9808,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description No query, variables that are no object or no valid JSON, or the slug matches applications of several owners */
+            /** @description No query, or variables that are no object or no valid JSON */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

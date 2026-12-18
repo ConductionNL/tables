@@ -18993,7 +18993,7 @@
                         }
                     },
                     "400": {
-                        "description": "No query, variables that are no object or no valid JSON, or the slug matches applications of several owners",
+                        "description": "No query, or variables that are no object or no valid JSON",
                         "content": {
                             "application/json": {
                                 "schema": {
