@@ -98,6 +98,8 @@ use ValueError;
  * @method setFailingValuesCount(?int $failingValuesCount)
  * @method getFailingValuesCountPending(): ?bool
  * @method setFailingValuesCountPending(?bool $failingValuesCountPending)
+ * @method getFailingValuesCountGeneration(): ?int
+ * @method setFailingValuesCountGeneration(?int $failingValuesCountGeneration)
  */
 class Column extends EntitySuper implements JsonSerializable {
 	// Meta column types
@@ -223,6 +225,8 @@ class Column extends EntitySuper implements JsonSerializable {
 	// background job last counted them; null when there was nothing to check or no count
 	protected ?int $failingValuesCount = null;
 	protected ?bool $failingValuesCountPending = null;
+	// raised each time the column is marked pending; a count is only stored for the mark it was made for
+	protected ?int $failingValuesCountGeneration = null;
 
 	// virtual properties
 	protected ?string $createdByDisplayName = null;
@@ -264,6 +268,7 @@ class Column extends EntitySuper implements JsonSerializable {
 		$this->addType('broken', 'boolean');
 		$this->addType('failingValuesCount', 'integer');
 		$this->addType('failingValuesCountPending', 'boolean');
+		$this->addType('failingValuesCountGeneration', 'integer');
 	}
 
 	public static function isValidMetaTypeId(int $metaTypeId): bool {
