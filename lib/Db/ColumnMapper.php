@@ -288,13 +288,26 @@ class ColumnMapper extends QBMapper {
 	}
 
 	/**
-	 * Clears the failing-values count of every column of this type that uses the format and marks
-	 * it pending.
+	 * Clears the failing-values count of every column of this type that uses the format, marks it
+	 * pending and raises its generation, so a count that is still running for it is not stored.
+	 *
+	 * The columns are marked before they are listed: a column that starts using the format in
+	 * between marks itself, and one that stops using it is still counted once more.
 	 *
 	 * @return list<int> the ids of those columns
 	 * @throws Exception
 	 */
 	public function markFailingValuesCountPendingForFormat(string $type, string $technicalName): array {
+		$update = $this->db->getQueryBuilder();
+		$generation = $update->getColumnName('failing_values_count_generation');
+		$update->update($this->table)
+			->set('failing_values_count', $update->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->set('failing_values_count_pending', $update->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			->set('failing_values_count_generation', $update->createFunction('COALESCE(' . $generation . ', 0) + 1'))
+			->where($update->expr()->eq('type', $update->createNamedParameter($type)))
+			->andWhere($update->expr()->eq('format', $update->createNamedParameter($technicalName)));
+		$update->executeStatement();
+
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id')
 			->from($this->table)
@@ -309,23 +322,14 @@ class ColumnMapper extends QBMapper {
 		} finally {
 			$result->closeCursor();
 		}
-
-		foreach (array_chunk($ids, 1000) as $chunk) {
-			$update = $this->db->getQueryBuilder();
-			$update->update($this->table)
-				->set('failing_values_count', $update->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
-				->set('failing_values_count_pending', $update->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
-				->where($update->expr()->in('id', $update->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
-			$update->executeStatement();
-		}
 		return $ids;
 	}
 
 	/**
 	 * Stores the failing-values count of a column and clears its pending mark, but only while the
 	 * column still checks its values the way it did when they were counted: its type, subtype,
-	 * format and allowed pattern are unchanged. Otherwise a newer count is queued and the column
-	 * stays pending.
+	 * format and allowed pattern are unchanged, and it was not marked pending again (for a change of
+	 * its format) since. Otherwise a newer count is queued and the column stays pending.
 	 *
 	 * @throws Exception
 	 */
@@ -342,10 +346,11 @@ class ColumnMapper extends QBMapper {
 			'subtype' => $countedColumn->getSubtype(),
 			'format' => $countedColumn->getFormat(),
 			'text_allowed_pattern' => $countedColumn->getTextAllowedPattern(),
+			'failing_values_count_generation' => $countedColumn->getFailingValuesCountGeneration(),
 		] as $field => $value) {
 			$qb->andWhere($value === null
 				? $qb->expr()->isNull($field)
-				: $qb->expr()->eq($field, $qb->createNamedParameter($value)));
+				: $qb->expr()->eq($field, $qb->createNamedParameter($value, is_int($value) ? IQueryBuilder::PARAM_INT : IQueryBuilder::PARAM_STR)));
 		}
 		$qb->executeStatement();
 	}
