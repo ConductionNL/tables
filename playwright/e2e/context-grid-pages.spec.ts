@@ -693,4 +693,28 @@ test.describe('Grid pages of an application', () => {
 		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
 		await expect(page.getByRole('separator', { name: 'Contacts' })).toBeVisible()
 	})
+
+	test('A label shows its text once, without a widget title', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'label table')
+		const contextId = await createApplicationViaApi(page.request, user, 'label app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Labels')
+		await openApplication(page, contextId, `/page/${pageId}`)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await pickOption(page, 'addWidgetType', 'Label')
+		await dialog.locator('[data-cy="widgetFieldText"] input').fill('Open cases')
+		await pickOption(page, 'widgetFieldSize', 'Large')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+
+		await page.reload()
+		await expect(page.locator('.label-widget--large')).toHaveText('Open cases', { timeout: 30000 })
+		await expect(page.getByText('Open cases')).toHaveCount(1)
+	})
 })

@@ -44,6 +44,12 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
 	}
 
+	public function testALabelNeedsItsTextAndDefaultsToNormalSize(): void {
+		$this->assertSame(['text' => 'Open cases', 'size' => 'normal', 'textAlign' => 'start'], $this->types->sanitizeSettings('label', ['text' => 'Open cases']));
+		$this->assertSame(['text' => 'Open cases', 'size' => 'large', 'textAlign' => 'center'], $this->types->sanitizeSettings('label', ['text' => 'Open cases', 'size' => 'large', 'textAlign' => 'center', 'color' => '#000']));
+		$this->assertFalse($this->types->get('label')['hasSource']);
+	}
+
 	public function testTheDividerIsAFullWidthLineByDefault(): void {
 		$divider = $this->types->get('divider');
 		$this->assertSame([GridWidgetTypes::GRID_COLUMNS, GridWidgetTypes::DIVIDER_HEIGHT, false], [$divider['defaultWidth'], $divider['defaultHeight'], $divider['hasSource']]);
@@ -81,6 +87,8 @@ class GridWidgetTypesTest extends TestCase {
 			'text not a string' => ['text', ['text' => 3], 'text.text must be a string'],
 			'a free color' => ['header', ['heading' => 'A', 'color' => '#123456'], 'header.color must be one of'],
 			'alignment unknown' => ['header', ['heading' => 'A', 'textAlign' => 'left'], 'header.textAlign must be one of'],
+			'a label without text' => ['label', ['text' => ' '], 'label.text is required'],
+			'a label size unknown' => ['label', ['text' => 'A', 'size' => 'huge'], 'label.size must be one of'],
 			'a divider style unknown' => ['divider', ['style' => 'double'], 'divider.style must be one of'],
 			'a divider line style unknown' => ['divider', ['lineStyle' => 'wavy'], 'divider.lineStyle must be one of'],
 			'a divider heading that is not text' => ['divider', ['heading' => ['x']], 'divider.heading must be a string'],

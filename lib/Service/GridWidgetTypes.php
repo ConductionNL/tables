@@ -34,6 +34,7 @@ class GridWidgetTypes {
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
 	public const TYPE_DIVIDER = 'divider';
+	public const TYPE_LABEL = 'label';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -112,6 +113,25 @@ class GridWidgetTypes {
 				'defaultHeight' => self::TABLES_HEIGHT,
 				'hasSource' => false,
 				'settings' => [],
+			],
+			self::TYPE_LABEL => [
+				'type' => self::TYPE_LABEL,
+				'title' => $this->l10n->t('Label'),
+				'defaultWidth' => 4,
+				'defaultHeight' => 1,
+				'hasSource' => false,
+				'settings' => [
+					'text' => ['type' => 'string', 'title' => $this->l10n->t('Text'), 'default' => '', 'required' => true],
+					'size' => ['type' => 'enum', 'title' => $this->l10n->t('Size'), 'default' => 'normal', 'options' => [
+						['value' => 'normal', 'label' => $this->l10n->t('Normal')],
+						['value' => 'large', 'label' => $this->l10n->t('Large')],
+					]],
+					'textAlign' => ['type' => 'enum', 'title' => $this->l10n->t('Text alignment'), 'default' => 'start', 'options' => [
+						['value' => 'start', 'label' => $this->l10n->t('Start')],
+						['value' => 'center', 'label' => $this->l10n->t('Centered')],
+						['value' => 'end', 'label' => $this->l10n->t('End')],
+					]],
+				],
 			],
 			self::TYPE_DIVIDER => [
 				'type' => self::TYPE_DIVIDER,
