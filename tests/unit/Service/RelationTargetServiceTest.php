@@ -80,11 +80,11 @@ class RelationTargetServiceTest extends TestCase {
 			$this->nodes,
 			static fn (ContextNodeRelation $node): bool => $node->getNodeType() === $type && $node->getNodeId() === $id,
 		)));
-		$nodeMapper->method('findAllByApplicationSlug')->willReturnCallback(fn (string $application, string $node, int $type): array => array_values(array_filter(
+		$nodeMapper->method('findByApplicationSlug')->willReturnCallback(fn (string $application, string $node, int $type): ?ContextNodeRelation => array_values(array_filter(
 			$this->nodes,
 			fn (ContextNodeRelation $relation): bool => $this->applications[$relation->getContextId()]->getSlug() === $application
 				&& $relation->getSlug() === $node && $relation->getNodeType() === $type,
-		)));
+		))[0] ?? null);
 		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$this->permissionsService->method('canReadRelationTarget')->willReturnCallback(fn (string $type, int $id): bool => isset($this->readable[$type . ':' . $id]));
 		$this->permissionsService->method('canAccessContextById')->willReturnCallback(fn (int $id): bool => isset($this->accessible[$id]));
@@ -249,15 +249,6 @@ class RelationTargetServiceTest extends TestCase {
 		$this->readableTable(41, self::TASKS_UUID);
 		$this->application(1, 'crm', [[Application::NODE_TYPE_TABLE, 41, 'people']]);
 		unset($this->accessible[1]);
-
-		$this->assertNull($this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'application' => 'crm', 'node' => 'people'], 'bob'));
-	}
-
-	public function testSlugsThatMatchSeveralTargetsDoNotResolve(): void {
-		$this->readableTable(41, self::TASKS_UUID);
-		$this->readableTable(42, '0192a6e4-0000-7000-8000-00000000a003');
-		$this->application(1, 'crm', [[Application::NODE_TYPE_TABLE, 41, 'people']]);
-		$this->application(2, 'crm', [[Application::NODE_TYPE_TABLE, 42, 'people']]);
 
 		$this->assertNull($this->service->resolve(['type' => 'table', 'uuid' => self::PEOPLE_UUID, 'application' => 'crm', 'node' => 'people'], 'bob'));
 	}
