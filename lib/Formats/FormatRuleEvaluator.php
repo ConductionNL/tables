@@ -93,6 +93,19 @@ class FormatRuleEvaluator {
 	}
 
 	/**
+	 * A pattern has to mean the same in the browser and on the server, and compile in both.
+	 *
+	 * @throws FormatRuleError
+	 */
+	public function assertPortablePattern(string $pattern, string $flags = ''): void {
+		$incompatibility = PortablePatternCheck::findIncompatibility($pattern, $flags);
+		if ($incompatibility !== null) {
+			throw new FormatRuleError('The pattern ' . $pattern . ' uses ' . $incompatibility . ', which browsers cannot run the same way.');
+		}
+		self::matchPattern('', $pattern, $flags);
+	}
+
+	/**
 	 * @throws FormatRuleError
 	 */
 	private function assertValidLogic(mixed $logic): void {
@@ -111,7 +124,7 @@ class FormatRuleEvaluator {
 		}
 		$arguments = is_array($logic[$operation]) && !JsonLogic::is_logic($logic[$operation]) ? $logic[$operation] : [$logic[$operation]];
 		if ($operation === 'match' && isset($arguments[1]) && is_string($arguments[1])) {
-			self::matchPattern('', $arguments[1], is_string($arguments[2] ?? null) ? $arguments[2] : '');
+			$this->assertPortablePattern($arguments[1], is_string($arguments[2] ?? null) ? $arguments[2] : '');
 		}
 		foreach ($arguments as $argument) {
 			$this->assertValidLogic($argument);
@@ -136,8 +149,9 @@ class FormatRuleEvaluator {
 	}
 
 	/**
-	 * Whether a string value matches an unanchored pattern. $ only matches at the very end, as in
-	 * JavaScript, unless the m flag is given. Values that are not strings never match.
+	 * Whether a string value matches an unanchored pattern, the way JavaScript matches it: a
+	 * portable pattern is rewritten by PortablePatternCheck::toPcre() first. $ only matches at the
+	 * very end unless the m flag is given. Values that are not strings never match.
 	 *
 	 * @throws FormatRuleError
 	 */
@@ -152,11 +166,12 @@ class FormatRuleEvaluator {
 			return false;
 		}
 
+		[$pcrePattern, $pcreFlags] = PortablePatternCheck::toPcre($pattern, $flags) ?? [$pattern, $flags];
 		$previousBacktrackLimit = ini_get('pcre.backtrack_limit');
 		$backtrackLimit = $previousBacktrackLimit === false ? self::PATTERN_BACKTRACK_LIMIT : min((int)$previousBacktrackLimit, self::PATTERN_BACKTRACK_LIMIT);
 		ini_set('pcre.backtrack_limit', (string)$backtrackLimit);
 		try {
-			$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pattern . self::PATTERN_DELIMITER . 'D' . $flags, $value);
+			$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pcrePattern . self::PATTERN_DELIMITER . 'D' . $pcreFlags, $value);
 		} finally {
 			if ($previousBacktrackLimit !== false) {
 				ini_set('pcre.backtrack_limit', $previousBacktrackLimit);
