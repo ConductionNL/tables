@@ -222,6 +222,42 @@ class RowObjectSerializerTest extends TestCase {
 		$this->assertSame($expected, $written);
 	}
 
+	private function givenMultiRelation(): void {
+		$parents = $this->column(11, Column::TYPE_RELATION, '', 'parents');
+		$parents->setCustomSettings(json_encode([Column::RELATION_MULTIPLE_ITEMS => true]));
+		$this->columns[11] = $parents;
+	}
+
+	public function testSeveralTargetsBecomeTheRowIdsOfTheTargetsInOrder(): void {
+		$this->givenMultiRelation();
+		$this->rowSleeveMapper->expects($this->once())
+			->method('findExistingIds')
+			->with([44, 43, 42])
+			->willReturn([42 => true, 43 => true]);
+
+		$object = $this->serializer->serialize($this->row([11 => [44, 43, 42]], [11]));
+
+		// a target that no longer exists is left out
+		$this->assertSame([43, 42], $object['parents']);
+	}
+
+	public function testARelationWithoutTargetsIsAnEmptyList(): void {
+		$this->givenMultiRelation();
+
+		$this->assertSame([], $this->serializer->serialize($this->row([], [11]))['parents']);
+	}
+
+	public function testSeveralTargetsReadCanBeWrittenBackUnchanged(): void {
+		$this->givenMultiRelation();
+		$this->rowSleeveMapper->method('findExistingIds')->willReturn([42 => true, 43 => true]);
+		$converter = new RowObjectInputConverter($this->instanceTimezone, $this->serializer);
+		$object = $this->serializer->serialize($this->row([11 => [42, 43]], [11]));
+
+		$this->assertSame(['parents' => true], $converter->findValuesAsRead(['parents' => $object['parents']], ['parents' => $this->columns[11]], [11 => [42, 43]]));
+		$this->assertSame([], $converter->findValuesAsRead(['parents' => [43, 42]], ['parents' => $this->columns[11]], [11 => [42, 43]]), 'the order counts');
+		$this->assertSame(['parents' => true], $converter->findValuesAsRead(['parents' => []], ['parents' => $this->columns[11]], [11 => []]));
+	}
+
 	public static function checkboxProvider(): array {
 		return [
 			'checked' => ['true', true],

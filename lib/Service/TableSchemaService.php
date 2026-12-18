@@ -527,14 +527,16 @@ class TableSchemaService {
 	}
 
 	/**
-	 * Whether a text column with a format could use the allowed pattern, as ColumnService checks
-	 * when the column changes.
+	 * Whether a text column, or an array of text, with a format could use the allowed pattern, as
+	 * ColumnService checks when the column changes.
 	 *
 	 * @param array<string, mixed> $column
 	 */
 	private function hasUsablePattern(array $column): bool {
 		$pattern = $column['textAllowedPattern'] ?? null;
-		if ($column['type'] !== Column::TYPE_TEXT || !is_string($column['format'] ?? null) || !is_string($pattern) || $pattern === '') {
+		// an array of text lines checks its elements against the pattern as well
+		$storageType = Column::storageTypeOf((string)$column['type'], (string)$column['subtype']);
+		if ($storageType !== Column::TYPE_TEXT || !is_string($column['format'] ?? null) || !is_string($pattern) || $pattern === '') {
 			return true;
 		}
 		try {
@@ -644,7 +646,8 @@ class TableSchemaService {
 	}
 
 	/**
-	 * The technical names of the columns whose format will not be installed after the import.
+	 * The technical names of the columns whose format will not be installed after the import. The
+	 * format of an array column is one for the type of its elements.
 	 *
 	 * @param list<array<string, mixed>> $columns
 	 * @param list<string> $installed formats the import would install, which a preview does not yet have
@@ -655,8 +658,9 @@ class TableSchemaService {
 		$broken = [];
 		foreach ($columns as $column) {
 			$formatName = $column['format'];
+			$type = Column::storageTypeOf((string)$column['type'], (string)$column['subtype']) ?? (string)$column['type'];
 			try {
-				$usable = !is_string($formatName) || in_array($formatName, $installed, true) || $this->formatService->findUsableFormat($formatName, (string)$column['type']) !== null;
+				$usable = !is_string($formatName) || in_array($formatName, $installed, true) || $this->formatService->findUsableFormat($formatName, $type) !== null;
 			} catch (Exception $e) {
 				throw new InternalError($e->getMessage(), 0, $e);
 			}

@@ -16,11 +16,13 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\Model\ArrayColumnSettings;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ShareService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -447,6 +449,81 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 			);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
+		}
+		return new DataResponse($column->jsonSerialize());
+	}
+
+	/**
+	 * [api v2] Create new array column
+	 *
+	 * Cells of an array column hold a list of values of one element type, in order and with
+	 * duplicates. The elements are validated as values of that type, and against the column's
+	 * format, which text line and number elements can have.
+	 *
+	 * @param int $baseNodeId Context of the column creation
+	 * @param string $title Title
+	 * @param 'text-line'|'number'|'datetime'|'datetime-date'|'datetime-time' $subtype Type of the elements
+	 * @param string|null $technicalName Technical name, generated from the id when not given
+	 * @param int|null $numberDecimals Decimals of number elements
+	 * @param string|null $description Description
+	 * @param list<int>|null $selectedViewIds View IDs where this columns
+	 *                                        should be added
+	 * @param boolean $mandatory Is mandatory: a cell needs at least one element
+	 * @param 'table'|'view' $baseNodeType Context type of the column creation
+	 * @param array<string, mixed> $customSettings Custom settings for the
+	 *                                             column, such as arrayMaxItems, the number of elements a cell can hold (1 to 1000, 100 when not given)
+	 * @param string|null $valueFormat Technical name of the format that every element is checked against
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column created
+	 * 400: Invalid request data
+	 * 403: No permission
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function createArrayColumn(int $baseNodeId, string $title, string $subtype, ?string $technicalName = null, ?int $numberDecimals = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = [], ?string $valueFormat = null): DataResponse {
+		try {
+			$arraySettings = ArrayColumnSettings::createFromInput($subtype, $customSettings);
+		} catch (\InvalidArgumentException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+		}
+		if ($numberDecimals !== null && $arraySettings->elementType !== ColumnType::NUMBER->value) {
+			return new DataResponse(['message' => 'numberDecimals only applies to number elements.'], Http::STATUS_BAD_REQUEST);
+		}
+
+		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
+		$viewId = $baseNodeType === 'view' ? $baseNodeId : null;
+		try {
+			$column = $this->service->create(
+				$this->userId,
+				$tableId,
+				$viewId,
+				new ColumnDto(
+					title: $title,
+					technicalName: $technicalName,
+					type: ColumnType::ARRAY->value,
+					subtype: $arraySettings->elementType,
+					mandatory: $mandatory,
+					description: $description,
+					numberDecimals: $numberDecimals,
+					customSettings: json_encode($customSettings),
+					format: $valueFormat,
+				),
+				$selectedViewIds
+			);
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (InternalError $e) {
+			return $this->handleError($e);
 		}
 		return new DataResponse($column->jsonSerialize());
 	}
