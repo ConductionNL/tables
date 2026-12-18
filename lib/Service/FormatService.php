@@ -19,6 +19,7 @@ use OCA\Tables\Errors\FormatRuleError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Formats\FormatLabelTranslator;
 use OCA\Tables\Formats\FormatRuleEvaluator;
+use OCA\Tables\Formats\PackFormat;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -58,14 +59,6 @@ class FormatService {
 	}
 
 	/**
-	 * Lets the next lookup read the formats from the database again, for processes such as
-	 * background jobs that outlive a request.
-	 */
-	public function forgetEnabledFormats(): void {
-		$this->enabledFormats = null;
-	}
-
-	/**
 	 * The enabled format with this technical name that applies to the column type, if there is one.
 	 *
 	 * @throws Exception
@@ -73,6 +66,30 @@ class FormatService {
 	public function findUsableFormat(string $technicalName, string $columnType): ?Format {
 		$format = $this->getEnabledFormats()[$technicalName] ?? null;
 		return $format?->getType() === $columnType ? $format : null;
+	}
+
+	/**
+	 * Formats that were installed or changed without this service, as format packs and schemas
+	 * do, or by another process, as a background job may find, are read again on the next lookup.
+	 */
+	public function forgetEnabledFormats(): void {
+		$this->enabledFormats = null;
+	}
+
+	/**
+	 * Checks a definition from elsewhere, such as a JSON Schema, as create() checks a new format,
+	 * except that a format with that name may already be installed.
+	 *
+	 * @throws BadRequestError
+	 */
+	public function assertValidDefinition(PackFormat $definition): void {
+		$this->assertTechnicalNameForm($definition->technicalName);
+		if (!Column::supportsFormats($definition->type)) {
+			throw $this->badRequest($this->l->t('Formats can only be made for columns of type text or number.'));
+		}
+		$format = new Format();
+		$format->setType($definition->type);
+		$this->applyDefinition($format, $definition->label, $definition->rule, $definition->example, $definition->version);
 	}
 
 	/**
@@ -334,13 +351,20 @@ class FormatService {
 	 * @throws Exception
 	 */
 	private function assertValidTechnicalName(string $technicalName): void {
-		if (strlen($technicalName) > self::TECHNICAL_NAME_MAX_LENGTH || preg_match(self::TECHNICAL_NAME_PATTERN, $technicalName) !== 1) {
-			throw $this->badRequest($this->l->t('The technical name must start with a letter, contain only lowercase letters, digits, underscores, hyphens and dots that separate a namespace, and be at most %1$s characters long.', [self::TECHNICAL_NAME_MAX_LENGTH]));
-		}
+		$this->assertTechnicalNameForm($technicalName);
 		foreach ($this->formatMapper->findAll() as $format) {
 			if ($format->getTechnicalName() === $technicalName) {
 				throw $this->badRequest($this->l->t('A format named %1$s already exists.', [$technicalName]));
 			}
+		}
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function assertTechnicalNameForm(string $technicalName): void {
+		if (strlen($technicalName) > self::TECHNICAL_NAME_MAX_LENGTH || preg_match(self::TECHNICAL_NAME_PATTERN, $technicalName) !== 1) {
+			throw $this->badRequest($this->l->t('The technical name must start with a letter, contain only lowercase letters, digits, underscores, hyphens and dots that separate a namespace, and be at most %1$s characters long.', [self::TECHNICAL_NAME_MAX_LENGTH]));
 		}
 	}
 
