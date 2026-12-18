@@ -20,6 +20,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowDeleteRefusedError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCA\Tables\ResponseDefinitions;
@@ -254,12 +255,18 @@ class Api1Controller extends ApiController {
 	/**
 	 * Delete a table
 	 *
+	 * The relation columns of other tables that point at the table's rows decide what happens to
+	 * their rows, through relationOnTargetDelete: unlink (the default) removes the link, cascade
+	 * deletes the linking rows as well, restrict refuses the delete. The table's own relation
+	 * columns go with it. When the delete is refused, nothing is deleted.
+	 *
 	 * @param int $tableId Table ID
-	 * @return DataResponse<Http::STATUS_OK, TablesTable, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesTable, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, array{message: string}, array{}>
 	 *
 	 * 200: Deleted table returned
-	 * 403: No permissions
+	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -269,6 +276,8 @@ class Api1Controller extends ApiController {
 	public function deleteTable(int $tableId): DataResponse {
 		try {
 			return new DataResponse($this->tableService->delete($tableId)->jsonSerialize());
+		} catch (RowDeleteRefusedError $e) {
+			return $this->handleRowDeleteRefusedError($e);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -927,7 +936,7 @@ class Api1Controller extends ApiController {
 	 * @param bool|null $usergroupSelectTeams Can select teams, if column type is usergroup
 	 * @param bool|null $usergroupShowUserStatus Whether to show the user's status, if column type is usergroup
 	 * @param list<int>|null $selectedViewIds View IDs where this column should be added to be presented
-	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 * @param array<string, mixed> $customSettings Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
 	 * @param string|null $valueFormat Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
@@ -1065,7 +1074,7 @@ class Api1Controller extends ApiController {
 	 * @param bool|null $usergroupSelectGroups Can select groups, if column type is usergroup
 	 * @param bool|null $usergroupSelectTeams Can select teams, if column type is usergroup
 	 * @param bool|null $usergroupShowUserStatus Whether to show the user's status, if column type is usergroup
-	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 * @param array<string, mixed> $customSettings Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
 	 * @param string|null $valueFormat Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
@@ -1497,13 +1506,19 @@ class Api1Controller extends ApiController {
 	/**
 	 * Delete a row
 	 *
+	 * The relation columns decide what happens to linked rows: relationOnDelete for the targets of
+	 * the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default)
+	 * removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The
+	 * delete is one unit: when it is refused, nothing is deleted.
+	 *
 	 * @param int $rowId Row ID
 	 *
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, array{message: string}, array{}>
 	 *
 	 * 200: Deleted row returned
-	 * 403: No permissions
+	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1512,6 +1527,8 @@ class Api1Controller extends ApiController {
 	public function deleteRow(int $rowId): DataResponse {
 		try {
 			return new DataResponse($this->rowService->delete($rowId, null, $this->userId)->jsonSerialize());
+		} catch (RowDeleteRefusedError $e) {
+			return $this->handleRowDeleteRefusedError($e);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1530,13 +1547,19 @@ class Api1Controller extends ApiController {
 	/**
 	 * Delete a row within a view
 	 *
+	 * The relation columns decide what happens to linked rows: relationOnDelete for the targets of
+	 * the deleted row, relationOnTargetDelete for the rows that point at it; unlink (the default)
+	 * removes the link, cascade deletes the linked rows as well, restrict refuses the delete. The
+	 * delete is one unit: when it is refused, nothing is deleted.
+	 *
 	 * @param int $rowId Row ID
 	 * @param int $viewId View ID
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, array{message: string}, array{}>
 	 *
 	 * 200: Deleted row returned
-	 * 403: No permissions
+	 * 403: No permissions, also to delete the rows a relation cascades to
 	 * 404: Not found
+	 * 409: A relation restricts the delete, or would cascade too deep or to too many rows; nothing was deleted
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1545,6 +1568,8 @@ class Api1Controller extends ApiController {
 	public function deleteRowByView(int $rowId, int $viewId): DataResponse {
 		try {
 			return new DataResponse($this->rowService->delete($rowId, $viewId, $this->userId)->jsonSerialize());
+		} catch (RowDeleteRefusedError $e) {
+			return $this->handleRowDeleteRefusedError($e);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1717,7 +1742,7 @@ class Api1Controller extends ApiController {
 	 * @param bool|null $usergroupSelectTeams Can select teams, if column type is usergroup
 	 * @param bool|null $usergroupShowUserStatus Whether to show the user's status, if column type is usergroup
 	 * @param list<int>|null $selectedViewIds View IDs where this column should be added to be presented
-	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 * @param array<string, mixed> $customSettings Custom settings for the column; a relation column takes relationOnDelete (what happens to the targets when a row is deleted) and relationOnTargetDelete (what happens to a row when one of its targets is deleted), each unlink (default), cascade or restrict; relationOnTargetDelete may only be cascade or restrict for a user who may delete rows in the target, checked when it is set or the target changes
 	 * @param string|null $valueFormat Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>

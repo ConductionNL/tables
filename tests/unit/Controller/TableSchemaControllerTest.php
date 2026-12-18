@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Controller;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\TableSchemaController;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\JsonSchema\TableSchemaExporter;
@@ -127,5 +128,17 @@ class TableSchemaControllerTest extends TestCase {
 
 		$this->assertInstanceOf(DataResponse::class, $response);
 		$this->assertSame(Http::STATUS_NOT_FOUND, $response->getStatus());
+	}
+
+	public function testASchemaWhoseRelationMayNotConstrainItsTargetIsRefusedNamingTheColumn(): void {
+		$message = 'The relation column "Owner" may only cascade or restrict when its targets are deleted if you may delete rows in its target.';
+		$schemaService = $this->createMock(TableSchemaService::class);
+		$schemaService->method('importAsNewTable')->willThrowException(new BadRequestError($message, 0, null, $message));
+		$controller = new TableSchemaController($this->createMock(IRequest::class), $this->createMock(LoggerInterface::class), $this->createMock(IL10N::class), 'alice', $schemaService);
+
+		$response = $controller->importAsNewTable(['type' => 'object', 'properties' => []]);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertStringContainsString('"Owner"', $response->getData()['message']);
 	}
 }

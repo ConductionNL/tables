@@ -65,6 +65,17 @@ class ContextControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 	}
 
+	public function testImportSchemeAnswersARefusedSchemeWithBadRequestAndRollsBack(): void {
+		$this->contextService->method('importScheme')
+			->willThrowException(new BadRequestError('relationOnDelete must be one of unlink, cascade, restrict.'));
+		$this->db->expects($this->once())->method('rollBack');
+		$this->db->expects($this->never())->method('commit');
+
+		$response = $this->controller->importScheme(7, 'CRM', 'equalizer', '', [], []);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
 	public function testUpdatePassesTheSlugOn(): void {
 		$this->contextService->expects($this->once())->method('update')
 			->with(7, 'alice', null, null, null, null, 'crm3')
