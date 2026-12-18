@@ -18,7 +18,7 @@ use OCP\IDBConnection;
 
 /** @template-extends QBMapper<ContextNodeRelation> */
 class ContextNodeRelationMapper extends QBMapper {
-	protected string $table = 'tables_contexts_rel_context_node';
+	protected string $table = ApplicationTables::NODE_RELATION;
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, ContextNodeRelation::class);
@@ -103,7 +103,7 @@ class ContextNodeRelationMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('r.id')
 			->from($this->table, 'r')
-			->innerJoin('r', 'tables_contexts_page', 'p', $qb->expr()->eq('p.context_id', 'r.context_id'))
+			->innerJoin('r', ApplicationTables::PAGE, 'p', $qb->expr()->eq('p.context_id', 'r.context_id'))
 			->where($qb->expr()->eq('p.id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->in('r.id', $qb->createParameter('ids')))
 			->orderBy('r.id');

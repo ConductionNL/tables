@@ -21,7 +21,7 @@ use OCP\IDBConnection;
 
 /** @template-extends QBMapper<Context> */
 class ContextMapper extends QBMapper {
-	protected string $table = 'tables_contexts_context';
+	protected string $table = ApplicationTables::APPLICATION;
 
 	public function __construct(
 		IDBConnection $db,
@@ -48,7 +48,7 @@ class ContextMapper extends QBMapper {
 		if ($userId !== null) {
 			$this->applyOwnedOrSharedQuery($qb, $userId);
 			$qb->addSelect('n2.display_mode');
-			$qb->leftJoin('s', 'tables_contexts_navigation', 'n2', $qb->expr()->andX(
+			$qb->leftJoin('s', ApplicationTables::NAVIGATION, 'n2', $qb->expr()->andX(
 				$qb->expr()->eq('s.id', 'n2.share_id'),
 				$qb->expr()->eq('n2.user_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR)),
 			));
@@ -60,13 +60,13 @@ class ContextMapper extends QBMapper {
 		}
 
 		// only the start page; findById() and findAll() add the others with withOtherPages()
-		$qb->leftJoin('c', 'tables_contexts_page', 'p', $qb->expr()->andX(
+		$qb->leftJoin('c', ApplicationTables::PAGE, 'p', $qb->expr()->andX(
 			$qb->expr()->eq('c.id', 'p.context_id'),
 			$qb->expr()->eq('p.page_type', $qb->createNamedParameter(Page::TYPE_STARTPAGE)),
 		));
-		$qb->leftJoin('p', 'tables_contexts_page_content', 'pc', $qb->expr()->eq('p.id', 'pc.page_id'));
-		$qb->leftJoin('c', 'tables_contexts_rel_context_node', 'r', $qb->expr()->eq('c.id', 'r.context_id'));
-		$qb->leftJoin('s', 'tables_contexts_navigation', 'n', $qb->expr()->andX(
+		$qb->leftJoin('p', ApplicationTables::PAGE_CONTENT, 'pc', $qb->expr()->eq('p.id', 'pc.page_id'));
+		$qb->leftJoin('c', ApplicationTables::NODE_RELATION, 'r', $qb->expr()->eq('c.id', 'r.context_id'));
+		$qb->leftJoin('s', ApplicationTables::NAVIGATION, 'n', $qb->expr()->andX(
 			$qb->expr()->eq('s.id', 'n.share_id'),
 			$qb->expr()->eq('n.user_id', $qb->createNamedParameter('')),
 		));
@@ -378,7 +378,7 @@ class ContextMapper extends QBMapper {
 		}
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description')
-			->from('tables_contexts_page')
+			->from(ApplicationTables::PAGE)
 			->where($qb->expr()->in('context_id', $qb->createParameter('contextIds')))
 			->andWhere($qb->expr()->neq('page_type', $qb->createNamedParameter(Page::TYPE_STARTPAGE)))
 			->orderBy('id');

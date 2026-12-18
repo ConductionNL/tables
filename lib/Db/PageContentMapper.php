@@ -16,7 +16,7 @@ use OCP\IDBConnection;
 
 /** @template-extends QBMapper<PageContent> */
 class PageContentMapper extends QBMapper {
-	protected string $table = 'tables_contexts_page_content';
+	protected string $table = ApplicationTables::PAGE_CONTENT;
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, PageContent::class);
