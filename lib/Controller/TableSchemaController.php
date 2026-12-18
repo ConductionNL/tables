@@ -79,6 +79,10 @@ class TableSchemaController extends AOCSController {
 	 * of the child table and the technical name of the column the relation shows. A child table
 	 * the user cannot read, or one the relation is already nested in, is a reference as above.
 	 *
+	 * The schema describes rows as they are read without extend. A relation that a row listing
+	 * extends holds the target row in the object shape, with its own @self, in place of the row id,
+	 * which this schema does not describe.
+	 *
 	 * @param int $id Table ID
 	 * @return JSONResponse<Http::STATUS_OK, array<string, mixed>, array{'Content-Type': string}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *

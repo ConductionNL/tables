@@ -30,6 +30,9 @@ use OCP\DB\Exception;
  * as a list of objects for several. x-tables-child-table says which table it is. Such a property
  * describes a nested document to import, not the object shape, which reads the relation as row ids.
  *
+ * The schema describes rows as they are read without extend: an extended relation holds the target
+ * row in the object shape, with its own @self, in place of the row id, which it does not describe.
+ *
  * @psalm-import-type TablesRelationTarget from ResponseDefinitions
  * @psalm-type ExportedChildTable = array{table: Table, schema: array<string, mixed>, labelColumn: ?string}
  */
@@ -473,8 +476,8 @@ class TableSchemaExporter {
 
 	/**
 	 * A relation holds the row id of its target row, and a relation with several targets the list
-	 * of the row ids of its targets, as the object shape reads and writes them. Where they point
-	 * travels in x-tables-relation-target.
+	 * of the row ids of its targets, as the object shape reads and writes them without extend. Where
+	 * they point travels in x-tables-relation-target.
 	 *
 	 * @return array<string, mixed>
 	 */
