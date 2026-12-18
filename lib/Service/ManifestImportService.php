@@ -15,6 +15,7 @@ use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Model\ViewUpdateInput;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
@@ -47,6 +48,7 @@ class ManifestImportService {
 		private ColumnService $columnService,
 		private ContextService $contextService,
 		private IDBConnection $db,
+		private ViewService $viewService,
 	) {
 	}
 
@@ -67,11 +69,11 @@ class ManifestImportService {
 	}
 
 	/**
-	 * Imports a manifest into an application: creates the tables and columns that are
+	 * Imports a manifest into an application: creates the tables, columns and views that are
 	 * missing and updates the ones that changed, in one transaction, keeping the ids of
 	 * existing items. Nothing is deleted. A plan with a refused item is not applied.
 	 *
-	 * Views, pages and the menu are not imported yet.
+	 * Pages and the menu are not imported yet.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @return array{plan: array<string, mixed>, tables: array<string, int>}
@@ -124,6 +126,7 @@ class ManifestImportService {
 					$this->tableService->update($tableIds[$table['slug']], $table['title'], $table['emoji'], $table['description'], null, $userId);
 				}
 			}
+			$columnIds = $ids['columns'];
 			// Relations last, so their target tables exist.
 			foreach ([false, true] as $relations) {
 				foreach ($manifest['tables'] as $table) {
@@ -136,13 +139,26 @@ class ManifestImportService {
 						if ($action === self::KEEP) {
 							continue;
 						}
-						$dto = ColumnDto::createFromArray(self::columnData($column, $tableIds, $ids['columns']));
+						$dto = ColumnDto::createFromArray(self::columnData($column, $tableIds, $columnIds));
 						if ($action === self::CREATE) {
-							$this->columnService->create($userId, $tableIds[$table['slug']], null, $dto);
+							$columnIds[$table['slug']][$column['technicalName']] = $this->columnService->create($userId, $tableIds[$table['slug']], null, $dto)->getId();
 						} else {
 							$this->columnService->update($ids['columns'][$table['slug']][$column['technicalName']], $userId, $dto);
 						}
 					}
+				}
+			}
+			foreach ($manifest['tables'] as $table) {
+				$viewPlan = array_column($planBySlug[$table['slug']]['views'], null, 'technicalName');
+				foreach ($table['views'] as $view) {
+					$action = $viewPlan[$view['technicalName']]['action'];
+					if ($action === self::KEEP) {
+						continue;
+					}
+					$viewId = $action === self::CREATE
+						? $this->viewService->create($view['title'], $view['emoji'], $this->tableService->find($tableIds[$table['slug']], true, $userId), $userId, $view['technicalName'])->getId()
+						: $ids['views'][$table['slug']][$view['technicalName']];
+					$this->viewService->update($viewId, ViewUpdateInput::fromInputArray(self::viewData($view, $columnIds[$table['slug']] ?? [])), $userId);
 				}
 			}
 			$this->db->commit();
@@ -151,6 +167,32 @@ class ManifestImportService {
 			throw $e;
 		}
 		return ['plan' => $plan, 'tables' => $tableIds];
+	}
+
+	/**
+	 * The view as the view API takes it, with its columns, filter and sort turned back
+	 * from technical names into column ids. A rule on a column that is not there is dropped.
+	 *
+	 * @param array<string, mixed> $view
+	 * @param array<string, int> $columnIds the column ids of the view's table by technical name
+	 * @return array<string, mixed>
+	 */
+	private static function viewData(array $view, array $columnIds): array {
+		$id = static fn (string $name): ?int => str_starts_with($name, 'meta:') ? (int)substr($name, 5) : ($columnIds[$name] ?? null);
+		$columns = array_values(array_filter(array_map($id, $view['columns']), static fn (?int $columnId): bool => $columnId !== null));
+		$rule = static function (array $rule) use ($id): ?array {
+			$columnId = $id($rule['column']);
+			unset($rule['column']);
+			return $columnId === null ? null : ['columnId' => $columnId] + $rule;
+		};
+		return [
+			'title' => $view['title'],
+			'description' => $view['description'],
+			'emoji' => $view['emoji'],
+			'columnSettings' => array_map(static fn (int $columnId, int $order): array => ['columnId' => $columnId, 'order' => $order], $columns, array_keys($columns)),
+			'filter' => array_values(array_filter(array_map(static fn (array $group): array => array_values(array_filter(array_map($rule, $group))), $view['filter']))),
+			'sort' => array_values(array_filter(array_map($rule, $view['sort']))),
+		];
 	}
 
 	/**
@@ -178,7 +220,7 @@ class ManifestImportService {
 
 	/**
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>}, manifest: array<string, mixed>}
+	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>}, manifest: array<string, mixed>}
 	 */
 	private function plan(int $contextId, array $manifest, string $userId): array {
 		$errors = $this->validator->validate($manifest, $this->manifestService->schema());

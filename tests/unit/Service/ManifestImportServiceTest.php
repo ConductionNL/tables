@@ -11,15 +11,18 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Table;
+use OCA\Tables\Db\View;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Model\ViewUpdateInput;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
 use OCA\Tables\Service\TableService;
+use OCA\Tables\Service\ViewService;
 use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -33,7 +36,8 @@ class ManifestImportServiceTest extends TestCase {
 	private ColumnService&MockObject $columnService;
 	private ContextService&MockObject $contextService;
 	private IDBConnection&MockObject $db;
-	private const IDS = ['tables' => ['projects' => 100, 'clients-contacts' => 101], 'columns' => ['projects' => ['name' => 1000, 'client' => 1001, 'budget' => 1002], 'clients-contacts' => ['company' => 1100]]];
+	private ViewService&MockObject $viewService;
+	private const IDS = ['tables' => ['projects' => 100, 'clients-contacts' => 101], 'columns' => ['projects' => ['name' => 1000, 'client' => 1001, 'budget' => 1002], 'clients-contacts' => ['company' => 1100]], 'views' => ['projects' => ['open_projects' => 200]]];
 	/** @var array<string, mixed> */
 	private array $example;
 
@@ -46,7 +50,8 @@ class ManifestImportServiceTest extends TestCase {
 		$this->columnService = $this->createMock(ColumnService::class);
 		$this->contextService = $this->createMock(ContextService::class);
 		$this->db = $this->createMock(IDBConnection::class);
-		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db);
+		$this->viewService = $this->createMock(ViewService::class);
+		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService);
 	}
 
 	public function testImportingTheSameManifestKeepsEverything(): void {
@@ -105,7 +110,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willThrowException(new PermissionError('no'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService);
 		$this->tableService->expects($this->never())->method('create');
 
 		foreach (['preview', 'import'] as $method) {
@@ -127,6 +132,8 @@ class ManifestImportServiceTest extends TestCase {
 			['technicalName' => 'project', 'title' => 'Project', 'type' => 'relation', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => [], 'relation' => ['type' => 'table', 'target' => ['table' => 'projects'], 'labelColumn' => 'name']],
 		]];
 		$incoming['nodes'][] = ['type' => 'table', 'table' => 'invoices', 'permissions' => 15];
+		$incoming['tables'][0]['views'][0]['title'] = 'Running projects';
+		$incoming['tables'][1]['views'][] = ['technicalName' => 'large', 'title' => 'Large', 'emoji' => null, 'description' => '', 'columns' => ['amount', 'project', 'meta:-1'], 'filter' => [[['column' => 'amount', 'operator' => 'is-greater-than', 'value' => 1000], ['column' => 'gone', 'operator' => 'is-empty', 'value' => '']]], 'sort' => [['column' => 'amount', 'mode' => 'DESC']]];
 		$created = new Table();
 		$created->setId(300);
 
@@ -140,13 +147,30 @@ class ManifestImportServiceTest extends TestCase {
 		$createdColumns = [];
 		$this->columnService->expects($this->exactly(2))->method('create')->willReturnCallback(function (?string $userId, ?int $tableId, ?int $viewId, ColumnDto $dto) use (&$createdColumns) {
 			$createdColumns[] = [$tableId, $dto->getTechnicalName(), $dto->getCustomSettings()];
-			return new \OCA\Tables\Db\Column();
+			$column = new \OCA\Tables\Db\Column();
+			$column->setId(3000 + count($createdColumns));
+			return $column;
+		});
+		$this->tableService->method('find')->with(300)->willReturn($created);
+		$newView = new View();
+		$newView->setId(400);
+		$this->viewService->expects($this->once())->method('create')->with('Large', null, $created, 'alice', 'large')->willReturn($newView);
+		$updates = [];
+		$this->viewService->expects($this->exactly(2))->method('update')->willReturnCallback(function (int $id, ViewUpdateInput $input) use (&$updates) {
+			$updates[$id] = $input;
+			return new View();
 		});
 
 		$result = $this->service->import(1, $incoming, 'alice');
 
 		$this->assertSame([[300, 'amount', null], [300, 'project', '{"relationType":"table","targetId":100,"labelColumn":1000}']], $createdColumns);
 		$this->assertSame(['projects' => 100, 'clients-contacts' => 101, 'invoices' => 300], $result['tables']);
+		$this->assertSame([200, 400], array_keys($updates));
+		$this->assertSame('Running projects', self::details($updates[200])['title']);
+		$large = self::details($updates[400]);
+		$this->assertSame([3001, 3002, -1], array_column($large['columns'], 'columnId'));
+		$this->assertSame([[['columnId' => 3001, 'operator' => 'is-greater-than', 'value' => 1000]]], $large['filter']);
+		$this->assertSame([['columnId' => 3001, 'mode' => 'DESC']], $large['sort']);
 	}
 
 	public function testAFailedImportRollsBack(): void {
@@ -168,6 +192,17 @@ class ManifestImportServiceTest extends TestCase {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('projects.budget: type number cannot become text');
 		$this->service->import(1, $incoming, 'alice');
+	}
+
+	/**
+	 * @return array<string, mixed> what a view update sets, by parameter name
+	 */
+	private static function details(ViewUpdateInput $input): array {
+		$details = [];
+		foreach ($input->updateDetail() as $key => $value) {
+			$details[$key->value] = $value instanceof \JsonSerializable ? $value->jsonSerialize() : (is_object($value) ? (string)$value : $value);
+		}
+		return $details;
 	}
 
 	/**

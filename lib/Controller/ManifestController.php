@@ -104,10 +104,10 @@ class ManifestController extends AOCSController {
 	/**
 	 * [api v2] Import a manifest into an application
 	 *
-	 * Creates the tables and columns that are missing and updates the ones that changed,
+	 * Creates the tables, columns and views that are missing and updates the ones that changed,
 	 * matched by slug and technical name, in one transaction. Existing ids are kept and
 	 * nothing is deleted. A manifest the preview refuses an item of is not applied.
-	 * Views, pages and the menu are not imported yet.
+	 * Pages and the menu are not imported yet.
 	 *
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed> $manifest the manifest to import

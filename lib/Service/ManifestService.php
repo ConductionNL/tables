@@ -79,7 +79,7 @@ class ManifestService {
 	 * The manifest of an application, with the database id of each exported table by
 	 * slug and of each column by table slug and technical name, for an import.
 	 *
-	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>}}
+	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>}}
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError when the export does not validate against the manifest schema
 	 * @throws DoesNotExistException
@@ -107,7 +107,7 @@ class ManifestService {
 			$columnsByTable[$tableId] = $columns;
 		}
 
-		$ids = ['tables' => array_flip($tableSlugs), 'columns' => []];
+		$ids = ['tables' => array_flip($tableSlugs), 'columns' => [], 'views' => []];
 		foreach ($columnRefs as $columnId => $ref) {
 			$ids['columns'][$ref['table']][$ref['column']] = $columnId;
 		}
@@ -119,7 +119,10 @@ class ManifestService {
 				$dependencies[] = ['slug' => $tableSlugs[$tableId], 'title' => (string)$table->getTitle()];
 				continue;
 			}
-			$manifestTables[] = $this->exportTable($table, $tableSlugs[$tableId], $columnsByTable[$tableId], $columnRefs, $tableSlugs, $userId);
+			$exported = $this->exportTable($table, $tableSlugs[$tableId], $columnsByTable[$tableId], $columnRefs, $tableSlugs, $userId);
+			$ids['views'][$tableSlugs[$tableId]] = $exported['viewIds'];
+			unset($exported['viewIds']);
+			$manifestTables[] = $exported;
 		}
 
 		$nodeRefs = [];
@@ -227,6 +230,7 @@ class ManifestService {
 			'description' => (string)$table->getDescription(),
 			'columns' => array_map(fn (Column $column): array => $this->exportColumn($column, $columnRefs, $tableSlugs), $columns),
 			'views' => array_map(fn (View $view, int $index): array => $this->exportView($view, $viewNames[$index], $columnRefs), $views, array_keys($views)),
+			'viewIds' => array_combine($viewNames, array_map(static fn (View $view): int => $view->getId(), $views)),
 		];
 	}
 
