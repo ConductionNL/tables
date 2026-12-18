@@ -70,6 +70,10 @@ class TableSchemaController extends AOCSController {
 	 * An array column is a list whose items describe one element as a column of the element type,
 	 * with its format, and whose maxItems is the number of elements a cell can hold.
 	 *
+	 * The schema describes rows as they are read without extend. A relation that a row listing
+	 * extends holds the target row in the object shape, with its own @self, in place of the row id,
+	 * which this schema does not describe.
+	 *
 	 * @param int $id Table ID
 	 * @return JSONResponse<Http::STATUS_OK, array<string, mixed>, array{'Content-Type': string}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
