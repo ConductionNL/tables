@@ -669,4 +669,28 @@ test.describe('Grid pages of an application', () => {
 		await expect(rows.nth(1)).toContainText('Banana')
 		await expect(rows.nth(2)).toContainText('Apple')
 	})
+
+	test('A divider with a heading separates the sections of a page after a reload', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'divider table')
+		const contextId = await createApplicationViaApi(page.request, user, 'divider app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Sections')
+		await openApplication(page, contextId, `/page/${pageId}`)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await pickOption(page, 'addWidgetType', 'Divider')
+		await pickOption(page, 'widgetFieldStyle', 'Line with a heading')
+		await dialog.locator('[data-cy="widgetFieldHeading"] input').fill('Contacts')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+
+		await page.reload()
+		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
+		await expect(page.getByRole('separator', { name: 'Contacts' })).toBeVisible()
+	})
 })
