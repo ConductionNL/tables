@@ -12,7 +12,9 @@ namespace OCA\Tables\Tests\Unit\Controller;
 use OCA\Tables\Controller\FormatController;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\FormatInUseError;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\FormatValueValidator;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\IGroupManager;
@@ -43,6 +45,7 @@ class FormatControllerTest extends TestCase {
 			'show' => ['show', true],
 			'create' => ['create', false],
 			'update' => ['update', false],
+			'previewUpdate' => ['previewUpdate', false],
 			'destroy' => ['destroy', false],
 		];
 	}
@@ -66,13 +69,54 @@ class FormatControllerTest extends TestCase {
 		$this->assertSame(['message' => 'A format named email already exists.'], $response->getData());
 	}
 
+	public function testDeletingAFormatInUseAnswersWithTheNumberOfBrokenColumns(): void {
+		$formatService = $this->createMock(FormatService::class);
+		$formatService->method('delete')->willThrowException(new FormatInUseError(3));
+
+		$response = $this->createController($formatService, true)->destroy(5);
+
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertSame(3, $response->getData()['brokenColumnsCount']);
+	}
+
+	public function testDeletingPassesOnTheConfirmedNumberOfBrokenColumns(): void {
+		$formatService = $this->createMock(FormatService::class);
+		$formatService->expects($this->once())->method('delete')->with(5, 3)->willReturn($this->format());
+
+		$response = $this->createController($formatService, true)->destroy(5, 3);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testPreviewAnswersWithTheEffectOfTheChange(): void {
+		$changedFormat = $this->format();
+		$formatService = $this->createMock(FormatService::class);
+		$formatService->expects($this->once())->method('previewUpdate')->with(5, null, ['match' => [['var' => 'value'], '^a']], null, null)->willReturn($changedFormat);
+		$formatValueValidator = $this->createMock(FormatValueValidator::class);
+		$formatValueValidator->method('previewFormatChange')->with($changedFormat)->willReturn(['columnsCount' => 2, 'failingValuesCount' => 7]);
+
+		$response = $this->createController($formatService, true, $formatValueValidator)->previewUpdate(5, null, ['match' => [['var' => 'value'], '^a']]);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['columnsCount' => 2, 'failingValuesCount' => 7], $response->getData());
+	}
+
+	public function testPreviewOfARefusedChangeIsABadRequest(): void {
+		$formatService = $this->createMock(FormatService::class);
+		$formatService->method('previewUpdate')->willThrowException(new BadRequestError('Formats shipped with Tables cannot be changed, but they can be enabled or disabled.'));
+
+		$response = $this->createController($formatService, true)->previewUpdate(1, 'Mail');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
 	private function format(): Format {
 		$format = new Format();
 		$format->setRule('{"match":[{"var":"value"},"@"]}');
 		return $format;
 	}
 
-	private function createController(FormatService $formatService, bool $isAdmin): FormatController {
+	private function createController(FormatService $formatService, bool $isAdmin, ?FormatValueValidator $formatValueValidator = null): FormatController {
 		$groupManager = $this->createMock(IGroupManager::class);
 		$groupManager->method('isAdmin')->willReturn($isAdmin);
 		return new FormatController(
@@ -81,6 +125,7 @@ class FormatControllerTest extends TestCase {
 			$this->createMock(IL10N::class),
 			'alice',
 			$formatService,
+			$formatValueValidator ?? $this->createMock(FormatValueValidator::class),
 			$groupManager,
 		);
 	}

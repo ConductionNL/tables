@@ -13,19 +13,28 @@ use OC\AppFramework\Utility\TimeFactory;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\FormatMapper;
 use OCA\Tables\Migration\SeedCoreFormats;
+use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\Migration\IOutput;
+use PHPUnit\Framework\MockObject\MockObject;
 
 class SeedCoreFormatsTest extends DatabaseTestCase {
 	private const CORE_FORMATS = ['color', 'duration', 'email', 'iban', 'semver', 'uri', 'url', 'uuid'];
 
 	private FormatMapper $mapper;
 	private SeedCoreFormats $seeder;
+	private FailingValuesCounter&MockObject $failingValuesCounter;
+	/** @var list<string> */
+	private array $recounted = [];
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->mapper = new FormatMapper($this->connectionAdapter);
-		$this->seeder = new SeedCoreFormats($this->mapper, new TimeFactory());
+		$this->failingValuesCounter = $this->createMock(FailingValuesCounter::class);
+		$this->failingValuesCounter->method('recountColumnsUsingFormat')->willReturnCallback(function (string $type, string $technicalName): void {
+			$this->recounted[] = $technicalName;
+		});
+		$this->seeder = new SeedCoreFormats($this->mapper, new TimeFactory(), $this->failingValuesCounter);
 		$this->deleteAllFormats();
 	}
 
@@ -43,6 +52,7 @@ class SeedCoreFormatsTest extends DatabaseTestCase {
 		foreach ($formats as $format) {
 			$this->assertTrue($format->isEnabled());
 			$this->assertNull($format->getCreatedBy());
+			$this->assertSame(Format::SOURCE_CORE, $format->getSource());
 			$this->assertSame('text', $format->getType());
 			$this->assertSame('1.0.0', $format->getVersion());
 			$this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $format->getCreatedAt());
@@ -60,11 +70,29 @@ class SeedCoreFormatsTest extends DatabaseTestCase {
 		$this->assertSame($formats['uri']->getVersion(), $formats['url']->getVersion());
 	}
 
+	public function testInstallingACoreFormatCountsTheColumnsUsingIt(): void {
+		$this->runSeeder();
+
+		$this->assertEqualsCanonicalizing(self::CORE_FORMATS, $this->recounted);
+	}
+
+	public function testInstallingACoreFormatLaterCountsTheColumnsImportedWithIt(): void {
+		$this->runSeeder();
+		$this->mapper->delete($this->formatsByName()['iban']);
+		$this->recounted = [];
+
+		$this->runSeeder();
+
+		$this->assertSame(['iban'], $this->recounted);
+	}
+
 	public function testRunningTwiceDoesNotDuplicateFormats(): void {
 		$this->runSeeder();
+		$this->recounted = [];
 		$this->runSeeder();
 
 		$this->assertCount(count(self::CORE_FORMATS), $this->mapper->findAll());
+		$this->assertSame([], $this->recounted, 'an unchanged rule needs no new count');
 	}
 
 	public function testRefreshesAnUnmodifiedCoreFormatFromAnOlderVersion(): void {
@@ -74,30 +102,27 @@ class SeedCoreFormatsTest extends DatabaseTestCase {
 		$email->setRule('{"==":[1,1]}');
 		$email->setEnabled(false);
 		$this->mapper->update($email);
+		$this->recounted = [];
 
 		$this->runSeeder();
 
+		$this->assertSame(['email'], $this->recounted, 'a refreshed rule counts the failing values again');
 		$email = $this->formatsByName()['email'];
 		$this->assertSame('1.0.0', $email->getVersion());
 		$this->assertArrayHasKey('match', $email->getRuleAsArray());
 		$this->assertFalse($email->isEnabled(), 'refreshing a definition keeps whether it is enabled');
+		$this->assertSame(Format::SOURCE_CORE, $email->getSource());
 	}
 
-	public function testRefreshesACoreFormatAnAdministratorEnabledOrDisabled(): void {
+	public function testMarksCoreFormatsSeededBeforeTheSourceColumnExisted(): void {
 		$this->runSeeder();
 		$email = $this->formatsByName()['email'];
-		$email->setVersion('0.9.0');
-		$email->setRule('{"==":[1,1]}');
-		$email->setEnabled(false);
-		$email->setUpdatedBy('admin');
+		$email->setSource(Format::SOURCE_CUSTOM);
 		$this->mapper->update($email);
 
 		$this->runSeeder();
 
-		$email = $this->formatsByName()['email'];
-		$this->assertSame('1.0.0', $email->getVersion());
-		$this->assertArrayHasKey('match', $email->getRuleAsArray());
-		$this->assertFalse($email->isEnabled());
+		$this->assertSame(Format::SOURCE_CORE, $this->formatsByName()['email']->getSource());
 	}
 
 	public function testLeavesFormatsAnAdministratorCreated(): void {
@@ -107,6 +132,7 @@ class SeedCoreFormatsTest extends DatabaseTestCase {
 		$custom->setType('text');
 		$custom->setRule('{"match":[{"var":"value"},"^[0-9]{4}$"]}');
 		$custom->setEnabled(true);
+		$custom->setSource(Format::SOURCE_CUSTOM);
 		$custom->setVersion('1');
 		$custom->setCreatedAt('2026-10-01 12:00:00');
 		$custom->setCreatedBy('admin');
