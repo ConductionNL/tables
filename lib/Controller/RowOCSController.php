@@ -22,6 +22,7 @@ use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\RowShape;
 use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Service\AggregateService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
@@ -61,6 +62,7 @@ class RowOCSController extends AOCSController {
 		private readonly RowObjectXmlShaper $rowObjectXmlShaper,
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly RowRelationExtender $rowRelationExtender,
+		private readonly AggregateService $aggregateService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -212,6 +214,60 @@ class RowOCSController extends AOCSController {
 			return $rowShape === RowShape::Object
 				? $this->inResponseFormat($response, fn (array $page): array => ['results' => $this->rowObjectXmlShaper->shapeRows($page['results'])] + $page)
 				: $response;
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] One number over the rows of a table or a view
+	 *
+	 * Counts the rows that match, or gives the sum, average, lowest or highest value of one
+	 * number column over them. Only rows the user may read count; on a view its own filter
+	 * applies and the filter given here narrows it.
+	 *
+	 * @param 'tables'|'views' $nodeCollection Indicates whether to aggregate the rows of a table or view
+	 * @param int $nodeId The identifier of the targeted table or view
+	 * @param 'count'|'sum'|'avg'|'min'|'max' $aggregate What to compute, defaults to count
+	 * @param string|null $field Technical name or column id of the column to compute over, required for every aggregate but count
+	 * @param string|null $search Words to look for, as for the rows listing
+	 * @param array<string, string|array<string, string>>|null $filter Filters as for the rows listing
+	 * @return DataResponse<Http::STATUS_OK, array{aggregate: string, field: ?string, value: int|float|null, rows: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Value returned
+	 * 400: Invalid query parameters, or the table or view is federated
+	 * 403: No permissions
+	 * 404: Not found
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_READ, typeParam: 'nodeCollection')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/{nodeCollection}/{nodeId}/aggregate', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)'])]
+	public function aggregate(
+		string $nodeCollection,
+		int $nodeId,
+		string $aggregate = AggregateService::COUNT,
+		?string $field = null,
+		?string $search = null,
+		mixed $filter = null,
+	): DataResponse {
+		[$tableId, $viewId] = $this->splitNode($nodeCollection, $nodeId);
+		try {
+			if ($this->isFederated($tableId, $viewId)) {
+				throw new BadRequestError('Aggregating rows is not supported for federated tables and views yet.');
+			}
+			try {
+				$query = RowListQuery::createFromRequest(null, null, null, null, $search, null, $filter);
+			} catch (\InvalidArgumentException $e) {
+				throw new BadRequestError($e->getMessage());
+			}
+			return new DataResponse($this->aggregateService->value($query, $tableId, $viewId, $this->userId, $aggregate, $field));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
