@@ -22,9 +22,11 @@ use Psr\Log\LoggerInterface;
  * The count is a snapshot: values written later have to satisfy the criteria, so it can only drop
  * until the criteria or the format change again, which queues a new count.
  *
- * The count is only stored while the column still has the criteria it was counted against; when
- * they changed meanwhile, a newer count is queued and the column stays pending. A failure to
- * count is logged and leaves the column without a count.
+ * The count is only stored while the column still has the criteria it was counted against and was
+ * not marked pending again, as it is when its format changes: the job reads the column's pending
+ * generation when it starts, and the store only applies while it is unchanged. Otherwise a newer
+ * count is queued and the column stays pending for it. A failure to count is logged and leaves the
+ * column without a count.
  */
 class CountFailingValues extends QueuedJob {
 	public function __construct(
