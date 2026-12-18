@@ -44,6 +44,16 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
 	}
 
+	public function testTheDividerIsAFullWidthLineByDefault(): void {
+		$divider = $this->types->get('divider');
+		$this->assertSame([GridWidgetTypes::GRID_COLUMNS, GridWidgetTypes::DIVIDER_HEIGHT, false], [$divider['defaultWidth'], $divider['defaultHeight'], $divider['hasSource']]);
+		$this->assertSame(['style' => 'line', 'lineStyle' => 'solid', 'heading' => ''], $this->types->sanitizeSettings('divider', null));
+		$this->assertSame(
+			['style' => 'heading', 'lineStyle' => 'dashed', 'heading' => 'Contacts'],
+			$this->types->sanitizeSettings('divider', ['style' => 'heading', 'lineStyle' => 'dashed', 'heading' => 'Contacts', 'lineColor' => '#ff0000']),
+		);
+	}
+
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);
@@ -71,6 +81,9 @@ class GridWidgetTypesTest extends TestCase {
 			'text not a string' => ['text', ['text' => 3], 'text.text must be a string'],
 			'a free color' => ['header', ['heading' => 'A', 'color' => '#123456'], 'header.color must be one of'],
 			'alignment unknown' => ['header', ['heading' => 'A', 'textAlign' => 'left'], 'header.textAlign must be one of'],
+			'a divider style unknown' => ['divider', ['style' => 'double'], 'divider.style must be one of'],
+			'a divider line style unknown' => ['divider', ['lineStyle' => 'wavy'], 'divider.lineStyle must be one of'],
+			'a divider heading that is not text' => ['divider', ['heading' => ['x']], 'divider.heading must be a string'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
 		];

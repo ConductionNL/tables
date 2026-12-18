@@ -33,11 +33,13 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_DIVIDER = 'divider';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
 	public const DATA_HEIGHT = 5;
 	public const TABLES_HEIGHT = 8;
+	public const DIVIDER_HEIGHT = 1;
 	public const GRID_MAX_HEIGHT = 100;
 	public const GRID_MAX_Y = 10000;
 	public const MAX_WIDGETS_PER_PAGE = 100;
@@ -110,6 +112,26 @@ class GridWidgetTypes {
 				'defaultHeight' => self::TABLES_HEIGHT,
 				'hasSource' => false,
 				'settings' => [],
+			],
+			self::TYPE_DIVIDER => [
+				'type' => self::TYPE_DIVIDER,
+				'title' => $this->l10n->t('Divider'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => self::DIVIDER_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'style' => ['type' => 'enum', 'title' => $this->l10n->t('Style'), 'default' => 'line', 'options' => [
+						['value' => 'line', 'label' => $this->l10n->t('Line')],
+						['value' => 'space', 'label' => $this->l10n->t('Empty space')],
+						['value' => 'heading', 'label' => $this->l10n->t('Line with a heading')],
+					]],
+					'lineStyle' => ['type' => 'enum', 'title' => $this->l10n->t('Line style'), 'default' => 'solid', 'options' => [
+						['value' => 'solid', 'label' => $this->l10n->t('Solid')],
+						['value' => 'dashed', 'label' => $this->l10n->t('Dashed')],
+						['value' => 'dotted', 'label' => $this->l10n->t('Dotted')],
+					]],
+					'heading' => ['type' => 'string', 'title' => $this->l10n->t('Heading'), 'default' => '', 'hint' => $this->l10n->t('Shown in the middle of the line with a heading')],
+				],
 			],
 			self::TYPE_TABS => [
 				'type' => self::TYPE_TABS,
