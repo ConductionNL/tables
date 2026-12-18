@@ -70,8 +70,25 @@ class SeedCoreFormatsTest extends DatabaseTestCase {
 		$this->assertSame($formats['uri']->getVersion(), $formats['url']->getVersion());
 	}
 
+	public function testInstallingACoreFormatCountsTheColumnsUsingIt(): void {
+		$this->runSeeder();
+
+		$this->assertEqualsCanonicalizing(self::CORE_FORMATS, $this->recounted);
+	}
+
+	public function testInstallingACoreFormatLaterCountsTheColumnsImportedWithIt(): void {
+		$this->runSeeder();
+		$this->mapper->delete($this->formatsByName()['iban']);
+		$this->recounted = [];
+
+		$this->runSeeder();
+
+		$this->assertSame(['iban'], $this->recounted);
+	}
+
 	public function testRunningTwiceDoesNotDuplicateFormats(): void {
 		$this->runSeeder();
+		$this->recounted = [];
 		$this->runSeeder();
 
 		$this->assertCount(count(self::CORE_FORMATS), $this->mapper->findAll());
@@ -85,6 +102,7 @@ class SeedCoreFormatsTest extends DatabaseTestCase {
 		$email->setRule('{"==":[1,1]}');
 		$email->setEnabled(false);
 		$this->mapper->update($email);
+		$this->recounted = [];
 
 		$this->runSeeder();
 
