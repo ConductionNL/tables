@@ -60,7 +60,7 @@ class ViewService extends SuperService {
 		protected UserHelper $userHelper,
 		protected FavoritesService $favoritesService,
 		protected IEventDispatcher $eventDispatcher,
-		private readonly ContextService $contextService,
+		private readonly ApplicationService $contextService,
 		protected IL10N $l,
 		private readonly FederationService $federationService,
 		private readonly ActivityManager $activityManager,

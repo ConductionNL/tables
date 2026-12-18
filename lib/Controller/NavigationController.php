@@ -7,7 +7,7 @@
 
 namespace OCA\Tables\Controller;
 
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
@@ -23,7 +23,7 @@ use OCP\IUserSession;
  */
 class NavigationController extends \OC\Core\Controller\NavigationController {
 	public function __construct(
-		protected ContextService $contextService,
+		protected ApplicationService $contextService,
 		protected IUserSession $userSession,
 		string $appName,
 		IRequest $request,

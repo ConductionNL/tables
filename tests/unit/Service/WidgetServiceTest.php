@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -36,12 +36,12 @@ class WidgetServiceTest extends DatabaseTestCase {
 		parent::setUp();
 		$this->service = new WidgetService(
 			new WidgetMapper($this->connectionAdapter),
-			new ContextNodeRelationMapper($this->connectionAdapter),
+			new ApplicationNodeRelationMapper($this->connectionAdapter),
 			$this->connectionAdapter,
 		);
 		$this->removeFixtures();
-		$this->page = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'grid', 'slug' => 'one']);
-		$this->otherPage = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'grid', 'slug' => 'two']);
+		$this->page = $this->insertRow('tables_applications_page', ['context_id' => self::CONTEXT, 'page_type' => 'grid', 'slug' => 'one']);
+		$this->otherPage = $this->insertRow('tables_applications_page', ['context_id' => self::CONTEXT, 'page_type' => 'grid', 'slug' => 'two']);
 	}
 
 	protected function tearDown(): void {
@@ -56,13 +56,13 @@ class WidgetServiceTest extends DatabaseTestCase {
 	private function removeFixtures(): void {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->select('id')
-			->from('tables_contexts_page')
+			->from('tables_applications_page')
 			->where($qb->expr()->in('context_id', $qb->createNamedParameter([self::CONTEXT, self::OTHER_CONTEXT], IQueryBuilder::PARAM_INT_ARRAY)));
 		$result = $qb->executeQuery();
 		$pageIds = array_map(intval(...), $result->fetchFirstColumn());
 		$result->closeCursor();
 		$this->service->deleteByPageIds($pageIds);
-		foreach (['tables_contexts_page', 'tables_contexts_rel_context_node'] as $table) {
+		foreach (['tables_applications_page', 'tables_applications_rel_application_node'] as $table) {
 			$qb = $this->connectionAdapter->getQueryBuilder();
 			$qb->delete($table)
 				->where($qb->expr()->in('context_id', $qb->createNamedParameter([self::CONTEXT, self::OTHER_CONTEXT], IQueryBuilder::PARAM_INT_ARRAY)))
@@ -94,7 +94,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 	 * A node relation of the application of the test pages.
 	 */
 	private function rel(int $number): int {
-		return $this->relations[$number] ??= $this->insertRow('tables_contexts_rel_context_node', ['context_id' => self::CONTEXT, 'node_id' => $number, 'node_type' => 0, 'permissions' => 1]);
+		return $this->relations[$number] ??= $this->insertRow('tables_applications_rel_application_node', ['context_id' => self::CONTEXT, 'node_id' => $number, 'node_type' => 0, 'permissions' => 1]);
 	}
 
 	/**
@@ -109,7 +109,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 	}
 
 	public function testASourceOfAnotherApplicationIsRefusedOnInsertAndSync(): void {
-		$foreign = $this->insertRow('tables_contexts_rel_context_node', ['context_id' => self::OTHER_CONTEXT, 'node_id' => 1, 'node_type' => 0, 'permissions' => 1]);
+		$foreign = $this->insertRow('tables_applications_rel_application_node', ['context_id' => self::OTHER_CONTEXT, 'node_id' => 1, 'node_type' => 0, 'permissions' => 1]);
 		$widget = $this->insert($this->page, 'data', null, $this->position(0, 0, 6, 5), [], $this->rel(1));
 
 		try {

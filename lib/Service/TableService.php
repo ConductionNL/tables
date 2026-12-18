@@ -67,7 +67,7 @@ class TableService extends SuperService {
 		protected UserHelper $userHelper,
 		protected FavoritesService $favoritesService,
 		protected IEventDispatcher $eventDispatcher,
-		private ContextService $contextService,
+		private ApplicationService $contextService,
 		protected IAppManager $appManager,
 		private IDBConnection $dbc,
 		protected IL10N $l,

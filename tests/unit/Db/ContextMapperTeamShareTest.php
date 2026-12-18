@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Db;
 
 use OCA\Tables\Constants\ShareReceiverType;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
 use OCA\Tables\Helper\UserHelper;
@@ -31,7 +31,7 @@ class ContextMapperTeamShareTest extends DatabaseTestCase {
 	private const TEAM_ID = 'team_single_id';
 
 	private CircleHelper&MockObject $circleHelper;
-	private ContextMapper $mapper;
+	private ApplicationMapper $mapper;
 	private int $contextId;
 
 	protected function setUp(): void {
@@ -45,7 +45,7 @@ class ContextMapperTeamShareTest extends DatabaseTestCase {
 			static fn (string $userId): ?array => $userId === self::MEMBER ? [self::TEAM_ID] : [],
 		);
 
-		$this->mapper = new ContextMapper(
+		$this->mapper = new ApplicationMapper(
 			$this->connectionAdapter,
 			$userHelper,
 			$this->createMock(GroupHelper::class),
@@ -78,7 +78,7 @@ class ContextMapperTeamShareTest extends DatabaseTestCase {
 
 	private function insertContext(): int {
 		$qb = $this->connectionAdapter->getQueryBuilder();
-		$qb->insert('tables_contexts_context')
+		$qb->insert('tables_applications_application')
 			->values([
 				'name' => $qb->createNamedParameter('Team application'),
 				'icon' => $qb->createNamedParameter('app'),

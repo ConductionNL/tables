@@ -13,8 +13,8 @@ use OCA\Circles\Events\CircleDestroyedEvent;
 use OCA\Circles\Model\Circle;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Constants\ShareReceiverType;
-use OCA\Tables\Db\ContextNavigation;
-use OCA\Tables\Db\ContextNavigationMapper;
+use OCA\Tables\Db\ApplicationNavigation;
+use OCA\Tables\Db\ApplicationNavigationMapper;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Listener\ReceiverCleanupListener;
@@ -34,7 +34,7 @@ use Psr\Log\LoggerInterface;
  */
 class ReceiverCleanupListenerTest extends DatabaseTestCase {
 	private ShareMapper $shareMapper;
-	private ContextNavigationMapper $navigationMapper;
+	private ApplicationNavigationMapper $navigationMapper;
 	private LoggerInterface&MockObject $logger;
 	/** @var int[] */
 	private array $shareIds = [];
@@ -42,13 +42,13 @@ class ReceiverCleanupListenerTest extends DatabaseTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		$this->shareMapper = new ShareMapper($this->createMock(LoggerInterface::class), $this->connectionAdapter);
-		$this->navigationMapper = new ContextNavigationMapper($this->connectionAdapter);
+		$this->navigationMapper = new ApplicationNavigationMapper($this->connectionAdapter);
 		$this->logger = $this->createMock(LoggerInterface::class);
 	}
 
 	protected function tearDown(): void {
 		if ($this->shareIds !== []) {
-			foreach (['tables_contexts_navigation' => 'share_id', 'tables_shares' => 'id'] as $table => $column) {
+			foreach (['tables_applications_navigation' => 'share_id', 'tables_shares' => 'id'] as $table => $column) {
 				$qb = $this->connectionAdapter->getQueryBuilder();
 				$qb->delete($table)
 					->where($qb->expr()->in($column, $qb->createNamedParameter($this->shareIds, IQueryBuilder::PARAM_INT_ARRAY)))
@@ -118,7 +118,7 @@ class ReceiverCleanupListenerTest extends DatabaseTestCase {
 		$tableToGone = $this->share('gone', ShareReceiverType::USER, 'table');
 		$toStays = $this->share('stays', ShareReceiverType::USER);
 
-		$navigationMapper = $this->createMock(ContextNavigationMapper::class);
+		$navigationMapper = $this->createMock(ApplicationNavigationMapper::class);
 		$navigationMapper->expects($this->once())
 			->method('deleteByShareIds')
 			->with([$toGone])
@@ -131,7 +131,7 @@ class ReceiverCleanupListenerTest extends DatabaseTestCase {
 		$this->assertSame([$toStays], $this->storedShares());
 	}
 
-	private function listener(?ContextNavigationMapper $navigationMapper = null): ReceiverCleanupListener {
+	private function listener(?ApplicationNavigationMapper $navigationMapper = null): ReceiverCleanupListener {
 		return new ReceiverCleanupListener($this->shareMapper, $navigationMapper ?? $this->navigationMapper, $this->logger);
 	}
 
@@ -156,7 +156,7 @@ class ReceiverCleanupListenerTest extends DatabaseTestCase {
 	}
 
 	private function navigation(int $shareId, string $userId): void {
-		$navigation = new ContextNavigation();
+		$navigation = new ApplicationNavigation();
 		$navigation->setShareId($shareId);
 		$navigation->setUserId($userId);
 		$navigation->setDisplayMode(Application::NAV_ENTRY_MODE_RECIPIENTS);
@@ -184,7 +184,7 @@ class ReceiverCleanupListenerTest extends DatabaseTestCase {
 	private function storedNavigation(): array {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$rows = $qb->select('share_id', 'user_id')
-			->from('tables_contexts_navigation')
+			->from('tables_applications_navigation')
 			->where($qb->expr()->in('share_id', $qb->createNamedParameter($this->shareIds, IQueryBuilder::PARAM_INT_ARRAY)))
 			->orderBy('share_id')
 			->addOrderBy('user_id')

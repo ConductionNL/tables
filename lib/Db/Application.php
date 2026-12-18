@@ -29,7 +29,7 @@ use JsonSerializable;
  * @method getPages(): array
  * @method setPages(array $value): void
  */
-class Context extends EntitySuper implements JsonSerializable {
+class Application extends EntitySuper implements JsonSerializable {
 	protected ?string $name = null;
 	protected ?string $icon = null;
 	protected ?string $description = null;

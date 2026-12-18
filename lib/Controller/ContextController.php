@@ -9,8 +9,8 @@ declare(strict_types=1);
 namespace OCA\Tables\Controller;
 
 use InvalidArgumentException;
-use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Context;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\Application;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -20,7 +20,7 @@ use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Model\ContextNodeInputSet;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -46,7 +46,7 @@ class ContextController extends AOCSController {
 		LoggerInterface $logger,
 		IL10N $n,
 		string $userId,
-		private readonly ContextService $contextService,
+		private readonly ApplicationService $contextService,
 		private readonly TableService $tableService,
 		private readonly IDBConnection $db,
 		private readonly ColumnService $columnService,
@@ -227,7 +227,7 @@ class ContextController extends AOCSController {
 	 * @psalm-param int<0, 0> $newOwnerType
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_OWNER, type: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_OWNER, type: 'context', idParam: 'contextId')]
 	public function transfer(int $contextId, string $newOwnerId, int $newOwnerType = 0): DataResponse {
 		try {
 			return new DataResponse($this->contextService->transfer($contextId, $newOwnerId, $newOwnerType)->jsonSerialize());
@@ -286,7 +286,7 @@ class ContextController extends AOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function exportScheme(int $contextId): DataResponse {
 		try {
 			$contextScheme = $this->contextService->getScheme($contextId, $this->userId);
@@ -319,7 +319,7 @@ class ContextController extends AOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function previewSchemeChanges(int $contextId, array $updateScheme): DataResponse {
 		try {
 			$changes = $this->contextService->compareSchemeChanges($contextId, $updateScheme, $this->userId);
@@ -355,9 +355,9 @@ class ContextController extends AOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function importScheme(int $contextId, string $name, string $iconName, string $description, array $nodes, array $tables, ?array $menu = null, ?array $pages = null): DataResponse {
-		if ($pages !== null && !ContextService::areSchemePages($pages)) {
+		if ($pages !== null && !ApplicationService::areSchemePages($pages)) {
 			return $this->handleBadRequestError(new BadRequestError('The pages of a scheme must be objects.'));
 		}
 		try {
@@ -387,7 +387,7 @@ class ContextController extends AOCSController {
 	}
 
 	/**
-	 * @param Context[] $contexts
+	 * @param Application[] $contexts
 	 * @return array
 	 */
 	protected function contextsToArray(array $contexts): array {

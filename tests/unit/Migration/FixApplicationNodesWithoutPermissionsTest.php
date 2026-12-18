@@ -33,11 +33,11 @@ class FixApplicationNodesWithoutPermissionsTest extends DatabaseTestCase {
 	}
 
 	public function testANodeWithoutPermissionsGetsReadAndASecondRunChangesNothing(): void {
-		$contextId = $this->insert('context', ['name' => 'Intake portal', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
-		$none = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 11, 'permissions' => 0]);
-		$noneView = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 1, 'node_id' => 12, 'permissions' => 0]);
-		$read = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 13, 'permissions' => 1]);
-		$all = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 14, 'permissions' => 31]);
+		$contextId = $this->insert('application', ['name' => 'Intake portal', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
+		$none = $this->insert('rel_application_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 11, 'permissions' => 0]);
+		$noneView = $this->insert('rel_application_node', ['context_id' => $contextId, 'node_type' => 1, 'node_id' => 12, 'permissions' => 0]);
+		$read = $this->insert('rel_application_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 13, 'permissions' => 1]);
+		$all = $this->insert('rel_application_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 14, 'permissions' => 31]);
 
 		$this->step->run($this->createMock(IOutput::class));
 
@@ -55,7 +55,7 @@ class FixApplicationNodesWithoutPermissionsTest extends DatabaseTestCase {
 	 */
 	private function insert(string $table, array $values): int {
 		$qb = $this->connectionAdapter->getQueryBuilder();
-		$qb->insert('tables_contexts_' . $table)
+		$qb->insert('tables_applications_' . $table)
 			->values(array_map(static fn (int|string $value) => $qb->createNamedParameter($value, is_int($value) ? IQueryBuilder::PARAM_INT : IQueryBuilder::PARAM_STR), $values))
 			->executeStatement();
 		return $qb->getLastInsertId();
@@ -67,7 +67,7 @@ class FixApplicationNodesWithoutPermissionsTest extends DatabaseTestCase {
 	private function permissions(int $contextId): array {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->select('id', 'permissions')
-			->from('tables_contexts_rel_context_node')
+			->from('tables_applications_rel_application_node')
 			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
 			->orderBy('id');
 		$result = $qb->executeQuery();

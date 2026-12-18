@@ -9,10 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
@@ -57,8 +57,8 @@ class MenuService {
 	private const START_PAGE_STAYS = 'The menu keeps an item that opens the start page. It can be moved and renamed, not deleted or pointed elsewhere.';
 
 	public function __construct(
-		private readonly ContextMapper $contextMapper,
-		private readonly ContextNodeRelationMapper $contextNodeRelMapper,
+		private readonly ApplicationMapper $contextMapper,
+		private readonly ApplicationNodeRelationMapper $contextNodeRelMapper,
 		private readonly MenuItemMapper $menuItemMapper,
 		private readonly PermissionsService $permissionsService,
 		private readonly TableMapper $tableMapper,
@@ -261,7 +261,7 @@ class MenuService {
 	 * @throws PermissionError
 	 * @throws Exception
 	 */
-	private function managedContext(int $contextId, string $userId): Context {
+	private function managedContext(int $contextId, string $userId): Application {
 		$context = $this->contextMapper->findById($contextId, $userId);
 		if (!$this->permissionsService->canManageContext($context, $userId)) {
 			throw new PermissionError('Only who manages application ' . $contextId . ' can change its menu.');
@@ -274,7 +274,7 @@ class MenuService {
 	 *
 	 * @throws Exception
 	 */
-	private function isOnlyStartPageItem(Context $context, MenuItem $item): bool {
+	private function isOnlyStartPageItem(Application $context, MenuItem $item): bool {
 		$startPageId = $this->startPageId($context);
 		if ($startPageId === null || $item->getPageId() !== $startPageId) {
 			return false;
@@ -296,13 +296,13 @@ class MenuService {
 	 * @return list<TablesMenuExportItem>
 	 * @throws Exception
 	 */
-	public function export(Context $context, ?string $userId = null): array {
+	public function export(Application $context, ?string $userId = null): array {
 		$items = $this->menuItemMapper->findByContextId($context->getId());
 		$nodes = $context->getNodes() ?? [];
 		$nodeIds = $this->nodeIdsByType($items, $nodes);
 		$nodesById = [
-			Application::NODE_TYPE_TABLE => $this->tableMapper->findMany($nodeIds[Application::NODE_TYPE_TABLE]),
-			Application::NODE_TYPE_VIEW => $this->viewMapper->findMany($nodeIds[Application::NODE_TYPE_VIEW]),
+			AppInfo::NODE_TYPE_TABLE => $this->tableMapper->findMany($nodeIds[AppInfo::NODE_TYPE_TABLE]),
+			AppInfo::NODE_TYPE_VIEW => $this->viewMapper->findMany($nodeIds[AppInfo::NODE_TYPE_VIEW]),
 		];
 		$manager = $userId === null || $this->permissionsService->canManageContext($context, $userId);
 		$menu = $this->serialize($context, $items, $manager, array_map(static fn (array $entities): array => array_map(static fn (Table|View $entity): ?string => $entity->getTitle(), $entities), $nodesById));
@@ -327,7 +327,7 @@ class MenuService {
 					continue;
 				}
 				$uuid = (string)$entity->getUuid();
-				$target = $node['node_type'] === Application::NODE_TYPE_TABLE ? ['table' => $uuid] : ['view' => $uuid];
+				$target = $node['node_type'] === AppInfo::NODE_TYPE_TABLE ? ['table' => $uuid] : ['view' => $uuid];
 			}
 			$positions[$item['id']] = count($exported);
 			$exported[] = [
@@ -355,7 +355,7 @@ class MenuService {
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	public function import(Context $context, array $exported, \Closure $nodeRelIdOf, \Closure $pageIdOf): array {
+	public function import(Application $context, array $exported, \Closure $nodeRelIdOf, \Closure $pageIdOf): array {
 		['items' => $items, 'skipped' => $skipped] = $this->readExported($context, $exported, $nodeRelIdOf, $pageIdOf);
 		if ($items === []) {
 			return $skipped;
@@ -384,7 +384,7 @@ class MenuService {
 	 *
 	 * @param list<array{item: MenuItem, entry: array<array-key, mixed>, index: int, parent: ?int}> $items
 	 */
-	private function startPageRefusal(Context $context, array $items): ?string {
+	private function startPageRefusal(Application $context, array $items): ?string {
 		$startPageId = $this->startPageId($context);
 		if ($items === [] || $startPageId === null) {
 			return null;
@@ -414,7 +414,7 @@ class MenuService {
 	 * @param \Closure(string): ?int $pageIdOf
 	 * @return array{items: list<array{item: MenuItem, entry: array<array-key, mixed>, index: int, parent: ?int}>, skipped: list<array{index: int, title: ?string, reason: string}>}
 	 */
-	public function readExported(Context $context, array $exported, \Closure $nodeRelIdOf, \Closure $pageIdOf): array {
+	public function readExported(Application $context, array $exported, \Closure $nodeRelIdOf, \Closure $pageIdOf): array {
 		$items = [];
 		$skipped = [];
 		$groups = [];
@@ -456,18 +456,18 @@ class MenuService {
 	 * @return array<string, array<string, int>>
 	 * @throws Exception
 	 */
-	public function nodeRelIdsByUuid(Context $context): array {
+	public function nodeRelIdsByUuid(Application $context): array {
 		$relIdsByNode = [];
 		foreach ($context->getNodes() ?? [] as $relId => $node) {
 			$relIdsByNode[$node['node_type']][$node['node_id']] ??= (int)$relId;
 		}
 		$entities = [
-			'table' => $this->tableMapper->findMany(array_keys($relIdsByNode[Application::NODE_TYPE_TABLE] ?? [])),
-			'view' => $this->viewMapper->findMany(array_keys($relIdsByNode[Application::NODE_TYPE_VIEW] ?? [])),
+			'table' => $this->tableMapper->findMany(array_keys($relIdsByNode[AppInfo::NODE_TYPE_TABLE] ?? [])),
+			'view' => $this->viewMapper->findMany(array_keys($relIdsByNode[AppInfo::NODE_TYPE_VIEW] ?? [])),
 		];
 		$relIds = [];
 		foreach ($entities as $kind => $byId) {
-			$nodeType = $kind === 'table' ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW;
+			$nodeType = $kind === 'table' ? AppInfo::NODE_TYPE_TABLE : AppInfo::NODE_TYPE_VIEW;
 			foreach ($byId as $id => $entity) {
 				$relIds[$kind][(string)$entity->getUuid()] ??= $relIdsByNode[$nodeType][$id];
 			}
@@ -491,11 +491,11 @@ class MenuService {
 	 * @param array<string, int> $addedPagePositions the position of each page the import adds among the pages it takes, by its slug in the scheme
 	 * @return array{to: list<array<array-key, mixed>>, skipped: list<array{index: int, title: ?string, reason: string}>, refusal: ?string}
 	 */
-	public function previewSchemeImport(Context $context, array $menu, array $schemePageIds, array $schemeNodes, array $addedPagePositions = []): array {
+	public function previewSchemeImport(Application $context, array $menu, array $schemePageIds, array $schemeNodes, array $addedPagePositions = []): array {
 		['items' => $items, 'skipped' => $skipped] = $this->readExported(
 			$context,
 			$menu,
-			static fn (string $kind, string $uuid): ?int => array_key_exists(($kind === 'view' ? Application::NODE_TYPE_VIEW : Application::NODE_TYPE_TABLE) . ':' . $uuid, $schemeNodes) ? 0 : null,
+			static fn (string $kind, string $uuid): ?int => array_key_exists(($kind === 'view' ? AppInfo::NODE_TYPE_VIEW : AppInfo::NODE_TYPE_TABLE) . ':' . $uuid, $schemeNodes) ? 0 : null,
 			// a page the import adds is not there yet; any id passes the check
 			static fn (string $slug): ?int => array_key_exists($slug, $schemePageIds) ? ($schemePageIds[$slug] ?? 0) : null,
 		);
@@ -533,7 +533,7 @@ class MenuService {
 	 * @return array{pageId: int}|array{nodeRelId: int}|array{url: string}
 	 * @throws BadRequestError
 	 */
-	private function importedTarget(mixed $target, Context $context, \Closure $pageIdOf, \Closure $nodeRelIdOf): array {
+	private function importedTarget(mixed $target, Application $context, \Closure $pageIdOf, \Closure $nodeRelIdOf): array {
 		if (is_array($target) && count($target) === 1) {
 			$kind = (string)array_key_first($target);
 			$value = $target[$kind];
@@ -638,7 +638,7 @@ class MenuService {
 	 * An item with its application, when the user manages the application. An item
 	 * whose target is gone is not found, as it is left out of the menu.
 	 *
-	 * @return array{MenuItem, Context}
+	 * @return array{MenuItem, Application}
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws Exception
@@ -669,7 +669,7 @@ class MenuService {
 		return md5(json_encode(array_map(static fn (MenuItem $item): array => [$item->getId(), $item->getParentId(), $item->getOrder()], $items), JSON_THROW_ON_ERROR));
 	}
 
-	private function startPageId(Context $context): ?int {
+	private function startPageId(Application $context): ?int {
 		foreach ($context->getPages() ?? [] as $pageId => $page) {
 			if (($page['page_type'] ?? null) === Page::TYPE_STARTPAGE) {
 				return (int)$pageId;
@@ -684,7 +684,7 @@ class MenuService {
 	 * @return list<MenuItem> the items the menu shows, see {@see self::displayTitles()}
 	 * @throws Exception
 	 */
-	private function visibleItems(Context $context, array $items, bool $manager): array {
+	private function visibleItems(Application $context, array $items, bool $manager): array {
 		$titles = $this->displayTitles($context, $items, $manager);
 		return array_values(array_filter($items, static fn (MenuItem $item): bool => isset($titles[$item->getId()])));
 	}
@@ -694,7 +694,7 @@ class MenuService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	private function serializeOne(Context $context, MenuItem $item): array {
+	private function serializeOne(Application $context, MenuItem $item): array {
 		return $this->serialize($context, [$item], true)[0] ?? throw new NotFoundError('Menu item ' . $item->getId() . ' does not exist');
 	}
 
@@ -705,7 +705,7 @@ class MenuService {
 	 * @return list<TablesMenuItem> the items the menu shows, see {@see self::displayTitles()}
 	 * @throws Exception
 	 */
-	private function serialize(Context $context, array $items, bool $manager, ?array $nodeTitles = null): array {
+	private function serialize(Application $context, array $items, bool $manager, ?array $nodeTitles = null): array {
 		$titles = $this->displayTitles($context, $items, $manager, $nodeTitles);
 		$menu = [];
 		foreach ($items as $item) {
@@ -739,17 +739,17 @@ class MenuService {
 	 * @return array<int, string>
 	 * @throws Exception
 	 */
-	private function displayTitles(Context $context, array $items, bool $manager, ?array $nodeTitles = null): array {
+	private function displayTitles(Application $context, array $items, bool $manager, ?array $nodeTitles = null): array {
 		$pages = $context->getPages() ?? [];
 		$nodes = $context->getNodes() ?? [];
 		if (!$manager) {
-			$nodes = array_filter($nodes, static fn (mixed $node): bool => is_array($node) && ((int)($node['permissions'] ?? 0) & Application::PERMISSION_READ) !== 0);
+			$nodes = array_filter($nodes, static fn (mixed $node): bool => is_array($node) && ((int)($node['permissions'] ?? 0) & AppInfo::PERMISSION_READ) !== 0);
 		}
 		if ($nodeTitles === null) {
 			$nodeIds = $this->nodeIdsByType($items, $nodes);
 			$nodeTitles = [
-				Application::NODE_TYPE_TABLE => $this->tableMapper->findIdToTitleMap($nodeIds[Application::NODE_TYPE_TABLE]),
-				Application::NODE_TYPE_VIEW => $this->viewMapper->findIdToTitleMap($nodeIds[Application::NODE_TYPE_VIEW]),
+				AppInfo::NODE_TYPE_TABLE => $this->tableMapper->findIdToTitleMap($nodeIds[AppInfo::NODE_TYPE_TABLE]),
+				AppInfo::NODE_TYPE_VIEW => $this->viewMapper->findIdToTitleMap($nodeIds[AppInfo::NODE_TYPE_VIEW]),
 			];
 		}
 
@@ -777,7 +777,7 @@ class MenuService {
 	 * @return array<int, list<int>>
 	 */
 	private function nodeIdsByType(array $items, array $nodes): array {
-		$nodeIds = [Application::NODE_TYPE_TABLE => [], Application::NODE_TYPE_VIEW => []];
+		$nodeIds = [AppInfo::NODE_TYPE_TABLE => [], AppInfo::NODE_TYPE_VIEW => []];
 		foreach ($items as $item) {
 			$node = $this->nodeOf($item, $nodes);
 			if ($node !== null) {
@@ -811,7 +811,7 @@ class MenuService {
 	 * @return array{pageId: int}|array{nodeRelId: int}|array{url: string}
 	 * @throws BadRequestError
 	 */
-	private function validateTarget(MenuTarget $target, Context $context): array {
+	private function validateTarget(MenuTarget $target, Application $context): array {
 		if (($target->pageId !== null && !isset(($context->getPages() ?? [])[$target->pageId]))
 			|| ($target->nodeRelId !== null && !isset(($context->getNodes() ?? [])[$target->nodeRelId]))) {
 			throw new BadRequestError('The target of a menu item is {pageId} of a page or {nodeRelId} of a table or view of this application, or {url} of a link.');
@@ -825,7 +825,7 @@ class MenuService {
 	 * @param array{pageId: int}|array{nodeRelId: int}|array{url: string}|null $target
 	 * @throws BadRequestError
 	 */
-	private function newItem(Context $context, ?string $title, ?string $icon, ?string $description, ?array $target): MenuItem {
+	private function newItem(Application $context, ?string $title, ?string $icon, ?string $description, ?array $target): MenuItem {
 		$item = new MenuItem();
 		$item->setContextId($context->getId());
 		$item->setTitle($title);

@@ -101,7 +101,7 @@ class PageTest extends DatabaseTestCase {
 	private function load(int $pageId): Page {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->select('*')
-			->from('tables_contexts_page')
+			->from('tables_applications_page')
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)));
 		$result = $qb->executeQuery();
 		$row = $result->fetchAssociative();

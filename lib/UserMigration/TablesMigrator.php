@@ -9,12 +9,12 @@ declare(strict_types=1);
 
 namespace OCA\Tables\UserMigration;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\BackgroundJob\ReindexTableJob;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\RowCellDatetime;
 use OCA\Tables\Db\RowCellDatetimeMapper;
 use OCA\Tables\Db\RowCellNumber;
@@ -34,7 +34,7 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\RowService;
@@ -78,9 +78,9 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		protected ColumnMapper $columnMapper,
 		protected RowSleeveMapper $rowSleeveMapper,
 		protected ViewMapper $viewMapper,
-		protected ContextMapper $contextMapper,
+		protected ApplicationMapper $contextMapper,
 		protected ShareMapper $shareMapper,
-		protected ContextNodeRelationMapper $contextNodeRelationMapper,
+		protected ApplicationNodeRelationMapper $contextNodeRelationMapper,
 		protected FavoritesService $favoritesService,
 		protected TableService $tableService,
 		protected RowCellNumberMapper $rowCellNumberMapper,
@@ -93,7 +93,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		protected ViewService $viewService,
 		protected ColumnService $columnService,
 		protected RowService $rowService,
-		private ContextService $contextService,
+		private ApplicationService $contextService,
 		private ShareService $shareService,
 		private MenuService $menuService,
 		private IJobList $jobList,
@@ -137,7 +137,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 			$contexts = $this->contextMapper->findAll($uid);
 			$this->contextService->addWidgetsToPages($contexts);
 			$exportDestination->addFileContents(self::FILE_CONTEXTS, json_encode(array_map(
-				fn (Context $context): array => $context->jsonSerialize() + ['menu' => $this->menuService->export($context, $uid)],
+				fn (Application $context): array => $context->jsonSerialize() + ['menu' => $this->menuService->export($context, $uid)],
 				$contexts,
 			)));
 			$contextIds = array_map(fn ($c) => $c->getId(), $contexts);
@@ -558,7 +558,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 	private function importContexts(array $contexts, string $userId, string $originalUid, array $tableIdMap, array $viewIdMap, array $uuids, OutputInterface $output): array {
 		$contextIdMap = [];
 		foreach ($contexts as $context) {
-			if (($context['owner'] ?? null) !== $originalUid || ($context['ownerType'] ?? null) !== Application::OWNER_TYPE_USER) {
+			if (($context['owner'] ?? null) !== $originalUid || ($context['ownerType'] ?? null) !== AppInfo::OWNER_TYPE_USER) {
 				$output->writeln('Skipping application ' . ($context['id'] ?? '?') . ': the exported user did not own it.');
 				continue;
 			}

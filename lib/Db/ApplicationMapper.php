@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Constants\ShareReceiverType;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\CircleHelper;
@@ -19,9 +19,9 @@ use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
-/** @template-extends QBMapper<Context> */
-class ContextMapper extends QBMapper {
-	protected string $table = 'tables_contexts_context';
+/** @template-extends QBMapper<Application> */
+class ApplicationMapper extends QBMapper {
+	protected string $table = ApplicationTables::APPLICATION;
 
 	public function __construct(
 		IDBConnection $db,
@@ -29,7 +29,7 @@ class ContextMapper extends QBMapper {
 		protected GroupHelper $groupHelper,
 		protected CircleHelper $circleHelper,
 	) {
-		parent::__construct($db, $this->table, Context::class);
+		parent::__construct($db, $this->table, Application::class);
 	}
 
 	protected function getFindContextBaseQuery(?string $userId): IQueryBuilder {
@@ -48,7 +48,7 @@ class ContextMapper extends QBMapper {
 		if ($userId !== null) {
 			$this->applyOwnedOrSharedQuery($qb, $userId);
 			$qb->addSelect('n2.display_mode');
-			$qb->leftJoin('s', 'tables_contexts_navigation', 'n2', $qb->expr()->andX(
+			$qb->leftJoin('s', ApplicationTables::NAVIGATION, 'n2', $qb->expr()->andX(
 				$qb->expr()->eq('s.id', 'n2.share_id'),
 				$qb->expr()->eq('n2.user_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR)),
 			));
@@ -60,13 +60,13 @@ class ContextMapper extends QBMapper {
 		}
 
 		// only the start page; findById() and findAll() add the others with withOtherPages()
-		$qb->leftJoin('c', 'tables_contexts_page', 'p', $qb->expr()->andX(
+		$qb->leftJoin('c', ApplicationTables::PAGE, 'p', $qb->expr()->andX(
 			$qb->expr()->eq('c.id', 'p.context_id'),
 			$qb->expr()->eq('p.page_type', $qb->createNamedParameter(Page::TYPE_STARTPAGE)),
 		));
-		$qb->leftJoin('p', 'tables_contexts_page_content', 'pc', $qb->expr()->eq('p.id', 'pc.page_id'));
-		$qb->leftJoin('c', 'tables_contexts_rel_context_node', 'r', $qb->expr()->eq('c.id', 'r.context_id'));
-		$qb->leftJoin('s', 'tables_contexts_navigation', 'n', $qb->expr()->andX(
+		$qb->leftJoin('p', ApplicationTables::PAGE_CONTENT, 'pc', $qb->expr()->eq('p.id', 'pc.page_id'));
+		$qb->leftJoin('c', ApplicationTables::NODE_RELATION, 'r', $qb->expr()->eq('c.id', 'r.context_id'));
+		$qb->leftJoin('s', ApplicationTables::NAVIGATION, 'n', $qb->expr()->andX(
 			$qb->expr()->eq('s.id', 'n.share_id'),
 			$qb->expr()->eq('n.user_id', $qb->createNamedParameter('')),
 		));
@@ -156,7 +156,7 @@ class ContextMapper extends QBMapper {
 
 	/**
 	 * @param bool $withAllPages false loads the start page only, for callers that read no other page
-	 * @return Context[]
+	 * @return Application[]
 	 * @throws Exception
 	 */
 	public function findAll(?string $userId = null, bool $withAllPages = true): array {
@@ -202,17 +202,17 @@ class ContextMapper extends QBMapper {
 					$qb->expr()->andX(
 						// groups are not considered, yet
 						$qb->expr()->neq('c.owner_id', $qb->createNamedParameter($userId)),
-						$qb->expr()->gt('n.display_mode', $qb->createNamedParameter(Application::NAV_ENTRY_MODE_HIDDEN, IQueryBuilder::PARAM_INT)),
+						$qb->expr()->gt('n.display_mode', $qb->createNamedParameter(AppInfo::NAV_ENTRY_MODE_HIDDEN, IQueryBuilder::PARAM_INT)),
 					),
 					$qb->expr()->andX(
 						$qb->expr()->eq('s.receiver_type', $qb->createNamedParameter('group')),
 						$qb->expr()->in('s.receiver', $qb->createNamedParameter($groupIDs, IQueryBuilder::PARAM_STR_ARRAY)),
-						$qb->expr()->gt('n.display_mode', $qb->createNamedParameter(Application::NAV_ENTRY_MODE_HIDDEN, IQueryBuilder::PARAM_INT)),
+						$qb->expr()->gt('n.display_mode', $qb->createNamedParameter(AppInfo::NAV_ENTRY_MODE_HIDDEN, IQueryBuilder::PARAM_INT)),
 					)
 				),
 			),
 			// user override
-			$qb->expr()->gt('n2.display_mode', $qb->createNamedParameter(Application::NAV_ENTRY_MODE_HIDDEN, IQueryBuilder::PARAM_INT)),
+			$qb->expr()->gt('n2.display_mode', $qb->createNamedParameter(AppInfo::NAV_ENTRY_MODE_HIDDEN, IQueryBuilder::PARAM_INT)),
 		));
 
 		$result = $qb->executeQuery();
@@ -244,7 +244,7 @@ class ContextMapper extends QBMapper {
 	 * @throws Exception
 	 * @throws NotFoundError
 	 */
-	public function findById(int $contextId, ?string $userId = null, bool $withAllPages = true): Context {
+	public function findById(int $contextId, ?string $userId = null, bool $withAllPages = true): Application {
 		$qb = $this->getFindContextBaseQuery($userId);
 		$qb->andWhere($qb->expr()->eq('c.id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)));
 
@@ -262,7 +262,7 @@ class ContextMapper extends QBMapper {
 	}
 
 	/**
-	 * @return Context[]
+	 * @return Application[]
 	 * @throws Exception
 	 */
 	public function findAllContainingNode(int $nodeType, int $nodeId, string $userId): array {
@@ -303,7 +303,7 @@ class ContextMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id')
 			->from($this->table)
-			->where($qb->expr()->eq('owner_type', $qb->createNamedParameter(Application::OWNER_TYPE_USER, IQueryBuilder::PARAM_INT)))
+			->where($qb->expr()->eq('owner_type', $qb->createNamedParameter(AppInfo::OWNER_TYPE_USER, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->eq('owner_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR)));
 		$result = $qb->executeQuery();
 		$ids = array_map(static fn (array $row): int => (int)$row['id'], $result->fetchAllAssociative());
@@ -327,7 +327,7 @@ class ContextMapper extends QBMapper {
 			->from($this->table)
 			->where($qb->expr()->in('id', $qb->createParameter('ids')));
 		$map = [];
-		foreach (array_chunk($ids, Application::MAX_IN_PARAMETERS) as $chunk) {
+		foreach (array_chunk($ids, AppInfo::MAX_IN_PARAMETERS) as $chunk) {
 			$qb->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$result = $qb->executeQuery();
 			foreach ($result->fetchAllAssociative() as $row) {
@@ -378,11 +378,11 @@ class ContextMapper extends QBMapper {
 		}
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description')
-			->from('tables_contexts_page')
+			->from(ApplicationTables::PAGE)
 			->where($qb->expr()->in('context_id', $qb->createParameter('contextIds')))
 			->andWhere($qb->expr()->neq('page_type', $qb->createNamedParameter(Page::TYPE_STARTPAGE)))
 			->orderBy('id');
-		foreach (array_chunk($contextIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+		foreach (array_chunk($contextIds, AppInfo::MAX_IN_PARAMETERS) as $chunk) {
 			$qb->setParameter('contextIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$result = $qb->executeQuery();
 			while ($page = $result->fetchAssociative()) {

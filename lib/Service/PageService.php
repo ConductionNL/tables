@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
@@ -45,7 +45,7 @@ class PageService {
 	private const CHANGED_IN_BETWEEN = 'The page was changed by another save in the meantime. Load it again and retry.';
 
 	public function __construct(
-		private readonly ContextMapper $contextMapper,
+		private readonly ApplicationMapper $contextMapper,
 		private readonly PageMapper $pageMapper,
 		private readonly PageContentMapper $pageContentMapper,
 		private readonly WidgetService $widgetService,

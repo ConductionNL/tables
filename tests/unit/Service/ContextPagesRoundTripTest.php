@@ -9,11 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelation;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
@@ -29,7 +29,7 @@ use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\MenuTarget;
 use OCA\Tables\Model\TableScheme;
 use OCA\Tables\Model\WidgetInput;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\PermissionsService;
@@ -56,9 +56,9 @@ use Psr\Log\LoggerInterface;
 class ContextPagesRoundTripTest extends DatabaseTestCase {
 	private const OWNER = 'context-pages-round-trip-owner';
 
-	private ContextService $service;
-	private ContextMapper $contextMapper;
-	private ContextNodeRelationMapper $nodeRelMapper;
+	private ApplicationService $service;
+	private ApplicationMapper $contextMapper;
+	private ApplicationNodeRelationMapper $nodeRelMapper;
 	private PageMapper $pageMapper;
 	private WidgetService $widgetService;
 	private MenuService $menuService;
@@ -74,20 +74,20 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$l10n->method('t')->willReturnArgument(0);
 		$userHelper = $this->createMock(UserHelper::class);
 		$userHelper->method('getGroupIdsForUser')->willReturn([]);
-		$this->contextMapper = new ContextMapper($this->connectionAdapter, $userHelper, $this->createMock(GroupHelper::class), $this->createMock(CircleHelper::class));
-		$this->nodeRelMapper = new ContextNodeRelationMapper($this->connectionAdapter);
+		$this->contextMapper = new ApplicationMapper($this->connectionAdapter, $userHelper, $this->createMock(GroupHelper::class), $this->createMock(CircleHelper::class));
+		$this->nodeRelMapper = new ApplicationNodeRelationMapper($this->connectionAdapter);
 		$this->pageMapper = new PageMapper($this->connectionAdapter);
 		$this->widgetService = new WidgetService(
 			new WidgetMapper($this->connectionAdapter),
-			new ContextNodeRelationMapper($this->connectionAdapter),
+			new ApplicationNodeRelationMapper($this->connectionAdapter),
 			$this->connectionAdapter,
 		);
 		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$this->tableMapper = $this->createMock(TableMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$menuItemMapper = new MenuItemMapper($this->connectionAdapter);
-		$this->menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n);
-		$this->service = new ContextService(
+		$this->menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n);
+		$this->service = new ApplicationService(
 			$this->contextMapper,
 			$this->nodeRelMapper,
 			$this->pageMapper,
@@ -247,12 +247,12 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 
 	public function testAnApplicationOfTwoTablesAndAViewIsImportedWithEachNodeOnItsOwnTarget(): void {
 		$this->permissionsService->method('canManageNodeById')->willReturn(true);
-		$node = static fn (int $id, int $type): array => ['id' => $id, 'type' => $type, 'permissions' => Application::PERMISSION_READ];
+		$node = static fn (int $id, int $type): array => ['id' => $id, 'type' => $type, 'permissions' => AppInfo::PERMISSION_READ];
 		$context = $this->service->create('Two tables', 'tables', '', [
-			$node(4151, Application::NODE_TYPE_TABLE),
-			$node(4152, Application::NODE_TYPE_TABLE),
-			$node(4153, Application::NODE_TYPE_VIEW),
-		], self::OWNER, Application::OWNER_TYPE_USER);
+			$node(4151, AppInfo::NODE_TYPE_TABLE),
+			$node(4152, AppInfo::NODE_TYPE_TABLE),
+			$node(4153, AppInfo::NODE_TYPE_VIEW),
+		], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$stored = $this->contextMapper->findById($context->getId(), self::OWNER);
 		$relationIds = array_column($stored->getNodes(), 'id', 'node_id');
 		$page = new Page();
@@ -271,7 +271,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$importedContext = $this->contextMapper->findById($imported->getId(), self::OWNER);
 		$nodes = array_values($importedContext->getNodes());
 		$this->assertSame(
-			[[5151, Application::NODE_TYPE_TABLE], [5152, Application::NODE_TYPE_TABLE], [5153, Application::NODE_TYPE_VIEW]],
+			[[5151, AppInfo::NODE_TYPE_TABLE], [5152, AppInfo::NODE_TYPE_TABLE], [5153, AppInfo::NODE_TYPE_VIEW]],
 			array_map(static fn (array $node): array => [$node['node_id'], $node['node_type']], $nodes),
 		);
 		$importedRelationIds = array_column($nodes, 'id', 'node_id');
@@ -285,11 +285,11 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @return array{0: Context, 1: ContextNodeRelation, 2: int}
+	 * @return array{0: Application, 1: ApplicationNodeRelation, 2: int}
 	 */
 	private function createContextWithGridPage(): array {
-		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
-		$relation = $this->service->addNodeToContext($context, 4141, Application::NODE_TYPE_TABLE, Application::PERMISSION_READ);
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$relation = $this->service->addNodeToContext($context, 4141, AppInfo::NODE_TYPE_TABLE, AppInfo::PERMISSION_READ);
 		$this->service->addNodeRelToPage($relation);
 
 		$page = new Page();
@@ -313,8 +313,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->permissionsService->method('canManageNodeById')->willReturnCallback(static fn (int $type, int $id): bool => $id !== 5199);
 		$this->permissionsService->method('canManageContext')->willReturn(true);
 		$this->tableMapper->method('findMany')->willReturnCallback(static fn (array $ids): array => array_combine($ids, array_map(static fn (): Table => new Table(), $ids)));
-		$node = static fn (int $id, int $type): array => ['id' => $id, 'type' => $type, 'permissions' => Application::PERMISSION_READ | Application::PERMISSION_MANAGE];
-		$source = $this->service->create('Source', 'tables', '', [$node(4181, Application::NODE_TYPE_TABLE), $node(4182, Application::NODE_TYPE_VIEW)], self::OWNER, Application::OWNER_TYPE_USER);
+		$node = static fn (int $id, int $type): array => ['id' => $id, 'type' => $type, 'permissions' => AppInfo::PERMISSION_READ | AppInfo::PERMISSION_MANAGE];
+		$source = $this->service->create('Source', 'tables', '', [$node(4181, AppInfo::NODE_TYPE_TABLE), $node(4182, AppInfo::NODE_TYPE_VIEW)], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$this->contextIds[] = $source->getId();
 		$relationIds = array_column($this->contextMapper->findById($source->getId(), self::OWNER)->getNodes(), 'id', 'node_id');
 		$overview = $this->insertGridPage($source->getId(), 'overview', 'Overview');
@@ -346,7 +346,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		// here and manageable, but not a node of the scheme: a widget does not add it
 		$overviewWidgets[] = ['type' => 'data', 'title' => 'Not a resource', 'gridX' => 0, 'gridY' => 17, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => 'table', 'targetUuid' => '00000001-0000-4000-8000-000000004198']];
 		unset($overviewWidgets);
-		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$this->contextIds[] = $targetId = $target->getId();
 
 		$this->tableMapper->method('findByUuid')->willReturnCallback(static fn (string $uuid): Table => match ($uuid) {
@@ -369,8 +369,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			array_map(static fn (array $page): array => [$page['action'], $page['pageType'], $page['widgetCount'], $page['unlinkedWidgetCount']], $preview['pages']['summary']),
 		);
 		$this->assertSame([], $preview['menu']['skipped']);
-		$this->service->addNodeToContext($this->contextMapper->findById($targetId, self::OWNER), 5181, Application::NODE_TYPE_TABLE, Application::PERMISSION_MANAGE);
-		$this->service->addNodeToContext($this->contextMapper->findById($targetId, self::OWNER), 5182, Application::NODE_TYPE_VIEW, Application::PERMISSION_MANAGE);
+		$this->service->addNodeToContext($this->contextMapper->findById($targetId, self::OWNER), 5181, AppInfo::NODE_TYPE_TABLE, AppInfo::PERMISSION_MANAGE);
+		$this->service->addNodeToContext($this->contextMapper->findById($targetId, self::OWNER), 5182, AppInfo::NODE_TYPE_VIEW, AppInfo::PERMISSION_MANAGE);
 		$this->service->importScheme($targetId, 'Target', 'tables', '', $scheme['nodes'], ['addTables' => [], 'modifyTables' => []], self::OWNER, $preview['menu']['to'], $preview['pages']['to']);
 
 		$target = $this->contextMapper->findById($targetId, self::OWNER);
@@ -393,15 +393,15 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->viewMapper->method('findByUuid')->willThrowException(new DoesNotExistException('No view'));
 		$tableService = $this->createMock(TableService::class);
 		$tableService->method('findAll')->willReturn([]);
-		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$this->contextIds[] = $target->getId();
 		$widget = static fn (string $title, string $type, string $uuid): array => ['type' => 'data', 'title' => $title, 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => $type, 'targetUuid' => $uuid]];
 
 		$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), [
 			'nodes' => [
-				['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'new-table', 'permissions' => 1],
-				['node_type' => Application::NODE_TYPE_VIEW, 'node_uuid' => 'new-view', 'permissions' => 1],
-				['node_type' => Application::NODE_TYPE_VIEW, 'node_uuid' => 'gone-view', 'permissions' => 1],
+				['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => 'new-table', 'permissions' => 1],
+				['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_uuid' => 'new-view', 'permissions' => 1],
+				['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_uuid' => 'gone-view', 'permissions' => 1],
 			],
 			'tables' => [['uuid' => 'new-table', 'views' => [['uuid' => 'new-view']]]],
 			'pages' => [['page_type' => Page::TYPE_GRID, 'slug' => 'overview', 'widgets' => [
@@ -418,7 +418,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 
 	public function testTheStartPageKeepsItsWidgetsThroughASchemeAndTheImportRaisesTheVersion(): void {
 		$this->permissionsService->method('canManageContext')->willReturn(true);
-		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$startPageId = (int)array_key_first($this->contextMapper->findById($context->getId(), self::OWNER)->getPages());
 		$this->widgetService->insertAll($startPageId, [
 			new WidgetInput(null, 'header', 'Welcome', null, null, 0, 0, 12, 2, ['heading' => 'Projects'], null),
@@ -446,7 +446,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$gridPage = $pages[$gridPageId];
 		// A widget whose tabs widget did not come along, listed first so the positions of the others shift
 		array_unshift($gridPage['widgets'], ['type' => 'text', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => 'Orphan'], 'parentId' => 999999, 'parentTab' => 'open']);
-		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
 
 		$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), ['pages' => [$gridPage]], self::OWNER));
 		$this->service->importScheme($target->getId(), 'Target', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, $preview['pages']['to']);
@@ -463,7 +463,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 	public function testAGridPageWithoutATitleIsNamedByItsSlug(): void {
 		$tableService = $this->createMock(TableService::class);
 		$tableService->method('findAll')->willReturn([]);
-		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$pages = [
 			['id' => 1, 'page_type' => Page::TYPE_GRID, 'slug' => 'reports', 'title' => '   '],
 			['id' => 2, 'page_type' => Page::TYPE_GRID, 'slug' => 'page_77', 'title' => null],
@@ -482,7 +482,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 	public function testAGridPageNamedLikeTheStartPageIsANewPageAndItsMenuItemOpensIt(): void {
 		$tableService = $this->createMock(TableService::class);
 		$tableService->method('findAll')->willReturn([]);
-		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$startPages = $this->contextMapper->findById($target->getId(), self::OWNER)->getPages();
 		$startPageId = (int)array_key_first($startPages);
 		$startPageName = $startPages[$startPageId]['slug'];
@@ -502,18 +502,18 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 	}
 
 	public function testAPreviewFindsAViewWithinItsOwnTableWhenViewsShareAUuid(): void {
-		$this->permissionsService->method('canManageNodeById')->willReturnCallback(static fn (int $type, int $id): bool => [$type, $id] === [Application::NODE_TYPE_VIEW, 6102]);
+		$this->permissionsService->method('canManageNodeById')->willReturnCallback(static fn (int $type, int $id): bool => [$type, $id] === [AppInfo::NODE_TYPE_VIEW, 6102]);
 		$this->viewMapper->method('findByUuid')->willThrowException(new MultipleObjectsReturnedException('Two views'));
 		$this->viewMapper->expects($this->once())->method('findByTableIdsAndUuids')->with([6002], ['shared-view'])
 			->willReturn([self::viewOfTable(6102, 'shared-view', 6002)]);
 		$tableService = $this->createMock(TableService::class);
 		$tableService->method('findAll')->willReturn([self::withUuid(new Table(), 6001, 'first-table'), self::withUuid(new Table(), 6002, 'second-table')]);
 		$tableService->method('compareTableSchemeChanges')->willReturn(['hasChanges' => false]);
-		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$widget = ['type' => 'data', 'title' => 'Shared', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => 'view', 'targetUuid' => 'shared-view']];
 
 		$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), [
-			'nodes' => [['node_type' => Application::NODE_TYPE_VIEW, 'node_uuid' => 'shared-view', 'permissions' => 1]],
+			'nodes' => [['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_uuid' => 'shared-view', 'permissions' => 1]],
 			'tables' => [['uuid' => 'second-table', 'views' => [['uuid' => 'shared-view']]]],
 			'pages' => [['page_type' => Page::TYPE_GRID, 'slug' => 'overview', 'widgets' => [$widget]]],
 			'menu' => [['title' => 'Shared', 'target' => ['view' => 'shared-view']], ['title' => 'Unknown', 'target' => ['view' => 'unknown-view']]],
@@ -531,10 +531,10 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->permissionsService->expects($this->never())->method('canManageNodeById');
 		$tableService = $this->createMock(TableService::class);
 		$tableService->method('findAll')->willReturn([]);
-		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
 
 		$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), [
-			'nodes' => [['node_type' => Application::NODE_TYPE_VIEW, 'node_uuid' => 'some-view', 'permissions' => 1]],
+			'nodes' => [['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_uuid' => 'some-view', 'permissions' => 1]],
 			'pages' => [],
 		], self::OWNER));
 

@@ -21,7 +21,7 @@ use OCP\AppFramework\Db\Entity;
  * @method setPermissions(int $value): void
  */
 
-class ContextNodeRelation extends Entity implements \JsonSerializable {
+class ApplicationNodeRelation extends Entity implements \JsonSerializable {
 	protected ?int $contextId = null;
 	protected ?int $nodeId = null;
 	protected ?int $nodeType = null;

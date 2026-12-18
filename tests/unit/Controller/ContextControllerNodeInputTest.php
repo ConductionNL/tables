@@ -10,9 +10,9 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\Controller\ContextController;
-use OCA\Tables\Db\Context;
+use OCA\Tables\Db\Application;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
 use OCP\AppFramework\Http;
@@ -24,13 +24,13 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class ContextControllerNodeInputTest extends TestCase {
-	private ContextService&MockObject $contextService;
+	private ApplicationService&MockObject $contextService;
 	private ContextController $controller;
 
 	protected function setUp(): void {
 		parent::setUp();
 
-		$this->contextService = $this->createMock(ContextService::class);
+		$this->contextService = $this->createMock(ApplicationService::class);
 		$this->controller = new ContextController(
 			$this->createMock(IRequest::class),
 			$this->createMock(LoggerInterface::class),
@@ -66,7 +66,7 @@ final class ContextControllerNodeInputTest extends TestCase {
 		$this->contextService->expects($this->once())
 			->method('create')
 			->with('Intake', 'star', '', $this->identicalTo([['id' => 5, 'type' => 0]]), 'user-1', 0)
-			->willReturn(new Context());
+			->willReturn(new Application());
 
 		$response = $this->controller->create('Intake', 'star', '', [['id' => '5', 'type' => '0']]);
 
@@ -86,7 +86,7 @@ final class ContextControllerNodeInputTest extends TestCase {
 		$this->contextService->expects($this->once())
 			->method('update')
 			->with(7, 'user-1', null, null, null, $this->identicalTo([['id' => 5, 'type' => 0]]))
-			->willReturn(new Context());
+			->willReturn(new Application());
 
 		$response = $this->controller->update(7, null, null, null, [['id' => 5, 'type' => 0]]);
 
@@ -97,7 +97,7 @@ final class ContextControllerNodeInputTest extends TestCase {
 		$this->contextService->expects($this->once())
 			->method('update')
 			->with(7, 'user-1', 'Renamed', null, null, null)
-			->willReturn(new Context());
+			->willReturn(new Application());
 
 		$response = $this->controller->update(7, 'Renamed', null, null, null);
 

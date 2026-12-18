@@ -7,10 +7,10 @@
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\Table;
@@ -50,7 +50,7 @@ class PermissionsService {
 		private readonly TableMapper $tableMapper,
 		private readonly ViewMapper $viewMapper,
 		private readonly ShareMapper $shareMapper,
-		private readonly ContextMapper $contextMapper,
+		private readonly ApplicationMapper $contextMapper,
 		private readonly UserHelper $userHelper,
 		private readonly CircleHelper $circleHelper,
 		protected bool $isCLI,
@@ -108,10 +108,10 @@ class PermissionsService {
 	}
 
 	public function canAccessNodeById(int $nodeType, int $nodeId, ?string $userId = null): bool {
-		if ($nodeType === Application::NODE_TYPE_TABLE) {
+		if ($nodeType === AppInfo::NODE_TYPE_TABLE) {
 			return $this->canReadColumnsByTableId($nodeId, $userId);
 		}
-		if ($nodeType === Application::NODE_TYPE_VIEW) {
+		if ($nodeType === AppInfo::NODE_TYPE_VIEW) {
 			return $this->canReadColumnsByViewId($nodeId, $userId);
 		}
 
@@ -119,10 +119,10 @@ class PermissionsService {
 	}
 
 	public function canManageNodeById(int $nodeType, int $nodeId, ?string $userId = null): bool {
-		if ($nodeType === Application::NODE_TYPE_TABLE) {
+		if ($nodeType === AppInfo::NODE_TYPE_TABLE) {
 			return $this->canManageTableById($nodeId, $userId);
 		}
-		if ($nodeType === Application::NODE_TYPE_VIEW) {
+		if ($nodeType === AppInfo::NODE_TYPE_VIEW) {
 			return $this->canManageViewById($nodeId, $userId);
 		}
 
@@ -137,12 +137,12 @@ class PermissionsService {
 		}
 
 		try {
-			if ($nodeType === Application::NODE_TYPE_TABLE) {
+			if ($nodeType === AppInfo::NODE_TYPE_TABLE) {
 				$table = $this->tableMapper->find($nodeId);
 				return $table->getOwnership() === $userId;
 			}
 
-			if ($nodeType === Application::NODE_TYPE_VIEW) {
+			if ($nodeType === AppInfo::NODE_TYPE_VIEW) {
 				$view = $this->viewMapper->find($nodeId);
 				return $view->getOwnership() === $userId;
 			}
@@ -167,7 +167,7 @@ class PermissionsService {
 			return false;
 		}
 
-		if ($context->getOwnerType() !== Application::OWNER_TYPE_USER) {
+		if ($context->getOwnerType() !== AppInfo::OWNER_TYPE_USER) {
 			$this->logger->warning('Unsupported owner type');
 			return false;
 		}
@@ -188,7 +188,7 @@ class PermissionsService {
 	}
 
 	public function canAccessView(View $view, ?string $userId = null): bool {
-		return $this->canAccessNodeById(Application::NODE_TYPE_VIEW, $view->getId(), $userId);
+		return $this->canAccessNodeById(AppInfo::NODE_TYPE_VIEW, $view->getId(), $userId);
 	}
 
 	/**
@@ -224,7 +224,7 @@ class PermissionsService {
 		return $this->checkPermission($table, 'table', 'manage', $userId);
 	}
 
-	public function canManageContext(Context $context, ?string $userId = null): bool {
+	public function canManageContext(Application $context, ?string $userId = null): bool {
 		return $this->checkPermission($context, 'context', 'manage', $userId);
 	}
 
@@ -539,12 +539,12 @@ class PermissionsService {
 		$contexts = $this->contextMapper->findAllContainingNode($iNodeType, $nodeId, $userId);
 		foreach ($contexts as $context) {
 			$found = true;
-			if ($context->getOwnerType() === Application::OWNER_TYPE_USER
+			if ($context->getOwnerType() === AppInfo::OWNER_TYPE_USER
 				&& $context->getOwnerId() === $userId) {
 				// Making someone owner of a context, makes this person also having manage permissions on the node.
 				// This is sort of an intended "privilege escalation".
-				$this->contextPermissionsByNode[$cacheKey] = Application::PERMISSION_ALL;
-				return Application::PERMISSION_ALL;
+				$this->contextPermissionsByNode[$cacheKey] = AppInfo::PERMISSION_ALL;
+				return AppInfo::PERMISSION_ALL;
 			}
 			foreach ($context->getNodes() as $nodeRelation) {
 				$permissions |= $nodeRelation['permissions'];
@@ -564,11 +564,11 @@ class PermissionsService {
 	public function getPermissionArrayForNodeFromContexts(int $nodeId, string $nodeType, string $userId): Permissions {
 		$permissions = $this->getPermissionIfAvailableThroughContext($nodeId, $nodeType, $userId);
 		return new Permissions(
-			read: (bool)($permissions & Application::PERMISSION_READ),
-			create: (bool)($permissions & Application::PERMISSION_CREATE),
-			update: (bool)($permissions & Application::PERMISSION_UPDATE),
-			delete: (bool)($permissions & Application::PERMISSION_DELETE),
-			manage: (bool)($permissions & Application::PERMISSION_MANAGE),
+			read: (bool)($permissions & AppInfo::PERMISSION_READ),
+			create: (bool)($permissions & AppInfo::PERMISSION_CREATE),
+			update: (bool)($permissions & AppInfo::PERMISSION_UPDATE),
+			delete: (bool)($permissions & AppInfo::PERMISSION_DELETE),
+			manage: (bool)($permissions & AppInfo::PERMISSION_MANAGE),
 		);
 	}
 
@@ -616,10 +616,10 @@ class PermissionsService {
 	private function hasPermission(int $existingPermissions, string $permissionName): bool {
 		$constantName = 'PERMISSION_' . strtoupper($permissionName);
 		try {
-			$permissionBit = constant(Application::class . "::$constantName");
+			$permissionBit = constant(AppInfo::class . "::$constantName");
 		} catch (Throwable $t) {
 			$this->logger->error('Unexpected permission string {permission}', [
-				'app' => Application::APP_ID,
+				'app' => AppInfo::APP_ID,
 				'permission' => $permissionName,
 				'exception' => $t,
 			]);
@@ -629,13 +629,13 @@ class PermissionsService {
 	}
 
 	/**
-	 * @param Table|View|Context $element
+	 * @param Table|View|Application $element
 	 * @param 'table'|'view'|'context' $nodeType
 	 * @param 'read'|'create'|'update'|'delete'|'manage'|'manageTable' $permission
 	 * @param string|null $userId
 	 * @return bool
 	 */
-	private function checkPermission(Table|View|Context $element, string $nodeType, string $permission, ?string $userId = null): bool {
+	private function checkPermission(Table|View|Application $element, string $nodeType, string $permission, ?string $userId = null): bool {
 		if ($this->basisCheck($element, $nodeType, $userId)) {
 			return true;
 		}
@@ -688,7 +688,7 @@ class PermissionsService {
 		return false;
 	}
 
-	private function basisCheck(Table|View|Context $element, string $nodeType, ?string &$userId): bool {
+	private function basisCheck(Table|View|Application $element, string $nodeType, ?string &$userId): bool {
 		try {
 			$userId = $this->preCheckUserId($userId);
 		} catch (InternalError $e) {
@@ -752,7 +752,7 @@ class PermissionsService {
 	}
 
 	/**
-	 * @param View|Table|Context $element
+	 * @param View|Table|Application $element
 	 * @param string|null $userId
 	 * @return bool
 	 */

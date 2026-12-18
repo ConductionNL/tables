@@ -9,9 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\TableMapper;
@@ -33,16 +33,16 @@ class MenuServiceWritesTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setName('Sales');
-		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
 		$contextMapper->method('lock')->willReturn(true);
 		$contextMapper->method('findById')->willReturn($context);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$permissionsService = $this->createMock(PermissionsService::class);
 		$permissionsService->method('canManageContext')->willReturn(true);
-		$this->service = new MenuService($contextMapper, $this->createMock(ContextNodeRelationMapper::class), $this->menuItemMapper, $permissionsService, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class));
+		$this->service = new MenuService($contextMapper, $this->createMock(ApplicationNodeRelationMapper::class), $this->menuItemMapper, $permissionsService, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class));
 	}
 
 	public function testDeletingAnItemThatIsNoGroupMovesNoItems(): void {

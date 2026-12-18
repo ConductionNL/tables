@@ -20,7 +20,7 @@ use OCP\IDBConnection;
 class MenuItemMapper extends QBMapper {
 	private const DB_CHUNK_SIZE = 1_000;
 
-	protected string $table = 'tables_contexts_menu_item';
+	protected string $table = ApplicationTables::MENU_ITEM;
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, MenuItem::class);

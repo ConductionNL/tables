@@ -9,9 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
@@ -49,10 +49,10 @@ class PageServiceTest extends TestCase {
 			self::START_PAGE => $this->page(self::START_PAGE, Page::TYPE_STARTPAGE, 'dashboard', null),
 			self::GRID_PAGE => $this->page(self::GRID_PAGE, Page::TYPE_GRID, 'overview', 'Overview'),
 		];
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
-		$context->setNodes([self::NODE_REL => ['id' => self::NODE_REL, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1]]);
-		$contextMapper = $this->createMock(ContextMapper::class);
+		$context->setNodes([self::NODE_REL => ['id' => self::NODE_REL, 'node_id' => 3, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1]]);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
 		$contextMapper->method('findById')->willReturn($context);
 		$contextMapper->method('lock')->willReturn(true);
 
@@ -165,7 +165,7 @@ class PageServiceTest extends TestCase {
 	}
 
 	public function testCreateInAnApplicationThatIsGoneIsNotFound(): void {
-		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
 		$contextMapper->method('lock')->willReturn(false);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
@@ -187,10 +187,10 @@ class PageServiceTest extends TestCase {
 	 * @dataProvider writesOfAPage
 	 */
 	public function testAWriteToAPageOfAnApplicationThatIsGoneStopsAtTheApplicationLock(\Closure $write): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([]);
-		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
 		$contextMapper->method('findById')->willReturn($context);
 		$contextMapper->expects($this->once())->method('lock')->with(7)->willReturn(false);
 		$this->pageMapper->expects($this->never())->method('raiseVersion');
