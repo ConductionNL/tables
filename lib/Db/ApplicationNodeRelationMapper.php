@@ -16,12 +16,12 @@ use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
-/** @template-extends QBMapper<ContextNodeRelation> */
-class ContextNodeRelationMapper extends QBMapper {
+/** @template-extends QBMapper<ApplicationNodeRelation> */
+class ApplicationNodeRelationMapper extends QBMapper {
 	protected string $table = ApplicationTables::NODE_RELATION;
 
 	public function __construct(IDBConnection $db) {
-		parent::__construct($db, $this->table, ContextNodeRelation::class);
+		parent::__construct($db, $this->table, ApplicationNodeRelation::class);
 	}
 
 	public function deleteAllByContextId(int $contextId): void {
@@ -78,7 +78,7 @@ class ContextNodeRelationMapper extends QBMapper {
 	 * @throws DoesNotExistException
 	 * @throws Exception
 	 */
-	public function findById(int $nodeRelId): ContextNodeRelation {
+	public function findById(int $nodeRelId): ApplicationNodeRelation {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->tableName)

@@ -10,7 +10,7 @@ namespace OCA\Tables\Command;
 
 use OC\Core\Command\Base;
 use OCA\Tables\Errors\InternalError;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCP\DB\Exception;
 use OCP\IConfig;
 use Psr\Log\LoggerInterface;
@@ -22,7 +22,7 @@ use function json_encode;
 
 class ListContexts extends Base {
 	public function __construct(
-		protected ContextService $contextService,
+		protected ApplicationService $contextService,
 		protected LoggerInterface $logger,
 		private readonly IConfig $config,
 	) {

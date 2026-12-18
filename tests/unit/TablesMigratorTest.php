@@ -10,9 +10,9 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit;
 
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\RowCellDatetimeMapper;
 use OCA\Tables\Db\RowCellNumberMapper;
 use OCA\Tables\Db\RowCellSelectionMapper;
@@ -27,7 +27,7 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\RowService;
@@ -79,9 +79,9 @@ class TablesMigratorTest extends TestCase {
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
-		$this->contextMapper = $this->createMock(ContextMapper::class);
+		$this->contextMapper = $this->createMock(ApplicationMapper::class);
 		$this->shareMapper = $this->createMock(ShareMapper::class);
-		$this->contextNodeRelationMapper = $this->createMock(ContextNodeRelationMapper::class);
+		$this->contextNodeRelationMapper = $this->createMock(ApplicationNodeRelationMapper::class);
 		$this->favoritesService = $this->createMock(FavoritesService::class);
 		$this->tableService = $this->createMock(TableService::class);
 		$this->rowCellNumberMapper = $this->createMock(RowCellNumberMapper::class);
@@ -94,7 +94,7 @@ class TablesMigratorTest extends TestCase {
 		$this->viewService = $this->createMock(ViewService::class);
 		$this->columnService = $this->createMock(ColumnService::class);
 		$this->rowService = $this->createMock(RowService::class);
-		$this->contextService = $this->createMock(ContextService::class);
+		$this->contextService = $this->createMock(ApplicationService::class);
 		$this->shareService = $this->createMock(ShareService::class);
 
 		$this->menuService = $this->createMock(MenuService::class);
@@ -180,7 +180,7 @@ class TablesMigratorTest extends TestCase {
 		$this->viewMapper->method('findAll')->willReturn([]);
 		$this->shareMapper->method('findAllSharesForTablesAndContexts')->willReturn([]);
 
-		$context = new Context();
+		$context = new Application();
 		$context->id = 3;
 		$context->setPages([5 => ['id' => 5, 'page_type' => 'grid', 'content' => []]]);
 		$this->contextMapper->method('findAll')->willReturn([$context]);
@@ -312,7 +312,7 @@ class TablesMigratorTest extends TestCase {
 		$this->rowService->method('importRow')->willReturn(1);
 		$this->viewService->method('importView');
 		$this->shareService->method('importShare');
-		$this->contextService->method('importContext')->willReturn($this->createMock(Context::class));
+		$this->contextService->method('importContext')->willReturn($this->createMock(Application::class));
 
 		$output->expects($this->atLeastOnce())->method('writeln');
 		$this->migrator->import($user, $importSource, $output);
@@ -527,7 +527,7 @@ class TablesMigratorTest extends TestCase {
 		$this->contextService->expects($this->once())
 			->method('importContext')
 			->with($context, 'user1', [1 => 100, 2 => 200], [30 => 300, 31 => 310], ['table' => ['tasks-uuid' => [100], 'people-uuid' => [200]], 'view' => ['team-uuid' => [300, 310]]])
-			->willReturn($this->createMock(Context::class));
+			->willReturn($this->createMock(Application::class));
 
 		$this->migrator->import($user, $importSource, new NullOutput());
 	}
@@ -546,7 +546,7 @@ class TablesMigratorTest extends TestCase {
 			default => json_encode([]),
 		});
 		$this->tableMapper->method('getDBConnection')->willReturn($this->createMock(IDBConnection::class));
-		$newContext = new Context();
+		$newContext = new Application();
 		$newContext->setId(70);
 		$this->contextService->expects($this->once())
 			->method('importContext')

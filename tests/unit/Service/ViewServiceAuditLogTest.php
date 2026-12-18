@@ -18,7 +18,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\ViewUpdateInput;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;
@@ -57,7 +57,7 @@ final class ViewServiceAuditLogTest extends TestCase {
 			$this->createMock(UserHelper::class),
 			$this->createMock(FavoritesService::class),
 			$this->createMock(IEventDispatcher::class),
-			$this->createMock(ContextService::class),
+			$this->createMock(ApplicationService::class),
 			$this->createMock(IL10N::class),
 			$this->createMock(FederationService::class),
 			$this->createMock(ActivityManager::class),

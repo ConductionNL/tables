@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -31,7 +31,7 @@ class WidgetService {
 
 	public function __construct(
 		private readonly WidgetMapper $widgetMapper,
-		private readonly ContextNodeRelationMapper $nodeRelMapper,
+		private readonly ApplicationNodeRelationMapper $nodeRelMapper,
 		private readonly IDBConnection $db,
 	) {
 	}

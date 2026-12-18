@@ -10,8 +10,8 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\AuditLog\Operation;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextNavigationMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationNavigationMapper;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\Table;
@@ -70,7 +70,7 @@ class ShareServiceTest extends TestCase {
 		$this->userHelper = $this->createMock(UserHelper::class);
 		$this->groupHelper = $this->createMock(GroupHelper::class);
 		$this->circleHelper = $this->createMock(CircleHelper::class);
-		$this->contextNavigationMapper = $this->createMock(ContextNavigationMapper::class);
+		$this->contextNavigationMapper = $this->createMock(ApplicationNavigationMapper::class);
 		$this->dbc = $this->createMock(IDBConnection::class);
 		$this->secureRandom = $this->createMock(ISecureRandom::class);
 		$this->userManager = $this->createMock(IUserManager::class);
@@ -357,7 +357,7 @@ class ShareServiceTest extends TestCase {
 
 	public function testDeleteAllForContextWorksWithoutASessionUser(): void {
 		$shareService = $this->createShareService(null);
-		$context = new Context();
+		$context = new Application();
 		$context->setId(9);
 		$share = new Share();
 		$share->setId(4);

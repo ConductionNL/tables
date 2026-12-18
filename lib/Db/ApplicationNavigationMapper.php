@@ -15,12 +15,12 @@ use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
-/** @template-extends QBMapper<ContextNavigation> */
-class ContextNavigationMapper extends QBMapper {
+/** @template-extends QBMapper<ApplicationNavigation> */
+class ApplicationNavigationMapper extends QBMapper {
 	protected string $table = ApplicationTables::NAVIGATION;
 
 	public function __construct(IDBConnection $db) {
-		parent::__construct($db, $this->table, ContextNavigation::class);
+		parent::__construct($db, $this->table, ApplicationNavigation::class);
 	}
 
 	/**
@@ -73,8 +73,8 @@ class ContextNavigationMapper extends QBMapper {
 	/**
 	 * @throws Exception
 	 */
-	public function setDisplayModeByShareId(int $shareId, int $displayMode, string $userId): ContextNavigation {
-		$entity = new ContextNavigation();
+	public function setDisplayModeByShareId(int $shareId, int $displayMode, string $userId): ApplicationNavigation {
+		$entity = new ApplicationNavigation();
 		$entity->setShareId($shareId);
 		$entity->setDisplayMode($displayMode);
 		$entity->setUserId($userId);
@@ -109,8 +109,8 @@ class ContextNavigationMapper extends QBMapper {
 
 	// we have to overwrite QBMapper`s update() because we do not have
 	// an id column in this table. Sad.
-	public function update(Entity $entity): ContextNavigation {
-		if (!$entity instanceof ContextNavigation) {
+	public function update(Entity $entity): ApplicationNavigation {
+		if (!$entity instanceof ApplicationNavigation) {
 			throw new \LogicException('Can only update context navigation entities');
 		}
 

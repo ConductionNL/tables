@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\ShareReview;
 
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
@@ -46,7 +46,7 @@ class ShareReviewSource implements IShareReviewSource {
 		private readonly ShareMapper $shareMapper,
 		private readonly TableMapper $tableMapper,
 		private readonly ViewMapper $viewMapper,
-		private readonly ContextMapper $contextMapper,
+		private readonly ApplicationMapper $contextMapper,
 		private readonly IL10N $l10n,
 		private readonly LoggerInterface $logger,
 		private readonly ShareService $shareService,

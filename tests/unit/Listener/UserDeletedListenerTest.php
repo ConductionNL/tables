@@ -9,13 +9,13 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Listener;
 
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Listener\UserDeletedListener;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\TableService;
 use OCP\DB\Exception;
 use OCP\EventDispatcher\Event;
@@ -29,16 +29,16 @@ use Psr\Log\LoggerInterface;
 final class UserDeletedListenerTest extends TestCase {
 	private TableService&MockObject $tableService;
 	private TableMapper&MockObject $tableMapper;
-	private ContextService&MockObject $contextService;
-	private ContextMapper&MockObject $contextMapper;
+	private ApplicationService&MockObject $contextService;
+	private ApplicationMapper&MockObject $contextMapper;
 	private LoggerInterface&MockObject $logger;
 	private UserDeletedListener $listener;
 
 	protected function setUp(): void {
 		$this->tableService = $this->createMock(TableService::class);
 		$this->tableMapper = $this->createMock(TableMapper::class);
-		$this->contextService = $this->createMock(ContextService::class);
-		$this->contextMapper = $this->createMock(ContextMapper::class);
+		$this->contextService = $this->createMock(ApplicationService::class);
+		$this->contextMapper = $this->createMock(ApplicationMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 
 		$this->listener = new UserDeletedListener(
@@ -56,9 +56,9 @@ final class UserDeletedListenerTest extends TestCase {
 
 		$deleted = [];
 		$this->contextService->expects($this->exactly(2))->method('delete')
-			->willReturnCallback(function (int $contextId, string $userId) use (&$deleted): Context {
+			->willReturnCallback(function (int $contextId, string $userId) use (&$deleted): Application {
 				$deleted[] = [$contextId, $userId];
-				return new Context();
+				return new Application();
 			});
 		$this->tableService->expects($this->once())->method('delete')->with(7, 'alice');
 		$this->logger->expects($this->never())->method('error');
@@ -80,9 +80,9 @@ final class UserDeletedListenerTest extends TestCase {
 	public function testDeletesApplicationsBeforeTables(): void {
 		$calls = [];
 		$this->contextMapper->method('findIdsOwnedByUser')->willReturn([1]);
-		$this->contextService->method('delete')->willReturnCallback(function () use (&$calls): Context {
+		$this->contextService->method('delete')->willReturnCallback(function () use (&$calls): Application {
 			$calls[] = 'application';
-			return new Context();
+			return new Application();
 		});
 		$table = $this->table(7);
 		$this->tableMapper->method('findAll')->willReturn([$table]);
@@ -100,11 +100,11 @@ final class UserDeletedListenerTest extends TestCase {
 		$failure = new \RuntimeException('broken');
 		$this->contextMapper->method('findIdsOwnedByUser')->willReturn([1, 2]);
 		$this->contextService->expects($this->exactly(2))->method('delete')
-			->willReturnCallback(function (int $contextId) use ($failure): Context {
+			->willReturnCallback(function (int $contextId) use ($failure): Application {
 				if ($contextId === 1) {
 					throw $failure;
 				}
-				return new Context();
+				return new Application();
 			});
 		$this->tableMapper->method('findAll')->willReturn([$this->table(7)]);
 		$this->tableService->expects($this->once())->method('delete')->with(7, 'alice');

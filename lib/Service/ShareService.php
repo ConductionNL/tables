@@ -13,12 +13,12 @@ use DateTime;
 use InvalidArgumentException;
 use OCA\Circles\Model\Circle;
 use OCA\Tables\Activity\ActivityManager;
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Constants\ShareReceiverType;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextNavigation;
-use OCA\Tables\Db\ContextNavigationMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationNavigation;
+use OCA\Tables\Db\ApplicationNavigationMapper;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\Table;
@@ -66,7 +66,7 @@ class ShareService extends SuperService {
 		private readonly UserHelper $userHelper,
 		private readonly GroupHelper $groupHelper,
 		private readonly CircleHelper $circleHelper,
-		private readonly ContextNavigationMapper $contextNavigationMapper,
+		private readonly ApplicationNavigationMapper $contextNavigationMapper,
 		private readonly IDBConnection $dbc,
 		private readonly ISecureRandom $secureRandom,
 		private readonly IUserManager $userManager,
@@ -198,7 +198,7 @@ class ShareService extends SuperService {
 					false,
 					false,
 					false,
-					Application::NAV_ENTRY_MODE_HIDDEN,
+					AppInfo::NAV_ENTRY_MODE_HIDDEN,
 					$password,
 					$this->generateShareToken(),
 				));
@@ -494,7 +494,7 @@ class ShareService extends SuperService {
 			throw new InternalError($e->getMessage());
 		}
 
-		$navigationItem = new ContextNavigation();
+		$navigationItem = new ApplicationNavigation();
 		$navigationItem->setShareId($item->getId());
 		$navigationItem->setUserId('');
 		$navigationItem->setDisplayMode($displayMode);
@@ -667,7 +667,7 @@ class ShareService extends SuperService {
 	/**
 	 * @throws InternalError|PermissionError|NotFoundError
 	 */
-	public function updateDisplayMode(int $shareId, int $displayMode, string $userId): ContextNavigation {
+	public function updateDisplayMode(int $shareId, int $displayMode, string $userId): ApplicationNavigation {
 		try {
 			$item = $this->mapper->find($shareId);
 
@@ -866,7 +866,7 @@ class ShareService extends SuperService {
 		}
 	}
 
-	public function deleteAllForContext(Context $context): void {
+	public function deleteAllForContext(Application $context): void {
 		try {
 			$this->atomic(function () use ($context): void {
 				$shares = $this->mapper->findAllSharesForNode('context', $context->getId());

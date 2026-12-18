@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Db;
 
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCP\DB\IResult;
 use OCP\DB\QueryBuilder\IExpressionBuilder;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -40,6 +40,6 @@ class ContextNodeRelationMapperLockTest extends TestCase {
 		$db->method('getQueryBuilder')->willReturn($qb);
 		$db->method('getDatabaseProvider')->willReturn($platform);
 
-		(new ContextNodeRelationMapper($db))->lockByIds([7]);
+		(new ApplicationNodeRelationMapper($db))->lockByIds([7]);
 	}
 }

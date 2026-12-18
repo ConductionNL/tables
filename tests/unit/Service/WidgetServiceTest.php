@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -36,7 +36,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 		parent::setUp();
 		$this->service = new WidgetService(
 			new WidgetMapper($this->connectionAdapter),
-			new ContextNodeRelationMapper($this->connectionAdapter),
+			new ApplicationNodeRelationMapper($this->connectionAdapter),
 			$this->connectionAdapter,
 		);
 		$this->removeFixtures();

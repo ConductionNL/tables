@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
@@ -26,7 +26,7 @@ class PermissionsServiceTest extends TestCase {
 		$tableMapper = $this->createMock(TableMapper::class);
 		$shareMapper = $this->createMock(ShareMapper::class);
 		$viewMapper = $this->createMock(ViewMapper::class);
-		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
 		$userHelper = $this->createMock(UserHelper::class);
 		$circleHelper = $this->createMock(CircleHelper::class);
 
@@ -109,7 +109,7 @@ class PermissionsServiceTest extends TestCase {
 				$this->createMock(TableMapper::class),
 				$this->createMock(ViewMapper::class),
 				$this->createMock(ShareMapper::class),
-				$this->createMock(ContextMapper::class),
+				$this->createMock(ApplicationMapper::class),
 				$this->createMock(UserHelper::class),
 				$this->createMock(CircleHelper::class),
 				false,

@@ -14,7 +14,7 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\ConversionHelper;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -30,7 +30,7 @@ class PermissionMiddleware extends Middleware {
 		private readonly PermissionsService $permissionsService,
 		private readonly IRequest $request,
 		private readonly ?string $userId,
-		private readonly ContextService $contextService,
+		private readonly ApplicationService $contextService,
 	) {
 	}
 

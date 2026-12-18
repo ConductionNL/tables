@@ -7,9 +7,9 @@
 
 namespace OCA\Tables\Listener;
 
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\TableMapper;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\TableService;
 use OCP\DB\Exception;
 use OCP\EventDispatcher\Event;
@@ -24,8 +24,8 @@ class UserDeletedListener implements IEventListener {
 	public function __construct(
 		private readonly TableService $tableService,
 		private readonly TableMapper $tableMapper,
-		private readonly ContextService $contextService,
-		private readonly ContextMapper $contextMapper,
+		private readonly ApplicationService $contextService,
+		private readonly ApplicationMapper $contextMapper,
 		private readonly LoggerInterface $logger,
 	) {
 	}
