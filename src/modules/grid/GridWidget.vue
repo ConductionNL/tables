@@ -76,7 +76,7 @@ import { mapActions, mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetTarget } from './gridLayout.js'
-import { WIDGET_TYPE_DATA, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
+import { WIDGET_TYPE_DATA, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, AGGREGATE_WIDGET_TYPES, getWidgetComponent } from './widgetRegistry.js'
 
 /**
  * The card around one widget: its optional title, icon and description, its edit actions and the
@@ -183,6 +183,9 @@ export default {
 			}
 			if (this.widget.type === WIDGET_TYPE_TABS) {
 				return { widget: this.widget, editable: this.editable }
+			}
+			if (AGGREGATE_WIDGET_TYPES.includes(this.widget.type)) {
+				return { type: this.widget.type, target: widgetTarget(this.widget, this.nodes), settings: this.widget.settings }
 			}
 			return { settings: this.widget.settings, editable: this.editable }
 		},

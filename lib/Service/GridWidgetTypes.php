@@ -170,7 +170,7 @@ class GridWidgetTypes {
 				'defaultHeight' => 2,
 				'hasSource' => true,
 				'settings' => [
-					'stats' => ['type' => 'stats', 'title' => $this->l10n->t('Numbers'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_STATS],
+					'stats' => ['type' => 'stats', 'title' => $this->l10n->t('Numbers'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_STATS, 'options' => $this->aggregateOptions()],
 					'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
 				],
 			],
