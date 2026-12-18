@@ -328,6 +328,14 @@ class Column extends EntitySuper implements JsonSerializable {
 	}
 
 	/**
+	 * The type whose cell table holds the values of a column of this type and subtype: the element
+	 * type for an array, null for an array of an unknown element type.
+	 */
+	public static function storageTypeOf(string $type, string $subtype): ?string {
+		return $type === self::TYPE_ARRAY ? (self::ARRAY_ELEMENT_TYPES[$subtype][0] ?? null) : $type;
+	}
+
+	/**
 	 * The type whose cell table holds the column's values: the element type for an array column.
 	 *
 	 * @throws ValueError

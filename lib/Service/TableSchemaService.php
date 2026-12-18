@@ -538,7 +538,7 @@ class TableSchemaService {
 	private function hasUsablePattern(array $column): bool {
 		$pattern = $column['textAllowedPattern'] ?? null;
 		// an array of text lines checks its elements against the pattern as well
-		$storageType = $column['type'] === Column::TYPE_ARRAY ? (Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']][0] ?? null) : $column['type'];
+		$storageType = Column::storageTypeOf((string)$column['type'], (string)$column['subtype']);
 		if ($storageType !== Column::TYPE_TEXT || !is_string($column['format'] ?? null) || !is_string($pattern) || $pattern === '') {
 			return true;
 		}
@@ -661,10 +661,7 @@ class TableSchemaService {
 		$broken = [];
 		foreach ($columns as $column) {
 			$formatName = $column['format'];
-			$type = (string)$column['type'];
-			if ($type === Column::TYPE_ARRAY) {
-				$type = Column::ARRAY_ELEMENT_TYPES[(string)$column['subtype']][0] ?? $type;
-			}
+			$type = Column::storageTypeOf((string)$column['type'], (string)$column['subtype']) ?? (string)$column['type'];
 			try {
 				$usable = !is_string($formatName) || in_array($formatName, $installed, true) || $this->formatService->findUsableFormat($formatName, $type) !== null;
 			} catch (Exception $e) {
