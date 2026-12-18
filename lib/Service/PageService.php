@@ -207,8 +207,8 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if ($page->getPageType() !== Page::TYPE_GRID && $page->getPageType() !== Page::TYPE_STARTPAGE) {
-			throw new NotFoundError('Page ' . $pageId . ' is neither a grid page nor a start page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_LINKS], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a page type this API manages');
 		}
 		return $page;
 	}

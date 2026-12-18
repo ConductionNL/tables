@@ -369,6 +369,7 @@ namespace OCA\Tables;
  *   icon: ?string,
  *   description: ?string,
  *   version: int,
+ *   settings: ?array<string, mixed>,
  *   widgets: list<TablesWidget>,
  * }
  *
