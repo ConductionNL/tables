@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\Controller\GraphQLController;
-use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Service\GraphQLService;
@@ -82,7 +81,6 @@ class GraphQLControllerTest extends TestCase {
 	public static function failures(): array {
 		return [
 			'an application the user cannot access' => [new NotFoundError('No application with the slug sales found.'), Http::STATUS_NOT_FOUND],
-			'a slug of several owners' => [new BadRequestError('The slug sales matches more than one application you can access.'), Http::STATUS_BAD_REQUEST],
 			'an internal error' => [new InternalError('database'), Http::STATUS_INTERNAL_SERVER_ERROR],
 		];
 	}

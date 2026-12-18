@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Controller;
 
-use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Service\GraphQLService;
@@ -49,7 +48,7 @@ class GraphQLController extends AOCSController {
 	 * @return JSONResponse<Http::STATUS_OK, array<string, mixed>, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{errors: list<array{message: string}>}, array{}>
 	 *
 	 * 200: The GraphQL response; a query that is refused or fails has errors with a message and a path
-	 * 400: No query, variables that are no object or no valid JSON, or the slug matches applications of several owners
+	 * 400: No query, or variables that are no object or no valid JSON
 	 * 404: No application with the slug that the user can access
 	 * 500: Internal error
 	 */
@@ -73,8 +72,6 @@ class GraphQLController extends AOCSController {
 
 		try {
 			return new JSONResponse($this->graphQLService->execute($application, $query, $variables, $operationName, $this->userId));
-		} catch (BadRequestError $e) {
-			return $this->requestError($e->getMessage(), Http::STATUS_BAD_REQUEST);
 		} catch (NotFoundError $e) {
 			$this->logger->info('A not found error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			return $this->requestError($this->n->t('No application with this slug was found.'), Http::STATUS_NOT_FOUND);

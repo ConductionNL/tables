@@ -657,7 +657,6 @@ class ContextService {
 	/**
 	 * The application with the slug among those the user can access, with its nodes.
 	 *
-	 * @throws BadRequestError when the slug matches applications of several owners
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
@@ -666,19 +665,15 @@ class ContextService {
 	}
 
 	/**
-	 * @throws BadRequestError when the slug matches applications of several owners
-	 * @throws NotFoundError
+	 * @throws NotFoundError when the user cannot access an application with the slug
 	 * @throws Exception
 	 */
 	private function findIdBySlug(string $contextSlug, string $userId): int {
-		$contextIds = $this->contextMapper->findIdsBySlug($contextSlug, $userId);
-		if ($contextIds === []) {
+		$contextId = $this->contextMapper->findIdBySlug($contextSlug, $userId);
+		if ($contextId === null) {
 			throw new NotFoundError('No application with the slug ' . $contextSlug . ' found.');
 		}
-		if (count($contextIds) > 1) {
-			throw new BadRequestError('The slug ' . $contextSlug . ' matches more than one application you can access.');
-		}
-		return $contextIds[0];
+		return $contextId;
 	}
 
 	public function addNodeRelToPage(ContextNodeRelation $nodeRel, ?int $order = null, ?int $pageId = null): PageContent {
