@@ -488,10 +488,11 @@ class TableSchemaService {
 	/**
 	 * A field of a parsed column as it is compared: strictly, so that null differs from 0, false
 	 * and an empty string, but with lists of settings independent of their key order, and with an
-	 * empty text default read as no default, as Tables reads it.
+	 * empty text default or allowed pattern (an empty list of link providers is one) read as none,
+	 * as Tables reads them.
 	 */
 	private static function comparable(string $field, mixed $value): mixed {
-		if ($field === 'textDefault' && $value === '') {
+		if (($field === 'textDefault' || $field === 'textAllowedPattern') && $value === '') {
 			return null;
 		}
 		return is_array($value) ? self::sortedByKey($value) : $value;
