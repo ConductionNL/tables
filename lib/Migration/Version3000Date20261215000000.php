@@ -14,19 +14,28 @@ use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\DB\Types;
 use OCP\IDBConnection;
+use OCP\Migration\Attributes\AddColumn;
+use OCP\Migration\Attributes\ColumnType;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
 use Override;
 
 /**
  * Adds a slug to applications and to the tables and views in them, and
- * fills it in for the existing ones. Version2500Date20261026000001 makes both
- * columns NOT NULL and unique once every row has a slug.
+ * fills it in for the existing ones. Once every row has a slug,
+ * Version3000Date20261215000001 makes both columns NOT NULL and a node's slug
+ * unique within its application, and Version3000Date20261218000000 makes an
+ * application's slug unique on the instance.
+ *
+ * Adds the column only when it is missing and fills in only the rows without
+ * a slug, so running it again changes nothing.
  */
-class Version2500Date20261026000000 extends SimpleMigrationStep {
+#[AddColumn(table: 'tables_contexts_context', name: 'slug', type: ColumnType::STRING, description: 'unique on the instance', notes: ['existing applications are filled in: "application_<id>"'])]
+#[AddColumn(table: 'tables_contexts_rel_context_node', name: 'slug', type: ColumnType::STRING, description: 'unique per application', notes: ['existing nodes are filled in: "table_<node id>" or "view_<node id>", with a suffix "_2", "_3", ... when taken'])]
+class Version3000Date20261215000000 extends SimpleMigrationStep {
 	private const CONTEXT_TABLE = 'tables_contexts_context';
 	private const NODE_REL_TABLE = 'tables_contexts_rel_context_node';
-	// Application::NODE_TYPE_VIEW, copied so the backfill stays as it shipped
+	// Application::NODE_TYPE_VIEW, copied so a change to the constant cannot change this backfill
 	private const NODE_TYPE_VIEW = 1;
 
 	public function __construct(
@@ -39,7 +48,6 @@ class Version2500Date20261026000000 extends SimpleMigrationStep {
 		/** @var ISchemaWrapper $schema */
 		$schema = $schemaClosure();
 
-		$changed = false;
 		foreach ([self::CONTEXT_TABLE, self::NODE_REL_TABLE] as $tableName) {
 			if (!$schema->hasTable($tableName)) {
 				continue;
@@ -50,11 +58,10 @@ class Version2500Date20261026000000 extends SimpleMigrationStep {
 					'notnull' => false,
 					'length' => 200,
 				]);
-				$changed = true;
 			}
 		}
 
-		return $changed ? $schema : null;
+		return $schema;
 	}
 
 	#[Override]
@@ -62,7 +69,7 @@ class Version2500Date20261026000000 extends SimpleMigrationStep {
 		$contextCount = $this->backfillContexts();
 		$nodeCount = $this->backfillNodeRelations();
 
-		$output->info('Version2500Date20261026000000: backfilled slug for ' . $contextCount . ' applications and ' . $nodeCount . ' application nodes.');
+		$output->info('Version3000Date20261215000000: backfilled slug for ' . $contextCount . ' applications and ' . $nodeCount . ' application nodes.');
 	}
 
 	private function backfillContexts(): int {
@@ -82,7 +89,7 @@ class Version2500Date20261026000000 extends SimpleMigrationStep {
 			->set('slug', $update->createParameter('slug'))
 			->where($update->expr()->eq('id', $update->createParameter('id')));
 
-		// the id is unique, so application_{id} is free for every owner
+		// the id is unique, and the form application_<number> is reserved for these slugs
 		$count = 0;
 		foreach ($contextIds as $contextId) {
 			$update->setParameter('slug', 'application_' . $contextId);
