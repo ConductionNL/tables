@@ -45,13 +45,13 @@ class ContextMapperSlugTest extends DatabaseTestCase {
 	public function testFindsTheOwnersApplication(): void {
 		$id = $this->insertContext('alice', 'crm');
 
-		$this->assertSame([$id], $this->contextMapper->findIdsBySlug('crm', 'alice'));
+		$this->assertSame($id, $this->contextMapper->findIdBySlug('crm', 'alice'));
 	}
 
 	public function testDoesNotFindAnApplicationThatIsNotSharedWithTheUser(): void {
 		$this->insertContext('alice', 'crm');
 
-		$this->assertSame([], $this->contextMapper->findIdsBySlug('crm', 'bob'));
+		$this->assertNull($this->contextMapper->findIdBySlug('crm', 'bob'));
 	}
 
 	public function testFindsAnApplicationSharedWithTheUserOnceAlsoWithAGroupShare(): void {
@@ -60,36 +60,32 @@ class ContextMapperSlugTest extends DatabaseTestCase {
 		$this->share($id, 'group', 'sales');
 		$this->share($id, 'user', 'carol');
 
-		$this->assertSame([$id], $this->contextMapper->findIdsBySlug('crm', 'bob'));
-		$this->assertSame([$id], $this->contextMapper->findIdsBySlug('crm', 'carol'));
+		$this->assertSame($id, $this->contextMapper->findIdBySlug('crm', 'bob'));
+		$this->assertSame($id, $this->contextMapper->findIdBySlug('crm', 'carol'));
 	}
 
 	public function testFindsAnApplicationSharedOnlyWithAGroupOfTheUser(): void {
 		$id = $this->insertContext('alice', 'crm');
 		$this->share($id, 'group', 'sales');
 
-		$this->assertSame([$id], $this->contextMapper->findIdsBySlug('crm', 'dave'));
-		$this->assertSame([], $this->contextMapper->findIdsBySlug('crm', 'bob'));
+		$this->assertSame($id, $this->contextMapper->findIdBySlug('crm', 'dave'));
+		$this->assertNull($this->contextMapper->findIdBySlug('crm', 'bob'));
 	}
 
 	public function testFindsAnApplicationTheUserSharedWithSomeoneElse(): void {
 		$id = $this->insertContext('alice', 'crm');
 		$this->share($id, 'user', 'bob', 'erin');
 
-		$this->assertSame([$id], $this->contextMapper->findIdsBySlug('crm', 'erin'));
+		$this->assertSame($id, $this->contextMapper->findIdBySlug('crm', 'erin'));
 	}
 
-	public function testFindsEveryAccessibleApplicationWithTheSlugOnce(): void {
-		$own = $this->insertContext('bob', 'crm');
+	public function testFindsOnlyTheApplicationsTheUserCanAccess(): void {
 		$shared = $this->insertContext('alice', 'crm');
 		$this->share($shared, 'user', 'bob');
-		$this->share($shared, 'user', 'dave');
-		$this->insertContext('erin', 'crm');
+		$this->insertContext('erin', 'sales');
 
-		$ids = $this->contextMapper->findIdsBySlug('crm', 'bob');
-		sort($ids);
-
-		$this->assertSame([$own, $shared], $ids);
+		$this->assertSame($shared, $this->contextMapper->findIdBySlug('crm', 'bob'));
+		$this->assertNull($this->contextMapper->findIdBySlug('sales', 'bob'));
 	}
 
 	private function insertContext(string $ownerId, string $slug): int {

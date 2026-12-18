@@ -637,21 +637,17 @@ class ContextService {
 	 * Finds the table or view that an application, both given by slug,
 	 * calls by the given slug. A relation to any other node type is not found.
 	 *
-	 * @throws BadRequestError when more than one application the user can access has the slug
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
 	public function resolveNode(string $contextSlug, string $nodeSlug, string $userId): ContextNodeRelation {
-		$contextIds = $this->contextMapper->findIdsBySlug($contextSlug, $userId);
-		if ($contextIds === []) {
+		$contextId = $this->contextMapper->findIdBySlug($contextSlug, $userId);
+		if ($contextId === null) {
 			throw new NotFoundError('No application with the slug ' . $contextSlug . ' found.');
-		}
-		if (count($contextIds) > 1) {
-			throw new BadRequestError('The slug ' . $contextSlug . ' matches more than one application you can access.');
 		}
 
 		try {
-			$nodeRelation = $this->contextNodeRelMapper->findByContextAndSlug($contextIds[0], $nodeSlug);
+			$nodeRelation = $this->contextNodeRelMapper->findByContextAndSlug($contextId, $nodeSlug);
 		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
 			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.', 0, $e);
 		}

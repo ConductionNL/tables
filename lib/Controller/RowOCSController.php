@@ -124,10 +124,9 @@ class RowOCSController extends AOCSController {
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
 	 * @param int|null $limit Limit the number of returned rows
 	 * @param int|null $offset Skip this number of rows
-	 * @return DataResponse<Http::STATUS_OK, list<TablesRow>|list<TablesPublicRow>, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, list<TablesRow>|list<TablesPublicRow>, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Rows returned; for a federated table or view, the rows of the remote link share, without tableId, createdBy and lastEditBy
-	 * 400: The slug matches more than one context
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
@@ -148,8 +147,6 @@ class RowOCSController extends AOCSController {
 				? $this->rowService->findAllByView($viewId, $this->userId, $limit, $offset)
 				: $this->rowService->findAllByTable((int)$tableId, $this->userId, $limit, $offset);
 			return new DataResponse($this->rowService->formatRows($rows));
-		} catch (BadRequestError $e) {
-			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (PermissionError $e) {
@@ -170,7 +167,7 @@ class RowOCSController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row returned
-	 * 400: The table or view is federated, or the slug matches more than one context
+	 * 400: The table or view is federated
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
@@ -207,7 +204,7 @@ class RowOCSController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row returned; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy
-	 * 400: Invalid request parameters, or the slug matches more than one context
+	 * 400: Invalid request parameters
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
@@ -217,8 +214,6 @@ class RowOCSController extends AOCSController {
 	public function createContextRow(string $contextSlug, string $nodeSlug, mixed $data): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_CREATE);
-		} catch (BadRequestError $e) {
-			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (PermissionError $e) {
@@ -241,7 +236,7 @@ class RowOCSController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row updated; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy
-	 * 400: Invalid request parameters, or the slug matches more than one context
+	 * 400: Invalid request parameters
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
@@ -251,8 +246,6 @@ class RowOCSController extends AOCSController {
 	public function updateContextRow(string $contextSlug, string $nodeSlug, int $rowId, mixed $data): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_UPDATE);
-		} catch (BadRequestError $e) {
-			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (PermissionError $e) {
@@ -271,10 +264,9 @@ class RowOCSController extends AOCSController {
 	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
 	 * @param int $rowId The identifier of the row to delete
-	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row deleted; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy
-	 * 400: The slug matches more than one context
 	 * 403: No permissions
 	 * 404: Not found
 	 * 500: Internal error
@@ -284,8 +276,6 @@ class RowOCSController extends AOCSController {
 	public function deleteContextRow(string $contextSlug, string $nodeSlug, int $rowId): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_DELETE);
-		} catch (BadRequestError $e) {
-			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (PermissionError $e) {
@@ -302,7 +292,7 @@ class RowOCSController extends AOCSController {
 	 * access is not found, a missing row permission is forbidden.
 	 *
 	 * @return array{0: int, 1: int} the node type and the node id
-	 * @throws BadRequestError|NotFoundError|PermissionError|InternalError|\OCP\DB\Exception
+	 * @throws NotFoundError|PermissionError|InternalError|\OCP\DB\Exception
 	 */
 	private function resolveContextNode(string $contextSlug, string $nodeSlug, int $permission): array {
 		$nodeRelation = $this->contextService->resolveNode($contextSlug, $nodeSlug, $this->userId);
