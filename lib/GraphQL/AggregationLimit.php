@@ -22,7 +22,7 @@ use OCA\Tables\Vendor\GraphQL\Validator\Rules\ValidationRule;
 
 /**
  * Refuses an operation that asks for more aggregations, the fields of a table that each
- * run a query (value, grouped and distinct), or more aggregate fields below
+ * run a query (value, grouped, timeseries and distinct), or more aggregate fields below
  * them (count, sum, avg, min and max) than allowed. Fragments count each time they are
  * spread.
  */
