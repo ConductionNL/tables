@@ -189,13 +189,7 @@ class GridWidgetTypes {
 						['value' => 'pie', 'label' => $this->l10n->t('Pie')],
 					]],
 					'groupBy' => ['type' => 'string', 'title' => $this->l10n->t('Group by'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name or id of a column, or createdAt or updatedAt')],
-					'bucket' => ['type' => 'enum', 'title' => $this->l10n->t('Dates per'), 'default' => 'none', 'options' => [
-						['value' => 'none', 'label' => $this->l10n->t('Each value')],
-						['value' => 'day', 'label' => $this->l10n->t('Day')],
-						['value' => 'week', 'label' => $this->l10n->t('Week')],
-						['value' => 'month', 'label' => $this->l10n->t('Month')],
-						['value' => 'year', 'label' => $this->l10n->t('Year')],
-					]],
+					'bucket' => $this->bucketSetting(),
 				] + $this->aggregateSettings(),
 			],
 			self::TYPE_STACKED_BAR => [
@@ -207,6 +201,7 @@ class GridWidgetTypes {
 				'settings' => [
 					'groupBy' => ['type' => 'string', 'title' => $this->l10n->t('Bars'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name or id of the column with one bar per value')],
 					'stackBy' => ['type' => 'string', 'title' => $this->l10n->t('Stacks'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name or id of the column with one part of each bar per value')],
+					'bucket' => $this->bucketSetting(),
 				] + $this->aggregateSettings(),
 			],
 		];
@@ -223,6 +218,21 @@ class GridWidgetTypes {
 			'field' => ['type' => 'string', 'title' => $this->l10n->t('Column'), 'default' => '', 'hint' => $this->l10n->t('Technical name or id of a number column, not needed to count rows')],
 			'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
 		];
+	}
+
+	/**
+	 * Puts the dates of the first grouping column in buckets, for a timeseries.
+	 *
+	 * @return TablesWidgetSettingSchema
+	 */
+	private function bucketSetting(): array {
+		return ['type' => 'enum', 'title' => $this->l10n->t('Dates per'), 'default' => 'none', 'options' => [
+			['value' => 'none', 'label' => $this->l10n->t('Each value')],
+			['value' => 'day', 'label' => $this->l10n->t('Day')],
+			['value' => 'week', 'label' => $this->l10n->t('Week')],
+			['value' => 'month', 'label' => $this->l10n->t('Month')],
+			['value' => 'year', 'label' => $this->l10n->t('Year')],
+		]];
 	}
 
 	/**

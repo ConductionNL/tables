@@ -392,7 +392,7 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testAStackedBarNeedsBothGroupings(): void {
 		$this->assertSame(
-			['groupBy' => 'owner', 'stackBy' => 'status', 'aggregate' => 'count', 'field' => '', 'filter' => []],
+			['groupBy' => 'owner', 'stackBy' => 'status', 'bucket' => 'none', 'aggregate' => 'count', 'field' => '', 'filter' => []],
 			$this->types->sanitizeSettings('stackedbar', ['groupBy' => 'owner', 'stackBy' => 'status']),
 		);
 		$this->expectException(BadRequestError::class);

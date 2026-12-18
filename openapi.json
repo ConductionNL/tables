@@ -20912,6 +20912,32 @@
                         }
                     },
                     {
+                        "name": "groupBy",
+                        "in": "query",
+                        "description": "One or two comma separated technical names, column ids or meta fields; with it the value is given per group of rows instead of once",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "bucket",
+                        "in": "query",
+                        "description": "Puts the dates of the first groupBy field in buckets, for a timeseries",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null,
+                            "enum": [
+                                "day",
+                                "week",
+                                "month",
+                                "year"
+                            ]
+                        }
+                    },
+                    {
                         "name": "OCS-APIRequest",
                         "in": "header",
                         "description": "Required to be true for the API request to pass",
@@ -20944,39 +20970,109 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "type": "object",
-                                                    "required": [
-                                                        "aggregate",
-                                                        "field",
-                                                        "value",
-                                                        "rows"
-                                                    ],
-                                                    "properties": {
-                                                        "aggregate": {
-                                                            "type": "string"
-                                                        },
-                                                        "field": {
-                                                            "type": "string",
-                                                            "nullable": true
-                                                        },
-                                                        "value": {
-                                                            "nullable": true,
-                                                            "anyOf": [
-                                                                {
+                                                    "anyOf": [
+                                                        {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "aggregate",
+                                                                "field",
+                                                                "value",
+                                                                "rows"
+                                                            ],
+                                                            "properties": {
+                                                                "aggregate": {
+                                                                    "type": "string"
+                                                                },
+                                                                "field": {
+                                                                    "type": "string",
+                                                                    "nullable": true
+                                                                },
+                                                                "value": {
+                                                                    "nullable": true,
+                                                                    "anyOf": [
+                                                                        {
+                                                                            "type": "integer",
+                                                                            "format": "int64"
+                                                                        },
+                                                                        {
+                                                                            "type": "number",
+                                                                            "format": "double"
+                                                                        }
+                                                                    ]
+                                                                },
+                                                                "rows": {
                                                                     "type": "integer",
                                                                     "format": "int64"
-                                                                },
-                                                                {
-                                                                    "type": "number",
-                                                                    "format": "double"
                                                                 }
-                                                            ]
+                                                            }
                                                         },
-                                                        "rows": {
-                                                            "type": "integer",
-                                                            "format": "int64"
+                                                        {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "aggregate",
+                                                                "field",
+                                                                "groupBy",
+                                                                "bucket",
+                                                                "groups",
+                                                                "rows"
+                                                            ],
+                                                            "properties": {
+                                                                "aggregate": {
+                                                                    "type": "string"
+                                                                },
+                                                                "field": {
+                                                                    "type": "string",
+                                                                    "nullable": true
+                                                                },
+                                                                "groupBy": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "string"
+                                                                    }
+                                                                },
+                                                                "bucket": {
+                                                                    "type": "string",
+                                                                    "nullable": true
+                                                                },
+                                                                "groups": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "object",
+                                                                        "required": [
+                                                                            "keys",
+                                                                            "value"
+                                                                        ],
+                                                                        "properties": {
+                                                                            "keys": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "string",
+                                                                                    "nullable": true
+                                                                                }
+                                                                            },
+                                                                            "value": {
+                                                                                "nullable": true,
+                                                                                "anyOf": [
+                                                                                    {
+                                                                                        "type": "integer",
+                                                                                        "format": "int64"
+                                                                                    },
+                                                                                    {
+                                                                                        "type": "number",
+                                                                                        "format": "double"
+                                                                                    }
+                                                                                ]
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "rows": {
+                                                                    "type": "integer",
+                                                                    "format": "int64"
+                                                                }
+                                                            }
                                                         }
-                                                    }
+                                                    ]
                                                 }
                                             }
                                         }
