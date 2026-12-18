@@ -289,4 +289,85 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectExceptionMessage('Widget 1 names a tabs widget that is not in the list');
 		GridWidgetTypes::resolveParents([self::widget('tabs', null, null, 10), self::widget('text', null, 'a', null, 11)]);
 	}
+
+	public function testTheAggregateTypesListSourceCalculationColumnAndFilter(): void {
+		foreach (GridWidgetTypes::AGGREGATE_TYPES as $type) {
+			$schema = $this->types->get($type);
+			$this->assertTrue($schema['hasSource'], $type);
+			$this->assertSame('filter', $schema['settings']['filter']['type'], $type);
+		}
+		foreach ([GridWidgetTypes::TYPE_STAT, GridWidgetTypes::TYPE_DELTA, GridWidgetTypes::TYPE_GAUGE] as $type) {
+			$settings = $this->types->get($type)['settings'];
+			$this->assertSame(['count', 'sum', 'avg', 'min', 'max'], array_column($settings['aggregate']['options'], 'value'), $type);
+			$this->assertSame('string', $settings['field']['type'], $type);
+		}
+		$this->assertSame('number', $this->types->get('gauge')['settings']['target']['type']);
+		$this->assertSame(['week', 'month', 'quarter'], array_column($this->types->get('delta')['settings']['period']['options'], 'value'));
+	}
+
+	public function testAStatCountsRowsByDefault(): void {
+		$this->assertSame(['aggregate' => 'count', 'field' => '', 'filter' => []], $this->types->sanitizeSettings('stat', null));
+	}
+
+	public function testAStatOverAColumnNeedsTheColumn(): void {
+		$this->assertSame(
+			['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']]],
+			$this->types->sanitizeSettings('stat', ['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open', 'extra' => 1]]]),
+		);
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('stat', ['aggregate' => 'sum']);
+	}
+
+	public function testAFilterNeedsAKnownOperator(): void {
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('stat', ['filter' => [['field' => 'status', 'operator' => 'like', 'value' => 'open']]]);
+	}
+
+	public function testAFilterValueIsText(): void {
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('stat', ['filter' => [['field' => 'status', 'value' => ['open']]]]);
+	}
+
+	public function testAGaugeNeedsANumericTarget(): void {
+		$this->assertSame(50, $this->types->sanitizeSettings('gauge', ['target' => 50])['target']);
+		$this->assertSame(2.5, $this->types->sanitizeSettings('gauge', ['target' => 2.5])['target']);
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('gauge', ['target' => '50']);
+	}
+
+	public function testAGaugeWithoutTargetIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('gauge', []);
+	}
+
+	public function testADeltaComparesAPeriodOnADateColumn(): void {
+		$this->assertSame(
+			['aggregate' => 'count', 'field' => '', 'filter' => [], 'dateField' => 'createdAt', 'period' => 'month'],
+			$this->types->sanitizeSettings('delta', null),
+		);
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('delta', ['period' => 'decade']);
+	}
+
+	public function testAStatsBlockHoldsLabelledNumbers(): void {
+		$this->assertSame(
+			['stats' => [['label' => 'Open', 'aggregate' => 'count', 'field' => ''], ['label' => 'Total', 'aggregate' => 'sum', 'field' => 'price']], 'filter' => []],
+			$this->types->sanitizeSettings('statsblock', ['stats' => [['label' => ' Open '], ['label' => 'Total', 'aggregate' => 'sum', 'field' => 'price']]]),
+		);
+	}
+
+	public function testAStatsBlockRefusesAnEmptyListAndTooManyNumbers(): void {
+		try {
+			$this->types->sanitizeSettings('statsblock', ['stats' => []]);
+			$this->fail('an empty stats block was accepted');
+		} catch (BadRequestError) {
+		}
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('statsblock', ['stats' => array_fill(0, GridWidgetTypes::MAX_STATS + 1, ['label' => 'Open'])]);
+	}
+
+	public function testAStatsBlockNumberOverAColumnNeedsTheColumn(): void {
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('statsblock', ['stats' => [['label' => 'Total', 'aggregate' => 'sum']]]);
+	}
 }

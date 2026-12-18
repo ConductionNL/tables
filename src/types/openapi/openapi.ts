@@ -1235,6 +1235,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/{nodeCollection}/{nodeId}/aggregate": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * [api v2] One number over the rows of a table or a view
+         * @description Counts the rows that match, or gives the sum, average, lowest or highest value of one number column over them. Only rows the user may read count; on a view its own filter applies and the filter given here narrows it.
+         */
+        readonly get: operations["rowocs-aggregate"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/{nodeCollection}/{nodeId}/rows/{rowId}": {
         readonly parameters: {
             readonly query?: never;
@@ -1813,6 +1833,11 @@ export type components = {
             readonly parentId: number | null;
             readonly parentTab: string | null;
         };
+        readonly WidgetFilter: {
+            readonly field: string;
+            readonly operator: string;
+            readonly value: string;
+        };
         readonly WidgetInput: {
             /** Format: int64 */
             readonly id?: number;
@@ -1843,7 +1868,7 @@ export type components = {
         };
         readonly WidgetSettingSchema: {
             /** @enum {string} */
-            readonly type: "string" | "text" | "enum" | "tabs";
+            readonly type: "string" | "text" | "enum" | "tabs" | "number" | "filter" | "stats";
             readonly title: string;
             readonly default: components["schemas"]["WidgetValue"];
             readonly options?: readonly {
@@ -1854,6 +1879,11 @@ export type components = {
             /** Format: int64 */
             readonly maxItems?: number;
             readonly hint?: string;
+        };
+        readonly WidgetStat: {
+            readonly label: string;
+            readonly aggregate: string;
+            readonly field: string;
         };
         readonly WidgetTab: {
             readonly key: string;
@@ -1871,7 +1901,7 @@ export type components = {
                 readonly [key: string]: components["schemas"]["WidgetSettingSchema"];
             };
         };
-        readonly WidgetValue: string | readonly components["schemas"]["WidgetTab"][];
+        readonly WidgetValue: (string | number | readonly components["schemas"]["WidgetTab"][] | readonly components["schemas"]["WidgetFilter"][] | readonly components["schemas"]["WidgetStat"][]) | null;
     };
     responses: never;
     parameters: never;
@@ -10668,6 +10698,132 @@ export interface operations {
                             readonly data: {
                                 readonly message: string;
                             } | components["schemas"]["RowValidationError"];
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Internal error */
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "rowocs-aggregate": {
+        readonly parameters: {
+            readonly query?: {
+                /** @description What to compute, defaults to count */
+                readonly aggregate?: "count" | "sum" | "avg" | "min" | "max";
+                /** @description Technical name or column id of the column to compute over, required for every aggregate but count */
+                readonly field?: string | null;
+                /** @description Words to look for, as for the rows listing */
+                readonly search?: string | null;
+                /** @description Filters as for the rows listing */
+                readonly filter?: string | null;
+            };
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description Indicates whether to aggregate the rows of a table or view */
+                readonly nodeCollection: "tables" | "views";
+                /** @description The identifier of the targeted table or view */
+                readonly nodeId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Value returned */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly aggregate: string;
+                                readonly field: string | null;
+                                readonly value: (number) | null;
+                                /** Format: int64 */
+                                readonly rows: number;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Invalid query parameters, or the table or view is federated */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
                         };
                     };
                 };

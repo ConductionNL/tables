@@ -1967,6 +1967,25 @@
                     }
                 }
             },
+            "WidgetFilter": {
+                "type": "object",
+                "required": [
+                    "field",
+                    "operator",
+                    "value"
+                ],
+                "properties": {
+                    "field": {
+                        "type": "string"
+                    },
+                    "operator": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    }
+                }
+            },
             "WidgetInput": {
                 "type": "object",
                 "required": [
@@ -2054,7 +2073,10 @@
                             "string",
                             "text",
                             "enum",
-                            "tabs"
+                            "tabs",
+                            "number",
+                            "filter",
+                            "stats"
                         ]
                     },
                     "title": {
@@ -2089,6 +2111,25 @@
                         "format": "int64"
                     },
                     "hint": {
+                        "type": "string"
+                    }
+                }
+            },
+            "WidgetStat": {
+                "type": "object",
+                "required": [
+                    "label",
+                    "aggregate",
+                    "field"
+                ],
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "aggregate": {
+                        "type": "string"
+                    },
+                    "field": {
                         "type": "string"
                     }
                 }
@@ -2145,14 +2186,35 @@
                 }
             },
             "WidgetValue": {
-                "oneOf": [
+                "nullable": true,
+                "anyOf": [
                     {
                         "type": "string"
+                    },
+                    {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    {
+                        "type": "number",
+                        "format": "double"
                     },
                     {
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/WidgetTab"
+                        }
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WidgetFilter"
+                        }
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WidgetStat"
                         }
                     }
                 ]
@@ -20621,6 +20683,348 @@
                     },
                     "400": {
                         "description": "Invalid query parameters, an extend that names a field that is no returned relation column, or the table or view is federated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tables/api/2/{nodeCollection}/{nodeId}/aggregate": {
+            "get": {
+                "operationId": "rowocs-aggregate",
+                "summary": "[api v2] One number over the rows of a table or a view",
+                "description": "Counts the rows that match, or gives the sum, average, lowest or highest value of one number column over them. Only rows the user may read count; on a view its own filter applies and the filter given here narrows it.",
+                "tags": [
+                    "rowocs"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "nodeCollection",
+                        "in": "path",
+                        "description": "Indicates whether to aggregate the rows of a table or view",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "tables",
+                                "views"
+                            ],
+                            "pattern": "^(tables|views)$"
+                        }
+                    },
+                    {
+                        "name": "nodeId",
+                        "in": "path",
+                        "description": "The identifier of the targeted table or view",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "aggregate",
+                        "in": "query",
+                        "description": "What to compute, defaults to count",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "count",
+                                "sum",
+                                "avg",
+                                "min",
+                                "max"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "field",
+                        "in": "query",
+                        "description": "Technical name or column id of the column to compute over, required for every aggregate but count",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Words to look for, as for the rows listing",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "filter",
+                        "in": "query",
+                        "description": "Filters as for the rows listing",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Value returned",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "aggregate",
+                                                        "field",
+                                                        "value",
+                                                        "rows"
+                                                    ],
+                                                    "properties": {
+                                                        "aggregate": {
+                                                            "type": "string"
+                                                        },
+                                                        "field": {
+                                                            "type": "string",
+                                                            "nullable": true
+                                                        },
+                                                        "value": {
+                                                            "nullable": true,
+                                                            "anyOf": [
+                                                                {
+                                                                    "type": "integer",
+                                                                    "format": "int64"
+                                                                },
+                                                                {
+                                                                    "type": "number",
+                                                                    "format": "double"
+                                                                }
+                                                            ]
+                                                        },
+                                                        "rows": {
+                                                            "type": "integer",
+                                                            "format": "int64"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "No permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters, or the table or view is federated",
                         "content": {
                             "application/json": {
                                 "schema": {

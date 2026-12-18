@@ -7,12 +7,15 @@ import TextWidget from './widgets/TextWidget.vue'
 import DataWidget from './widgets/DataWidget.vue'
 import TablesWidget from './widgets/TablesWidget.vue'
 import TabsWidget from './widgets/TabsWidget.vue'
+import StatWidget from './widgets/StatWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
 export const WIDGET_TYPE_DATA = 'data'
 export const WIDGET_TYPE_TABLES = 'tables'
 export const WIDGET_TYPE_TABS = 'tabs'
+// Widgets that show one or more numbers over the rows of their table or view
+export const AGGREGATE_WIDGET_TYPES = ['stat', 'delta', 'gauge', 'statsblock']
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -25,6 +28,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_DATA]: DataWidget,
 	[WIDGET_TYPE_TABLES]: TablesWidget,
 	[WIDGET_TYPE_TABS]: TabsWidget,
+	...Object.fromEntries(AGGREGATE_WIDGET_TYPES.map(type => [type, StatWidget])),
 }
 
 /**
