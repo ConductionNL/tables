@@ -3,18 +3,18 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<div class="stat-widget">
+	<div class="stat-widget" data-cy="statWidget">
 		<NcLoadingIcon v-if="loading" :size="32" />
 		<NcEmptyContent v-else-if="unavailable" :name="t('tables', 'This number is not available')" />
 		<template v-else>
 			<ul v-if="type === 'statsblock'" class="stat-widget__block">
 				<li v-for="(stat, index) in settings.stats" :key="index" class="stat-widget__item">
-					<span class="stat-widget__value">{{ format(values[index]) }}</span>
+					<span class="stat-widget__value" data-cy="statWidgetValue">{{ format(values[index]) }}</span>
 					<span class="stat-widget__label">{{ stat.label }}</span>
 				</li>
 			</ul>
 			<template v-else>
-				<span class="stat-widget__value">{{ format(values[0]) }}</span>
+				<span class="stat-widget__value" data-cy="statWidgetValue">{{ format(values[0]) }}</span>
 				<span v-if="type === 'delta'" class="stat-widget__label">
 					{{ deltaLabel }}
 				</span>
