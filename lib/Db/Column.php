@@ -94,6 +94,12 @@ use ValueError;
  * @method setFormat(?string $format)
  * @method isBroken(): bool
  * @method setBroken(bool $broken)
+ * @method getFailingValuesCount(): ?int
+ * @method setFailingValuesCount(?int $failingValuesCount)
+ * @method getFailingValuesCountPending(): ?bool
+ * @method setFailingValuesCountPending(?bool $failingValuesCountPending)
+ * @method getFailingValuesCountGeneration(): ?int
+ * @method setFailingValuesCountGeneration(?int $failingValuesCountGeneration)
  */
 class Column extends EntitySuper implements JsonSerializable {
 	// Meta column types
@@ -183,6 +189,12 @@ class Column extends EntitySuper implements JsonSerializable {
 	protected ?bool $usergroupSelectTeams = null;
 	protected ?bool $showUserStatus = null;
 	protected ?string $customSettings = null;
+	// how many stored values failed the format when a background job last counted them; null when
+	// the column is not checked against a format or was not counted
+	protected ?int $failingValuesCount = null;
+	protected ?bool $failingValuesCountPending = null;
+	// raised each time the column is marked pending; a count is only stored for the mark it was made for
+	protected ?int $failingValuesCountGeneration = null;
 
 	// virtual properties
 	protected ?string $createdByDisplayName = null;
@@ -222,6 +234,9 @@ class Column extends EntitySuper implements JsonSerializable {
 		$this->addType('selectionOptions', 'string');
 
 		$this->addType('broken', 'boolean');
+		$this->addType('failingValuesCount', 'integer');
+		$this->addType('failingValuesCountPending', 'boolean');
+		$this->addType('failingValuesCountGeneration', 'integer');
 	}
 
 	public static function isValidMetaTypeId(int $metaTypeId): bool {
@@ -352,6 +367,8 @@ class Column extends EntitySuper implements JsonSerializable {
 			'subtype' => $this->subtype ?? '',
 			'format' => $this->format,
 			'broken' => $this->broken,
+			'failingValuesCount' => $this->failingValuesCount,
+			'failingValuesCountPending' => $this->failingValuesCountPending ?? false,
 			'mandatory' => $this->mandatory,
 			'description' => $this->description,
 

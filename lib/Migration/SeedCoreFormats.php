@@ -18,7 +18,8 @@ use Override;
 
 /**
  * Installs the formats shipped with the app. A shipped format is refreshed when the app ships a
- * new version of it, unless an administrator has changed it since.
+ * new version of it. Administrators can only enable or disable a shipped format, and a refresh
+ * keeps that choice.
  *
  * A shipped format can be a synonym of another one: it names that format in aliasOf instead of
  * having a type, version and rule of its own, and is installed with the other format's. url is
@@ -70,7 +71,7 @@ class SeedCoreFormats implements IRepairStep {
 				$this->formatMapper->insert($this->createFormat($definition, $now));
 				continue;
 			}
-			if ($this->isUnmodifiedOutdatedCoreFormat($installedFormat, $definition)) {
+			if ($this->isOutdatedCoreFormat($installedFormat, $definition)) {
 				$this->applyDefinition($installedFormat, $definition);
 				$installedFormat->setUpdatedAt($now);
 				$this->formatMapper->update($installedFormat);
@@ -105,9 +106,8 @@ class SeedCoreFormats implements IRepairStep {
 	/**
 	 * @param CoreFormatDefinition $definition
 	 */
-	private function isUnmodifiedOutdatedCoreFormat(Format $format, array $definition): bool {
+	private function isOutdatedCoreFormat(Format $format, array $definition): bool {
 		return $format->getCreatedBy() === null
-			&& $format->getUpdatedBy() === null
 			&& $format->getVersion() !== $definition['version'];
 	}
 
