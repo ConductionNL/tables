@@ -16015,6 +16015,13 @@
                                         "nullable": true,
                                         "default": null,
                                         "description": "The version of the page the widgets were edited from, needed with widgets"
+                                    },
+                                    "nodeRelId": {
+                                        "type": "integer",
+                                        "format": "int64",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Node relation ID of the table in this application a detail page shows rows of; only for detail pages"
                                     }
                                 }
                             }
@@ -16085,7 +16092,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
+                        "description": "Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {

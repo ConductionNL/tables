@@ -221,6 +221,24 @@ class PageServiceTest extends TestCase {
 		$this->assertSame([Page::TYPE_DETAIL, self::NODE_REL], [$page['pageType'], $page['nodeRelId']]);
 	}
 
+	public function testADetailPageIsBoundAgainThroughUpdateAndOtherPagesAreRefused(): void {
+		$this->pages[11] = $this->page(11, Page::TYPE_DETAIL, 'case', 'Case');
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findVersion')->willReturn(5);
+		$this->pageMapper->method('hasDetailPageForNodeRel')->willReturn(false);
+		$this->pageMapper->expects($this->once())->method('update')->willReturnCallback(function (Page $page): Page {
+			$this->assertSame(self::NODE_REL, $page->getNodeRelId());
+			return $page;
+		});
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+
+		$this->assertSame(self::NODE_REL, $this->service->update(7, 11, null, null, null, null, null, null, self::NODE_REL)['nodeRelId']);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Only a detail page is bound to a table.');
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, null, null, self::NODE_REL);
+	}
+
 	public function testCreateInAnApplicationThatIsGoneIsNotFound(): void {
 		$contextMapper = $this->createMock(ContextMapper::class);
 		$contextMapper->method('lock')->willReturn(false);

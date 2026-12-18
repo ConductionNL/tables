@@ -8885,6 +8885,12 @@ export interface operations {
                      * @default null
                      */
                     readonly version?: number | null;
+                    /**
+                     * Format: int64
+                     * @description Node relation ID of the table in this application a detail page shows rows of; only for detail pages
+                     * @default null
+                     */
+                    readonly nodeRelId?: number | null;
                 };
             };
         };
@@ -8903,7 +8909,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
+            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

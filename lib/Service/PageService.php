@@ -162,7 +162,8 @@ class PageService {
 	 * A slug other than the one of the page is refused.
 	 *
 	 * A save with widgets names the version of the page it was based on, and is refused
-	 * when another save raised it since.
+	 * when another save raised it since. `$nodeRelId` binds a detail page to another table
+	 * of the application, or binds it again after its table was taken out.
 	 *
 	 * @param list<mixed>|null $widgets
 	 * @return TablesPage
@@ -171,8 +172,11 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version): array {
+	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?int $nodeRelId = null): array {
 		$page = $this->getPage($contextId, $pageId);
+		if ($nodeRelId !== null && $page->getPageType() !== Page::TYPE_DETAIL) {
+			throw new BadRequestError('Only a detail page is bound to a table.');
+		}
 		$page->resetUpdatedFields();
 		if ($title !== null) {
 			$page->setTitle($this->validateTitle($title, $page->getPageType()));
@@ -195,8 +199,15 @@ class PageService {
 			$inputs = $this->readWidgets($widgets, $contextId);
 		}
 
-		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs): ?array {
+		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $nodeRelId): ?array {
 			$this->lockApplication($contextId);
+			if ($nodeRelId !== null && $nodeRelId !== $page->getNodeRelId()) {
+				$this->assertTableNodeOfApplication($contextId, $nodeRelId);
+				if ($this->pageMapper->hasDetailPageForNodeRel($contextId, $nodeRelId)) {
+					throw new BadRequestError('This table already has a detail page in the application.');
+				}
+				$page->setNodeRelId($nodeRelId);
+			}
 			if (!$this->pageMapper->raiseVersion($pageId, $version)) {
 				$this->getPage($page->getContextId(), $pageId);
 				throw new ConflictError(self::CHANGED_IN_BETWEEN);
