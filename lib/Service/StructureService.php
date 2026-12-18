@@ -147,7 +147,13 @@ class StructureService {
 			$columnA['lastEditByDisplayName'], $columnB['lastEditByDisplayName'],
 			$columnA['lastEditAt'], $columnB['lastEditAt'],
 			$columnA['tableId'], $columnB['tableId'],
+			// whether a format is installed depends on the server, not on the scheme
+			$columnA['broken'], $columnB['broken'],
 		);
+		// a scheme written before columns had a format carries no format key
+		if (($columnA['format'] ?? null) === ($columnB['format'] ?? null)) {
+			unset($columnA['format'], $columnB['format']);
+		}
 		$jsonColumnA = json_encode($columnA);
 		$jsonColumnB = json_encode($columnB);
 		// cannot use array_diff_assoc() is it does not deal with nested arrays

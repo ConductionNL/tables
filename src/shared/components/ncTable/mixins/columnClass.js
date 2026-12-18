@@ -25,6 +25,9 @@ export class AbstractColumn {
 		this.viewColumnInformation = data.viewColumnInformation
 		this.lastEditByDisplayName = data.lastEditByDisplayName
 		this.customSettings = data.customSettings
+		this.format = data.format ?? null
+		this.formatDefinition = data.formatDefinition ?? null
+		this.broken = data.broken ?? false
 	}
 
 	canSort() {
