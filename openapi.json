@@ -2054,7 +2054,8 @@
                             "string",
                             "text",
                             "enum",
-                            "tabs"
+                            "tabs",
+                            "file"
                         ]
                     },
                     "title": {
