@@ -697,15 +697,15 @@ class ContextService {
 	}
 
 	/**
-	 * Why an exported page cannot be imported, or null when it can: it must be a start
-	 * page or a grid page, and an application has one start page.
+	 * Why an exported page cannot be imported, or null when it can: it must be a start,
+	 * grid or links page, and an application has one start page.
 	 *
 	 * @param bool $hasStartPage whether an earlier page of the import is the start page; set when this one is
 	 */
 	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if ($type !== Page::TYPE_STARTPAGE && $type !== Page::TYPE_GRID) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ' or ' . Page::TYPE_GRID;
+		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_LINKS], true)) {
+			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ' or ' . Page::TYPE_LINKS;
 		}
 		if ($type === Page::TYPE_STARTPAGE && $hasStartPage) {
 			return 'an application has one start page';
@@ -789,6 +789,7 @@ class ContextService {
 			$page->setTitle($this->importedText($pageArr['title'] ?? null, TextHelper::TITLE_MAX_LENGTH, 'page title'));
 			$page->setIcon($this->importedIcon($pageArr['icon'] ?? null));
 			$page->setDescription($this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'));
+			$page->setSettingsArray(is_array($pageArr['settings'] ?? null) ? $pageArr['settings'] : null);
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
 			} else {
