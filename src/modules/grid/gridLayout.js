@@ -13,6 +13,9 @@ export const PAGE_TYPE_GRID = 'grid'
 /** The page type of the start page of an application. */
 export const PAGE_TYPE_START = 'startpage'
 
+/** The page type of the page that shows the settings of an application as a form. */
+export const PAGE_TYPE_SETTINGS = 'settings'
+
 /** Names of this form are kept for the names the server gives pages itself. */
 export const PAGE_SLUG_RESERVED = /^page_\d+$/
 
@@ -441,6 +444,7 @@ export function contextPages(context) {
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
 		...pages.filter(page => page.page_type === PAGE_TYPE_GRID).sort((a, b) => a.id - b.id),
+		...pages.filter(page => page.page_type === PAGE_TYPE_SETTINGS),
 	]
 }
 

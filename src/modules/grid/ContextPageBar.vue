@@ -24,6 +24,7 @@
 				<span class="context-page-bar__tab-icon" aria-hidden="true">
 					<NamedIcon v-if="page.icon" :name="page.icon" :size="20" />
 					<HomeOutline v-else-if="page.page_type === PAGE_TYPE_START" :size="20" />
+					<CogOutline v-else-if="page.page_type === PAGE_TYPE_SETTINGS" :size="20" />
 					<ViewDashboardOutline v-else :size="20" />
 				</span>
 				<span class="context-page-bar__tab-title">{{ pageTitle(page) }}</span>
@@ -40,11 +41,12 @@
 
 <script>
 import { NcButton } from '@nextcloud/vue'
+import CogOutline from 'vue-material-design-icons/CogOutline.vue'
 import HomeOutline from 'vue-material-design-icons/HomeOutline.vue'
 import Plus from 'vue-material-design-icons/Plus.vue'
 import ViewDashboardOutline from 'vue-material-design-icons/ViewDashboardOutline.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
-import { PAGE_TYPE_START, contextPages, pageTabId, pageTitle } from './gridLayout.js'
+import { PAGE_TYPE_SETTINGS, PAGE_TYPE_START, contextPages, pageTabId, pageTitle } from './gridLayout.js'
 import { eventTabIndex, rovingTabTarget } from '../../shared/utils/rovingTabs.js'
 
 /**
@@ -55,6 +57,7 @@ import { eventTabIndex, rovingTabTarget } from '../../shared/utils/rovingTabs.js
 export default {
 	name: 'ContextPageBar',
 	components: {
+		CogOutline,
 		HomeOutline,
 		NamedIcon,
 		NcButton,
@@ -84,6 +87,7 @@ export default {
 	emits: ['select', 'add-page'],
 	data() {
 		return {
+			PAGE_TYPE_SETTINGS,
 			PAGE_TYPE_START,
 			focusedPageId: null,
 		}
