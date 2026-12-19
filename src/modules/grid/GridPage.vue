@@ -139,6 +139,8 @@ export default {
 		return {
 			// Widget titles sit below the title of the page, or of the application on a start page without one
 			gridHeadingLevel: computed(() => this.showHeading ? 3 : 2),
+			// The row a detail page shows; data widgets on its table show only that row
+			gridDetailRow: () => this.detailRow,
 			// What each level of the grid, the page and every tab, needs to show and change its widgets
 			gridLevel: {
 				shownLayout: this.shownLayout,
@@ -168,6 +170,11 @@ export default {
 		canEdit: {
 			type: Boolean,
 			default: false,
+		},
+		// On a detail page, the row it shows as {tableId, rowId}; null on any other page
+		detailRow: {
+			type: Object,
+			default: null,
 		},
 	},
 	emits: ['saved', 'edit-details', 'delete'],

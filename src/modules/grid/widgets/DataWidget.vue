@@ -80,6 +80,9 @@ export default {
 		CustomView,
 	},
 	mixins: [exportTableMixin],
+	inject: {
+		gridDetailRow: { default: () => () => null },
+	},
 	props: {
 		// The table or view to show, as {type: 'table'|'view', id}; null when the widget has none,
 		// also when its table or view left the application
@@ -144,7 +147,12 @@ export default {
 			return this.getColumns(this.isView, this.targetId) ?? []
 		},
 		rows() {
-			return this.getRows(this.isView, this.targetId) ?? []
+			const rows = this.getRows(this.isView, this.targetId) ?? []
+			const detailRow = this.gridDetailRow()
+			if (this.isView || !detailRow || detailRow.tableId !== this.targetId) {
+				return rows
+			}
+			return rows.filter(row => row.id === detailRow.rowId)
 		},
 	},
 	watch: {

@@ -35,6 +35,7 @@
 					:context="activeContext"
 					:page="activePage"
 					:can-edit="canManage"
+					:detail-row="detailRowOfPage"
 					@saved="page => activePage = page"
 					@edit-details="openPageForm"
 					@delete="deletePage" />
@@ -116,6 +117,10 @@ export default {
 		},
 		canManage() {
 			return this.ownsContext(this.activeContext)
+		},
+		// The row the shown detail page is open on, as {tableId, rowId}; null on any other page
+		detailRowOfPage() {
+			return this.detailRow ? detailRowTarget(this.activePage, this.activeContext?.nodes, this.$route.params.rowId) : null
 		},
 	},
 
