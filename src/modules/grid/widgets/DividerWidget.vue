@@ -58,7 +58,7 @@ export default {
 	padding: 0 calc(2 * var(--default-grid-baseline));
 
 	&__line {
-		flex: 1 1 auto;
+		flex: 1 1 0;
 		width: 100%;
 		margin: 0;
 		border: 0;
