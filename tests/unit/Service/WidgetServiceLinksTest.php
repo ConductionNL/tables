@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Service;
+
+use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\Widget;
+use OCA\Tables\Db\WidgetMapper;
+use OCA\Tables\Service\WidgetService;
+use OCP\IDBConnection;
+use PHPUnit\Framework\TestCase;
+
+class WidgetServiceLinksTest extends TestCase {
+	private static function widget(array $settings): Widget {
+		$widget = new Widget();
+		$widget->setSettingsArray($settings);
+		$widget->resetUpdatedFields();
+		return $widget;
+	}
+
+	public function testOnlyTheLinksToTheTargetAreEmptied(): void {
+		$toPage = self::widget(['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'overview']]);
+		$toTable = self::widget(['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '3']]);
+		$text = self::widget(['text' => 'overview']);
+		$mapper = $this->createMock(WidgetMapper::class);
+		$mapper->method('findByPageIds')->with([1, 2], true)->willReturn([$toPage, $toTable, $text]);
+		$mapper->expects($this->once())->method('update')->with($toPage);
+
+		(new WidgetService($mapper, $this->createMock(ContextNodeRelationMapper::class), $this->createMock(IDBConnection::class)))
+			->removeLinksTo([1, 2], 'page', 'overview');
+
+		$this->assertSame(['label' => 'Open', 'link' => []], $toPage->getSettingsArray());
+		$this->assertSame(['kind' => 'table', 'target' => '3'], $toTable->getSettingsArray()['link']);
+	}
+}

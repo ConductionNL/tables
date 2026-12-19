@@ -15,6 +15,7 @@ use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\IL10N;
 use OCP\Security\ISecureRandom;
 
@@ -33,6 +34,9 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_LINK = 'link';
+	public const LINK_KINDS = ['page', 'table', 'view', 'url'];
+	public const LINK_HEIGHT = 1;
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -121,6 +125,22 @@ class GridWidgetTypes {
 					'tabs' => ['type' => 'tabs', 'title' => $this->l10n->t('Tabs'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_TABS],
 				],
 			],
+			self::TYPE_LINK => [
+				'type' => self::TYPE_LINK,
+				'title' => $this->l10n->t('Link'),
+				'defaultWidth' => 3,
+				'defaultHeight' => self::LINK_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'label' => ['type' => 'string', 'title' => $this->l10n->t('Label'), 'default' => '', 'required' => true],
+					'link' => ['type' => 'link', 'title' => $this->l10n->t('Opens'), 'default' => [], 'required' => true],
+					'variant' => ['type' => 'enum', 'title' => $this->l10n->t('Style'), 'default' => 'secondary', 'options' => [
+						['value' => 'primary', 'label' => $this->l10n->t('Primary')],
+						['value' => 'secondary', 'label' => $this->l10n->t('Secondary')],
+						['value' => 'tertiary', 'label' => $this->l10n->t('Tertiary')],
+					]],
+				],
+			],
 		];
 	}
 
@@ -196,7 +216,40 @@ class GridWidgetTypes {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
+			'link' => $this->sanitizeLink($label, $value, $property['required'] ?? false),
 		};
+	}
+
+	/**
+	 * A link target: a page of the application by its slug, a table or a view by its id,
+	 * or an http(s) URL. Whether the target belongs to the application, and whether a
+	 * viewer may open it, is checked when the page is saved and when it is shown.
+	 *
+	 * @return array{kind: 'page'|'table'|'view'|'url', target: string}|array<empty, empty>
+	 * @throws BadRequestError
+	 */
+	private function sanitizeLink(string $label, mixed $value, bool $isRequired): array {
+		if ($value === null || $value === []) {
+			if ($isRequired) {
+				throw new BadRequestError('Widget setting ' . $label . ' needs a target.');
+			}
+			return [];
+		}
+		$kind = is_array($value) ? ($value['kind'] ?? null) : null;
+		$target = is_array($value) ? ($value['target'] ?? null) : null;
+		if (!in_array($kind, self::LINK_KINDS, true) || !is_string($target) && !is_int($target)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be {kind, target} with kind one of: ' . implode(', ', self::LINK_KINDS) . '.');
+		}
+		$target = trim((string)$target);
+		$valid = match ($kind) {
+			'page' => TechnicalNameValidator::isValid($target),
+			'table', 'view' => preg_match('/^[1-9][0-9]{0,18}\z/', $target) === 1,
+			'url' => preg_match('#^https?://#i', $target) === 1 && filter_var($target, FILTER_VALIDATE_URL) !== false,
+		};
+		if (!$valid) {
+			throw new BadRequestError('Widget setting ' . $label . ' has no valid ' . $kind . ' target.');
+		}
+		return ['kind' => $kind, 'target' => $target];
 	}
 
 	/**

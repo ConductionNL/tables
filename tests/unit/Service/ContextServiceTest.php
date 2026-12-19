@@ -729,6 +729,35 @@ final class ContextServiceTest extends TestCase {
 		$this->service->deleteNodeRel(11, 0);
 	}
 
+	public function testADeletedTableEmptiesTheLinksToItInEveryApplication(): void {
+		$this->contextNodeRelMapper->method('getContextIdsForNode')->with(11, 0)->willReturn([3, 9, 3]);
+		$this->contextNodeRelMapper->method('getRelIdsForNode')->willReturn([101, 102]);
+		$this->pageMapper->method('getPageIdsForContext')->willReturnMap([[3, [30, 31]], [9, [90]]]);
+		$emptied = [];
+		$this->widgetService->method('removeLinksTo')->willReturnCallback(function (array $pageIds, string $kind, string $target) use (&$emptied): void {
+			$emptied[] = [$pageIds, $kind, $target];
+		});
+
+		$this->service->deleteNodeRel(11, 0);
+
+		$this->assertSame([[[30, 31], 'table', '11'], [[90], 'table', '11']], $emptied);
+	}
+
+	public function testAViewTakenOutOfAnApplicationEmptiesTheLinksToItThere(): void {
+		$relation = new ContextNodeRelation();
+		$relation->id = 101;
+		$relation->setContextId(7);
+		$relation->setNodeId(5);
+		$relation->setNodeType(1);
+		$this->contextNodeRelMapper->method('findById')->with(101)->willReturn($relation);
+		$this->contextNodeRelMapper->method('delete')->willReturnArgument(0);
+		$this->pageContentMapper->method('findByNodeRelation')->willReturn([]);
+		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([70]);
+		$this->widgetService->expects($this->once())->method('removeLinksTo')->with([70], 'view', '5');
+
+		$this->service->removeNodeFromContextAndPages(101);
+	}
+
 	public function testAFailedNodeRemovalRollsBackTheDeletedSources(): void {
 		$nodeRelation = new ContextNodeRelation();
 		$nodeRelation->id = 101;
