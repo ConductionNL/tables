@@ -86,6 +86,44 @@ class LinkService {
 	}
 
 	/**
+	 * The links that point at an object from the rows this user may open, so
+	 * the object's own app can show which rows it belongs with. For a kind
+	 * Tables knows, the user must be able to open the object itself.
+	 *
+	 * @return Link[]
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws InternalError
+	 */
+	public function findToObject(string $type, string $id, string $userId): array {
+		if ($type === '' || $id === '') {
+			throw new BadRequestError('An object needs a type and id');
+		}
+		if (!$this->linkTargets->mayLink($type, $id, $userId)) {
+			throw new NotFoundError('The object does not exist or cannot be opened');
+		}
+		try {
+			$incoming = $this->linkMapper->findByTarget($type, $id);
+		} catch (Exception $e) {
+			throw new InternalError($e->getMessage());
+		}
+		$links = [];
+		foreach ($incoming as $link) {
+			if ($link->getSourceType() !== self::ROW_TYPE) {
+				continue;
+			}
+			$url = $this->linkTargets->openUrl(self::ROW_TYPE, (string)$link->getSourceId(), $userId);
+			if ($url === null) {
+				continue;
+			}
+			$link->setDirection(Link::DIRECTION_INCOMING);
+			$link->setOpenUrl($url);
+			$links[] = $link;
+		}
+		return $links;
+	}
+
+	/**
 	 * The number of links of a row, counted from the same list a reader gets,
 	 * so a link the list leaves out is never counted.
 	 *

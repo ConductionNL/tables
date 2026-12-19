@@ -114,6 +114,36 @@ class LinkOCSController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] List the rows that link to an object
+	 *
+	 * Lists the links that point at the object from rows the user may open, for
+	 * example to show on a file which rows it belongs with.
+	 *
+	 * @param string $targetType The type of the object, for example file, deck-card, mail-message or tables_row
+	 * @param string $targetId The identifier of the object within its type
+	 * @return DataResponse<Http::STATUS_OK, list<TablesLink>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Links returned, only those from rows the user may open
+	 * 400: Invalid request parameters
+	 * 404: The object does not exist or the user may not open it
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/2/links')]
+	public function getLinksToObject(string $targetType, string $targetId): DataResponse {
+		try {
+			$links = $this->linkService->findToObject($targetType, $targetId, $this->userId);
+			return new DataResponse(array_values(array_map(static fn (Link $link): array => $link->jsonSerialize(), $links)));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Link a row to an object
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether the row is read in a table or a view

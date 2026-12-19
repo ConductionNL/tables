@@ -126,6 +126,32 @@ class LinkServiceTest extends TestCase {
 		$this->assertSame(1, $this->service->countForRow(12, 'alice'));
 	}
 
+	public function testAnObjectListsTheLinksFromRowsTheUserMayOpen(): void {
+		$this->linkTargets->method('mayLink')->with('file', '40', 'alice')->willReturn(true);
+		$readable = new Link();
+		$readable->setEnds('tables_row', '31', 'file', '40');
+		$hidden = new Link();
+		$hidden->setEnds('tables_row', '32', 'file', '40');
+		$fromTable = new Link();
+		$fromTable->setEnds('tables_table', '3', 'file', '40');
+		$this->linkMapper->expects($this->once())->method('findByTarget')->with('file', '40')->willReturn([$readable, $hidden, $fromTable]);
+		$this->linkTargets->method('openUrl')
+			->willReturnCallback(fn (string $type, string $id, string $userId) => $id === '31' ? 'https://cloud/row/31' : null);
+
+		$links = $this->service->findToObject('file', '40', 'alice');
+
+		$this->assertSame([$readable], $links);
+		$this->assertSame(['incoming', 'https://cloud/row/31'], [$links[0]->getDirection(), $links[0]->getOpenUrl()]);
+	}
+
+	public function testAnObjectTheUserCannotOpenListsNothing(): void {
+		$this->linkTargets->method('mayLink')->willReturn(false);
+		$this->linkMapper->expects($this->never())->method('findByTarget');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->findToObject('file', '40', 'alice');
+	}
+
 	public function testSomeoneWithoutReadAccessGetsNoCount(): void {
 		$this->grant(false, false);
 		$this->linkMapper->expects($this->never())->method('findBySource');

@@ -118,6 +118,19 @@ class LinkOCSControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $unknown->getStatus());
 	}
 
+	public function testTheRowsLinkingToAnObjectAreListedAndAnUnopenableObjectIsNotFound(): void {
+		$this->linkService->expects($this->exactly(2))->method('findToObject')
+			->willReturnCallback(fn (string $type, string $id, string $userId) => $id === '40'
+				? [$this->link(11)]
+				: throw new NotFoundError('cannot be opened'));
+
+		$listed = $this->controller->getLinksToObject('file', '40');
+		$hidden = $this->controller->getLinksToObject('file', '41');
+
+		$this->assertSame([Http::STATUS_OK, 11], [$listed->getStatus(), $listed->getData()[0]['id']]);
+		$this->assertSame(Http::STATUS_NOT_FOUND, $hidden->getStatus());
+	}
+
 	public function testRemovingNamesTheRowAndAReaderIsRefused(): void {
 		$this->rowService->method('findInNode')->willReturn(new Row2());
 		$this->linkService->expects($this->exactly(2))->method('delete')
