@@ -35,6 +35,8 @@ class GridWidgetTypes {
 	public const TYPE_TABS = 'tabs';
 	public const TYPE_OBJECT_TABLE = 'objecttable';
 	public const TYPE_CARD_GRID = 'cardgrid';
+	public const TYPE_MAP = 'map';
+	public const MAP_MAX_POINTS = 500;
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -136,6 +138,18 @@ class GridWidgetTypes {
 					'imageField' => ['type' => 'string', 'title' => $this->l10n->t('Image column'), 'default' => '', 'hint' => $this->l10n->t('A link column whose value is the address of an image')],
 					'sort' => ['type' => 'string', 'title' => $this->l10n->t('Sort'), 'default' => '', 'hint' => $this->l10n->t('A technical name, with a minus in front to sort descending')],
 					'pageSize' => $this->listPageSize(),
+				],
+			],
+			self::TYPE_MAP => [
+				'type' => self::TYPE_MAP,
+				'title' => $this->l10n->t('Map'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => 8,
+				'hasSource' => true,
+				'settings' => [
+					'latitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Latitude column'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name of a number column')],
+					'longitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Longitude column'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name of a number column')],
+					'titleField' => ['type' => 'string', 'title' => $this->l10n->t('Title column'), 'default' => '', 'hint' => $this->l10n->t('Technical name. Empty uses the first column.')],
 				],
 			],
 			self::TYPE_TABLES => [

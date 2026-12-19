@@ -63,6 +63,16 @@ class GridWidgetTypesTest extends TestCase {
 		);
 	}
 
+	public function testTheMapWidgetNamesItsCoordinateColumns(): void {
+		$map = $this->types->get('map');
+		$this->assertTrue($map['hasSource']);
+		$this->assertSame(['latitudeField', 'longitudeField', 'titleField'], array_keys($map['settings']));
+		$this->assertSame(
+			['latitudeField' => 'lat', 'longitudeField' => 'lng', 'titleField' => ''],
+			$this->types->sanitizeSettings('map', ['latitudeField' => 'lat', 'longitudeField' => 'lng', 'zoom' => 3]),
+		);
+	}
+
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);
@@ -94,6 +104,7 @@ class GridWidgetTypesTest extends TestCase {
 			'page size off the list' => ['data', ['pageSize' => '20'], 'data.pageSize must be one of'],
 			'object table page size of a data widget' => ['objecttable', ['pageSize' => '100'], 'objecttable.pageSize must be one of'],
 			'card title not a string' => ['cardgrid', ['titleField' => ['title']], 'cardgrid.titleField must be a string'],
+			'map without a longitude column' => ['map', ['latitudeField' => 'lat'], 'map.longitudeField is required'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
 		];
