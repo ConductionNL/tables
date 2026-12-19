@@ -213,3 +213,14 @@ export function areaFilter(area, latitudeField, longitudeField) {
 	}
 	return filter
 }
+
+/**
+ * The rows listing filter for the rows whose relation column points at a row.
+ *
+ * @param {string} relationField the relation column, by technical name or id
+ * @param {number} rowId the row they point at
+ * @return {object} filter[field][is-equal]=rowId
+ */
+export function relatedFilter(relationField, rowId) {
+	return { [relationField]: { 'is-equal': String(rowId) } }
+}
