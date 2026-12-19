@@ -55,12 +55,17 @@ import { generateOcsUrl } from '@nextcloud/router'
 import LockOutline from 'vue-material-design-icons/LockOutline.vue'
 import LockOpenVariantOutline from 'vue-material-design-icons/LockOpenVariantOutline.vue'
 import displayError from '../../shared/utils/displayError.js'
+import { useEventBusSubscriptions } from '../../shared/composables/useEventBusSubscriptions.js'
 
 export const LOCK_POLL_MS = 15000
 
 /**
  * The lock state of the row a detail page shows: who holds the lock, and a button to take or
  * release it for users who may change the row. The state is polled while the page is open.
+ *
+ * Opening the row for editing takes the lock when nobody holds it; that lock is released again
+ * when the editor closes (saved or cancelled) or the page is left. A lock taken with the button
+ * stays until the button releases it.
  */
 export default {
 	name: 'DetailRowLock',
@@ -92,11 +97,17 @@ export default {
 		},
 	},
 
+	setup() {
+		return { ...useEventBusSubscriptions() }
+	},
+
 	data() {
 		return {
 			lock: null,
 			busy: false,
 			timer: null,
+			// True while the lock was taken by opening the editor, not by the button
+			lockedForEdit: false,
 		}
 	},
 
@@ -119,7 +130,10 @@ export default {
 	watch: {
 		rowId: {
 			immediate: true,
-			handler() {
+			handler(newRowId, oldRowId) {
+				if (oldRowId !== undefined) {
+					this.releaseEditLock(oldRowId)
+				}
 				this.lock = null
 				this.refresh()
 			},
@@ -128,10 +142,13 @@ export default {
 
 	mounted() {
 		this.timer = setInterval(this.refresh, LOCK_POLL_MS)
+		this.subscribeToEventBus('tables:row:edit', this.onEditStarted)
+		this.subscribeToEventBus('tables:row:edit:closed', this.onEditClosed)
 	},
 
 	beforeUnmount() {
 		clearInterval(this.timer)
+		this.releaseEditLock(this.rowId)
 	},
 
 	methods: {
@@ -145,22 +162,61 @@ export default {
 				// The row header keeps its last known state; the page itself reports a missing row.
 			}
 		},
+		async onEditStarted(rowInfo) {
+			if (rowInfo?.row?.id !== this.rowId || !this.canUpdate || this.lock !== null || this.busy) {
+				return
+			}
+			if (await this.take()) {
+				this.lockedForEdit = true
+			}
+		},
+		onEditClosed(event) {
+			if (event?.rowId === this.rowId) {
+				this.releaseEditLock(this.rowId)
+			}
+		},
+		/**
+		 * Releases a lock the editor took, and only that one: a lock taken with the button or held
+		 * by someone else stays.
+		 *
+		 * @param {number} rowId The row whose lock the editor took
+		 */
+		async releaseEditLock(rowId) {
+			if (!this.lockedForEdit) {
+				return
+			}
+			this.lockedForEdit = false
+			try {
+				await axios.delete(generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows/{rowId}/lock', { tableId: this.tableId, rowId }))
+				if (rowId === this.rowId) {
+					this.lock = null
+				}
+			} catch (e) {
+				// The lock runs out by itself; the next poll shows its state.
+			}
+		},
+		/**
+		 * @return {Promise<boolean>} Whether this user now holds the lock
+		 */
 		async take() {
 			this.busy = true
 			try {
 				const response = await axios.post(this.lockUrl)
 				this.lock = response.data.ocs.data
+				return true
 			} catch (e) {
 				if (e.response?.status === 423) {
 					this.lock = e.response.data.ocs.data.lock
 				} else {
 					displayError(e, t('tables', 'Could not lock the row.'))
 				}
+				return false
 			} finally {
 				this.busy = false
 			}
 		},
 		async release() {
+			this.lockedForEdit = false
 			this.busy = true
 			try {
 				await axios.delete(this.lockUrl)
