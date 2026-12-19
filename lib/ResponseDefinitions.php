@@ -370,6 +370,7 @@ namespace OCA\Tables;
  *   description: ?string,
  *   version: int,
  *   widgets: list<TablesWidget>,
+ *   groups?: list<string>|null,
  * }
  *
  * @psalm-type TablesMenuTarget = array{pageId: int}|array{nodeRelId: int}|array{url: string}

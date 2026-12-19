@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Service;
+
+use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\MenuItemMapper;
+use OCA\Tables\Db\Page;
+use OCA\Tables\Db\PageContentMapper;
+use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Service\GridWidgetTypes;
+use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\WidgetService;
+use OCP\IDBConnection;
+use OCP\IGroupManager;
+use OCP\IL10N;
+use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Pages limited to groups: who gets them, who may limit them, what a deleted group leaves.
+ */
+class PageServiceGroupsTest extends TestCase {
+	private PageMapper&MockObject $pageMapper;
+	private PermissionsService&MockObject $permissions;
+	private UserHelper&MockObject $userHelper;
+	private IGroupManager&MockObject $groupManager;
+	private PageService $service;
+	private Page $page;
+	private bool $manager = false;
+	private bool $access = true;
+
+	protected function setUp(): void {
+		parent::setUp();
+		$this->page = $this->page(5, ['managers']);
+		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper->method('lock')->willReturn(true);
+		$this->pageMapper = $this->createMock(PageMapper::class);
+		$this->pageMapper->method('findById')->willReturnCallback(fn (int $id): Page => $this->page);
+		$this->pageMapper->method('findBySlug')->willReturnCallback(fn (): Page => $this->page);
+		$this->permissions = $this->createMock(PermissionsService::class);
+		$this->permissions->method('canManageContextById')->willReturnCallback(fn (): bool => $this->manager);
+		$this->permissions->method('canAccessContextById')->willReturnCallback(fn (): bool => $this->access);
+		$this->userHelper = $this->createMock(UserHelper::class);
+		$this->groupManager = $this->createMock(IGroupManager::class);
+		$widgetService = $this->createMock(WidgetService::class);
+		$widgetService->method('findByPageIds')->willReturn([]);
+		$this->service = new PageService(
+			$contextMapper,
+			$this->pageMapper,
+			$this->createMock(PageContentMapper::class),
+			$widgetService,
+			new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)),
+			$this->createMock(IDBConnection::class),
+			$this->createMock(MenuItemMapper::class),
+			$this->permissions,
+			$this->userHelper,
+			$this->groupManager,
+		);
+	}
+
+	public function testAMemberOfOneOfTheGroupsGetsThePageWithoutItsGroups(): void {
+		$this->userHelper->method('getGroupIdsForUser')->with('bob')->willReturn(['managers']);
+
+		foreach ([$this->service->find(3, 5, 'bob'), $this->service->findBySlug(3, 'sales', 'bob')] as $page) {
+			$this->assertSame(5, $page['id']);
+			$this->assertArrayNotHasKey('groups', $page);
+		}
+	}
+
+	public function testOpeningAHiddenPageDirectlyIsNotFound(): void {
+		$this->userHelper->method('getGroupIdsForUser')->willReturn(['intake']);
+
+		foreach ([fn () => $this->service->find(3, 5, 'bob'), fn () => $this->service->findBySlug(3, 'sales', 'bob')] as $open) {
+			try {
+				$open();
+				$this->fail('Expected NotFoundError');
+			} catch (NotFoundError $e) {
+				$this->assertSame('Page 5 does not exist', $e->getMessage());
+			}
+		}
+	}
+
+	public function testAManagerGetsEveryPageWithItsGroups(): void {
+		$this->manager = true;
+		$this->userHelper->expects($this->never())->method('getGroupIdsForUser');
+
+		$this->assertSame(['managers'], $this->service->find(3, 5, 'alice')['groups']);
+	}
+
+	public function testAPageWithoutGroupsIsForEveryone(): void {
+		$this->page = $this->page(5, null);
+		$this->userHelper->method('getGroupIdsForUser')->willReturn([]);
+
+		$this->assertSame(5, $this->service->find(3, 5, 'bob')['id']);
+	}
+
+	public function testAManagerLimitsAPage(): void {
+		$this->manager = true;
+		$this->page = $this->page(5, null);
+		$this->groupManager->method('groupExists')->willReturn(true);
+		$this->pageMapper->expects($this->once())->method('update')->willReturnArgument(0);
+
+		$this->assertSame(['intake', 'managers'], $this->service->setGroups(3, 5, ['managers', 'intake'], 'alice')['groups']);
+		$this->assertSame('["intake","managers"]', $this->page->getVisibleGroups());
+	}
+
+	public function testAReaderCannotLimitAPage(): void {
+		$this->groupManager->method('groupExists')->willReturn(true);
+		$this->pageMapper->expects($this->never())->method('update');
+
+		$this->expectException(PermissionError::class);
+		$this->service->setGroups(3, 5, ['intake'], 'bob');
+	}
+
+	public function testSomeoneWhoCannotOpenTheApplicationGets404(): void {
+		$this->access = false;
+		$this->groupManager->method('groupExists')->willReturn(true);
+		$this->pageMapper->expects($this->never())->method('update');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->setGroups(3, 5, ['intake'], 'eve');
+	}
+
+	public function testAnUnknownGroupIsRefused(): void {
+		$this->manager = true;
+		$this->groupManager->method('groupExists')->willReturn(false);
+		$this->pageMapper->expects($this->never())->method('update');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->setGroups(3, 5, ['ghosts'], 'alice');
+	}
+
+	public function testADeletedGroupLeavesEveryPage(): void {
+		$both = $this->page(6, ['intake', 'managers']);
+		$only = $this->page(7, ['managers']);
+		$this->pageMapper->method('findLimitedToGroup')->with('managers')->willReturn([$both, $only]);
+		$this->pageMapper->expects($this->exactly(2))->method('update')->willReturnArgument(0);
+
+		$this->service->removeGroup('managers');
+
+		$this->assertSame(['intake'], $both->getGroupsList());
+		$this->assertNull($only->getGroupsList());
+	}
+
+	/**
+	 * @param list<string>|null $groups
+	 */
+	private function page(int $id, ?array $groups): Page {
+		$page = new Page();
+		$page->id = $id;
+		$page->setContextId(3);
+		$page->setPageType(Page::TYPE_GRID);
+		$page->setSlug('sales');
+		$page->setVersion(1);
+		$page->setGroupsList($groups);
+		$page->resetUpdatedFields();
+		return $page;
+	}
+}

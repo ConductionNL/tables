@@ -17,8 +17,11 @@ use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
+use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -27,6 +30,7 @@ use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
+use OCP\IGroupManager;
 
 /**
  * The pages of an application and the widgets on them. The controller checks access to
@@ -52,6 +56,9 @@ class PageService {
 		private readonly GridWidgetTypes $gridWidgetTypes,
 		private readonly IDBConnection $dbc,
 		private readonly MenuItemMapper $menuItemMapper,
+		private readonly PermissionsService $permissions,
+		private readonly UserHelper $userHelper,
+		private readonly IGroupManager $groupManager,
 	) {
 	}
 
@@ -60,9 +67,10 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function find(int $contextId, int $pageId): array {
+	public function find(int $contextId, int $pageId, ?string $userId = null): array {
 		$page = $this->getPage($contextId, $pageId);
-		return $this->response($page, $this->widgetService->findByPageIds([$pageId])[$pageId] ?? []);
+		$manager = $this->assertVisible($page, $userId);
+		return $this->response($page, $this->widgetService->findByPageIds([$pageId])[$pageId] ?? [], $manager);
 	}
 
 	/**
@@ -70,13 +78,86 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function findBySlug(int $contextId, string $slug): array {
+	public function findBySlug(int $contextId, string $slug, ?string $userId = null): array {
 		try {
 			$page = $this->pageMapper->findBySlug($contextId, $slug);
 		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
 			throw new NotFoundError('Application ' . $contextId . ' has no page ' . $slug, 0, $e);
 		}
-		return $this->response($page, $this->widgetService->findByPageIds([$page->getId()])[$page->getId()] ?? []);
+		$manager = $this->assertVisible($page, $userId);
+		return $this->response($page, $this->widgetService->findByPageIds([$page->getId()])[$page->getId()] ?? [], $manager);
+	}
+
+	/**
+	 * Limits a page to groups, or with null or an empty list shows it to everyone again.
+	 * Every group must exist. The groups never grant access to the data on the page.
+	 *
+	 * @param mixed $groups list of group ids, or null
+	 * @return TablesPage
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws Exception
+	 */
+	public function setGroups(int $contextId, int $pageId, mixed $groups, string $userId): array {
+		$groups = GroupVisibility::normalize($groups);
+		foreach ($groups ?? [] as $groupId) {
+			if (!$this->groupManager->groupExists($groupId)) {
+				throw new BadRequestError('Group ' . $groupId . ' does not exist');
+			}
+		}
+		if (!$this->permissions->canAccessContextById($contextId, $userId)) {
+			throw new NotFoundError('Application ' . $contextId . ' does not exist');
+		}
+		if (!$this->permissions->canManageContextById($contextId, $userId)) {
+			throw new PermissionError('Only managers of the application can limit its pages to groups');
+		}
+		$page = $this->getPage($contextId, $pageId);
+		$page->resetUpdatedFields();
+		$page->setGroupsList($groups);
+		$this->atomic(function () use ($contextId, $page): void {
+			$this->lockApplication($contextId);
+			$this->pageMapper->update($page);
+		}, $this->dbc);
+		return $this->response($page, $this->widgetService->findByPageIds([$pageId])[$pageId] ?? [], true);
+	}
+
+	/**
+	 * Takes a deleted group out of every page limited to it, in one transaction. A page
+	 * whose last group goes is shown to everyone again.
+	 *
+	 * @throws Exception
+	 */
+	public function removeGroup(string $groupId): void {
+		$this->atomic(function () use ($groupId): void {
+			foreach ($this->pageMapper->findLimitedToGroup($groupId) as $page) {
+				$groups = $page->getGroupsList();
+				if ($groups === null || !in_array($groupId, $groups, true)) {
+					continue;
+				}
+				$page->resetUpdatedFields();
+				$page->setGroupsList(GroupVisibility::without($groups, $groupId));
+				$this->pageMapper->update($page);
+			}
+		}, $this->dbc);
+	}
+
+	/**
+	 * A page limited to groups is "not found" for a member in none of them, so its address
+	 * does not tell that it exists. Managers see every page. Without a user (internal
+	 * calls) nothing is filtered.
+	 *
+	 * @return bool whether the user manages the application
+	 * @throws NotFoundError
+	 */
+	private function assertVisible(Page $page, ?string $userId): bool {
+		if ($userId === null || $this->permissions->canManageContextById($page->getContextId(), $userId)) {
+			return true;
+		}
+		if (!GroupVisibility::allows($page->getGroupsList(), $this->userHelper->getGroupIdsForUser($userId) ?? [])) {
+			throw new NotFoundError('Page ' . $page->getId() . ' does not exist');
+		}
+		return false;
 	}
 
 	/**
@@ -230,8 +311,8 @@ class PageService {
 	 * @param list<TablesWidget> $widgets
 	 * @return TablesPage
 	 */
-	private function response(Page $page, array $widgets): array {
-		return $page->jsonSerialize() + ['widgets' => $widgets];
+	private function response(Page $page, array $widgets, bool $manager = true): array {
+		return $page->jsonSerialize() + ['widgets' => $widgets] + ($manager ? ['groups' => $page->getGroupsList()] : []);
 	}
 
 	/**

@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\Entity;
 
@@ -26,6 +27,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setDescription(?string $value): void
  * @method getVersion(): int
  * @method setVersion(int $value): void
+ * @method getVisibleGroups(): ?string
+ * @method setVisibleGroups(?string $value): void
  */
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
@@ -40,6 +43,7 @@ class Page extends Entity implements \JsonSerializable {
 	protected ?string $icon = null;
 	protected ?string $description = null;
 	protected ?int $version = null;
+	protected ?string $visibleGroups = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -52,6 +56,22 @@ class Page extends Entity implements \JsonSerializable {
 	 */
 	public static function isDefaultSlug(string $slug): bool {
 		return TechnicalNameValidator::isDefaultName($slug, self::DEFAULT_SLUG_PREFIX);
+	}
+
+	/**
+	 * The groups that see the page, or null for everyone.
+	 *
+	 * @return list<string>|null
+	 */
+	public function getGroupsList(): ?array {
+		return GroupVisibility::decode($this->visibleGroups);
+	}
+
+	/**
+	 * @param list<string>|null $groups
+	 */
+	public function setGroupsList(?array $groups): void {
+		$this->setVisibleGroups(GroupVisibility::encode($groups));
 	}
 
 	public function jsonSerialize(): array {
