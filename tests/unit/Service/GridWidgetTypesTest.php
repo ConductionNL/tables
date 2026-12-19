@@ -289,4 +289,32 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectExceptionMessage('Widget 1 names a tabs widget that is not in the list');
 		GridWidgetTypes::resolveParents([self::widget('tabs', null, null, 10), self::widget('text', null, 'a', null, 11)]);
 	}
+
+	public function testALinkKeepsAPageSlugATableIdOrAUrl(): void {
+		foreach ([['page', 'start'], ['table', '12'], ['view', '7'], ['url', 'https://example.org/a?b=c']] as [$kind, $target]) {
+			$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => $kind, 'target' => $target]]);
+			$this->assertSame(['kind' => $kind, 'target' => $target], $settings['link']);
+			$this->assertSame('secondary', $settings['variant']);
+		}
+	}
+
+	/**
+	 * @dataProvider invalidLinks
+	 */
+	public function testALinkWithoutAValidTargetIsRefused(mixed $link): void {
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => $link]);
+	}
+
+	public static function invalidLinks(): array {
+		return [
+			'none' => [[]],
+			'unknown kind' => [['kind' => 'app', 'target' => 'files']],
+			'javascript url' => [['kind' => 'url', 'target' => 'javascript:alert(1)']],
+			'protocol-relative url' => [['kind' => 'url', 'target' => '//example.org']],
+			'table by name' => [['kind' => 'table', 'target' => 'Projects']],
+			'page with capitals' => [['kind' => 'page', 'target' => 'Start Page']],
+			'not an object' => ['https://example.org'],
+		];
+	}
 }
