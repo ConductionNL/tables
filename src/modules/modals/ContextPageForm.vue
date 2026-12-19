@@ -37,6 +37,10 @@
 				resize="vertical"
 				rows="3"
 				data-cy="contextPageDescription" />
+			<GroupsField v-if="page"
+				v-model="groups"
+				:label="t('tables', 'Visible to')"
+				data-cy="contextPageGroups" />
 		</div>
 		<template #actions>
 			<NcButton variant="primary"
@@ -51,16 +55,19 @@
 
 <script>
 import { NcButton, NcDialog, NcTextArea, NcTextField } from '@nextcloud/vue'
+import GroupsField from '../../shared/components/ncGroupsField/GroupsField.vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import { isStartPage, pageSlugError } from '../grid/gridLayout.js'
 
 /**
  * Asks for the title, icon, slug and description of a new grid page, or for the title,
- * icon and description of the page being edited, whose slug never changes.
+ * icon, description and groups of the page being edited, whose slug never changes.
+ * A new page is visible to everyone; its groups are set once it exists.
  */
 export default {
 	name: 'ContextPageForm',
 	components: {
+		GroupsField,
 		IconField,
 		NcButton,
 		NcDialog,
@@ -90,6 +97,7 @@ export default {
 			icon: null,
 			slug: '',
 			description: '',
+			groups: [],
 		}
 	},
 	computed: {
@@ -111,6 +119,7 @@ export default {
 				this.icon = this.page?.icon ?? null
 				this.slug = ''
 				this.description = this.page?.description ?? ''
+				this.groups = [...(this.page?.groups ?? [])]
 			}
 		},
 	},
@@ -128,7 +137,11 @@ export default {
 			if (!this.page && slug !== '') {
 				data.slug = slug
 			}
-			this.$emit('submit', data)
+			// The groups have their own route; they go along only when they changed
+			const before = [...(this.page?.groups ?? [])].sort()
+			const after = [...this.groups].sort()
+			const groups = this.page && JSON.stringify(before) !== JSON.stringify(after) ? this.groups : undefined
+			this.$emit('submit', data, groups)
 		},
 	},
 }
