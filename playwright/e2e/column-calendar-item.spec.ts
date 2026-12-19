@@ -11,7 +11,29 @@ import { createTable, loadTable, openCreateColumnModal } from '../support/comman
 const tableTitle = 'Test calendar item'
 
 /**
- * Puts an event or a task in the user's personal calendar.
+ * Creates a task list (a calendar that holds tasks) for the user.
+ *
+ * @param request request context
+ * @param user owner of the calendar
+ */
+async function createTaskList(request: APIRequestContext, user: TestUser) {
+	const res = await request.fetch(`/remote.php/dav/calendars/${user.userId}/tasks/`, {
+		method: 'MKCALENDAR',
+		headers: {
+			'Content-Type': 'application/xml; charset=utf-8',
+			Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64'),
+		},
+		data: '<?xml version="1.0" encoding="utf-8"?>'
+			+ '<c:mkcalendar xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:set><d:prop>'
+			+ '<d:displayname>Tasks</d:displayname>'
+			+ '<c:supported-calendar-component-set><c:comp name="VTODO"/></c:supported-calendar-component-set>'
+			+ '</d:prop></d:set></c:mkcalendar>',
+	})
+	expect(res.status(), await res.text()).toBeLessThan(300)
+}
+
+/**
+ * Puts an event in the user's personal calendar, or a task in their task list.
  *
  * @param request request context
  * @param user owner of the calendar
@@ -23,7 +45,8 @@ async function putCalendarItem(request: APIRequestContext, user: TestUser, uid: 
 	const component = kind === 'event'
 		? ['BEGIN:VEVENT', `UID:${uid}`, 'DTSTAMP:20270101T000000Z', 'DTSTART:20270112T090000Z', 'DTEND:20270112T100000Z', `SUMMARY:${summary}`, 'END:VEVENT']
 		: ['BEGIN:VTODO', `UID:${uid}`, 'DTSTAMP:20270101T000000Z', 'DUE:20270115T170000Z', `SUMMARY:${summary}`, 'END:VTODO']
-	const res = await request.put(`/remote.php/dav/calendars/${user.userId}/personal/${uid}.ics`, {
+	const calendar = kind === 'event' ? 'personal' : 'tasks'
+	const res = await request.put(`/remote.php/dav/calendars/${user.userId}/${calendar}/${uid}.ics`, {
 		headers: {
 			'Content-Type': 'text/calendar; charset=utf-8',
 			Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64'),
@@ -38,6 +61,7 @@ test.describe('Calendar item column', () => {
 		// The personal calendar is created on first login; the fixture has logged in.
 		await page.goto('/index.php/apps/tables')
 		await putCalendarItem(page.request, user, 'pw-hearing-1', 'Hearing Smith', 'event')
+		await createTaskList(page.request, user)
 		await putCalendarItem(page.request, user, 'pw-todo-1', 'Hearing notes', 'task')
 
 		await createTable(page, tableTitle)
@@ -48,8 +72,9 @@ test.describe('Calendar item column', () => {
 		await page.locator('.columnTypeSelection').click()
 		await page.locator('.vs__dropdown-menu li').filter({ hasText: 'Calendar item' }).click()
 
-		const events = page.locator('[data-cy="calendarKindEvent"]').getByRole('checkbox')
-		const tasks = page.locator('[data-cy="calendarKindTask"]').getByRole('checkbox')
+		const modal = page.locator('.modal-container')
+		const events = modal.getByRole('checkbox', { name: 'Events' })
+		const tasks = modal.getByRole('checkbox', { name: 'Tasks' })
 		await expect(events).toBeChecked()
 		await expect(tasks).toBeChecked()
 		await events.uncheck({ force: true })
