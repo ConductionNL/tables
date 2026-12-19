@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Db;
+
+use OCP\AppFramework\Db\Entity;
+
+/**
+ * An application saved as a template: its manifest, with name, owner and creation time
+ * kept beside it for listing.
+ *
+ * @method string getName()
+ * @method void setName(string $name)
+ * @method string getOwnerId()
+ * @method void setOwnerId(string $ownerId)
+ * @method int getCreatedAt()
+ * @method void setCreatedAt(int $createdAt)
+ * @method string getManifest()
+ * @method void setManifest(string $manifest)
+ */
+class AppTemplate extends Entity implements \JsonSerializable {
+	protected ?string $name = null;
+	protected ?string $ownerId = null;
+	protected ?int $createdAt = null;
+	protected ?string $manifest = null;
+
+	public function __construct() {
+		$this->addType('createdAt', 'integer');
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	public function getManifestArray(): array {
+		$manifest = json_decode((string)$this->manifest, true);
+		return is_array($manifest) ? $manifest : [];
+	}
+
+	/**
+	 * @param array<string, mixed> $manifest
+	 */
+	public function setManifestArray(array $manifest): void {
+		$this->setManifest(json_encode($manifest, JSON_THROW_ON_ERROR));
+	}
+
+	/**
+	 * The template as listed: without its manifest.
+	 *
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int}
+	 */
+	public function jsonSerialize(): array {
+		return [
+			'id' => $this->getId(),
+			'name' => (string)$this->getName(),
+			'ownerId' => (string)$this->getOwnerId(),
+			'createdAt' => (int)$this->getCreatedAt(),
+		];
+	}
+}

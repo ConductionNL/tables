@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Service;
+
+use OCA\Tables\Db\AppTemplate;
+use OCA\Tables\Db\AppTemplateMapper;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\InternalError;
+use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\TextHelper;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\MultipleObjectsReturnedException;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\DB\Exception;
+
+/**
+ * Applications saved as templates. A template is the manifest of an application at
+ * the moment it was saved, owned by the user who saved it.
+ */
+class AppTemplateService {
+	public function __construct(
+		private readonly AppTemplateMapper $mapper,
+		private readonly ManifestService $manifestService,
+		private readonly ITimeFactory $timeFactory,
+	) {
+	}
+
+	/**
+	 * Saves an application as a template of the user. The manifest export refuses a
+	 * user who may not manage the application.
+	 *
+	 * @param list<string> $rowsOf slugs of the tables whose rows the template carries
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int}
+	 * @throws BadRequestError when the name is empty or too long, or `$rowsOf` names a table the application does not have
+	 * @throws PermissionError when the user may not manage the application
+	 * @throws InternalError
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function save(int $contextId, string $userId, string $name, array $rowsOf = []): array {
+		$name = TextHelper::title($name, 'a template');
+		if ($name === null) {
+			throw new BadRequestError('A template has a name.');
+		}
+		$manifest = $this->manifestService->export($contextId, $userId, $rowsOf);
+
+		$template = new AppTemplate();
+		$template->setName($name);
+		$template->setOwnerId($userId);
+		$template->setCreatedAt($this->timeFactory->getTime());
+		$template->setManifestArray($manifest);
+		return $this->mapper->insert($template)->jsonSerialize();
+	}
+
+	/**
+	 * The templates a user may use: the ones they saved, newest first.
+	 *
+	 * @return list<array{id: int, name: string, ownerId: string, createdAt: int}>
+	 * @throws Exception
+	 */
+	public function findForUser(string $userId): array {
+		return array_map(static fn (AppTemplate $template): array => $template->jsonSerialize(), $this->mapper->findByOwner($userId));
+	}
+
+	/**
+	 * The manifest of a template the user may use.
+	 *
+	 * @return array<string, mixed>
+	 * @throws NotFoundError when the user has no template with that id
+	 * @throws Exception
+	 */
+	public function manifest(int $templateId, string $userId): array {
+		return $this->findOwned($templateId, $userId)->getManifestArray();
+	}
+
+	/**
+	 * Deletes a template of the user; nothing else is removed.
+	 *
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int}
+	 * @throws NotFoundError when the user has no template with that id
+	 * @throws Exception
+	 */
+	public function delete(int $templateId, string $userId): array {
+		$template = $this->findOwned($templateId, $userId);
+		$this->mapper->delete($template);
+		return $template->jsonSerialize();
+	}
+
+	/**
+	 * Removes the templates of a deleted user.
+	 *
+	 * @throws Exception
+	 */
+	public function deleteForUser(string $userId): int {
+		return $this->mapper->deleteByOwner($userId);
+	}
+
+	/**
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	private function findOwned(int $templateId, string $userId): AppTemplate {
+		try {
+			return $this->mapper->findOwned($templateId, $userId);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
+			throw new NotFoundError('Template ' . $templateId . ' does not exist', 0, $e);
+		}
+	}
+}
