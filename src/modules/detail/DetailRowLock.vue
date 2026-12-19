@@ -32,6 +32,17 @@
 			</template>
 			{{ t('tables', 'Unlock') }}
 		</NcButton>
+		<NcButton v-else-if="lock && canManage"
+			variant="tertiary"
+			:disabled="busy"
+			:aria-label="t('tables', 'Release the lock of {user}', { user: lock.userId })"
+			data-cy="detailRowBreakLockButton"
+			@click="release">
+			<template #icon>
+				<LockOpenVariantOutline :size="20" />
+			</template>
+			{{ t('tables', 'Release lock') }}
+		</NcButton>
 	</div>
 </template>
 
@@ -71,6 +82,11 @@ export default {
 			required: true,
 		},
 		canUpdate: {
+			type: Boolean,
+			default: false,
+		},
+		// Managers of the table may release a lock someone else holds
+		canManage: {
 			type: Boolean,
 			default: false,
 		},

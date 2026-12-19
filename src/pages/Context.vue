@@ -48,7 +48,8 @@
 				<DetailRowLock v-if="activePage && detailRow && !detailRowMissing && detailRowOfPage"
 					:table-id="detailRowOfPage.tableId"
 					:row-id="detailRowOfPage.rowId"
-					:can-update="canUpdateDetailRow" />
+					:can-update="canUpdateDetailRow"
+					:can-manage="canManageDetailTable" />
 				<ErrorMessage v-if="activePage && detailRowMissing" :message="t('tables', 'This row could not be found')" />
 				<GridPage v-else-if="activePage"
 					ref="gridPage"
@@ -158,6 +159,12 @@ export default {
 			const tableId = this.detailRowOfPage?.tableId
 			const table = this.tables.find(table => table.id === tableId)
 			return !!table && this.canUpdateData(table)
+		},
+		// Managers of the table may release a lock someone else holds
+		canManageDetailTable() {
+			const tableId = this.detailRowOfPage?.tableId
+			const table = this.tables.find(table => table.id === tableId)
+			return !!table && this.canManageTable(table)
 		},
 		// The header of a detail page names its row by the table's card title column
 		detailRowTitle() {
