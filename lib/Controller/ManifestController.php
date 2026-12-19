@@ -19,6 +19,7 @@ use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -131,6 +132,56 @@ class ManifestController extends AOCSController {
 			return $this->handlePermissionError($e);
 		} catch (DoesNotExistException $e) {
 			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Preview importing a manifest as a new application
+	 *
+	 * A dry run: nothing is written. Every table, column, view, page and menu item is
+	 * `create`; the start page is `change`, since a new application already has one, or
+	 * `refuse` when the manifest gives it another slug. `relations` lists relation columns
+	 * whose target is not in the manifest.
+	 *
+	 * @param array<string, mixed> $manifest the manifest to import
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: what an import would do
+	 * 400: The manifest does not match the manifest schema
+	 */
+	#[NoAdminRequired]
+	public function previewNew(array $manifest): DataResponse {
+		try {
+			return new DataResponse($this->importService->previewNew($manifest));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Import a manifest as a new application
+	 *
+	 * Creates an application owned by the requesting person, named after the manifest's
+	 * application, and imports the manifest into it in one go. A manifest the preview
+	 * refuses an item of creates nothing.
+	 *
+	 * @param array<string, mixed> $manifest the manifest to import
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: the id of the new application, the applied plan and the id of every table by slug
+	 * 400: The manifest is invalid or the import refuses an item
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function importNew(array $manifest): DataResponse {
+		try {
+			return new DataResponse($this->importService->importNew($manifest, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
 		} catch (\Throwable $e) {
 			return $this->handleError($e);
 		}

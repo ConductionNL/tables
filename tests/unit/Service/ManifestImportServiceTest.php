@@ -348,6 +348,47 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame([['table' => 'projects', 'column' => 'follow_up', 'target' => 'projects/archived']], $plan['relations']);
 	}
 
+	public function testAPreviewAsANewApplicationCreatesEverything(): void {
+		$incoming = $this->example;
+		$incoming['pages'][0]['type'] = 'startpage';
+		$incoming['pages'][0]['slug'] = 'dashboard';
+		$incoming['menu'][0]['target'] = ['page' => 'dashboard'];
+		$this->manifestService->expects($this->never())->method('exportWithIds');
+
+		$plan = $this->service->previewNew($incoming);
+
+		$this->assertSame(['create'], array_values(array_unique(array_merge(array_column($plan['tables'], 'action'), array_column($plan['tables'][0]['columns'], 'action'), array_column($plan['tables'][0]['views'], 'action'), array_column($plan['menu'], 'action')))));
+		$this->assertSame([['dashboard', 'change'], ['client_report', 'create']], array_map(static fn (array $page): array => [$page['slug'], $page['action']], $plan['pages']));
+		$this->assertSame([['table' => 'projects', 'column' => 'client', 'target' => 'clients-contacts']], $plan['relations']);
+	}
+
+	public function testANewApplicationRefusesAStartPageWithAnotherSlug(): void {
+		$incoming = $this->example;
+		$incoming['pages'][0]['type'] = 'startpage';
+		$this->contextService->expects($this->never())->method('create');
+
+		$this->assertSame(['home', 'refuse', 'the start page of a new application is dashboard'], array_values(array_intersect_key($this->service->previewNew($incoming)['pages'][0], ['slug' => 1, 'action' => 1, 'reason' => 1])));
+		$this->expectException(BadRequestError::class);
+		$this->service->importNew($incoming, 'alice');
+	}
+
+	public function testANewApplicationIsCreatedForTheUserAndDeletedWhenTheImportFails(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['columns'] = array_values(array_filter($incoming['tables'][0]['columns'], static fn (array $column): bool => $column['type'] !== 'relation'));
+		$incoming['dependencies'] = [];
+		$context = new \OCA\Tables\Db\Context();
+		$context->setId(9);
+		$this->contextService->expects($this->once())->method('create')->with('Projects CRM', 'folder', 'Tracks projects and clients', [], 'alice', Application::OWNER_TYPE_USER)->willReturn($context);
+		$manifestService = $this->createMock(ManifestService::class);
+		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
+		$manifestService->method('exportWithIds')->with(9, 'alice')->willThrowException(new \RuntimeException('boom'));
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
+		$this->contextService->expects($this->once())->method('delete')->with(9, 'alice');
+
+		$this->expectException(\RuntimeException::class);
+		$service->importNew($incoming, 'alice');
+	}
+
 	public function testAReorderedMenuPlansAPositionChange(): void {
 		$incoming = $this->example;
 		$incoming['menu'] = [$incoming['menu'][0], $incoming['menu'][3], $incoming['menu'][1], ['parent' => 2] + $incoming['menu'][2]];

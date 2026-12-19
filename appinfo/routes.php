@@ -160,6 +160,8 @@ return [
 		['name' => 'Manifest#export', 'url' => '/api/2/contexts/{contextId}/manifest', 'verb' => 'GET'],
 		['name' => 'Manifest#preview', 'url' => '/api/2/contexts/{contextId}/manifest/preview', 'verb' => 'POST'],
 		['name' => 'Manifest#import', 'url' => '/api/2/contexts/{contextId}/manifest/import', 'verb' => 'POST'],
+		['name' => 'Manifest#previewNew', 'url' => '/api/2/manifest/preview', 'verb' => 'POST'],
+		['name' => 'Manifest#importNew', 'url' => '/api/2/manifest/import', 'verb' => 'POST'],
 		['name' => 'Context#previewSchemeChanges', 'url' => '/api/2/contexts/{contextId}/scheme/preview-changes', 'verb' => 'POST'],
 		['name' => 'Context#importScheme', 'url' => '/api/2/contexts/{contextId}/scheme/import', 'verb' => 'POST'],
 		['name' => 'Context#transfer', 'url' => '/api/2/contexts/{contextId}/transfer', 'verb' => 'PUT'],

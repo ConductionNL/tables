@@ -72,6 +72,63 @@ class ManifestImportService {
 	}
 
 	/**
+	 * Previews importing a manifest as a new application: everything is created. The new
+	 * application's start page takes the manifest's start page, which therefore has to
+	 * carry the slug every application's start page has. A new application holds none of
+	 * the manifest's dependencies, so a relation to one is a missing target.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}
+	 * @throws BadRequestError when the manifest does not match the manifest schema
+	 * @throws InternalError
+	 */
+	public function previewNew(array $manifest): array {
+		$manifest = $this->validated($manifest);
+		$plan = $this->planAgainst(['tables' => [], 'dependencies' => [], 'pages' => [], 'menu' => []], $manifest);
+		$plan['relations'] = self::missingRelationTargets(['dependencies' => []] + $manifest, []);
+		$types = array_column($manifest['pages'], 'type', 'slug');
+		foreach ($plan['pages'] as $index => $page) {
+			if (($types[$page['slug']] ?? null) !== Page::TYPE_STARTPAGE) {
+				continue;
+			}
+			$plan['pages'][$index] = $page['slug'] === Page::START_PAGE_SLUG
+				? ['slug' => $page['slug'], 'action' => self::CHANGE, 'changed' => self::PAGE_FIELDS]
+				: ['slug' => $page['slug'], 'action' => self::REFUSE, 'changed' => [], 'reason' => 'the start page of a new application is ' . Page::START_PAGE_SLUG];
+		}
+		return $plan;
+	}
+
+	/**
+	 * Imports a manifest as a new application owned by the user, named after the
+	 * manifest's application. A manifest the preview refuses an item of creates nothing;
+	 * when the import itself fails, the new application is deleted again.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>}
+	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
+	 * @throws InternalError
+	 * @throws Exception
+	 */
+	public function importNew(array $manifest, string $userId): array {
+		$plan = $this->previewNew($manifest);
+		$refused = array_values(array_filter($plan['pages'], static fn (array $page): bool => $page['action'] === self::REFUSE));
+		if ($refused !== []) {
+			throw new BadRequestError('The import refuses page ' . $refused[0]['slug'] . ': ' . $refused[0]['reason']);
+		}
+		if ($plan['relations'] !== []) {
+			throw new BadRequestError('Relation targets are missing: ' . implode(', ', array_column($plan['relations'], 'target')));
+		}
+		$application = $manifest['application'];
+		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, Application::OWNER_TYPE_USER);
+		try {
+			return ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
+		} catch (\Throwable $e) {
+			$this->contextService->delete($context->getId(), $userId);
+			throw $e;
+		}
+	}
+
+	/**
 	 * Imports a manifest into an application: creates the tables, columns, views and pages
 	 * that are missing and updates the ones that changed, in one transaction, keeping the
 	 * ids of existing items. The menu takes the manifest's items in its order, followed by
@@ -454,20 +511,40 @@ class ManifestImportService {
 	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
 	 */
 	private function plan(int $contextId, array $manifest, string $userId): array {
+		$manifest = $this->validated($manifest);
+		['manifest' => $current, 'ids' => $ids] = $this->manifestService->exportWithIds($contextId, $userId);
+		$current = json_decode(json_encode($current, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+
+		return ['ids' => $ids, 'manifest' => $manifest, 'currentMenu' => $current['menu'], 'plan' => $this->planAgainst($current, $manifest)];
+	}
+
+	/**
+	 * The manifest as a plain array, after checking it against the manifest schema.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return array<string, mixed>
+	 * @throws BadRequestError
+	 */
+	private function validated(array $manifest): array {
 		$errors = $this->validator->validate($manifest, $this->manifestService->schema());
 		if ($errors !== []) {
 			throw new BadRequestError('The manifest does not match its schema: ' . implode('; ', array_slice($errors, 0, 10)));
 		}
-		['manifest' => $current, 'ids' => $ids] = $this->manifestService->exportWithIds($contextId, $userId);
-		$current = json_decode(json_encode($current, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
-		$manifest = json_decode(json_encode($manifest, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+		return json_decode(json_encode($manifest, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+	}
 
-		return ['ids' => $ids, 'manifest' => $manifest, 'currentMenu' => $current['menu'], 'plan' => [
+	/**
+	 * @param array<string, mixed> $current the application as the manifest export gives it
+	 * @param array<string, mixed> $manifest
+	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}
+	 */
+	private function planAgainst(array $current, array $manifest): array {
+		return [
 			'tables' => $this->planTables($current['tables'], $manifest['tables'], array_column($current['dependencies'], 'slug')),
 			'pages' => self::planList($current['pages'], $manifest['pages'], 'slug', self::PAGE_FIELDS),
 			'menu' => self::planMenu($current['menu'], $manifest['menu']),
 			'relations' => self::missingRelationTargets($manifest, array_merge(array_column($current['tables'], 'slug'), array_column($current['dependencies'], 'slug')), array_map(static fn (array $table): array => array_column($table['views'], 'technicalName'), array_column($current['tables'], null, 'slug'))),
-		]];
+		];
 	}
 
 	/**

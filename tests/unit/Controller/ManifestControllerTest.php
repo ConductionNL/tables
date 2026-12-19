@@ -46,6 +46,14 @@ class ManifestControllerTest extends TestCase {
 		}
 	}
 
+	public function testImportingAsANewApplicationNeedsOnlyAnAccountAndIsRateLimited(): void {
+		foreach (['previewNew', 'importNew'] as $method) {
+			$this->assertSame([], (new \ReflectionMethod(ManifestController::class, $method))->getAttributes(RequirePermission::class));
+		}
+		$limit = (new \ReflectionMethod(ManifestController::class, 'importNew'))->getAttributes(\OCP\AppFramework\Http\Attribute\UserRateLimit::class);
+		$this->assertCount(1, $limit);
+	}
+
 	public function testExportReturnsTheManifest(): void {
 		$this->service->expects($this->once())->method('export')->with(7, 'alice')->willReturn(['formatVersion' => 1]);
 
