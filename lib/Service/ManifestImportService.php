@@ -51,6 +51,7 @@ class ManifestImportService {
 		private IDBConnection $db,
 		private ViewService $viewService,
 		private PageService $pageService,
+		private MenuService $menuService,
 	) {
 	}
 
@@ -73,13 +74,13 @@ class ManifestImportService {
 	/**
 	 * Imports a manifest into an application: creates the tables, columns, views and pages
 	 * that are missing and updates the ones that changed, in one transaction, keeping the
-	 * ids of existing items. Nothing is deleted. A plan with a refused item is not applied.
-	 *
-	 * The menu is not imported yet.
+	 * ids of existing items. The menu takes the manifest's items in its order, followed by
+	 * the items the manifest does not have. Nothing is deleted. A plan with a refused item
+	 * is not applied.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array<string, mixed>, tables: array<string, int>}
-	 *                                                                       the plan that was applied and the id of every table of the manifest by slug
+	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>}
+	 *                                                                                                                                         the plan that was applied, the id of every table of the manifest by slug and the menu items that could not be imported
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError
@@ -88,7 +89,7 @@ class ManifestImportService {
 	 * @throws Exception
 	 */
 	public function import(int $contextId, array $manifest, string $userId): array {
-		['plan' => $plan, 'ids' => $ids, 'manifest' => $manifest] = $this->plan($contextId, $manifest, $userId);
+		['plan' => $plan, 'ids' => $ids, 'manifest' => $manifest, 'currentMenu' => $currentMenu] = $this->plan($contextId, $manifest, $userId);
 		$refused = [];
 		foreach ($plan['tables'] as $table) {
 			if ($table['action'] === self::REFUSE) {
@@ -166,13 +167,64 @@ class ManifestImportService {
 				}
 			}
 			$nodeRelIdOf = $this->nodeRelIdResolver($contextId, $manifest['nodes'], $tableIds, $viewIds, $userId);
-			$this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf);
+			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf);
+			$menuSkipped = $this->importMenu($contextId, $manifest['menu'], $plan['menu'], $currentMenu, $pageIds, $nodeRelIdOf, $userId);
 			$this->db->commit();
 		} catch (\Throwable $e) {
 			$this->db->rollBack();
 			throw $e;
 		}
-		return ['plan' => $plan, 'tables' => $tableIds];
+		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped];
+	}
+
+	/**
+	 * Saves the menu of the manifest when the plan creates or changes an item: the
+	 * manifest's items in their order, then the items of the application the manifest does
+	 * not have, at the top level. A target is a page by slug, a table by slug or a view by
+	 * table slug and technical name; a table or view the application does not carry yet is
+	 * added to it. Returns the items the menu could not take, with the reason.
+	 *
+	 * @param list<array<string, mixed>> $menu the manifest's menu
+	 * @param list<array<string, mixed>> $menuPlan
+	 * @param list<array<string, mixed>> $current the application's menu as the manifest export gives it
+	 * @param array<string, int> $pageIds the id of each page by slug
+	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @return list<array{index: int, title: ?string, reason: string}>
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function importMenu(int $contextId, array $menu, array $menuPlan, array $current, array $pageIds, \Closure $nodeRelIdOf, string $userId): array {
+		$actions = array_column($menuPlan, 'action');
+		if (!in_array(self::CREATE, $actions, true) && !in_array(self::CHANGE, $actions, true)) {
+			return [];
+		}
+		$targetKey = static function (array $target): string {
+			ksort($target);
+			return json_encode($target, JSON_THROW_ON_ERROR);
+		};
+		$incomingTargets = array_map(static fn (array $item): string => $targetKey($item['target']), $menu);
+		$items = array_values($menu);
+		foreach ($current as $item) {
+			if (!in_array($targetKey($item['target']), $incomingTargets, true)) {
+				$items[] = ['parent' => null] + $item;
+			}
+		}
+		$exported = array_map(static function (array $item): array {
+			$target = $item['target'];
+			if (isset($target['view'])) {
+				$target = ['view' => $target['table'] . '/' . $target['view']];
+			}
+			return ['parent' => $item['parent'] ?? null, 'title' => $item['title'] ?? null, 'icon' => $item['icon'] ?? null, 'description' => $item['description'] ?? null, 'target' => $target];
+		}, $items);
+		$nodeRelIdOfKind = static function (string $kind, string $name) use ($nodeRelIdOf): int {
+			if ($kind === 'table') {
+				return $nodeRelIdOf(['table' => $name]);
+			}
+			[$table, $view] = explode('/', $name, 2) + [1 => ''];
+			return $nodeRelIdOf(['table' => $table, 'view' => $view]);
+		};
+		$pageIdOf = static fn (string $slug): ?int => $pageIds[$slug] ?? null;
+		return $this->menuService->import($this->contextService->findById($contextId, $userId), $exported, $nodeRelIdOfKind, $pageIdOf);
 	}
 
 	/**
@@ -184,10 +236,11 @@ class ManifestImportService {
 	 * @param list<array<string, mixed>> $pagePlan
 	 * @param array<string, int> $pageIds the id of each existing page by slug
 	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @return array<string, int> the id of each page by slug, created ones included
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf): void {
+	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf): array {
 		$actions = array_column($pagePlan, 'action', 'slug');
 		foreach ($pages as $page) {
 			$action = $actions[$page['slug']] ?? self::KEEP;
@@ -199,12 +252,14 @@ class ManifestImportService {
 					throw new BadRequestError('Page ' . $page['slug'] . ' cannot be created: an application has one start page.');
 				}
 				$stored = $this->pageService->createGridPage($contextId, (string)$page['title'], $page['slug'], $page['icon'], $page['description']);
+				$pageIds[$page['slug']] = $stored['id'];
 			} else {
 				$stored = $this->pageService->find($contextId, $pageIds[$page['slug']]);
 			}
 			$widgets = array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf), $page['widgets']);
 			$this->pageService->update($contextId, $stored['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $stored['version']);
 		}
+		return $pageIds;
 	}
 
 	/**
@@ -323,7 +378,7 @@ class ManifestImportService {
 
 	/**
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>}, manifest: array<string, mixed>}
+	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
 	 */
 	private function plan(int $contextId, array $manifest, string $userId): array {
 		$errors = $this->validator->validate($manifest, $this->manifestService->schema());
@@ -334,7 +389,7 @@ class ManifestImportService {
 		$current = json_decode(json_encode($current, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 		$manifest = json_decode(json_encode($manifest, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 
-		return ['ids' => $ids, 'manifest' => $manifest, 'plan' => [
+		return ['ids' => $ids, 'manifest' => $manifest, 'currentMenu' => $current['menu'], 'plan' => [
 			'tables' => $this->planTables($current['tables'], $manifest['tables'], array_column($current['dependencies'], 'slug')),
 			'pages' => self::planList($current['pages'], $manifest['pages'], 'slug', self::PAGE_FIELDS),
 			'menu' => self::planMenu($current['menu'], $manifest['menu']),

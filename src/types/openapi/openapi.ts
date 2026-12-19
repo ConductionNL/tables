@@ -953,7 +953,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a manifest into an application
-         * @description Creates the tables, columns and views that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. Existing ids are kept and nothing is deleted. A manifest the preview refuses an item of is not applied. Pages and the menu are not imported yet.
+         * @description Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept and nothing is deleted. A manifest the preview refuses an item of is not applied.
          */
         readonly post: operations["manifest-import"];
         readonly delete?: never;

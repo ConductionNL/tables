@@ -21,6 +21,7 @@ use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
+use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
@@ -39,6 +40,7 @@ class ManifestImportServiceTest extends TestCase {
 	private IDBConnection&MockObject $db;
 	private ViewService&MockObject $viewService;
 	private PageService&MockObject $pageService;
+	private MenuService&MockObject $menuService;
 	private const IDS = ['tables' => ['projects' => 100, 'clients-contacts' => 101], 'columns' => ['projects' => ['name' => 1000, 'client' => 1001, 'budget' => 1002], 'clients-contacts' => ['company' => 1100]], 'views' => ['projects' => ['open_projects' => 200]], 'pages' => ['home' => 10, 'client_report' => 11]];
 	/** @var array<string, mixed> */
 	private array $example;
@@ -54,7 +56,8 @@ class ManifestImportServiceTest extends TestCase {
 		$this->db = $this->createMock(IDBConnection::class);
 		$this->viewService = $this->createMock(ViewService::class);
 		$this->pageService = $this->createMock(PageService::class);
-		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService);
+		$this->menuService = $this->createMock(MenuService::class);
+		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
 	}
 
 	public function testImportingTheSameManifestKeepsEverything(): void {
@@ -113,7 +116,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willThrowException(new PermissionError('no'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
 		$this->tableService->expects($this->never())->method('create');
 
 		foreach (['preview', 'import'] as $method) {
@@ -254,6 +257,59 @@ class ManifestImportServiceTest extends TestCase {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('projects.budget: type number cannot become text');
 		$this->service->import(1, $incoming, 'alice');
+	}
+
+	public function testImportSavesTheMenuInTheManifestsOrderAndKeepsItemsItLacks(): void {
+		$incoming = $this->example;
+		$incoming['menu'][0]['title'] = 'Home';
+		array_splice($incoming['menu'], 3, 1);
+		$context = new \OCA\Tables\Db\Context();
+		$context->setNodes([
+			50 => ['node_type' => Application::NODE_TYPE_TABLE, 'node_id' => 100],
+			51 => ['node_type' => Application::NODE_TYPE_VIEW, 'node_id' => 200],
+		]);
+		$this->contextService->method('findById')->with(1, 'alice')->willReturn($context);
+		$received = null;
+		$this->menuService->expects($this->once())->method('import')->willReturnCallback(function ($ctx, array $exported, \Closure $nodeRelIdOf, \Closure $pageIdOf) use (&$received, $context) {
+			$this->assertSame($context, $ctx);
+			$received = [$exported, $nodeRelIdOf('table', 'projects'), $nodeRelIdOf('view', 'projects/open_projects'), $pageIdOf('client_report'), $pageIdOf('nowhere')];
+			return [['index' => 9, 'title' => 'x', 'reason' => 'r']];
+		});
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		[$exported, $tableRelId, $viewRelId, $pageId, $noPage] = $received;
+		$this->assertSame(['Home', null, 'Open', null], array_column($exported, 'title'));
+		$this->assertSame([['page' => 'home'], ['table' => 'projects'], ['view' => 'projects/open_projects'], ['page' => 'client_report']], array_column($exported, 'target'));
+		$this->assertSame([null, null, 1, null], array_column($exported, 'parent'));
+		$this->assertSame([50, 51, 11, null], [$tableRelId, $viewRelId, $pageId, $noPage]);
+		$this->assertSame([['index' => 9, 'title' => 'x', 'reason' => 'r']], $result['menuSkipped']);
+	}
+
+	public function testAnUnchangedMenuIsNotSaved(): void {
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->menuService->expects($this->never())->method('import');
+
+		$result = $this->service->import(1, $this->example, 'alice');
+
+		$this->assertSame([], $result['menuSkipped']);
+	}
+
+	public function testAMenuItemOnACreatedPageGetsThatPagesId(): void {
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'board', 'type' => 'grid', 'title' => 'Board', 'icon' => null, 'description' => null, 'widgets' => []];
+		$incoming['menu'][] = ['parent' => null, 'title' => 'Board', 'icon' => null, 'description' => null, 'target' => ['page' => 'board']];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->pageService->method('createGridPage')->willReturn(['id' => 12, 'version' => 1]);
+		$pageId = null;
+		$this->menuService->expects($this->once())->method('import')->willReturnCallback(function ($ctx, array $exported, \Closure $nodeRelIdOf, \Closure $pageIdOf) use (&$pageId) {
+			$pageId = $pageIdOf('board');
+			return [];
+		});
+
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(12, $pageId);
 	}
 
 	/**
