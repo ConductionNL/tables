@@ -72,6 +72,22 @@ class ManifestService {
 	 * @throws Exception
 	 */
 	public function export(int $contextId, string $userId): array {
+		return $this->exportWithIds($contextId, $userId)['manifest'];
+	}
+
+	/**
+	 * The manifest of an application, with the database id of each exported table by
+	 * slug, of each column and view by table slug and technical name, and of each page
+	 * by slug, for an import.
+	 *
+	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>, pages: array<string, int>}}
+	 * @throws PermissionError when the user may not manage the application
+	 * @throws InternalError when the export does not validate against the manifest schema
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function exportWithIds(int $contextId, string $userId): array {
 		$context = $this->contextMapper->findById($contextId, $userId);
 		if (!$this->permissionsService->canManageContext($context, $userId)) {
 			throw new PermissionError('User may not export application ' . $contextId);
@@ -92,6 +108,11 @@ class ManifestService {
 			$columnsByTable[$tableId] = $columns;
 		}
 
+		$ids = ['tables' => array_flip($tableSlugs), 'columns' => [], 'views' => [], 'pages' => []];
+		foreach ($columnRefs as $columnId => $ref) {
+			$ids['columns'][$ref['table']][$ref['column']] = $columnId;
+		}
+
 		$manifestTables = [];
 		$dependencies = [];
 		foreach ($tables as $tableId => $table) {
@@ -99,7 +120,10 @@ class ManifestService {
 				$dependencies[] = ['slug' => $tableSlugs[$tableId], 'title' => (string)$table->getTitle()];
 				continue;
 			}
-			$manifestTables[] = $this->exportTable($table, $tableSlugs[$tableId], $columnsByTable[$tableId], $columnRefs, $tableSlugs, $userId);
+			$exported = $this->exportTable($table, $tableSlugs[$tableId], $columnsByTable[$tableId], $columnRefs, $tableSlugs, $userId);
+			$ids['views'][$tableSlugs[$tableId]] = $exported['viewIds'];
+			unset($exported['viewIds']);
+			$manifestTables[] = $exported;
 		}
 
 		$nodeRefs = [];
@@ -117,6 +141,7 @@ class ManifestService {
 		}
 		$derived = self::uniqueSlugs(array_map(static fn (array $page): string => (string)($page['title'] ?? ''), array_filter($pages, static fn (int $pageId): bool => $pageSlugs[$pageId] === null, ARRAY_FILTER_USE_KEY)), 'page', '_', array_filter($pageSlugs));
 		$pageSlugs = array_map(static fn (?string $slug): string => (string)$slug, array_replace($pageSlugs, $derived));
+		$ids['pages'] = array_flip($pageSlugs);
 		$pageSlugByName = [];
 		foreach ($pages as $pageId => $page) {
 			$pageSlugByName[(string)$page['slug']] = $pageSlugs[$pageId];
@@ -143,7 +168,7 @@ class ManifestService {
 		if ($errors !== []) {
 			throw new InternalError('Exported manifest does not match its schema: ' . implode('; ', $errors));
 		}
-		return $manifest;
+		return ['manifest' => $manifest, 'ids' => $ids];
 	}
 
 	/**
@@ -207,6 +232,7 @@ class ManifestService {
 			'description' => (string)$table->getDescription(),
 			'columns' => array_map(fn (Column $column): array => $this->exportColumn($column, $columnRefs, $tableSlugs), $columns),
 			'views' => array_map(fn (View $view, int $index): array => $this->exportView($view, $viewNames[$index], $columnRefs), $views, array_keys($views)),
+			'viewIds' => array_combine($viewNames, array_map(static fn (View $view): int => $view->getId(), $views)),
 		];
 	}
 
