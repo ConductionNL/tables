@@ -346,6 +346,7 @@ class ContextController extends AOCSController {
 	 * @psalm-param array{addTables: list<TablesTable>, modifyTables: list<TablesTable>} $tables Tables to be added or modified
 	 * @param list<TablesMenuSchemeItem>|null $menu Menu of the scheme, replacing the menu of the context: pages by slug, or a page the import adds by `#<position>` among `pages`, tables and views by uuid, the group of an item by its position in the list; items that cannot be used here are skipped. Left out, the menu stays as it is
 	 * @param list<array<string, mixed>>|null $pages Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
+	 * @param array{schema?: array<string, mixed>, values?: array<string, mixed>}|null $settings Settings of the application with their schema, replacing the stored ones; the values must match the schema or the whole import is refused with 400 before anything is written. Empty settings remove them. Left out, the settings stay as they are. Preferences are never part of a scheme
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -356,13 +357,13 @@ class ContextController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function importScheme(int $contextId, string $name, string $iconName, string $description, array $nodes, array $tables, ?array $menu = null, ?array $pages = null): DataResponse {
+	public function importScheme(int $contextId, string $name, string $iconName, string $description, array $nodes, array $tables, ?array $menu = null, ?array $pages = null, ?array $settings = null): DataResponse {
 		if ($pages !== null && !ContextService::areSchemePages($pages)) {
 			return $this->handleBadRequestError(new BadRequestError('The pages of a scheme must be objects.'));
 		}
 		try {
 			$this->db->beginTransaction();
-			['context' => $context, 'menuSkipped' => $menuSkipped] = $this->contextService->importScheme($contextId, $name, $iconName, $description, $nodes, $tables, $this->userId, $menu, $pages);
+			['context' => $context, 'menuSkipped' => $menuSkipped] = $this->contextService->importScheme($contextId, $name, $iconName, $description, $nodes, $tables, $this->userId, $menu, $pages, $settings);
 			$this->db->commit();
 			return new DataResponse($context->jsonSerialize() + ['menuSkipped' => $menuSkipped]);
 		} catch (BadRequestError $e) {

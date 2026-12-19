@@ -83,6 +83,8 @@ class ContextService {
 		private GridWidgetTypes $gridWidgetTypes,
 		private MenuItemMapper $menuItemMapper,
 		private MenuService $menuService,
+		private ContextSettingsService $contextSettingsService,
+		private ContextPreferencesService $contextPreferencesService,
 	) {
 	}
 
@@ -402,6 +404,8 @@ class ContextService {
 				$this->pageMapper->deleteByPageId($pageId);
 			}
 			$this->menuItemMapper->deleteByContextId($context->getId());
+			$this->contextSettingsService->deleteForContext($context->getId());
+			$this->contextPreferencesService->deleteForContext($context->getId());
 			$this->contextMapper->delete($context);
 		}, $this->dbc);
 		$this->auditLogService->log(Operation::ContextDeleted, 'Tables application with ID %s was deleted', [
@@ -766,6 +770,13 @@ class ContextService {
 		$newContext->setOwnerId($ownerId);
 		$newContext->setOwnerType(Application::OWNER_TYPE_USER);
 		$this->contextMapper->insert($newContext);
+		if (isset($context['settings'])) {
+			try {
+				$this->contextSettingsService->restore($newContext->getId(), $context['settings'], $ownerId);
+			} catch (BadRequestError $e) {
+				$this->logger->warning('Leaving the settings out of an imported application: ' . $e->getMessage(), ['app' => Application::APP_ID]);
+			}
+		}
 
 		$nodeRelMap = [];
 		$relIdsByNode = [];
@@ -1331,6 +1342,7 @@ class ContextService {
 			self::exportPages($this->getPagesWithWidgets($context), $nodes),
 			array_values($tables),
 			$this->menuService->export($context),
+			$this->contextSettingsService->export($contextId),
 		);
 	}
 
@@ -1806,7 +1818,7 @@ class ContextService {
 	 * @throws NotFoundExceptionInterface
 	 * @throws PermissionError
 	 */
-	public function importScheme(int $contextId, string $name, string $iconName, string $description, array $nodes, array $tables, string $userId, ?array $menu = null, ?array $pages = null): array {
+	public function importScheme(int $contextId, string $name, string $iconName, string $description, array $nodes, array $tables, string $userId, ?array $menu = null, ?array $pages = null, ?array $settings = null): array {
 		// Validate the structure of the columns and views arrays
 		if (!isset($tables['addTables']) || !is_array($tables['addTables'])
 			|| !isset($tables['modifyTables']) || !is_array($tables['modifyTables'])) {
@@ -1852,6 +1864,10 @@ class ContextService {
 				throw new BadRequestError('The table ' . (is_string($tableScheme['uuid']) ? $tableScheme['uuid'] : 'at position ' . $index) . ' to modify is not here or cannot be managed by the user.');
 			}
 			$tablesToModify[] = [$table, $tableScheme];
+		}
+
+		if ($settings !== null) {
+			$this->contextSettingsService->validateImport($settings);
 		}
 
 		$schemeNodes = $this->resolveSchemeNodes($this->contextMapper->findById($contextId, $userId, false), $nodes, $tables['addTables'], $userId);
@@ -1902,6 +1918,9 @@ class ContextService {
 		// the application stays locked by update() until the caller's transaction ends, so
 		// the pages are written in order with a delete of the application
 		$context = $this->update($contextId, $userId, $name, $iconName, $description, $resolvedNodes);
+		if ($settings !== null) {
+			$this->contextSettingsService->import($contextId, $settings, $userId);
+		}
 		if ($pages === null && $menu === null) {
 			return ['context' => $context, 'menuSkipped' => []];
 		}
