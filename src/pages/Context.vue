@@ -48,6 +48,7 @@
 
 		<ContextPageForm :show-modal="pageFormOpen"
 			:page="pageBeingEdited"
+			:nodes="activeContext?.nodes ?? {}"
 			:pending="pageFormPending"
 			@close="closePageForm"
 			@submit="submitPageForm" />
@@ -271,8 +272,9 @@ export default {
 			}
 		},
 		/**
-		 * Reads the row a detail page shows. A detail page opened without a row, or on a row
-		 * the user cannot read, shows that the row could not be found.
+		 * Reads the row a detail page shows. A detail page opened on a row the user cannot read,
+		 * or without a row by someone who cannot change the application, shows that the row
+		 * could not be found.
 		 */
 		async loadDetailRow() {
 			const page = this.activePage
@@ -287,7 +289,8 @@ export default {
 				return
 			}
 			this.detailRow = row
-			this.detailRowMissing = row === null
+			// Without a row in the route, a builder sees the page to lay it out
+			this.detailRowMissing = target || !this.canManage ? row === null : false
 		},
 		/**
 		 * Puts the tables and views of the application in the store, without their rows.
@@ -332,9 +335,9 @@ export default {
 			this.pageBeingEdited = null
 		},
 		/**
-		 * Adds a grid page and opens it, or saves the details of the page being edited.
+		 * Adds a page and opens it, or saves the details of the page being edited.
 		 *
-		 * @param {{title: string, icon: string, slug?: string, description: string}} data the page fields
+		 * @param {{title: string, icon: string, slug?: string, description: string, pageType?: string, nodeRelId?: number}} data the page fields
 		 */
 		async submitPageForm(data) {
 			const editing = this.pageBeingEdited

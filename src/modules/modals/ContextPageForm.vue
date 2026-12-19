@@ -11,6 +11,28 @@
 		@closing="$emit('close')"
 		@submit="submit">
 		<div class="context-page-form">
+			<NcRadioGroup v-if="!page"
+				v-model="pageType"
+				:label="t('tables', 'Page type')"
+				data-cy="contextPageType">
+				<NcRadioGroupButton :label="t('tables', 'Grid')" :value="PAGE_TYPE_GRID" data-cy="contextPageTypeGrid" />
+				<NcRadioGroupButton :label="t('tables', 'Detail of one row')" :value="PAGE_TYPE_DETAIL" data-cy="contextPageTypeDetail" />
+			</NcRadioGroup>
+			<template v-if="isDetail">
+				<NcSelect v-if="tableOptions.length > 0"
+					:model-value="tableOption"
+					:input-label="t('tables', 'Table')"
+					:options="tableOptions"
+					:clearable="false"
+					:required="true"
+					:placeholder="t('tables', 'Pick the table whose rows this page shows')"
+					label="label"
+					data-cy="contextPageTable"
+					@update:model-value="option => nodeRelId = option?.id ?? null" />
+				<NcNoteCard v-else type="info" data-cy="contextPageNoTable">
+					{{ t('tables', 'Add a table to the application first.') }}
+				</NcNoteCard>
+			</template>
 			<NcTextField v-model="title"
 				:label="t('tables', 'Title')"
 				:helper-text="isStartPage ? t('tables', 'Leave empty to call it Home.') : ''"
@@ -50,13 +72,16 @@
 </template>
 
 <script>
-import { NcButton, NcDialog, NcTextArea, NcTextField } from '@nextcloud/vue'
+import { NcButton, NcDialog, NcNoteCard, NcRadioGroup, NcRadioGroupButton, NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
+import { mapState } from 'pinia'
+import { useTablesStore } from '../../store/store.js'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
-import { isStartPage, pageSlugError } from '../grid/gridLayout.js'
+import { PAGE_TYPE_DETAIL, PAGE_TYPE_GRID, applicationTableOptions, isDetailPage, isStartPage, pageSlugError } from '../grid/gridLayout.js'
 
 /**
- * Asks for the title, icon, slug and description of a new grid page, or for the title,
- * icon and description of the page being edited, whose slug never changes.
+ * Asks for the type, title, icon, slug and description of a new page, or for the title,
+ * icon and description of the page being edited, whose slug and type never change. A
+ * detail page also asks for the table whose rows it shows; that table can be changed.
  */
 export default {
 	name: 'ContextPageForm',
@@ -64,6 +89,10 @@ export default {
 		IconField,
 		NcButton,
 		NcDialog,
+		NcNoteCard,
+		NcRadioGroup,
+		NcRadioGroupButton,
+		NcSelect,
 		NcTextArea,
 		NcTextField,
 	},
@@ -77,6 +106,11 @@ export default {
 			type: Object,
 			default: null,
 		},
+		// The nodes of the application by relation id: the tables a detail page can show
+		nodes: {
+			type: Object,
+			default: () => ({}),
+		},
 		// The page is being added or saved
 		pending: {
 			type: Boolean,
@@ -86,6 +120,10 @@ export default {
 	emits: ['close', 'submit'],
 	data() {
 		return {
+			PAGE_TYPE_DETAIL,
+			PAGE_TYPE_GRID,
+			pageType: PAGE_TYPE_GRID,
+			nodeRelId: null,
 			title: '',
 			icon: null,
 			slug: '',
@@ -93,6 +131,16 @@ export default {
 		}
 	},
 	computed: {
+		...mapState(useTablesStore, ['tables']),
+		isDetail() {
+			return this.page ? isDetailPage(this.page) : this.pageType === PAGE_TYPE_DETAIL
+		},
+		tableOptions() {
+			return applicationTableOptions(this.nodes, this.tables)
+		},
+		tableOption() {
+			return this.tableOptions.find(option => option.id === this.nodeRelId) ?? null
+		},
 		slugError() {
 			return this.page ? null : pageSlugError(this.slug.trim())
 		},
@@ -101,12 +149,16 @@ export default {
 			return isStartPage(this.page)
 		},
 		canSubmit() {
-			return (this.isStartPage || this.title.trim() !== '') && this.slugError === null
+			return (this.isStartPage || this.title.trim() !== '')
+				&& this.slugError === null
+				&& (!this.isDetail || this.tableOption !== null)
 		},
 	},
 	watch: {
 		showModal(open) {
 			if (open) {
+				this.pageType = PAGE_TYPE_GRID
+				this.nodeRelId = this.page?.nodeRelId ?? null
 				this.title = this.page?.title ?? ''
 				this.icon = this.page?.icon ?? null
 				this.slug = ''
@@ -117,7 +169,8 @@ export default {
 	methods: {
 		/**
 		 * Hands the fields to the parent. Fields left empty are sent empty, so they are removed.
-		 * A slug goes only with a new page; left empty, the server gives one.
+		 * A slug and a type go only with a new page; left empty, the server gives a slug.
+		 * A detail page always sends its table.
 		 */
 		submit() {
 			if (!this.canSubmit || this.pending) {
@@ -127,6 +180,12 @@ export default {
 			const slug = this.slug.trim()
 			if (!this.page && slug !== '') {
 				data.slug = slug
+			}
+			if (!this.page) {
+				data.pageType = this.pageType
+			}
+			if (this.isDetail) {
+				data.nodeRelId = this.nodeRelId
 			}
 			this.$emit('submit', data)
 		},

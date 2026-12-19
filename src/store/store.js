@@ -563,17 +563,20 @@ export const useTablesStore = defineStore('store', {
 		},
 
 		/**
-		 * Adds a grid page and loads the application again, so its page bar shows it.
+		 * Adds a grid or detail page and loads the application again, so its page bar shows it.
 		 *
 		 * @param {object} params parameters
 		 * @param {number} params.contextId id of the application
-		 * @param {object} params.data title, icon, slug and description of the page
+		 * @param {object} params.data title, icon, slug, description and pageType of the page;
+		 *                             a detail page also names its table by nodeRelId
 		 * @return {Promise<object|null>} the new page, or null when it could not be added
 		 */
 		async createContextPage({ contextId, data }) {
+			const { pageType, ...fields } = data
+			const path = pageType === 'detail' ? '/apps/tables/api/2/contexts/{contextId}/detail-pages' : '/apps/tables/api/2/contexts/{contextId}/pages'
 			let page
 			try {
-				page = (await axios.post(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages', { contextId }), data)).data.ocs.data
+				page = (await axios.post(generateOcsUrl(path, { contextId }), fields)).data.ocs.data
 			} catch (e) {
 				displayError(e, t('tables', 'Could not add the page.'))
 				return null

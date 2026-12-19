@@ -289,6 +289,24 @@ export function applicationNodeOptions(nodes, tables, views) {
 }
 
 /**
+ * The tables of the application a detail page can be bound to. Views are left out: a detail
+ * page shows one row, and a row belongs to a table.
+ *
+ * @param {object} nodes the nodes of the application by relation id
+ * @param {Array} tables tables known to the store
+ * @return {Array<{id: number, label: string}>} one option per table, by relation id
+ */
+export function applicationTableOptions(nodes, tables) {
+	return Object.values(nodes ?? {}).flatMap(node => {
+		const target = nodeTarget(node)
+		if (target?.type !== 'table') {
+			return []
+		}
+		return [{ id: parseInt(node.id), label: targetTitle(target, tables, []) || '#' + target.id }]
+	})
+}
+
+/**
  * The widgets of a grid as the API saves them. A saved widget keeps its id and names the
  * node relation it shows, or null. The source never depends on the loaded widget types,
  * so a save without them keeps the tables of data widgets.
@@ -443,7 +461,7 @@ export function contextPages(context) {
 	const pages = Object.values(context?.pages ?? {})
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
-		...pages.filter(page => page.page_type === PAGE_TYPE_GRID).sort((a, b) => a.id - b.id),
+		...pages.filter(page => page.page_type === PAGE_TYPE_GRID || page.page_type === PAGE_TYPE_DETAIL).sort((a, b) => a.id - b.id),
 	]
 }
 
