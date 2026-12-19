@@ -669,4 +669,79 @@ test.describe('Grid pages of an application', () => {
 		await expect(rows.nth(1)).toContainText('Banana')
 		await expect(rows.nth(2)).toContainText('Apple')
 	})
+
+	test('A divider with a heading separates the sections of a page after a reload', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'divider table')
+		const contextId = await createApplicationViaApi(page.request, user, 'divider app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Sections')
+		await openApplication(page, contextId, `/page/${pageId}`)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await pickOption(page, 'addWidgetType', 'Divider')
+		await pickOption(page, 'widgetFieldStyle', 'Line with a heading')
+		await dialog.locator('[data-cy="widgetFieldHeading"] input').fill('Contacts')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+
+		await page.reload()
+		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
+		await expect(page.getByRole('separator', { name: 'Contacts' })).toBeVisible()
+	})
+
+	test('A label shows its text once, without a widget title', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'label table')
+		const contextId = await createApplicationViaApi(page.request, user, 'label app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Labels')
+		await openApplication(page, contextId, `/page/${pageId}`)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await pickOption(page, 'addWidgetType', 'Label')
+		await dialog.locator('[data-cy="widgetFieldText"] input').fill('Open cases')
+		await pickOption(page, 'widgetFieldSize', 'Large')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+
+		await page.reload()
+		await expect(page.locator('.label-widget--large')).toHaveText('Open cases', { timeout: 30000 })
+		await expect(page.getByText('Open cases')).toHaveCount(1)
+	})
+
+	test('A banner shows as a note card with its link', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'banner table')
+		const contextId = await createApplicationViaApi(page.request, user, 'banner app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Notices')
+		await openApplication(page, contextId, `/page/${pageId}`)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await pickOption(page, 'addWidgetType', 'Banner')
+		await dialog.locator('[data-cy="widgetFieldHeading"] input').fill('Closed on Friday')
+		await pickOption(page, 'widgetFieldVariant', 'Warning')
+		await dialog.locator('[data-cy="widgetFieldLinkLabel"] input').fill('Opening hours')
+		await dialog.locator('[data-cy="widgetFieldLinkUrl"] input').fill('https://example.org/hours')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+
+		await page.reload()
+		const banner = page.locator('.banner-widget')
+		await expect(banner.getByText('Closed on Friday')).toBeVisible({ timeout: 30000 })
+		await expect(banner.getByRole('link', { name: 'Opening hours' })).toHaveAttribute('href', 'https://example.org/hours')
+	})
 })
