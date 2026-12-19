@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Controller;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Page;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
@@ -91,17 +92,18 @@ class ContextPageController extends AOCSController {
 	}
 
 	/**
-	 * [api v2] Add a grid page to an application
+	 * [api v2] Add a grid page or the settings page to an application
 	 *
 	 * @param int $contextId ID of the application
 	 * @param string $title Title of the page
 	 * @param string|null $slug Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
 	 * @param string|null $icon Name of the icon shown with the title
 	 * @param string|null $description Description of the page
+	 * @param 'grid'|'settings' $pageType `grid` for a grid page, `settings` for the page that shows the settings of the application as a form (at most one)
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page created
-	 * 400: Invalid title, icon or description, or an invalid or taken slug
+	 * 400: Invalid title, icon or description, an invalid or taken slug, or a second settings page
 	 * 403: No permissions
 	 * 404: Not found
 	 */
@@ -109,9 +111,9 @@ class ContextPageController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/pages', requirements: ['contextId' => '\d+'])]
-	public function createGridPage(int $contextId, string $title, ?string $slug = null, ?string $icon = null, ?string $description = null): DataResponse {
+	public function createGridPage(int $contextId, string $title, ?string $slug = null, ?string $icon = null, ?string $description = null, string $pageType = Page::TYPE_GRID): DataResponse {
 		try {
-			return new DataResponse($this->pageService->createGridPage($contextId, $title, $slug, $icon, $description));
+			return new DataResponse($this->pageService->createGridPage($contextId, $title, $slug, $icon, $description, $pageType));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {

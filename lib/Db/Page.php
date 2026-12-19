@@ -30,6 +30,8 @@ use OCP\AppFramework\Db\Entity;
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
 	public const TYPE_GRID = 'grid';
+	/** A page that shows the settings of its application as a form; at most one per application */
+	public const TYPE_SETTINGS = 'settings';
 	public const START_PAGE_SLUG = 'dashboard';
 	public const DEFAULT_SLUG_PREFIX = 'page_';
 
