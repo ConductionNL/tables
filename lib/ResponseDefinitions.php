@@ -372,6 +372,14 @@ namespace OCA\Tables;
  *   widgets: list<TablesWidget>,
  * }
  *
+ * @psalm-type TablesAppTemplate = array{
+ *   id: int,
+ *   name: string,
+ *   ownerId: string,
+ *   createdAt: int,
+ *   instanceWide: bool,
+ * }
+ *
  * @psalm-type TablesMenuTarget = array{pageId: int}|array{nodeRelId: int}|array{url: string}
  *
  * @psalm-type TablesMenuItem = array{
