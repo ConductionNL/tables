@@ -552,7 +552,7 @@ class ManifestImportService {
 
 	/**
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
+	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, breaks?: list<array{table: string, column: string, target: string}>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>, pages: array<string, int>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
 	 */
 	private function plan(int $contextId, array $manifest, string $userId, bool $delete = false): array {
 		$manifest = $this->validated($manifest);
