@@ -1,0 +1,179 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<template>
+	<div class="detail-row-lock" data-cy="detailRowLock">
+		<NcNoteCard v-if="lock && !lockedByMe" type="warning" data-cy="detailRowLockedByOther">
+			{{ t('tables', 'Locked by {user}', { user: lock.userId }) }}
+			<span class="detail-row-lock__until">{{ untilText }}</span>
+		</NcNoteCard>
+		<NcNoteCard v-else-if="lockedByMe" type="info" data-cy="detailRowLockedByMe">
+			{{ t('tables', 'You locked this row') }}
+			<span class="detail-row-lock__until">{{ untilText }}</span>
+		</NcNoteCard>
+		<NcButton v-if="canUpdate && !lock"
+			variant="secondary"
+			:disabled="busy"
+			data-cy="detailRowLockButton"
+			@click="take">
+			<template #icon>
+				<LockOutline :size="20" />
+			</template>
+			{{ t('tables', 'Lock') }}
+		</NcButton>
+		<NcButton v-else-if="lockedByMe"
+			variant="secondary"
+			:disabled="busy"
+			data-cy="detailRowUnlockButton"
+			@click="release">
+			<template #icon>
+				<LockOpenVariantOutline :size="20" />
+			</template>
+			{{ t('tables', 'Unlock') }}
+		</NcButton>
+	</div>
+</template>
+
+<script>
+import { NcButton, NcNoteCard } from '@nextcloud/vue'
+import { translate as t } from '@nextcloud/l10n'
+import { getCurrentUser } from '@nextcloud/auth'
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
+import LockOutline from 'vue-material-design-icons/LockOutline.vue'
+import LockOpenVariantOutline from 'vue-material-design-icons/LockOpenVariantOutline.vue'
+import displayError from '../../shared/utils/displayError.js'
+
+export const LOCK_POLL_MS = 15000
+
+/**
+ * The lock state of the row a detail page shows: who holds the lock, and a button to take or
+ * release it for users who may change the row. The state is polled while the page is open.
+ */
+export default {
+	name: 'DetailRowLock',
+
+	components: {
+		LockOpenVariantOutline,
+		LockOutline,
+		NcButton,
+		NcNoteCard,
+	},
+
+	props: {
+		tableId: {
+			type: Number,
+			required: true,
+		},
+		rowId: {
+			type: Number,
+			required: true,
+		},
+		canUpdate: {
+			type: Boolean,
+			default: false,
+		},
+	},
+
+	data() {
+		return {
+			lock: null,
+			busy: false,
+			timer: null,
+		}
+	},
+
+	computed: {
+		lockedByMe() {
+			return this.lock !== null && this.lock.userId === getCurrentUser()?.uid
+		},
+		untilText() {
+			if (!this.lock?.expiresAt) {
+				return ''
+			}
+			const time = new Date(this.lock.expiresAt).toLocaleTimeString(undefined, { timeStyle: 'short' })
+			return t('tables', 'until {time}', { time })
+		},
+		lockUrl() {
+			return generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows/{rowId}/lock', { tableId: this.tableId, rowId: this.rowId })
+		},
+	},
+
+	watch: {
+		rowId: {
+			immediate: true,
+			handler() {
+				this.lock = null
+				this.refresh()
+			},
+		},
+	},
+
+	mounted() {
+		this.timer = setInterval(this.refresh, LOCK_POLL_MS)
+	},
+
+	beforeUnmount() {
+		clearInterval(this.timer)
+	},
+
+	methods: {
+		t,
+		async refresh() {
+			try {
+				const url = generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows/{rowId}', { tableId: this.tableId, rowId: this.rowId })
+				const response = await axios.get(url)
+				this.lock = response.data.ocs.data.lock ?? null
+			} catch (e) {
+				// The row header keeps its last known state; the page itself reports a missing row.
+			}
+		},
+		async take() {
+			this.busy = true
+			try {
+				const response = await axios.post(this.lockUrl)
+				this.lock = response.data.ocs.data
+			} catch (e) {
+				if (e.response?.status === 423) {
+					this.lock = e.response.data.ocs.data.lock
+				} else {
+					displayError(e, t('tables', 'Could not lock the row.'))
+				}
+			} finally {
+				this.busy = false
+			}
+		},
+		async release() {
+			this.busy = true
+			try {
+				await axios.delete(this.lockUrl)
+				this.lock = null
+			} catch (e) {
+				displayError(e, t('tables', 'Could not unlock the row.'))
+			} finally {
+				this.busy = false
+			}
+		},
+	},
+}
+</script>
+
+<style scoped>
+.detail-row-lock {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding-inline: 16px;
+}
+
+.detail-row-lock :deep(.notecard) {
+	margin: 0;
+}
+
+.detail-row-lock__until {
+	color: var(--color-text-maxcontrast);
+	margin-inline-start: 4px;
+}
+</style>
