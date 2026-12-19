@@ -8870,7 +8870,7 @@ export interface operations {
                      */
                     readonly version?: number | null;
                     /**
-                     * @description New config of a links page, see the create route
+                     * @description New config of a links or files page, see the create route
                      * @default null
                      */
                     readonly config?: {
@@ -9374,9 +9374,9 @@ export interface operations {
                      * @default grid
                      * @enum {string}
                      */
-                    readonly pageType?: "grid" | "links";
+                    readonly pageType?: "grid" | "links" | "files";
                     /**
-                     * @description Config of a links page; a links page without it starts with no cards
+                     * @description Config of a links page (`{groups}`) or a files page (`{fileId}`, the file id of a folder or null); without it a links page starts with no cards and a files page without a folder
                      * @default null
                      */
                     readonly config?: {

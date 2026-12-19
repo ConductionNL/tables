@@ -34,6 +34,7 @@ use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
 use OCA\Tables\Model\FilterSet;
+use OCA\Tables\Model\FilesPageConfig;
 use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
@@ -698,15 +699,28 @@ class ContextService {
 	}
 
 	/**
+	 * The config an imported page starts with. A file id names a file of the exporting
+	 * instance only, so a files page arrives without a folder.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private static function importedConfig(array $pageArr): ?array {
+		if (($pageArr['page_type'] ?? null) === Page::TYPE_FILES) {
+			return FilesPageConfig::empty()->toArray();
+		}
+		return is_array($pageArr['config'] ?? null) ? $pageArr['config'] : null;
+	}
+
+	/**
 	 * Why an exported page cannot be imported, or null when it can: it must be a start,
-	 * grid or links page, and an application has one start page.
+	 * grid, links or files page, and an application has one start page.
 	 *
 	 * @param bool $hasStartPage whether an earlier page of the import is the start page; set when this one is
 	 */
 	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_LINKS], true)) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ' or ' . Page::TYPE_LINKS;
+		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_LINKS, Page::TYPE_FILES], true)) {
+			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_LINKS . ' or ' . Page::TYPE_FILES;
 		}
 		if ($type === Page::TYPE_STARTPAGE && $hasStartPage) {
 			return 'an application has one start page';
@@ -792,7 +806,7 @@ class ContextService {
 			$page->setTitle($this->importedText($pageArr['title'] ?? null, TextHelper::TITLE_MAX_LENGTH, 'page title'));
 			$page->setIcon($this->importedIcon($pageArr['icon'] ?? null));
 			$page->setDescription($this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'));
-			$page->setConfigArray(is_array($pageArr['config'] ?? null) ? $pageArr['config'] : null);
+			$page->setConfigArray(self::importedConfig($pageArr));
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
 			} else {

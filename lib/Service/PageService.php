@@ -19,7 +19,9 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
+use OCA\Tables\Model\FilesPageConfig;
 use OCA\Tables\Model\LinksPageConfig;
+use OCA\Tables\Model\PageConfig;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -43,7 +45,7 @@ use OCP\IDBConnection;
 class PageService {
 	use TTransactional;
 
-	private const CREATABLE_TYPES = [Page::TYPE_GRID, Page::TYPE_LINKS];
+	private const CREATABLE_TYPES = [Page::TYPE_GRID, Page::TYPE_LINKS, Page::TYPE_FILES];
 	private const CHANGED_IN_BETWEEN = 'The page was changed by another save in the meantime. Load it again and retry.';
 
 	public function __construct(
@@ -94,22 +96,22 @@ class PageService {
 	}
 
 	/**
-	 * Adds a grid or links page to an application. Without a slug the page is named
-	 * `page_<id>`; a given slug that is taken is refused. The slug never changes. A links
-	 * page without config starts with no cards; its cards open pages of the same
-	 * application.
+	 * Adds a grid, links or files page to an application. Without a slug the page is
+	 * named `page_<id>`; a given slug that is taken is refused. The slug never changes. A
+	 * links page without config starts with no cards; its cards open pages of the same
+	 * application. A files page without config starts without a folder.
 	 *
 	 * @return TablesPage
 	 * @throws BadRequestError
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function createPage(int $contextId, string $pageType, string $title, ?string $slug, ?string $icon, ?string $description, ?LinksPageConfig $config): array {
+	public function createPage(int $contextId, string $pageType, string $title, ?string $slug, ?string $icon, ?string $description, ?PageConfig $config): array {
 		if (!in_array($pageType, self::CREATABLE_TYPES, true)) {
 			throw new BadRequestError('A page type is one of ' . implode(', ', self::CREATABLE_TYPES) . '.');
 		}
-		if ($config !== null && $pageType !== Page::TYPE_LINKS) {
-			throw new BadRequestError('Only a links page has config.');
+		if ($config !== null) {
+			self::checkConfigFits($config, $pageType);
 		}
 		$page = new Page();
 		$page->setContextId($contextId);
@@ -123,10 +125,13 @@ class PageService {
 		if ($pageType === Page::TYPE_LINKS) {
 			$page->setConfigArray(($config ?? LinksPageConfig::fromInputArray(['groups' => []]))->toArray());
 		}
+		if ($pageType === Page::TYPE_FILES) {
+			$page->setConfigArray(($config ?? FilesPageConfig::empty())->toArray());
+		}
 
 		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page, $config): Page {
 			$this->lockApplication($contextId);
-			if ($config !== null) {
+			if ($config instanceof LinksPageConfig) {
 				$this->checkCardTargets($contextId, $config, $page->getSlug());
 			}
 			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
@@ -152,7 +157,7 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?LinksPageConfig $config = null): array {
+	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?PageConfig $config = null): array {
 		$page = $this->getPage($contextId, $pageId);
 		$page->resetUpdatedFields();
 		if ($title !== null) {
@@ -169,9 +174,7 @@ class PageService {
 		}
 
 		if ($config !== null) {
-			if ($page->getPageType() !== Page::TYPE_LINKS) {
-				throw new BadRequestError('Only a links page has config.');
-			}
+			self::checkConfigFits($config, $page->getPageType());
 			$page->setConfigArray($config->toArray());
 		}
 
@@ -185,7 +188,7 @@ class PageService {
 
 		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $config): ?array {
 			$this->lockApplication($contextId);
-			if ($config !== null) {
+			if ($config instanceof LinksPageConfig) {
 				$this->checkCardTargets($contextId, $config, null);
 			}
 			if (!$this->pageMapper->raiseVersion($pageId, $version)) {
@@ -246,7 +249,7 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_LINKS], true)) {
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_LINKS, Page::TYPE_FILES], true)) {
 			throw new NotFoundError('Page ' . $pageId . ' is not a page type this API manages');
 		}
 		return $page;
@@ -275,6 +278,21 @@ class PageService {
 			$linksPage->setConfigArray($remaining->toArray());
 			$this->pageMapper->raiseVersion($linksPage->getId(), null);
 			$this->pageMapper->update($linksPage);
+		}
+	}
+
+	/**
+	 * Refuses config of another page type than the page has; grid and start pages have
+	 * no config.
+	 *
+	 * @throws BadRequestError
+	 */
+	private static function checkConfigFits(PageConfig $config, string $pageType): void {
+		if (!in_array($pageType, [Page::TYPE_LINKS, Page::TYPE_FILES], true)) {
+			throw new BadRequestError('Only a links or files page has config.');
+		}
+		if ($config->pageType() !== $pageType) {
+			throw new BadRequestError('The config is that of a ' . $config->pageType() . ' page, not of a ' . $pageType . ' page.');
 		}
 	}
 

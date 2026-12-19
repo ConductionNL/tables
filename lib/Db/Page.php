@@ -33,6 +33,7 @@ class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
 	public const TYPE_GRID = 'grid';
 	public const TYPE_LINKS = 'links';
+	public const TYPE_FILES = 'files';
 	public const START_PAGE_SLUG = 'dashboard';
 	public const DEFAULT_SLUG_PREFIX = 'page_';
 
