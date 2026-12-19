@@ -18,10 +18,12 @@ import TableCellRelation from './TableCellRelation.vue'
 import TableCellTextRich from './TableCellEditor.vue'
 import TableCellUsergroup from './TableCellUsergroup.vue'
 import TableCellTag from './TableCellTag.vue'
+import TableCellCalendarItem from './TableCellCalendarItem.vue'
 
 const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.TextLine]: TableCellTextLine,
 	[ColumnTypes.TextLink]: TableCellLink,
+	[ColumnTypes.TextCalendar]: TableCellCalendarItem,
 	[ColumnTypes.TextRich]: TableCellTextRich,
 	[ColumnTypes.Number]: TableCellNumber,
 	[ColumnTypes.NumberStars]: TableCellStars,

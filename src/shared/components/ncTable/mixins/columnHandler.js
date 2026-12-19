@@ -11,6 +11,7 @@ export const ColumnTypes = {
 	Number: 'number',
 	SelectionCheck: 'selection-check',
 	TextLink: 'text-link',
+	TextCalendar: 'text-calendar',
 	NumberStars: 'number-stars',
 	NumberProgress: 'number-progress',
 	DatetimeDate: 'datetime-date',

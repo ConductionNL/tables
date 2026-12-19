@@ -14,6 +14,7 @@ import SelectionColumn from './columnsTypes/selection.js'
 import SelectionMutliColumn from './columnsTypes/selectionMulti.js'
 import TextLineColumn from './columnsTypes/textLine.js'
 import TextLinkColumn from './columnsTypes/textLink.js'
+import TextCalendarColumn from './columnsTypes/textCalendar.js'
 import TextLongColumn from './columnsTypes/textLong.js'
 import TextRichColumn from './columnsTypes/textRich.js'
 import UsergroupColumn from './columnsTypes/usergroup.js'
@@ -25,6 +26,7 @@ export function parseCol(col) {
 	switch (columnType) {
 	case ColumnTypes.TextLine: return new TextLineColumn(col)
 	case ColumnTypes.TextLink: return new TextLinkColumn(col)
+	case ColumnTypes.TextCalendar: return new TextCalendarColumn(col)
 	case ColumnTypes.TextLong: return new TextLongColumn(col)
 	case ColumnTypes.TextRich: return new TextRichColumn(col)
 	case ColumnTypes.Number: return new NumberColumn(col)
