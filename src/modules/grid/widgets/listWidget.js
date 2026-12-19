@@ -4,7 +4,7 @@
  */
 import axios from '@nextcloud/axios'
 import { emit } from '@nextcloud/event-bus'
-import { generateUrl } from '@nextcloud/router'
+import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 import { useTablesStore } from '../../../store/store.js'
 import { parseCol } from '../../../shared/components/ncTable/mixins/columnParser.js'
 
@@ -223,4 +223,33 @@ export function areaFilter(area, latitudeField, longitudeField) {
  */
 export function relatedFilter(relationField, rowId) {
 	return { [relationField]: { 'is-equal': String(rowId) } }
+}
+
+/**
+ * The relation column a widget names, by technical name or id.
+ *
+ * @param {Array} columns the columns of the source
+ * @param {string} relationField technical name or id of the relation column
+ * @return {object|null} the relation column, null when the source has none by that name
+ */
+export function relationColumnOf(columns, relationField) {
+	const column = chosenColumns(columns, relationField, 0)[0] ?? null
+	return column?.type === 'relation' ? column : null
+}
+
+/**
+ * Point the relation cell of a row at another row, or clear it. The write goes to the table
+ * that holds the relation column, which needs the right to update its rows.
+ *
+ * @param {{id: number, tableId: number}} column the relation column
+ * @param {number} rowId the row whose cell is written
+ * @param {number|null} targetRowId the row the cell points at, null clears it
+ * @return {Promise<object>} the updated row
+ */
+export async function writeRelation(column, rowId, targetRowId) {
+	const url = generateOcsUrl(`/apps/tables/api/2/tables/${column.tableId}/rows/${rowId}/relations/${column.id}`)
+	const response = targetRowId === null
+		? await axios.delete(url)
+		: await axios.put(url, { target: targetRowId })
+	return response.data.ocs.data
 }
