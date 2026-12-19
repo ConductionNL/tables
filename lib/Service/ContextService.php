@@ -414,9 +414,11 @@ class ContextService {
 	public function deleteNodeRel(int $nodeId, int $nodeType): void {
 		try {
 			$this->atomic(function () use ($nodeId, $nodeType): void {
-				$this->lockContexts($this->contextNodeRelMapper->getContextIdsForNode($nodeId, $nodeType));
+				$contextIds = $this->contextNodeRelMapper->getContextIdsForNode($nodeId, $nodeType);
+				$this->lockContexts($contextIds);
 				$nodeRelIds = $this->contextNodeRelMapper->getRelIdsForNode($nodeId, $nodeType);
 				$this->widgetService->deleteSourcesByNodeRelIds($nodeRelIds);
+				$this->removeLinksToNode($contextIds, $nodeId, $nodeType);
 				$this->pageContentMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->menuItemMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->contextNodeRelMapper->deleteByNodeRelIds($nodeRelIds);
@@ -518,12 +520,30 @@ class ContextService {
 			$nodeRelation = $this->contextNodeRelMapper->findById($nodeRelationId);
 			$this->lockContexts([$nodeRelation->getContextId()]);
 			$this->widgetService->deleteSourcesByNodeRelIds([$nodeRelationId]);
+			$this->removeLinksToNode([(int)$nodeRelation->getContextId()], (int)$nodeRelation->getNodeId(), (int)$nodeRelation->getNodeType());
 			$contents = $this->pageContentMapper->findByNodeRelation($nodeRelationId);
 			$this->pageContentMapper->deleteByNodeRelIds([$nodeRelationId]);
 			$this->menuItemMapper->deleteByNodeRelIds([$nodeRelationId]);
 			$nodeRelation = $this->removeNodeFromContext($nodeRelation);
 			return [$nodeRelation, $contents];
 		}, $this->dbc);
+	}
+
+	/**
+	 * Empties the link widgets on the pages of these applications that lead to
+	 * a table or view that is no longer part of them.
+	 *
+	 * @param int[] $contextIds
+	 * @throws Exception
+	 */
+	private function removeLinksToNode(array $contextIds, int $nodeId, int $nodeType): void {
+		$kind = $nodeType === Application::NODE_TYPE_TABLE ? 'table' : 'view';
+		foreach (array_unique($contextIds) as $contextId) {
+			$pageIds = $this->pageMapper->getPageIdsForContext($contextId);
+			if ($pageIds !== []) {
+				$this->widgetService->removeLinksTo($pageIds, $kind, (string)$nodeId);
+			}
+		}
 	}
 
 	/**
