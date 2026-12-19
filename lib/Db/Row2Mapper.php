@@ -65,6 +65,7 @@ class Row2Mapper {
 				$this->getCellMapperFromType($columnType)->deleteAllForRow($row->getId());
 			}
 			$this->rowSleeveMapper->deleteById($row->getId());
+			$this->deleteRowLocks('row_id', $row->getId());
 			$this->db->commit();
 		} catch (Throwable $e) {
 			$this->db->rollBack();
@@ -1600,9 +1601,24 @@ class Row2Mapper {
 		}
 		try {
 			$this->rowSleeveMapper->deleteAllForTable($tableId);
+			$this->deleteRowLocks('table_id', $tableId);
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 		}
+	}
+
+	/**
+	 * Removes the edit locks of one row or of every row of a table, inside the caller's
+	 * transaction.
+	 *
+	 * @param 'row_id'|'table_id' $key
+	 * @throws Exception
+	 */
+	private function deleteRowLocks(string $key, int $id): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete(RowLockMapper::TABLE)
+			->where($qb->expr()->eq($key, $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+		$qb->executeStatement();
 	}
 
 	public function countRowsForTable(int $tableId): int {
