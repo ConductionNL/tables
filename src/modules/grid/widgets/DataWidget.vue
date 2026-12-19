@@ -187,11 +187,12 @@ export default {
 		rows() {
 			return this.pageRows
 		},
-		// What the server sorts and searches the page by; the view's own filter and sort are its base
+		// What the server sorts, searches and filters the page by; the view's own filter and sort are its base
 		pageQueryKey() {
 			return JSON.stringify({
 				sorting: this.viewSetting?.sorting ?? null,
 				search: this.viewSetting?.searchString ?? '',
+				filters: this.viewSetting?.filter ?? [],
 			})
 		},
 	},
@@ -303,7 +304,7 @@ export default {
 			}
 		},
 		/**
-		 * Reads one page of rows through the api/2 rows listing, sorted and searched on the server.
+		 * Reads one page of rows through the api/2 rows listing, sorted, searched and filtered on the server.
 		 *
 		 * @param {number} page the page to read, starting at 1
 		 */
@@ -320,6 +321,7 @@ export default {
 					limit: this.pageSize,
 					sorting: this.viewSetting?.sorting ?? null,
 					search: this.viewSetting?.searchString ?? '',
+					filters: this.viewSetting?.filter ?? [],
 				})
 				if (request !== this.pageRequest || target !== this.targetKey) {
 					return

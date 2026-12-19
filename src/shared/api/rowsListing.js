@@ -40,6 +40,37 @@ export function sortParameter(sorting) {
 }
 
 /**
+ * The filter parameter of the rows listing for the filters chosen in the table's column menu.
+ *
+ * A filter becomes filter[field][operator]=value. Filters the listing cannot express are left
+ * out: a list of values, a magic value such as @my-name, and a second filter with the same
+ * field and operator; the table still applies those to the rows of the page.
+ *
+ * @param {Array<{columnId: number, operator: {id: string}, value: string|Array}>} filters Filters as the view setting holds them
+ * @return {object|null} The filters by field and operator; null without any the listing takes
+ */
+export function filterParameter(filters) {
+	const filter = {}
+	for (const rule of filters ?? []) {
+		const operator = rule?.operator?.id
+		if (rule?.columnId === null || rule?.columnId === undefined || !operator) {
+			continue
+		}
+		const value = rule.value ?? ''
+		if (typeof value !== 'string' || value.startsWith('@')) {
+			continue
+		}
+		const field = META_SORT_FIELDS[rule.columnId] ?? String(rule.columnId)
+		filter[field] = filter[field] ?? {}
+		if (operator in filter[field]) {
+			continue
+		}
+		filter[field][operator] = value
+	}
+	return Object.keys(filter).length > 0 ? filter : null
+}
+
+/**
  * The query parameters of one page of the rows listing.
  *
  * The listing applies the filter and sort of a view itself, so a widget on a view only
@@ -50,9 +81,10 @@ export function sortParameter(sorting) {
  * @param {number} request.limit Rows per page
  * @param {Array} [request.sorting] Sort rules chosen in the widget
  * @param {string} [request.search] Words to look for
+ * @param {Array} [request.filters] Filters chosen in the table's column menu
  * @return {object} The query parameters
  */
-export function rowsListingParams({ page = 1, limit = DEFAULT_PAGE_SIZE, sorting = null, search = '' }) {
+export function rowsListingParams({ page = 1, limit = DEFAULT_PAGE_SIZE, sorting = null, search = '', filters = null }) {
 	const params = { page, limit }
 	const sort = sortParameter(sorting)
 	if (sort !== null) {
@@ -60,6 +92,10 @@ export function rowsListingParams({ page = 1, limit = DEFAULT_PAGE_SIZE, sorting
 	}
 	if (search && search.trim() !== '') {
 		params.search = search.trim()
+	}
+	const filter = filterParameter(filters)
+	if (filter !== null) {
+		params.filter = filter
 	}
 	return params
 }
