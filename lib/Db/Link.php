@@ -45,6 +45,8 @@ use OCP\AppFramework\Db\Entity;
 class Link extends Entity implements JsonSerializable {
 	/** The object type of a Tables row at either end of a link. */
 	public const ROW_OBJECT = 'tables_row';
+	/** The object type of a Tables table at either end of a link. */
+	public const TABLE_OBJECT = 'tables_table';
 
 	public const TYPE_RELATED = 'related';
 	public const TYPE_CORRESPONDENCE = 'correspondence';
