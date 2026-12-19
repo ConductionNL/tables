@@ -289,7 +289,8 @@ class Row2Mapper {
 		$qb = $this->db->getQueryBuilder();
 
 		$qbSqlForColumnTypes = null;
-		foreach ($this->columnsHelper->columns as $columnType) {
+		// one select per cell table: json cells share the text table
+		foreach (array_unique(array_map(ColumnsHelper::storageType(...), $this->columnsHelper->columns)) as $columnType) {
 			$qbTmp = $this->db->getQueryBuilder();
 			$qbTmp->select('row_id', 'column_id', 'last_edit_at', 'last_edit_by')
 				->selectAlias($qb->expr()->castColumn('value', IQueryBuilder::PARAM_STR), 'value');
@@ -437,7 +438,7 @@ class Row2Mapper {
 
 			// if is normal column
 			if ($sortData['columnId'] >= 0) {
-				$valueTable = 'tables_row_cells_' . $column->getType();
+				$valueTable = ColumnsHelper::cellTable($column->getType());
 				$alias = 'sort' . $i;
 				$qb->leftJoin($sleevesAlias, $valueTable, $alias,
 					$qb->expr()->andX(
@@ -534,7 +535,7 @@ class Row2Mapper {
 		if ($relationType === Column::RELATION_TYPE_VIEW) {
 			$joinConditions[] = $this->getTargetViewCondition($qb, $labelAlias . '.row_id', $targetId, $labelColumn, $userId);
 		}
-		$qb->leftJoin($relationAlias, 'tables_row_cells_' . $labelColumn->getType(), $labelAlias, $qb->expr()->andX(...$joinConditions));
+		$qb->leftJoin($relationAlias, ColumnsHelper::cellTable($labelColumn->getType()), $labelAlias, $qb->expr()->andX(...$joinConditions));
 		return $labelAlias . '.value';
 	}
 
@@ -673,7 +674,7 @@ class Row2Mapper {
 		$qb2->selectAlias('sl.id', 'row_id')
 			->from('tables_row_sleeves', 'sl');
 		if (!$isUsergroupEqualityFilter && !$isLiteralUsergroupEqualityFilter) {
-			$qb2->leftJoin('sl', 'tables_row_cells_' . $column->getType(), 'v', $qb->expr()->andX(
+			$qb2->leftJoin('sl', ColumnsHelper::cellTable($column->getType()), 'v', $qb->expr()->andX(
 				$qb->expr()->eq('sl.id', 'v.row_id'),
 				$qb->expr()->eq('v.column_id', $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT)),
 			));
