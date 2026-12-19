@@ -15,8 +15,10 @@ use OCP\IDBConnection;
 
 /** @template-extends QBMapper<RowAuditEntry> */
 class RowAuditEntryMapper extends QBMapper {
+	protected string $table = 'tables_row_audit';
+
 	public function __construct(IDBConnection $db) {
-		parent::__construct($db, 'tables_row_audit', RowAuditEntry::class);
+		parent::__construct($db, $this->table, RowAuditEntry::class);
 	}
 
 	/**
