@@ -80,6 +80,33 @@ class LinksPageSettingsTest extends TestCase {
 		$this->assertSame([], $remaining->toArray()['groups'][1]['cards']);
 	}
 
+	public function testRepointedFollowsRenamedPagesAndDropsCardsToMissingOnes(): void {
+		$settings = LinksPageSettings::fromInputArray(['groups' => [
+			['caption' => 'Work', 'cards' => [
+				['label' => 'Cases', 'page' => 'cases'],
+				['label' => 'Reports', 'page' => 'reports'],
+				['label' => 'Gone', 'page' => 'archive'],
+			]],
+			['caption' => 'Old', 'cards' => [['label' => 'Gone', 'page' => 'archive']]],
+		]]);
+
+		$repointed = $settings->repointed(['cases' => 'cases_2', 'reports' => 'reports']);
+
+		$this->assertSame(['cases_2', 'reports'], $repointed->pageSlugs());
+		$this->assertSame(['Cases', 'Reports'], array_column($repointed->toArray()['groups'][0]['cards'], 'label'));
+		$this->assertSame(['Work', 'Old'], array_column($repointed->toArray()['groups'], 'caption'));
+		$this->assertSame([], $repointed->toArray()['groups'][1]['cards']);
+		$this->assertSame(['cases', 'reports', 'archive'], $settings->pageSlugs(), 'the original settings are not changed');
+	}
+
+	public function testRepointedWithEveryPageKeptChangesNothing(): void {
+		$settings = LinksPageSettings::fromInputArray(['groups' => [
+			['caption' => 'Work', 'cards' => [['label' => 'Cases', 'page' => 'cases']]],
+		]]);
+
+		$this->assertSame($settings->toArray(), $settings->repointed(['cases' => 'cases'])->toArray());
+	}
+
 	public function testStoredSettingsThatAreNotLinksSettingsReadAsNull(): void {
 		$this->assertSame(['groups' => []], LinksPageSettings::fromStored(null)?->toArray());
 		$this->assertNull(LinksPageSettings::fromStored(['groups' => 'all']));

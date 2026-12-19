@@ -95,6 +95,29 @@ final class LinksPageSettings {
 	}
 
 	/**
+	 * These settings with each card opening the slug its page got: `$slugs` maps a slug
+	 * the cards were written against to the slug of that page now. A card whose slug is
+	 * not in the map opens no page any more and is dropped; groups keep their place.
+	 *
+	 * @param array<string, string> $slugs
+	 */
+	public function repointed(array $slugs): self {
+		$groups = [];
+		foreach ($this->groups as $group) {
+			$cards = [];
+			foreach ($group['cards'] as $card) {
+				if (isset($slugs[$card['page']])) {
+					$card['page'] = $slugs[$card['page']];
+					$cards[] = $card;
+				}
+			}
+			$group['cards'] = $cards;
+			$groups[] = $group;
+		}
+		return new self($groups);
+	}
+
+	/**
 	 * @return array{groups: list<LinksGroup>}
 	 */
 	public function toArray(): array {
