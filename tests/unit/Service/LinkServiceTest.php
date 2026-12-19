@@ -188,11 +188,13 @@ class LinkServiceTest extends TestCase {
 		$this->grant(true, true);
 		$this->linkTargets->method('fromUrl')->with('https://cloud/f/40')->willReturn(['file', '40']);
 		$this->linkTargets->method('mayLink')->willReturn(true);
+		$this->linkTargets->method('openUrl')->with('file', '40', 'alice')->willReturn('https://cloud/f/40');
 		$this->linkMapper->expects($this->once())->method('insert')->willReturnArgument(0);
 
 		$link = $this->service->createForRowFromUrl(12, ' https://cloud/f/40 ', Link::TYPE_ATTACHMENT, null, 'alice');
 
 		$this->assertSame(['file', '40', 'attachment'], [$link->getTargetType(), $link->getTargetId(), $link->getLinkType()]);
+		$this->assertSame('https://cloud/f/40', $link->getOpenUrl(), 'the creator gets the URL of what they just linked');
 	}
 
 	public function testAUrlThatNamesNoKnownObjectIsABadRequest(): void {

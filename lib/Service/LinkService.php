@@ -125,13 +125,15 @@ class LinkService {
 		$link->setCreatedBy($userId);
 		$link->setCreatedAt($this->timeFactory->now()->format('Y-m-d H:i:s'));
 		try {
-			return $this->linkMapper->insert($link);
+			$link = $this->linkMapper->insert($link);
 		} catch (Exception $e) {
 			if ($e->getReason() === Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
 				throw new BadRequestError('This object is already linked to the row as ' . $linkType);
 			}
 			throw new InternalError($e->getMessage());
 		}
+		$link->setOpenUrl($this->linkTargets->openUrl($targetType, $targetId, $userId));
+		return $link;
 	}
 
 	/**
