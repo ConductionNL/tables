@@ -104,6 +104,7 @@ namespace OCA\Tables;
  * 	lastEditAt: string,
  *  data: ?array{columnId: int, value: mixed},
  *  dataByAlias: array<string, array{columnId: int, value: mixed}>,
+ *  lock?: ?TablesRowLock,
  * }
  *
  * @psalm-type TablesRowPage = array{
@@ -114,6 +115,36 @@ namespace OCA\Tables;
  * 	pages: int,
  * }
  *
+ * @psalm-type TablesRowAuditChange = array{
+ * 	columnId: int,
+ * 	old: mixed,
+ * 	new: mixed,
+ * }
+ *
+ * @psalm-type TablesRowAuditEntry = array{
+ * 	id: int,
+ * 	tableId: int,
+ * 	rowId: int,
+ * 	action: 'create'|'update'|'delete',
+ * 	userId: ?string,
+ * 	createdAt: string,
+ * 	changes: list<TablesRowAuditChange>,
+ * }
+ *
+ * @psalm-type TablesRowAuditPage = array{
+ * 	results: list<TablesRowAuditEntry>,
+ * 	total: int,
+ * 	limit: int,
+ * 	page: int,
+ * 	pages: int,
+ * }
+ *
+ * @psalm-type TablesRowLock = array{
+ * 	rowId: int,
+ * 	userId: string,
+ * 	expiresAt: string,
+ * }
+ *
  * @psalm-type TablesRowSelf = array{
  * 	id: int,
  * 	uuid: ?string,
@@ -122,6 +153,8 @@ namespace OCA\Tables;
  * 	createdAt: ?string,
  * 	updatedBy: ?string,
  * 	updatedAt: ?string,
+ * 	lockedBy?: ?string,
+ * 	lockedUntil?: ?string,
  * }
  *
  * @psalm-type TablesRowLink = array{
