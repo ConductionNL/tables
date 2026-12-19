@@ -612,6 +612,43 @@ export const useTablesStore = defineStore('store', {
 		},
 
 		/**
+		 * Limits a page to groups, or with an empty list shows it to everyone again.
+		 *
+		 * @param {object} params parameters
+		 * @param {number} params.contextId id of the application
+		 * @param {number} params.pageId id of the page
+		 * @param {string[]} params.groups group ids
+		 * @return {Promise<object|null>} the page, or null when the groups could not be saved
+		 */
+		async setContextPageGroups({ contextId, pageId, groups }) {
+			try {
+				return (await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/groups', { contextId, pageId }), { groups })).data.ocs.data
+			} catch (e) {
+				displayError(e, t('tables', 'Could not save who sees the page.'))
+				return null
+			}
+		},
+
+		/**
+		 * Limits a widget to groups, or with an empty list shows it to everyone again.
+		 *
+		 * @param {object} params parameters
+		 * @param {number} params.contextId id of the application
+		 * @param {number} params.pageId id of the page
+		 * @param {number} params.widgetId id of the widget
+		 * @param {string[]} params.groups group ids
+		 * @return {Promise<object|null>} the page with its widgets, or null when the groups could not be saved
+		 */
+		async setContextWidgetGroups({ contextId, pageId, widgetId, groups }) {
+			try {
+				return (await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', { contextId, pageId, widgetId }), { groups })).data.ocs.data
+			} catch (e) {
+				displayError(e, t('tables', 'Could not save who sees the widget.'))
+				return null
+			}
+		},
+
+		/**
 		 * @param {object} params parameters
 		 * @param {number} params.contextId id of the application
 		 * @param {number} params.pageId id of the page

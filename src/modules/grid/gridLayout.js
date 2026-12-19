@@ -199,6 +199,8 @@ export function pageToGrid(page) {
 			nodeRelId: widget.source?.nodeRelId ?? null,
 			parentKey: widget.parentId ? 'w' + widget.parentId : null,
 			parentTab: widget.parentTab ?? null,
+			// Only managers get the groups
+			groups: widget.groups ?? [],
 		})),
 		layout: widgets.map(widget => ({
 			widgetId: 'w' + widget.id,
@@ -479,4 +481,27 @@ export function pageSlugError(name) {
 		return t('tables', 'Names like page_1 are given automatically. Choose another name.')
 	}
 	return null
+}
+
+/**
+ * The saved widgets of a draft whose groups differ from the page they were loaded from.
+ *
+ * @param {object} page the page as last saved, with its widgets
+ * @param {{widgets: object[]}} grid the draft
+ * @return {{id: number, groups: string[]}[]} the widgets to send groups for
+ */
+export function changedWidgetGroups(page, grid) {
+	const before = Object.fromEntries((page?.widgets ?? []).map(widget => [widget.id, sortedGroups(widget.groups)]))
+	return grid.widgets
+		.filter(widget => widget.id && before[widget.id] !== undefined)
+		.filter(widget => before[widget.id] !== sortedGroups(widget.groups))
+		.map(widget => ({ id: widget.id, groups: [...(widget.groups ?? [])] }))
+}
+
+/**
+ * @param {string[]|null|undefined} groups group ids
+ * @return {string} the ids in a stable order, to compare two lists
+ */
+function sortedGroups(groups) {
+	return JSON.stringify([...(groups ?? [])].sort())
 }
