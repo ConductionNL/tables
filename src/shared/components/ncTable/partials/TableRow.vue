@@ -28,9 +28,18 @@
 				:is-view="isView"
 				:can-edit="config.canEditRows" />
 		</td>
-		<td v-if="config.showActions && (config.canEditRows || config.canDeleteRows || config.canCreateRows)"
+		<td v-if="config.showActions && (rowLink || config.canEditRows || config.canDeleteRows || config.canCreateRows)"
 			:class="{sticky: config.showActions}">
 			<NcActions data-cy="rowActionMenu">
+				<NcActionRouter v-if="rowLink"
+					data-cy="openRowBtn"
+					:to="rowLink"
+					:close-after-click="true">
+					<template #icon>
+						<OpenInApp :size="20" />
+					</template>
+					{{ t('tables', 'Open row') }}
+				</NcActionRouter>
 				<NcActionButton v-if="config.canEditRows"
 					data-cy="editRowBtn"
 					:close-after-click="true"
@@ -64,7 +73,8 @@
 </template>
 
 <script>
-import { NcCheckboxRadioSwitch, NcActions, NcActionButton } from '@nextcloud/vue'
+import { NcCheckboxRadioSwitch, NcActions, NcActionButton, NcActionRouter } from '@nextcloud/vue'
+import OpenInApp from 'vue-material-design-icons/OpenInApp.vue'
 import ContentCopy from 'vue-material-design-icons/ContentCopy.vue'
 import Pencil from 'vue-material-design-icons/PencilOutline.vue'
 import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
@@ -81,6 +91,8 @@ export default {
 	components: {
 		NcActions,
 		NcActionButton,
+		NcActionRouter,
+		OpenInApp,
 		ContentCopy,
 		Pencil,
 		TrashCanOutline,
@@ -88,6 +100,10 @@ export default {
 	},
 
 	mixins: [activityMixin],
+	inject: {
+		// Where a row opens on its own page, given {isView, elementId, rowId}; null when it has none
+		tablesRowLink: { default: null },
+	},
 	props: {
 		row: {
 			type: Object,
@@ -133,6 +149,9 @@ export default {
 		'update-row-selection',
 	],
 	computed: {
+		rowLink() {
+			return this.tablesRowLink?.({ isView: this.isView, elementId: this.elementId, rowId: this.row.id }) ?? null
+		},
 		getSelection: {
 			get: () => { return this.selected },
 			set: () => { alert('updating selection') },

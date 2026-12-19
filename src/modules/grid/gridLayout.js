@@ -500,6 +500,23 @@ export function detailRowTarget(page, nodes, rowId) {
 }
 
 /**
+ * The detail page of an application that shows rows of a table.
+ *
+ * @param {object} context the application, with its pages and nodes
+ * @param {number} tableId the table
+ * @return {object|null} the first detail page bound to that table, as listed in the application
+ */
+export function detailPageForTable(context, tableId) {
+	return contextPages(context).find(page => {
+		if (!isDetailPage(page) || !page.node_rel_id) {
+			return false
+		}
+		const target = nodeTarget(context.nodes?.[page.node_rel_id])
+		return target?.type === 'table' && target.id === tableId
+	}) ?? null
+}
+
+/**
  * @param {object} page a page as the API returns it, or as listed in an application
  * @return {string} its title; the start page is called Home until it gets one, and any
  *                  other page without one goes by its slug
