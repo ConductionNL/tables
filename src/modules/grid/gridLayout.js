@@ -541,6 +541,39 @@ export function rowTitle(row, columns, titleColumnId) {
 }
 
 /**
+ * The fields of a row as label and value, in the order of the columns.
+ *
+ * @param {object|null} row the row as api/2 returns it, with data as a list of {columnId, value}
+ * @param {Array} columns the columns of its table
+ * @return {Array<{key: string, label: string, value: string}>} one item per column
+ */
+export function rowFields(row, columns) {
+	const cells = new Map((row?.data ?? []).map(cell => [cell?.columnId, cell]))
+	return (columns ?? []).filter(column => column.id > 0).map(column => {
+		const cell = cells.get(column.id)
+		const empty = !cell || cell.value === null || cell.value === undefined || cell.value === ''
+		const value = empty ? '' : String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
+		return { key: 'column-' + column.id, label: column.title, value }
+	})
+}
+
+/**
+ * Who made a row and when, and who changed it last and when.
+ *
+ * @param {object|null} row the row as api/2 returns it
+ * @return {Array<{key: string, label: string, value: string}>} the metadata items
+ */
+export function rowMetadata(row) {
+	return [
+		{ key: 'id', label: t('tables', 'ID'), value: row?.id ? String(row.id) : '' },
+		{ key: 'createdBy', label: t('tables', 'Created by'), value: row?.createdBy ?? '' },
+		{ key: 'createdAt', label: t('tables', 'Created at'), value: row?.createdAt ?? '' },
+		{ key: 'lastEditBy', label: t('tables', 'Last edited by'), value: row?.lastEditBy ?? '' },
+		{ key: 'lastEditAt', label: t('tables', 'Last edited at'), value: row?.lastEditAt ?? '' },
+	]
+}
+
+/**
  * @param {object} page a page as the API returns it, or as listed in an application
  * @return {string} its title; the start page is called Home until it gets one, and any
  *                  other page without one goes by its slug
