@@ -57,4 +57,46 @@ test.describe('Object table widget', () => {
 		await expect(page).toHaveURL(new RegExp(`/application/${contextId}/page/${pageId}/row/\\d+$`))
 		await expect(page.locator('[data-cy="editRowModal"]').getByRole('textbox').first()).toHaveValue('Case 01')
 	})
+
+	test('A card grid shows a title, a subtitle and an image per row and opens a row', async ({ userPage: { page, user } }) => {
+		const tableId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/tables?format=json`, data: { title: 'card grid products' } })).json()).ocs.data.id
+		const name = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/columns/text?format=json`, data: { baseNodeId: tableId, baseNodeType: 'table', title: 'Name', subtype: 'line' } })).json()).ocs.data.id
+		const maker = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/columns/text?format=json`, data: { baseNodeId: tableId, baseNodeType: 'table', title: 'Maker', subtype: 'line' } })).json()).ocs.data.id
+		const picture = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/columns/text?format=json`, data: { baseNodeId: tableId, baseNodeType: 'table', title: 'Picture', subtype: 'link', textAllowedPattern: 'url' } })).json()).ocs.data.id
+		// a link column only takes http(s) addresses; the logo of the server under test stands in for a product picture
+		const logo = new URL('/core/img/logo/logo.png', String(test.info().project.use.baseURL)).href
+		for (const [product, by] of [['Chair', 'Oak & Co'], ['Desk', 'Pine Ltd'], ['Lamp', 'Bright']]) {
+			await ocsRequest(page.request, user, { method: 'POST', url: `${API}/tables/${tableId}/rows?format=json`, data: { data: { [name]: product, [maker]: by, [picture]: JSON.stringify({ title: product, value: logo, providerId: 'url' }) } } })
+		}
+		const contextId = (await (await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `${API}/contexts?format=json`,
+			data: { name: 'card grid', iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
+		})).json()).ocs.data.id
+		const nodeRelId = Number(Object.keys((await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}?format=json` })).json()).ocs.data.nodes)[0])
+		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages?format=json`, data: { title: 'Products' } })).json()).ocs.data.id
+		const saved = await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'cardgrid', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 8, source: { nodeRelId }, settings: { titleField: String(name), subtitleField: String(maker), imageField: String(picture), sort: String(name), pageSize: '10' } },
+				],
+			},
+		})
+		expect(saved.ok()).toBe(true)
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+
+		const cards = page.locator('[data-cy="cardGridCard"]')
+		await expect(cards).toHaveCount(3, { timeout: 30000 })
+		await expect(cards.first()).toContainText('Chair')
+		await expect(cards.first()).toContainText('Oak & Co')
+		await expect(cards.first().locator('img')).toHaveAttribute('src', logo)
+
+		await cards.nth(1).focus()
+		await page.keyboard.press('Enter')
+		await expect(page).toHaveURL(new RegExp(`/application/${contextId}/page/${pageId}/row/\\d+$`))
+		await expect(page.locator('[data-cy="editRowModal"]').getByRole('textbox').first()).toHaveValue('Desk')
+	})
 })

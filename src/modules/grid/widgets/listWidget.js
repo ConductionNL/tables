@@ -3,7 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import axios from '@nextcloud/axios'
+import { emit } from '@nextcloud/event-bus'
 import { generateUrl } from '@nextcloud/router'
+import { useTablesStore } from '../../../store/store.js'
+import { parseCol } from '../../../shared/components/ncTable/mixins/columnParser.js'
 
 /**
  * @param {{type: string, id: number}} target the table or view
@@ -105,4 +108,58 @@ export function openRowLocation(route, rowId, detailPage = null) {
 		return { name: 'contextRow', params: { contextId, rowId } }
 	}
 	return { name: 'contextPageRow', params: { contextId, pageId, rowId } }
+}
+
+/**
+ * The title, subtitle and image of a card for a row, from the columns its settings name. The
+ * title falls back to the first column. The image is the address in a link column, kept only
+ * when it is an http(s) or a relative address.
+ *
+ * @param {object} row a row of the listing
+ * @param {Array} columns the columns of the source
+ * @param {{titleField: string, subtitleField: string, imageField: string}} settings the widget's settings
+ * @return {{title: string, subtitle: string, image: string}} the card
+ */
+export function cardOf(row, columns, settings) {
+	const named = name => chosenColumns(columns, name, 0)[0] ?? null
+	const titleColumn = named(settings.titleField) ?? columns[0] ?? null
+	const subtitleColumn = named(settings.subtitleField)
+	const imageColumn = named(settings.imageField)
+	const image = imageColumn ? cellText(row, imageColumn) : ''
+	const rawImage = imageColumn ? (row.data ?? []).find(cell => cell.columnId === imageColumn.id)?.value : null
+	let address = typeof rawImage === 'string' && rawImage.startsWith('{') ? '' : image
+	if (typeof rawImage === 'string' && rawImage.startsWith('{')) {
+		try {
+			address = JSON.parse(rawImage).value ?? ''
+		} catch (e) {
+			address = ''
+		}
+	}
+	return {
+		title: titleColumn ? cellText(row, titleColumn) : '#' + row.id,
+		subtitle: subtitleColumn ? cellText(row, subtitleColumn) : '',
+		image: /^(https?:\/\/|\/)/.test(address) ? address : '',
+	}
+}
+
+/**
+ * Opens a row of a list widget: at the row's address on the page, in the row modal the table
+ * views use. A detail page for the table takes its place once there is one.
+ *
+ * @param {object} router the router
+ * @param {object} route the current route
+ * @param {{type: string, id: number}} target the table or view
+ * @param {object} row the row of the listing
+ * @param {Array} columns the columns of the source
+ */
+export function openRow(router, route, target, row, columns) {
+	router.push(openRowLocation(route, row.id)).catch(() => {})
+	const store = useTablesStore()
+	const isView = target.type === 'view'
+	emit('tables:row:edit', {
+		row,
+		columns: columns.map(parseCol),
+		isView,
+		element: isView ? store.getView(target.id) : store.getTable(target.id),
+	})
 }

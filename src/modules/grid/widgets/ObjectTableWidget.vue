@@ -55,11 +55,8 @@
 <script>
 import { NcButton, NcEmptyContent } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
-import { emit } from '@nextcloud/event-bus'
-import { useTablesStore } from '../../../store/store.js'
-import { parseCol } from '../../../shared/components/ncTable/mixins/columnParser.js'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
-import { cellText, chosenColumns, fetchColumns, nextSort, openRowLocation } from './listWidget.js'
+import { cellText, chosenColumns, fetchColumns, nextSort, openRow } from './listWidget.js'
 
 /**
  * A light, read-only list of the rows of a table or view with the columns chosen in its
@@ -158,16 +155,7 @@ export default {
 			return this.go(1)
 		},
 		open(row) {
-			this.$router.push(openRowLocation(this.$route, row.id)).catch(() => {})
-			// the row modal the table views use; a detail page for the table takes its place once there is one
-			const store = useTablesStore()
-			const isView = this.target.type === 'view'
-			emit('tables:row:edit', {
-				row,
-				columns: this.columns.map(parseCol),
-				isView,
-				element: isView ? store.getView(this.target.id) : store.getTable(this.target.id),
-			})
+			openRow(this.$router, this.$route, this.target, row, this.columns)
 		},
 	},
 }

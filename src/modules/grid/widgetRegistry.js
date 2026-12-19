@@ -8,6 +8,7 @@ import DataWidget from './widgets/DataWidget.vue'
 import TablesWidget from './widgets/TablesWidget.vue'
 import TabsWidget from './widgets/TabsWidget.vue'
 import ObjectTableWidget from './widgets/ObjectTableWidget.vue'
+import CardGridWidget from './widgets/CardGridWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -15,6 +16,7 @@ export const WIDGET_TYPE_DATA = 'data'
 export const WIDGET_TYPE_TABLES = 'tables'
 export const WIDGET_TYPE_TABS = 'tabs'
 export const WIDGET_TYPE_OBJECT_TABLE = 'objecttable'
+export const WIDGET_TYPE_CARD_GRID = 'cardgrid'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -28,6 +30,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_TABLES]: TablesWidget,
 	[WIDGET_TYPE_TABS]: TabsWidget,
 	[WIDGET_TYPE_OBJECT_TABLE]: ObjectTableWidget,
+	[WIDGET_TYPE_CARD_GRID]: CardGridWidget,
 }
 
 /**
