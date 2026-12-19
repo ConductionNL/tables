@@ -10818,6 +10818,7 @@ export interface operations {
                                 readonly bucket: string | null;
                                 readonly groups: readonly {
                                     readonly keys: readonly (string | null)[];
+                                    readonly labels: readonly (string | null)[];
                                     readonly value: (number) | null;
                                 }[];
                                 /** Format: int64 */

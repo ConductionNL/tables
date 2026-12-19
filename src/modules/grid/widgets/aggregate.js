@@ -70,7 +70,7 @@ export function periodBounds(period, now = new Date()) {
  * @param {{aggregate: string, field: string, filter: Array}} settings what to compute
  * @param {string[]} groupBy one or two fields to group by
  * @param {string|null} bucket day, week, month or year for the dates of the first field
- * @return {Promise<Array<{keys: Array<string|null>, value: number|null}>>} the groups
+ * @return {Promise<Array<{keys: Array<string|null>, labels: Array<string|null>, value: number|null}>>} the groups
  */
 export async function fetchGrouped(target, settings, groupBy, bucket = null) {
 	const collection = target.type === 'view' ? 'views' : 'tables'

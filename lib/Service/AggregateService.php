@@ -16,6 +16,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\RowListQuery;
+use OCP\IUserManager;
 
 /**
  * One number over the rows of a table or view that a user may read: how many rows match,
@@ -42,16 +43,19 @@ class AggregateService {
 		private readonly RowService $rowService,
 		private readonly ColumnService $columnService,
 		private readonly RowQueryResolver $rowQueryResolver,
+		private readonly IUserManager $userManager,
 	) {
 	}
 
 	/**
 	 * The value per group of rows: rows grouped by one or two fields, the first of which may be
 	 * a date put in buckets of a day, week, month or year for a timeseries. A group is keyed by
-	 * the values as stored; an empty cell is a group of its own with a null key.
+	 * the values as stored; an empty cell is a group of its own with a null key. Each key comes
+	 * with a label to show: the option label of a selection, the display name of a user or group,
+	 * the bucket or the value itself otherwise.
 	 *
 	 * @param list<string> $groupBy technical names, column ids or meta fields
-	 * @return array{aggregate: string, field: ?string, groupBy: list<string>, bucket: ?string, groups: list<array{keys: list<?string>, value: int|float|null}>, rows: int}
+	 * @return array{aggregate: string, field: ?string, groupBy: list<string>, bucket: ?string, groups: list<array{keys: list<?string>, labels: list<?string>, value: int|float|null}>, rows: int}
 	 * @throws BadRequestError
 	 * @throws InternalError
 	 * @throws NotFoundError
@@ -75,10 +79,14 @@ class AggregateService {
 
 		$columns = $viewId !== null ? $this->columnService->findAllByView($viewId, $userId) : $this->columnService->findAllByTable((int)$tableId, $userId);
 		$groupIds = array_map(fn (string $name): int => $this->rowQueryResolver->resolveField($name, $columns), $groupBy);
+		$columnsById = [];
+		foreach ($columns as $column) {
+			$columnsById[$column->getId()] = $column;
+		}
 		$fieldId = $field === null ? null : $this->rowQueryResolver->resolveField($field, $columns);
 		$fields = array_values(array_filter([...$groupBy, $field], static fn (?string $name): bool => $name !== null));
 
-		/** @var array<string, array{keys: list<?string>, values: list<float>, count: int}> $groups */
+		/** @var array<string, array{keys: list<?string>, labels: list<?string>, values: list<float>, count: int}> $groups */
 		$groups = [];
 		$offset = 0;
 		do {
@@ -92,16 +100,24 @@ class AggregateService {
 					$cells[$cell['columnId']] = $cell['value'] ?? null;
 				}
 				$keys = [];
+				$values = [];
 				foreach ($groupIds as $position => $columnId) {
-					$key = self::stringKey(self::fieldValue($row, $columnId, $cells));
-					$keys[] = $position === 0 && $bucket !== null && $key !== null ? self::bucket($key, $bucket) : $key;
+					$value = self::fieldValue($row, $columnId, $cells);
+					$key = self::stringKey($value);
+					$isBucket = $position === 0 && $bucket !== null && $key !== null;
+					$keys[] = $isBucket ? self::bucket($key, $bucket) : $key;
+					$values[] = $isBucket ? null : $value;
 				}
 				$hash = json_encode($keys);
 				if (!isset($groups[$hash])) {
 					if (count($groups) >= self::MAX_GROUPS) {
 						throw new BadRequestError('A grouped value returns at most ' . self::MAX_GROUPS . ' groups.');
 					}
-					$groups[$hash] = ['keys' => $keys, 'values' => [], 'count' => 0];
+					$labels = [];
+					foreach ($keys as $position => $key) {
+						$labels[] = $key === null || $values[$position] === null ? $key : $this->label($groupIds[$position], $columnsById[$groupIds[$position]] ?? null, $values[$position], $key);
+					}
+					$groups[$hash] = ['keys' => $keys, 'labels' => $labels, 'values' => [], 'count' => 0];
 				}
 				$groups[$hash]['count']++;
 				$value = $fieldId === null ? null : ($cells[$fieldId] ?? null);
@@ -120,6 +136,7 @@ class AggregateService {
 			'bucket' => $bucket,
 			'groups' => array_values(array_map(static fn (array $group): array => [
 				'keys' => $group['keys'],
+				'labels' => $group['labels'],
 				'value' => $aggregate === self::COUNT ? $group['count'] : self::reduce($aggregate, $group['values']),
 			], $groups)),
 			'rows' => $found['total'],
@@ -138,6 +155,38 @@ class AggregateService {
 			Column::TYPE_META_UPDATED_AT => $row->getLastEditAt(),
 			default => $cells[$columnId] ?? null,
 		};
+	}
+
+	/**
+	 * What a group key reads as: the option labels of a selection, the display names of a
+	 * usergroup cell or of the user who created or last edited the row, the key otherwise.
+	 */
+	private function label(int $columnId, ?Column $column, mixed $value, string $key): string {
+		if ($columnId === Column::TYPE_META_CREATED_BY || $columnId === Column::TYPE_META_UPDATED_BY) {
+			return $this->userManager->getDisplayName($key) ?? $key;
+		}
+		if ($column === null) {
+			return $key;
+		}
+		if ($column->getType() === Column::TYPE_SELECTION && $column->getSubtype() !== Column::SUBTYPE_SELECTION_CHECK) {
+			$optionLabels = [];
+			foreach ($column->getSelectionOptionsCollection() as $option) {
+				$optionLabels[$option->key()] = $option->label();
+			}
+			$ids = is_array($value) ? $value : [$value];
+			$labels = array_map(static fn (mixed $id): string => is_numeric($id) ? ($optionLabels[(int)$id] ?? (string)$id) : (is_scalar($id) ? (string)$id : ''), $ids);
+			return implode(', ', $labels);
+		}
+		if ($column->getType() === Column::TYPE_USERGROUP && is_array($value)) {
+			$names = [];
+			foreach ($value as $entry) {
+				if (is_array($entry) && isset($entry['id'])) {
+					$names[] = (string)($entry['displayName'] ?? $entry['id']);
+				}
+			}
+			return $names === [] ? $key : implode(', ', $names);
+		}
+		return $key;
 	}
 
 	private static function stringKey(mixed $value): ?string {

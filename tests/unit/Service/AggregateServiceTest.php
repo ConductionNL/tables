@@ -17,18 +17,21 @@ use OCA\Tables\Service\AggregateService;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
+use OCP\IUserManager;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 final class AggregateServiceTest extends TestCase {
 	private RowService&MockObject $rowService;
 	private ColumnService&MockObject $columnService;
+	private IUserManager&MockObject $userManager;
 	private AggregateService $service;
 
 	protected function setUp(): void {
 		$this->rowService = $this->createMock(RowService::class);
 		$this->columnService = $this->createMock(ColumnService::class);
-		$this->service = new AggregateService($this->rowService, $this->columnService, new RowQueryResolver());
+		$this->userManager = $this->createMock(IUserManager::class);
+		$this->service = new AggregateService($this->rowService, $this->columnService, new RowQueryResolver(), $this->userManager);
 	}
 
 	private function column(int $id, string $technicalName): Column {
@@ -64,11 +67,45 @@ final class AggregateServiceTest extends TestCase {
 		$result = $this->service->grouped($this->query(), 3, null, 'reader', 'sum', 'price', ['status'], null);
 
 		$this->assertSame([
-			['keys' => ['closed'], 'value' => 5.0],
-			['keys' => ['open'], 'value' => 17.0],
-			['keys' => [null], 'value' => 2.0],
+			['keys' => ['closed'], 'labels' => ['closed'], 'value' => 5.0],
+			['keys' => ['open'], 'labels' => ['open'], 'value' => 17.0],
+			['keys' => [null], 'labels' => [null], 'value' => 2.0],
 		], $result['groups']);
 		$this->assertSame(4, $result['rows']);
+	}
+
+	public function testLabelsASelectionGroupByItsOptionLabel(): void {
+		$status = $this->column(5, 'status');
+		$status->setType(Column::TYPE_SELECTION);
+		$status->setSubtype('');
+		$status->setSelectionOptions(json_encode([['id' => 1, 'label' => 'Open'], ['id' => 2, 'label' => 'Closed']]));
+		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price'), $status]);
+		$this->rowService->method('findPage')->willReturn(['rows' => $this->groupRows([[1, 3], [2, 4], [1, 5], [9, 1]]), 'total' => 4, 'extendColumnIds' => []]);
+
+		$result = $this->service->grouped($this->query(), 3, null, 'reader', 'count', null, ['status'], null);
+
+		$this->assertSame([
+			['keys' => ['1'], 'labels' => ['Open'], 'value' => 2],
+			['keys' => ['2'], 'labels' => ['Closed'], 'value' => 1],
+			['keys' => ['9'], 'labels' => ['9'], 'value' => 1],
+		], $result['groups']);
+	}
+
+	public function testLabelsAUsergroupGroupByDisplayNameAndTheCreatorByUserName(): void {
+		$owner = $this->column(5, 'owner');
+		$owner->setType(Column::TYPE_USERGROUP);
+		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price'), $owner]);
+		$row = new Row2();
+		$row->setId(1);
+		$row->setCreatedBy('alice');
+		$row->setCreatedAt('2026-12-01 10:00:00');
+		$row->setData([['columnId' => 5, 'value' => [['id' => 'bob', 'type' => 0, 'displayName' => 'Bob Jansen']]], ['columnId' => 4, 'value' => 1]]);
+		$this->rowService->method('findPage')->willReturn(['rows' => [$row], 'total' => 1, 'extendColumnIds' => []]);
+		$this->userManager->method('getDisplayName')->with('alice')->willReturn('Alice de Vries');
+
+		$result = $this->service->grouped($this->query(), 3, null, 'reader', 'count', null, ['owner', 'createdBy'], null);
+
+		$this->assertSame(['Bob Jansen', 'Alice de Vries'], $result['groups'][0]['labels']);
 	}
 
 	public function testCountsPerMonthOfCreationAndStatus(): void {
@@ -82,8 +119,8 @@ final class AggregateServiceTest extends TestCase {
 		$result = $this->service->grouped($this->query(), null, 8, 'reader', 'count', null, ['createdAt', 'status'], 'month');
 
 		$this->assertSame([
-			['keys' => ['2026-11', 'open'], 'value' => 2],
-			['keys' => ['2026-12', 'closed'], 'value' => 1],
+			['keys' => ['2026-11', 'open'], 'labels' => ['2026-11', 'open'], 'value' => 2],
+			['keys' => ['2026-12', 'closed'], 'labels' => ['2026-12', 'closed'], 'value' => 1],
 		], $result['groups']);
 	}
 

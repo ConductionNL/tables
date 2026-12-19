@@ -69,7 +69,7 @@ class RowOCSControllerTest extends TestCase {
 			new RowObjectXmlShaper(),
 			new RowQueryResolver(),
 			new RowRelationExtender($this->rowService, $this->rowObjectSerializer),
-			new AggregateService($this->rowService, $this->createMock(ColumnService::class), new RowQueryResolver()),
+			new AggregateService($this->rowService, $this->createMock(ColumnService::class), new RowQueryResolver(), $this->createMock(\OCP\IUserManager::class)),
 		);
 	}
 

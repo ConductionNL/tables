@@ -240,7 +240,7 @@ class RowOCSController extends AOCSController {
 	 * @param array<string, string|array<string, string>>|null $filter Filters as for the rows listing
 	 * @param string|null $groupBy One or two comma separated technical names, column ids or meta fields; with it the value is given per group of rows instead of once
 	 * @param 'day'|'week'|'month'|'year'|null $bucket Puts the dates of the first groupBy field in buckets, for a timeseries
-	 * @return DataResponse<Http::STATUS_OK, array{aggregate: string, field: ?string, value: int|float|null, rows: int}|array{aggregate: string, field: ?string, groupBy: list<string>, bucket: ?string, groups: list<array{keys: list<?string>, value: int|float|null}>, rows: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{aggregate: string, field: ?string, value: int|float|null, rows: int}|array{aggregate: string, field: ?string, groupBy: list<string>, bucket: ?string, groups: list<array{keys: list<?string>, labels: list<?string>, value: int|float|null}>, rows: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Value returned
 	 * 400: Invalid query parameters, or the table or view is federated
