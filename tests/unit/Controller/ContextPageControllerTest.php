@@ -109,7 +109,8 @@ class ContextPageControllerTest extends TestCase {
 		$response = $this->controller->widgetTypes();
 
 		$this->assertSame(['header', 'text', 'data', 'tables', 'tabs'], array_column($response->getData(), 'type'));
-		$this->assertSame('{}', json_encode($response->getData()[2]['settings']), 'a type without settings has an empty object');
+		$this->assertSame('{}', json_encode($response->getData()[3]['settings']), 'a type without settings has an empty object');
+		$this->assertSame('50', $response->getData()[2]['settings']['pageSize']['default']);
 		$this->assertIsArray($response->getData()[0]['settings']);
 	}
 }
