@@ -107,6 +107,36 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	}
 
 	/**
+	 * [api v2] Delete a column
+	 *
+	 * Removes the column's cells, its place in views and the column itself in one
+	 * transaction.
+	 *
+	 * @param int $id Column ID
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column deleted
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function destroy(int $id): DataResponse {
+		try {
+			return new DataResponse($this->service->delete($id, false, $this->userId)->jsonSerialize());
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError $e) {
+			return $this->handleError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Create new numbered column
 	 *
 	 * Specify a subtype to use any special numbered column

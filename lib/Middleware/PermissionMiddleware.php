@@ -9,6 +9,7 @@ namespace OCA\Tables\Middleware;
 
 use InvalidArgumentException;
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -17,6 +18,8 @@ use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Middleware;
 use OCP\AppFramework\OCS\OCSForbiddenException;
@@ -31,6 +34,7 @@ class PermissionMiddleware extends Middleware {
 		private readonly IRequest $request,
 		private readonly ?string $userId,
 		private readonly ContextService $contextService,
+		private readonly ColumnMapper $columnMapper,
 	) {
 	}
 
@@ -69,6 +73,11 @@ class PermissionMiddleware extends Middleware {
 		$nodeId = (int)$nodeId;
 
 		$nodeType = $attribute->getType() ?? $this->request->getParam($attribute->getTypeParam()) ?? $attribute->getTypeParam();
+		if ($nodeType === 'column') {
+			// a column is checked as the table it belongs to
+			$nodeId = $this->tableIdOfColumn($nodeId);
+			$nodeType = Application::NODE_TYPE_TABLE;
+		}
 		$isContext = false;
 		if (!is_numeric($nodeType)) {
 			if ($nodeType === 'context') {
@@ -111,6 +120,20 @@ class PermissionMiddleware extends Middleware {
 				&& $this->assertUpdatePermissions($nodeType, $nodeId)
 				&& $this->assertDeletePermissions($nodeType, $nodeId),
 		};
+	}
+
+	/**
+	 * @throws NotFoundError when the column does not exist
+	 * @throws InternalError
+	 */
+	private function tableIdOfColumn(int $columnId): int {
+		try {
+			return $this->columnMapper->find($columnId)->getTableId();
+		} catch (DoesNotExistException) {
+			throw new NotFoundError();
+		} catch (MultipleObjectsReturnedException|\OCP\DB\Exception $e) {
+			throw new InternalError('Column ' . $columnId . ' could not be read', 0, $e);
+		}
 	}
 
 	/**
