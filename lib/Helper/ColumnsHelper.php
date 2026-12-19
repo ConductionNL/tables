@@ -14,6 +14,21 @@ use OCP\Server;
 
 class ColumnsHelper {
 
+	/**
+	 * The column type whose cell table holds cells of `$type`: json cells are stored as
+	 * text, every other type has its own table.
+	 */
+	public static function storageType(string $type): string {
+		return $type === Column::TYPE_JSON ? Column::TYPE_TEXT : $type;
+	}
+
+	/**
+	 * The name of the table that holds the cells of a column of `$type`.
+	 */
+	public static function cellTable(string $type): string {
+		return 'tables_row_cells_' . self::storageType($type);
+	}
+
 	public array $columns = [
 		Column::TYPE_TEXT,
 		Column::TYPE_NUMBER,
