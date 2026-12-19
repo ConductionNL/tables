@@ -1,0 +1,78 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { type APIRequestContext } from '@playwright/test'
+import { test, expect } from '../support/fixtures'
+import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
+import { login } from '../support/login'
+
+/**
+ * Page actions of the kind "open page": a member clicks the button and lands on the page,
+ * a member who may only read cannot change the actions, and deleting the target page
+ * removes its action.
+ */
+
+const API = '/ocs/v2.php/apps/tables/api/2/contexts'
+
+async function ocsData(request: APIRequestContext, user: TestUser, method: string, url: string, data?: Record<string, unknown>) {
+	const res = await ocsRequest(request, user, { method, url: url + (url.includes('?') ? '&' : '?') + 'format=json', data })
+	return (await res.json()).ocs.data
+}
+
+test.describe('Page actions: open page', () => {
+	test('a member opens a page with an action; a reader cannot change actions', async ({ browser, playwright, baseURL }) => {
+		const admin = await playwright.request.newContext({ baseURL })
+		const manager = await createRandomUser(admin)
+		const reader = await createRandomUser(admin)
+		const asManager = await playwright.request.newContext({ baseURL })
+		const asReader = await playwright.request.newContext({ baseURL })
+
+		const app = await ocsData(asManager, manager, 'POST', API, { name: 'Actions', iconName: 'star', description: '' })
+		await ocsRequest(asManager, manager, {
+			method: 'POST',
+			url: '/index.php/apps/tables/api/1/shares',
+			data: { nodeId: app.id, nodeType: 'context', receiver: reader.userId, receiverType: 'user', permissionRead: true, displayMode: 2 },
+		})
+		const intake = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Intake', slug: 'intake' })
+		const report = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Report', slug: 'report' })
+		const stored = await ocsData(asManager, manager, 'PUT', `${API}/${app.id}/pages/${intake.id}/actions`, {
+			actions: [{ id: 'report', label: 'Open the report', icon: null, kind: 'open_page', settings: { page: 'report' } }],
+		})
+		expect(stored.map((a: { id: string }) => a.id)).toEqual(['report'])
+
+		const res = await asReader.put(`${API}/${app.id}/pages/${intake.id}/actions?format=json`, {
+			headers: { 'OCS-APIRequest': 'true', Authorization: 'Basic ' + Buffer.from(`${reader.userId}:${reader.password}`).toString('base64') },
+			data: { actions: [] },
+		})
+		expect(res.status()).toBe(403)
+
+		for (const width of [1280, 360]) {
+			const context = await browser.newContext({ baseURL, viewport: { width, height: 800 } })
+			const page = await context.newPage()
+			await login(page, reader)
+			await page.goto(`/index.php/apps/tables/#/application/${app.id}/page/${intake.id}`)
+			const button = page.locator('[data-cy="pageAction-report"]')
+			await expect(button).toBeVisible({ timeout: 30000 })
+			const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+			expect(overflow).toBeLessThanOrEqual(0)
+			await page.screenshot({ path: `screenshots/proto-3454/reader-${width}.png` })
+			// keyboard alone
+			await button.focus()
+			await page.keyboard.press('Enter')
+			await expect(page).toHaveURL(new RegExp(`/application/${app.id}/page/${report.id}$`))
+			await expect(page.locator('[data-cy="gridPageTitle"]')).toContainText('Report')
+			await context.close()
+		}
+
+		// deleting the page the action opens removes the action
+		await ocsData(asManager, manager, 'DELETE', `${API}/${app.id}/pages/${report.id}`)
+		const after = await ocsData(asManager, manager, 'GET', `${API}/${app.id}/pages/${intake.id}`)
+		expect(after.actions).toEqual([])
+
+		for (const context of [admin, asManager, asReader]) {
+			await context.dispose()
+		}
+	})
+})
