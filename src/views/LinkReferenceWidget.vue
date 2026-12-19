@@ -9,16 +9,24 @@
 				:size="50" />
 			<IconView v-if="getType === 'view'"
 				:size="50" />
+			<IconRow v-if="getType === 'row'"
+				:size="50" />
 		</div>
 		<div class="tables-table--info">
 			<div class="line">
 				<strong>
 					<a :href="richObject.link" target="_blank">
-						{{ richObject.emoji + ' ' + richObject.title }}
+						{{ getType === 'row' ? richObject.title : richObject.emoji + ' ' + richObject.title }}
 					</a>
 				</strong>
 			</div>
-			<div class="details">
+			<div v-if="getType === 'row'" class="details">
+				{{ (richObject.emoji ? richObject.emoji + ' ' : '') + richObject.tableTitle }}&nbsp;
+				<NcUserBubble v-if="richObject.ownership"
+					:user="richObject.ownership"
+					:display-name="richObject.ownerDisplayName" />
+			</div>
+			<div v-else class="details">
 				<NcUserBubble :user="richObject.ownership"
 					:display-name="richObject.ownerDisplayName" />&nbsp;
 				<NcCounterBubble :count="richObject.rowsCount" />
@@ -33,6 +41,7 @@
 <script>
 import IconTables from '../shared/assets/icons/IconTables.vue'
 import IconView from 'vue-material-design-icons/Text.vue'
+import IconRow from 'vue-material-design-icons/CardTextOutline.vue'
 import { NcUserBubble, NcCounterBubble } from '@nextcloud/vue'
 import { translatePlural as n } from '@nextcloud/l10n'
 
@@ -41,6 +50,7 @@ export default {
 	components: {
 		IconTables,
 		IconView,
+		IconRow,
 		NcUserBubble,
 		NcCounterBubble,
 	},
