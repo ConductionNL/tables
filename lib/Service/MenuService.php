@@ -24,8 +24,10 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
+use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\MenuOrderEntry;
 use OCA\Tables\Model\MenuTarget;
 use OCA\Tables\ResponseDefinitions;
@@ -34,6 +36,7 @@ use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
+use OCP\IGroupManager;
 use OCP\IL10N;
 
 /**
@@ -65,6 +68,8 @@ class MenuService {
 		private readonly ViewMapper $viewMapper,
 		private readonly IDBConnection $dbc,
 		private readonly IL10N $l10n,
+		private readonly IGroupManager $groupManager,
+		private readonly UserHelper $userHelper,
 	) {
 	}
 
@@ -80,7 +85,11 @@ class MenuService {
 	public function findAll(int $contextId, string $userId): array {
 		$context = $this->contextMapper->findById($contextId, $userId);
 		$manager = $this->permissionsService->canManageContext($context, $userId);
-		$items = $this->visibleItems($context, $this->menuItemMapper->findByContextId($contextId), $manager);
+		$items = $this->menuItemMapper->findByContextId($contextId);
+		if (!$manager) {
+			$items = $this->itemsForGroupsOf($items, $userId);
+		}
+		$items = $this->visibleItems($context, $items, $manager);
 		$menu = $this->serialize($context, $items, $manager);
 		if (!$manager) {
 			$menu = self::forReader($menu);
@@ -159,6 +168,53 @@ class MenuService {
 
 			$this->menuItemMapper->update($item);
 			return $this->serializeOne($context, $item);
+		}, $this->dbc);
+	}
+
+	/**
+	 * Limits an item to groups, or with null or an empty list shows it to everyone again.
+	 * Every group must exist. The groups hide the item from who is in none of them; they
+	 * never grant access to what it opens.
+	 *
+	 * @param mixed $groups list of group ids, or null
+	 * @return TablesMenuItem
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws Exception
+	 */
+	public function setGroups(int $contextId, int $itemId, mixed $groups, string $userId): array {
+		$groups = GroupVisibility::normalize($groups);
+		foreach ($groups ?? [] as $groupId) {
+			if (!$this->groupManager->groupExists($groupId)) {
+				throw new BadRequestError('Group ' . $groupId . ' does not exist');
+			}
+		}
+		return $this->atomic(function () use ($contextId, $itemId, $groups, $userId): array {
+			$this->lockApplication($contextId);
+			[$item, $context] = $this->getItem($contextId, $itemId, $userId);
+			$item->setGroupsList($groups);
+			$this->menuItemMapper->update($item);
+			return $this->serializeOne($context, $item);
+		}, $this->dbc);
+	}
+
+	/**
+	 * Takes a deleted group out of every item limited to it, in one transaction. An item
+	 * whose last group goes is shown to everyone again, as before it was limited.
+	 *
+	 * @throws Exception
+	 */
+	public function removeGroup(string $groupId): void {
+		$this->atomic(function () use ($groupId): void {
+			foreach ($this->menuItemMapper->findLimitedToGroup($groupId) as $item) {
+				$groups = $item->getGroupsList();
+				if ($groups === null || !in_array($groupId, $groups, true)) {
+					continue;
+				}
+				$item->setGroupsList(GroupVisibility::without($groups, $groupId));
+				$this->menuItemMapper->update($item);
+			}
 		}, $this->dbc);
 	}
 
@@ -721,6 +777,7 @@ class MenuService {
 				'icon' => $item->getIcon(),
 				'description' => $item->getDescription(),
 				'target' => $item->getTarget(),
+				'groups' => $item->getGroupsList(),
 			];
 		}
 		return $menu;
@@ -795,7 +852,31 @@ class MenuService {
 	 */
 	private static function forReader(array $menu): array {
 		$parentIds = array_flip(array_filter(array_column($menu, 'parentId')));
-		return array_values(array_filter($menu, static fn (array $item): bool => $item['target'] !== null || isset($parentIds[$item['id']])));
+		$menu = array_values(array_filter($menu, static fn (array $item): bool => $item['target'] !== null || isset($parentIds[$item['id']])));
+		foreach ($menu as &$item) {
+			unset($item['groups']);
+		}
+		return $menu;
+	}
+
+	/**
+	 * The items a user who does not manage the application may see by their groups: an
+	 * item without groups, or with a group the user is a member of, and not inside a group
+	 * item the user may not see. The groups come from the server, never from the request.
+	 *
+	 * @param list<MenuItem> $items
+	 * @return list<MenuItem>
+	 */
+	private function itemsForGroupsOf(array $items, string $userId): array {
+		$userGroupIds = $this->userHelper->getGroupIdsForUser($userId) ?? [];
+		$hidden = [];
+		foreach ($items as $item) {
+			if (!GroupVisibility::allows($item->getGroupsList(), $userGroupIds)) {
+				$hidden[$item->getId()] = true;
+			}
+		}
+		return array_values(array_filter($items, static fn (MenuItem $item): bool => !isset($hidden[$item->getId()])
+			&& ($item->getParentId() === null || !isset($hidden[$item->getParentId()]))));
 	}
 
 	/**

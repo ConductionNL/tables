@@ -54,6 +54,21 @@ class MenuItemMapper extends QBMapper {
 	}
 
 	/**
+	 * The items, of any application, whose groups may name a group. The JSON list is
+	 * matched as text, so callers check the decoded list.
+	 *
+	 * @return list<MenuItem>
+	 * @throws Exception
+	 */
+	public function findLimitedToGroup(string $groupId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->like('visible_groups', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter(json_encode($groupId, JSON_THROW_ON_ERROR)) . '%')));
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * Moves the items of a group of an application to the top level.
 	 *
 	 * @throws Exception

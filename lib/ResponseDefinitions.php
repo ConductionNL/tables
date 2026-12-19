@@ -383,6 +383,7 @@ namespace OCA\Tables;
  *   icon: ?string,
  *   description: ?string,
  *   target: TablesMenuTarget|null,
+ *   groups?: list<string>|null,
  * }
  *
  * @psalm-type TablesMenuSchemeTarget = array{page: string}|array{table: string}|array{view: string}|array{url: string}
