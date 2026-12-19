@@ -46,6 +46,7 @@
 
 		<ContextPageForm :show-modal="pageFormOpen"
 			:page="pageBeingEdited"
+			:context="activeContext"
 			:pending="pageFormPending"
 			@close="closePageForm"
 			@submit="submitPageForm" />
@@ -159,7 +160,7 @@ export default {
 
 	methods: {
 		pageTabId,
-		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'deleteContextPage']),
+		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'setContextPageActions', 'deleteContextPage']),
 		contextSignature() {
 			const ctx = this.activeContext
 			return ctx ? `${ctx.id}:${Object.keys(ctx.nodes || {}).sort().join(',')}` : null
@@ -300,8 +301,9 @@ export default {
 		 * Adds a grid page and opens it, or saves the details of the page being edited.
 		 *
 		 * @param {{title: string, icon: string, slug?: string, description: string}} data the page fields
+		 * @param {object[]|undefined} actions the actions of the page, when they changed
 		 */
-		async submitPageForm(data) {
+		async submitPageForm(data, actions) {
 			const editing = this.pageBeingEdited
 			this.pageFormPending = true
 			let page
@@ -309,6 +311,9 @@ export default {
 				page = editing
 					? await this.updateContextPage({ contextId: this.activeContextId, pageId: editing.id, data })
 					: await this.createContextPage({ contextId: this.activeContextId, data })
+				if (page && editing && actions !== undefined) {
+					page = await this.setContextPageActions({ contextId: this.activeContextId, pageId: editing.id, actions })
+				}
 			} finally {
 				this.pageFormPending = false
 			}

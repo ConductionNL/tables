@@ -75,4 +75,31 @@ test.describe('Page actions: open page', () => {
 			await context.dispose()
 		}
 	})
+
+	test('a manager adds an action in the page details dialog', async ({ userPage: { page, user: manager }, playwright, baseURL }) => {
+		const asManager = await playwright.request.newContext({ baseURL })
+		const app = await ocsData(asManager, manager, 'POST', API, { name: 'Editor', iconName: 'star', description: '' })
+		const intake = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Intake', slug: 'intake' })
+		await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Report', slug: 'report' })
+
+		await page.goto(`/index.php/apps/tables/#/application/${app.id}/page/${intake.id}`)
+		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
+		await page.locator('[data-cy="gridPageActions"] button').first().click()
+		await page.locator('[data-cy="gridPageEditDetails"]').click()
+		const dialog = page.locator('[data-cy="contextPageForm"]')
+		await dialog.locator('[data-cy="pageActionAdd"]').click()
+		const row = dialog.locator('[data-cy="pageActionRow-0"]')
+		await row.getByLabel('Label').fill('Go to the report')
+		await row.locator('.vs__selected, input').last().click()
+		await page.locator('.vs__dropdown-option', { hasText: 'Report' }).click()
+		await page.screenshot({ path: 'screenshots/proto-3454/editor-1280.png' })
+		await dialog.locator('[data-cy="contextPageSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = await ocsData(asManager, manager, 'GET', `${API}/${app.id}/pages/${intake.id}`)
+		expect(saved.actions).toEqual([{ id: 'action-1', label: 'Go to the report', icon: null, kind: 'open_page', settings: { page: 'report' } }])
+		await expect(page.locator('[data-cy="pageAction-action-1"]')).toBeVisible()
+
+		await asManager.dispose()
+	})
 })
