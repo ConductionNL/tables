@@ -9,16 +9,24 @@ import { createRandomUser, type TestUser } from '../support/api'
 import { login } from '../support/login'
 
 /**
- * An OCS call as the given user.
+ * An OCS call as the given user. Each user gets a request context of their own: a context keeps
+ * the session cookie of its first call, which would otherwise win over the basic auth of the next.
  *
- * @param request request context
+ * @param baseURL base URL of the instance
  * @param user the caller
  * @param method HTTP method
  * @param path path below /ocs/v2.php/apps/tables
  * @param data JSON body
  */
-async function ocs(request: APIRequestContext, user: TestUser, method: string, path: string, data?: unknown) {
-	const res = await request.fetch('/ocs/v2.php/apps/tables' + path, {
+const userContexts = new Map<string, APIRequestContext>()
+
+async function ocs(baseURL: string | undefined, user: TestUser, method: string, path: string, data?: unknown) {
+	let context = userContexts.get(user.userId)
+	if (!context) {
+		context = await apiRequest.newContext({ baseURL })
+		userContexts.set(user.userId, context)
+	}
+	const res = await context.fetch('/ocs/v2.php/apps/tables' + path, {
 		method,
 		headers: {
 			'OCS-APIRequest': 'true',
@@ -33,16 +41,18 @@ async function ocs(request: APIRequestContext, user: TestUser, method: string, p
 test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 	test('two users see the lock, a refused save and the activity', async ({ browser, baseURL, userPage: { page, user: owner } }) => {
 		// API calls run outside the browsers, so no session cookie overrides the basic auth.
+		const adminRequest = await apiRequest.newContext({ baseURL })
+		const other = await createRandomUser(adminRequest)
+		await adminRequest.dispose()
 		const request = await apiRequest.newContext({ baseURL })
-		const other = await createRandomUser(request)
 
-		const table = (await ocs(request, owner, 'POST', '/api/2/tables', { title: 'Cases' })).body.ocs.data
-		const column = (await ocs(request, owner, 'POST', '/api/2/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Status', subtype: 'line' })).body.ocs.data
-		const row = (await ocs(request, owner, 'POST', `/api/2/tables/${table.id}/rows`, { data: { [column.id]: 'new' } })).body.ocs.data
-		await ocs(request, owner, 'PUT', `/api/2/tables/${table.id}/rows/${row.id}`, { data: [{ columnId: column.id, value: 'in progress' }] })
-		const context = (await ocs(request, owner, 'POST', '/api/2/contexts', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })).body.ocs.data
-		const nodes = Object.values((await ocs(request, owner, 'GET', `/api/2/contexts/${context.id}`)).body.ocs.data.nodes) as { id: number }[]
-		const detailPage = (await ocs(request, owner, 'POST', `/api/2/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes[0].id })).body.ocs.data
+		const table = (await ocs(baseURL, owner, 'POST', '/api/2/tables', { title: 'Cases' })).body.ocs.data
+		const column = (await ocs(baseURL, owner, 'POST', '/api/2/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Status', subtype: 'line' })).body.ocs.data
+		const row = (await ocs(baseURL, owner, 'POST', `/api/2/tables/${table.id}/rows`, { data: { [column.id]: 'new' } })).body.ocs.data
+		await ocs(baseURL, owner, 'PUT', `/api/2/tables/${table.id}/rows/${row.id}`, { data: [{ columnId: column.id, value: 'in progress' }] })
+		const context = (await ocs(baseURL, owner, 'POST', '/api/2/contexts', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })).body.ocs.data
+		const nodes = Object.values((await ocs(baseURL, owner, 'GET', `/api/2/contexts/${context.id}`)).body.ocs.data.nodes) as { id: number }[]
+		const detailPage = (await ocs(baseURL, owner, 'POST', `/api/2/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes[0].id })).body.ocs.data
 		const share = await request.post('/index.php/apps/tables/api/1/shares', {
 			headers: { Authorization: 'Basic ' + Buffer.from(`${owner.userId}:${owner.password}`).toString('base64') },
 			data: { nodeId: context.id, nodeType: 'context', receiver: other.userId, receiverType: 'user', permissionRead: true, permissionCreate: true, permissionUpdate: true, permissionDelete: false, permissionManage: false },
@@ -66,7 +76,7 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await expect(otherPage.locator('[data-cy="detailRowLockButton"]')).toHaveCount(0)
 
 		// A save by B is refused with the holder.
-		const refused = await ocs(request, other, 'PUT', `/api/2/tables/${table.id}/rows/${row.id}`, { data: [{ columnId: column.id, value: 'done' }] })
+		const refused = await ocs(baseURL, other, 'PUT', `/api/2/tables/${table.id}/rows/${row.id}`, { data: [{ columnId: column.id, value: 'done' }] })
 		expect(refused.status).toBe(423)
 		expect(refused.body.ocs.data.lock.userId).toBe(owner.userId)
 
@@ -84,5 +94,99 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 
 		await otherContext.close()
 		await request.dispose()
+		await Promise.all([...userContexts.values()].map(context => context.dispose()))
+		userContexts.clear()
+	})
+
+	test('editing takes the lock, readers get no button, a manager releases a lock', async ({ browser, baseURL, userPage: { page, user: owner } }) => {
+		// Users are created with the admin's session; the calls as the owner use a context without it.
+		const adminRequest = await apiRequest.newContext({ baseURL })
+		const reader = await createRandomUser(adminRequest)
+		const editor = await createRandomUser(adminRequest)
+		await adminRequest.dispose()
+		const request = await apiRequest.newContext({ baseURL })
+
+		const table = (await ocs(baseURL, owner, 'POST', '/api/2/tables', { title: 'Requests' })).body.ocs.data
+		const column = (await ocs(baseURL, owner, 'POST', '/api/2/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })).body.ocs.data
+		const row = (await ocs(baseURL, owner, 'POST', `/api/2/tables/${table.id}/rows`, { data: { [column.id]: 'parking permit' } })).body.ocs.data
+		// What a sharee of an application may do with its table comes from the node's permissions,
+		// so the reader gets an application of their own that holds the table read-only.
+		const basic = 'Basic ' + Buffer.from(`${owner.userId}:${owner.password}`).toString('base64')
+		const application = async (name: string, permissions: number, receiver: string) => {
+			const context = (await ocs(baseURL, owner, 'POST', '/api/2/contexts', { name, iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions }] })).body.ocs.data
+			const nodes = Object.values((await ocs(baseURL, owner, 'GET', `/api/2/contexts/${context.id}`)).body.ocs.data.nodes) as { id: number }[]
+			const detailPage = (await ocs(baseURL, owner, 'POST', `/api/2/contexts/${context.id}/detail-pages`, { title: 'Request', nodeRelId: nodes[0].id })).body.ocs.data
+			await ocs(baseURL, owner, 'PATCH', `/api/2/contexts/${context.id}/pages/${detailPage.id}`, { version: 0, widgets: [{ type: 'data', title: 'Request', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 5, source: { nodeRelId: nodes[0].id } }] })
+			const share = await request.post('/index.php/apps/tables/api/1/shares', {
+				headers: { Authorization: basic },
+				data: { nodeId: context.id, nodeType: 'context', receiver, receiverType: 'user', permissionRead: true, permissionCreate: false, permissionUpdate: false, permissionDelete: false, permissionManage: false },
+			})
+			expect(share.status()).toBe(200)
+			return `/index.php/apps/tables/#/application/${context.id}/page/${detailPage.id}/row/${row.id}`
+		}
+		const detailUrl = await application('Request app', 15, editor.userId)
+		const readerUrl = await application('Request lookup', 1, reader.userId)
+		const lockOf = async () => (await ocs(baseURL, owner, 'GET', `/api/2/tables/${table.id}/rows/${row.id}`)).body.ocs.data.lock ?? null
+
+		// Opening the row for editing takes the lock; closing the editor releases it and stays on the page.
+		await page.goto(detailUrl)
+		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
+		const tableRow = page.locator('[data-cy="gridWidget"] tr', { hasText: 'parking permit' })
+		await tableRow.locator('[data-cy="rowActionMenu"] button').click()
+		await page.locator('[data-cy="editRowBtn"]').click()
+		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
+		expect((await lockOf())?.userId).toBe(owner.userId)
+		await page.keyboard.press('Escape')
+		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
+		expect(await lockOf()).toBeNull()
+		expect(page.url()).toContain(`/row/${row.id}`)
+
+		// A lock taken with the button is not released by opening and closing the editor.
+		await page.locator('[data-cy="detailRowLockButton"]').click()
+		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
+		await tableRow.locator('[data-cy="rowActionMenu"] button').click()
+		await page.locator('[data-cy="editRowBtn"]').click()
+		await page.keyboard.press('Escape')
+		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
+		expect((await lockOf())?.userId).toBe(owner.userId)
+		await page.locator('[data-cy="detailRowUnlockButton"]').click()
+		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
+
+		// A reader sees the row but no button to take a lock.
+		const readerContext = await browser.newContext({ baseURL })
+		const readerPage = await readerContext.newPage()
+		await login(readerPage, reader)
+		await readerPage.goto(readerUrl)
+		await expect(readerPage.locator('[data-cy="detailRowLock"]')).toBeAttached()
+		await expect(readerPage.getByText('parking permit').first()).toBeVisible()
+		await expect(readerPage.locator('[data-cy="detailRowLockButton"]')).toHaveCount(0)
+		const readerLock = await ocs(baseURL, reader, 'POST', `/api/2/tables/${table.id}/rows/${row.id}/lock`)
+		expect(readerLock.status).toBe(403)
+
+		// The owner manages the table and releases the editor's lock.
+		const taken = await ocs(baseURL, editor, 'POST', `/api/2/tables/${table.id}/rows/${row.id}/lock`)
+		expect(taken.status).toBe(200)
+		await page.reload()
+		await expect(page.locator('[data-cy="detailRowLockedByOther"]')).toContainText(`Locked by ${editor.userId}`)
+		const release = page.locator('[data-cy="detailRowBreakLockButton"]')
+		await release.focus()
+		await page.keyboard.press('Enter')
+		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
+		expect(await lockOf()).toBeNull()
+
+		// The editor, who does not manage the table, gets no release button for the owner's lock.
+		await ocs(baseURL, owner, 'POST', `/api/2/tables/${table.id}/rows/${row.id}/lock`)
+		const editorContext = await browser.newContext({ baseURL })
+		const editorPage = await editorContext.newPage()
+		await login(editorPage, editor)
+		await editorPage.goto(detailUrl)
+		await expect(editorPage.locator('[data-cy="detailRowLockedByOther"]')).toContainText(`Locked by ${owner.userId}`)
+		await expect(editorPage.locator('[data-cy="detailRowBreakLockButton"]')).toHaveCount(0)
+
+		await readerContext.close()
+		await editorContext.close()
+		await request.dispose()
+		await Promise.all([...userContexts.values()].map(context => context.dispose()))
+		userContexts.clear()
 	})
 })
