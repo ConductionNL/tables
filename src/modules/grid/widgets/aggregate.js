@@ -140,7 +140,7 @@ export async function fetchColumns(target) {
  * options only when every source has the same options, because a filter compares option ids.
  *
  * @param {Array<Array>} columnLists the columns of each followed table or view
- * @param {Array<string>} names technical names from the widget settings, empty for all shared columns
+ * @param {Array<string>} names technical names or column ids from the widget settings, empty for all shared columns
  * @return {Array<{field: string, title: string, options: Array<{id: number, label: string}>|null, operator: string}>} the fields
  */
 export function sharedFilterFields(columnLists, names = []) {
@@ -149,10 +149,10 @@ export function sharedFilterFields(columnLists, names = []) {
 	}
 	const [first, ...others] = columnLists
 	const candidates = names.length > 0
-		? names.map(name => first.find(column => column.technicalName === name)).filter(Boolean)
-		: first.filter(column => column.technicalName)
+		? names.map(name => ({ name, column: first.find(column => column.technicalName === name || String(column.id) === name) })).filter(candidate => candidate.column)
+		: first.filter(column => column.technicalName).map(column => ({ name: column.technicalName, column }))
 	const fields = []
-	for (const column of candidates) {
+	for (const { name, column } of candidates) {
 		const matches = others.map(columns => columns.find(other => other.technicalName === column.technicalName))
 		if (matches.some(match => !match || match.type !== column.type)) {
 			continue
@@ -161,7 +161,7 @@ export function sharedFilterFields(columnLists, names = []) {
 		const optionKey = item => JSON.stringify((item.selectionOptions ?? []).map(option => [option.id, option.label]))
 		const sameOptions = isSelection && matches.every(match => optionKey(match) === optionKey(column))
 		fields.push({
-			field: column.technicalName,
+			field: column.technicalName || name,
 			title: column.title || column.technicalName,
 			options: sameOptions ? (column.selectionOptions ?? []).map(option => ({ id: option.id, label: option.label })) : null,
 			operator: isSelection && column.subtype === 'multi' ? 'contains-item' : 'is-equal',

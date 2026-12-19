@@ -52,7 +52,7 @@ test.describe('Page filter', () => {
 		await expect(bars).toHaveText(['closed', 'open'])
 
 		const filter = page.locator('[data-cy="pageFilterWidget"]')
-		await filter.getByLabel(String(ids.status)).fill('open')
+		await filter.getByLabel('Status').fill('open')
 		await filter.getByRole('button', { name: 'Apply' }).click()
 		await expect(values).toHaveText(['3', '4'])
 		await expect(bars).toHaveText(['open'])
