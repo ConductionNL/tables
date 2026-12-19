@@ -10144,7 +10144,7 @@ export interface operations {
                     readonly actions?: readonly {
                         readonly id: string;
                         readonly label: string;
-                        readonly icon?: string | null;
+                        readonly icon: string | null;
                         readonly kind: string;
                         readonly settings: {
                             readonly [key: string]: Record<string, never>;
@@ -10154,7 +10154,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Actions stored */
+            /** @description Actions stored, the page returned with them */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -10163,7 +10163,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: readonly components["schemas"]["PageAction"][];
+                            readonly data: components["schemas"]["Page"];
                         };
                     };
                 };

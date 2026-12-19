@@ -40,7 +40,7 @@ test.describe('Page actions: open page', () => {
 		const stored = await ocsData(asManager, manager, 'PUT', `${API}/${app.id}/pages/${intake.id}/actions`, {
 			actions: [{ id: 'report', label: 'Open the report', icon: null, kind: 'open_page', settings: { page: 'report' } }],
 		})
-		expect(stored.map((a: { id: string }) => a.id)).toEqual(['report'])
+		expect(stored.actions.map((a: { id: string }) => a.id)).toEqual(['report'])
 
 		const res = await asReader.put(`${API}/${app.id}/pages/${intake.id}/actions?format=json`, {
 			headers: { 'OCS-APIRequest': 'true', Authorization: 'Basic ' + Buffer.from(`${reader.userId}:${reader.password}`).toString('base64') },

@@ -16,6 +16,7 @@ use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\PageActionService;
+use OCA\Tables\Service\PageService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -27,7 +28,7 @@ use OCP\IRequest;
 use Psr\Log\LoggerInterface;
 
 /**
- * @psalm-import-type TablesPageAction from ResponseDefinitions
+ * @psalm-import-type TablesPage from ResponseDefinitions
  */
 class PageActionController extends AOCSController {
 	public function __construct(
@@ -36,6 +37,7 @@ class PageActionController extends AOCSController {
 		IL10N $n,
 		string $userId,
 		private readonly PageActionService $pageActionService,
+		private readonly PageService $pageService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -48,10 +50,10 @@ class PageActionController extends AOCSController {
 	 *
 	 * @param int $contextId ID of the application
 	 * @param int $pageId ID of the page
-	 * @param list<array{id: string, label: string, icon?: ?string, kind: string, settings: array<string, mixed>}>|null $actions The actions; null or an empty list removes them
-	 * @return DataResponse<Http::STATUS_OK, list<TablesPageAction>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @param list<array{id: string, label: string, icon: ?string, kind: string, settings: array<string, mixed>}>|null $actions The actions; null or an empty list removes them
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
-	 * 200: Actions stored
+	 * 200: Actions stored, the page returned with them
 	 * 400: Invalid actions, an unknown kind or a page that is not in the application
 	 * 403: No permissions
 	 * 404: Not found
@@ -62,7 +64,8 @@ class PageActionController extends AOCSController {
 	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/actions', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function update(int $contextId, int $pageId, ?array $actions = null): DataResponse {
 		try {
-			return new DataResponse($this->pageActionService->setActions($contextId, $pageId, $actions, $this->userId));
+			$this->pageActionService->setActions($contextId, $pageId, $actions, $this->userId);
+			return new DataResponse($this->pageService->find($contextId, $pageId));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {

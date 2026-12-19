@@ -19198,6 +19198,7 @@
                                             "required": [
                                                 "id",
                                                 "label",
+                                                "icon",
                                                 "kind",
                                                 "settings"
                                             ],
@@ -19263,7 +19264,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Actions stored",
+                        "description": "Actions stored, the page returned with them",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19283,10 +19284,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "$ref": "#/components/schemas/PageAction"
-                                                    }
+                                                    "$ref": "#/components/schemas/Page"
                                                 }
                                             }
                                         }
