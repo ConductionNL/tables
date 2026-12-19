@@ -110,6 +110,10 @@ export default {
 		CustomView,
 	},
 	mixins: [exportTableMixin],
+	provide: {
+		// The widget pages through the rows listing itself, so the table shows the page it gets
+		serverPaging: true,
+	},
 	props: {
 		// The table or view to show, as {type: 'table'|'view', id}; null when the widget has none,
 		// also when its table or view left the application
