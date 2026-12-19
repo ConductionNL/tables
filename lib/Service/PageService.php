@@ -19,6 +19,7 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
+use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -42,6 +43,7 @@ use OCP\IDBConnection;
 class PageService {
 	use TTransactional;
 
+	private const CREATABLE_TYPES = [Page::TYPE_GRID, Page::TYPE_LINKS];
 	private const CHANGED_IN_BETWEEN = 'The page was changed by another save in the meantime. Load it again and retry.';
 
 	public function __construct(
@@ -80,8 +82,7 @@ class PageService {
 	}
 
 	/**
-	 * Adds a grid page to an application. Without a slug the page is named
-	 * `page_<id>`; a given slug that is taken is refused. The slug never changes.
+	 * Adds a grid page to an application, see {@see self::createPage()}.
 	 *
 	 * @return TablesPage
 	 * @throws BadRequestError
@@ -89,18 +90,45 @@ class PageService {
 	 * @throws Exception
 	 */
 	public function createGridPage(int $contextId, string $title, ?string $slug, ?string $icon, ?string $description): array {
+		return $this->createPage($contextId, Page::TYPE_GRID, $title, $slug, $icon, $description, null);
+	}
+
+	/**
+	 * Adds a grid or links page to an application. Without a slug the page is named
+	 * `page_<id>`; a given slug that is taken is refused. The slug never changes. A links
+	 * page without config starts with no cards; its cards open pages of the same
+	 * application.
+	 *
+	 * @return TablesPage
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function createPage(int $contextId, string $pageType, string $title, ?string $slug, ?string $icon, ?string $description, ?LinksPageConfig $config): array {
+		if (!in_array($pageType, self::CREATABLE_TYPES, true)) {
+			throw new BadRequestError('A page type is one of ' . implode(', ', self::CREATABLE_TYPES) . '.');
+		}
+		if ($config !== null && $pageType !== Page::TYPE_LINKS) {
+			throw new BadRequestError('Only a links page has config.');
+		}
 		$page = new Page();
 		$page->setContextId($contextId);
-		$page->setPageType(Page::TYPE_GRID);
-		$page->setTitle($this->validateTitle($title, Page::TYPE_GRID));
+		$page->setPageType($pageType);
+		$page->setTitle($this->validateTitle($title, $pageType));
 		$page->setIcon(IconHelper::optional($icon, 'a page'));
 		$page->setDescription(TextHelper::description($description, 'a page'));
 		if ($slug !== null) {
 			$page->setSlug($this->validateSlug($slug));
 		}
+		if ($pageType === Page::TYPE_LINKS) {
+			$page->setConfigArray(($config ?? LinksPageConfig::fromInputArray(['groups' => []]))->toArray());
+		}
 
-		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page): Page {
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page, $config): Page {
 			$this->lockApplication($contextId);
+			if ($config !== null) {
+				$this->checkCardTargets($contextId, $config, $page->getSlug());
+			}
 			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
 		}, $this->dbc), $slug);
 
@@ -124,7 +152,7 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version): array {
+	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?LinksPageConfig $config = null): array {
 		$page = $this->getPage($contextId, $pageId);
 		$page->resetUpdatedFields();
 		if ($title !== null) {
@@ -140,6 +168,13 @@ class PageService {
 			$page->setDescription(TextHelper::description($description, 'a page'));
 		}
 
+		if ($config !== null) {
+			if ($page->getPageType() !== Page::TYPE_LINKS) {
+				throw new BadRequestError('Only a links page has config.');
+			}
+			$page->setConfigArray($config->toArray());
+		}
+
 		$inputs = null;
 		if ($widgets !== null) {
 			if ($version === null) {
@@ -148,8 +183,11 @@ class PageService {
 			$inputs = $this->readWidgets($widgets, $contextId);
 		}
 
-		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs): ?array {
+		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $config): ?array {
 			$this->lockApplication($contextId);
+			if ($config !== null) {
+				$this->checkCardTargets($contextId, $config, null);
+			}
 			if (!$this->pageMapper->raiseVersion($pageId, $version)) {
 				$this->getPage($page->getContextId(), $pageId);
 				throw new ConflictError(self::CHANGED_IN_BETWEEN);
@@ -164,8 +202,8 @@ class PageService {
 	}
 
 	/**
-	 * Deletes a page with its widgets and the menu items opening it. The start page cannot
-	 * be deleted.
+	 * Deletes a page with its widgets, the menu items opening it and the cards of links
+	 * pages opening it. The start page cannot be deleted.
 	 *
 	 * @return TablesPage the deleted page
 	 * @throws BadRequestError
@@ -178,7 +216,7 @@ class PageService {
 			throw new BadRequestError('The start page of an application cannot be deleted.');
 		}
 
-		$widgets = $this->atomic(function () use ($contextId, $pageId): array {
+		$widgets = $this->atomic(function () use ($contextId, $pageId, $page): array {
 			$this->lockApplication($contextId);
 			if (!$this->pageMapper->raiseVersion($pageId, null)) {
 				throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
@@ -188,6 +226,7 @@ class PageService {
 			$this->menuItemMapper->deleteByPageIds([$pageId]);
 			$this->pageContentMapper->deleteByPageId($pageId);
 			$this->pageMapper->deleteByPageId($pageId);
+			$this->dropCardsTo($contextId, $page->getSlug());
 			return $widgets;
 		}, $this->dbc);
 
@@ -207,10 +246,54 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if ($page->getPageType() !== Page::TYPE_GRID && $page->getPageType() !== Page::TYPE_STARTPAGE) {
-			throw new NotFoundError('Page ' . $pageId . ' is neither a grid page nor a start page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_LINKS], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a page type this API manages');
 		}
 		return $page;
+	}
+
+	/**
+	 * Removes the cards that open `$slug` from the links pages of an application, raising
+	 * the version of each page that changes so an editor based on the old cards gets a
+	 * conflict instead of putting them back.
+	 *
+	 * @throws Exception
+	 */
+	private function dropCardsTo(int $contextId, ?string $slug): void {
+		if ($slug === null) {
+			return;
+		}
+		foreach ($this->pageMapper->findByContextAndType($contextId, Page::TYPE_LINKS) as $linksPage) {
+			$config = LinksPageConfig::fromStored($linksPage->getConfigArray());
+			if ($config === null) {
+				continue;
+			}
+			$remaining = $config->withoutPage($slug);
+			if ($remaining->toArray() === $config->toArray()) {
+				continue;
+			}
+			$linksPage->setConfigArray($remaining->toArray());
+			$this->pageMapper->raiseVersion($linksPage->getId(), null);
+			$this->pageMapper->update($linksPage);
+		}
+	}
+
+	/**
+	 * Refuses cards that open a page the application does not have. `$ownSlug` is the
+	 * slug of a page being created, which a card may open as well.
+	 *
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function checkCardTargets(int $contextId, LinksPageConfig $config, ?string $ownSlug): void {
+		$known = $this->pageMapper->findSlugsForContext($contextId);
+		if ($ownSlug !== null) {
+			$known[] = $ownSlug;
+		}
+		$missing = array_values(array_diff($config->pageSlugs(), $known));
+		if ($missing !== []) {
+			throw new BadRequestError('A card opens ' . implode(', ', $missing) . ', which is not a page of this application.');
+		}
 	}
 
 	/**

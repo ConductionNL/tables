@@ -13,6 +13,8 @@ export const PAGE_TYPE_GRID = 'grid'
 /** The page type of the start page of an application. */
 export const PAGE_TYPE_START = 'startpage'
 
+export const PAGE_TYPE_LINKS = 'links'
+
 /** Names of this form are kept for the names the server gives pages itself. */
 export const PAGE_SLUG_RESERVED = /^page_\d+$/
 
@@ -431,7 +433,7 @@ export function mergeLayout(layout, levelItems) {
 
 /**
  * The pages of an application in the order of its page bar: the start page, then the grid
- * pages in the order they were added.
+ * and links pages in the order they were added.
  *
  * @param {object} context an application as the API returns it
  * @return {Array} its pages
@@ -440,7 +442,7 @@ export function contextPages(context) {
 	const pages = Object.values(context?.pages ?? {})
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
-		...pages.filter(page => page.page_type === PAGE_TYPE_GRID).sort((a, b) => a.id - b.id),
+		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_LINKS].includes(page.page_type)).sort((a, b) => a.id - b.id),
 	]
 }
 
@@ -479,4 +481,53 @@ export function pageSlugError(name) {
 		return t('tables', 'Names like page_1 are given automatically. Choose another name.')
 	}
 	return null
+}
+
+/**
+ * The groups of a links page as the reader sees them: each card resolved to the page of
+ * the application its slug names. A card to a page the reader cannot see opens nothing
+ * and is left out; a group without cards is left out too.
+ *
+ * @param {object} page a links page as the API returns it
+ * @param {object} context its application as the API returns it
+ * @return {Array<{caption: string, cards: Array<{label: string, description: string, pageId: number}>}>} the groups
+ */
+export function linkGroups(page, context) {
+	const ids = {}
+	for (const known of Object.values(context?.pages ?? {})) {
+		if (typeof known?.slug === 'string') {
+			ids[known.slug] = known.id
+		}
+	}
+	return (page?.config?.groups ?? [])
+		.map(group => ({
+			caption: group.caption ?? '',
+			cards: (group.cards ?? [])
+				.filter(card => ids[card.page] !== undefined)
+				.map(card => ({
+					label: card.label,
+					description: card.description ?? '',
+					pageId: ids[card.page],
+				})),
+		}))
+		.filter(group => group.cards.length > 0)
+}
+
+/**
+ * Config for a links page from the groups an editor holds: text trimmed, a card
+ * without a label or a page left out. The server checks that each page exists.
+ *
+ * @param {Array<{caption: string, cards: Array<{label: string, description: string, page: string}>}>} groups the edited groups
+ * @return {{groups: Array<object>}} the config to save
+ */
+export function linksConfig(groups) {
+	return {
+		groups: groups.map(group => ({
+			caption: (group.caption ?? '').trim(),
+			cards: (group.cards ?? [])
+				.map(card => ({ label: (card.label ?? '').trim(), description: (card.description ?? '').trim(), page: card.page ?? '' }))
+				.filter(card => card.label !== '' && card.page !== '')
+				.map(card => (card.description === '' ? { label: card.label, page: card.page } : card)),
+		})),
+	}
 }

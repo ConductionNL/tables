@@ -26,10 +26,13 @@ use OCP\AppFramework\Db\Entity;
  * @method setDescription(?string $value): void
  * @method getVersion(): int
  * @method setVersion(int $value): void
+ * @method getConfig(): ?string
+ * @method setConfig(?string $value): void
  */
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
 	public const TYPE_GRID = 'grid';
+	public const TYPE_LINKS = 'links';
 	public const START_PAGE_SLUG = 'dashboard';
 	public const DEFAULT_SLUG_PREFIX = 'page_';
 
@@ -40,6 +43,7 @@ class Page extends Entity implements \JsonSerializable {
 	protected ?string $icon = null;
 	protected ?string $description = null;
 	protected ?int $version = null;
+	protected ?string $config = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -54,6 +58,26 @@ class Page extends Entity implements \JsonSerializable {
 		return TechnicalNameValidator::isDefaultName($slug, self::DEFAULT_SLUG_PREFIX);
 	}
 
+	/**
+	 * The page type's config, or null for a page type without config.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public function getConfigArray(): ?array {
+		if ($this->config === null || $this->config === '') {
+			return null;
+		}
+		$config = json_decode($this->config, true);
+		return is_array($config) ? $config : null;
+	}
+
+	/**
+	 * @param array<string, mixed>|null $config
+	 */
+	public function setConfigArray(?array $config): void {
+		$this->setConfig($config === null ? null : json_encode($config, JSON_THROW_ON_ERROR));
+	}
+
 	public function jsonSerialize(): array {
 		return [
 			'id' => $this->getId(),
@@ -64,6 +88,7 @@ class Page extends Entity implements \JsonSerializable {
 			'icon' => $this->getIcon(),
 			'description' => $this->getDescription(),
 			'version' => (int)$this->getVersion(),
+			'config' => $this->getConfigArray(),
 		];
 	}
 }

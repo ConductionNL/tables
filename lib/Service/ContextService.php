@@ -34,6 +34,7 @@ use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
 use OCA\Tables\Model\FilterSet;
+use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\WidgetInput;
@@ -697,15 +698,15 @@ class ContextService {
 	}
 
 	/**
-	 * Why an exported page cannot be imported, or null when it can: it must be a start
-	 * page or a grid page, and an application has one start page.
+	 * Why an exported page cannot be imported, or null when it can: it must be a start,
+	 * grid or links page, and an application has one start page.
 	 *
 	 * @param bool $hasStartPage whether an earlier page of the import is the start page; set when this one is
 	 */
 	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if ($type !== Page::TYPE_STARTPAGE && $type !== Page::TYPE_GRID) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ' or ' . Page::TYPE_GRID;
+		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_LINKS], true)) {
+			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ' or ' . Page::TYPE_LINKS;
 		}
 		if ($type === Page::TYPE_STARTPAGE && $hasStartPage) {
 			return 'an application has one start page';
@@ -779,6 +780,8 @@ class ContextService {
 
 		// insert pages
 		$pageIdsBySlug = [];
+		$importedSlugs = [];
+		$linksPages = [];
 		$pages = $this->importablePages(is_array($context['pages'] ?? null) ? $context['pages'] : []);
 		$slugs = $this->importedPageSlugs($pages);
 		$startPageId = null;
@@ -789,6 +792,7 @@ class ContextService {
 			$page->setTitle($this->importedText($pageArr['title'] ?? null, TextHelper::TITLE_MAX_LENGTH, 'page title'));
 			$page->setIcon($this->importedIcon($pageArr['icon'] ?? null));
 			$page->setDescription($this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'));
+			$page->setConfigArray(is_array($pageArr['config'] ?? null) ? $pageArr['config'] : null);
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
 			} else {
@@ -806,6 +810,10 @@ class ContextService {
 			}
 			if (is_string($pageArr['slug'] ?? null)) {
 				$pageIdsBySlug[$pageArr['slug']] ??= $page->getId();
+				$importedSlugs[$pageArr['slug']] ??= (string)$page->getSlug();
+			}
+			if ($page->getPageType() === Page::TYPE_LINKS) {
+				$linksPages[] = $page;
 			}
 
 			// insert page conten
@@ -835,6 +843,7 @@ class ContextService {
 			}
 			$this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap);
 		}
+		$this->repointImportedCards($linksPages, $importedSlugs);
 
 		if ($startPageId === null) {
 			$this->logger->warning('An imported application had no start page; it gets a new one.');
@@ -1071,6 +1080,31 @@ class ContextService {
 			'title' => is_array($node) && is_string($node['node_title'] ?? null) ? $node['node_title'] : null,
 			'reason' => $reason,
 		];
+	}
+
+	/**
+	 * Point the cards of the imported links pages at the slugs their pages got: a page
+	 * renamed on import keeps its cards, and a card to a page that was not imported is
+	 * dropped. Config that does not read as links config is left as stored.
+	 *
+	 * @param list<Page> $linksPages
+	 * @param array<string, string> $importedSlugs exported slug => slug of the imported page
+	 * @throws Exception
+	 */
+	private function repointImportedCards(array $linksPages, array $importedSlugs): void {
+		foreach ($linksPages as $page) {
+			$config = LinksPageConfig::fromStored($page->getConfigArray());
+			if ($config === null) {
+				continue;
+			}
+			$repointed = $config->repointed($importedSlugs)->toArray();
+			if ($repointed === $config->toArray()) {
+				continue;
+			}
+			$page->resetUpdatedFields();
+			$page->setConfigArray($repointed);
+			$this->pageMapper->update($page);
+		}
 	}
 
 	/**

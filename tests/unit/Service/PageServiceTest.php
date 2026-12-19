@@ -19,6 +19,7 @@ use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
@@ -468,5 +469,141 @@ class PageServiceTest extends TestCase {
 		$this->pageMapper->expects($this->never())->method('deleteByPageId');
 		$this->expectException(NotFoundError::class);
 		$this->service->delete(7, self::GRID_PAGE);
+	}
+
+	private static function links(string ...$slugs): LinksPageConfig {
+		return LinksPageConfig::fromInputArray(['groups' => [['caption' => 'Go to', 'cards' => array_map(static fn (string $slug): array => ['label' => ucfirst($slug), 'page' => $slug], $slugs)]]]);
+	}
+
+	private function linksPage(): Page {
+		$page = $this->page(3, Page::TYPE_LINKS, 'start_here', 'Start here');
+		$page->setConfigArray(['groups' => []]);
+		$page->resetUpdatedFields();
+		return $page;
+	}
+
+	public function testCreateMakesALinksPageWhoseCardsOpenPagesOfTheApplication(): void {
+		$this->pageMapper->method('findSlugsForContext')->with(7)->willReturn(['dashboard', 'overview']);
+		$this->pageMapper->expects($this->once())->method('insert')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 9;
+			return $page;
+		});
+
+		$page = $this->service->createPage(7, Page::TYPE_LINKS, 'Start here', 'start_here', null, null, self::links('overview', 'start_here'));
+
+		$this->assertSame([9, Page::TYPE_LINKS, 'start_here', ['overview', 'start_here']], [
+			$page['id'], $page['pageType'], $page['slug'], array_column($page['config']['groups'][0]['cards'], 'page'),
+		]);
+	}
+
+	public function testALinksPageWithoutConfigStartsWithNoCards(): void {
+		$this->pageMapper->expects($this->never())->method('findSlugsForContext');
+		$this->pageMapper->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 9;
+			$page->setSlug('page_9');
+			return $page;
+		});
+
+		$this->assertSame(['groups' => []], $this->service->createPage(7, Page::TYPE_LINKS, 'Start here', null, null, null, null)['config']);
+	}
+
+	public function testAGridPageHasNoConfig(): void {
+		$this->pageMapper->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 9;
+			return $page;
+		});
+
+		$this->assertNull($this->service->createGridPage(7, 'Planning', null, null, null)['config']);
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Only a links page has config.');
+		$this->service->createPage(7, Page::TYPE_GRID, 'Planning', null, null, null, self::links('overview'));
+	}
+
+	public function testOnlyGridAndLinksPagesCanBeCreated(): void {
+		$this->pageMapper->expects($this->never())->method('insert');
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+		foreach ([Page::TYPE_STARTPAGE, 'map', ''] as $type) {
+			try {
+				$this->service->createPage(7, $type, 'Planning', null, null, null, null);
+				$this->fail($type . ' was created.');
+			} catch (BadRequestError $e) {
+				$this->assertSame('A page type is one of grid, links.', $e->getMessage());
+			}
+		}
+	}
+
+	public function testACardToAPageTheApplicationDoesNotHaveIsRefusedBeforeTheInsert(): void {
+		$this->pageMapper->method('findSlugsForContext')->willReturn(['dashboard', 'overview']);
+		$this->pageMapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('A card opens elsewhere, which is not a page of this application.');
+		$this->service->createPage(7, Page::TYPE_LINKS, 'Start here', 'start_here', null, null, self::links('overview', 'elsewhere'));
+	}
+
+	public function testUpdateReplacesTheCardsOfALinksPage(): void {
+		$this->pages[3] = $this->linksPage();
+		$this->pageMapper->method('findSlugsForContext')->willReturn(['dashboard', 'overview', 'start_here']);
+		$this->pageMapper->method('raiseVersion')->with(3, null)->willReturn(true);
+		$this->pageMapper->method('findVersion')->willReturn(5);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+		$this->pageMapper->expects($this->once())->method('update')->with($this->callback(static fn (Page $page): bool => $page->getConfigArray()['groups'][0]['cards'][0]['page'] === 'overview'));
+
+		$page = $this->service->update(7, 3, null, null, null, null, null, null, self::links('overview'));
+
+		$this->assertSame(['overview', 5], [$page['config']['groups'][0]['cards'][0]['page'], $page['version']]);
+	}
+
+	public function testUpdateRefusesCardsToMissingPagesAndConfigOnAGridPage(): void {
+		$this->pages[3] = $this->linksPage();
+		$this->pageMapper->method('findSlugsForContext')->willReturn(['dashboard', 'overview', 'start_here']);
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->expects($this->never())->method('update');
+		foreach ([
+			'card to a missing page' => [3, 'A card opens gone, which is not a page of this application.'],
+			'config on a grid page' => [self::GRID_PAGE, 'Only a links page has config.'],
+		] as $case => [$pageId, $message]) {
+			try {
+				$this->service->update(7, $pageId, null, null, null, null, null, null, self::links('gone'));
+				$this->fail($case . ' was saved.');
+			} catch (BadRequestError $e) {
+				$this->assertSame($message, $e->getMessage(), $case);
+			}
+		}
+	}
+
+	public function testDeleteDropsTheCardsOpeningThePageAndRaisesTheLinksPagesThatChange(): void {
+		$pointing = $this->linksPage();
+		$pointing->setConfigArray(['groups' => [['caption' => null, 'cards' => [
+			['label' => 'Overview', 'description' => null, 'icon' => null, 'page' => 'overview'],
+			['label' => 'Home', 'description' => null, 'icon' => null, 'page' => 'dashboard'],
+		]]]]);
+		$untouched = $this->page(4, Page::TYPE_LINKS, 'other', 'Other');
+		$untouched->setConfigArray(['groups' => [['caption' => null, 'cards' => [['label' => 'Home', 'description' => null, 'icon' => null, 'page' => 'dashboard']]]]]);
+		$this->pageMapper->method('findByContextAndType')->with(7, Page::TYPE_LINKS)->willReturn([$pointing, $untouched]);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+		$raised = [];
+		$this->pageMapper->method('raiseVersion')->willReturnCallback(static function (int $pageId) use (&$raised): bool {
+			$raised[] = $pageId;
+			return true;
+		});
+		$this->pageMapper->expects($this->once())->method('update')->with($this->callback(
+			static fn (Page $page): bool => $page->getId() === 3 && array_column($page->getConfigArray()['groups'][0]['cards'], 'page') === ['dashboard']
+		));
+
+		$this->service->delete(7, self::GRID_PAGE);
+
+		$this->assertSame([self::GRID_PAGE, 3], $raised);
+	}
+
+	public function testALinksPageWithUnreadableConfigIsLeftAloneOnDelete(): void {
+		$broken = $this->linksPage();
+		$broken->setConfigArray(['groups' => 'all']);
+		$this->pageMapper->method('findByContextAndType')->willReturn([$broken]);
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+		$this->pageMapper->expects($this->never())->method('update');
+
+		$this->assertSame(self::GRID_PAGE, $this->service->delete(7, self::GRID_PAGE)['id']);
 	}
 }

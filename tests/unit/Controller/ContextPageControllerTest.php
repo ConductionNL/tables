@@ -13,6 +13,7 @@ use OCA\Tables\Controller\ContextPageController;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
 use OCP\AppFramework\Http;
@@ -51,8 +52,8 @@ class ContextPageControllerTest extends TestCase {
 		return [
 			'show' => ['find', [7, 2], static fn (ContextPageController $controller) => $controller->show(7, 2)],
 			'show by name' => ['findBySlug', [7, 'overview'], static fn (ContextPageController $controller) => $controller->showBySlug(7, 'overview')],
-			'create' => ['createGridPage', [7, 'Overview', 'overview', 'star', 'At a glance'], static fn (ContextPageController $controller) => $controller->createGridPage(7, 'Overview', 'overview', 'star', 'At a glance')],
-			'update' => ['update', [7, 2, null, 'overview', '', null, $widgets, 4], static fn (ContextPageController $controller) => $controller->update(7, 2, null, 'overview', '', null, $widgets, 4)],
+			'create' => ['createPage', [7, 'grid', 'Overview', 'overview', 'star', 'At a glance', null], static fn (ContextPageController $controller) => $controller->createGridPage(7, 'Overview', 'overview', 'star', 'At a glance')],
+			'update' => ['update', [7, 2, null, 'overview', '', null, $widgets, 4, null], static fn (ContextPageController $controller) => $controller->update(7, 2, null, 'overview', '', null, $widgets, 4)],
 			'destroy' => ['delete', [7, 2], static fn (ContextPageController $controller) => $controller->destroy(7, 2)],
 		];
 	}
@@ -111,5 +112,22 @@ class ContextPageControllerTest extends TestCase {
 		$this->assertSame(['header', 'text', 'data', 'tables', 'tabs'], array_column($response->getData(), 'type'));
 		$this->assertSame('{}', json_encode($response->getData()[2]['settings']), 'a type without settings has an empty object');
 		$this->assertIsArray($response->getData()[0]['settings']);
+	}
+
+	public function testLinksConfigAreReadIntoTheirShapeBeforeTheService(): void {
+		$config = ['groups' => [['caption' => 'Go to', 'cards' => [['label' => 'Overview', 'page' => 'overview']]]]];
+		$this->pageService->expects($this->once())->method('createPage')
+			->with(7, 'links', 'Start here', null, null, null, $this->callback(static fn (LinksPageConfig $read): bool => $read->pageSlugs() === ['overview']))
+			->willReturn(['id' => 3]);
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->createGridPage(7, 'Start here', null, null, null, 'links', $config)->getStatus());
+	}
+
+	public function testInvalidLinksConfigNeverReachTheService(): void {
+		$this->pageService->expects($this->never())->method('createPage');
+		$this->pageService->expects($this->never())->method('update');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createGridPage(7, 'Start here', null, null, null, 'links', ['groups' => 'all'])->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->update(7, 3, config: ['groups' => [['cards' => [['page' => 'overview']]]]])->getStatus());
 	}
 }
