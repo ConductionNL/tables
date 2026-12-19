@@ -71,7 +71,7 @@
 import { NcButton, NcEmptyContent, NcSelect, NcTextField } from '@nextcloud/vue'
 import { mapActions } from 'pinia'
 import { translate as t } from '@nextcloud/l10n'
-import { contextPages, linkGroups, linksSettings, pageTitle } from './gridLayout.js'
+import { contextPages, linkGroups, linksConfig, pageTitle } from './gridLayout.js'
 import { useTablesStore } from '../../store/store.js'
 
 export default {
@@ -107,7 +107,7 @@ export default {
 		...mapActions(useTablesStore, ['updateContextPage']),
 
 		startEditing() {
-			this.draft = (this.page.settings?.groups ?? []).map(group => ({
+			this.draft = (this.page.config?.groups ?? []).map(group => ({
 				caption: group.caption ?? '',
 				cards: (group.cards ?? []).map(card => ({ label: card.label, description: card.description ?? '', page: card.page })),
 			}))
@@ -119,7 +119,7 @@ export default {
 			const page = await this.updateContextPage({
 				contextId: this.context.id,
 				pageId: this.page.id,
-				data: { settings: linksSettings(this.draft), version: this.page.version },
+				data: { config: linksConfig(this.draft), version: this.page.version },
 			})
 			this.saving = false
 			if (page) {

@@ -26,8 +26,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setDescription(?string $value): void
  * @method getVersion(): int
  * @method setVersion(int $value): void
- * @method getSettings(): ?string
- * @method setSettings(?string $value): void
+ * @method getConfig(): ?string
+ * @method setConfig(?string $value): void
  */
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
@@ -43,7 +43,7 @@ class Page extends Entity implements \JsonSerializable {
 	protected ?string $icon = null;
 	protected ?string $description = null;
 	protected ?int $version = null;
-	protected ?string $settings = null;
+	protected ?string $config = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -59,23 +59,23 @@ class Page extends Entity implements \JsonSerializable {
 	}
 
 	/**
-	 * The page type's settings, or null for a page type without settings.
+	 * The page type's config, or null for a page type without config.
 	 *
 	 * @return array<string, mixed>|null
 	 */
-	public function getSettingsArray(): ?array {
-		if ($this->settings === null || $this->settings === '') {
+	public function getConfigArray(): ?array {
+		if ($this->config === null || $this->config === '') {
 			return null;
 		}
-		$settings = json_decode($this->settings, true);
-		return is_array($settings) ? $settings : null;
+		$config = json_decode($this->config, true);
+		return is_array($config) ? $config : null;
 	}
 
 	/**
-	 * @param array<string, mixed>|null $settings
+	 * @param array<string, mixed>|null $config
 	 */
-	public function setSettingsArray(?array $settings): void {
-		$this->setSettings($settings === null ? null : json_encode($settings, JSON_THROW_ON_ERROR));
+	public function setConfigArray(?array $config): void {
+		$this->setConfig($config === null ? null : json_encode($config, JSON_THROW_ON_ERROR));
 	}
 
 	public function jsonSerialize(): array {
@@ -88,7 +88,7 @@ class Page extends Entity implements \JsonSerializable {
 			'icon' => $this->getIcon(),
 			'description' => $this->getDescription(),
 			'version' => (int)$this->getVersion(),
-			'settings' => $this->getSettingsArray(),
+			'config' => $this->getConfigArray(),
 		];
 	}
 }

@@ -19,7 +19,7 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
-use OCA\Tables\Model\LinksPageSettings;
+use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -96,7 +96,7 @@ class PageService {
 	/**
 	 * Adds a grid or links page to an application. Without a slug the page is named
 	 * `page_<id>`; a given slug that is taken is refused. The slug never changes. A links
-	 * page without settings starts with no cards; its cards open pages of the same
+	 * page without config starts with no cards; its cards open pages of the same
 	 * application.
 	 *
 	 * @return TablesPage
@@ -104,12 +104,12 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function createPage(int $contextId, string $pageType, string $title, ?string $slug, ?string $icon, ?string $description, ?LinksPageSettings $settings): array {
+	public function createPage(int $contextId, string $pageType, string $title, ?string $slug, ?string $icon, ?string $description, ?LinksPageConfig $config): array {
 		if (!in_array($pageType, self::CREATABLE_TYPES, true)) {
 			throw new BadRequestError('A page type is one of ' . implode(', ', self::CREATABLE_TYPES) . '.');
 		}
-		if ($settings !== null && $pageType !== Page::TYPE_LINKS) {
-			throw new BadRequestError('Only a links page has settings.');
+		if ($config !== null && $pageType !== Page::TYPE_LINKS) {
+			throw new BadRequestError('Only a links page has config.');
 		}
 		$page = new Page();
 		$page->setContextId($contextId);
@@ -121,13 +121,13 @@ class PageService {
 			$page->setSlug($this->validateSlug($slug));
 		}
 		if ($pageType === Page::TYPE_LINKS) {
-			$page->setSettingsArray(($settings ?? LinksPageSettings::fromInputArray(['groups' => []]))->toArray());
+			$page->setConfigArray(($config ?? LinksPageConfig::fromInputArray(['groups' => []]))->toArray());
 		}
 
-		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page, $settings): Page {
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page, $config): Page {
 			$this->lockApplication($contextId);
-			if ($settings !== null) {
-				$this->checkCardTargets($contextId, $settings, $page->getSlug());
+			if ($config !== null) {
+				$this->checkCardTargets($contextId, $config, $page->getSlug());
 			}
 			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
 		}, $this->dbc), $slug);
@@ -152,7 +152,7 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?LinksPageSettings $settings = null): array {
+	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?LinksPageConfig $config = null): array {
 		$page = $this->getPage($contextId, $pageId);
 		$page->resetUpdatedFields();
 		if ($title !== null) {
@@ -168,11 +168,11 @@ class PageService {
 			$page->setDescription(TextHelper::description($description, 'a page'));
 		}
 
-		if ($settings !== null) {
+		if ($config !== null) {
 			if ($page->getPageType() !== Page::TYPE_LINKS) {
-				throw new BadRequestError('Only a links page has settings.');
+				throw new BadRequestError('Only a links page has config.');
 			}
-			$page->setSettingsArray($settings->toArray());
+			$page->setConfigArray($config->toArray());
 		}
 
 		$inputs = null;
@@ -183,10 +183,10 @@ class PageService {
 			$inputs = $this->readWidgets($widgets, $contextId);
 		}
 
-		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $settings): ?array {
+		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $config): ?array {
 			$this->lockApplication($contextId);
-			if ($settings !== null) {
-				$this->checkCardTargets($contextId, $settings, null);
+			if ($config !== null) {
+				$this->checkCardTargets($contextId, $config, null);
 			}
 			if (!$this->pageMapper->raiseVersion($pageId, $version)) {
 				$this->getPage($page->getContextId(), $pageId);
@@ -264,15 +264,15 @@ class PageService {
 			return;
 		}
 		foreach ($this->pageMapper->findByContextAndType($contextId, Page::TYPE_LINKS) as $linksPage) {
-			$settings = LinksPageSettings::fromStored($linksPage->getSettingsArray());
-			if ($settings === null) {
+			$config = LinksPageConfig::fromStored($linksPage->getConfigArray());
+			if ($config === null) {
 				continue;
 			}
-			$remaining = $settings->withoutPage($slug);
-			if ($remaining->toArray() === $settings->toArray()) {
+			$remaining = $config->withoutPage($slug);
+			if ($remaining->toArray() === $config->toArray()) {
 				continue;
 			}
-			$linksPage->setSettingsArray($remaining->toArray());
+			$linksPage->setConfigArray($remaining->toArray());
 			$this->pageMapper->raiseVersion($linksPage->getId(), null);
 			$this->pageMapper->update($linksPage);
 		}
@@ -285,12 +285,12 @@ class PageService {
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function checkCardTargets(int $contextId, LinksPageSettings $settings, ?string $ownSlug): void {
+	private function checkCardTargets(int $contextId, LinksPageConfig $config, ?string $ownSlug): void {
 		$known = $this->pageMapper->findSlugsForContext($contextId);
 		if ($ownSlug !== null) {
 			$known[] = $ownSlug;
 		}
-		$missing = array_values(array_diff($settings->pageSlugs(), $known));
+		$missing = array_values(array_diff($config->pageSlugs(), $known));
 		if ($missing !== []) {
 			throw new BadRequestError('A card opens ' . implode(', ', $missing) . ', which is not a page of this application.');
 		}

@@ -15,17 +15,17 @@ use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Validation\TechnicalNameValidator;
 
 /**
- * The settings of a links page: groups of cards, each card opening a page of the
+ * The config of a links page: groups of cards, each card opening a page of the
  * application by its slug. Whether the slugs name pages of the application is for the
  * caller to check.
  *
  * @psalm-type LinksCard = array{label: string, description: ?string, icon: ?string, page: string}
  * @psalm-type LinksGroup = array{caption: ?string, cards: list<LinksCard>}
  */
-final class LinksPageSettings {
+final class LinksPageConfig {
 	public const MAX_GROUPS = 20;
 	public const MAX_CARDS = 50;
-	private const SHAPE = 'The settings of a links page are {groups: [{caption, cards: [{label, description, icon, page}]}]}, with page the slug of a page of this application.';
+	private const SHAPE = 'The config of a links page are {groups: [{caption, cards: [{label, description, icon, page}]}]}, with page the slug of a page of this application.';
 
 	/**
 	 * @param list<LinksGroup> $groups
@@ -38,23 +38,23 @@ final class LinksPageSettings {
 	/**
 	 * @throws BadRequestError
 	 */
-	public static function fromInputArray(mixed $settings): self {
-		if (!is_array($settings) || !is_array($settings['groups'] ?? null) || !array_is_list($settings['groups'])) {
+	public static function fromInputArray(mixed $config): self {
+		if (!is_array($config) || !is_array($config['groups'] ?? null) || !array_is_list($config['groups'])) {
 			throw new BadRequestError(self::SHAPE);
 		}
-		if (count($settings['groups']) > self::MAX_GROUPS) {
+		if (count($config['groups']) > self::MAX_GROUPS) {
 			throw new BadRequestError('A links page has at most ' . self::MAX_GROUPS . ' groups.');
 		}
 		$groups = [];
-		foreach ($settings['groups'] as $index => $group) {
+		foreach ($config['groups'] as $index => $group) {
 			$groups[] = self::group($group, $index + 1);
 		}
 		return new self($groups);
 	}
 
 	/**
-	 * Settings read back from a stored page, or null when they do not have the shape of
-	 * links page settings.
+	 * Config read back from a stored page, or null when it does not have the shape of
+	 * links page config.
 	 *
 	 * @param array<string, mixed>|null $stored
 	 */
@@ -82,7 +82,7 @@ final class LinksPageSettings {
 	}
 
 	/**
-	 * These settings without the cards that open `$slug`; groups keep their place, also
+	 * This config without the cards that open `$slug`; groups keep their place, also
 	 * when they are left without cards.
 	 */
 	public function withoutPage(string $slug): self {
@@ -95,7 +95,7 @@ final class LinksPageSettings {
 	}
 
 	/**
-	 * These settings with each card opening the slug its page got: `$slugs` maps a slug
+	 * This config with each card opening the slug its page got: `$slugs` maps a slug
 	 * the cards were written against to the slug of that page now. A card whose slug is
 	 * not in the map opens no page any more and is dropped; groups keep their place.
 	 *

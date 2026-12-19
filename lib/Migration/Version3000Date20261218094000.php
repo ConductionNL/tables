@@ -19,10 +19,10 @@ use OCP\Migration\SimpleMigrationStep;
 use Override;
 
 /**
- * Page settings: the settings of a page type other than a grid page (a links page's
+ * Page config: the config of a page type other than a grid page (a links page's
  * cards, a files page's folder), as JSON in a nullable text column.
  */
-#[AddColumn(table: 'tables_contexts_page', name: 'settings', type: ColumnType::TEXT, description: 'JSON settings of the page type, null for grid and start pages')]
+#[AddColumn(table: 'tables_contexts_page', name: 'config', type: ColumnType::TEXT, description: 'JSON config of the page type, null for grid and start pages')]
 class Version3000Date20261218094000 extends SimpleMigrationStep {
 	#[Override]
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
@@ -32,11 +32,11 @@ class Version3000Date20261218094000 extends SimpleMigrationStep {
 			return null;
 		}
 		$table = $schema->getTable('tables_contexts_page');
-		if ($table->hasColumn('settings')) {
+		if ($table->hasColumn('config')) {
 			return null;
 		}
 		// nullable and without a default: Oracle stores an empty string as null
-		$table->addColumn('settings', Types::TEXT, ['notnull' => false]);
+		$table->addColumn('config', Types::TEXT, ['notnull' => false]);
 		return $schema;
 	}
 }

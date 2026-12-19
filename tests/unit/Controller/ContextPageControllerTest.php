@@ -13,7 +13,7 @@ use OCA\Tables\Controller\ContextPageController;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
-use OCA\Tables\Model\LinksPageSettings;
+use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
 use OCP\AppFramework\Http;
@@ -114,20 +114,20 @@ class ContextPageControllerTest extends TestCase {
 		$this->assertIsArray($response->getData()[0]['settings']);
 	}
 
-	public function testLinksSettingsAreReadIntoTheirShapeBeforeTheService(): void {
-		$settings = ['groups' => [['caption' => 'Go to', 'cards' => [['label' => 'Overview', 'page' => 'overview']]]]];
+	public function testLinksConfigAreReadIntoTheirShapeBeforeTheService(): void {
+		$config = ['groups' => [['caption' => 'Go to', 'cards' => [['label' => 'Overview', 'page' => 'overview']]]]];
 		$this->pageService->expects($this->once())->method('createPage')
-			->with(7, 'links', 'Start here', null, null, null, $this->callback(static fn (LinksPageSettings $read): bool => $read->pageSlugs() === ['overview']))
+			->with(7, 'links', 'Start here', null, null, null, $this->callback(static fn (LinksPageConfig $read): bool => $read->pageSlugs() === ['overview']))
 			->willReturn(['id' => 3]);
 
-		$this->assertSame(Http::STATUS_OK, $this->controller->createGridPage(7, 'Start here', null, null, null, 'links', $settings)->getStatus());
+		$this->assertSame(Http::STATUS_OK, $this->controller->createGridPage(7, 'Start here', null, null, null, 'links', $config)->getStatus());
 	}
 
-	public function testInvalidLinksSettingsNeverReachTheService(): void {
+	public function testInvalidLinksConfigNeverReachTheService(): void {
 		$this->pageService->expects($this->never())->method('createPage');
 		$this->pageService->expects($this->never())->method('update');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createGridPage(7, 'Start here', null, null, null, 'links', ['groups' => 'all'])->getStatus());
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->update(7, 3, settings: ['groups' => [['cards' => [['page' => 'overview']]]]])->getStatus());
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->update(7, 3, config: ['groups' => [['cards' => [['page' => 'overview']]]]])->getStatus());
 	}
 }

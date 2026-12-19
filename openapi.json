@@ -686,7 +686,7 @@
                     "icon",
                     "description",
                     "version",
-                    "settings",
+                    "config",
                     "widgets"
                 ],
                 "properties": {
@@ -720,7 +720,7 @@
                         "type": "integer",
                         "format": "int64"
                     },
-                    "settings": {
+                    "config": {
                         "type": "object",
                         "nullable": true,
                         "additionalProperties": {
@@ -16018,11 +16018,11 @@
                                         "default": null,
                                         "description": "The version of the page the widgets were edited from, needed with widgets"
                                     },
-                                    "settings": {
+                                    "config": {
                                         "type": "object",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "New settings of a links page, see the create route",
+                                        "description": "New config of a links page, see the create route",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
@@ -16096,7 +16096,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field, widget or settings, settings for a page that is not a links page, a card opening a page the application does not have, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
+                        "description": "Invalid page field, widget or config, config for a page that is not a links page, a card opening a page the application does not have, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17384,7 +17384,7 @@
             "post": {
                 "operationId": "context_page-create-grid-page",
                 "summary": "[api v2] Add a page to an application",
-                "description": "A `grid` page holds widgets. A `links` page holds groups of cards, each opening a page of the same application by its slug: `settings` is `{groups: [{caption, cards: [{label, description, icon, page}]}]}`.",
+                "description": "A `grid` page holds widgets. A `links` page holds groups of cards, each opening a page of the same application by its slug: `config` is `{groups: [{caption, cards: [{label, description, icon, page}]}]}`.",
                 "tags": [
                     "context_page"
                 ],
@@ -17437,11 +17437,11 @@
                                         ],
                                         "description": "Type of the page"
                                     },
-                                    "settings": {
+                                    "config": {
                                         "type": "object",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "Settings of a links page; a links page without them starts with no cards",
+                                        "description": "Config of a links page; a links page without it starts with no cards",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
@@ -17505,7 +17505,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid title, icon, description, page type or settings, a card opening a page the application does not have, or an invalid or taken slug",
+                        "description": "Invalid title, icon, description, page type or config, a card opening a page the application does not have, or an invalid or taken slug",
                         "content": {
                             "application/json": {
                                 "schema": {

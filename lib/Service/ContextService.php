@@ -34,7 +34,7 @@ use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
 use OCA\Tables\Model\FilterSet;
-use OCA\Tables\Model\LinksPageSettings;
+use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\WidgetInput;
@@ -792,7 +792,7 @@ class ContextService {
 			$page->setTitle($this->importedText($pageArr['title'] ?? null, TextHelper::TITLE_MAX_LENGTH, 'page title'));
 			$page->setIcon($this->importedIcon($pageArr['icon'] ?? null));
 			$page->setDescription($this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'));
-			$page->setSettingsArray(is_array($pageArr['settings'] ?? null) ? $pageArr['settings'] : null);
+			$page->setConfigArray(is_array($pageArr['config'] ?? null) ? $pageArr['config'] : null);
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
 			} else {
@@ -1085,7 +1085,7 @@ class ContextService {
 	/**
 	 * Point the cards of the imported links pages at the slugs their pages got: a page
 	 * renamed on import keeps its cards, and a card to a page that was not imported is
-	 * dropped. Settings that do not read as links settings are left as stored.
+	 * dropped. Config that does not read as links config is left as stored.
 	 *
 	 * @param list<Page> $linksPages
 	 * @param array<string, string> $importedSlugs exported slug => slug of the imported page
@@ -1093,16 +1093,16 @@ class ContextService {
 	 */
 	private function repointImportedCards(array $linksPages, array $importedSlugs): void {
 		foreach ($linksPages as $page) {
-			$settings = LinksPageSettings::fromStored($page->getSettingsArray());
-			if ($settings === null) {
+			$config = LinksPageConfig::fromStored($page->getConfigArray());
+			if ($config === null) {
 				continue;
 			}
-			$repointed = $settings->repointed($importedSlugs)->toArray();
-			if ($repointed === $settings->toArray()) {
+			$repointed = $config->repointed($importedSlugs)->toArray();
+			if ($repointed === $config->toArray()) {
 				continue;
 			}
 			$page->resetUpdatedFields();
-			$page->setSettingsArray($repointed);
+			$page->setConfigArray($repointed);
 			$this->pageMapper->update($page);
 		}
 	}

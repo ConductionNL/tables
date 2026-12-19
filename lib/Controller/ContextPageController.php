@@ -14,7 +14,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
-use OCA\Tables\Model\LinksPageSettings;
+use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
@@ -95,7 +95,7 @@ class ContextPageController extends AOCSController {
 	 * [api v2] Add a page to an application
 	 *
 	 * A `grid` page holds widgets. A `links` page holds groups of cards, each opening a
-	 * page of the same application by its slug: `settings` is
+	 * page of the same application by its slug: `config` is
 	 * `{groups: [{caption, cards: [{label, description, icon, page}]}]}`.
 	 *
 	 * @param int $contextId ID of the application
@@ -104,11 +104,11 @@ class ContextPageController extends AOCSController {
 	 * @param string|null $icon Name of the icon shown with the title
 	 * @param string|null $description Description of the page
 	 * @param 'grid'|'links' $pageType Type of the page
-	 * @param array<string, mixed>|null $settings Settings of a links page; a links page without them starts with no cards
+	 * @param array<string, mixed>|null $config Config of a links page; a links page without it starts with no cards
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page created
-	 * 400: Invalid title, icon, description, page type or settings, a card opening a page the application does not have, or an invalid or taken slug
+	 * 400: Invalid title, icon, description, page type or config, a card opening a page the application does not have, or an invalid or taken slug
 	 * 403: No permissions
 	 * 404: Not found
 	 */
@@ -116,10 +116,10 @@ class ContextPageController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/pages', requirements: ['contextId' => '\d+'])]
-	public function createGridPage(int $contextId, string $title, ?string $slug = null, ?string $icon = null, ?string $description = null, string $pageType = 'grid', ?array $settings = null): DataResponse {
+	public function createGridPage(int $contextId, string $title, ?string $slug = null, ?string $icon = null, ?string $description = null, string $pageType = 'grid', ?array $config = null): DataResponse {
 		try {
-			$linksSettings = $settings === null ? null : LinksPageSettings::fromInputArray($settings);
-			return new DataResponse($this->pageService->createPage($contextId, $pageType, $title, $slug, $icon, $description, $linksSettings));
+			$linksConfig = $config === null ? null : LinksPageConfig::fromInputArray($config);
+			return new DataResponse($this->pageService->createPage($contextId, $pageType, $title, $slug, $icon, $description, $linksConfig));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -160,11 +160,11 @@ class ContextPageController extends AOCSController {
 	 * @param string|null $description New description, empty to remove it
 	 * @param list<TablesWidgetInput>|null $widgets All widgets of the page
 	 * @param int|null $version The version of the page the widgets were edited from, needed with widgets
-	 * @param array<string, mixed>|null $settings New settings of a links page, see the create route
+	 * @param array<string, mixed>|null $config New config of a links page, see the create route
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page updated
-	 * 400: Invalid page field, widget or settings, settings for a page that is not a links page, a card opening a page the application does not have, a slug other than the one of the page, a widget id that is not on the page, or too many widgets
+	 * 400: Invalid page field, widget or config, config for a page that is not a links page, a card opening a page the application does not have, a slug other than the one of the page, a widget id that is not on the page, or too many widgets
 	 * 403: No permissions
 	 * 404: Not found
 	 * 409: The page was saved by someone else since the given version
@@ -173,10 +173,10 @@ class ContextPageController extends AOCSController {
 	#[UserRateLimit(limit: 60, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'PATCH', url: '/api/2/contexts/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
-	public function update(int $contextId, int $pageId, ?string $title = null, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $widgets = null, ?int $version = null, ?array $settings = null): DataResponse {
+	public function update(int $contextId, int $pageId, ?string $title = null, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $widgets = null, ?int $version = null, ?array $config = null): DataResponse {
 		try {
-			$linksSettings = $settings === null ? null : LinksPageSettings::fromInputArray($settings);
-			return new DataResponse($this->pageService->update($contextId, $pageId, $title, $slug, $icon, $description, $widgets, $version, $linksSettings));
+			$linksConfig = $config === null ? null : LinksPageConfig::fromInputArray($config);
+			return new DataResponse($this->pageService->update($contextId, $pageId, $title, $slug, $icon, $description, $widgets, $version, $linksConfig));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (ConflictError $e) {

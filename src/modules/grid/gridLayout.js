@@ -499,7 +499,7 @@ export function linkGroups(page, context) {
 			ids[known.slug] = known.id
 		}
 	}
-	return (page?.settings?.groups ?? [])
+	return (page?.config?.groups ?? [])
 		.map(group => ({
 			caption: group.caption ?? '',
 			cards: (group.cards ?? [])
@@ -514,13 +514,13 @@ export function linkGroups(page, context) {
 }
 
 /**
- * Settings for a links page from the groups an editor holds: text trimmed, a card
+ * Config for a links page from the groups an editor holds: text trimmed, a card
  * without a label or a page left out. The server checks that each page exists.
  *
  * @param {Array<{caption: string, cards: Array<{label: string, description: string, page: string}>}>} groups the edited groups
- * @return {{groups: Array<object>}} the settings to save
+ * @return {{groups: Array<object>}} the config to save
  */
-export function linksSettings(groups) {
+export function linksConfig(groups) {
 	return {
 		groups: groups.map(group => ({
 			caption: (group.caption ?? '').trim(),
