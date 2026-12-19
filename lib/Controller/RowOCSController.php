@@ -8,6 +8,7 @@
 namespace OCA\Tables\Controller;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
@@ -22,6 +23,7 @@ use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\RowShape;
 use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Service\CalendarItemService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
@@ -61,6 +63,7 @@ class RowOCSController extends AOCSController {
 		private readonly RowObjectXmlShaper $rowObjectXmlShaper,
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly RowRelationExtender $rowRelationExtender,
+		private readonly CalendarItemService $calendarItemService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -405,7 +408,10 @@ class RowOCSController extends AOCSController {
 			? array_map(fn (array $targetsOfColumn): array => array_map($this->rowObjectXmlShaper->shapeRow(...), $targetsOfColumn), $targets)
 			: $targets;
 		return array_values(array_map(
-			fn (Row2 $row): array => $this->rowRelationExtender->extendCells($row->jsonSerialize(), $cellTargets),
+			fn (Row2 $row): array => $this->rowRelationExtender->extendCells(
+				$this->calendarItemService->resolveCells($row->jsonSerialize(), $this->calendarColumnIds($row), $this->userId),
+				$cellTargets,
+			),
 			$rows,
 		));
 	}
@@ -452,6 +458,19 @@ class RowOCSController extends AOCSController {
 		if ($rowShape === RowShape::Object) {
 			throw new BadRequestError('The object shape is not supported for federated tables and views.');
 		}
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	private function calendarColumnIds(Row2 $row): array {
+		$columnIds = [];
+		foreach ($row->getColumnsByAlias() as $column) {
+			if ($column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_CALENDAR) {
+				$columnIds[] = $column->getId();
+			}
+		}
+		return $columnIds;
 	}
 
 	/**

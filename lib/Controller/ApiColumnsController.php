@@ -191,7 +191,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @param bool|null $textUnique Whether the text value must be unique, if
 	 *                              column is a text
 	 *
-	 * @param 'progress'|'stars'|null $subtype Subtype for the new column
+	 * @param 'line'|'link'|'long'|'rich'|'calendar'|null $subtype Subtype for the new column; 'calendar' holds the iCalendar UID of an event or task, and a row read returns the item as the reader sees it
 	 * @param string|null $description Description
 	 * @param list<int>|null $selectedViewIds View IDs where this columns
 	 *                                        should be added

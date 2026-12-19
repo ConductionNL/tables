@@ -117,6 +117,7 @@ class Column extends EntitySuper implements JsonSerializable {
 
 	public const SUBTYPE_TEXT_LINE = 'line';
 	public const SUBTYPE_TEXT_LINK = 'link';
+	public const SUBTYPE_TEXT_CALENDAR = 'calendar';
 
 	public const META_ID_TITLE = 'id';
 

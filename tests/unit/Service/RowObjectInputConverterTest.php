@@ -31,7 +31,7 @@ class RowObjectInputConverterTest extends TestCase {
 		$config->method('getSystemValueString')->with('default_timezone', 'UTC')->willReturn('Europe/Amsterdam');
 		$instanceTimezone = new InstanceTimezone($config);
 		$this->rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
-		$serializer = new RowObjectSerializer($this->rowSleeveMapper, $instanceTimezone, $this->createMock(LoggerInterface::class));
+		$serializer = new RowObjectSerializer($this->rowSleeveMapper, $instanceTimezone, $this->createMock(LoggerInterface::class), $this->createMock(\OCA\Tables\Service\CalendarItemService::class), $this->createMock(\OCP\IUserSession::class));
 		$this->converter = new RowObjectInputConverter($instanceTimezone, $serializer);
 	}
 

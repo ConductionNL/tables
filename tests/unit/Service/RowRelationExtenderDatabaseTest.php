@@ -132,7 +132,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 
 		$config = $this->createMock(IConfig::class);
 		$config->method('getSystemValueString')->willReturn('UTC');
-		$this->serializer = new RowObjectSerializer($rowSleeveMapper, new InstanceTimezone($config), $logger);
+		$this->serializer = new RowObjectSerializer($rowSleeveMapper, new InstanceTimezone($config), $logger, $this->createMock(\OCA\Tables\Service\CalendarItemService::class), $this->createMock(\OCP\IUserSession::class));
 		$resolver = new RowQueryResolver();
 
 		$this->rowService = new RowService(
