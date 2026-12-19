@@ -24,7 +24,7 @@ final class PageActions {
 	public const KIND_CREATE_ROW = 'create_row';
 
 	/** Kinds the server accepts */
-	public const KINDS = [self::KIND_OPEN_PAGE];
+	public const KINDS = [self::KIND_OPEN_PAGE, self::KIND_SET_VALUE];
 
 	public const MAX_ACTIONS = 20;
 	public const MAX_LABEL_LENGTH = 100;
@@ -39,10 +39,11 @@ final class PageActions {
 	 *
 	 * @param mixed $actions the list from the request
 	 * @param list<string> $pageSlugs slugs of the pages of the application
+	 * @param list<int> $nodeRelIds node relation ids of the tables and views of the application
 	 * @return list<TablesPageAction>|null null for no actions
 	 * @throws BadRequestError
 	 */
-	public static function normalize(mixed $actions, array $pageSlugs): ?array {
+	public static function normalize(mixed $actions, array $pageSlugs, array $nodeRelIds = []): ?array {
 		if ($actions === null || $actions === []) {
 			return null;
 		}
@@ -87,7 +88,7 @@ final class PageActions {
 				'label' => $label,
 				'icon' => $icon === '' ? null : $icon,
 				'kind' => $kind,
-				'settings' => self::settings($index, $kind, $settings, $pageSlugs),
+				'settings' => self::settings($index, $kind, $settings, $pageSlugs, $nodeRelIds),
 			];
 		}
 		return $result;
@@ -96,11 +97,26 @@ final class PageActions {
 	/**
 	 * @param array<array-key, mixed> $settings
 	 * @param list<string> $pageSlugs
+	 * @param list<int> $nodeRelIds
 	 * @return array<string, mixed>
 	 * @throws BadRequestError
 	 */
-	private static function settings(int $index, string $kind, array $settings, array $pageSlugs): array {
-		// only open_page is accepted so far
+	private static function settings(int $index, string $kind, array $settings, array $pageSlugs, array $nodeRelIds): array {
+		if ($kind === self::KIND_SET_VALUE) {
+			$nodeRelId = $settings['nodeRelId'] ?? null;
+			if (!is_int($nodeRelId) || !in_array($nodeRelId, $nodeRelIds, true)) {
+				throw new BadRequestError('Action ' . $index . ' must set a value in a table or view of this application, named by its {nodeRelId}.');
+			}
+			$columnId = $settings['columnId'] ?? null;
+			if (!is_int($columnId) || $columnId <= 0) {
+				throw new BadRequestError('Action ' . $index . ' needs the id of the column to set.');
+			}
+			$value = $settings['value'] ?? null;
+			if ($value !== null && !is_scalar($value)) {
+				throw new BadRequestError('Action ' . $index . ' sets a single value: text, a number, true or false, or null.');
+			}
+			return ['nodeRelId' => $nodeRelId, 'columnId' => $columnId, 'value' => $value];
+		}
 		$page = $settings['page'] ?? null;
 		if (!is_string($page) || !in_array($page, $pageSlugs, true)) {
 			throw new BadRequestError('Action ' . $index . ' must open a page of this application, named by its slug.');

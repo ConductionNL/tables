@@ -20,6 +20,17 @@ class PageActionsTest extends TestCase {
 		return array_merge(['id' => 'report', 'label' => ' Open the report ', 'icon' => 'chart', 'kind' => 'open_page', 'settings' => ['page' => 'report']], $override);
 	}
 
+	private static function setDone(array $settings = []): array {
+		return ['id' => 'done', 'label' => 'Mark as done', 'kind' => 'set_value', 'settings' => array_merge(['nodeRelId' => 20, 'columnId' => 5, 'value' => 'done'], $settings)];
+	}
+
+	public function testASetValueActionKeepsNodeColumnAndValue(): void {
+		$this->assertSame(
+			['nodeRelId' => 20, 'columnId' => 5, 'value' => true],
+			PageActions::normalize([self::setDone(['value' => true, 'extra' => 1])], self::SLUGS, [20])[0]['settings'],
+		);
+	}
+
 	public function testNullAndEmptyRemoveTheActions(): void {
 		$this->assertNull(PageActions::normalize(null, self::SLUGS));
 		$this->assertNull(PageActions::normalize([], self::SLUGS));
@@ -47,7 +58,11 @@ class PageActionsTest extends TestCase {
 			'label too long' => [[self::openReport(['label' => str_repeat('a', 101)])]],
 			'icon not a string' => [[self::openReport(['icon' => 3])]],
 			'unknown kind' => [[self::openReport(['kind' => 'api_call'])]],
-			'kind not served yet' => [[self::openReport(['kind' => 'set_value'])]],
+			'kind not served yet' => [[self::openReport(['kind' => 'create_row'])]],
+			'set value without a node' => [[self::setDone(['nodeRelId' => null])]],
+			'set value in a node of another application' => [[self::setDone(['nodeRelId' => 99])]],
+			'set value without a column' => [[self::setDone(['columnId' => 0])]],
+			'set value to a list' => [[self::setDone(['value' => ['a']])]],
 			'settings not an object' => [[self::openReport(['settings' => 'report'])]],
 			'page of another application' => [[self::openReport(['settings' => ['page' => 'elsewhere']])]],
 			'page named by id' => [[self::openReport(['settings' => ['page' => 7]])]],
@@ -59,7 +74,7 @@ class PageActionsTest extends TestCase {
 	 */
 	public function testInvalidActionsAreRefused(array $actions): void {
 		$this->expectException(BadRequestError::class);
-		PageActions::normalize($actions, self::SLUGS);
+		PageActions::normalize($actions, self::SLUGS, [20]);
 	}
 
 	public function testAtMostTwentyActions(): void {

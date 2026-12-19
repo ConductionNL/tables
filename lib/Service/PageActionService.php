@@ -62,7 +62,8 @@ class PageActionService {
 			}
 			$page = $this->getPage($contextId, $pageId);
 			$slugs = array_map(static fn (Page $p): string => (string)$p->getSlug(), $this->pageMapper->findByContextId($contextId));
-			$stored = PageActions::normalize($actions, $slugs);
+			$nodeRelIds = array_map('intval', array_keys($this->contextMapper->findById($contextId, null, false)->getNodes() ?? []));
+			$stored = PageActions::normalize($actions, $slugs, $nodeRelIds);
 			$page->setActionsList($stored);
 			$this->pageMapper->update($page);
 			return $stored ?? [];

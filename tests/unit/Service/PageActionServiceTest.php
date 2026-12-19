@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
@@ -29,6 +30,9 @@ class PageActionServiceTest extends TestCase {
 	protected function setUp(): void {
 		$contextMapper = $this->createMock(ContextMapper::class);
 		$contextMapper->method('lock')->willReturn(true);
+		$context = new Context();
+		$context->setNodes([20 => ['id' => 20, 'node_id' => 3, 'node_type' => 0, 'permissions' => 1]]);
+		$contextMapper->method('findById')->willReturn($context);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->permissions = $this->createMock(PermissionsService::class);
 		$this->service = new PageActionService($contextMapper, $this->pageMapper, $this->permissions, $this->createMock(IDBConnection::class));
@@ -102,5 +106,18 @@ class PageActionServiceTest extends TestCase {
 
 		$this->assertSame([], $this->service->setActions(3, 5, [], 'manager'));
 		$this->assertNull($page->getActions());
+	}
+
+	public function testASetValueActionNamesATableOfTheApplication(): void {
+		$this->allow(true, true);
+		$page = self::page(5, 'intake');
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->pageMapper->method('findByContextId')->willReturn([$page]);
+
+		$stored = $this->service->setActions(3, 5, [['id' => 'done', 'label' => 'Done', 'kind' => 'set_value', 'settings' => ['nodeRelId' => 20, 'columnId' => 7, 'value' => 'done']]], 'manager');
+		$this->assertSame(['nodeRelId' => 20, 'columnId' => 7, 'value' => 'done'], $stored[0]['settings']);
+
+		$this->expectException(BadRequestError::class);
+		$this->service->setActions(3, 5, [['id' => 'done', 'label' => 'Done', 'kind' => 'set_value', 'settings' => ['nodeRelId' => 21, 'columnId' => 7, 'value' => 'done']]], 'manager');
 	}
 }
