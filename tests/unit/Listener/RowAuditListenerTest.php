@@ -19,6 +19,7 @@ use OCA\Tables\Event\RowDeletedEvent;
 use OCA\Tables\Event\RowUpdatedEvent;
 use OCA\Tables\Event\TableDeletedEvent;
 use OCA\Tables\Listener\RowAuditListener;
+use OCA\Tables\RowAudit\RowAuditScope;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\EventDispatcher\Event;
 use OCP\IUser;
@@ -29,6 +30,7 @@ use PHPUnit\Framework\TestCase;
 final class RowAuditListenerTest extends TestCase {
 	private RowAuditEntryMapper&MockObject $mapper;
 	private RowAuditListener $listener;
+	private RowAuditScope $scope;
 	/** @var list<RowAuditEntry> */
 	private array $inserted = [];
 
@@ -44,7 +46,8 @@ final class RowAuditListenerTest extends TestCase {
 		$session->method('getUser')->willReturn($user);
 		$time = $this->createMock(ITimeFactory::class);
 		$time->method('getDateTime')->willReturn(new DateTime('2026-12-18T10:00:00+00:00'));
-		$this->listener = new RowAuditListener($this->mapper, $session, $time);
+		$this->scope = new RowAuditScope();
+		$this->listener = new RowAuditListener($this->mapper, $session, $time, $this->scope);
 	}
 
 	private function row(array $data): Row2 {
@@ -55,6 +58,17 @@ final class RowAuditListenerTest extends TestCase {
 			$row->insertOrUpdateCell($cell);
 		}
 		return $row;
+	}
+
+	public function testACreateDuringAnImportWritesOneEntryWithoutValues(): void {
+		$row = $this->row([['columnId' => 1, 'value' => 'Jane']]);
+
+		$this->scope->asImport(fn () => $this->listener->handle(new RowAddedEvent($row)));
+
+		$this->assertCount(1, $this->inserted);
+		$this->assertSame(RowAuditEntry::ACTION_CREATE, $this->inserted[0]->getAction());
+		$this->assertSame([], $this->inserted[0]->getChangeList());
+		$this->assertFalse($this->scope->isImport());
 	}
 
 	public function testACreateWritesOneEntryWithTheNewValues(): void {

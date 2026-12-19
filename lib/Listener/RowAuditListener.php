@@ -17,6 +17,7 @@ use OCA\Tables\Event\RowDeletedEvent;
 use OCA\Tables\Event\RowUpdatedEvent;
 use OCA\Tables\Event\TableDeletedEvent;
 use OCA\Tables\RowAudit\CellChanges;
+use OCA\Tables\RowAudit\RowAuditScope;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
@@ -24,7 +25,8 @@ use OCP\IUserSession;
 
 /**
  * Keeps the audit trail of rows: one entry per create, update and delete,
- * and removes the entries of a deleted table.
+ * and removes the entries of a deleted table. A row created by a bulk import
+ * gets an entry without its values.
  *
  * @template-implements IEventListener<Event>
  */
@@ -33,6 +35,7 @@ final class RowAuditListener implements IEventListener {
 		private readonly RowAuditEntryMapper $mapper,
 		private readonly IUserSession $userSession,
 		private readonly ITimeFactory $timeFactory,
+		private readonly RowAuditScope $scope,
 	) {
 	}
 
@@ -54,7 +57,7 @@ final class RowAuditListener implements IEventListener {
 
 		$row = $event->getRow();
 		$changes = match ($action) {
-			RowAuditEntry::ACTION_CREATE => CellChanges::between(null, $row->values),
+			RowAuditEntry::ACTION_CREATE => $this->scope->isImport() ? [] : CellChanges::between(null, $row->values),
 			RowAuditEntry::ACTION_UPDATE => CellChanges::between($row->previousValues, $row->values),
 			default => [],
 		};
