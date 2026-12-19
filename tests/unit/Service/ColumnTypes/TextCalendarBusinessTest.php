@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Service\ColumnTypes;
+
+use OCA\Tables\Db\Column;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Service\CalendarItemService;
+use OCA\Tables\Service\ColumnTypes\TextCalendarBusiness;
+use OCP\IL10N;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+final class TextCalendarBusinessTest extends TestCase {
+	private CalendarItemService&MockObject $items;
+	private TextCalendarBusiness $business;
+	private Column $column;
+
+	protected function setUp(): void {
+		$this->items = $this->createMock(CalendarItemService::class);
+		$this->items->method('canRead')->willReturnCallback(fn (string $userId, string $uid): bool => $userId === 'alice' && $uid === 'hearing-1');
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnArgument(0);
+		$this->business = new TextCalendarBusiness($this->createMock(LoggerInterface::class), $this->items, $l10n);
+		$this->column = new Column();
+		$this->column->setTitle('Hearing');
+		$this->column->setType(Column::TYPE_TEXT);
+		$this->column->setSubtype(Column::SUBTYPE_TEXT_CALENDAR);
+	}
+
+	public function testTheUidIsStoredAsText(): void {
+		$this->assertSame('"hearing-1"', $this->business->parseValue('hearing-1', $this->column));
+		$this->assertSame('""', $this->business->parseValue(null, $this->column));
+		$this->assertSame('""', $this->business->parseValue("bad\nuid", $this->column));
+	}
+
+	public function testAReadableItemIsAccepted(): void {
+		$this->business->validateValue('hearing-1', $this->column, 'alice', 3, 7);
+		$this->business->validateValue('', $this->column, 'bob', 3, 7);
+		$this->addToAssertionCount(1);
+	}
+
+	public function testAnItemTheWriterCannotReadIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+		$this->business->validateValue('hearing-1', $this->column, 'bob', 3, 7);
+	}
+
+	public function testAMalformedUidIsRefused(): void {
+		$this->items->expects($this->never())->method('canRead');
+
+		$this->expectException(BadRequestError::class);
+		$this->business->validateValue(['uid' => 'hearing-1'], $this->column, 'alice', 3, 7);
+	}
+
+	public function testCanBeParsed(): void {
+		$this->assertTrue($this->business->canBeParsed('hearing-1', $this->column));
+		$this->assertTrue($this->business->canBeParsed(null, $this->column));
+		$this->assertFalse($this->business->canBeParsed(str_repeat('x', 300), $this->column));
+	}
+}

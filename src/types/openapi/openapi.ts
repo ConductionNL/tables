@@ -6597,11 +6597,11 @@ export interface operations {
                      */
                     readonly textUnique?: boolean | null;
                     /**
-                     * @description Subtype for the new column
+                     * @description Subtype for the new column; 'calendar' holds the iCalendar UID of an event or task, and a row read returns the item as the reader sees it
                      * @default null
                      * @enum {string|null}
                      */
-                    readonly subtype?: "progress" | "stars" | null;
+                    readonly subtype?: "line" | "link" | "long" | "rich" | "calendar" | null;
                     /**
                      * @description Description
                      * @default null
