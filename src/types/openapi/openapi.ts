@@ -1090,6 +1090,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/detail-pages": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * [api v2] Add a detail page to an application
+         * @description A detail page shows one row of a table of the application. An application has at most one detail page per table.
+         */
+        readonly post: operations["context_page-create-detail-page"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/widget-types": {
         readonly parameters: {
             readonly query?: never;
@@ -1484,6 +1504,8 @@ export type components = {
             readonly description: string | null;
             /** Format: int64 */
             readonly version: number;
+            /** Format: int64 */
+            readonly nodeRelId: number | null;
             readonly widgets: readonly components["schemas"]["Widget"][];
         };
         readonly PublicColumn: {
@@ -8863,6 +8885,12 @@ export interface operations {
                      * @default null
                      */
                     readonly version?: number | null;
+                    /**
+                     * Format: int64
+                     * @description Node relation ID of the table in this application a detail page shows rows of; only for detail pages
+                     * @default null
+                     */
+                    readonly nodeRelId?: number | null;
                 };
             };
         };
@@ -8881,7 +8909,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
+            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -9375,6 +9403,141 @@ export interface operations {
                 };
             };
             /** @description Invalid title, icon or description, or an invalid or taken slug */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "context_page-create-detail-page": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description ID of the application */
+                readonly contextId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @description Title of the page */
+                    readonly title: string;
+                    /**
+                     * Format: int64
+                     * @description Node relation ID of the table in this application whose rows the page shows
+                     */
+                    readonly nodeRelId: number;
+                    /**
+                     * @description Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
+                     * @default null
+                     */
+                    readonly slug?: string | null;
+                    /**
+                     * @description Name of the icon shown with the title
+                     * @default null
+                     */
+                    readonly icon?: string | null;
+                    /**
+                     * @description Description of the page
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Page created */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Page"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid title, icon or description, an invalid or taken slug, a node that is not a table of the application, or a table that already has a detail page */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

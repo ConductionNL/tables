@@ -486,6 +486,24 @@ export const useDataStore = defineStore('data', {
 			return true
 		},
 
+		/**
+		 * Reads one row of a table through api/2.
+		 *
+		 * @param {{tableId: number, rowId: number}} target the row
+		 * @return {Promise<object|null>} the row, or null when the user cannot read it or it does not exist
+		 */
+		async loadRowFromBE({ tableId, rowId }) {
+			try {
+				const res = await axios.get(generateOcsUrl('apps/tables/api/2/tables/' + tableId + '/rows/' + rowId))
+				return res.data.ocs.data
+			} catch (e) {
+				if (e?.response?.status !== 404 && e?.response?.status !== 403) {
+					displayError(e, t('tables', 'Could not load the row.'))
+				}
+				return null
+			}
+		},
+
 		async checkRowInView({ rowId, viewId }) {
 			try {
 				const res = await axios.get(generateUrl('/apps/tables/view/{viewId}/row/{rowId}/present', { viewId, rowId }))

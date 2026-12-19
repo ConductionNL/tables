@@ -90,6 +90,7 @@
 			:editing-widget="widgetBeingConfigured"
 			:nodes="context.nodes"
 			:allow-tabs="targetTab === null"
+			:allow-row="page.pageType === 'detail'"
 			@close="closeAddWidget"
 			@submit="onWidgetSubmit" />
 	</div>
@@ -111,7 +112,7 @@ import GridLevel from './GridLevel.vue'
 import AddWidget from '../modals/AddWidget.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
-import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
+import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, detailPageForTable, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
 import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
 
 /**
@@ -139,6 +140,10 @@ export default {
 		return {
 			// Widget titles sit below the title of the page, or of the application on a start page without one
 			gridHeadingLevel: computed(() => this.showHeading ? 3 : 2),
+			// The row a detail page shows; data widgets on its table show only that row
+			gridDetailRow: () => this.detailRow,
+			// Rows of a table with a detail page open on that page from the row menu
+			tablesRowLink: this.rowLink,
 			// What each level of the grid, the page and every tab, needs to show and change its widgets
 			gridLevel: {
 				shownLayout: this.shownLayout,
@@ -168,6 +173,11 @@ export default {
 		canEdit: {
 			type: Boolean,
 			default: false,
+		},
+		// On a detail page, the row it shows as {tableId, rowId}; null on any other page
+		detailRow: {
+			type: Object,
+			default: null,
 		},
 	},
 	emits: ['saved', 'edit-details', 'delete'],
@@ -224,7 +234,7 @@ export default {
 		}
 	},
 	computed: {
-		...mapState(useTablesStore, ['widgetTypes']),
+		...mapState(useTablesStore, ['widgetTypes', 'views']),
 		title() {
 			return pageTitle(this.page)
 		},
@@ -266,6 +276,21 @@ export default {
 	},
 	methods: {
 		...mapActions(useTablesStore, ['updateContextPage', 'loadWidgetTypes']),
+		/**
+		 * The detail page route of a row shown in a data widget. A row of a view opens on the
+		 * detail page of the view's table.
+		 *
+		 * @param {{isView: boolean, elementId: number, rowId: number}} row the row and where it is shown
+		 * @return {object|null} the route, or null when the application has no detail page for its table
+		 */
+		rowLink({ isView, elementId, rowId }) {
+			const tableId = isView ? this.views.find(view => view.id === elementId)?.tableId : elementId
+			const page = tableId ? detailPageForTable(this.context, tableId) : null
+			if (!page || !(rowId > 0)) {
+				return null
+			}
+			return { name: 'contextPageRow', params: { contextId: this.context.id, pageId: page.id, rowId } }
+		},
 		/**
 		 * Lets the browser warn before the tab closes or reloads with unsaved changes.
 		 *

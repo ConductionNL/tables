@@ -141,6 +141,9 @@ class ContextMapper extends QBMapper {
 			$carry[$item['page_id']]['title'] = $item['page_title'];
 			$carry[$item['page_id']]['icon'] = $item['page_icon'];
 			$carry[$item['page_id']]['description'] = $item['page_description'];
+			// The table a detail page is bound to; null on every other page
+			$boundNodeRelId = $item['page_node_rel_id'] ?? null;
+			$carry[$item['page_id']]['node_rel_id'] = $boundNodeRelId === null ? null : (int)$boundNodeRelId;
 			if ($item['node_rel_id'] !== null && $item['content_id'] !== null) {
 				$carry[$item['page_id']]['content'][$item['content_id']] = [
 					'order' => (int)$item['order'],
@@ -377,7 +380,7 @@ class ContextMapper extends QBMapper {
 			return $rows;
 		}
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description')
+		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description', 'node_rel_id')
 			->from('tables_contexts_page')
 			->where($qb->expr()->in('context_id', $qb->createParameter('contextIds')))
 			->andWhere($qb->expr()->neq('page_type', $qb->createNamedParameter(Page::TYPE_STARTPAGE)))
@@ -397,6 +400,7 @@ class ContextMapper extends QBMapper {
 					'page_title' => $page['title'],
 					'page_icon' => $page['icon'],
 					'page_description' => $page['description'],
+					'page_node_rel_id' => $page['node_rel_id'],
 				];
 			}
 			$result->closeCursor();

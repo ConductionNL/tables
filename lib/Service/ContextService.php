@@ -417,6 +417,7 @@ class ContextService {
 				$this->lockContexts($this->contextNodeRelMapper->getContextIdsForNode($nodeId, $nodeType));
 				$nodeRelIds = $this->contextNodeRelMapper->getRelIdsForNode($nodeId, $nodeType);
 				$this->widgetService->deleteSourcesByNodeRelIds($nodeRelIds);
+				$this->pageMapper->clearNodeRelIds($nodeRelIds);
 				$this->pageContentMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->menuItemMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->contextNodeRelMapper->deleteByNodeRelIds($nodeRelIds);
@@ -518,6 +519,7 @@ class ContextService {
 			$nodeRelation = $this->contextNodeRelMapper->findById($nodeRelationId);
 			$this->lockContexts([$nodeRelation->getContextId()]);
 			$this->widgetService->deleteSourcesByNodeRelIds([$nodeRelationId]);
+			$this->pageMapper->clearNodeRelIds([$nodeRelationId]);
 			$contents = $this->pageContentMapper->findByNodeRelation($nodeRelationId);
 			$this->pageContentMapper->deleteByNodeRelIds([$nodeRelationId]);
 			$this->menuItemMapper->deleteByNodeRelIds([$nodeRelationId]);
@@ -704,8 +706,8 @@ class ContextService {
 	 */
 	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if ($type !== Page::TYPE_STARTPAGE && $type !== Page::TYPE_GRID) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ' or ' . Page::TYPE_GRID;
+		if ($type !== Page::TYPE_STARTPAGE && $type !== Page::TYPE_GRID && $type !== Page::TYPE_DETAIL) {
+			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ' or ' . Page::TYPE_DETAIL;
 		}
 		if ($type === Page::TYPE_STARTPAGE && $hasStartPage) {
 			return 'an application has one start page';
@@ -789,6 +791,12 @@ class ContextService {
 			$page->setTitle($this->importedText($pageArr['title'] ?? null, TextHelper::TITLE_MAX_LENGTH, 'page title'));
 			$page->setIcon($this->importedIcon($pageArr['icon'] ?? null));
 			$page->setDescription($this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'));
+			if ($page->getPageType() === Page::TYPE_DETAIL) {
+				// a detail page stays bound to its table when that table came along
+				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
+				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
+				$page->setNodeRelId($bound !== null && $bound->getNodeType() === Application::NODE_TYPE_TABLE ? $bound->getId() : null);
+			}
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
 			} else {
@@ -1336,7 +1344,8 @@ class ContextService {
 
 	/**
 	 * The pages of an application as a scheme carries them: the source of a widget also
-	 * names its table or view by `targetType` and `targetUuid`, which an import resolves.
+	 * names its table or view by `targetType` and `targetUuid`, which an import resolves,
+	 * and so does a detail page for the table it is bound to.
 	 *
 	 * @param array<int, array<string, mixed>> $pages the pages with their widgets
 	 * @param array<array-key, array<string, mixed>> $nodes the nodes of the scheme, with their uuid
@@ -1353,6 +1362,10 @@ class ContextService {
 			}
 		}
 		foreach ($pages as $pageId => $page) {
+			$bound = $targets[$page['node_rel_id'] ?? null] ?? null;
+			if (($page['page_type'] ?? null) === Page::TYPE_DETAIL && $bound !== null && $bound['targetType'] === 'table') {
+				$pages[$pageId] += $bound;
+			}
 			foreach ($page['widgets'] ?? [] as $index => $widget) {
 				if (is_array($widget['source'] ?? null)) {
 					$pages[$pageId]['widgets'][$index]['source'] += $targets[$widget['source']['nodeRelId']] ?? [];
@@ -1603,7 +1616,7 @@ class ContextService {
 	 *
 	 * @param list<array<array-key, mixed>> $schemePages
 	 * @param array<string, ?int> $nodes the nodes of the application after the import, by node type and uuid (`<type>:<uuid>`), with their id when it is known
-	 * @return array{pages: list<array{entry: array<array-key, mixed>, exportedSlug: ?string, pageId: ?int, pageType: string, slug: ?string, title: ?string, currentTitle: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, unlinkedWidgetCount: int}>, skipped: list<array{pageIndex: int, page: mixed, widgetIndex: ?int, widget: mixed, reason: string}>}
+	 * @return array{pages: list<array{entry: array<array-key, mixed>, exportedSlug: ?string, pageId: ?int, pageType: string, binding: ?array{0: int, 1: ?int}, slug: ?string, title: ?string, currentTitle: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, unlinkedWidgetCount: int}>, skipped: list<array{pageIndex: int, page: mixed, widgetIndex: ?int, widget: mixed, reason: string}>}
 	 */
 	private function resolveSchemePages(Context $context, array $schemePages, array $nodes): array {
 		$startPageId = null;
@@ -1646,7 +1659,17 @@ class ContextService {
 				$skip($pageIndex, $pageArr, $reason);
 				continue;
 			}
-			$pageType = $pageArr['page_type'] === Page::TYPE_STARTPAGE ? Page::TYPE_STARTPAGE : Page::TYPE_GRID;
+			$pageType = in_array($pageArr['page_type'], [Page::TYPE_STARTPAGE, Page::TYPE_DETAIL], true) ? $pageArr['page_type'] : Page::TYPE_GRID;
+			$binding = null;
+			if ($pageType === Page::TYPE_DETAIL) {
+				$targetUuid = $pageArr['targetUuid'] ?? null;
+				$tableKey = Application::NODE_TYPE_TABLE . ':' . (is_string($targetUuid) ? $targetUuid : '');
+				if (($pageArr['targetType'] ?? null) !== 'table' || !is_string($targetUuid) || !array_key_exists($tableKey, $nodes)) {
+					$skip($pageIndex, $pageArr, 'the table of a detail page is not in the application');
+					continue;
+				}
+				$binding = [Application::NODE_TYPE_TABLE, $nodes[$tableKey]];
+			}
 			$name = $pageArr['slug'] ?? null;
 			$name = is_string($name) && TechnicalNameValidator::isValid($name) && !isset($usedNames[$name]) ? $name : null;
 			$pageId = null;
@@ -1657,7 +1680,7 @@ class ContextService {
 					continue;
 				}
 				$pageId = $startPageId;
-			} elseif ($name !== null && isset($pageIdsByName[$name])) {
+			} elseif ($name !== null && isset($pageIdsByName[$name]) && ($currentPages[$pageIdsByName[$name]]['page_type'] ?? null) === $pageType) {
 				$pageId = $pageIdsByName[$name];
 			} elseif ($name !== null && !Page::isDefaultSlug($name) && !isset($takenNames[$name])) {
 				$slug = $name;
@@ -1706,6 +1729,7 @@ class ContextService {
 				'exportedSlug' => $name,
 				'pageId' => $pageId,
 				'pageType' => $pageType,
+				'binding' => $binding,
 				'slug' => $slug,
 				// a grid page is named by its title, so it never stays without one
 				'title' => $title ?? ($pageType === Page::TYPE_GRID ? $slug : null),
@@ -1728,7 +1752,7 @@ class ContextService {
 	 * based on the version from before the import is refused.
 	 *
 	 * @param Context $context the application, loaded after its nodes were imported
-	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, slug: ?string, title: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, ...}> $pages
+	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, binding: ?array{0: int, 1: ?int}, slug: ?string, title: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, ...}> $pages
 	 * @return list<int> ids of the pages, in the order of `$pages`
 	 * @throws Exception
 	 * @throws \JsonException
@@ -1746,6 +1770,12 @@ class ContextService {
 				$resolved['widgets'],
 			));
 			$pageId = $resolved['pageId'];
+			$boundRelId = $resolved['binding'] !== null ? ($relIds[sprintf('t%di%d', $resolved['binding'][0], $resolved['binding'][1])] ?? null) : null;
+			if ($pageId === null && $boundRelId !== null && $this->pageMapper->hasDetailPageForNodeRel($context->getId(), $boundRelId)) {
+				// an application has one detail page per table, and an existing one is kept
+				$this->logger->warning('Skipping a detail page of an imported scheme: its table already has a detail page');
+				continue;
+			}
 			if ($pageId !== null) {
 				$this->pageMapper->raiseVersion($pageId, null);
 				$current = $currentPages[$pageId] ?? [];
@@ -1753,6 +1783,9 @@ class ContextService {
 				$page->setTitle($resolved['title']);
 				$page->setIcon($resolved['icon']);
 				$page->setDescription($resolved['description']);
+				if ($resolved['pageType'] === Page::TYPE_DETAIL && $boundRelId !== ($current['node_rel_id'] ?? null)) {
+					$page->setNodeRelId($boundRelId);
+				}
 				if ($page->getUpdatedFields() !== []) {
 					$this->pageMapper->update($page);
 				}
@@ -1760,7 +1793,8 @@ class ContextService {
 			} else {
 				$page = new Page();
 				$page->setContextId($context->getId());
-				$page->setPageType(Page::TYPE_GRID);
+				$page->setPageType($resolved['pageType'] === Page::TYPE_DETAIL ? Page::TYPE_DETAIL : Page::TYPE_GRID);
+				$page->setNodeRelId($resolved['pageType'] === Page::TYPE_DETAIL ? $boundRelId : null);
 				$page->setTitle($resolved['title']);
 				$page->setIcon($resolved['icon']);
 				$page->setDescription($resolved['description']);

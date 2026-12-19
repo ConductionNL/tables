@@ -28,12 +28,21 @@
 			<div :id="pagePanelId"
 				role="tabpanel"
 				:aria-labelledby="selectedPageId !== null ? pageTabId(selectedPageId) : undefined">
-				<GridPage v-if="activePage"
+				<NcBreadcrumbs v-if="activePage && detailRow && !detailRowMissing"
+					class="context__breadcrumbs"
+					data-cy="detailPageBreadcrumbs">
+					<NcBreadcrumb :name="activeContext.name" :to="{ name: 'context', params: { contextId: activeContextId } }" />
+					<NcBreadcrumb :name="pageTitle(activePage)" :to="{ name: 'contextPage', params: { contextId: activeContextId, pageId: activePage.id } }" />
+					<NcBreadcrumb :name="detailRowTitle" data-cy="detailPageRowTitle" />
+				</NcBreadcrumbs>
+				<ErrorMessage v-if="activePage && detailRowMissing" :message="t('tables', 'This row could not be found')" />
+				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
 					:context="activeContext"
 					:page="activePage"
 					:can-edit="canManage"
+					:detail-row="detailRowOfPage"
 					@saved="page => activePage = page"
 					@edit-details="openPageForm"
 					@delete="deletePage" />
@@ -46,6 +55,7 @@
 
 		<ContextPageForm :show-modal="pageFormOpen"
 			:page="pageBeingEdited"
+			:nodes="activeContext?.nodes ?? {}"
 			:pending="pageFormPending"
 			@close="closePageForm"
 			@submit="submitPageForm" />
@@ -56,7 +66,7 @@
 <script>
 import MainModals from '../modules/modals/Modals.vue'
 import { mapState, mapActions } from 'pinia'
-import { NcIconSvgWrapper } from '@nextcloud/vue'
+import { NcBreadcrumb, NcBreadcrumbs, NcIconSvgWrapper } from '@nextcloud/vue'
 import { emit } from '@nextcloud/event-bus'
 import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import svgHelper from '../shared/components/ncIconPicker/mixins/svgHelper.js'
@@ -65,7 +75,8 @@ import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
+import { contextPages, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
+import { useDataStore } from '../store/data.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
 import { getDialogBuilder } from '@nextcloud/dialogs'
@@ -73,6 +84,8 @@ import { getDialogBuilder } from '@nextcloud/dialogs'
 export default {
 	components: {
 		MainModals,
+		NcBreadcrumb,
+		NcBreadcrumbs,
 		NcIconSvgWrapper,
 		ErrorMessage,
 		ContextPageBar,
@@ -98,11 +111,14 @@ export default {
 			pageFormPending: false,
 			pagePanelId: 'context-page-panel',
 			pageBeingEdited: null,
+			detailRow: null,
+			detailRowMissing: false,
 		}
 	},
 
 	computed: {
-		...mapState(useTablesStore, ['contexts', 'activeContextId', 'activeContext']),
+		...mapState(useTablesStore, ['contexts', 'activeContextId', 'activeContext', 'tables']),
+		...mapState(useDataStore, ['getColumns']),
 		// The page shown: the grid page in the route, else the start page
 		selectedPageId() {
 			if (this.$route.params.pageId) {
@@ -112,6 +128,19 @@ export default {
 		},
 		canManage() {
 			return this.ownsContext(this.activeContext)
+		},
+		// The row the shown detail page is open on, as {tableId, rowId}; null on any other page
+		detailRowOfPage() {
+			return this.detailRow ? detailRowTarget(this.activePage, this.activeContext?.nodes, this.$route.params.rowId) : null
+		},
+		// The header of a detail page names its row by the table's card title column
+		detailRowTitle() {
+			if (!this.detailRow) {
+				return ''
+			}
+			const tableId = this.detailRow.tableId
+			const table = this.tables.find(table => table.id === tableId)
+			return rowTitle(this.detailRow, this.getColumns(false, tableId), table?.viewSettings?.cardTitleSource)
 		},
 	},
 
@@ -133,8 +162,13 @@ export default {
 		},
 		// Another application loads its page itself, when it is loaded
 		$route(to, from) {
-			if (to.params.contextId === from.params.contextId && to.params.pageId !== from.params.pageId) {
+			if (to.params.contextId !== from.params.contextId) {
+				return
+			}
+			if (to.params.pageId !== from.params.pageId) {
 				this.loadActivePage()
+			} else if (to.params.rowId !== from.params.rowId) {
+				this.loadDetailRow()
 			}
 		},
 		'context.iconName': {
@@ -159,6 +193,8 @@ export default {
 
 	methods: {
 		pageTabId,
+		pageTitle,
+		...mapActions(useDataStore, ['loadRowFromBE', 'loadColumnsFromBE']),
 		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'deleteContextPage']),
 		contextSignature() {
 			const ctx = this.activeContext
@@ -235,6 +271,7 @@ export default {
 				const page = await this.loadContextPage({ contextId: this.activeContextId, pageId })
 				if (request === this.pageRequest && pageId === this.selectedPageId) {
 					this.activePage = page
+					await this.loadDetailRow()
 				}
 			} catch (e) {
 				if (request !== this.pageRequest) {
@@ -253,6 +290,31 @@ export default {
 			if (request === this.pageRequest) {
 				await this.loadApplicationNodes()
 			}
+		},
+		/**
+		 * Reads the row a detail page shows. A detail page opened on a row the user cannot read,
+		 * or without a row by someone who cannot change the application, shows that the row
+		 * could not be found.
+		 */
+		async loadDetailRow() {
+			const page = this.activePage
+			if (!isDetailPage(page)) {
+				this.detailRow = null
+				this.detailRowMissing = false
+				return
+			}
+			const target = detailRowTarget(page, this.activeContext?.nodes, this.$route.params.rowId)
+			const row = target ? await this.loadRowFromBE(target) : null
+			if (row) {
+				// The columns name the row in the header
+				await this.loadColumnsFromBE({ view: null, tableId: target.tableId }).catch(() => false)
+			}
+			if (page !== this.activePage) {
+				return
+			}
+			this.detailRow = row
+			// Without a row in the route, a builder sees the page to lay it out
+			this.detailRowMissing = target || !this.canManage ? row === null : false
 		},
 		/**
 		 * Puts the tables and views of the application in the store, without their rows.
@@ -297,9 +359,9 @@ export default {
 			this.pageBeingEdited = null
 		},
 		/**
-		 * Adds a grid page and opens it, or saves the details of the page being edited.
+		 * Adds a page and opens it, or saves the details of the page being edited.
 		 *
-		 * @param {{title: string, icon: string, slug?: string, description: string}} data the page fields
+		 * @param {{title: string, icon: string, slug?: string, description: string, pageType?: string, nodeRelId?: number}} data the page fields
 		 */
 		async submitPageForm(data) {
 			const editing = this.pageBeingEdited
@@ -350,6 +412,11 @@ export default {
 </script>
 
 <style scoped lang="scss">
+.context__breadcrumbs {
+	margin-inline: calc(2 * var(--default-grid-baseline));
+	margin-block-end: calc(2 * var(--default-grid-baseline));
+}
+
 .context {
 	.row.first-row {
 		position: sticky;

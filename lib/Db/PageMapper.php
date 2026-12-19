@@ -124,6 +124,43 @@ class PageMapper extends QBMapper {
 		return $pageIds;
 	}
 
+	/**
+	 * Whether the application already has a detail page for one of its table nodes.
+	 *
+	 * @throws Exception
+	 */
+	public function hasDetailPageForNodeRel(int $contextId, int $nodeRelId): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')
+			->from($this->table)
+			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('page_type', $qb->createNamedParameter(Page::TYPE_DETAIL)))
+			->andWhere($qb->expr()->eq('node_rel_id', $qb->createNamedParameter($nodeRelId, IQueryBuilder::PARAM_INT)))
+			->setMaxResults(1);
+		$result = $qb->executeQuery();
+		$found = $result->fetchOne() !== false;
+		$result->closeCursor();
+		return $found;
+	}
+
+	/**
+	 * Unbinds every detail page from the given table nodes. The pages stay and show an
+	 * empty state until a builder binds them again.
+	 *
+	 * @param int[] $nodeRelIds
+	 * @throws Exception
+	 */
+	public function clearNodeRelIds(array $nodeRelIds): void {
+		if ($nodeRelIds === []) {
+			return;
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->table)
+			->set('node_rel_id', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->where($qb->expr()->in('node_rel_id', $qb->createNamedParameter($nodeRelIds, IQueryBuilder::PARAM_INT_ARRAY)));
+		$qb->executeStatement();
+	}
+
 	public function deleteByPageId(int $pageId): int {
 		$qb = $this->db->getQueryBuilder();
 

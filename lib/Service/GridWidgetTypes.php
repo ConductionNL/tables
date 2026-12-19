@@ -33,6 +33,7 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_ROW = 'row';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -110,6 +111,20 @@ class GridWidgetTypes {
 				'defaultHeight' => self::TABLES_HEIGHT,
 				'hasSource' => false,
 				'settings' => [],
+			],
+			// the row a detail page is open on; only a detail page holds it
+			self::TYPE_ROW => [
+				'type' => self::TYPE_ROW,
+				'title' => $this->l10n->t('Open row'),
+				'defaultWidth' => 6,
+				'defaultHeight' => self::DATA_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'part' => ['type' => 'enum', 'title' => $this->l10n->t('Shows'), 'default' => 'fields', 'options' => [
+						['value' => 'fields', 'label' => $this->l10n->t('Fields')],
+						['value' => 'metadata', 'label' => $this->l10n->t('Metadata')],
+					]],
+				],
 			],
 			self::TYPE_TABS => [
 				'type' => self::TYPE_TABS,
