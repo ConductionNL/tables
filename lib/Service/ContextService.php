@@ -1236,6 +1236,16 @@ class ContextService {
 		if (is_string($widgetArr['type'] ?? null) && !($this->gridWidgetTypes->all()[$widgetArr['type']]['hasSource'] ?? true)) {
 			$widgetArr['source'] = null;
 		}
+		// A Files node id names a file of the exporting instance; here the same id can be
+		// another file, so it is dropped and a widget that needs one is skipped with the reason.
+		$settingTypes = is_string($widgetArr['type'] ?? null) ? ($this->gridWidgetTypes->all()[$widgetArr['type']]['settings'] ?? []) : [];
+		if (is_array($widgetArr['settings'] ?? null)) {
+			foreach ($settingTypes as $key => $setting) {
+				if (($setting['type'] ?? null) === 'file') {
+					unset($widgetArr['settings'][$key]);
+				}
+			}
+		}
 		return $widgetArr;
 	}
 
