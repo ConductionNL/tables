@@ -113,6 +113,21 @@ final class CalendarItemServiceTest extends TestCase {
 		$this->assertSame('', $resolved['data'][2]['value']);
 	}
 
+	public function testSearchReturnsItemsFromEveryCalendarUpToTheLimit(): void {
+		$work = $this->calendar('Work', [
+			['uid' => 'a', 'type' => 'VEVENT', 'objects' => [['SUMMARY' => ['Hearing A', []]]]],
+			['uid' => 'b', 'type' => 'VEVENT', 'objects' => [['SUMMARY' => ['Hearing B', []]]]],
+		]);
+		$tasks = $this->calendar('Tasks', [
+			['uid' => 'c', 'type' => 'VTODO', 'objects' => [['SUMMARY' => ['Hearing notes', []]]]],
+		]);
+		$this->manager->method('getCalendarsForPrincipal')->willReturn([$work, $tasks]);
+
+		$this->assertSame(['a', 'b', 'c'], array_column($this->service->search('alice', 'Hearing', 10), 'uid'));
+		$this->assertSame(['a', 'b'], array_column($this->service->search('alice', 'Hearing', 2), 'uid'));
+		$this->assertSame([], $this->service->search('', 'Hearing', 10));
+	}
+
 	/**
 	 * @return list<array{0: mixed, 1: bool}>
 	 */
@@ -131,7 +146,10 @@ final class CalendarItemServiceTest extends TestCase {
 		$calendar = $this->createMock(ICalendar::class);
 		$calendar->method('getDisplayName')->willReturn($name);
 		$calendar->method('search')->willReturnCallback(
-			fn (string $pattern, array $properties, array $options): array => array_values(array_filter($results, fn (array $result): bool => $result['uid'] === $options['uid'])),
+			fn (string $pattern, array $properties, array $options, ?int $limit = null): array => array_slice(array_values(array_filter(
+				$results,
+				fn (array $result): bool => isset($options['uid']) ? $result['uid'] === $options['uid'] : str_contains((string)($result['objects'][0]['SUMMARY'][0] ?? ''), $pattern),
+			)), 0, $limit),
 		);
 		return $calendar;
 	}

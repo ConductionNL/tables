@@ -114,6 +114,16 @@ namespace OCA\Tables;
  * 	pages: int,
  * }
  *
+ * @psalm-type TablesCalendarItem = array{
+ * 	uid: string,
+ * 	available: bool,
+ * 	type: 'event'|'task'|null,
+ * 	title: ?string,
+ * 	start: ?string,
+ * 	end: ?string,
+ * 	calendar: ?string,
+ * }
+ *
  * @psalm-type TablesRowSelf = array{
  * 	id: int,
  * 	uuid: ?string,
