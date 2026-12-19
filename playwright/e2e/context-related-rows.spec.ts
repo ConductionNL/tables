@@ -20,11 +20,12 @@ test.describe('Related rows widget', () => {
 		const acme = await row(customers, { [customerName]: 'Acme' })
 		const orders = await table('orders')
 		const orderName = await textColumn(orders, 'Order')
-		const customer = (await (await ocsRequest(page.request, user, {
-			method: 'POST',
-			url: '/index.php/apps/tables/api/1/columns',
-			data: { tableId: orders, title: 'Customer', type: 'relation', customSettings: { relationType: 'table', targetId: customers, labelColumn: customerName } },
-		})).json()).id
+		const created = await page.request.post('/index.php/apps/tables/api/1/columns', {
+			headers: { Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64') },
+			data: { tableId: orders, title: 'Customer', type: 'relation', mandatory: false, customSettings: { relationType: 'table', targetId: customers, labelColumn: customerName } },
+		})
+		expect(created.ok()).toBe(true)
+		const customer = (await created.json()).id
 		await row(orders, { [orderName]: 'O-1', [customer]: acme })
 		await row(orders, { [orderName]: 'O-2' })
 
@@ -60,8 +61,8 @@ test.describe('Related rows widget', () => {
 		await expect(widget.locator('[data-cy="relatedRow"]')).toHaveText(['O-1', 'O-2'])
 		await expect(widget.locator('[data-cy="relatedRowsCount"]')).toHaveText('2 related rows')
 
-		await widget.locator('[data-cy="relatedRow"]').first().getByRole('button', { name: 'Actions' }).click()
-		await page.getByRole('menuitem', { name: 'Remove relation to O-1' }).click()
+		await widget.getByRole('button', { name: 'Remove relation to O-1' }).focus()
+		await page.keyboard.press('Enter')
 		await expect(widget.locator('[data-cy="relatedRow"]')).toHaveText(['O-2'])
 
 		const rowsLeft = (await json({ method: 'GET', url: `${API}/tables/${orders}/rows?format=json` })).ocs.data.total

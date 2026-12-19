@@ -23,7 +23,7 @@
 				label="title"
 				@search="search"
 				@open="search('')"
-				@input="add" />
+				@update:model-value="add" />
 			<ul>
 				<NcListItem v-for="item in items"
 					:key="item.id"
