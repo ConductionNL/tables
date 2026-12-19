@@ -13,6 +13,8 @@
 			<div class="icon-label-container">
 				<TextLongIcon v-if="props.id === 'text'" />
 				<LinkIcon v-if="props.id === 'text-link'" />
+				<ContactIcon v-if="props.id === 'text-contact'" />
+				<ContactIcon v-if="props.id === 'text-contact'" />
 				<CounterIcon v-if="props.id === 'number'" />
 				<StarIcon v-if="props.id === 'number-stars'" />
 				<ProgressIcon v-if="props.id === 'number-progress'" />
@@ -48,6 +50,7 @@
 import '@nextcloud/dialogs/style.css'
 import TextLongIcon from 'vue-material-design-icons/TextLong.vue'
 import LinkIcon from 'vue-material-design-icons/Link.vue'
+import ContactIcon from 'vue-material-design-icons/CardAccountDetailsOutline.vue'
 import CounterIcon from 'vue-material-design-icons/Counter.vue'
 import StarIcon from 'vue-material-design-icons/StarOutline.vue'
 import ProgressIcon from 'vue-material-design-icons/ArrowRightThin.vue'
@@ -66,6 +69,7 @@ export default {
 		ProgressIcon,
 		CounterIcon,
 		LinkIcon,
+		ContactIcon,
 		TextLongIcon,
 		NcSelect,
 		ContactsIcon,
@@ -88,6 +92,7 @@ export default {
 			typeOptions: [
 				{ id: 'text', label: t('tables', 'Text') },
 				{ id: 'text-link', label: t('tables', 'Link') },
+				{ id: 'text-contact', label: t('tables', 'Contact') },
 
 				{ id: 'number', label: t('tables', 'Number') },
 				{ id: 'number-stars', label: t('tables', 'Stars rating') },
@@ -125,7 +130,7 @@ export default {
 				const type = this.type
 				let subtype = this.subtype
 
-				if (type === 'text' && subtype !== 'link') {
+				if (type === 'text' && !['link', 'contact'].includes(subtype)) {
 					subtype = null
 				}
 

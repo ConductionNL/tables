@@ -32,7 +32,7 @@
 
 					<!-- type specific parameter -------------------------------- -->
 
-					<div v-if="column.type === 'text' && column.subtype !== 'link'" class="row no-padding-on-mobile space-L">
+					<div v-if="column.type === 'text' && !['link', 'contact'].includes(column.subtype)" class="row no-padding-on-mobile space-L">
 						<div class="col-4 typeSelections space-B space-T space-L">
 							<NcCheckboxRadioSwitch v-model="column.subtype" value="line" name="textTypeSelection" type="radio">
 								{{ t('tables', 'Text line') }}
@@ -111,6 +111,7 @@ import NumberStarsForm from '../../shared/components/ncTable/partials/columnType
 import NumberProgressForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/NumberProgressForm.vue'
 import TextLineForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLineForm.vue'
 import TextLinkForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLinkForm.vue'
+import TextContactForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextContactForm.vue'
 import TextLongForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLongForm.vue'
 import SelectionCheckForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/SelectionCheckForm.vue'
 import MainForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/MainForm.vue'
@@ -146,6 +147,7 @@ export default {
 		NumberForm,
 		TextLineForm,
 		TextLinkForm,
+		TextContactForm,
 		TextLongForm,
 		TextRichForm,
 		MainForm,
@@ -228,6 +230,7 @@ export default {
 			typeOptions: [
 				{ id: 'text', label: t('tables', 'Text') },
 				{ id: 'text-link', label: t('tables', 'Link') },
+				{ id: 'text-contact', label: t('tables', 'Contact') },
 
 				{ id: 'number', label: t('tables', 'Number') },
 				{ id: 'number-stars', label: t('tables', 'Stars rating') },
