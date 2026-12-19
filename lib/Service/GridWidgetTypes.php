@@ -35,6 +35,7 @@ class GridWidgetTypes {
 	public const TYPE_TABS = 'tabs';
 	public const TYPE_OBJECT_TABLE = 'objecttable';
 	public const TYPE_CARD_GRID = 'cardgrid';
+	public const TYPE_RELATED_ROWS = 'relatedrows';
 	public const TYPE_MAP = 'map';
 	public const MAP_MAX_POINTS = 500;
 	public const MAP_GEOMETRY_POINTS = 'points';
@@ -156,6 +157,20 @@ class GridWidgetTypes {
 					'latitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Latitude column'), 'default' => '', 'hint' => $this->l10n->t('Technical name of a number column')],
 					'longitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Longitude column'), 'default' => '', 'hint' => $this->l10n->t('Technical name of a number column')],
 					'geojsonField' => ['type' => 'string', 'title' => $this->l10n->t('GeoJSON column'), 'default' => '', 'hint' => $this->l10n->t('Technical name of a json column holding a GeoJSON geometry or feature')],
+					'titleField' => ['type' => 'string', 'title' => $this->l10n->t('Title column'), 'default' => '', 'hint' => $this->l10n->t('Technical name. Empty uses the first column.')],
+				],
+			],
+			self::TYPE_RELATED_ROWS => [
+				'type' => self::TYPE_RELATED_ROWS,
+				'title' => $this->l10n->t('Related rows'),
+				'defaultWidth' => 6,
+				'defaultHeight' => 5,
+				'hasSource' => true,
+				'settings' => [
+					'relationField' => ['type' => 'string', 'title' => $this->l10n->t('Relation column'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name of the relation column of the source that points at the open row')],
+					'direction' => ['type' => 'enum', 'title' => $this->l10n->t('Direction'), 'default' => 'in', 'options' => [
+						['value' => 'in', 'label' => $this->l10n->t('Rows that point at this row')],
+					]],
 					'titleField' => ['type' => 'string', 'title' => $this->l10n->t('Title column'), 'default' => '', 'hint' => $this->l10n->t('Technical name. Empty uses the first column.')],
 				],
 			],

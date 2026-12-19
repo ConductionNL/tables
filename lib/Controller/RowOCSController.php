@@ -23,6 +23,7 @@ use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\RowShape;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\FederationService;
+use OCA\Tables\Service\RelationCellService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
 use OCA\Tables\Service\RowQueryResolver;
@@ -61,6 +62,7 @@ class RowOCSController extends AOCSController {
 		private readonly RowObjectXmlShaper $rowObjectXmlShaper,
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly RowRelationExtender $rowRelationExtender,
+		private readonly RelationCellService $relationCellService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -320,6 +322,69 @@ class RowOCSController extends AOCSController {
 			}
 			$response = new DataResponse($this->shapeRow($this->rowService->updateSet($rowId, $viewId, $values, $this->userId, $tableId), $rowShape));
 			return $rowShape === RowShape::Object ? $this->inResponseFormat($response, $this->rowObjectXmlShaper->shapeRow(...)) : $response;
+		} catch (RowValidationError $e) {
+			return $this->rowValidationError($e);
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Point the relation cell of a row at another row
+	 *
+	 * @param int $tableId The table that holds the row and the relation column
+	 * @param int $rowId The row whose relation cell is set
+	 * @param int $columnId The relation column
+	 * @param int $target The id of the row the cell points at, a row of the column's target
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Relation set, the row is returned
+	 * 400: Not a relation column, or the target is not a row of its target
+	 * 403: No permission to update rows of the table
+	 * 404: Not found
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_UPDATE, type: Application::NODE_TYPE_TABLE, idParam: 'tableId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/tables/{tableId}/rows/{rowId}/relations/{columnId}', requirements: ['tableId' => '(\d+)', 'rowId' => '(\d+)', 'columnId' => '(\d+)'])]
+	public function setRelation(int $tableId, int $rowId, int $columnId, int $target): DataResponse {
+		return $this->writeRelation($tableId, $rowId, $columnId, $target);
+	}
+
+	/**
+	 * [api v2] Clear the relation cell of a row; neither row is deleted
+	 *
+	 * @param int $tableId The table that holds the row and the relation column
+	 * @param int $rowId The row whose relation cell is cleared
+	 * @param int $columnId The relation column
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Relation cleared, the row is returned
+	 * 400: Not a relation column, or the column is mandatory
+	 * 403: No permission to update rows of the table
+	 * 404: Not found
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_UPDATE, type: Application::NODE_TYPE_TABLE, idParam: 'tableId')]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/tables/{tableId}/rows/{rowId}/relations/{columnId}', requirements: ['tableId' => '(\d+)', 'rowId' => '(\d+)', 'columnId' => '(\d+)'])]
+	public function clearRelation(int $tableId, int $rowId, int $columnId): DataResponse {
+		return $this->writeRelation($tableId, $rowId, $columnId, null);
+	}
+
+	/**
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 */
+	private function writeRelation(int $tableId, int $rowId, int $columnId, ?int $target): DataResponse {
+		try {
+			$row = $this->relationCellService->set($tableId, $rowId, $columnId, $target, $this->userId);
+			return new DataResponse($this->shapeRow($row, RowShape::Cells));
 		} catch (RowValidationError $e) {
 			return $this->rowValidationError($e);
 		} catch (BadRequestError $e) {

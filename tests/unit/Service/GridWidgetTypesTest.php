@@ -73,6 +73,16 @@ class GridWidgetTypesTest extends TestCase {
 		);
 	}
 
+	public function testTheRelatedRowsWidgetNamesItsRelationColumn(): void {
+		$related = $this->types->get('relatedrows');
+		$this->assertTrue($related['hasSource']);
+		$this->assertSame(['in'], array_column($related['settings']['direction']['options'], 'value'));
+		$this->assertSame(
+			['relationField' => 'customer', 'direction' => 'in', 'titleField' => ''],
+			$this->types->sanitizeSettings('relatedrows', ['relationField' => 'customer']),
+		);
+	}
+
 	public function testAGeojsonMapNeedsOnlyItsJsonColumn(): void {
 		$this->assertSame(
 			['geometry' => 'geojson', 'latitudeField' => '', 'longitudeField' => '', 'geojsonField' => 'area', 'titleField' => 'name'],
@@ -111,6 +121,8 @@ class GridWidgetTypesTest extends TestCase {
 			'page size off the list' => ['data', ['pageSize' => '20'], 'data.pageSize must be one of'],
 			'object table page size of a data widget' => ['objecttable', ['pageSize' => '100'], 'objecttable.pageSize must be one of'],
 			'card title not a string' => ['cardgrid', ['titleField' => ['title']], 'cardgrid.titleField must be a string'],
+			'related rows without a relation column' => ['relatedrows', [], 'relatedrows.relationField is required'],
+			'related rows in a direction not built' => ['relatedrows', ['relationField' => 'customer', 'direction' => 'out'], 'relatedrows.direction must be one of'],
 			'map without a longitude column' => ['map', ['latitudeField' => 'lat'], 'map.longitudeField is required'],
 			'geojson map without its column' => ['map', ['geometry' => 'geojson', 'latitudeField' => 'lat', 'longitudeField' => 'lng'], 'map.geojsonField is required'],
 			'map of an unknown geometry' => ['map', ['geometry' => 'wkt', 'geojsonField' => 'area'], 'map.geometry must be one of'],
