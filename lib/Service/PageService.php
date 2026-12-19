@@ -18,6 +18,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\IconHelper;
+use OCA\Tables\Helper\PageActions;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
@@ -178,7 +179,7 @@ class PageService {
 			throw new BadRequestError('The start page of an application cannot be deleted.');
 		}
 
-		$widgets = $this->atomic(function () use ($contextId, $pageId): array {
+		$widgets = $this->atomic(function () use ($contextId, $pageId, $page): array {
 			$this->lockApplication($contextId);
 			if (!$this->pageMapper->raiseVersion($pageId, null)) {
 				throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
@@ -188,10 +189,30 @@ class PageService {
 			$this->menuItemMapper->deleteByPageIds([$pageId]);
 			$this->pageContentMapper->deleteByPageId($pageId);
 			$this->pageMapper->deleteByPageId($pageId);
+			$this->removeActionsOpening($contextId, (string)$page->getSlug());
 			return $widgets;
 		}, $this->dbc);
 
 		return $this->response($page, $widgets);
+	}
+
+	/**
+	 * Removes the actions of the other pages that open a page being deleted.
+	 *
+	 * @throws Exception
+	 */
+	private function removeActionsOpening(int $contextId, string $slug): void {
+		foreach ($this->pageMapper->findByContextId($contextId) as $other) {
+			$actions = $other->getActionsList();
+			if ($actions === null) {
+				continue;
+			}
+			$left = PageActions::withoutPage($actions, $slug);
+			if (count($left ?? []) !== count($actions)) {
+				$other->setActionsList($left);
+				$this->pageMapper->update($other);
+			}
+		}
 	}
 
 	/**

@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Service;
+
+use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Page;
+use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Service\PageActionService;
+use OCA\Tables\Service\PermissionsService;
+use OCP\IDBConnection;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+
+class PageActionServiceTest extends TestCase {
+	private PageMapper&MockObject $pageMapper;
+	private PermissionsService&MockObject $permissions;
+	private PageActionService $service;
+
+	protected function setUp(): void {
+		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper->method('lock')->willReturn(true);
+		$this->pageMapper = $this->createMock(PageMapper::class);
+		$this->permissions = $this->createMock(PermissionsService::class);
+		$this->service = new PageActionService($contextMapper, $this->pageMapper, $this->permissions, $this->createMock(IDBConnection::class));
+	}
+
+	private static function page(int $id, string $slug, int $contextId = 3): Page {
+		$page = new Page();
+		$page->setId($id);
+		$page->setContextId($contextId);
+		$page->setPageType(Page::TYPE_GRID);
+		$page->setSlug($slug);
+		return $page;
+	}
+
+	private function allow(bool $access, bool $manage): void {
+		$this->permissions->method('canAccessContextById')->willReturn($access);
+		$this->permissions->method('canManageContextById')->willReturn($manage);
+	}
+
+	public function testAManagerStoresTheActions(): void {
+		$this->allow(true, true);
+		$page = self::page(5, 'intake');
+		$this->pageMapper->method('findById')->with(5)->willReturn($page);
+		$this->pageMapper->method('findByContextId')->with(3)->willReturn([$page, self::page(6, 'report')]);
+		$this->pageMapper->expects($this->once())->method('update')->with($page);
+
+		$stored = $this->service->setActions(3, 5, [['id' => 'go', 'label' => 'Report', 'kind' => 'open_page', 'settings' => ['page' => 'report']]], 'manager');
+
+		$this->assertSame('report', $stored[0]['settings']['page']);
+		$this->assertSame($stored, $page->getActionsList());
+	}
+
+	public function testAReaderMayNotWrite(): void {
+		$this->allow(true, false);
+		$this->pageMapper->expects($this->never())->method('update');
+		$this->expectException(PermissionError::class);
+		$this->service->setActions(3, 5, [], 'reader');
+	}
+
+	public function testSomeoneWithoutAccessDoesNotLearnTheApplicationExists(): void {
+		$this->allow(false, false);
+		$this->pageMapper->expects($this->never())->method('update');
+		$this->expectException(NotFoundError::class);
+		$this->service->setActions(3, 5, [], 'stranger');
+	}
+
+	public function testAPageOfAnotherApplicationIsNotFound(): void {
+		$this->allow(true, true);
+		$this->pageMapper->method('findById')->willReturn(self::page(5, 'intake', 4));
+		$this->pageMapper->expects($this->never())->method('update');
+		$this->expectException(NotFoundError::class);
+		$this->service->setActions(3, 5, [], 'manager');
+	}
+
+	public function testAnActionToAPageOutsideTheApplicationIsRefused(): void {
+		$this->allow(true, true);
+		$page = self::page(5, 'intake');
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->pageMapper->method('findByContextId')->willReturn([$page]);
+		$this->pageMapper->expects($this->never())->method('update');
+		$this->expectException(BadRequestError::class);
+		$this->service->setActions(3, 5, [['id' => 'go', 'label' => 'Report', 'kind' => 'open_page', 'settings' => ['page' => 'report']]], 'manager');
+	}
+
+	public function testAnEmptyListRemovesTheActions(): void {
+		$this->allow(true, true);
+		$page = self::page(5, 'intake');
+		$page->setActions('[{"id":"go","label":"Go","icon":null,"kind":"open_page","settings":{"page":"intake"}}]');
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->pageMapper->method('findByContextId')->willReturn([$page]);
+
+		$this->assertSame([], $this->service->setActions(3, 5, [], 'manager'));
+		$this->assertNull($page->getActions());
+	}
+}

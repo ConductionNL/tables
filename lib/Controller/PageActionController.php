@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Controller;
+
+use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Service\PageActionService;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\ApiRoute;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\DB\Exception;
+use OCP\IL10N;
+use OCP\IRequest;
+use Psr\Log\LoggerInterface;
+
+/**
+ * @psalm-import-type TablesPageAction from ResponseDefinitions
+ */
+class PageActionController extends AOCSController {
+	public function __construct(
+		IRequest $request,
+		LoggerInterface $logger,
+		IL10N $n,
+		string $userId,
+		private readonly PageActionService $pageActionService,
+	) {
+		parent::__construct($request, $logger, $n, $userId);
+	}
+
+	/**
+	 * [api v2] Set the actions of a page
+	 *
+	 * Replaces the buttons of a page. An action opens a page of the same application,
+	 * named by its slug; running it goes through the page route, so its checks apply.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the page
+	 * @param list<array{id: string, label: string, icon?: ?string, kind: string, settings: array<string, mixed>}>|null $actions The actions; null or an empty list removes them
+	 * @return DataResponse<Http::STATUS_OK, list<TablesPageAction>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Actions stored
+	 * 400: Invalid actions, an unknown kind or a page that is not in the application
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 30, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/actions', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	public function update(int $contextId, int $pageId, ?array $actions = null): DataResponse {
+		try {
+			return new DataResponse($this->pageActionService->setActions($contextId, $pageId, $actions, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+}

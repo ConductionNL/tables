@@ -132,4 +132,19 @@ class PageMapper extends QBMapper {
 
 		return $qb->executeStatement();
 	}
+
+	/**
+	 * The pages of an application.
+	 *
+	 * @return list<Page>
+	 * @throws Exception
+	 */
+	public function findByContextId(int $contextId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
+			->orderBy('id');
+		return $this->findEntities($qb);
+	}
 }
