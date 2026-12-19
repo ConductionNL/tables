@@ -26,4 +26,10 @@ interface ILinkTarget {
 	 * The absolute URL that opens the object.
 	 */
 	public function getUrl(string $id): string;
+
+	/**
+	 * The id of the object a URL of this instance opens, or null when the
+	 * URL does not name an object of this kind.
+	 */
+	public function idFromUrl(string $url): ?string;
 }

@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Controller;
 use OCA\Tables\Controller\LinkOCSController;
 use OCA\Tables\Db\Link;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\LinkService;
@@ -99,6 +100,22 @@ class LinkOCSControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame(9, $response->getData()['id']);
+	}
+
+	public function testAPickedUrlIsLinkedAndAnUnknownOneIsABadRequest(): void {
+		$this->rowService->method('findInNode')->willReturn(new Row2());
+		$this->linkService->expects($this->never())->method('createForRow');
+		$this->linkService->expects($this->exactly(2))->method('createForRowFromUrl')
+			->with(12, $this->anything(), Link::TYPE_ATTACHMENT, null, 'alice')
+			->willReturnCallback(fn (int $rowId, string $url) => $url === 'https://cloud/f/40'
+				? $this->link(10)
+				: throw new BadRequestError('The URL does not name an object Tables can link'));
+
+		$linked = $this->controller->createRowLink('tables', 4, 12, '', '', Link::TYPE_ATTACHMENT, null, 'https://cloud/f/40');
+		$unknown = $this->controller->createRowLink('tables', 4, 12, '', '', Link::TYPE_ATTACHMENT, null, 'https://example.org');
+
+		$this->assertSame([Http::STATUS_OK, 10], [$linked->getStatus(), $linked->getData()['id']]);
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $unknown->getStatus());
 	}
 
 	public function testRemovingNamesTheRowAndAReaderIsRefused(): void {

@@ -153,6 +153,7 @@ class LinkServiceTest extends TestCase {
 
 	public function testAnEditorAddsALinkWithBothEndsAndTheCreator(): void {
 		$this->grant(true, true);
+		$this->linkTargets->method('mayLink')->with('mail-message', '<abc@example.org>', 'alice')->willReturn(true);
 		$this->linkMapper->expects($this->once())->method('insert')->willReturnArgument(0);
 
 		$link = $this->service->createForRow(12, 'mail-message', '<abc@example.org>', Link::TYPE_CORRESPONDENCE, 'Offerte', 'alice');
@@ -164,6 +165,43 @@ class LinkServiceTest extends TestCase {
 		$this->assertSame('Offerte', $link->getNote());
 		$this->assertSame('alice', $link->getCreatedBy());
 		$this->assertSame('2026-12-18 10:00:00', $link->getCreatedAt());
+	}
+
+	public function testAnObjectTheEditorCannotOpenIsNotLinked(): void {
+		$this->grant(true, true);
+		$this->linkTargets->method('mayLink')->with('tables_row', '40', 'alice')->willReturn(false);
+		$this->linkMapper->expects($this->never())->method('insert');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->createForRow(12, 'tables_row', '40', Link::TYPE_RELATED, null, 'alice');
+	}
+
+	public function testAReaderWhoMayNotWriteIsRefusedBeforeTheTargetIsLookedUp(): void {
+		$this->grant(true, false);
+		$this->linkTargets->expects($this->never())->method('mayLink');
+
+		$this->expectException(PermissionError::class);
+		$this->service->createForRow(12, 'tables_row', '40', Link::TYPE_RELATED, null, 'alice');
+	}
+
+	public function testAPickedUrlIsLinkedAsTheObjectItOpens(): void {
+		$this->grant(true, true);
+		$this->linkTargets->method('fromUrl')->with('https://cloud/f/40')->willReturn(['file', '40']);
+		$this->linkTargets->method('mayLink')->willReturn(true);
+		$this->linkMapper->expects($this->once())->method('insert')->willReturnArgument(0);
+
+		$link = $this->service->createForRowFromUrl(12, ' https://cloud/f/40 ', Link::TYPE_ATTACHMENT, null, 'alice');
+
+		$this->assertSame(['file', '40', 'attachment'], [$link->getTargetType(), $link->getTargetId(), $link->getLinkType()]);
+	}
+
+	public function testAUrlThatNamesNoKnownObjectIsABadRequest(): void {
+		$this->grant(true, true);
+		$this->linkTargets->method('fromUrl')->willReturn(null);
+		$this->linkMapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->createForRowFromUrl(12, 'https://example.org/page', Link::TYPE_RELATED, null, 'alice');
 	}
 
 	public function testAnUnknownLinkTypeIsRefusedBeforeAnyLookup(): void {

@@ -18101,23 +18101,21 @@
                     }
                 ],
                 "requestBody": {
-                    "required": true,
+                    "required": false,
                     "content": {
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "required": [
-                                    "targetType",
-                                    "targetId"
-                                ],
                                 "properties": {
                                     "targetType": {
                                         "type": "string",
-                                        "description": "The type of the linked object, as the collaboration resources name it, for example file, deck-card, mail-message or tables_row"
+                                        "default": "",
+                                        "description": "The type of the linked object, as the collaboration resources name it, for example file, deck-card, mail-message or tables_row; leave empty when giving a url"
                                     },
                                     "targetId": {
                                         "type": "string",
-                                        "description": "The identifier of the linked object within its type"
+                                        "default": "",
+                                        "description": "The identifier of the linked object within its type; leave empty when giving a url"
                                     },
                                     "linkType": {
                                         "type": "string",
@@ -18134,6 +18132,12 @@
                                         "nullable": true,
                                         "default": null,
                                         "description": "An optional note of at most 1000 characters"
+                                    },
+                                    "url": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "A URL of this instance that opens the object (a row, a table or a file), used when no target type and id are given"
                                     }
                                 }
                             }
@@ -18256,7 +18260,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid request parameters, or the object is already linked to the row in this role",
+                        "description": "Invalid request parameters, a URL that names no object Tables can link, or the object is already linked to the row in this role",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18294,7 +18298,7 @@
                         }
                     },
                     "404": {
-                        "description": "The row is not in this table or view",
+                        "description": "The row is not in this table or view, or the object to link does not exist or cannot be opened by the user",
                         "content": {
                             "application/json": {
                                 "schema": {

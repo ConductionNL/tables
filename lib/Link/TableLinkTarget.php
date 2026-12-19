@@ -34,4 +34,14 @@ class TableLinkTarget implements ILinkTarget {
 	public function getUrl(string $id): string {
 		return $this->urlGenerator->linkToRouteAbsolute('tables.page.index') . '#/table/' . (int)$id;
 	}
+
+	public function idFromUrl(string $url): ?string {
+		foreach (['/apps/tables', '/index.php/apps/tables'] as $path) {
+			$start = preg_quote($this->urlGenerator->getAbsoluteURL($path), '/');
+			if (preg_match('/^' . $start . '\/#\/table\/(\d+)$/i', $url, $matches) === 1) {
+				return $matches[1];
+			}
+		}
+		return null;
+	}
 }

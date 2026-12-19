@@ -42,4 +42,20 @@ class FileLinkTarget implements ILinkTarget {
 	public function getUrl(string $id): string {
 		return $this->urlGenerator->linkToRouteAbsolute('files.viewcontroller.showFile', ['fileid' => (int)$id]);
 	}
+
+	/**
+	 * A file link (/f/<id>) or a file opened in Files (?fileid=<id> or
+	 * /apps/files/files/<id>).
+	 */
+	public function idFromUrl(string $url): ?string {
+		foreach (['', '/index.php'] as $index) {
+			$base = preg_quote(rtrim($this->urlGenerator->getAbsoluteURL($index), '/'), '/');
+			if (preg_match('/^' . $base . '\/f\/(\d+)$/', $url, $matches) === 1
+				|| preg_match('/^' . $base . '\/apps\/files\/files\/(\d+)(?:[?#].*)?$/', $url, $matches) === 1
+				|| preg_match('/^' . $base . '\/apps\/files\/[^#]*[?&]fileid=(\d+)(?:[&#].*)?$/', $url, $matches) === 1) {
+				return $matches[1];
+			}
+		}
+		return null;
+	}
 }

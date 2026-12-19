@@ -114,6 +114,9 @@ class LinkService {
 			throw new BadRequestError('The note is longer than ' . self::MAX_NOTE_LENGTH . ' characters');
 		}
 		$this->assertCanUpdateRow($rowId, $userId);
+		if (!$this->linkTargets->mayLink($targetType, $targetId, $userId)) {
+			throw new NotFoundError('The object to link does not exist or cannot be opened');
+		}
 
 		$link = new Link();
 		$link->setEnds(self::ROW_TYPE, (string)$rowId, $targetType, $targetId);
@@ -129,6 +132,23 @@ class LinkService {
 			}
 			throw new InternalError($e->getMessage());
 		}
+	}
+
+	/**
+	 * Links a row to the object a URL of this instance opens, as the Smart
+	 * Picker hands it over.
+	 *
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws InternalError
+	 */
+	public function createForRowFromUrl(int $rowId, string $url, string $linkType, ?string $note, string $userId): Link {
+		$object = $this->linkTargets->fromUrl(trim($url));
+		if ($object === null) {
+			throw new BadRequestError('The URL does not name an object Tables can link');
+		}
+		return $this->createForRow($rowId, $object[0], $object[1], $linkType, $note, $userId);
 	}
 
 	/**

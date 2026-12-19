@@ -41,6 +41,16 @@ class RowLinkTarget implements ILinkTarget {
 			. '#/table/' . ($this->tableIdOf($id) ?? 0) . '/row/' . (int)$id;
 	}
 
+	public function idFromUrl(string $url): ?string {
+		foreach (['/apps/tables', '/index.php/apps/tables'] as $path) {
+			$start = preg_quote($this->urlGenerator->getAbsoluteURL($path), '/');
+			if (preg_match('/^' . $start . '\/#\/table\/\d+\/row\/(\d+)$/i', $url, $matches) === 1) {
+				return $matches[1];
+			}
+		}
+		return null;
+	}
+
 	private function tableIdOf(string $id): ?int {
 		if (!ctype_digit($id)) {
 			return null;

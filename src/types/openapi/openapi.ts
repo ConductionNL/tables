@@ -9699,13 +9699,19 @@ export interface operations {
             };
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description The type of the linked object, as the collaboration resources name it, for example file, deck-card, mail-message or tables_row */
-                    readonly targetType: string;
-                    /** @description The identifier of the linked object within its type */
-                    readonly targetId: string;
+                    /**
+                     * @description The type of the linked object, as the collaboration resources name it, for example file, deck-card, mail-message or tables_row; leave empty when giving a url
+                     * @default
+                     */
+                    readonly targetType?: string;
+                    /**
+                     * @description The identifier of the linked object within its type; leave empty when giving a url
+                     * @default
+                     */
+                    readonly targetId?: string;
                     /**
                      * @description The role of the link
                      * @enum {string}
@@ -9716,6 +9722,11 @@ export interface operations {
                      * @default null
                      */
                     readonly note?: string | null;
+                    /**
+                     * @description A URL of this instance that opens the object (a row, a table or a file), used when no target type and id are given
+                     * @default null
+                     */
+                    readonly url?: string | null;
                 };
             };
         };
@@ -9734,7 +9745,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid request parameters, or the object is already linked to the row in this role */
+            /** @description Invalid request parameters, a URL that names no object Tables can link, or the object is already linked to the row in this role */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -9780,7 +9791,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The row is not in this table or view */
+            /** @description The row is not in this table or view, or the object to link does not exist or cannot be opened by the user */
             readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;

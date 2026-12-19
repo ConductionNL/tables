@@ -119,25 +119,29 @@ class LinkOCSController extends AOCSController {
 	 * @param 'tables'|'views' $nodeCollection Indicates whether the row is read in a table or a view
 	 * @param int $nodeId The identifier of the table or view
 	 * @param int $rowId The identifier of the row
-	 * @param string $targetType The type of the linked object, as the collaboration resources name it, for example file, deck-card, mail-message or tables_row
-	 * @param string $targetId The identifier of the linked object within its type
+	 * @param string $targetType The type of the linked object, as the collaboration resources name it, for example file, deck-card, mail-message or tables_row; leave empty when giving a url
+	 * @param string $targetId The identifier of the linked object within its type; leave empty when giving a url
 	 * @param 'related'|'correspondence'|'attachment'|'parent' $linkType The role of the link
 	 * @param string|null $note An optional note of at most 1000 characters
+	 * @param string|null $url A URL of this instance that opens the object (a row, a table or a file), used when no target type and id are given
 	 * @return DataResponse<Http::STATUS_OK, TablesLink, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Link created
-	 * 400: Invalid request parameters, or the object is already linked to the row in this role
+	 * 400: Invalid request parameters, a URL that names no object Tables can link, or the object is already linked to the row in this role
 	 * 403: No permissions
-	 * 404: The row is not in this table or view
+	 * 404: The row is not in this table or view, or the object to link does not exist or cannot be opened by the user
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_UPDATE, typeParam: 'nodeCollection')]
 	#[ApiRoute(verb: 'POST', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/links', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
-	public function createRowLink(string $nodeCollection, int $nodeId, int $rowId, string $targetType, string $targetId, string $linkType = Link::TYPE_RELATED, ?string $note = null): DataResponse {
+	public function createRowLink(string $nodeCollection, int $nodeId, int $rowId, string $targetType = '', string $targetId = '', string $linkType = Link::TYPE_RELATED, ?string $note = null, ?string $url = null): DataResponse {
 		try {
 			$this->assertRowInNode($nodeCollection, $nodeId, $rowId);
-			return new DataResponse($this->linkService->createForRow($rowId, $targetType, $targetId, $linkType, $note, $this->userId)->jsonSerialize());
+			$link = $url !== null && $targetType === '' && $targetId === ''
+				? $this->linkService->createForRowFromUrl($rowId, $url, $linkType, $note, $this->userId)
+				: $this->linkService->createForRow($rowId, $targetType, $targetId, $linkType, $note, $this->userId);
+			return new DataResponse($link->jsonSerialize());
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {

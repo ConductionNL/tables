@@ -37,6 +37,7 @@ class LinkTargetsTest extends TestCase {
 		$urls->method('linkToRouteAbsolute')->willReturnCallback(
 			fn (string $route, array $args = []) => 'https://cloud/' . $route . ($args === [] ? '' : '?' . http_build_query($args))
 		);
+		$urls->method('getAbsoluteURL')->willReturnCallback(fn (string $path) => 'https://cloud' . ($path === '' ? '/' : $path));
 		$this->userFolder = $this->createMock(Folder::class);
 		$root = $this->createMock(IRootFolder::class);
 		$root->method('getUserFolder')->with('bob')->willReturn($this->userFolder);
@@ -95,5 +96,34 @@ class LinkTargetsTest extends TestCase {
 
 		$this->assertNull($this->targets->openUrl('tables_table', '5 or 1', 'bob'));
 		$this->assertNull($this->targets->openUrl('file', 'x', 'bob'));
+	}
+	/**
+	 * @dataProvider urlProvider
+	 */
+	public function testAUrlOfThisInstanceNamesTheObjectItOpens(string $url, ?array $expected): void {
+		$this->assertSame($expected, $this->targets->fromUrl($url));
+	}
+
+	public static function urlProvider(): array {
+		return [
+			'row' => ['https://cloud/apps/tables/#/table/3/row/7', ['tables_row', '7']],
+			'row with index.php' => ['https://cloud/index.php/apps/tables/#/table/3/row/7', ['tables_row', '7']],
+			'table' => ['https://cloud/apps/tables/#/table/3', ['tables_table', '3']],
+			'file link' => ['https://cloud/f/40', ['file', '40']],
+			'file link with index.php' => ['https://cloud/index.php/f/40', ['file', '40']],
+			'file in Files' => ['https://cloud/apps/files/files/40?dir=/Cases&openfile=true', ['file', '40']],
+			'file by fileid' => ['https://cloud/index.php/apps/files/?dir=/Cases&fileid=40', ['file', '40']],
+			'view is not a link end' => ['https://cloud/apps/tables/#/view/5', null],
+			'another instance' => ['https://other/apps/tables/#/table/3/row/7', null],
+			'another app' => ['https://cloud/apps/deck/#/board/1/card/2', null],
+		];
+	}
+
+	public function testOnlyAnObjectTheUserMayOpenMayBeLinked(): void {
+		$this->permissions->method('canAccessNodeById')->with(Application::NODE_TYPE_TABLE, 3, 'bob')->willReturnOnConsecutiveCalls(true, false);
+
+		$this->assertTrue($this->targets->mayLink('tables_table', '3', 'bob'));
+		$this->assertFalse($this->targets->mayLink('tables_table', '3', 'bob'));
+		$this->assertTrue($this->targets->mayLink('deck-card', '2', 'bob'), 'a kind Tables does not know is left to its own app');
 	}
 }
