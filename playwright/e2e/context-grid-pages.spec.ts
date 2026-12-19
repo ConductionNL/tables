@@ -669,4 +669,50 @@ test.describe('Grid pages of an application', () => {
 		await expect(rows.nth(1)).toContainText('Banana')
 		await expect(rows.nth(2)).toContainText('Apple')
 	})
+
+	test('A data widget reads its rows one server page at a time with one pager', async ({ userPage: { page, user } }) => {
+		test.slow()
+		const table = await createTableViaApi(page.request, user, 'grid paged table')
+		const column = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${table}/columns`,
+			data: { title: 'Name', type: 'text', subtype: 'line', mandatory: false },
+		})
+		const columnId = (await column.json()).id
+		for (let index = 1; index <= 21; index++) {
+			await ocsRequest(page.request, user, {
+				method: 'POST',
+				url: `/index.php/apps/tables/api/1/tables/${table}/rows`,
+				data: { data: { [columnId]: `Paged row ${String(index).padStart(2, '0')}` } },
+			})
+		}
+		const contextId = await createApplicationViaApi(page.request, user, 'grid paged app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Paged rows')
+		const nodeRelId = Number(Object.keys((await getApplication(page.request, user, contextId)).nodes)[0])
+		await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: { version: 0, widgets: [{ type: 'data', title: 'Paged', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 8, source: { nodeRelId }, settings: { pageSize: '10' } }] },
+		})
+
+		const firstPage = page.waitForResponse(r => /\/rows\?/.test(r.url()) && r.url().includes('limit=10'))
+		await openApplication(page, contextId, `/page/${pageId}`)
+		expect((await firstPage).ok()).toBe(true)
+
+		const widget = page.locator('[data-cy="gridWidget"]')
+		const rows = widget.locator('[data-cy="customTableRow"]')
+		await expect(rows).toHaveCount(10, { timeout: 30000 })
+		const pager = widget.locator('[data-cy="dataWidgetPager"]')
+		await expect(pager).toHaveCount(1)
+		await expect(pager).toContainText('Page 1 of 3, 21 rows')
+		await expect(pager.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+		const firstRowOfPageOne = (await rows.first().innerText()).trim()
+
+		const secondPage = page.waitForResponse(r => /\/rows\?/.test(r.url()) && r.url().includes('page=2'))
+		await pager.getByRole('button', { name: 'Next page' }).click()
+		expect((await secondPage).ok()).toBe(true)
+		await expect(pager).toContainText('Page 2 of 3, 21 rows')
+		await expect(rows).toHaveCount(10)
+		await expect(rows.first()).not.toHaveText(firstRowOfPageOne)
+	})
 })

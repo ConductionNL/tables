@@ -48,23 +48,50 @@
 				@toggle-share="openSidebar('tables:sidebar:sharing', 'sharing')"
 				@show-integration="openSidebar('tables:sidebar:integration', 'integration')"
 				@update:view-setting="setting => viewSetting = setting" />
+			<nav v-if="pages > 1 || total > rows.length"
+				class="data-widget__pager"
+				:aria-label="t('tables', 'Pages of rows')"
+				data-cy="dataWidgetPager">
+				<NcButton type="tertiary"
+					:disabled="page <= 1 || pageLoading"
+					:aria-label="t('tables', 'Previous page')"
+					@click="goToPage(page - 1)">
+					<template #icon>
+						<ChevronLeft :size="20" />
+					</template>
+				</NcButton>
+				<span class="data-widget__pager-text" aria-live="polite">
+					{{ n('tables', 'Page {page} of {pages}, {total} row', 'Page {page} of {pages}, {total} rows', total, { page, pages: Math.max(pages, 1), total }) }}
+				</span>
+				<NcButton type="tertiary"
+					:disabled="page >= pages || pageLoading"
+					:aria-label="t('tables', 'Next page')"
+					@click="goToPage(page + 1)">
+					<template #icon>
+						<ChevronRight :size="20" />
+					</template>
+				</NcButton>
+			</nav>
 		</template>
 	</div>
 </template>
 
 <script>
-import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import ChevronLeft from 'vue-material-design-icons/ChevronLeft.vue'
+import ChevronRight from 'vue-material-design-icons/ChevronRight.vue'
 import TableOff from 'vue-material-design-icons/TableOff.vue'
 import { mapActions, mapState, storeToRefs } from 'pinia'
 import { emit } from '@nextcloud/event-bus'
 import { showError } from '@nextcloud/dialogs'
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import TableWrapper from '../../main/sections/TableWrapper.vue'
 import CustomView from '../../main/sections/View.vue'
 import { useTablesStore } from '../../../store/store.js'
 import { useDataStore } from '../../../store/data.js'
 import exportTableMixin from '../../../shared/components/ncTable/mixins/exportTableMixin.js'
 import { presetViewSetting } from '../../../shared/utils/viewSetting.js'
+import { DEFAULT_PAGE_SIZE, fetchRowsPage } from '../../../shared/api/rowsListing.js'
 
 /**
  * Shows the rows of one table or view of the application on a grid page, with the
@@ -73,6 +100,9 @@ import { presetViewSetting } from '../../../shared/utils/viewSetting.js'
 export default {
 	name: 'DataWidget',
 	components: {
+		NcButton,
+		ChevronLeft,
+		ChevronRight,
 		NcEmptyContent,
 		NcLoadingIcon,
 		TableOff,
@@ -80,6 +110,10 @@ export default {
 		CustomView,
 	},
 	mixins: [exportTableMixin],
+	provide: {
+		// The widget pages through the rows listing itself, so the table shows the page it gets
+		serverPaging: true,
+	},
 	props: {
 		// The table or view to show, as {type: 'table'|'view', id}; null when the widget has none,
 		// also when its table or view left the application
@@ -97,11 +131,16 @@ export default {
 			type: Boolean,
 			default: true,
 		},
+		// Rows per page, read from the rows listing one page at a time
+		pageSize: {
+			type: Number,
+			default: DEFAULT_PAGE_SIZE,
+		},
 	},
 	setup() {
 		const store = useDataStore()
-		const { getColumns, getRows, hasRows } = storeToRefs(store)
-		return { getColumns, getRows, hasRows }
+		const { getColumns } = storeToRefs(store)
+		return { getColumns }
 	},
 	data() {
 		return {
@@ -110,6 +149,12 @@ export default {
 			viewSetting: {},
 			// The table or view the view setting was started for
 			seededFor: null,
+			// The page of rows read from the rows listing
+			pageRows: [],
+			page: 1,
+			pages: 0,
+			total: 0,
+			pageLoading: false,
 		}
 	},
 	computed: {
@@ -144,11 +189,28 @@ export default {
 			return this.getColumns(this.isView, this.targetId) ?? []
 		},
 		rows() {
-			return this.getRows(this.isView, this.targetId) ?? []
+			return this.pageRows
+		},
+		// What the server sorts, searches and filters the page by; the view's own filter and sort are its base
+		pageQueryKey() {
+			return JSON.stringify({
+				sorting: this.viewSetting?.sorting ?? null,
+				search: this.viewSetting?.searchString ?? '',
+				filters: this.viewSetting?.filter ?? [],
+			})
 		},
 	},
 	watch: {
+		pageQueryKey(key, previous) {
+			if (key !== previous && this.element) {
+				this.loadPage(1)
+			}
+		},
 		targetKey() {
+			this.pageRows = []
+			this.page = 1
+			this.pages = 0
+			this.total = 0
 			this.load()
 		},
 		// A view saved from inside the widget, for example with a new filter, shows its new rows
@@ -176,6 +238,8 @@ export default {
 		this.loadRequest = 0
 		// The view query of the last finished load, null while loading
 		this.loadedViewQueryKey = null
+		// Counts the page reads, so an overtaken read leaves the page alone
+		this.pageRequest = 0
 		this.resizeObserver = null
 	},
 	mounted() {
@@ -194,7 +258,7 @@ export default {
 	},
 	methods: {
 		...mapActions(useTablesStore, ['loadContextTable', 'loadContextView', 'setActiveTableId', 'setActiveViewId', 'validateExportAccess']),
-		...mapActions(useDataStore, ['loadColumnsFromBE', 'loadRowsFromBE', 'loadRelationsFromBE']),
+		...mapActions(useDataStore, ['loadColumnsFromBE', 'loadRelationsFromBE']),
 		/**
 		 * Loads the table or view with its columns, rows and relations.
 		 *
@@ -209,7 +273,7 @@ export default {
 				return
 			}
 			// What the store already has stays on screen while it is fetched again
-			this.loading = !this.element || !this.hasRows(this.isView, this.targetId)
+			this.loading = !this.element || this.pageRows.length === 0
 			try {
 				if (this.isView) {
 					await this.loadContextView({ id: this.targetId })
@@ -217,7 +281,7 @@ export default {
 					if (view) {
 						await Promise.all([
 							this.loadColumnsFromBE({ view }),
-							this.loadRowsFromBE({ viewId: view.id, tableId: view.tableId }),
+							this.loadPage(1),
 							this.loadRelationsFromBE({ viewId: view.id, force }),
 						])
 					}
@@ -225,7 +289,7 @@ export default {
 					await this.loadContextTable({ id: this.targetId })
 					await Promise.all([
 						this.loadColumnsFromBE({ view: null, tableId: this.targetId }),
-						this.loadRowsFromBE({ viewId: null, tableId: this.targetId }),
+						this.loadPage(1),
 						this.loadRelationsFromBE({ tableId: this.targetId, force }),
 					])
 				}
@@ -242,6 +306,55 @@ export default {
 					this.loading = false
 				}
 			}
+		},
+		/**
+		 * Reads one page of rows through the api/2 rows listing, sorted, searched and filtered on the server.
+		 *
+		 * @param {number} page the page to read, starting at 1
+		 */
+		async loadPage(page) {
+			if (!this.target) {
+				return
+			}
+			const target = this.targetKey
+			const request = ++this.pageRequest
+			this.pageLoading = true
+			try {
+				const result = await fetchRowsPage(this.target, {
+					page,
+					limit: this.pageSize,
+					sorting: this.viewSetting?.sorting ?? null,
+					search: this.viewSetting?.searchString ?? '',
+					filters: this.viewSetting?.filter ?? [],
+				})
+				if (request !== this.pageRequest || target !== this.targetKey) {
+					return
+				}
+				this.pageRows = result.rows
+				this.page = result.page
+				this.pages = result.pages
+				this.total = result.total
+			} catch (e) {
+				if (request === this.pageRequest) {
+					showError(t('tables', 'Could not load the rows'))
+					throw e
+				}
+			} finally {
+				if (request === this.pageRequest) {
+					this.pageLoading = false
+				}
+			}
+		},
+		/**
+		 * Shows another page of rows.
+		 *
+		 * @param {number} page the page to show
+		 */
+		goToPage(page) {
+			if (page < 1 || (this.pages > 0 && page > this.pages)) {
+				return
+			}
+			this.loadPage(page).catch(() => {})
 		},
 		/**
 		 * Starts the view setting of the shown table or view, once for each.
@@ -321,6 +434,19 @@ export default {
 
 	&__no-source {
 		margin-top: calc(4 * var(--default-grid-baseline));
+	}
+
+	&__pager {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: var(--default-grid-baseline);
+		padding: calc(2 * var(--default-grid-baseline));
+	}
+
+	&__pager-text {
+		color: var(--color-text-maxcontrast);
 	}
 
 	:deep(h1) {

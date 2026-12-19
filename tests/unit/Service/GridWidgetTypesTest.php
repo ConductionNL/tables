@@ -41,7 +41,8 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'start', 'color' => 'primary'], $this->types->sanitizeSettings('header', ['heading' => 'Welcome']));
 		$this->assertSame([], $this->types->sanitizeSettings('tables', null));
 		$this->assertSame(['text' => ''], $this->types->sanitizeSettings('text', null));
-		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
+		$this->assertSame(['pageSize' => '25'], $this->types->sanitizeSettings('data', ['pageSize' => '25']));
+		$this->assertSame(['pageSize' => '50'], $this->types->sanitizeSettings('data', null));
 	}
 
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
@@ -71,6 +72,8 @@ class GridWidgetTypesTest extends TestCase {
 			'text not a string' => ['text', ['text' => 3], 'text.text must be a string'],
 			'a free color' => ['header', ['heading' => 'A', 'color' => '#123456'], 'header.color must be one of'],
 			'alignment unknown' => ['header', ['heading' => 'A', 'textAlign' => 'left'], 'header.textAlign must be one of'],
+			'page size as a number' => ['data', ['pageSize' => 10], 'data.pageSize must be one of'],
+			'page size off the list' => ['data', ['pageSize' => '20'], 'data.pageSize must be one of'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
 		];
@@ -120,7 +123,7 @@ class GridWidgetTypesTest extends TestCase {
 			'gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => ['unknown' => 1], 'source' => ['nodeRelId' => 7],
 		]);
 
-		$this->assertSame([31, 'data', 'Tasks', 'star', 'Open', 0, 2, 12, 5, [], 7], [
+		$this->assertSame([31, 'data', 'Tasks', 'star', 'Open', 0, 2, 12, 5, ['pageSize' => '50'], 7], [
 			$widget->id, $widget->type, $widget->title, $widget->icon, $widget->description,
 			$widget->gridX, $widget->gridY, $widget->gridWidth, $widget->gridHeight, $widget->settings, $widget->nodeRelId,
 		]);
