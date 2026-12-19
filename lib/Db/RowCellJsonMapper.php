@@ -19,4 +19,11 @@ class RowCellJsonMapper extends RowCellTextMapper {
 		parent::__construct($db);
 		$this->entityClass = RowCellJson::class;
 	}
+
+	/**
+	 * A value given as a JSON value rather than as JSON text is stored as its JSON text.
+	 */
+	public function applyDataToEntity(Column $column, RowCellSuper $cell, $data): void {
+		$cell->setValue(is_string($data) || $data === null ? $data : json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+	}
 }
