@@ -1082,7 +1082,7 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** [api v2] Add a grid page to an application */
+        /** [api v2] Add a grid page or the settings page to an application */
         readonly post: operations["context_page-create-grid-page"];
         readonly delete?: never;
         readonly options?: never;
@@ -9463,6 +9463,11 @@ export interface operations {
                      * @default null
                      */
                     readonly description?: string | null;
+                    /**
+                     * @description `grid` for a grid page, `settings` for the page that shows the settings of the application as a form (at most one)
+                     * @enum {string}
+                     */
+                    readonly pageType?: "grid" | "settings";
                 };
             };
         };
@@ -9481,7 +9486,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid title, icon or description, or an invalid or taken slug */
+            /** @description Invalid title, icon or description, an invalid or taken slug, or a second settings page */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

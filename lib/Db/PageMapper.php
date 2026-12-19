@@ -132,4 +132,19 @@ class PageMapper extends QBMapper {
 
 		return $qb->executeStatement();
 	}
+
+	/**
+	 * @throws Exception
+	 */
+	public function countByType(int $contextId, string $pageType): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->func()->count('id'))
+			->from($this->table)
+			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('page_type', $qb->createNamedParameter($pageType)));
+		$result = $qb->executeQuery();
+		$count = (int)$result->fetchOne();
+		$result->closeCursor();
+		return $count;
+	}
 }

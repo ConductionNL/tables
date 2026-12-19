@@ -17431,7 +17431,7 @@
         "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/pages": {
             "post": {
                 "operationId": "context_page-create-grid-page",
-                "summary": "[api v2] Add a grid page to an application",
+                "summary": "[api v2] Add a grid page or the settings page to an application",
                 "tags": [
                     "context_page"
                 ],
@@ -17474,6 +17474,14 @@
                                         "nullable": true,
                                         "default": null,
                                         "description": "Description of the page"
+                                    },
+                                    "pageType": {
+                                        "type": "string",
+                                        "enum": [
+                                            "grid",
+                                            "settings"
+                                        ],
+                                        "description": "`grid` for a grid page, `settings` for the page that shows the settings of the application as a form (at most one)"
                                     }
                                 }
                             }
@@ -17534,7 +17542,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid title, icon or description, or an invalid or taken slug",
+                        "description": "Invalid title, icon or description, an invalid or taken slug, or a second settings page",
                         "content": {
                             "application/json": {
                                 "schema": {

@@ -149,6 +149,41 @@ class PageServiceTest extends TestCase {
 		]);
 	}
 
+	public function testCreateAddsTheSettingsPageOnce(): void {
+		$this->pageMapper->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 9;
+			$page->setSlug('page_9');
+			return $page;
+		});
+		$this->pageMapper->method('countByType')->with(7, Page::TYPE_SETTINGS)->willReturnOnConsecutiveCalls(0, 1);
+
+		$this->assertSame(Page::TYPE_SETTINGS, $this->service->createGridPage(7, 'Settings', null, null, null, Page::TYPE_SETTINGS)['pageType']);
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('An application has at most one settings page.');
+		$this->service->createGridPage(7, 'Settings', null, null, null, Page::TYPE_SETTINGS);
+	}
+
+	public function testOnlyGridAndSettingsPagesCanBeAdded(): void {
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->createGridPage(7, 'Home', null, null, null, Page::TYPE_STARTPAGE);
+	}
+
+	public function testTheSettingsPageHoldsNoWidgets(): void {
+		$settings = new Page();
+		$settings->id = 12;
+		$settings->setContextId(7);
+		$settings->setPageType(Page::TYPE_SETTINGS);
+		$settings->setSlug('settings');
+		$settings->setVersion(1);
+		$this->pages[12] = $settings;
+		$this->pageMapper->expects($this->never())->method('raiseVersion');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->update(7, 12, null, null, null, null, [self::widget()], 1);
+	}
+
 	public function testCreateKeepsAGivenSlugAndReportsATakenOne(): void {
 		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page): Page {
 			if ($page->getSlug() === 'taken') {

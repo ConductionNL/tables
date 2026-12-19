@@ -88,10 +88,13 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function createGridPage(int $contextId, string $title, ?string $slug, ?string $icon, ?string $description): array {
+	public function createGridPage(int $contextId, string $title, ?string $slug, ?string $icon, ?string $description, string $pageType = Page::TYPE_GRID): array {
+		if ($pageType !== Page::TYPE_GRID && $pageType !== Page::TYPE_SETTINGS) {
+			throw new BadRequestError('A page added to an application is a grid page or a settings page.');
+		}
 		$page = new Page();
 		$page->setContextId($contextId);
-		$page->setPageType(Page::TYPE_GRID);
+		$page->setPageType($pageType);
 		$page->setTitle($this->validateTitle($title, Page::TYPE_GRID));
 		$page->setIcon(IconHelper::optional($icon, 'a page'));
 		$page->setDescription(TextHelper::description($description, 'a page'));
@@ -101,6 +104,9 @@ class PageService {
 
 		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page): Page {
 			$this->lockApplication($contextId);
+			if ($page->getPageType() === Page::TYPE_SETTINGS && $this->pageMapper->countByType($contextId, Page::TYPE_SETTINGS) > 0) {
+				throw new BadRequestError('An application has at most one settings page.');
+			}
 			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
 		}, $this->dbc), $slug);
 
@@ -141,6 +147,9 @@ class PageService {
 		}
 
 		$inputs = null;
+		if ($widgets !== null && $page->getPageType() === Page::TYPE_SETTINGS) {
+			throw new BadRequestError('The settings page shows the settings of the application and holds no widgets.');
+		}
 		if ($widgets !== null) {
 			if ($version === null) {
 				throw new BadRequestError('A save of the widgets of a page names the version of the page it is based on.');
@@ -207,8 +216,8 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if ($page->getPageType() !== Page::TYPE_GRID && $page->getPageType() !== Page::TYPE_STARTPAGE) {
-			throw new NotFoundError('Page ' . $pageId . ' is neither a grid page nor a start page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_SETTINGS], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a grid page, settings page or start page');
 		}
 		return $page;
 	}
