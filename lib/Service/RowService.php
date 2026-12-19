@@ -67,6 +67,7 @@ class RowService extends SuperService {
 		private readonly RowObjectInputConverter $rowObjectInputConverter,
 		private readonly TagService $tagService,
 		private readonly SearchIndexService $searchIndexService,
+		private readonly RowLockService $rowLockService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -1137,6 +1138,13 @@ class RowService extends SuperService {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
+		}
+
+		try {
+			$this->rowLockService->assertNotLockedByOther($id, $userId);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
 
 		$previousData = $item->getData();

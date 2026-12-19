@@ -13,6 +13,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Helper\ConversionHelper;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
@@ -24,6 +25,7 @@ use OCA\Tables\Model\RowShape;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowAuditService;
+use OCA\Tables\Service\RowLockService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
 use OCA\Tables\Service\RowQueryResolver;
@@ -34,6 +36,7 @@ use OCA\Tables\Service\ViewService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -46,6 +49,7 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesRowObject from ResponseDefinitions
  * @psalm-import-type TablesRowObjectPage from ResponseDefinitions
  * @psalm-import-type TablesRowValidationError from ResponseDefinitions
+ * @psalm-import-type TablesRowLock from ResponseDefinitions
  * @psalm-import-type RelationTargets from RowRelationExtender
  */
 class RowOCSController extends AOCSController {
@@ -64,6 +68,7 @@ class RowOCSController extends AOCSController {
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly RowRelationExtender $rowRelationExtender,
 		private readonly RowAuditService $rowAuditService,
+		private readonly RowLockService $rowLockService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -236,7 +241,7 @@ class RowOCSController extends AOCSController {
 	 * @param string|null $extend Comma separated names of relation columns whose target rows are returned in place of their value, see the extend of getRows
 	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
-	 * 200: Row returned
+	 * 200: Row returned, with its edit lock in lock, null when the row is not locked; with shape "object" in lockedBy and lockedUntil of @self
 	 * 400: An unknown shape, an extend that names a field that is no relation column, or the table or view is federated
 	 * 403: No permissions
 	 * 404: Not found
@@ -260,7 +265,15 @@ class RowOCSController extends AOCSController {
 			$row = $this->rowService->findInNode($rowId, $tableId, $viewId, $this->userId);
 			$extendColumnIds = $this->rowQueryResolver->resolveExtension($extension, array_values($row->getColumnsByAlias()));
 			$targets = $this->rowRelationExtender->findTargets([$row], $extendColumnIds, $this->userId);
-			$response = new DataResponse($this->shapeRow($row, $rowShape, $targets));
+			$shaped = $this->shapeRow($row, $rowShape, $targets);
+			$lock = $this->rowLockService->findActive($rowId)?->jsonSerialize();
+			if ($rowShape === RowShape::Object) {
+				$shaped['@self']['lockedBy'] = $lock['userId'] ?? null;
+				$shaped['@self']['lockedUntil'] = $lock['expiresAt'] ?? null;
+			} else {
+				$shaped['lock'] = $lock;
+			}
+			$response = new DataResponse($shaped);
 			return $rowShape === RowShape::Object ? $this->inResponseFormat($response, $this->rowObjectXmlShaper->shapeRow(...)) : $response;
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
@@ -320,12 +333,13 @@ class RowOCSController extends AOCSController {
 	 * @param int $rowId The identifier of the row to update
 	 * @param string|array<string, mixed> $data The values to change: keyed by column id, or with shape "object" keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first; an @self block, its id and uuid included, is ignored
 	 * @param 'cells'|'object'|null $shape The shape of the data and of the returned row, defaults to "cells". The data is sent as JSON or form data; in an XML response a row in the object shape has an element per column, see the shape of getRow
-	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Row updated
 	 * 400: Invalid request parameters or an unknown shape (nothing is written then), or with shape "object" the values that cannot be stored, per technical name; in XML errors has an element per technical name, by the rules of the object shape
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
@@ -364,6 +378,8 @@ class RowOCSController extends AOCSController {
 			return $rowShape === RowShape::Object ? $this->inResponseFormat($response, $this->rowObjectXmlShaper->shapeRow(...)) : $response;
 		} catch (RowValidationError $e) {
 			return $this->rowValidationError($e);
+		} catch (RowLockedError $e) {
+			return $this->handleRowLockedError($e);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -373,6 +389,83 @@ class RowOCSController extends AOCSController {
 		} catch (InternalError|\Exception $e) {
 			return $this->handleError($e);
 		}
+	}
+
+	/**
+	 * [api v2] Take the edit lock of a row
+	 *
+	 * The lock is advisory: other users still read the row, but their saves are refused with 423
+	 * until the lock expires or is released. Taking a lock the user already holds renews it.
+	 *
+	 * @param int $nodeId The identifier of the table
+	 * @param int $rowId The identifier of the row
+	 * @param int|null $seconds How long the lock holds, defaults to 300, capped at the admin maximum (app config row_lock_max_seconds, 3600 by default)
+	 * @return DataResponse<Http::STATUS_OK, TablesRowLock, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Lock taken
+	 * 400: Invalid seconds
+	 * 403: No permissions
+	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_UPDATE, type: Application::NODE_TYPE_TABLE)]
+	#[UserRateLimit(limit: 60, period: 60)]
+	#[ApiRoute(verb: 'POST', url: '/api/2/tables/{nodeId}/rows/{rowId}/lock', requirements: ['nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
+	public function lockRow(int $nodeId, int $rowId, ?int $seconds = null): DataResponse {
+		return $this->lockResponse(fn () => new DataResponse($this->rowLockService->take($nodeId, $rowId, $this->userId, $seconds)->jsonSerialize()));
+	}
+
+	/**
+	 * [api v2] Extend the edit lock of a row held by the user
+	 *
+	 * @param int $nodeId The identifier of the table
+	 * @param int $rowId The identifier of the row
+	 * @param int|null $seconds How long the lock holds from now, defaults to 300, capped at the admin maximum
+	 * @return DataResponse<Http::STATUS_OK, TablesRowLock, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Lock extended
+	 * 400: Invalid seconds
+	 * 403: No permissions
+	 * 404: Not found, or the row is not locked
+	 * 423: The row is locked by another user, who is named in lock
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_UPDATE, type: Application::NODE_TYPE_TABLE)]
+	#[UserRateLimit(limit: 60, period: 60)]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/tables/{nodeId}/rows/{rowId}/lock', requirements: ['nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
+	public function extendRowLock(int $nodeId, int $rowId, ?int $seconds = null): DataResponse {
+		return $this->lockResponse(fn () => new DataResponse($this->rowLockService->extend($nodeId, $rowId, $this->userId, $seconds)->jsonSerialize()));
+	}
+
+	/**
+	 * [api v2] Release the edit lock of a row
+	 *
+	 * The holder and the managers of the table may release a lock. Releasing a row that is not
+	 * locked succeeds.
+	 *
+	 * @param int $nodeId The identifier of the table
+	 * @param int $rowId The identifier of the row
+	 * @return DataResponse<Http::STATUS_OK, array{lock: null}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Lock released
+	 * 400: Invalid request parameters
+	 * 403: No permissions
+	 * 404: Not found
+	 * 423: The row is locked by another user and the user does not manage the table
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_UPDATE, type: Application::NODE_TYPE_TABLE)]
+	#[UserRateLimit(limit: 60, period: 60)]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/tables/{nodeId}/rows/{rowId}/lock', requirements: ['nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
+	public function unlockRow(int $nodeId, int $rowId): DataResponse {
+		return $this->lockResponse(function () use ($nodeId, $rowId): DataResponse {
+			$this->rowLockService->release($nodeId, $rowId, $this->userId);
+			return new DataResponse(['lock' => null]);
+		});
 	}
 
 	/**
@@ -493,6 +586,27 @@ class RowOCSController extends AOCSController {
 	private function refuseObjectShapeOnFederation(RowShape $rowShape): void {
 		if ($rowShape === RowShape::Object) {
 			throw new BadRequestError('The object shape is not supported for federated tables and views.');
+		}
+	}
+
+	/**
+	 * @template T of DataResponse
+	 * @param \Closure(): T $action
+	 * @return T|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 */
+	private function lockResponse(\Closure $action): DataResponse {
+		try {
+			return $action();
+		} catch (RowLockedError $e) {
+			return $this->handleRowLockedError($e);
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
 		}
 	}
 

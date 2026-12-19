@@ -89,6 +89,7 @@ class RowServiceRowNotFoundTest extends TestCase {
 			$this->createMock(\OCA\Tables\Service\RowObjectInputConverter::class),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 		);
 	}
 

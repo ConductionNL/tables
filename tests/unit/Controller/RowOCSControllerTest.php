@@ -13,14 +13,17 @@ use OC\AppFramework\OCS\V2Response;
 use OCA\Tables\Controller\RowOCSController;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\RowLock;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowAuditService;
+use OCA\Tables\Service\RowLockService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
 use OCA\Tables\Service\RowQueryResolver;
@@ -44,6 +47,7 @@ class RowOCSControllerTest extends TestCase {
 	private FederationService&MockObject $federationService;
 	private RowObjectSerializer&MockObject $rowObjectSerializer;
 	private RowAuditService&MockObject $rowAuditService;
+	private RowLockService&MockObject $rowLockService;
 	private RowOCSController $controller;
 	private ?string $responseFormat = 'json';
 
@@ -53,6 +57,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->federationService = $this->createMock(FederationService::class);
 		$this->rowObjectSerializer = $this->createMock(RowObjectSerializer::class);
 		$this->rowAuditService = $this->createMock(RowAuditService::class);
+		$this->rowLockService = $this->createMock(RowLockService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$request = $this->createMock(IRequest::class);
@@ -71,6 +76,7 @@ class RowOCSControllerTest extends TestCase {
 			new RowQueryResolver(),
 			new RowRelationExtender($this->rowService, $this->rowObjectSerializer),
 			$this->rowAuditService,
+			$this->rowLockService,
 		);
 	}
 
@@ -98,6 +104,84 @@ class RowOCSControllerTest extends TestCase {
 		$response = $this->controller->getRowAudit('tables', 3, 7, 0);
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testUpdateOfALockedRowAnswers423WithTheHolder(): void {
+		$this->rowService->method('updateSet')->willThrowException(new RowLockedError($this->lock('alice')));
+
+		$response = $this->controller->updateRow('tables', 3, 7, [['columnId' => 1, 'value' => 'x']]);
+
+		$this->assertSame(Http::STATUS_LOCKED, $response->getStatus());
+		$this->assertSame('alice', $response->getData()['lock']['userId']);
+	}
+
+	public function testGetRowSaysWhoHoldsTheLock(): void {
+		$this->rowService->method('findInNode')->willReturn($this->row(7));
+		$this->rowLockService->method('findActive')->with(7)->willReturn($this->lock('alice'));
+
+		$response = $this->controller->getRow('tables', 3, 7);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('alice', $response->getData()['lock']['userId']);
+	}
+
+	public function testGetRowWithoutALockSaysNull(): void {
+		$this->rowService->method('findInNode')->willReturn($this->row(7));
+
+		$response = $this->controller->getRow('tables', 3, 7);
+
+		$this->assertArrayHasKey('lock', $response->getData());
+		$this->assertNull($response->getData()['lock']);
+	}
+
+	public function testLockRowReturnsTheLock(): void {
+		$this->rowLockService->expects($this->once())->method('take')->with(3, 7, 'user1', 60)->willReturn($this->lock('user1'));
+
+		$response = $this->controller->lockRow(3, 7, 60);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('user1', $response->getData()['userId']);
+	}
+
+	public function testLockRowAsReaderIsForbidden(): void {
+		$this->rowLockService->method('take')->willThrowException(new PermissionError('Locking this row is not allowed.'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->lockRow(3, 7)->getStatus());
+	}
+
+	public function testExtendRowLockAsReaderIsForbidden(): void {
+		$this->rowLockService->method('extend')->willThrowException(new PermissionError('Locking this row is not allowed.'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->extendRowLock(3, 7)->getStatus());
+	}
+
+	public function testUnlockRowAsReaderIsForbidden(): void {
+		$this->rowLockService->method('release')->willThrowException(new PermissionError('Locking this row is not allowed.'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->unlockRow(3, 7)->getStatus());
+	}
+
+	public function testLockRowHeldByAnotherAnswers423(): void {
+		$this->rowLockService->method('take')->willThrowException(new RowLockedError($this->lock('alice')));
+
+		$this->assertSame(Http::STATUS_LOCKED, $this->controller->lockRow(3, 7)->getStatus());
+	}
+
+	public function testUnlockRowReleases(): void {
+		$this->rowLockService->expects($this->once())->method('release')->with(3, 7, 'user1');
+
+		$response = $this->controller->unlockRow(3, 7);
+
+		$this->assertSame(['lock' => null], $response->getData());
+	}
+
+	private function lock(string $userId): RowLock {
+		$lock = new RowLock();
+		$lock->setRowId(7);
+		$lock->setTableId(3);
+		$lock->setUserId($userId);
+		$lock->setExpiresAt(new \DateTime('2026-12-19T10:05:00+00:00'));
+		return $lock;
 	}
 
 	private function row(int $rowId): Row2 {
@@ -340,6 +424,8 @@ class RowOCSControllerTest extends TestCase {
 		$object = ['@self' => ['id' => 7, 'uuid' => self::UUID, 'updatedBy' => null], 'done' => true, 'age' => null];
 		$this->rowObjectSerializer->method('serialize')->willReturn($object);
 
+		$object['@self']['lockedBy'] = null;
+		$object['@self']['lockedUntil'] = null;
 		$this->assertSame($object, $this->controller->getRow('tables', 3, 7, 'object')->getData());
 	}
 
@@ -351,7 +437,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowService->method('findInNode')->willReturn($this->row(7));
 		$this->rowObjectSerializer->expects($this->never())->method('serialize');
 
-		$this->assertSame($this->row(7)->jsonSerialize(), $this->controller->getRow('tables', 3, 7, 'cells')->getData());
+		$this->assertSame($this->row(7)->jsonSerialize() + ['lock' => null], $this->controller->getRow('tables', 3, 7, 'cells')->getData());
 	}
 
 	/**

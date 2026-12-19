@@ -152,6 +152,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 		);
 		$this->extender = new RowRelationExtender($this->rowService, $this->serializer);
 
