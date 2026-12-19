@@ -49,6 +49,26 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['file' => '42', 'alt' => 'Team photo', 'fit' => 'cover'], $this->types->sanitizeSettings('image', ['file' => '42', 'alt' => 'Team photo', 'fit' => 'cover']));
 		$this->assertFalse($this->types->get('image')['hasSource']);
 		$this->assertSame(GridWidgetTypes::IMAGE_MIME_TYPES, $this->types->get('image')['settings']['file']['mimeTypes'] ?? null);
+		$this->assertSame(['file' => '43', 'description' => ''], $this->types->sanitizeSettings('video', ['file' => 43]));
+		$this->assertSame(['file' => '43', 'description' => 'Launch walkthrough'], $this->types->sanitizeSettings('video', ['file' => '43', 'description' => 'Launch walkthrough']));
+		$this->assertFalse($this->types->get('video')['hasSource']);
+		$this->assertSame(GridWidgetTypes::VIDEO_MIME_TYPES, $this->types->get('video')['settings']['file']['mimeTypes'] ?? null);
+	}
+
+	public static function invalidVideoSettings(): array {
+		return [
+			'no file' => [['description' => 'Demo'], 'video.file is required'],
+			'a URL instead of a file' => [['file' => 'https://video.example.org/demo.mp4'], 'video.file must be the id of a file'],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidVideoSettings
+	 */
+	public function testAVideoWidgetPlaysOnlyAFileFromFiles(array $settings, string $message): void {
+		$this->expectException(\OCA\Tables\Errors\BadRequestError::class);
+		$this->expectExceptionMessage($message);
+		$this->types->sanitizeSettings('video', $settings);
 	}
 
 	public static function invalidImageSettings(): array {

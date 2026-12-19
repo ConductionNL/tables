@@ -34,6 +34,7 @@ class GridWidgetTypes {
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
 	public const TYPE_IMAGE = 'image';
+	public const TYPE_VIDEO = 'video';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -42,6 +43,9 @@ class GridWidgetTypes {
 	public const IMAGE_HEIGHT = 4;
 	/** The image types the Files preview renders in every browser. */
 	public const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+	public const VIDEO_HEIGHT = 5;
+	/** The video types every supported browser plays in a video element. */
+	public const VIDEO_MIME_TYPES = ['video/mp4', 'video/webm'];
 	/** A Files node id: digits only, no leading zero. */
 	private const FILE_ID_PATTERN = '/^[1-9][0-9]{0,18}\z/';
 	public const GRID_MAX_HEIGHT = 100;
@@ -141,6 +145,18 @@ class GridWidgetTypes {
 						['value' => 'contain', 'label' => $this->l10n->t('Show the whole image')],
 						['value' => 'cover', 'label' => $this->l10n->t('Fill the widget')],
 					]],
+				],
+			],
+			self::TYPE_VIDEO => [
+				'type' => self::TYPE_VIDEO,
+				'title' => $this->l10n->t('Video'),
+				'defaultWidth' => 6,
+				'defaultHeight' => self::VIDEO_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					// the id of a node in Files, specific to this instance; outside hosts are not played
+					'file' => ['type' => 'file', 'title' => $this->l10n->t('Video'), 'default' => '', 'required' => true, 'mimeTypes' => self::VIDEO_MIME_TYPES],
+					'description' => ['type' => 'string', 'title' => $this->l10n->t('Description'), 'default' => '', 'hint' => $this->l10n->t('Say what the video shows for people who cannot watch it')],
 				],
 			],
 		];
