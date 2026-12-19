@@ -77,9 +77,10 @@ class ManifestService {
 
 	/**
 	 * The manifest of an application, with the database id of each exported table by
-	 * slug and of each column by table slug and technical name, for an import.
+	 * slug, of each column and view by table slug and technical name, and of each page
+	 * by slug, for an import.
 	 *
-	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>}}
+	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>, pages: array<string, int>}}
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError when the export does not validate against the manifest schema
 	 * @throws DoesNotExistException
@@ -107,7 +108,7 @@ class ManifestService {
 			$columnsByTable[$tableId] = $columns;
 		}
 
-		$ids = ['tables' => array_flip($tableSlugs), 'columns' => [], 'views' => []];
+		$ids = ['tables' => array_flip($tableSlugs), 'columns' => [], 'views' => [], 'pages' => []];
 		foreach ($columnRefs as $columnId => $ref) {
 			$ids['columns'][$ref['table']][$ref['column']] = $columnId;
 		}
@@ -140,6 +141,7 @@ class ManifestService {
 		}
 		$derived = self::uniqueSlugs(array_map(static fn (array $page): string => (string)($page['title'] ?? ''), array_filter($pages, static fn (int $pageId): bool => $pageSlugs[$pageId] === null, ARRAY_FILTER_USE_KEY)), 'page', '_', array_filter($pageSlugs));
 		$pageSlugs = array_map(static fn (?string $slug): string => (string)$slug, array_replace($pageSlugs, $derived));
+		$ids['pages'] = array_flip($pageSlugs);
 		$pageSlugByName = [];
 		foreach ($pages as $pageId => $page) {
 			$pageSlugByName[(string)$page['slug']] = $pageSlugs[$pageId];

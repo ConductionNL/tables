@@ -21,6 +21,7 @@ use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
+use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
 use OCP\IDBConnection;
@@ -37,7 +38,8 @@ class ManifestImportServiceTest extends TestCase {
 	private ContextService&MockObject $contextService;
 	private IDBConnection&MockObject $db;
 	private ViewService&MockObject $viewService;
-	private const IDS = ['tables' => ['projects' => 100, 'clients-contacts' => 101], 'columns' => ['projects' => ['name' => 1000, 'client' => 1001, 'budget' => 1002], 'clients-contacts' => ['company' => 1100]], 'views' => ['projects' => ['open_projects' => 200]]];
+	private PageService&MockObject $pageService;
+	private const IDS = ['tables' => ['projects' => 100, 'clients-contacts' => 101], 'columns' => ['projects' => ['name' => 1000, 'client' => 1001, 'budget' => 1002], 'clients-contacts' => ['company' => 1100]], 'views' => ['projects' => ['open_projects' => 200]], 'pages' => ['home' => 10, 'client_report' => 11]];
 	/** @var array<string, mixed> */
 	private array $example;
 
@@ -51,7 +53,8 @@ class ManifestImportServiceTest extends TestCase {
 		$this->contextService = $this->createMock(ContextService::class);
 		$this->db = $this->createMock(IDBConnection::class);
 		$this->viewService = $this->createMock(ViewService::class);
-		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService);
+		$this->pageService = $this->createMock(PageService::class);
+		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService);
 	}
 
 	public function testImportingTheSameManifestKeepsEverything(): void {
@@ -110,7 +113,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willThrowException(new PermissionError('no'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService);
 		$this->tableService->expects($this->never())->method('create');
 
 		foreach (['preview', 'import'] as $method) {
@@ -171,6 +174,65 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame([3001, 3002, -1], array_column($large['columns'], 'columnId'));
 		$this->assertSame([[['columnId' => 3001, 'operator' => 'is-greater-than', 'value' => 1000]]], $large['filter']);
 		$this->assertSame([['columnId' => 3001, 'mode' => 'DESC']], $large['sort']);
+	}
+
+	public function testImportCreatesAPageAndSavesItsWidgetsWithTheApplicationsNodes(): void {
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'board', 'type' => 'grid', 'title' => 'Board', 'icon' => null, 'description' => 'Weekly', 'widgets' => [
+			['type' => 'tabs', 'title' => 'Tabs', 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 12, 'height' => 6], 'settings' => ['tabs' => ['Open']], 'source' => null],
+			['type' => 'data', 'title' => 'Open', 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 6, 'height' => 4], 'settings' => [], 'source' => ['table' => 'projects', 'view' => 'open_projects'], 'parent' => ['widget' => 0, 'tab' => 'Open']],
+			['type' => 'data', 'title' => 'Clients', 'icon' => null, 'description' => null, 'layout' => ['x' => 6, 'y' => 0, 'width' => 6, 'height' => 4], 'settings' => [], 'source' => ['table' => 'clients-contacts']],
+		]];
+		$context = new \OCA\Tables\Db\Context();
+		$context->setNodes([
+			50 => ['node_type' => Application::NODE_TYPE_TABLE, 'node_id' => 100],
+			51 => ['node_type' => Application::NODE_TYPE_VIEW, 'node_id' => 200],
+		]);
+		$this->contextService->method('findById')->with(1, 'alice')->willReturn($context);
+		$relation = new \OCA\Tables\Db\ContextNodeRelation();
+		$relation->setId(52);
+		$this->contextService->expects($this->once())->method('addNodeToContextById')->with(1, 101, Application::NODE_TYPE_TABLE, 1, 'alice')->willReturn($relation);
+		$this->pageService->expects($this->once())->method('createGridPage')->with(1, 'Board', 'board', null, 'Weekly')->willReturn(['id' => 12, 'version' => 1]);
+		$this->pageService->expects($this->never())->method('find');
+		$saved = null;
+		$this->pageService->expects($this->once())->method('update')->willReturnCallback(function (int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version) use (&$saved) {
+			$saved = [$contextId, $pageId, $title, $slug, $icon, $description, $version];
+			$saved['widgets'] = $widgets;
+			return [];
+		});
+
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame([1, 12, 'Board', null, '', 'Weekly', 1], array_slice($saved, 0, 7));
+		$this->assertSame([null, ['nodeRelId' => 51], ['nodeRelId' => 52]], array_column($saved['widgets'], 'source'));
+		$this->assertSame(0, $saved['widgets'][1]['parentIndex']);
+		$this->assertSame('Open', $saved['widgets'][1]['parentTab']);
+		$this->assertArrayNotHasKey('parentIndex', $saved['widgets'][2]);
+		$this->assertSame([6, 0, 6, 4], [$saved['widgets'][2]['gridX'], $saved['widgets'][2]['gridY'], $saved['widgets'][2]['gridWidth'], $saved['widgets'][2]['gridHeight']]);
+	}
+
+	public function testImportUpdatesAChangedPageInPlace(): void {
+		$incoming = $this->example;
+		$incoming['pages'][1]['title'] = 'Clients';
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->pageService->expects($this->never())->method('createGridPage');
+		$this->pageService->expects($this->once())->method('find')->with(1, 11)->willReturn(['id' => 11, 'version' => 4]);
+		$this->pageService->expects($this->once())->method('update')->with(1, 11, 'Clients', null, '', '', [], 4)->willReturn([]);
+
+		$this->service->import(1, $incoming, 'alice');
+	}
+
+	public function testAStartPageThatIsNotThereIsNotCreated(): void {
+		$incoming = $this->example;
+		$incoming['pages'][0]['slug'] = 'welcome';
+		$incoming['menu'][0]['target'] = ['page' => 'welcome'];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$incoming['pages'][0]['type'] = 'startpage';
+		$this->db->expects($this->once())->method('rollBack');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('an application has one start page');
+		$this->service->import(1, $incoming, 'alice');
 	}
 
 	public function testAFailedImportRollsBack(): void {

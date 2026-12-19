@@ -11,6 +11,7 @@ namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Column;
+use OCA\Tables\Db\Page;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
@@ -49,6 +50,7 @@ class ManifestImportService {
 		private ContextService $contextService,
 		private IDBConnection $db,
 		private ViewService $viewService,
+		private PageService $pageService,
 	) {
 	}
 
@@ -69,11 +71,11 @@ class ManifestImportService {
 	}
 
 	/**
-	 * Imports a manifest into an application: creates the tables, columns and views that are
-	 * missing and updates the ones that changed, in one transaction, keeping the ids of
-	 * existing items. Nothing is deleted. A plan with a refused item is not applied.
+	 * Imports a manifest into an application: creates the tables, columns, views and pages
+	 * that are missing and updates the ones that changed, in one transaction, keeping the
+	 * ids of existing items. Nothing is deleted. A plan with a refused item is not applied.
 	 *
-	 * Pages and the menu are not imported yet.
+	 * The menu is not imported yet.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @return array{plan: array<string, mixed>, tables: array<string, int>}
@@ -148,6 +150,7 @@ class ManifestImportService {
 					}
 				}
 			}
+			$viewIds = $ids['views'];
 			foreach ($manifest['tables'] as $table) {
 				$viewPlan = array_column($planBySlug[$table['slug']]['views'], null, 'technicalName');
 				foreach ($table['views'] as $view) {
@@ -158,15 +161,115 @@ class ManifestImportService {
 					$viewId = $action === self::CREATE
 						? $this->viewService->create($view['title'], $view['emoji'], $this->tableService->find($tableIds[$table['slug']], true, $userId), $userId, $view['technicalName'])->getId()
 						: $ids['views'][$table['slug']][$view['technicalName']];
+					$viewIds[$table['slug']][$view['technicalName']] = $viewId;
 					$this->viewService->update($viewId, ViewUpdateInput::fromInputArray(self::viewData($view, $columnIds[$table['slug']] ?? [])), $userId);
 				}
 			}
+			$nodeRelIdOf = $this->nodeRelIdResolver($contextId, $manifest['nodes'], $tableIds, $viewIds, $userId);
+			$this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf);
 			$this->db->commit();
 		} catch (\Throwable $e) {
 			$this->db->rollBack();
 			throw $e;
 		}
 		return ['plan' => $plan, 'tables' => $tableIds];
+	}
+
+	/**
+	 * Creates the pages of the manifest that are missing and updates the ones that changed,
+	 * making their widgets match the manifest. A page is matched by slug; only grid pages
+	 * can be created, since every application already has its start page.
+	 *
+	 * @param list<array<string, mixed>> $pages
+	 * @param list<array<string, mixed>> $pagePlan
+	 * @param array<string, int> $pageIds the id of each existing page by slug
+	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf): void {
+		$actions = array_column($pagePlan, 'action', 'slug');
+		foreach ($pages as $page) {
+			$action = $actions[$page['slug']] ?? self::KEEP;
+			if ($action === self::KEEP) {
+				continue;
+			}
+			if ($action === self::CREATE) {
+				if ($page['type'] !== Page::TYPE_GRID) {
+					throw new BadRequestError('Page ' . $page['slug'] . ' cannot be created: an application has one start page.');
+				}
+				$stored = $this->pageService->createGridPage($contextId, (string)$page['title'], $page['slug'], $page['icon'], $page['description']);
+			} else {
+				$stored = $this->pageService->find($contextId, $pageIds[$page['slug']]);
+			}
+			$widgets = array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf), $page['widgets']);
+			$this->pageService->update($contextId, $stored['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $stored['version']);
+		}
+	}
+
+	/**
+	 * A widget of the manifest as the page API takes it: its source turned from a table
+	 * slug (and view technical name) into the node relation of the application, and its
+	 * tabs widget named by position.
+	 *
+	 * @param array<string, mixed> $widget
+	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @return array<string, mixed>
+	 */
+	private static function widgetData(array $widget, \Closure $nodeRelIdOf): array {
+		$data = [
+			'type' => $widget['type'],
+			'title' => $widget['title'],
+			'icon' => $widget['icon'],
+			'description' => $widget['description'],
+			'gridX' => $widget['layout']['x'],
+			'gridY' => $widget['layout']['y'],
+			'gridWidth' => $widget['layout']['width'],
+			'gridHeight' => $widget['layout']['height'],
+			'settings' => (array)$widget['settings'],
+			'source' => $widget['source'] === null ? null : ['nodeRelId' => $nodeRelIdOf($widget['source'])],
+		];
+		if (isset($widget['parent'])) {
+			$data['parentIndex'] = $widget['parent']['widget'];
+			$data['parentTab'] = $widget['parent']['tab'];
+		}
+		return $data;
+	}
+
+	/**
+	 * A function that gives the node relation of the application for a widget source
+	 * (`{table}` or `{table, view}`), adding the table or view to the application when it
+	 * is not there yet, with the permissions the manifest gives that node.
+	 *
+	 * @param list<array<string, mixed>> $nodes the manifest's nodes
+	 * @param array<string, int> $tableIds
+	 * @param array<string, array<string, int>> $viewIds
+	 * @return \Closure(array<string, mixed>): int
+	 * @throws Exception
+	 */
+	private function nodeRelIdResolver(int $contextId, array $nodes, array $tableIds, array $viewIds, string $userId): \Closure {
+		$relIds = [];
+		foreach ($this->contextService->findById($contextId, $userId)->getNodes() ?? [] as $relId => $node) {
+			$relIds[$node['node_type'] . ':' . $node['node_id']] = (int)$relId;
+		}
+		$permissions = [];
+		foreach ($nodes as $node) {
+			$permissions[$node['table'] . '/' . ($node['view'] ?? '')] = $node['permissions'];
+		}
+		return function (array $source) use (&$relIds, $permissions, $tableIds, $viewIds, $contextId, $userId): int {
+			$view = $source['view'] ?? null;
+			[$type, $nodeId] = $view === null
+				? [Application::NODE_TYPE_TABLE, $tableIds[$source['table']] ?? null]
+				: [Application::NODE_TYPE_VIEW, $viewIds[$source['table']][$view] ?? null];
+			if ($nodeId === null) {
+				throw new BadRequestError('A widget shows ' . $source['table'] . ($view === null ? '' : '/' . $view) . ', which is not in the manifest.');
+			}
+			$key = $type . ':' . $nodeId;
+			if (!isset($relIds[$key])) {
+				$relIds[$key] = $this->contextService->addNodeToContextById($contextId, $nodeId, $type, $permissions[$source['table'] . '/' . ($view ?? '')] ?? Application::PERMISSION_READ, $userId)->getId();
+			}
+			return $relIds[$key];
+		};
 	}
 
 	/**
