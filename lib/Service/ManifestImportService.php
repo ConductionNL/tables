@@ -12,10 +12,13 @@ namespace OCA\Tables\Service;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Page;
+use OCA\Tables\Db\RowSleeve;
+use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -52,6 +55,9 @@ class ManifestImportService {
 		private ViewService $viewService,
 		private PageService $pageService,
 		private MenuService $menuService,
+		private RowService $rowService,
+		private RowSleeveMapper $rowSleeveMapper,
+		private PermissionsService $permissionsService,
 	) {
 	}
 
@@ -106,7 +112,7 @@ class ManifestImportService {
 	 * when the import itself fails, the new application is deleted again.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>}
+	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws InternalError
 	 * @throws Exception
@@ -140,7 +146,7 @@ class ManifestImportService {
 	 * is not applied.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>}
+	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
 	 *                                                                                                                                         the plan that was applied, the id of every table of the manifest by slug and the menu items that could not be imported
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws PermissionError when the user may not manage the application
@@ -213,6 +219,7 @@ class ManifestImportService {
 			if ($deferred !== []) {
 				$this->importDeferredViewRelations($manifest['tables'], $planBySlug, $deferred, $ids['columns'], $tableIds, $columnIds, $viewIds, $userId);
 			}
+			$rowsImported = $this->importRows($manifest['rows'] ?? [], $manifest['tables'], $tableIds, $userId);
 			$nodeRelIdOf = $this->nodeRelIdResolver($contextId, $manifest['nodes'], $tableIds, $viewIds, $userId);
 			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf);
 			$menuSkipped = $this->importMenu($contextId, $manifest['menu'], $plan['menu'], $delete ? [] : $currentMenu, $pageIds, $nodeRelIdOf, $userId, $delete);
@@ -224,7 +231,7 @@ class ManifestImportService {
 			$this->db->rollBack();
 			throw $e;
 		}
-		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped];
+		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped] + ($rowsImported === null ? [] : ['rows' => $rowsImported]);
 	}
 
 	/**
@@ -344,6 +351,89 @@ class ManifestImportService {
 			if ($page['action'] === self::ABSENT) {
 				$this->pageService->delete($contextId, $ids['pages'][$page['slug']]);
 			}
+		}
+	}
+
+	/**
+	 * Inserts the manifest's rows that are missing by uuid and leaves rows with a known
+	 * uuid alone. A row's uuid cannot change once stored, so each missing row is inserted
+	 * with the manifest's uuid, after checking that the user may create rows in its table,
+	 * and its cells are then written through the rows service, which validates them.
+	 * Relation cells name their target row by uuid, so every row is inserted before any
+	 * cells are written. A target that is neither in the manifest nor on the instance is
+	 * left empty and reported.
+	 *
+	 * @param array<string, list<array{uuid: string, cells: array<string, mixed>}>> $rows the manifest's rows by table slug
+	 * @param list<array<string, mixed>> $tables the manifest's tables
+	 * @param array<string, int> $tableIds
+	 * @return ?array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>} null when the manifest has no rows
+	 * @throws BadRequestError when the manifest has rows for a table it does not carry
+	 * @throws Exception
+	 */
+	private function importRows(array $rows, array $tables, array $tableIds, string $userId): ?array {
+		if ($rows === []) {
+			return null;
+		}
+		$relationColumns = [];
+		foreach ($tables as $table) {
+			$relationColumns[$table['slug']] = array_column(array_filter($table['columns'], static fn (array $column): bool => $column['type'] === Column::TYPE_RELATION), 'technicalName');
+		}
+		$idOf = [];
+		$inserted = [];
+		$kept = 0;
+		$now = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+		foreach ($rows as $slug => $tableRows) {
+			if (!isset($relationColumns[$slug], $tableIds[$slug])) {
+				throw new BadRequestError('The manifest has rows for ' . $slug . ', which is not one of its tables.');
+			}
+			if (!$this->permissionsService->canCreateRowsById(Application::NODE_TYPE_TABLE, $tableIds[$slug], $userId)) {
+				throw new PermissionError('User may not create rows in ' . $slug);
+			}
+			foreach ($tableRows as $row) {
+				$existing = $this->rowIdByUuid($row['uuid']);
+				if ($existing !== null) {
+					$idOf[$row['uuid']] = $existing;
+					$kept++;
+					continue;
+				}
+				$sleeve = new RowSleeve();
+				$sleeve->setTableId($tableIds[$slug]);
+				$sleeve->setCreatedBy($userId);
+				$sleeve->setCreatedAt($now);
+				$sleeve->setLastEditBy($userId);
+				$sleeve->setLastEditAt($now);
+				$id = (int)$this->rowSleeveMapper->insertImported($sleeve, strtolower($row['uuid']))->getId();
+				$idOf[$row['uuid']] = $id;
+				$inserted[] = [$slug, $row, $id];
+			}
+		}
+		$unresolved = [];
+		foreach ($inserted as [$slug, $row, $id]) {
+			$values = [];
+			foreach ((array)$row['cells'] as $column => $value) {
+				if (!in_array($column, $relationColumns[$slug], true)) {
+					$values[$column] = $value;
+					continue;
+				}
+				$targetId = $idOf[(string)$value] ?? $this->rowIdByUuid((string)$value);
+				if ($targetId === null) {
+					$unresolved[] = ['table' => $slug, 'row' => $row['uuid'], 'column' => (string)$column, 'target' => (string)$value];
+					continue;
+				}
+				$values[$column] = $targetId;
+			}
+			if ($values !== []) {
+				$this->rowService->updateSet($id, null, new RowObjectInput($values), $userId, $tableIds[$slug]);
+			}
+		}
+		return ['inserted' => count($inserted), 'kept' => $kept, 'unresolved' => $unresolved];
+	}
+
+	private function rowIdByUuid(string $uuid): ?int {
+		try {
+			return $this->rowSleeveMapper->findByUuid(strtolower($uuid))->getId();
+		} catch (DoesNotExistException) {
+			return null;
 		}
 	}
 
