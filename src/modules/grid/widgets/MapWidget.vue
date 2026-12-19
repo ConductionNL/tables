@@ -14,7 +14,10 @@
 				role="region"
 				:aria-label="t('tables', 'Map')"
 				data-cy="mapWidgetMap" />
-			<p v-if="truncated" class="map-widget__hint">
+			<p v-if="truncated && isGeojson" class="map-widget__hint">
+				{{ t('tables', 'Showing the places of the first {count} rows.', { count: points.length }) }}
+			</p>
+			<p v-else-if="truncated" class="map-widget__hint">
 				{{ t('tables', 'Showing the first {count} points. Zoom in to see the others.', { count: points.length }) }}
 			</p>
 			<details class="map-widget__list">
@@ -36,7 +39,7 @@ import { NcButton, NcEmptyContent, NcNoteCard } from '@nextcloud/vue'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { loadState } from '@nextcloud/initial-state'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
-import { areaFilter, fetchColumns, openRow, pointsOf } from './listWidget.js'
+import { areaFilter, fetchColumns, openRow, pointsOf, shapesOf } from './listWidget.js'
 
 const MAX_POINTS = 500
 
@@ -69,6 +72,11 @@ export default {
 			request: 0,
 		}
 	},
+	computed: {
+		isGeojson() {
+			return this.settings.geometry === 'geojson'
+		},
+	},
 	watch: {
 		target: 'reload',
 		settings: 'reload',
@@ -80,7 +88,7 @@ export default {
 		if (this.tileUrl) {
 			L.tileLayer(this.tileUrl, { maxZoom: 19 }).addTo(this.map)
 		}
-		this.layer = L.layerGroup().addTo(this.map)
+		this.layer = L.featureGroup().addTo(this.map)
 		this.map.on('moveend', () => this.loadArea())
 		this.resizeObserver = new ResizeObserver(() => this.map?.invalidateSize())
 		this.resizeObserver.observe(this.$refs.map)
@@ -108,10 +116,14 @@ export default {
 			await this.load(null)
 			if (this.points.length > 0) {
 				this.fitting = true
-				this.map.fitBounds(this.points.map(point => [point.lat, point.lng]), { padding: [24, 24], maxZoom: 15 })
+				this.map.fitBounds(this.isGeojson ? this.layer.getBounds() : this.points.map(point => [point.lat, point.lng]), { padding: [24, 24], maxZoom: 15 })
 			}
 		},
 		loadArea() {
+			// a json column cannot be filtered on the server, so a GeoJSON map keeps its first load
+			if (this.isGeojson) {
+				return
+			}
 			if (this.fitting) {
 				this.fitting = false
 				return
@@ -121,13 +133,13 @@ export default {
 		},
 		async load(area) {
 			const request = ++this.request
-			const filter = area ? areaFilter(area, this.settings.latitudeField, this.settings.longitudeField) : null
+			const filter = area && !this.isGeojson ? areaFilter(area, this.settings.latitudeField, this.settings.longitudeField) : null
 			try {
 				const result = await fetchRowsPage(this.target, { page: 1, limit: MAX_POINTS, filter })
 				if (request !== this.request) {
 					return
 				}
-				this.points = pointsOf(result.rows, this.columns, this.settings)
+				this.points = this.isGeojson ? shapesOf(result.rows, this.columns, this.settings) : pointsOf(result.rows, this.columns, this.settings)
 				this.truncated = result.total > result.rows.length
 				this.draw()
 			} catch (e) {
@@ -138,8 +150,11 @@ export default {
 		},
 		draw() {
 			this.layer.clearLayers()
+			const style = { radius: 7, weight: 2, color: 'var(--color-primary-element)', fillOpacity: 0.6 }
 			for (const point of this.points) {
-				const marker = this.L.circleMarker([point.lat, point.lng], { radius: 7, weight: 2, color: 'var(--color-primary-element)', fillOpacity: 0.6 })
+				const marker = this.isGeojson
+					? this.L.geoJSON(point.geojson, { style, pointToLayer: (feature, latlng) => this.L.circleMarker(latlng, style) })
+					: this.L.circleMarker([point.lat, point.lng], style)
 				marker.bindTooltip(point.title)
 				marker.on('click', () => this.open(point.row))
 				marker.addTo(this.layer)
