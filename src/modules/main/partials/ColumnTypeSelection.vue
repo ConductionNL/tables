@@ -130,7 +130,7 @@ export default {
 				const type = this.type
 				let subtype = this.subtype
 
-				if (type === 'text' && subtype !== 'link') {
+				if (type === 'text' && !['link', 'calendar'].includes(subtype)) {
 					subtype = null
 				}
 
