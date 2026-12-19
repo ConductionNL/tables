@@ -307,6 +307,37 @@ class PageServiceTest extends TestCase {
 		$this->service->update(7, self::START_PAGE, null, null, null, null, [self::widget()], 4);
 	}
 
+	private static function link(string $kind, string $target): array {
+		return self::widget(['type' => 'link', 'gridWidth' => 3, 'gridHeight' => 1, 'settings' => ['label' => 'Open', 'link' => ['kind' => $kind, 'target' => $target]]]);
+	}
+
+	public function testALinkToAPageOrTableOfTheApplicationIsSaved(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findBySlug')->with(7, 'overview')->willReturn($this->pages[self::GRID_PAGE]);
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturn([]);
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::link('table', '3'), self::link('page', 'overview'), self::link('url', 'https://example.org')], 4);
+	}
+
+	/**
+	 * @dataProvider linksOutsideTheApplication
+	 */
+	public function testALinkOutsideTheApplicationIsRefused(string $kind, string $target): void {
+		$this->pageMapper->method('findBySlug')->willThrowException(new DoesNotExistException('Page does not exist'));
+		$this->widgetService->expects($this->never())->method('syncPage');
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('not part of this application');
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::link($kind, $target)], 4);
+	}
+
+	public static function linksOutsideTheApplication(): array {
+		return [
+			'another table' => ['table', '4'],
+			'the table as a view' => ['view', '3'],
+			'a page of another application' => ['page', 'elsewhere'],
+		];
+	}
+
 	public function testASaveOfWidgetsNamesTheVersionItIsBasedOn(): void {
 		$this->widgetService->expects($this->never())->method('syncPage');
 		$this->expectException(BadRequestError::class);
