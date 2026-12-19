@@ -362,8 +362,9 @@ class ManifestImportService {
 
 	/**
 	 * A function that gives the node relation of the application for a widget source
-	 * (`{table}` or `{table, view}`), adding the table or view to the application when it
-	 * is not there yet, with the permissions the manifest gives that node.
+	 * (`{table}` or `{table, view}`), adding the table or view to the application and its
+	 * start page when it is not there yet, with the permissions the manifest gives that
+	 * node. The application only lists nodes that sit on a page.
 	 *
 	 * @param list<array<string, mixed>> $nodes the manifest's nodes
 	 * @param array<string, int> $tableIds
@@ -390,7 +391,8 @@ class ManifestImportService {
 			}
 			$key = $type . ':' . $nodeId;
 			if (!isset($relIds[$key])) {
-				$relIds[$key] = $this->contextService->addNodeToContextById($contextId, $nodeId, $type, $permissions[$source['table'] . '/' . ($view ?? '')] ?? Application::PERMISSION_READ, $userId)->getId();
+				[$relation] = $this->contextService->addNodeToContextAndStartpage($contextId, $nodeId, $type, $permissions[$source['table'] . '/' . ($view ?? '')] ?? Application::PERMISSION_READ, 100, $userId);
+				$relIds[$key] = $relation->getId();
 			}
 			return $relIds[$key];
 		};

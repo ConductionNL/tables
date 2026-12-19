@@ -194,7 +194,7 @@ class ManifestImportServiceTest extends TestCase {
 		$this->contextService->method('findById')->with(1, 'alice')->willReturn($context);
 		$relation = new \OCA\Tables\Db\ContextNodeRelation();
 		$relation->setId(52);
-		$this->contextService->expects($this->once())->method('addNodeToContextById')->with(1, 101, Application::NODE_TYPE_TABLE, 1, 'alice')->willReturn($relation);
+		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 101, Application::NODE_TYPE_TABLE, 1, 100, 'alice')->willReturn([$relation, null]);
 		$this->pageService->expects($this->once())->method('createGridPage')->with(1, 'Board', 'board', null, 'Weekly')->willReturn(['id' => 12, 'version' => 1]);
 		$this->pageService->expects($this->never())->method('find');
 		$saved = null;
