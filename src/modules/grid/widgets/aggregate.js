@@ -62,3 +62,29 @@ export function periodBounds(period, now = new Date()) {
 	const start = m - (m % length)
 	return { previousStart: date(y, start - length, 1), currentStart: date(y, start, 1), nextStart: date(y, start + length, 1) }
 }
+
+/**
+ * The value per group of rows of a table or view the viewer may read.
+ *
+ * @param {{type: string, id: number}} target the table or view
+ * @param {{aggregate: string, field: string, filter: Array}} settings what to compute
+ * @param {string[]} groupBy one or two fields to group by
+ * @param {string|null} bucket day, week, month or year for the dates of the first field
+ * @return {Promise<Array<{keys: Array<string|null>, labels: Array<string|null>, value: number|null}>>} the groups
+ */
+export async function fetchGrouped(target, settings, groupBy, bucket = null) {
+	const collection = target.type === 'view' ? 'views' : 'tables'
+	const params = { aggregate: settings.aggregate || 'count', groupBy: groupBy.join(',') }
+	if (settings.field) {
+		params.field = settings.field
+	}
+	if (bucket) {
+		params.bucket = bucket
+	}
+	const filter = filterParam(settings.filter ?? [])
+	if (Object.keys(filter).length > 0) {
+		params.filter = filter
+	}
+	const response = await axios.get(generateOcsUrl('/apps/tables/api/2/' + collection + '/' + target.id + '/aggregate'), { params })
+	return response.data.ocs.data.groups
+}

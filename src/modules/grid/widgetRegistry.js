@@ -8,6 +8,7 @@ import DataWidget from './widgets/DataWidget.vue'
 import TablesWidget from './widgets/TablesWidget.vue'
 import TabsWidget from './widgets/TabsWidget.vue'
 import StatWidget from './widgets/StatWidget.vue'
+import ChartWidget from './widgets/ChartWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -15,7 +16,9 @@ export const WIDGET_TYPE_DATA = 'data'
 export const WIDGET_TYPE_TABLES = 'tables'
 export const WIDGET_TYPE_TABS = 'tabs'
 // Widgets that show one or more numbers over the rows of their table or view
-export const AGGREGATE_WIDGET_TYPES = ['stat', 'delta', 'gauge', 'statsblock']
+export const STAT_WIDGET_TYPES = ['stat', 'delta', 'gauge', 'statsblock']
+export const CHART_WIDGET_TYPES = ['chart', 'stackedbar']
+export const AGGREGATE_WIDGET_TYPES = [...STAT_WIDGET_TYPES, ...CHART_WIDGET_TYPES]
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -28,7 +31,8 @@ const widgetComponents = {
 	[WIDGET_TYPE_DATA]: DataWidget,
 	[WIDGET_TYPE_TABLES]: TablesWidget,
 	[WIDGET_TYPE_TABS]: TabsWidget,
-	...Object.fromEntries(AGGREGATE_WIDGET_TYPES.map(type => [type, StatWidget])),
+	...Object.fromEntries(STAT_WIDGET_TYPES.map(type => [type, StatWidget])),
+	...Object.fromEntries(CHART_WIDGET_TYPES.map(type => [type, ChartWidget])),
 }
 
 /**

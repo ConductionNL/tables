@@ -64,7 +64,7 @@ class GridWidgetTypesTest extends TestCase {
 
 	public static function invalidSettings(): array {
 		return [
-			'unknown type' => ['chart', [], 'Unknown widget type "chart"'],
+			'unknown type' => ['radar', [], 'Unknown widget type "radar"'],
 			'settings not an object' => ['text', 'x', 'settings of a text widget must be an object'],
 			'required heading missing' => ['header', ['heading' => '  '], 'header.heading is required'],
 			'required heading of a no-break space' => ['header', ['heading' => "\u{00A0}\u{200B}"], 'header.heading is required'],
@@ -148,7 +148,7 @@ class GridWidgetTypesTest extends TestCase {
 		return [
 			'not an object' => ['text', 'Widget 1 must be an object'],
 			'no type' => [['gridX' => 0], 'Widget 1 needs a type'],
-			'unknown type' => [['type' => 'chart'] + $widget, 'Unknown widget type'],
+			'unknown type' => [['type' => 'radar'] + $widget, 'Unknown widget type'],
 			'id not a number' => [['id' => '3'] + $widget, 'The id of widget 1 must be a number'],
 			'unknown icon' => [['icon' => 'no-such-icon'] + $widget, 'The icon of widget 1'],
 			'source on a type without one' => [['source' => ['nodeRelId' => 7]] + $widget, 'Widget 1 is a text widget'],
@@ -369,5 +369,33 @@ class GridWidgetTypesTest extends TestCase {
 	public function testAStatsBlockNumberOverAColumnNeedsTheColumn(): void {
 		$this->expectException(BadRequestError::class);
 		$this->types->sanitizeSettings('statsblock', ['stats' => [['label' => 'Total', 'aggregate' => 'sum']]]);
+	}
+
+	public function testAChartGroupsByAColumnInBucketsOfDates(): void {
+		$this->assertSame(
+			['chartType' => 'line', 'groupBy' => 'createdAt', 'bucket' => 'month', 'aggregate' => 'count', 'field' => '', 'filter' => []],
+			$this->types->sanitizeSettings('chart', ['chartType' => 'line', 'groupBy' => 'createdAt', 'bucket' => 'month']),
+		);
+		$this->assertSame(['bar', 'line', 'pie'], array_column($this->types->get('chart')['settings']['chartType']['options'], 'value'));
+	}
+
+	public function testAChartNeedsAGroupingAndAKnownType(): void {
+		foreach ([['chartType' => 'bar'], ['groupBy' => 'status', 'chartType' => 'radar'], ['groupBy' => 'status', 'aggregate' => 'sum']] as $settings) {
+			try {
+				$this->types->sanitizeSettings('chart', $settings);
+				$this->fail('accepted ' . json_encode($settings));
+			} catch (BadRequestError) {
+				$this->addToAssertionCount(1);
+			}
+		}
+	}
+
+	public function testAStackedBarNeedsBothGroupings(): void {
+		$this->assertSame(
+			['groupBy' => 'owner', 'stackBy' => 'status', 'bucket' => 'none', 'aggregate' => 'count', 'field' => '', 'filter' => []],
+			$this->types->sanitizeSettings('stackedbar', ['groupBy' => 'owner', 'stackBy' => 'status']),
+		);
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('stackedbar', ['groupBy' => 'owner']);
 	}
 }

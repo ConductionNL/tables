@@ -10777,6 +10777,10 @@ export interface operations {
                 readonly search?: string | null;
                 /** @description Filters as for the rows listing */
                 readonly filter?: string | null;
+                /** @description One or two comma separated technical names, column ids or meta fields; with it the value is given per group of rows instead of once */
+                readonly groupBy?: string | null;
+                /** @description Puts the dates of the first groupBy field in buckets, for a timeseries */
+                readonly bucket?: "day" | "week" | "month" | "year" | null;
             };
             readonly header: {
                 /** @description Required to be true for the API request to pass */
@@ -10805,6 +10809,18 @@ export interface operations {
                                 readonly aggregate: string;
                                 readonly field: string | null;
                                 readonly value: (number) | null;
+                                /** Format: int64 */
+                                readonly rows: number;
+                            } | {
+                                readonly aggregate: string;
+                                readonly field: string | null;
+                                readonly groupBy: readonly string[];
+                                readonly bucket: string | null;
+                                readonly groups: readonly {
+                                    readonly keys: readonly (string | null)[];
+                                    readonly labels: readonly (string | null)[];
+                                    readonly value: (number) | null;
+                                }[];
                                 /** Format: int64 */
                                 readonly rows: number;
                             };
