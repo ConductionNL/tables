@@ -15,6 +15,9 @@ export const PAGE_TYPE_START = 'startpage'
 
 export const PAGE_TYPE_LINKS = 'links'
 
+/** The page type of a page that shows the contents of one folder from Files. */
+export const PAGE_TYPE_FILES = 'files'
+
 /** Names of this form are kept for the names the server gives pages itself. */
 export const PAGE_SLUG_RESERVED = /^page_\d+$/
 
@@ -432,8 +435,8 @@ export function mergeLayout(layout, levelItems) {
 }
 
 /**
- * The pages of an application in the order of its page bar: the start page, then the grid
- * and links pages in the order they were added.
+ * The pages of an application in the order of its page bar: the start page, then the grid,
+ * links and files pages in the order they were added.
  *
  * @param {object} context an application as the API returns it
  * @return {Array} its pages
@@ -442,7 +445,7 @@ export function contextPages(context) {
 	const pages = Object.values(context?.pages ?? {})
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
-		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_LINKS].includes(page.page_type)).sort((a, b) => a.id - b.id),
+		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_LINKS, PAGE_TYPE_FILES].includes(page.page_type)).sort((a, b) => a.id - b.id),
 	]
 }
 
@@ -530,4 +533,23 @@ export function linksConfig(groups) {
 				.map(card => (card.description === '' ? { label: card.label, page: card.page } : card)),
 		})),
 	}
+}
+
+/**
+ * A WebDAV SEARCH body that finds the node with a file id among the files of the user.
+ *
+ * @param {string} rootPath the user's files root, e.g. `/files/alice`
+ * @param {number} fileId the file id to find
+ * @return {string} the request body
+ */
+export function folderSearchBody(rootPath, fileId) {
+	return `<?xml version="1.0" encoding="UTF-8"?>
+<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">
+	<d:basicsearch>
+		<d:select><d:prop><d:resourcetype/><d:getcontenttype/><oc:fileid/><d:displayname/><oc:permissions/><d:getlastmodified/><oc:size/></d:prop></d:select>
+		<d:from><d:scope><d:href>${rootPath}</d:href><d:depth>infinity</d:depth></d:scope></d:from>
+		<d:where><d:eq><d:prop><oc:fileid/></d:prop><d:literal>${Number(fileId)}</d:literal></d:eq></d:where>
+		<d:orderby/>
+	</d:basicsearch>
+</d:searchrequest>`
 }

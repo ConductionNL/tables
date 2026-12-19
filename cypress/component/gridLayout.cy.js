@@ -12,6 +12,7 @@ import {
 	cloneGrid,
 	columnsForWidth,
 	contextPages,
+	folderSearchBody,
 	gridToWidgets,
 	isBlank,
 	linkGroups,
@@ -225,5 +226,16 @@ describe('grid layout', () => {
 			{ caption: 'Work', cards: [{ label: 'Cases', page: 'cases' }, { label: 'Reports', description: 'Monthly', page: 'reports' }] },
 			{ caption: '', cards: [] },
 		] })
+	})
+
+	it('lists files pages in the page bar after the start page', () => {
+		const pages = contextPages({ pages: { 3: { id: 3, page_type: 'files' }, 1: { id: 1, page_type: 'startpage' }, 2: { id: 2, page_type: 'grid' } } })
+		expect(pages.map(known => known.id)).to.deep.equal([1, 2, 3])
+	})
+
+	it('searches the files of the user for the folder of a files page by file id', () => {
+		const body = folderSearchBody('/files/alice', 412)
+		expect(body).to.contain('<d:href>/files/alice</d:href>')
+		expect(body).to.contain('<d:literal>412</d:literal>')
 	})
 })
