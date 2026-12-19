@@ -59,7 +59,7 @@
 <script>
 import { NcEmptyContent, NcLoadingIcon, NcRadioGroup, NcRadioGroupButton } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
-import { fetchGrouped } from './aggregate.js'
+import { fetchGrouped, withPageFilter } from './aggregate.js'
 
 // Theme colours, so the bars follow light, dark and high contrast
 const COLORS = ['var(--color-primary-element)', 'var(--color-success)', 'var(--color-warning)', 'var(--color-error)', 'var(--color-info)', 'var(--color-text-maxcontrast)']
@@ -71,6 +71,9 @@ const COLORS = ['var(--color-primary-element)', 'var(--color-success)', 'var(--c
 export default {
 	name: 'ChartWidget',
 	components: { NcEmptyContent, NcLoadingIcon, NcRadioGroup, NcRadioGroupButton },
+	inject: {
+		pageFilter: { default: null },
+	},
 	props: {
 		type: {
 			type: String,
@@ -87,6 +90,7 @@ export default {
 	},
 	data() {
 		return {
+			request: 0,
 			loading: false,
 			unavailable: false,
 			groups: [],
@@ -94,6 +98,9 @@ export default {
 		}
 	},
 	computed: {
+		effectiveSettings() {
+			return withPageFilter(this.settings, this.pageFilter)
+		},
 		isStacked() {
 			return this.type === 'stackedbar'
 		},
@@ -126,7 +133,7 @@ export default {
 	},
 	watch: {
 		target: 'load',
-		settings: { handler: 'load', deep: true },
+		effectiveSettings: { handler: 'load', deep: true },
 	},
 	mounted() {
 		this.load()
@@ -158,8 +165,14 @@ export default {
 			const bucket = this.settings.bucket && this.settings.bucket !== 'none' ? this.settings.bucket : null
 			this.loading = true
 			this.unavailable = false
+const request = ++this.request
 			try {
-				this.groups = await fetchGrouped(this.target, this.settings, groupBy, bucket)
+				const groups = await fetchGrouped(this.target, this.effectiveSettings, groupBy, bucket)
+				// an answer to an earlier request, overtaken by a newer one, is dropped
+				if (request !== this.request) {
+					return
+				}
+				this.groups = groups
 			} catch (e) {
 				this.unavailable = true
 			} finally {

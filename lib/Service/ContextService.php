@@ -83,6 +83,7 @@ class ContextService {
 		private GridWidgetTypes $gridWidgetTypes,
 		private MenuItemMapper $menuItemMapper,
 		private MenuService $menuService,
+		private PageFilterService $pageFilterService,
 	) {
 	}
 
@@ -397,6 +398,7 @@ class ContextService {
 			$this->contextNodeRelMapper->deleteAllByContextId($context->getId());
 			$pageIds = $this->pageMapper->getPageIdsForContext($context->getId());
 			$this->widgetService->deleteByPageIds($pageIds);
+			$this->pageFilterService->deleteForPages($pageIds);
 			foreach ($pageIds as $pageId) {
 				$this->pageContentMapper->deleteByPageId($pageId);
 				$this->pageMapper->deleteByPageId($pageId);
