@@ -14,11 +14,14 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -56,23 +59,29 @@ class ManifestService {
 		private ContextService $contextService,
 		private MenuService $menuService,
 		private ManifestValidator $validator,
+		private RowService $rowService,
+		private RowObjectSerializer $rowSerializer,
+		private RowSleeveMapper $rowSleeveMapper,
 	) {
 	}
 
 	/**
 	 * The manifest of an application. Tables and views the user may not read are left
 	 * out; a readable table owned by someone else is named under `dependencies` instead
-	 * of carrying its structure, because an importer could not re-create it.
+	 * of carrying its structure, because an importer could not re-create it. The rows of
+	 * the tables named in `$rowsOf` go along under `rows`.
 	 *
+	 * @param list<string> $rowsOf slugs of the application's tables whose rows are included
 	 * @return array<string, mixed>
+	 * @throws BadRequestError when `$rowsOf` names a table the manifest does not carry
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError when the export does not validate against the manifest schema
 	 * @throws DoesNotExistException
 	 * @throws MultipleObjectsReturnedException
 	 * @throws Exception
 	 */
-	public function export(int $contextId, string $userId): array {
-		return $this->exportWithIds($contextId, $userId)['manifest'];
+	public function export(int $contextId, string $userId, array $rowsOf = []): array {
+		return $this->exportWithIds($contextId, $userId, $rowsOf)['manifest'];
 	}
 
 	/**
@@ -80,6 +89,7 @@ class ManifestService {
 	 * slug, of each column and view by table slug and technical name, and of each page
 	 * by slug, for an import.
 	 *
+	 * @param list<string> $rowsOf slugs of the application's tables whose rows are included
 	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>, pages: array<string, int>}}
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError when the export does not validate against the manifest schema
@@ -87,7 +97,7 @@ class ManifestService {
 	 * @throws MultipleObjectsReturnedException
 	 * @throws Exception
 	 */
-	public function exportWithIds(int $contextId, string $userId): array {
+	public function exportWithIds(int $contextId, string $userId, array $rowsOf = []): array {
 		$context = $this->contextMapper->findById($contextId, $userId);
 		if (!$this->permissionsService->canManageContext($context, $userId)) {
 			throw new PermissionError('User may not export application ' . $contextId);
@@ -164,11 +174,82 @@ class ManifestService {
 			'links' => [],
 		];
 
+		if ($rowsOf !== []) {
+			$manifest['rows'] = $this->exportRows($rowsOf, $ids['tables'], array_column($manifestTables, 'slug'), $columnRefs, $userId);
+		}
+
 		$errors = $this->validator->validate($manifest, $this->schema());
 		if ($errors !== []) {
 			throw new InternalError('Exported manifest does not match its schema: ' . implode('; ', $errors));
 		}
 		return ['manifest' => $manifest, 'ids' => $ids];
+	}
+
+	/**
+	 * The rows of the named tables that the user may read, by table slug. A row is keyed
+	 * by its uuid and its cells by column technical name in the object shape; empty cells
+	 * are left out and a relation cell names its target row by uuid.
+	 *
+	 * @param list<string> $rowsOf
+	 * @param array<string, int> $tableIds the id of each table of the application by slug
+	 * @param list<string> $exported slugs of the tables the manifest carries
+	 * @param array<int, array{table: string, column: string}> $columnRefs
+	 * @return array<string, list<array{uuid: string, cells: array<string, mixed>}>>
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 * @throws PermissionError
+	 * @throws Exception
+	 */
+	private function exportRows(array $rowsOf, array $tableIds, array $exported, array $columnRefs, string $userId): array {
+		$unknown = array_diff($rowsOf, $exported);
+		if ($unknown !== []) {
+			throw new BadRequestError('Rows can only be exported for tables of the manifest, not: ' . implode(', ', $unknown));
+		}
+		$rowsBySlug = [];
+		$targetIds = [];
+		foreach (array_unique($rowsOf) as $slug) {
+			$rows = $this->rowService->findAllByTable($tableIds[$slug], $userId);
+			$rowsBySlug[$slug] = [$rows, $this->rowSerializer->serializeAll($rows)];
+			foreach ($rows as $row) {
+				foreach ($row->getColumnsByAlias() as $alias => $column) {
+					$value = $row->getDataByAlias()[$alias]['value'] ?? null;
+					if ($column->getType() === Column::TYPE_RELATION && is_numeric($value)) {
+						$targetIds[] = (int)$value;
+					}
+				}
+			}
+		}
+		$uuidOf = [];
+		foreach (array_chunk(array_values(array_unique($targetIds)), Application::MAX_IN_PARAMETERS) as $chunk) {
+			foreach ($this->rowSleeveMapper->findMultiple($chunk) as $sleeve) {
+				$uuidOf[$sleeve->getId()] = $sleeve->getUuid();
+			}
+		}
+
+		$out = [];
+		foreach ($rowsBySlug as $slug => [$rows, $objects]) {
+			$out[$slug] = array_map(fn (Row2 $row, array $object): array => ['uuid' => (string)$row->getUuid(), 'cells' => $this->rowCells($row, $object, $columnRefs, $uuidOf)], $rows, $objects);
+		}
+		return $out;
+	}
+
+	/**
+	 * @param array<string, mixed> $object the row in the object shape
+	 * @param array<int, array{table: string, column: string}> $columnRefs
+	 * @param array<int, ?string> $uuidOf the uuid of each relation target row by id
+	 * @return array<string, mixed>
+	 */
+	private function rowCells(Row2 $row, array $object, array $columnRefs, array $uuidOf): array {
+		$cells = [];
+		foreach ($row->getColumnsByAlias() as $alias => $column) {
+			$value = $object[$alias] ?? null;
+			$name = $columnRefs[$column->getId()]['column'] ?? null;
+			if ($value === null || $name === null) {
+				continue;
+			}
+			$cells[$name] = $column->getType() === Column::TYPE_RELATION ? ($uuidOf[(int)$value] ?? null) : $value;
+		}
+		return array_filter($cells, static fn (mixed $value): bool => $value !== null);
 	}
 
 	/**
