@@ -147,4 +147,25 @@ class PageMapper extends QBMapper {
 			->where($qb->expr()->like('visible_groups', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter(json_encode($groupId, JSON_THROW_ON_ERROR)) . '%')));
 		return $this->findEntities($qb);
 	}
+
+	/**
+	 * The stored groups of the pages of an application that are limited to groups.
+	 *
+	 * @return array<int, string> stored JSON list by page id
+	 * @throws Exception
+	 */
+	public function findGroupsByContextId(int $contextId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'visible_groups')
+			->from($this->table)
+			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNotNull('visible_groups'));
+		$groups = [];
+		$result = $qb->executeQuery();
+		while ($row = $result->fetch()) {
+			$groups[(int)$row['id']] = (string)$row['visible_groups'];
+		}
+		$result->closeCursor();
+		return $groups;
+	}
 }

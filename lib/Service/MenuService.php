@@ -861,17 +861,22 @@ class MenuService {
 
 	/**
 	 * The items a user who does not manage the application may see by their groups: an
-	 * item without groups, or with a group the user is a member of, and not inside a group
-	 * item the user may not see. The groups come from the server, never from the request.
+	 * item without groups, or with a group the user is a member of, that does not open a
+	 * page the user may not see, and is not inside a group item the user may not see. The groups come from the server, never from the request.
 	 *
 	 * @param list<MenuItem> $items
 	 * @return list<MenuItem>
 	 */
 	private function itemsForGroupsOf(array $items, string $userId): array {
 		$userGroupIds = $this->userHelper->getGroupIdsForUser($userId) ?? [];
+		$contextId = $items === [] ? null : $items[0]->getContextId();
+		$pageGroups = $contextId === null ? [] : $this->menuItemMapper->findPageGroups($contextId);
 		$hidden = [];
 		foreach ($items as $item) {
-			if (!GroupVisibility::allows($item->getGroupsList(), $userGroupIds)) {
+			$pageId = $item->getPageId();
+			$pageHidden = $pageId !== null && isset($pageGroups[$pageId])
+				&& !GroupVisibility::allows(GroupVisibility::decode($pageGroups[$pageId]), $userGroupIds);
+			if ($pageHidden || !GroupVisibility::allows($item->getGroupsList(), $userGroupIds)) {
 				$hidden[$item->getId()] = true;
 			}
 		}

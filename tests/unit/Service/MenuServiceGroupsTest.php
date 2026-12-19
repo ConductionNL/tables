@@ -80,6 +80,19 @@ class MenuServiceGroupsTest extends TestCase {
 		$this->assertSame([3], array_column($this->service->findAll(7, 'bob')['menu'], 'id'));
 	}
 
+	public function testAnItemFollowsThePageItOpens(): void {
+		$this->userHelper->method('getGroupIdsForUser')->willReturn(['intake']);
+		$open = $this->item(1, null, null, null);
+		$open->setPageId(40);
+		$hidden = $this->item(2, null, null, null);
+		$hidden->setPageId(41);
+		$this->menuItemMapper->method('findPageGroups')->with(7)->willReturn([40 => '["intake"]', 41 => '["managers"]']);
+
+		// the page targets need the pages of a real application to show; the group filter is checked on its own
+		$filter = new \ReflectionMethod(MenuService::class, 'itemsForGroupsOf');
+		$this->assertSame([1], array_map(static fn (MenuItem $item): int => $item->getId(), $filter->invoke($this->service, [$open, $hidden], 'bob')));
+	}
+
 	public function testAManagerSeesEveryItemWithItsGroups(): void {
 		$this->manager = true;
 		$this->userHelper->expects($this->never())->method('getGroupIdsForUser');
