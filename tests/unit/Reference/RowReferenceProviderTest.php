@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Reference;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Link\TablesUrl;
 use OCA\Tables\Reference\RowReferenceProvider;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
@@ -35,7 +36,7 @@ class RowReferenceProviderTest extends TestCase {
 		$urls->method('imagePath')->willReturn('/apps/tables/img/app-dark.svg');
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(fn (string $text, array $args = []) => vsprintf($text, $args));
-		return new RowReferenceProvider($urls, $this->rowService, $this->tableService, $l10n, $userId);
+		return new RowReferenceProvider($urls, $this->rowService, $this->tableService, $l10n, new TablesUrl($urls), $userId);
 	}
 
 	private function row(array $data): Row2 {
@@ -51,6 +52,8 @@ class RowReferenceProviderTest extends TestCase {
 
 		$this->assertTrue($provider->matchReference('https://cloud/apps/tables/#/table/3/row/7'));
 		$this->assertTrue($provider->matchReference('https://cloud/index.php/apps/tables/#/table/3/row/7'));
+		$this->assertTrue($provider->matchReference('https://cloud/apps/tables/#/view/5/row/7'));
+		$this->assertTrue($provider->matchReference('https://cloud/apps/tables/#/application/2/page/4/row/7'));
 		$this->assertFalse($provider->matchReference('https://cloud/apps/tables/#/table/3'));
 		$this->assertFalse($provider->matchReference('https://other/apps/tables/#/table/3/row/7'));
 	}

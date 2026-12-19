@@ -20,6 +20,7 @@ class TableLinkTarget implements ILinkTarget {
 	public function __construct(
 		private PermissionsService $permissionsService,
 		private IURLGenerator $urlGenerator,
+		private TablesUrl $tablesUrl,
 	) {
 	}
 
@@ -36,12 +37,7 @@ class TableLinkTarget implements ILinkTarget {
 	}
 
 	public function idFromUrl(string $url): ?string {
-		foreach (['/apps/tables', '/index.php/apps/tables'] as $path) {
-			$start = preg_quote($this->urlGenerator->getAbsoluteURL($path), '/');
-			if (preg_match('/^' . $start . '\/#\/table\/(\d+)$/i', $url, $matches) === 1) {
-				return $matches[1];
-			}
-		}
-		return null;
+		$id = $this->tablesUrl->tableId($url);
+		return $id === null ? null : (string)$id;
 	}
 }

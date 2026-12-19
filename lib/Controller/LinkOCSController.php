@@ -123,7 +123,7 @@ class LinkOCSController extends AOCSController {
 	 * @param string $targetId The identifier of the linked object within its type; leave empty when giving a url
 	 * @param 'related'|'correspondence'|'attachment'|'parent' $linkType The role of the link
 	 * @param string|null $note An optional note of at most 1000 characters
-	 * @param string|null $url A URL of this instance that opens the object (a row, a table or a file), used when no target type and id are given
+	 * @param string|null $url A URL of this instance that opens the object (a row, a table, an application or a file), used when no target type and id are given
 	 * @return DataResponse<Http::STATUS_OK, TablesLink, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Link created

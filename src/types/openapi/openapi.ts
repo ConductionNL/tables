@@ -9723,7 +9723,7 @@ export interface operations {
                      */
                     readonly note?: string | null;
                     /**
-                     * @description A URL of this instance that opens the object (a row, a table or a file), used when no target type and id are given
+                     * @description A URL of this instance that opens the object (a row, a table, an application or a file), used when no target type and id are given
                      * @default null
                      */
                     readonly url?: string | null;

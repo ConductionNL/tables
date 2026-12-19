@@ -20,8 +20,9 @@ class LinkTargets {
 		RowLinkTarget $row,
 		TableLinkTarget $table,
 		FileLinkTarget $file,
+		ApplicationLinkTarget $application,
 	) {
-		foreach ([$row, $table, $file] as $target) {
+		foreach ([$row, $table, $file, $application] as $target) {
 			$this->add($target);
 		}
 	}

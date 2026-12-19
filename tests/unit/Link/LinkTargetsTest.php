@@ -11,10 +11,12 @@ namespace OCA\Tables\Tests\Unit\Link;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Link\ApplicationLinkTarget;
 use OCA\Tables\Link\FileLinkTarget;
 use OCA\Tables\Link\LinkTargets;
 use OCA\Tables\Link\RowLinkTarget;
 use OCA\Tables\Link\TableLinkTarget;
+use OCA\Tables\Link\TablesUrl;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Files\Folder;
@@ -42,10 +44,12 @@ class LinkTargetsTest extends TestCase {
 		$root = $this->createMock(IRootFolder::class);
 		$root->method('getUserFolder')->with('bob')->willReturn($this->userFolder);
 
+		$tablesUrl = new TablesUrl($urls);
 		$this->targets = new LinkTargets(
-			new RowLinkTarget($this->rowMapper, $this->permissions, $urls),
-			new TableLinkTarget($this->permissions, $urls),
+			new RowLinkTarget($this->rowMapper, $this->permissions, $urls, $tablesUrl),
+			new TableLinkTarget($this->permissions, $urls, $tablesUrl),
 			new FileLinkTarget($root, $urls),
+			new ApplicationLinkTarget($this->permissions, $urls, $tablesUrl),
 		);
 	}
 
@@ -108,7 +112,12 @@ class LinkTargetsTest extends TestCase {
 		return [
 			'row' => ['https://cloud/apps/tables/#/table/3/row/7', ['tables_row', '7']],
 			'row with index.php' => ['https://cloud/index.php/apps/tables/#/table/3/row/7', ['tables_row', '7']],
+			'row in a view' => ['https://cloud/apps/tables/#/view/5/row/7', ['tables_row', '7']],
+			'row on an application page' => ['https://cloud/apps/tables/#/application/2/page/4/row/7', ['tables_row', '7']],
+			'row in an application' => ['https://cloud/apps/tables/#/application/2/row/7', ['tables_row', '7']],
 			'table' => ['https://cloud/apps/tables/#/table/3', ['tables_table', '3']],
+			'application' => ['https://cloud/apps/tables/#/application/2', ['tables_application', '2']],
+			'application page is not a link end' => ['https://cloud/apps/tables/#/application/2/page/4', null],
 			'file link' => ['https://cloud/f/40', ['file', '40']],
 			'file link with index.php' => ['https://cloud/index.php/f/40', ['file', '40']],
 			'file in Files' => ['https://cloud/apps/files/files/40?dir=/Cases&openfile=true', ['file', '40']],
@@ -125,5 +134,12 @@ class LinkTargetsTest extends TestCase {
 		$this->assertTrue($this->targets->mayLink('tables_table', '3', 'bob'));
 		$this->assertFalse($this->targets->mayLink('tables_table', '3', 'bob'));
 		$this->assertTrue($this->targets->mayLink('deck-card', '2', 'bob'), 'a kind Tables does not know is left to its own app');
+	}
+
+	public function testAnApplicationOpensOnlyForSomeoneWithAccess(): void {
+		$this->permissions->method('canAccessContextById')->with(2, 'bob')->willReturnOnConsecutiveCalls(true, false);
+
+		$this->assertSame('https://cloud/tables.page.index#/application/2', $this->targets->openUrl('tables_application', '2', 'bob'));
+		$this->assertNull($this->targets->openUrl('tables_application', '2', 'bob'));
 	}
 }

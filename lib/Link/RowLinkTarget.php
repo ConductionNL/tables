@@ -24,6 +24,7 @@ class RowLinkTarget implements ILinkTarget {
 		private Row2Mapper $rowMapper,
 		private PermissionsService $permissionsService,
 		private IURLGenerator $urlGenerator,
+		private TablesUrl $tablesUrl,
 	) {
 	}
 
@@ -42,13 +43,8 @@ class RowLinkTarget implements ILinkTarget {
 	}
 
 	public function idFromUrl(string $url): ?string {
-		foreach (['/apps/tables', '/index.php/apps/tables'] as $path) {
-			$start = preg_quote($this->urlGenerator->getAbsoluteURL($path), '/');
-			if (preg_match('/^' . $start . '\/#\/table\/\d+\/row\/(\d+)$/i', $url, $matches) === 1) {
-				return $matches[1];
-			}
-		}
-		return null;
+		$id = $this->tablesUrl->rowId($url);
+		return $id === null ? null : (string)$id;
 	}
 
 	private function tableIdOf(string $id): ?int {

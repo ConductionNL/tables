@@ -18137,7 +18137,7 @@
                                         "type": "string",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "A URL of this instance that opens the object (a row, a table or a file), used when no target type and id are given"
+                                        "description": "A URL of this instance that opens the object (a row, a table, an application or a file), used when no target type and id are given"
                                     }
                                 }
                             }

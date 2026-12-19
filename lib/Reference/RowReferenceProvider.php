@@ -10,6 +10,7 @@ namespace OCA\Tables\Reference;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Link\TablesUrl;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
 use OCP\Collaboration\Reference\IReference;
@@ -20,7 +21,7 @@ use OCP\IURLGenerator;
 use Throwable;
 
 /**
- * A link to a row (`/apps/tables/#/table/<t>/row/<r>`) renders as the row's
+ * A link to a row (under its table, a view or an application page) renders as the row's
  * title and its table, for a user who may read the row. Anyone else gets no
  * preview, so the row's content is never shown to them.
  */
@@ -32,6 +33,7 @@ class RowReferenceProvider implements IReferenceProvider {
 		private RowService $rowService,
 		private TableService $tableService,
 		private IL10N $l10n,
+		private TablesUrl $tablesUrl,
 		private ?string $userId,
 	) {
 	}
@@ -85,13 +87,7 @@ class RowReferenceProvider implements IReferenceProvider {
 	}
 
 	public function rowIdFromLink(string $url): ?int {
-		foreach (['/apps/' . Application::APP_ID, '/index.php/apps/' . Application::APP_ID] as $path) {
-			$start = preg_quote($this->urlGenerator->getAbsoluteURL($path), '/');
-			if (preg_match('/^' . $start . '\/#\/table\/\d+\/row\/(\d+)$/i', $url, $matches) === 1) {
-				return (int)$matches[1];
-			}
-		}
-		return null;
+		return $this->tablesUrl->rowId($url);
 	}
 
 	/**
