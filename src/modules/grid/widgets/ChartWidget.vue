@@ -108,7 +108,7 @@ export default {
 			if (!this.isStacked) {
 				return [this.valueLabel]
 			}
-			return [...new Set(this.groups.map(group => this.keyLabel(group.keys[1])))]
+			return [...new Set(this.groups.map(group => this.keyLabel(group, 1)))]
 		},
 		valueLabel() {
 			return this.settings.aggregate === 'count' || !this.settings.aggregate ? t('tables', 'Rows') : this.settings.field
@@ -116,12 +116,12 @@ export default {
 		rows() {
 			const rows = new Map()
 			for (const group of this.groups) {
-				const label = this.keyLabel(group.keys[0])
+				const label = this.keyLabel(group, 0)
 				if (!rows.has(label)) {
 					rows.set(label, { label, parts: this.stacks.map(stack => ({ label: stack, value: 0 })), total: 0 })
 				}
 				const row = rows.get(label)
-				const index = this.isStacked ? this.stacks.indexOf(this.keyLabel(group.keys[1])) : 0
+				const index = this.isStacked ? this.stacks.indexOf(this.keyLabel(group, 1)) : 0
 				row.parts[index].value = group.value ?? 0
 				row.total += group.value ?? 0
 			}
@@ -140,8 +140,12 @@ export default {
 	},
 	methods: {
 		t,
-		keyLabel(key) {
-			return key === null || key === undefined ? t('tables', 'Empty') : String(key)
+		keyLabel(group, position) {
+			const key = group.keys[position]
+			if (key === null || key === undefined) {
+				return t('tables', 'Empty')
+			}
+			return String(group.labels?.[position] ?? key)
 		},
 		format(value) {
 			return value === null || value === undefined ? '–' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })
