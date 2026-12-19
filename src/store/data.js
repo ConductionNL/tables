@@ -29,6 +29,22 @@ function canManageTable(table) {
 	return !!table.onSharePermissions?.manage || table.ownership === getCurrentUser()?.uid
 }
 
+/**
+ * Why a save was refused because someone else holds the row's lock.
+ *
+ * @param {object|undefined} lock the lock from the 423 answer
+ * @return {string}
+ */
+export function lockedRowMessage(lock) {
+	if (!lock?.userId) {
+		return t('tables', 'This row is locked by someone else. Your changes were not saved.')
+	}
+	const time = lock.expiresAt ? new Date(lock.expiresAt).toLocaleTimeString(undefined, { timeStyle: 'short' }) : ''
+	return time
+		? t('tables', 'Locked by {user} until {time}. Your changes were not saved.', { user: lock.userId, time })
+		: t('tables', 'Locked by {user}. Your changes were not saved.', { user: lock.userId })
+}
+
 export const useDataStore = defineStore('data', {
 	state: () => ({
 		loading: {},
@@ -350,6 +366,8 @@ export const useDataStore = defineStore('data', {
 				if (e?.response?.status === 404) {
 					showError(t('tables', 'Outdated data. View is reloaded'))
 					await this.loadRowsFromBE({ tableId: isView ? null : elementId, viewId })
+				} else if (e?.response?.status === 423) {
+					showError(lockedRowMessage(e.response.data?.ocs?.data?.lock))
 				} else {
 					displayError(e, t('tables', 'Could not update row.'))
 				}
@@ -376,6 +394,10 @@ export const useDataStore = defineStore('data', {
 			try {
 				res = await axios.put(generateOcsUrl('/apps/tables/api/2/public/' + token + '/rows/' + rowId), { data })
 			} catch (e) {
+				if (e?.response?.status === 423) {
+					showError(lockedRowMessage(e.response.data?.ocs?.data?.lock))
+					return false
+				}
 				displayError(e, t('tables', 'Could not update row.'))
 				return false
 			}
