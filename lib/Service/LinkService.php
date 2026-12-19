@@ -26,7 +26,7 @@ use OCP\DB\Exception;
  * row needs read access to its rows, adding or removing one needs update access.
  */
 class LinkService {
-	public const ROW_TYPE = 'tables_row';
+	public const ROW_TYPE = Link::ROW_OBJECT;
 	public const MAX_NOTE_LENGTH = 1000;
 
 	public function __construct(

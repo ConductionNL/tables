@@ -46,6 +46,7 @@ class Row2Mapper {
 		private ViewMapper $viewMapper,
 		private PermissionsService $permissionsService,
 		private SearchIndexMapper $searchIndexMapper,
+		private LinkMapper $linkMapper,
 	) {
 	}
 
@@ -65,6 +66,8 @@ class Row2Mapper {
 				$this->getCellMapperFromType($columnType)->deleteAllForRow($row->getId());
 			}
 			$this->rowSleeveMapper->deleteById($row->getId());
+			// The row's links go with it, from either end, so no link points at a row that is gone.
+			$this->linkMapper->deleteForObject(Link::ROW_OBJECT, (string)$row->getId());
 			$this->db->commit();
 		} catch (Throwable $e) {
 			$this->db->rollBack();

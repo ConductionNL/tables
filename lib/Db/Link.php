@@ -43,6 +43,9 @@ use OCP\AppFramework\Db\Entity;
  * @method setCreatedAt(string $value): void
  */
 class Link extends Entity implements JsonSerializable {
+	/** The object type of a Tables row at either end of a link. */
+	public const ROW_OBJECT = 'tables_row';
+
 	public const TYPE_RELATED = 'related';
 	public const TYPE_CORRESPONDENCE = 'correspondence';
 	public const TYPE_ATTACHMENT = 'attachment';

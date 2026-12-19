@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Db;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\LinkMapper;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Db\SearchIndexMapper;
@@ -72,6 +73,7 @@ trait Row2MapperTestDependencies {
 			$this->createMock(ViewMapper::class),
 			$this->createMock(PermissionsService::class),
 			new SearchIndexMapper($this->connectionAdapter),
+			new LinkMapper($this->connectionAdapter),
 		);
 
 		if (!self::$testDataInitialized) {
