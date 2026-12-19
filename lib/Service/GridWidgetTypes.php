@@ -213,7 +213,7 @@ class GridWidgetTypes {
 				'defaultHeight' => 2,
 				'hasSource' => false,
 				'settings' => [
-					'fields' => ['type' => 'string', 'title' => $this->l10n->t('Columns'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Comma separated technical names of the columns a viewer can filter on')],
+					'fields' => ['type' => 'string', 'title' => $this->l10n->t('Columns'), 'default' => '', 'required' => false, 'hint' => $this->l10n->t('Comma separated technical names of the columns a viewer can filter on; empty offers every column the following widgets share')],
 				],
 			],
 		];

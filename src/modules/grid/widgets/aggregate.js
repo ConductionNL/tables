@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import axios from '@nextcloud/axios'
-import { generateOcsUrl } from '@nextcloud/router'
+import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 
 /**
  * Turns the filter setting of a widget into the filter parameter of the rows listing.
@@ -122,4 +122,50 @@ export async function fetchPageFilter(contextId, pageId) {
 export async function savePageFilter(contextId, pageId, filters) {
 	const response = await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/' + contextId + '/pages/' + pageId + '/filter'), { filters })
 	return response.data.ocs.data
+}
+
+/**
+ * @param {{type: string, id: number}} target the table or view
+ * @return {Promise<Array>} the columns of the table or view the viewer may read
+ */
+export async function fetchColumns(target) {
+	const collection = target.type === 'view' ? 'views' : 'tables'
+	const response = await axios.get(generateUrl('/apps/tables/api/1/' + collection + '/' + target.id + '/columns'))
+	return response.data
+}
+
+/**
+ * The fields a page filter offers: the columns every followed source has under the same
+ * technical name, narrowed to the names asked for when there are any. A selection offers its
+ * options only when every source has the same options, because a filter compares option ids.
+ *
+ * @param {Array<Array>} columnLists the columns of each followed table or view
+ * @param {Array<string>} names technical names from the widget settings, empty for all shared columns
+ * @return {Array<{field: string, title: string, options: Array<{id: number, label: string}>|null, operator: string}>} the fields
+ */
+export function sharedFilterFields(columnLists, names = []) {
+	if (columnLists.length === 0) {
+		return names.map(field => ({ field, title: field, options: null, operator: 'is-equal' }))
+	}
+	const [first, ...others] = columnLists
+	const candidates = names.length > 0
+		? names.map(name => first.find(column => column.technicalName === name)).filter(Boolean)
+		: first.filter(column => column.technicalName)
+	const fields = []
+	for (const column of candidates) {
+		const matches = others.map(columns => columns.find(other => other.technicalName === column.technicalName))
+		if (matches.some(match => !match || match.type !== column.type)) {
+			continue
+		}
+		const isSelection = column.type === 'selection' && column.subtype !== 'check'
+		const optionKey = item => JSON.stringify((item.selectionOptions ?? []).map(option => [option.id, option.label]))
+		const sameOptions = isSelection && matches.every(match => optionKey(match) === optionKey(column))
+		fields.push({
+			field: column.technicalName,
+			title: column.title || column.technicalName,
+			options: sameOptions ? (column.selectionOptions ?? []).map(option => ({ id: option.id, label: option.label })) : null,
+			operator: isSelection && column.subtype === 'multi' ? 'contains-item' : 'is-equal',
+		})
+	}
+	return fields
 }

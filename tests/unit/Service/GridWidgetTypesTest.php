@@ -62,6 +62,10 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['text' => $text], $this->types->sanitizeSettings('text', ['text' => $text]));
 	}
 
+	public function testAPageFilterWithoutColumnsOffersTheSharedOnes(): void {
+		$this->assertSame('', $this->types->sanitizeSettings('pagefilter', [])['fields']);
+	}
+
 	public static function invalidSettings(): array {
 		return [
 			'unknown type' => ['radar', [], 'Unknown widget type "radar"'],
