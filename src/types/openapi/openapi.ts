@@ -1652,7 +1652,7 @@ export type components = {
             /** Format: int64 */
             readonly pages: number;
         };
-        readonly RowObjectValue: string | number | boolean | readonly number[] | components["schemas"]["RowLink"] | readonly components["schemas"]["RowUsergroup"][];
+        readonly RowObjectValue: string | number | boolean | readonly number[] | components["schemas"]["RowLink"] | readonly components["schemas"]["RowUsergroup"][] | components["schemas"]["CalendarItem"];
         readonly RowPage: {
             readonly results: readonly components["schemas"]["Row"][];
             /** Format: int64 */

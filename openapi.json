@@ -1216,6 +1216,9 @@
                         "items": {
                             "$ref": "#/components/schemas/RowUsergroup"
                         }
+                    },
+                    {
+                        "$ref": "#/components/schemas/CalendarItem"
                     }
                 ]
             },

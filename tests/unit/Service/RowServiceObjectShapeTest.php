@@ -124,7 +124,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		);
 
 		$this->viewMapper = $this->createMock(ViewMapper::class);
-		$this->serializer = new RowObjectSerializer($this->rowSleeveMapper, $instanceTimezone, $this->logger);
+		$this->serializer = new RowObjectSerializer($this->rowSleeveMapper, $instanceTimezone, $this->logger, $this->createMock(\OCA\Tables\Service\CalendarItemService::class), $this->createMock(\OCP\IUserSession::class));
 		$this->rowService = new RowService(
 			$this->logger,
 			'test_user',
