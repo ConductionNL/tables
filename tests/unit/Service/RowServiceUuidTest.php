@@ -39,7 +39,8 @@ class RowServiceUuidTest extends TestCase {
 			$this->createMock(ViewMapper::class), $this->createMock(TableMapper::class), $this->rows, $this->createMock(IEventDispatcher::class),
 			$this->createMock(ColumnsHelper::class), $this->createMock(ActivityManager::class), $this->createMock(NotificationHelper::class),
 			$this->createMock(RowVisibilityService::class), $this->createMock(RowQueryResolver::class), $this->createMock(RowObjectInputConverter::class), $this->createMock(\OCA\Tables\Service\TagService::class),
-			$this->createMock(SearchIndexService::class));
+			$this->createMock(SearchIndexService::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class), );
 	}
 
 	private function row(): Row2 {
