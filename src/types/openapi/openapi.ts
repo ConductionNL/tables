@@ -1082,7 +1082,10 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /** [api v2] Add a grid page to an application */
+        /**
+         * [api v2] Add a page to an application
+         * @description A `grid` page holds widgets. A `links` page holds groups of cards, each opening a page of the same application by its slug: `settings` is `{groups: [{caption, cards: [{label, description, icon, page}]}]}`.
+         */
         readonly post: operations["context_page-create-grid-page"];
         readonly delete?: never;
         readonly options?: never;
@@ -1484,6 +1487,9 @@ export type components = {
             readonly description: string | null;
             /** Format: int64 */
             readonly version: number;
+            readonly settings: {
+                readonly [key: string]: Record<string, never>;
+            } | null;
             readonly widgets: readonly components["schemas"]["Widget"][];
         };
         readonly PublicColumn: {
@@ -8863,6 +8869,13 @@ export interface operations {
                      * @default null
                      */
                     readonly version?: number | null;
+                    /**
+                     * @description New settings of a links page, see the create route
+                     * @default null
+                     */
+                    readonly settings?: {
+                        readonly [key: string]: Record<string, never>;
+                    } | null;
                 };
             };
         };
@@ -8881,7 +8894,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
+            /** @description Invalid page field, widget or settings, settings for a page that is not a links page, a card opening a page the application does not have, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -9356,6 +9369,19 @@ export interface operations {
                      * @default null
                      */
                     readonly description?: string | null;
+                    /**
+                     * @description Type of the page
+                     * @default grid
+                     * @enum {string}
+                     */
+                    readonly pageType?: "grid" | "links";
+                    /**
+                     * @description Settings of a links page; a links page without them starts with no cards
+                     * @default null
+                     */
+                    readonly settings?: {
+                        readonly [key: string]: Record<string, never>;
+                    } | null;
                 };
             };
         };
@@ -9374,7 +9400,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid title, icon or description, or an invalid or taken slug */
+            /** @description Invalid title, icon, description, page type or settings, a card opening a page the application does not have, or an invalid or taken slug */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

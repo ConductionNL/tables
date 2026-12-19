@@ -686,6 +686,7 @@
                     "icon",
                     "description",
                     "version",
+                    "settings",
                     "widgets"
                 ],
                 "properties": {
@@ -718,6 +719,13 @@
                     "version": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "settings": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": {
+                            "type": "object"
+                        }
                     },
                     "widgets": {
                         "type": "array",
@@ -16009,6 +16017,15 @@
                                         "nullable": true,
                                         "default": null,
                                         "description": "The version of the page the widgets were edited from, needed with widgets"
+                                    },
+                                    "settings": {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "New settings of a links page, see the create route",
+                                        "additionalProperties": {
+                                            "type": "object"
+                                        }
                                     }
                                 }
                             }
@@ -16079,7 +16096,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
+                        "description": "Invalid page field, widget or settings, settings for a page that is not a links page, a card opening a page the application does not have, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -17366,7 +17383,8 @@
         "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/pages": {
             "post": {
                 "operationId": "context_page-create-grid-page",
-                "summary": "[api v2] Add a grid page to an application",
+                "summary": "[api v2] Add a page to an application",
+                "description": "A `grid` page holds widgets. A `links` page holds groups of cards, each opening a page of the same application by its slug: `settings` is `{groups: [{caption, cards: [{label, description, icon, page}]}]}`.",
                 "tags": [
                     "context_page"
                 ],
@@ -17409,6 +17427,24 @@
                                         "nullable": true,
                                         "default": null,
                                         "description": "Description of the page"
+                                    },
+                                    "pageType": {
+                                        "type": "string",
+                                        "default": "grid",
+                                        "enum": [
+                                            "grid",
+                                            "links"
+                                        ],
+                                        "description": "Type of the page"
+                                    },
+                                    "settings": {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Settings of a links page; a links page without them starts with no cards",
+                                        "additionalProperties": {
+                                            "type": "object"
+                                        }
                                     }
                                 }
                             }
@@ -17469,7 +17505,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid title, icon or description, or an invalid or taken slug",
+                        "description": "Invalid title, icon, description, page type or settings, a card opening a page the application does not have, or an invalid or taken slug",
                         "content": {
                             "application/json": {
                                 "schema": {

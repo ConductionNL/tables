@@ -19,6 +19,7 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
+use OCA\Tables\Model\LinksPageSettings;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -42,6 +43,7 @@ use OCP\IDBConnection;
 class PageService {
 	use TTransactional;
 
+	private const CREATABLE_TYPES = [Page::TYPE_GRID, Page::TYPE_LINKS];
 	private const CHANGED_IN_BETWEEN = 'The page was changed by another save in the meantime. Load it again and retry.';
 
 	public function __construct(
@@ -80,8 +82,7 @@ class PageService {
 	}
 
 	/**
-	 * Adds a grid page to an application. Without a slug the page is named
-	 * `page_<id>`; a given slug that is taken is refused. The slug never changes.
+	 * Adds a grid page to an application, see {@see self::createPage()}.
 	 *
 	 * @return TablesPage
 	 * @throws BadRequestError
@@ -89,18 +90,45 @@ class PageService {
 	 * @throws Exception
 	 */
 	public function createGridPage(int $contextId, string $title, ?string $slug, ?string $icon, ?string $description): array {
+		return $this->createPage($contextId, Page::TYPE_GRID, $title, $slug, $icon, $description, null);
+	}
+
+	/**
+	 * Adds a grid or links page to an application. Without a slug the page is named
+	 * `page_<id>`; a given slug that is taken is refused. The slug never changes. A links
+	 * page without settings starts with no cards; its cards open pages of the same
+	 * application.
+	 *
+	 * @return TablesPage
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function createPage(int $contextId, string $pageType, string $title, ?string $slug, ?string $icon, ?string $description, ?LinksPageSettings $settings): array {
+		if (!in_array($pageType, self::CREATABLE_TYPES, true)) {
+			throw new BadRequestError('A page type is one of ' . implode(', ', self::CREATABLE_TYPES) . '.');
+		}
+		if ($settings !== null && $pageType !== Page::TYPE_LINKS) {
+			throw new BadRequestError('Only a links page has settings.');
+		}
 		$page = new Page();
 		$page->setContextId($contextId);
-		$page->setPageType(Page::TYPE_GRID);
-		$page->setTitle($this->validateTitle($title, Page::TYPE_GRID));
+		$page->setPageType($pageType);
+		$page->setTitle($this->validateTitle($title, $pageType));
 		$page->setIcon(IconHelper::optional($icon, 'a page'));
 		$page->setDescription(TextHelper::description($description, 'a page'));
 		if ($slug !== null) {
 			$page->setSlug($this->validateSlug($slug));
 		}
+		if ($pageType === Page::TYPE_LINKS) {
+			$page->setSettingsArray(($settings ?? LinksPageSettings::fromInputArray(['groups' => []]))->toArray());
+		}
 
-		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page): Page {
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page, $settings): Page {
 			$this->lockApplication($contextId);
+			if ($settings !== null) {
+				$this->checkCardTargets($contextId, $settings, $page->getSlug());
+			}
 			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
 		}, $this->dbc), $slug);
 
@@ -124,7 +152,7 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version): array {
+	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?LinksPageSettings $settings = null): array {
 		$page = $this->getPage($contextId, $pageId);
 		$page->resetUpdatedFields();
 		if ($title !== null) {
@@ -140,6 +168,13 @@ class PageService {
 			$page->setDescription(TextHelper::description($description, 'a page'));
 		}
 
+		if ($settings !== null) {
+			if ($page->getPageType() !== Page::TYPE_LINKS) {
+				throw new BadRequestError('Only a links page has settings.');
+			}
+			$page->setSettingsArray($settings->toArray());
+		}
+
 		$inputs = null;
 		if ($widgets !== null) {
 			if ($version === null) {
@@ -148,8 +183,11 @@ class PageService {
 			$inputs = $this->readWidgets($widgets, $contextId);
 		}
 
-		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs): ?array {
+		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $settings): ?array {
 			$this->lockApplication($contextId);
+			if ($settings !== null) {
+				$this->checkCardTargets($contextId, $settings, null);
+			}
 			if (!$this->pageMapper->raiseVersion($pageId, $version)) {
 				$this->getPage($page->getContextId(), $pageId);
 				throw new ConflictError(self::CHANGED_IN_BETWEEN);
@@ -211,6 +249,24 @@ class PageService {
 			throw new NotFoundError('Page ' . $pageId . ' is not a page type this API manages');
 		}
 		return $page;
+	}
+
+	/**
+	 * Refuses cards that open a page the application does not have. `$ownSlug` is the
+	 * slug of a page being created, which a card may open as well.
+	 *
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function checkCardTargets(int $contextId, LinksPageSettings $settings, ?string $ownSlug): void {
+		$known = $this->pageMapper->findSlugsForContext($contextId);
+		if ($ownSlug !== null) {
+			$known[] = $ownSlug;
+		}
+		$missing = array_values(array_diff($settings->pageSlugs(), $known));
+		if ($missing !== []) {
+			throw new BadRequestError('A card opens ' . implode(', ', $missing) . ', which is not a page of this application.');
+		}
 	}
 
 	/**
