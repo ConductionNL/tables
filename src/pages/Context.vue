@@ -31,7 +31,9 @@
 				<LinksPage v-if="activePage && isLinksPage(activePage)"
 					:key="activePage.id"
 					:context="activeContext"
-					:page="activePage" />
+					:page="activePage"
+					:can-edit="canManage"
+					@saved="page => activePage = page" />
 				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"

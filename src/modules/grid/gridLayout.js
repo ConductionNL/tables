@@ -512,3 +512,22 @@ export function linkGroups(page, context) {
 		}))
 		.filter(group => group.cards.length > 0)
 }
+
+/**
+ * Settings for a links page from the groups an editor holds: text trimmed, a card
+ * without a label or a page left out. The server checks that each page exists.
+ *
+ * @param {Array<{caption: string, cards: Array<{label: string, description: string, page: string}>}>} groups the edited groups
+ * @return {{groups: Array<object>}} the settings to save
+ */
+export function linksSettings(groups) {
+	return {
+		groups: groups.map(group => ({
+			caption: (group.caption ?? '').trim(),
+			cards: (group.cards ?? [])
+				.map(card => ({ label: (card.label ?? '').trim(), description: (card.description ?? '').trim(), page: card.page ?? '' }))
+				.filter(card => card.label !== '' && card.page !== '')
+				.map(card => (card.description === '' ? { label: card.label, page: card.page } : card)),
+		})),
+	}
+}

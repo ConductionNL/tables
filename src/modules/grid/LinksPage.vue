@@ -4,7 +4,46 @@
 -->
 <template>
 	<div class="links-page" data-cy="linksPage">
-		<NcEmptyContent v-if="groups.length === 0"
+		<div v-if="canEdit && !editing" class="links-page__toolbar">
+			<NcButton data-cy="linksPageEdit" @click="startEditing">
+				{{ t('tables', 'Edit cards') }}
+			</NcButton>
+		</div>
+		<form v-if="editing" class="links-page__editor" @submit.prevent="save">
+			<fieldset v-for="(group, g) in draft" :key="g" class="links-page__group-editor">
+				<NcTextField v-model="group.caption" :label="t('tables', 'Group caption')" />
+				<div v-for="(card, c) in group.cards" :key="c" class="links-page__card-editor">
+					<NcTextField v-model="card.label" :label="t('tables', 'Card label')" />
+					<NcTextField v-model="card.description" :label="t('tables', 'Card description')" />
+					<NcSelect v-model="card.page"
+						:input-label="t('tables', 'Page it opens')"
+						:options="pageOptions"
+						:reduce="option => option.slug"
+						label="label" />
+					<NcButton variant="tertiary" @click="group.cards.splice(c, 1)">
+						{{ t('tables', 'Remove card') }}
+					</NcButton>
+				</div>
+				<NcButton @click="group.cards.push({ label: '', description: '', page: '' })">
+					{{ t('tables', 'Add card') }}
+				</NcButton>
+				<NcButton variant="tertiary" @click="draft.splice(g, 1)">
+					{{ t('tables', 'Remove group') }}
+				</NcButton>
+			</fieldset>
+			<div class="links-page__toolbar">
+				<NcButton @click="draft.push({ caption: '', cards: [] })">
+					{{ t('tables', 'Add group') }}
+				</NcButton>
+				<NcButton @click="editing = false">
+					{{ t('tables', 'Cancel') }}
+				</NcButton>
+				<NcButton variant="primary" type="submit" :disabled="saving" data-cy="linksPageSave">
+					{{ t('tables', 'Save') }}
+				</NcButton>
+			</div>
+		</form>
+		<NcEmptyContent v-else-if="groups.length === 0"
 			:name="t('tables', 'No links yet')"
 			:description="t('tables', 'This page has no cards to pages you can open.')" />
 		<section v-for="(group, index) in groups"
@@ -29,33 +68,91 @@
 </template>
 
 <script>
-import { NcEmptyContent } from '@nextcloud/vue'
+import { NcButton, NcEmptyContent, NcSelect, NcTextField } from '@nextcloud/vue'
+import { mapActions } from 'pinia'
 import { translate as t } from '@nextcloud/l10n'
-import { linkGroups } from './gridLayout.js'
+import { contextPages, linkGroups, linksSettings, pageTitle } from './gridLayout.js'
+import { useTablesStore } from '../../store/store.js'
 
 export default {
 	name: 'LinksPage',
 
-	components: { NcEmptyContent },
+	components: { NcButton, NcEmptyContent, NcSelect, NcTextField },
 
 	props: {
 		context: { type: Object, required: true },
 		page: { type: Object, required: true },
+		canEdit: { type: Boolean, default: false },
+	},
+
+	emits: ['saved'],
+
+	data() {
+		return { editing: false, saving: false, draft: [] }
 	},
 
 	computed: {
 		groups() {
 			return linkGroups(this.page, this.context)
 		},
+		pageOptions() {
+			return contextPages(this.context)
+				.filter(known => known.slug !== this.page.slug)
+				.map(known => ({ slug: known.slug, label: pageTitle(known) }))
+		},
 	},
 
-	methods: { t },
+	methods: {
+		t,
+		...mapActions(useTablesStore, ['updateContextPage']),
+
+		startEditing() {
+			this.draft = (this.page.settings?.groups ?? []).map(group => ({
+				caption: group.caption ?? '',
+				cards: (group.cards ?? []).map(card => ({ label: card.label, description: card.description ?? '', page: card.page })),
+			}))
+			this.editing = true
+		},
+
+		async save() {
+			this.saving = true
+			const page = await this.updateContextPage({
+				contextId: this.context.id,
+				pageId: this.page.id,
+				data: { settings: linksSettings(this.draft), version: this.page.version },
+			})
+			this.saving = false
+			if (page) {
+				this.editing = false
+				this.$emit('saved', page)
+			}
+		},
+	},
 }
 </script>
 
 <style lang="scss" scoped>
 .links-page {
 	padding: calc(var(--default-grid-baseline) * 4);
+
+	&__toolbar {
+		display: flex;
+		gap: var(--default-grid-baseline);
+		margin-bottom: calc(var(--default-grid-baseline) * 4);
+	}
+
+	&__group-editor {
+		display: grid;
+		gap: calc(var(--default-grid-baseline) * 2);
+		margin-bottom: calc(var(--default-grid-baseline) * 4);
+	}
+
+	&__card-editor {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		gap: calc(var(--default-grid-baseline) * 2);
+		align-items: end;
+	}
 
 	&__group + &__group {
 		margin-top: calc(var(--default-grid-baseline) * 6);

@@ -11,6 +11,13 @@
 		@closing="$emit('close')"
 		@submit="submit">
 		<div class="context-page-form">
+			<NcRadioGroup v-if="!page"
+				v-model="pageType"
+				:label="t('tables', 'Page type')"
+				data-cy="contextPageType">
+				<NcRadioGroupButton :label="t('tables', 'Grid')" :value="PAGE_TYPE_GRID" data-cy="contextPageTypeGrid" />
+				<NcRadioGroupButton :label="t('tables', 'Links')" :value="PAGE_TYPE_LINKS" data-cy="contextPageTypeLinks" />
+			</NcRadioGroup>
 			<NcTextField v-model="title"
 				:label="t('tables', 'Title')"
 				:helper-text="isStartPage ? t('tables', 'Leave empty to call it Home.') : ''"
@@ -50,12 +57,12 @@
 </template>
 
 <script>
-import { NcButton, NcDialog, NcTextArea, NcTextField } from '@nextcloud/vue'
+import { NcButton, NcDialog, NcRadioGroup, NcRadioGroupButton, NcTextArea, NcTextField } from '@nextcloud/vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
-import { isStartPage, pageSlugError } from '../grid/gridLayout.js'
+import { PAGE_TYPE_GRID, PAGE_TYPE_LINKS, isStartPage, pageSlugError } from '../grid/gridLayout.js'
 
 /**
- * Asks for the title, icon, slug and description of a new grid page, or for the title,
+ * Asks for the type, title, icon, slug and description of a new page, or for the title,
  * icon and description of the page being edited, whose slug never changes.
  */
 export default {
@@ -65,6 +72,8 @@ export default {
 		NcButton,
 		NcDialog,
 		NcTextArea,
+		NcRadioGroup,
+		NcRadioGroupButton,
 		NcTextField,
 	},
 	props: {
@@ -86,6 +95,9 @@ export default {
 	emits: ['close', 'submit'],
 	data() {
 		return {
+			PAGE_TYPE_GRID,
+			PAGE_TYPE_LINKS,
+			pageType: PAGE_TYPE_GRID,
 			title: '',
 			icon: null,
 			slug: '',
@@ -110,6 +122,7 @@ export default {
 				this.title = this.page?.title ?? ''
 				this.icon = this.page?.icon ?? null
 				this.slug = ''
+				this.pageType = PAGE_TYPE_GRID
 				this.description = this.page?.description ?? ''
 			}
 		},
@@ -127,6 +140,9 @@ export default {
 			const slug = this.slug.trim()
 			if (!this.page && slug !== '') {
 				data.slug = slug
+			}
+			if (!this.page && this.pageType !== PAGE_TYPE_GRID) {
+				data.pageType = this.pageType
 			}
 			this.$emit('submit', data)
 		},

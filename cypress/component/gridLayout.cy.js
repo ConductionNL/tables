@@ -15,6 +15,7 @@ import {
 	gridToWidgets,
 	isBlank,
 	linkGroups,
+	linksSettings,
 	nextFreeRow,
 	nodeTarget,
 	orderedNodeRelIds,
@@ -209,5 +210,20 @@ describe('grid layout', () => {
 			{ caption: 'Work', cards: [{ label: 'Cases', description: 'Open cases', pageId: 3 }] },
 		])
 		expect(linkGroups({ settings: null }, context)).to.deep.equal([])
+	})
+
+	it('saves the edited groups of a links page trimmed, without unfinished cards', () => {
+		expect(linksSettings([
+			{ caption: ' Work ', cards: [
+				{ label: ' Cases ', description: '', page: 'cases' },
+				{ label: 'Reports', description: ' Monthly ', page: 'reports' },
+				{ label: '', description: '', page: 'cases' },
+				{ label: 'No page', description: '', page: '' },
+			] },
+			{ caption: '', cards: [] },
+		])).to.deep.equal({ groups: [
+			{ caption: 'Work', cards: [{ label: 'Cases', page: 'cases' }, { label: 'Reports', description: 'Monthly', page: 'reports' }] },
+			{ caption: '', cards: [] },
+		] })
 	})
 })
