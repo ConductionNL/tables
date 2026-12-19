@@ -125,6 +125,22 @@ class PageMapper extends QBMapper {
 	}
 
 	/**
+	 * The pages of one type in an application.
+	 *
+	 * @return list<Page>
+	 * @throws Exception
+	 */
+	public function findByContextAndType(int $contextId, string $pageType): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('page_type', $qb->createNamedParameter($pageType)));
+
+		return array_values($this->findEntities($qb));
+	}
+
+	/**
 	 * The slugs of the pages of an application.
 	 *
 	 * @return list<string>

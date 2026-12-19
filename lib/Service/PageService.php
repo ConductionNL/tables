@@ -202,8 +202,8 @@ class PageService {
 	}
 
 	/**
-	 * Deletes a page with its widgets and the menu items opening it. The start page cannot
-	 * be deleted.
+	 * Deletes a page with its widgets, the menu items opening it and the cards of links
+	 * pages opening it. The start page cannot be deleted.
 	 *
 	 * @return TablesPage the deleted page
 	 * @throws BadRequestError
@@ -216,7 +216,7 @@ class PageService {
 			throw new BadRequestError('The start page of an application cannot be deleted.');
 		}
 
-		$widgets = $this->atomic(function () use ($contextId, $pageId): array {
+		$widgets = $this->atomic(function () use ($contextId, $pageId, $page): array {
 			$this->lockApplication($contextId);
 			if (!$this->pageMapper->raiseVersion($pageId, null)) {
 				throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
@@ -226,6 +226,7 @@ class PageService {
 			$this->menuItemMapper->deleteByPageIds([$pageId]);
 			$this->pageContentMapper->deleteByPageId($pageId);
 			$this->pageMapper->deleteByPageId($pageId);
+			$this->dropCardsTo($contextId, $page->getSlug());
 			return $widgets;
 		}, $this->dbc);
 
@@ -249,6 +250,32 @@ class PageService {
 			throw new NotFoundError('Page ' . $pageId . ' is not a page type this API manages');
 		}
 		return $page;
+	}
+
+	/**
+	 * Removes the cards that open `$slug` from the links pages of an application, raising
+	 * the version of each page that changes so an editor based on the old cards gets a
+	 * conflict instead of putting them back.
+	 *
+	 * @throws Exception
+	 */
+	private function dropCardsTo(int $contextId, ?string $slug): void {
+		if ($slug === null) {
+			return;
+		}
+		foreach ($this->pageMapper->findByContextAndType($contextId, Page::TYPE_LINKS) as $linksPage) {
+			$settings = LinksPageSettings::fromStored($linksPage->getSettingsArray());
+			if ($settings === null) {
+				continue;
+			}
+			$remaining = $settings->withoutPage($slug);
+			if ($remaining->toArray() === $settings->toArray()) {
+				continue;
+			}
+			$linksPage->setSettingsArray($remaining->toArray());
+			$this->pageMapper->raiseVersion($linksPage->getId(), null);
+			$this->pageMapper->update($linksPage);
+		}
 	}
 
 	/**

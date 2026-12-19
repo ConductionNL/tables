@@ -66,4 +66,22 @@ class LinksPageSettingsTest extends TestCase {
 		$this->expectExceptionMessage($message);
 		LinksPageSettings::fromInputArray($settings);
 	}
+
+	public function testWithoutPageDropsTheCardsToItAndKeepsTheGroups(): void {
+		$settings = LinksPageSettings::fromInputArray(['groups' => [
+			['caption' => 'Work', 'cards' => [['label' => 'Cases', 'page' => 'cases'], ['label' => 'Reports', 'page' => 'reports']]],
+			['caption' => 'Old', 'cards' => [['label' => 'Cases', 'page' => 'cases']]],
+		]]);
+
+		$remaining = $settings->withoutPage('cases');
+
+		$this->assertSame(['reports'], $remaining->pageSlugs());
+		$this->assertSame(['Work', 'Old'], array_column($remaining->toArray()['groups'], 'caption'));
+		$this->assertSame([], $remaining->toArray()['groups'][1]['cards']);
+	}
+
+	public function testStoredSettingsThatAreNotLinksSettingsReadAsNull(): void {
+		$this->assertSame(['groups' => []], LinksPageSettings::fromStored(null)?->toArray());
+		$this->assertNull(LinksPageSettings::fromStored(['groups' => 'all']));
+	}
 }

@@ -571,4 +571,39 @@ class PageServiceTest extends TestCase {
 			}
 		}
 	}
+
+	public function testDeleteDropsTheCardsOpeningThePageAndRaisesTheLinksPagesThatChange(): void {
+		$pointing = $this->linksPage();
+		$pointing->setSettingsArray(['groups' => [['caption' => null, 'cards' => [
+			['label' => 'Overview', 'description' => null, 'icon' => null, 'page' => 'overview'],
+			['label' => 'Home', 'description' => null, 'icon' => null, 'page' => 'dashboard'],
+		]]]]);
+		$untouched = $this->page(4, Page::TYPE_LINKS, 'other', 'Other');
+		$untouched->setSettingsArray(['groups' => [['caption' => null, 'cards' => [['label' => 'Home', 'description' => null, 'icon' => null, 'page' => 'dashboard']]]]]);
+		$this->pageMapper->method('findByContextAndType')->with(7, Page::TYPE_LINKS)->willReturn([$pointing, $untouched]);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+		$raised = [];
+		$this->pageMapper->method('raiseVersion')->willReturnCallback(static function (int $pageId) use (&$raised): bool {
+			$raised[] = $pageId;
+			return true;
+		});
+		$this->pageMapper->expects($this->once())->method('update')->with($this->callback(
+			static fn (Page $page): bool => $page->getId() === 3 && array_column($page->getSettingsArray()['groups'][0]['cards'], 'page') === ['dashboard']
+		));
+
+		$this->service->delete(7, self::GRID_PAGE);
+
+		$this->assertSame([self::GRID_PAGE, 3], $raised);
+	}
+
+	public function testALinksPageWithUnreadableSettingsIsLeftAloneOnDelete(): void {
+		$broken = $this->linksPage();
+		$broken->setSettingsArray(['groups' => 'all']);
+		$this->pageMapper->method('findByContextAndType')->willReturn([$broken]);
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+		$this->pageMapper->expects($this->never())->method('update');
+
+		$this->assertSame(self::GRID_PAGE, $this->service->delete(7, self::GRID_PAGE)['id']);
+	}
 }

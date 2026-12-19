@@ -53,6 +53,20 @@ final class LinksPageSettings {
 	}
 
 	/**
+	 * Settings read back from a stored page, or null when they do not have the shape of
+	 * links page settings.
+	 *
+	 * @param array<string, mixed>|null $stored
+	 */
+	public static function fromStored(?array $stored): ?self {
+		try {
+			return self::fromInputArray($stored ?? ['groups' => []]);
+		} catch (BadRequestError) {
+			return null;
+		}
+	}
+
+	/**
 	 * The slugs the cards open, each once.
 	 *
 	 * @return list<string>
@@ -65,6 +79,19 @@ final class LinksPageSettings {
 			}
 		}
 		return array_keys($slugs);
+	}
+
+	/**
+	 * These settings without the cards that open `$slug`; groups keep their place, also
+	 * when they are left without cards.
+	 */
+	public function withoutPage(string $slug): self {
+		$groups = [];
+		foreach ($this->groups as $group) {
+			$group['cards'] = array_values(array_filter($group['cards'], static fn (array $card): bool => $card['page'] !== $slug));
+			$groups[] = $group;
+		}
+		return new self($groups);
 	}
 
 	/**
