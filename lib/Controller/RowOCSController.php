@@ -23,6 +23,7 @@ use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\RowShape;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\FederationService;
+use OCA\Tables\Service\RowAuditService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
 use OCA\Tables\Service\RowQueryResolver;
@@ -41,6 +42,7 @@ use Psr\Log\LoggerInterface;
 /**
  * @psalm-import-type TablesRow from ResponseDefinitions
  * @psalm-import-type TablesRowPage from ResponseDefinitions
+ * @psalm-import-type TablesRowAuditPage from ResponseDefinitions
  * @psalm-import-type TablesRowObject from ResponseDefinitions
  * @psalm-import-type TablesRowObjectPage from ResponseDefinitions
  * @psalm-import-type TablesRowValidationError from ResponseDefinitions
@@ -61,6 +63,7 @@ class RowOCSController extends AOCSController {
 		private readonly RowObjectXmlShaper $rowObjectXmlShaper,
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly RowRelationExtender $rowRelationExtender,
+		private readonly RowAuditService $rowAuditService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -259,6 +262,45 @@ class RowOCSController extends AOCSController {
 			$targets = $this->rowRelationExtender->findTargets([$row], $extendColumnIds, $this->userId);
 			$response = new DataResponse($this->shapeRow($row, $rowShape, $targets));
 			return $rowShape === RowShape::Object ? $this->inResponseFormat($response, $this->rowObjectXmlShaper->shapeRow(...)) : $response;
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Get the audit trail of a row in a table or a view
+	 *
+	 * Every create, update and delete of the row, newest first, with the user, the time and
+	 * the changed cells with their old and new value, keyed by column id. Through a view only
+	 * the changes to the columns of that view are returned, and an update that changed none of
+	 * them is left out. The trail of a deleted row stays readable through its table.
+	 *
+	 * @param 'tables'|'views' $nodeCollection Indicates whether to read the trail through a table or view
+	 * @param int $nodeId The identifier of the targeted table or view
+	 * @param int $rowId The identifier of the row
+	 * @param int $page The page to return, at least 1, defaults to 1
+	 * @param int $limit The number of entries per page, at least 1, defaults to 25, a limit above 100 is lowered to 100
+	 * @return DataResponse<Http::STATUS_OK, TablesRowAuditPage, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Entries returned
+	 * 400: Invalid page or limit
+	 * 403: No permissions
+	 * 404: Not found
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_READ, typeParam: 'nodeCollection')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/audit', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
+	public function getRowAudit(string $nodeCollection, int $nodeId, int $rowId, int $page = 1, int $limit = RowAuditService::DEFAULT_LIMIT): DataResponse {
+		[$tableId, $viewId] = $this->splitNode($nodeCollection, $nodeId);
+		try {
+			return new DataResponse($this->rowAuditService->findPage($rowId, $tableId, $viewId, $this->userId, $page, $limit));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {

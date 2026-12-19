@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Db;
 
 use JsonSerializable;
+use OCA\Tables\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
 use OCP\DB\Types;
 
@@ -28,6 +29,9 @@ use OCP\DB\Types;
  * @method void setCreatedAt(\DateTime $createdAt)
  * @method string|null getChanges()
  * @method void setChanges(?string $changes)
+ *
+ * @psalm-import-type TablesRowAuditEntry from ResponseDefinitions
+ * @psalm-import-type TablesRowAuditChange from ResponseDefinitions
  */
 class RowAuditEntry extends Entity implements JsonSerializable {
 	public const ACTION_CREATE = 'create';
@@ -48,21 +52,26 @@ class RowAuditEntry extends Entity implements JsonSerializable {
 	}
 
 	/**
-	 * @return list<array{columnId: int, old: mixed, new: mixed}>
+	 * @return list<TablesRowAuditChange>
 	 */
 	public function getChangeList(): array {
 		$decoded = json_decode($this->changes ?? '[]', true);
 		return is_array($decoded) ? array_values($decoded) : [];
 	}
 
+	/**
+	 * @return TablesRowAuditEntry
+	 */
 	public function jsonSerialize(): array {
+		/** @var 'create'|'update'|'delete' $action */
+		$action = (string)$this->action;
 		return [
 			'id' => $this->id,
-			'tableId' => $this->tableId,
-			'rowId' => $this->rowId,
-			'action' => $this->action,
+			'tableId' => (int)$this->tableId,
+			'rowId' => (int)$this->rowId,
+			'action' => $action,
 			'userId' => $this->userId,
-			'createdAt' => $this->createdAt?->format(\DateTimeInterface::ATOM),
+			'createdAt' => ($this->createdAt ?? new \DateTime('@0'))->format(\DateTimeInterface::ATOM),
 			'changes' => $this->getChangeList(),
 		];
 	}
