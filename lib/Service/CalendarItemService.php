@@ -22,6 +22,11 @@ use Psr\Log\LoggerInterface;
  */
 class CalendarItemService {
 	public const MAX_UID_LENGTH = 255;
+	/** Column setting with the kinds of item a column accepts. */
+	public const SETTING_KINDS = 'calendarKinds';
+	public const KIND_EVENT = 'event';
+	public const KIND_TASK = 'task';
+	public const KINDS = [self::KIND_EVENT, self::KIND_TASK];
 
 	/** @var array<string, TablesCalendarItem> */
 	private array $cache = [];
@@ -37,6 +42,33 @@ class CalendarItemService {
 			&& $uid !== ''
 			&& strlen($uid) <= self::MAX_UID_LENGTH
 			&& preg_match('/[\x00-\x1F\x7F]/', $uid) !== 1;
+	}
+
+	/**
+	 * Whether a value is a valid list of accepted kinds: at least one, each known, no repeats.
+	 */
+	public static function isValidKinds(mixed $kinds): bool {
+		return is_array($kinds)
+			&& array_is_list($kinds)
+			&& $kinds !== []
+			&& count(array_filter($kinds, 'is_string')) === count($kinds)
+			&& count(array_unique($kinds)) === count($kinds)
+			&& array_diff($kinds, self::KINDS) === [];
+	}
+
+	/**
+	 * The kinds of item a column accepts; both when the column does not say.
+	 *
+	 * @param array<array-key, mixed> $settings the custom settings of the column
+	 * @return list<'event'|'task'>
+	 */
+	public static function acceptedKinds(array $settings): array {
+		$kinds = $settings[self::SETTING_KINDS] ?? null;
+		if (!self::isValidKinds($kinds)) {
+			return self::KINDS;
+		}
+		/** @var list<'event'|'task'> $kinds */
+		return array_values(array_intersect(self::KINDS, $kinds));
 	}
 
 	/**
@@ -86,16 +118,18 @@ class CalendarItemService {
 	/**
 	 * Events and tasks in the user's calendars whose title contains the term, for a picker.
 	 *
+	 * @param list<string> $kinds the kinds of item to return
 	 * @return list<TablesCalendarItem>
 	 */
-	public function search(string $userId, string $term, int $limit): array {
+	public function search(string $userId, string $term, int $limit, array $kinds = self::KINDS): array {
 		if ($userId === '' || $limit < 1) {
 			return [];
 		}
 		$items = [];
+		$options = $kinds === self::KINDS ? [] : ['types' => array_map(fn (string $kind): string => $kind === self::KIND_TASK ? 'VTODO' : 'VEVENT', $kinds)];
 		foreach ($this->calendarsOf($userId) as $calendar) {
 			try {
-				$results = $calendar->search($term, ['SUMMARY'], [], $limit - count($items));
+				$results = $calendar->search($term, ['SUMMARY'], $options, $limit - count($items));
 			} catch (\Throwable $e) {
 				$this->logger->warning('Could not search a calendar: ' . $e->getMessage(), ['exception' => $e]);
 				continue;
@@ -106,8 +140,12 @@ class CalendarItemService {
 					continue;
 				}
 				$item = $this->itemFromResult($calendar, $uid, $result);
-				if ($item !== null) {
-					$items[$uid] = $this->cache[$userId . "\n" . $uid] = $item;
+				if ($item === null) {
+					continue;
+				}
+				$this->cache[$userId . "\n" . $uid] = $item;
+				if (in_array($item['type'], $kinds, true)) {
+					$items[$uid] = $item;
 				}
 			}
 			if (count($items) >= $limit) {
@@ -115,10 +153,6 @@ class CalendarItemService {
 			}
 		}
 		return array_values($items);
-	}
-
-	public function canRead(string $userId, string $uid): bool {
-		return $this->find($userId, $uid)['available'];
 	}
 
 	/**

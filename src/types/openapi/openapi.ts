@@ -9296,6 +9296,8 @@ export interface operations {
                 readonly search?: string;
                 /** @description The number of items to return, at least 1, at most 50, defaults to 20 */
                 readonly limit?: number;
+                /** @description The kinds of item to return, comma separated: event, task or both (the default) */
+                readonly kinds?: string;
             };
             readonly header: {
                 /** @description Required to be true for the API request to pass */
@@ -9320,7 +9322,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid limit */
+            /** @description Invalid limit or kinds */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

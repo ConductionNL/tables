@@ -85,7 +85,6 @@ final class CalendarItemServiceTest extends TestCase {
 		$this->assertFalse($item['available']);
 		$this->assertSame('hearing-1', $item['uid']);
 		$this->assertNull($item['title']);
-		$this->assertFalse($this->service->canRead('bob', 'hearing-1'));
 	}
 
 	public function testAFailingCalendarDoesNotFailTheLookup(): void {
@@ -126,6 +125,54 @@ final class CalendarItemServiceTest extends TestCase {
 		$this->assertSame(['a', 'b', 'c'], array_column($this->service->search('alice', 'Hearing', 10), 'uid'));
 		$this->assertSame(['a', 'b'], array_column($this->service->search('alice', 'Hearing', 2), 'uid'));
 		$this->assertSame([], $this->service->search('', 'Hearing', 10));
+	}
+
+	public function testSearchReturnsOnlyTheAskedKinds(): void {
+		$mixed = $this->calendar('Work', [
+			['uid' => 'a', 'type' => 'VEVENT', 'objects' => [['SUMMARY' => ['Hearing A', []]]]],
+			['uid' => 'c', 'type' => 'VTODO', 'objects' => [['SUMMARY' => ['Hearing notes', []]]]],
+		]);
+		$this->manager->method('getCalendarsForPrincipal')->willReturn([$mixed]);
+
+		$this->assertSame(['c'], array_column($this->service->search('alice', 'Hearing', 10, ['task']), 'uid'));
+		$this->assertSame(['a'], array_column($this->service->search('alice', 'Hearing', 10, ['event']), 'uid'));
+		$this->assertSame(['a', 'c'], array_column($this->service->search('alice', 'Hearing', 10, ['event', 'task']), 'uid'));
+	}
+
+	public function testATypesFilterIsPassedOnlyForOneKind(): void {
+		$calendar = $this->createMock(ICalendar::class);
+		$calendar->expects($this->exactly(2))->method('search')
+			->willReturnCallback(function (string $pattern, array $properties, array $options): array {
+				static $call = 0;
+				$call++;
+				$this->assertSame($call === 1 ? ['types' => ['VTODO']] : [], $options);
+				return [];
+			});
+		$this->manager->method('getCalendarsForPrincipal')->willReturn([$calendar]);
+
+		$this->service->search('alice', 'x', 5, ['task']);
+		$this->service->search('alice', 'x', 5);
+	}
+
+	/**
+	 * @return list<array{0: mixed, 1: bool}>
+	 */
+	public static function kinds(): array {
+		return [[['event'], true], [['task'], true], [['event', 'task'], true], [[], false], [['event', 'event'], false], [['meeting'], false], [[1], false], ['event', false], [['a' => 'event'], false]];
+	}
+
+	/**
+	 * @dataProvider kinds
+	 */
+	public function testValidKinds(mixed $kinds, bool $expected): void {
+		$this->assertSame($expected, CalendarItemService::isValidKinds($kinds));
+	}
+
+	public function testAcceptedKindsDefaultToBoth(): void {
+		$this->assertSame(['event', 'task'], CalendarItemService::acceptedKinds([]));
+		$this->assertSame(['event', 'task'], CalendarItemService::acceptedKinds(['calendarKinds' => 'nonsense']));
+		$this->assertSame(['task'], CalendarItemService::acceptedKinds(['calendarKinds' => ['task']]));
+		$this->assertSame(['event', 'task'], CalendarItemService::acceptedKinds(['calendarKinds' => ['task', 'event']]));
 	}
 
 	/**

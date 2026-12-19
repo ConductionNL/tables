@@ -40,18 +40,23 @@ class CalendarItemController extends AOCSController {
 	 *
 	 * @param string $search Text to look for in the title
 	 * @param int $limit The number of items to return, at least 1, at most 50, defaults to 20
+	 * @param string $kinds The kinds of item to return, comma separated: event, task or both (the default)
 	 * @return DataResponse<Http::STATUS_OK, list<TablesCalendarItem>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: Items returned
-	 * 400: Invalid limit
+	 * 400: Invalid limit or kinds
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/2/calendar-items')]
-	public function search(string $search = '', int $limit = 20): DataResponse {
+	public function search(string $search = '', int $limit = 20, string $kinds = 'event,task'): DataResponse {
 		if ($limit < 1) {
 			return new DataResponse(['message' => $this->n->t('The limit must be at least 1.')], Http::STATUS_BAD_REQUEST);
 		}
-		return new DataResponse($this->calendarItemService->search($this->userId, $search, min($limit, self::MAX_LIMIT)));
+		$kindList = array_map('trim', explode(',', $kinds));
+		if (!CalendarItemService::isValidKinds($kindList)) {
+			return new DataResponse(['message' => $this->n->t('The kinds must be "event", "task" or both.')], Http::STATUS_BAD_REQUEST);
+		}
+		return new DataResponse($this->calendarItemService->search($this->userId, $search, min($limit, self::MAX_LIMIT), $kindList));
 	}
 
 	/**

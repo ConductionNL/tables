@@ -25,7 +25,11 @@ final class TextCalendarBusinessTest extends TestCase {
 
 	protected function setUp(): void {
 		$this->items = $this->createMock(CalendarItemService::class);
-		$this->items->method('canRead')->willReturnCallback(fn (string $userId, string $uid): bool => $userId === 'alice' && $uid === 'hearing-1');
+		$this->items->method('find')->willReturnCallback(fn (string $userId, string $uid): array => match (true) {
+			$userId === 'alice' && $uid === 'hearing-1' => $this->item($uid, 'event'),
+			$userId === 'alice' && $uid === 'todo-1' => $this->item($uid, 'task'),
+			default => ['uid' => $uid, 'available' => false, 'type' => null, 'title' => null, 'start' => null, 'end' => null, 'calendar' => null],
+		});
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$this->business = new TextCalendarBusiness($this->createMock(LoggerInterface::class), $this->items, $l10n);
@@ -53,15 +57,42 @@ final class TextCalendarBusinessTest extends TestCase {
 	}
 
 	public function testAMalformedUidIsRefused(): void {
-		$this->items->expects($this->never())->method('canRead');
+		$this->items->expects($this->never())->method('find');
 
 		$this->expectException(BadRequestError::class);
 		$this->business->validateValue(['uid' => 'hearing-1'], $this->column, 'alice', 3, 7);
+	}
+
+	public function testAColumnWithoutKindsAcceptsEventsAndTasks(): void {
+		$this->business->validateValue('hearing-1', $this->column, 'alice', 3, 7);
+		$this->business->validateValue('todo-1', $this->column, 'alice', 3, 7);
+		$this->addToAssertionCount(1);
+	}
+
+	public function testATaskColumnRefusesAnEvent(): void {
+		$this->column->setCustomSettings(json_encode(['calendarKinds' => ['task']]));
+		$this->business->validateValue('todo-1', $this->column, 'alice', 3, 7);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('only holds tasks');
+		$this->business->validateValue('hearing-1', $this->column, 'alice', 3, 7);
+	}
+
+	public function testAnEventColumnRefusesATask(): void {
+		$this->column->setCustomSettings(json_encode(['calendarKinds' => ['event']]));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('only holds events');
+		$this->business->validateValue('todo-1', $this->column, 'alice', 3, 7);
 	}
 
 	public function testCanBeParsed(): void {
 		$this->assertTrue($this->business->canBeParsed('hearing-1', $this->column));
 		$this->assertTrue($this->business->canBeParsed(null, $this->column));
 		$this->assertFalse($this->business->canBeParsed(str_repeat('x', 300), $this->column));
+	}
+
+	private function item(string $uid, string $type): array {
+		return ['uid' => $uid, 'available' => true, 'type' => $type, 'title' => 'Item', 'start' => null, 'end' => null, 'calendar' => 'Work'];
 	}
 }

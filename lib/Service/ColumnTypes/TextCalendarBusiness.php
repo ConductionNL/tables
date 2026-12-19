@@ -49,11 +49,24 @@ class TextCalendarBusiness extends SuperBusiness {
 				translatedMessage: $this->n->t('Column "%s" expects the UID of a calendar item.', [$column->getTitle()]),
 			);
 		}
-		if (!$this->calendarItems->canRead($userId, (string)$value)) {
+		$item = $this->calendarItems->find($userId, (string)$value);
+		if (!$item['available']) {
 			throw new BadRequestError(
 				'Column "' . $column->getTitle() . '" can only hold a calendar item you can read.',
 				translatedMessage: $this->n->t('Column "%s" can only hold a calendar item you can read.', [$column->getTitle()]),
 			);
+		}
+		$kinds = CalendarItemService::acceptedKinds($column->getCustomSettingsArray());
+		if (!in_array($item['type'], $kinds, true)) {
+			throw $kinds === [CalendarItemService::KIND_TASK]
+				? new BadRequestError(
+					'Column "' . $column->getTitle() . '" only holds tasks.',
+					translatedMessage: $this->n->t('Column "%s" only holds tasks.', [$column->getTitle()]),
+				)
+				: new BadRequestError(
+					'Column "' . $column->getTitle() . '" only holds events.',
+					translatedMessage: $this->n->t('Column "%s" only holds events.', [$column->getTitle()]),
+				);
 		}
 	}
 }

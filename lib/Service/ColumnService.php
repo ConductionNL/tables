@@ -510,6 +510,17 @@ class ColumnService extends SuperService {
 			);
 		}
 
+		if (array_key_exists(CalendarItemService::SETTING_KINDS, $settings)
+			&& !CalendarItemService::isValidKinds($settings[CalendarItemService::SETTING_KINDS])) {
+			$translatedMessage = $this->l->t('Accepted calendar item kinds must be "event", "task" or both.');
+			throw new BadRequestError(
+				$translatedMessage,
+				0,
+				null,
+				$translatedMessage
+			);
+		}
+
 		if (isset($settings['imagePreviewSize'])) {
 			$size = $settings['imagePreviewSize'];
 			if (!is_numeric($size) || $size < 32 || $size > 192) {
