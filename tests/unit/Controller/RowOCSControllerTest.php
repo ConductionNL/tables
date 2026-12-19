@@ -20,6 +20,7 @@ use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\FederationService;
+use OCA\Tables\Service\RowAuditService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
 use OCA\Tables\Service\RowQueryResolver;
@@ -42,6 +43,7 @@ class RowOCSControllerTest extends TestCase {
 	private TableService&MockObject $tableService;
 	private FederationService&MockObject $federationService;
 	private RowObjectSerializer&MockObject $rowObjectSerializer;
+	private RowAuditService&MockObject $rowAuditService;
 	private RowOCSController $controller;
 	private ?string $responseFormat = 'json';
 
@@ -50,6 +52,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->tableService = $this->createMock(TableService::class);
 		$this->federationService = $this->createMock(FederationService::class);
 		$this->rowObjectSerializer = $this->createMock(RowObjectSerializer::class);
+		$this->rowAuditService = $this->createMock(RowAuditService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$request = $this->createMock(IRequest::class);
@@ -67,7 +70,34 @@ class RowOCSControllerTest extends TestCase {
 			new RowObjectXmlShaper(),
 			new RowQueryResolver(),
 			new RowRelationExtender($this->rowService, $this->rowObjectSerializer),
+			$this->rowAuditService,
 		);
+	}
+
+	public function testGetRowAuditPassesTheViewAndThePage(): void {
+		$page = ['results' => [], 'total' => 0, 'limit' => 10, 'page' => 2, 'pages' => 1];
+		$this->rowAuditService->expects($this->once())->method('findPage')->with(7, null, 5, 'user1', 2, 10)->willReturn($page);
+
+		$response = $this->controller->getRowAudit('views', 5, 7, 2, 10);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($page, $response->getData());
+	}
+
+	public function testGetRowAuditOfAnUnreadableRowIsNotFound(): void {
+		$this->rowAuditService->method('findPage')->willThrowException(new NotFoundError('Row not found.'));
+
+		$response = $this->controller->getRowAudit('tables', 3, 7);
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $response->getStatus());
+	}
+
+	public function testGetRowAuditWithAnInvalidPageIsABadRequest(): void {
+		$this->rowAuditService->method('findPage')->willThrowException(new BadRequestError('page and limit must be at least 1.'));
+
+		$response = $this->controller->getRowAudit('tables', 3, 7, 0);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 	}
 
 	private function row(int $rowId): Row2 {
