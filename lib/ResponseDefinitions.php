@@ -114,6 +114,14 @@ namespace OCA\Tables;
  * 	pages: int,
  * }
  *
+ * @psalm-type TablesContact = array{
+ * 	uid: string,
+ * 	available: bool,
+ * 	displayName: ?string,
+ * 	organisation: ?string,
+ * 	email: ?string,
+ * }
+ *
  * @psalm-type TablesRowSelf = array{
  * 	id: int,
  * 	uuid: ?string,
@@ -136,7 +144,7 @@ namespace OCA\Tables;
  * 	displayName: string,
  * }
  *
- * @psalm-type TablesRowObjectValue = string|int|float|bool|list<int>|TablesRowLink|list<TablesRowUsergroup>
+ * @psalm-type TablesRowObjectValue = string|int|float|bool|list<int>|TablesRowLink|list<TablesRowUsergroup>|TablesContact
  *
  * @psalm-type TablesRowRelationTarget = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|null>
  *

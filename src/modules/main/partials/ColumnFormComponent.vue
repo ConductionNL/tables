@@ -11,6 +11,7 @@
 import TextLineForm from '../../../shared/components/ncTable/partials/rowTypePartials/TextLineForm.vue'
 import TextLongForm from '../../../shared/components/ncTable/partials/rowTypePartials/TextLongForm.vue'
 import TextLinkForm from '../../../shared/components/ncTable/partials/rowTypePartials/TextLinkForm.vue'
+import TextContactForm from '../../../shared/components/ncTable/partials/rowTypePartials/TextContactForm.vue'
 import NumberForm from '../../../shared/components/ncTable/partials/rowTypePartials/NumberForm.vue'
 import NumberStarsForm from '../../../shared/components/ncTable/partials/rowTypePartials/NumberStarsForm.vue'
 import NumberProgressForm from '../../../shared/components/ncTable/partials/rowTypePartials/NumberProgressForm.vue'
@@ -34,6 +35,7 @@ export default {
 		TextLineForm,
 		TextLongForm,
 		TextLinkForm,
+		TextContactForm,
 		TextRichForm,
 		NumberForm,
 		NumberStarsForm,

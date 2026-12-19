@@ -1056,6 +1056,40 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/contacts": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** [api v2] Search the user's address books for contacts to put in a contact cell */
+        readonly get: operations["contact-search"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/contacts/contact": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** [api v2] Get a contact by its UID as the user sees it */
+        readonly get: operations["contact-show"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/pages/{slug}": {
         readonly parameters: {
             readonly query?: never;
@@ -1377,6 +1411,13 @@ export type components = {
                 readonly labelColumn?: number;
             };
         };
+        readonly Contact: {
+            readonly uid: string;
+            readonly available: boolean;
+            readonly displayName: string | null;
+            readonly organisation: string | null;
+            readonly email: string | null;
+        };
         readonly Context: {
             /** Format: int64 */
             readonly id: number;
@@ -1608,7 +1649,7 @@ export type components = {
             /** Format: int64 */
             readonly pages: number;
         };
-        readonly RowObjectValue: string | number | boolean | readonly number[] | components["schemas"]["RowLink"] | readonly components["schemas"]["RowUsergroup"][];
+        readonly RowObjectValue: string | number | boolean | readonly number[] | components["schemas"]["RowLink"] | readonly components["schemas"]["RowUsergroup"][] | components["schemas"]["Contact"];
         readonly RowPage: {
             readonly results: readonly components["schemas"]["Row"][];
             /** Format: int64 */
@@ -6597,11 +6638,11 @@ export interface operations {
                      */
                     readonly textUnique?: boolean | null;
                     /**
-                     * @description Subtype for the new column
+                     * @description Subtype for the new column; 'contact' holds the vCard UID of a contact, and a row read returns the contact as the reader sees it
                      * @default null
                      * @enum {string|null}
                      */
-                    readonly subtype?: "progress" | "stars" | null;
+                    readonly subtype?: "line" | "link" | "long" | "rich" | "contact" | null;
                     /**
                      * @description Description
                      * @default null
@@ -9239,6 +9280,114 @@ export interface operations {
                             readonly data: {
                                 readonly message: string;
                             };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "contact-search": {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Text to look for in the name, organisation, nickname or email address */
+                readonly search?: string;
+                /** @description The number of contacts to return, at least 1, at most 50, defaults to 20 */
+                readonly limit?: number;
+            };
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Contacts returned */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: readonly components["schemas"]["Contact"][];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid limit */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "contact-show": {
+        readonly parameters: {
+            readonly query: {
+                /** @description The vCard UID of the contact */
+                readonly uid: string;
+            };
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Contact returned, with available false when the user cannot see it or it no longer exists */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Contact"];
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
                         };
                     };
                 };
