@@ -145,4 +145,43 @@ class LinkServiceTest extends TestCase {
 
 		$this->assertSame($link, $this->service->delete(5, 'alice', 12));
 	}
+
+	public function testAnEditorChangesTheNoteAndAnEmptyNoteRemovesIt(): void {
+		$this->grant(true, true);
+		$link = new Link();
+		$link->setEnds('tables_row', '12', 'deck-card', '7');
+		$link->setNote('old');
+		$this->linkMapper->method('find')->with(5)->willReturn($link);
+		$this->linkMapper->expects($this->exactly(2))->method('update')->with($link)->willReturn($link);
+
+		$this->assertSame('Bel terug', $this->service->changeNote(5, 'Bel terug', 'alice', 12)->getNote());
+		$this->assertNull($this->service->changeNote(5, '', 'alice', 12)->getNote());
+	}
+
+	public function testAReaderWhoMayNotWriteCannotChangeANote(): void {
+		$this->grant(true, false);
+		$link = new Link();
+		$link->setEnds('tables_row', '12', 'deck-card', '7');
+		$this->linkMapper->method('find')->with(5)->willReturn($link);
+		$this->linkMapper->expects($this->never())->method('update');
+
+		$this->expectException(PermissionError::class);
+		$this->service->changeNote(5, 'x', 'alice', 12);
+	}
+
+	public function testATooLongNoteOrAnotherRowsLinkIsRefusedWithoutAWrite(): void {
+		$this->grant(true, true);
+		$link = new Link();
+		$link->setEnds('tables_row', '12', 'deck-card', '7');
+		$this->linkMapper->method('find')->with(5)->willReturn($link);
+		$this->linkMapper->expects($this->never())->method('update');
+
+		try {
+			$this->service->changeNote(5, str_repeat('a', LinkService::MAX_NOTE_LENGTH + 1), 'alice', 12);
+			$this->fail('a note over the limit was accepted');
+		} catch (BadRequestError) {
+		}
+		$this->expectException(NotFoundError::class);
+		$this->service->changeNote(5, 'x', 'alice', 13);
+	}
 }

@@ -100,6 +100,44 @@ class LinkService {
 	 * @throws InternalError
 	 */
 	public function delete(int $linkId, string $userId, ?int $rowId = null): Link {
+		$link = $this->rowLink($linkId, $rowId);
+		$this->assertCanUpdateRow((int)$link->getSourceId(), $userId);
+		try {
+			return $this->linkMapper->delete($link);
+		} catch (Exception $e) {
+			throw new InternalError($e->getMessage());
+		}
+	}
+
+	/**
+	 * Changes the note of one link of a row; null or an empty note removes it.
+	 *
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws InternalError
+	 */
+	public function changeNote(int $linkId, ?string $note, string $userId, ?int $rowId = null): Link {
+		if ($note !== null && mb_strlen($note) > self::MAX_NOTE_LENGTH) {
+			throw new BadRequestError('The note is longer than ' . self::MAX_NOTE_LENGTH . ' characters');
+		}
+		$link = $this->rowLink($linkId, $rowId);
+		$this->assertCanUpdateRow((int)$link->getSourceId(), $userId);
+		$link->setNote($note === '' ? null : $note);
+		try {
+			return $this->linkMapper->update($link);
+		} catch (Exception $e) {
+			throw new InternalError($e->getMessage());
+		}
+	}
+
+	/**
+	 * The link with this id that starts at a row, and at the named row when one is given.
+	 *
+	 * @throws NotFoundError
+	 * @throws InternalError
+	 */
+	private function rowLink(int $linkId, ?int $rowId): Link {
 		try {
 			$link = $this->linkMapper->find($linkId);
 		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
@@ -113,12 +151,7 @@ class LinkService {
 		if ($rowId !== null && $link->getSourceId() !== (string)$rowId) {
 			throw new NotFoundError('Link ' . $linkId . ' does not belong to row ' . $rowId);
 		}
-		$this->assertCanUpdateRow((int)$link->getSourceId(), $userId);
-		try {
-			return $this->linkMapper->delete($link);
-		} catch (Exception $e) {
-			throw new InternalError($e->getMessage());
-		}
+		return $link;
 	}
 
 	/**

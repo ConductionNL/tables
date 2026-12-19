@@ -116,6 +116,40 @@ class LinkOCSController extends AOCSController {
 	}
 
 	/**
+	 * Change the note of a link of a row
+	 *
+	 * @param 'tables'|'views' $nodeCollection Indicates whether the row is read in a table or a view
+	 * @param int $nodeId The identifier of the table or view
+	 * @param int $rowId The identifier of the row
+	 * @param int $linkId The identifier of the link
+	 * @param string|null $note The new note, at most 1000 characters; null or empty removes it
+	 * @return DataResponse<Http::STATUS_OK, TablesLink, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Note changed, the link returned
+	 * 400: Invalid request parameters
+	 * 403: No permissions
+	 * 404: The row is not in this table or view, or the link does not start at this row
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_UPDATE, typeParam: 'nodeCollection')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/links/{linkId}', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)', 'rowId' => '(\d+)', 'linkId' => '(\d+)'])]
+	public function updateRowLinkNote(string $nodeCollection, int $nodeId, int $rowId, int $linkId, ?string $note = null): DataResponse {
+		try {
+			$this->assertRowInNode($nodeCollection, $nodeId, $rowId);
+			return new DataResponse($this->linkService->changeNote($linkId, $note, $this->userId, $rowId)->jsonSerialize());
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Remove a link of a row
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether the row is read in a table or a view
