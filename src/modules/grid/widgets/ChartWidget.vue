@@ -30,34 +30,19 @@
 					<span class="chart-widget__swatch" :style="{ backgroundColor: color(index) }" />{{ stack }}
 				</li>
 			</ul>
-			<table :class="{ 'hidden-visually': display === 'chart' }" class="chart-widget__table" data-cy="chartWidgetTable">
-				<thead>
-					<tr>
-						<th scope="col">
-							{{ t('tables', 'Group') }}
-						</th>
-						<th v-for="stack in stacks" :key="stack" scope="col">
-							{{ stack }}
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr v-for="row in rows" :key="row.label">
-						<th scope="row">
-							{{ row.label }}
-						</th>
-						<td v-for="(part, index) in row.parts" :key="index">
-							{{ format(part.value) }}
-						</td>
-					</tr>
-				</tbody>
-			</table>
+			<div :class="{ 'hidden-visually': display === 'chart' }" class="chart-widget__table" data-cy="chartWidgetTable">
+				<NcTable :caption="t('tables', 'Values of the chart')"
+					:columns="tableColumns"
+					:rows="tableRows"
+					row-key="label" />
+			</div>
 		</template>
 	</div>
 </template>
 
 <script>
 import { NcEmptyContent, NcLoadingIcon, NcRadioGroup, NcRadioGroupButton } from '@nextcloud/vue'
+import NcTable from '../../../shared/components/ncVue/NcTable.vue'
 import { translate as t } from '@nextcloud/l10n'
 import { fetchGrouped } from './aggregate.js'
 
@@ -70,7 +55,7 @@ const COLORS = ['var(--color-primary-element)', 'var(--color-success)', 'var(--c
  */
 export default {
 	name: 'ChartWidget',
-	components: { NcEmptyContent, NcLoadingIcon, NcRadioGroup, NcRadioGroupButton },
+	components: { NcEmptyContent, NcLoadingIcon, NcRadioGroup, NcRadioGroupButton, NcTable },
 	props: {
 		type: {
 			type: String,
@@ -96,6 +81,18 @@ export default {
 	computed: {
 		isStacked() {
 			return this.type === 'stackedbar'
+		},
+		tableColumns() {
+			return [
+				{ key: 'label', label: t('tables', 'Group') },
+				...this.stacks.map((stack, index) => ({ key: 'v' + index, label: stack, align: 'end' })),
+			]
+		},
+		tableRows() {
+			return this.rows.map(row => Object.fromEntries([
+				['label', row.label],
+				...row.parts.map((part, index) => ['v' + index, this.format(part.value)]),
+			]))
 		},
 		stacks() {
 			if (!this.isStacked) {
@@ -227,15 +224,6 @@ export default {
 
 	&__table {
 		width: 100%;
-
-		th, td {
-			padding: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
-			text-align: start;
-		}
-
-		td {
-			text-align: end;
-		}
 	}
 }
 </style>
