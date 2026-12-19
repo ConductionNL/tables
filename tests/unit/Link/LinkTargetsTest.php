@@ -10,7 +10,13 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Link;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\Context;
+use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\Table;
+use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Link\ApplicationLinkTarget;
 use OCA\Tables\Link\FileLinkTarget;
 use OCA\Tables\Link\LinkTargets;
@@ -28,12 +34,18 @@ use PHPUnit\Framework\TestCase;
 
 class LinkTargetsTest extends TestCase {
 	private Row2Mapper&MockObject $rowMapper;
+	private ColumnMapper&MockObject $columnMapper;
+	private TableMapper&MockObject $tableMapper;
+	private ContextMapper&MockObject $contextMapper;
 	private PermissionsService&MockObject $permissions;
 	private Folder&MockObject $userFolder;
 	private LinkTargets $targets;
 
 	protected function setUp(): void {
 		$this->rowMapper = $this->createMock(Row2Mapper::class);
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
+		$this->tableMapper = $this->createMock(TableMapper::class);
+		$this->contextMapper = $this->createMock(ContextMapper::class);
 		$this->permissions = $this->createMock(PermissionsService::class);
 		$urls = $this->createMock(IURLGenerator::class);
 		$urls->method('linkToRouteAbsolute')->willReturnCallback(
@@ -46,10 +58,10 @@ class LinkTargetsTest extends TestCase {
 
 		$tablesUrl = new TablesUrl($urls);
 		$this->targets = new LinkTargets(
-			new RowLinkTarget($this->rowMapper, $this->permissions, $urls, $tablesUrl),
-			new TableLinkTarget($this->permissions, $urls, $tablesUrl),
+			new RowLinkTarget($this->rowMapper, $this->permissions, $urls, $tablesUrl, $this->columnMapper, $this->tableMapper),
+			new TableLinkTarget($this->permissions, $urls, $tablesUrl, $this->tableMapper),
 			new FileLinkTarget($root, $urls),
-			new ApplicationLinkTarget($this->permissions, $urls, $tablesUrl),
+			new ApplicationLinkTarget($this->permissions, $urls, $tablesUrl, $this->contextMapper),
 		);
 	}
 
@@ -141,5 +153,42 @@ class LinkTargetsTest extends TestCase {
 
 		$this->assertSame('https://cloud/tables.page.index#/application/2', $this->targets->openUrl('tables_application', '2', 'bob'));
 		$this->assertNull($this->targets->openUrl('tables_application', '2', 'bob'));
+	}
+
+	public function testARowIsSummarisedByItsFirstTextAndItsTable(): void {
+		$this->rowMapper->method('getTableIdForRow')->with(7)->willReturn(3);
+		$this->columnMapper->method('findAllByTable')->with(3)->willReturn([]);
+		$row = new Row2();
+		$row->setData([['columnId' => 1, 'value' => 12], ['columnId' => 2, 'value' => '<p>Permit Main Street 12</p>']]);
+		$this->rowMapper->method('find')->with(7, [])->willReturn($row);
+		$table = new Table();
+		$table->setTitle('Permits');
+		$this->tableMapper->method('find')->with(3)->willReturn($table);
+
+		$this->assertSame(['title' => 'Permit Main Street 12', 'table' => 'Permits'], $this->targets->summary('tables_row', '7', 'bob'));
+	}
+
+	public function testAFileIsSummarisedByItsNameAndType(): void {
+		$node = $this->createMock(Node::class);
+		$node->method('getName')->willReturn('permit.pdf');
+		$node->method('getMimetype')->willReturn('application/pdf');
+		$this->userFolder->method('getFirstNodeById')->with(40)->willReturn($node);
+
+		$this->assertSame(['title' => 'permit.pdf', 'mimetype' => 'application/pdf'], $this->targets->summary('file', '40', 'bob'));
+	}
+
+	public function testAnApplicationIsSummarisedByItsName(): void {
+		$application = new Context();
+		$application->setName('Permits');
+		$this->contextMapper->method('findById')->with(2, 'bob', false)->willReturn($application);
+
+		$this->assertSame(['title' => 'Permits'], $this->targets->summary('tables_application', '2', 'bob'));
+	}
+
+	public function testAGoneObjectOrAKindTablesDoesNotKnowHasNoSummary(): void {
+		$this->tableMapper->method('find')->willThrowException(new DoesNotExistException('gone'));
+
+		$this->assertSame([], $this->targets->summary('tables_table', '3', 'bob'));
+		$this->assertSame([], $this->targets->summary('deck-card', '2', 'bob'));
 	}
 }

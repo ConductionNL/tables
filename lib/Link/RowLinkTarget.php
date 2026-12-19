@@ -8,8 +8,10 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Link;
 
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Link;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -25,6 +27,8 @@ class RowLinkTarget implements ILinkTarget {
 		private PermissionsService $permissionsService,
 		private IURLGenerator $urlGenerator,
 		private TablesUrl $tablesUrl,
+		private ColumnMapper $columnMapper,
+		private TableMapper $tableMapper,
 	) {
 	}
 
@@ -45,6 +49,23 @@ class RowLinkTarget implements ILinkTarget {
 	public function idFromUrl(string $url): ?string {
 		$id = $this->tablesUrl->rowId($url);
 		return $id === null ? null : (string)$id;
+	}
+
+	public function summary(string $id, string $userId): array {
+		$tableId = $this->tableIdOf($id);
+		if ($tableId === null) {
+			return [];
+		}
+		try {
+			$row = $this->rowMapper->find((int)$id, $this->columnMapper->findAllByTable($tableId));
+			$table = $this->tableMapper->find($tableId);
+		} catch (\Throwable) {
+			return [];
+		}
+		return array_filter([
+			'title' => RowTitle::of($row) ?? '',
+			'table' => trim(($table->getEmoji() ? $table->getEmoji() . ' ' : '') . $table->getTitle()),
+		], static fn (string $value) => $value !== '');
 	}
 
 	private function tableIdOf(string $id): ?int {

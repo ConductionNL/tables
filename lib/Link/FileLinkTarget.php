@@ -58,4 +58,13 @@ class FileLinkTarget implements ILinkTarget {
 		}
 		return null;
 	}
+
+	public function summary(string $id, string $userId): array {
+		try {
+			$node = ctype_digit($id) ? $this->rootFolder->getUserFolder($userId)->getFirstNodeById((int)$id) : null;
+		} catch (NotPermittedException) {
+			$node = null;
+		}
+		return $node === null ? [] : ['title' => $node->getName(), 'mimetype' => $node->getMimetype()];
+	}
 }

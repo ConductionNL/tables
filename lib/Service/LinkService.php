@@ -122,6 +122,8 @@ class LinkService {
 		$link->setEnds(self::ROW_TYPE, (string)$rowId, $targetType, $targetId);
 		$link->setLinkType($linkType);
 		$link->setNote($note);
+		$summary = $this->linkTargets->summary($targetType, $targetId, $userId);
+		$link->setSummary($summary === [] ? null : json_encode($summary, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 		$link->setCreatedBy($userId);
 		$link->setCreatedAt($this->timeFactory->now()->format('Y-m-d H:i:s'));
 		try {

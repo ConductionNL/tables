@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Reference;
 
 use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Row2;
+use OCA\Tables\Link\RowTitle;
 use OCA\Tables\Link\TablesUrl;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
@@ -54,7 +54,7 @@ class RowReferenceProvider implements IReferenceProvider {
 			return null;
 		}
 
-		$title = $this->titleOf($row) ?? $this->l10n->t('Row %s', [(string)$rowId]);
+		$title = RowTitle::of($row) ?? $this->l10n->t('Row %s', [(string)$rowId]);
 		$tableTitle = trim(($table->getEmoji() ? $table->getEmoji() . ' ' : '') . $table->getTitle());
 
 		$reference = new Reference($referenceText);
@@ -88,19 +88,5 @@ class RowReferenceProvider implements IReferenceProvider {
 
 	public function rowIdFromLink(string $url): ?int {
 		return $this->tablesUrl->rowId($url);
-	}
-
-	/**
-	 * The first non-empty text value of the row, in the order of its cells.
-	 */
-	private function titleOf(Row2 $row): ?string {
-		foreach ($row->getData() ?? [] as $cell) {
-			$value = $cell['value'] ?? null;
-			if (is_string($value) && trim($value) !== '') {
-				$text = trim(strip_tags($value));
-				return mb_strlen($text) > 120 ? mb_substr($text, 0, 119) . '…' : $text;
-			}
-		}
-		return null;
 	}
 }

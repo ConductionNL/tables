@@ -32,4 +32,12 @@ interface ILinkTarget {
 	 * URL does not name an object of this kind.
 	 */
 	public function idFromUrl(string $url): ?string;
+
+	/**
+	 * The title fields of the object a link keeps when it is made, so every
+	 * reader of the row sees them, also one who may not open the object.
+	 *
+	 * @return array<string, string>
+	 */
+	public function summary(string $id, string $userId): array;
 }

@@ -154,6 +154,7 @@ class LinkServiceTest extends TestCase {
 	public function testAnEditorAddsALinkWithBothEndsAndTheCreator(): void {
 		$this->grant(true, true);
 		$this->linkTargets->method('mayLink')->with('mail-message', '<abc@example.org>', 'alice')->willReturn(true);
+		$this->linkTargets->method('summary')->willReturn([]);
 		$this->linkMapper->expects($this->once())->method('insert')->willReturnArgument(0);
 
 		$link = $this->service->createForRow(12, 'mail-message', '<abc@example.org>', Link::TYPE_CORRESPONDENCE, 'Offerte', 'alice');
@@ -164,6 +165,7 @@ class LinkServiceTest extends TestCase {
 		$this->assertSame(Link::TYPE_CORRESPONDENCE, $link->getLinkType());
 		$this->assertSame('Offerte', $link->getNote());
 		$this->assertSame('alice', $link->getCreatedBy());
+		$this->assertNull($link->getSummary(), 'a kind Tables does not know is stored without a summary');
 		$this->assertSame('2026-12-18 10:00:00', $link->getCreatedAt());
 	}
 
@@ -189,12 +191,14 @@ class LinkServiceTest extends TestCase {
 		$this->linkTargets->method('fromUrl')->with('https://cloud/f/40')->willReturn(['file', '40']);
 		$this->linkTargets->method('mayLink')->willReturn(true);
 		$this->linkTargets->method('openUrl')->with('file', '40', 'alice')->willReturn('https://cloud/f/40');
+		$this->linkTargets->method('summary')->with('file', '40', 'alice')->willReturn(['title' => 'permit.pdf']);
 		$this->linkMapper->expects($this->once())->method('insert')->willReturnArgument(0);
 
 		$link = $this->service->createForRowFromUrl(12, ' https://cloud/f/40 ', Link::TYPE_ATTACHMENT, null, 'alice');
 
 		$this->assertSame(['file', '40', 'attachment'], [$link->getTargetType(), $link->getTargetId(), $link->getLinkType()]);
 		$this->assertSame('https://cloud/f/40', $link->getOpenUrl(), 'the creator gets the URL of what they just linked');
+		$this->assertSame(['title' => 'permit.pdf'], $link->getSummaryArray(), 'the title of the other end is kept on the link');
 	}
 
 	public function testAUrlThatNamesNoKnownObjectIsABadRequest(): void {

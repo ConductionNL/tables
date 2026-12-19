@@ -138,13 +138,18 @@ export default {
 			}
 		},
 		titleOf(link) {
-			if (link.summary?.title) {
-				return link.summary.title
+			// The summary describes the target, which for an incoming link is this row
+			if (link.direction === 'incoming') {
+				return link.sourceType === 'tables_row'
+					? t('tables', 'Row {id}', { id: link.sourceId })
+					: `${link.sourceType} ${link.sourceId}`
 			}
-			const [type, id] = link.direction === 'incoming'
-				? [link.sourceType, link.sourceId]
-				: [link.targetType, link.targetId]
-			return `${type} ${id}`
+			if (link.summary?.title) {
+				return link.summary.table
+					? t('tables', '{title} in {table}', { title: link.summary.title, table: link.summary.table })
+					: link.summary.title
+			}
+			return `${link.targetType} ${link.targetId}`
 		},
 		linkTypeLabel(linkType) {
 			return {

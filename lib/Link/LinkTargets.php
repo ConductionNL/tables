@@ -57,6 +57,17 @@ class LinkTargets {
 	}
 
 	/**
+	 * The title fields of the object as this user sees it now, empty for a
+	 * kind Tables does not know.
+	 *
+	 * @return array<string, string>
+	 */
+	public function summary(string $type, string $id, string $userId): array {
+		$target = $this->targets[$type] ?? null;
+		return $target === null ? [] : $target->summary($id, $userId);
+	}
+
+	/**
 	 * The URL that opens the object for this user, or null when the user may
 	 * not open it or Tables does not know the kind.
 	 */

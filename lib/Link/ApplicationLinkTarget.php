@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Link;
 
+use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\Link;
 use OCA\Tables\Service\PermissionsService;
 use OCP\IURLGenerator;
@@ -20,6 +21,7 @@ class ApplicationLinkTarget implements ILinkTarget {
 		private PermissionsService $permissionsService,
 		private IURLGenerator $urlGenerator,
 		private TablesUrl $tablesUrl,
+		private ContextMapper $contextMapper,
 	) {
 	}
 
@@ -38,5 +40,14 @@ class ApplicationLinkTarget implements ILinkTarget {
 	public function idFromUrl(string $url): ?string {
 		$id = $this->tablesUrl->applicationId($url);
 		return $id === null ? null : (string)$id;
+	}
+
+	public function summary(string $id, string $userId): array {
+		try {
+			$application = $this->contextMapper->findById((int)$id, $userId, false);
+		} catch (\Throwable) {
+			return [];
+		}
+		return ['title' => (string)$application->getName()];
 	}
 }

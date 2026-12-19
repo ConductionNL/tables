@@ -10,6 +10,7 @@ namespace OCA\Tables\Link;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Link;
+use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Service\PermissionsService;
 use OCP\IURLGenerator;
 
@@ -21,6 +22,7 @@ class TableLinkTarget implements ILinkTarget {
 		private PermissionsService $permissionsService,
 		private IURLGenerator $urlGenerator,
 		private TablesUrl $tablesUrl,
+		private TableMapper $tableMapper,
 	) {
 	}
 
@@ -39,5 +41,14 @@ class TableLinkTarget implements ILinkTarget {
 	public function idFromUrl(string $url): ?string {
 		$id = $this->tablesUrl->tableId($url);
 		return $id === null ? null : (string)$id;
+	}
+
+	public function summary(string $id, string $userId): array {
+		try {
+			$table = $this->tableMapper->find((int)$id);
+		} catch (\Throwable) {
+			return [];
+		}
+		return ['title' => trim(($table->getEmoji() ? $table->getEmoji() . ' ' : '') . $table->getTitle())];
 	}
 }
