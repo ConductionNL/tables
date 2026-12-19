@@ -1019,6 +1019,27 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/templates/{templateId}/instance-wide": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        /**
+         * [api v2] Make an application template instance-wide, or take that back
+         * @description An instance-wide template is offered to every user when they create an application. Admins only.
+         *     This endpoint requires admin access
+         */
+        readonly put: operations["app_template-set-instance-wide"];
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/templates/{templateId}/applications": {
         readonly parameters: {
             readonly query?: never;
@@ -1480,6 +1501,7 @@ export type components = {
             readonly ownerId: string;
             /** Format: int64 */
             readonly createdAt: number;
+            readonly instanceWide: boolean;
         };
         readonly Capabilities: {
             readonly tables: {
@@ -8919,6 +8941,110 @@ export interface operations {
             };
         };
     };
+    readonly "app_template-set-instance-wide": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description ID of the template */
+                readonly templateId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @description Whether every user may use the template */
+                    readonly instanceWide: boolean;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Template updated */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["AppTemplate"];
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description The user is not an admin */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    } | {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description There is no template with this ID */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
     readonly "app_template-create-application": {
         readonly parameters: {
             readonly query?: never;
@@ -8990,7 +9116,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The user has no template with this ID */
+            /** @description The user may not use a template with this ID */
             readonly 404: {
                 headers: {
                     readonly [name: string]: unknown;

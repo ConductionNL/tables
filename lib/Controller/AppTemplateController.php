@@ -19,6 +19,7 @@ use OCA\Tables\Service\AppTemplateService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
@@ -100,7 +101,7 @@ class AppTemplateController extends AOCSController {
 	 *
 	 * 200: Application created; `context` is its ID
 	 * 400: Too long a name, or the template no longer imports
-	 * 404: The user has no template with this ID
+	 * 404: The user may not use a template with this ID
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 10, period: 60)]
@@ -109,6 +110,34 @@ class AppTemplateController extends AOCSController {
 			return new DataResponse($this->templateService->createApplication($templateId, $this->userId, $name));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Make an application template instance-wide, or take that back
+	 *
+	 * An instance-wide template is offered to every user when they create an
+	 * application. Admins only.
+	 *
+	 * @param int $templateId ID of the template
+	 * @param bool $instanceWide Whether every user may use the template
+	 * @return DataResponse<Http::STATUS_OK, TablesAppTemplate, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: Template updated
+	 * 403: The user is not an admin
+	 * 404: There is no template with this ID
+	 */
+	#[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function setInstanceWide(int $templateId, bool $instanceWide): DataResponse {
+		try {
+			return new DataResponse($this->templateService->setInstanceWide($templateId, $this->userId, $instanceWide));
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (\Throwable $e) {

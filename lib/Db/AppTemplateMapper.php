@@ -25,16 +25,20 @@ class AppTemplateMapper extends QBMapper {
 	}
 
 	/**
-	 * The templates a user saved, newest first.
+	 * The templates a user may use: the ones they saved and the instance-wide ones,
+	 * newest first.
 	 *
 	 * @return list<AppTemplate>
 	 * @throws Exception
 	 */
-	public function findByOwner(string $ownerId): array {
+	public function findUsable(string $userId): array {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('id', 'name', 'owner_id', 'created_at')
+		$qb->select('id', 'name', 'owner_id', 'created_at', 'instance_wide')
 			->from(self::TABLE)
-			->where($qb->expr()->eq('owner_id', $qb->createNamedParameter($ownerId)))
+			->where($qb->expr()->orX(
+				$qb->expr()->eq('owner_id', $qb->createNamedParameter($userId)),
+				$qb->expr()->eq('instance_wide', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)),
+			))
 			->orderBy('created_at', 'DESC')
 			->addOrderBy('id', 'DESC');
 		return array_values($this->findEntities($qb));
@@ -53,6 +57,40 @@ class AppTemplateMapper extends QBMapper {
 			->from(self::TABLE)
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->eq('owner_id', $qb->createNamedParameter($ownerId)));
+		return $this->findEntity($qb);
+	}
+
+	/**
+	 * A template the user may use, with its manifest.
+	 *
+	 * @throws DoesNotExistException when the user saved no template with that id and it is not instance-wide
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function findUsableById(int $id, string $userId): AppTemplate {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from(self::TABLE)
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->eq('owner_id', $qb->createNamedParameter($userId)),
+				$qb->expr()->eq('instance_wide', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)),
+			));
+		return $this->findEntity($qb);
+	}
+
+	/**
+	 * Any template, whoever saved it.
+	 *
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function findById(int $id): AppTemplate {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from(self::TABLE)
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
 		return $this->findEntity($qb);
 	}
 

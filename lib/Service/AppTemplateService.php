@@ -20,10 +20,12 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
+use OCP\IGroupManager;
 
 /**
  * Applications saved as templates. A template is the manifest of an application at
- * the moment it was saved, owned by the user who saved it.
+ * the moment it was saved, owned by the user who saved it. An admin can make a template
+ * instance-wide, so every user can create applications from it.
  */
 class AppTemplateService {
 	public function __construct(
@@ -31,6 +33,7 @@ class AppTemplateService {
 		private readonly ManifestService $manifestService,
 		private readonly ManifestImportService $importService,
 		private readonly ITimeFactory $timeFactory,
+		private readonly IGroupManager $groupManager,
 	) {
 	}
 
@@ -39,7 +42,7 @@ class AppTemplateService {
 	 * user who may not manage the application.
 	 *
 	 * @param list<string> $rowsOf slugs of the tables whose rows the template carries
-	 * @return array{id: int, name: string, ownerId: string, createdAt: int}
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool}
 	 * @throws BadRequestError when the name is empty or too long, or `$rowsOf` names a table the application does not have
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError
@@ -63,24 +66,29 @@ class AppTemplateService {
 	}
 
 	/**
-	 * The templates a user may use: the ones they saved, newest first.
+	 * The templates a user may use: the ones they saved and the instance-wide ones,
+	 * newest first.
 	 *
-	 * @return list<array{id: int, name: string, ownerId: string, createdAt: int}>
+	 * @return list<array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool}>
 	 * @throws Exception
 	 */
 	public function findForUser(string $userId): array {
-		return array_map(static fn (AppTemplate $template): array => $template->jsonSerialize(), $this->mapper->findByOwner($userId));
+		return array_map(static fn (AppTemplate $template): array => $template->jsonSerialize(), $this->mapper->findUsable($userId));
 	}
 
 	/**
 	 * The manifest of a template the user may use.
 	 *
 	 * @return array<string, mixed>
-	 * @throws NotFoundError when the user has no template with that id
+	 * @throws NotFoundError when the user may not use a template with that id
 	 * @throws Exception
 	 */
 	public function manifest(int $templateId, string $userId): array {
-		return $this->findOwned($templateId, $userId)->getManifestArray();
+		try {
+			return $this->mapper->findUsableById($templateId, $userId)->getManifestArray();
+		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
+			throw new NotFoundError('Template ' . $templateId . ' does not exist', 0, $e);
+		}
 	}
 
 	/**
@@ -89,7 +97,7 @@ class AppTemplateService {
 	 * is named as the one the template was saved from.
 	 *
 	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
-	 * @throws NotFoundError when the user has no template with that id
+	 * @throws NotFoundError when the user may not use a template with that id
 	 * @throws BadRequestError when the name is too long or the manifest no longer imports
 	 * @throws InternalError
 	 * @throws Exception
@@ -106,7 +114,7 @@ class AppTemplateService {
 	/**
 	 * Deletes a template of the user; nothing else is removed.
 	 *
-	 * @return array{id: int, name: string, ownerId: string, createdAt: int}
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool}
 	 * @throws NotFoundError when the user has no template with that id
 	 * @throws Exception
 	 */
@@ -117,7 +125,28 @@ class AppTemplateService {
 	}
 
 	/**
-	 * Removes the templates of a deleted user.
+	 * Makes a template instance-wide, or takes that back. Only an admin may.
+	 *
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool}
+	 * @throws PermissionError when the user is not an admin
+	 * @throws NotFoundError when there is no template with that id
+	 * @throws Exception
+	 */
+	public function setInstanceWide(int $templateId, string $userId, bool $instanceWide): array {
+		if (!$this->groupManager->isAdmin($userId)) {
+			throw new PermissionError('Only an admin can make a template instance-wide.');
+		}
+		try {
+			$template = $this->mapper->findById($templateId);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
+			throw new NotFoundError('Template ' . $templateId . ' does not exist', 0, $e);
+		}
+		$template->setInstanceWide($instanceWide);
+		return $this->mapper->update($template)->jsonSerialize();
+	}
+
+	/**
+	 * Removes the templates of a deleted user, the instance-wide ones included.
 	 *
 	 * @throws Exception
 	 */

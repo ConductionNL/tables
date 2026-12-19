@@ -19,6 +19,7 @@ use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IGroupManager;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -26,6 +27,7 @@ class AppTemplateServiceTest extends TestCase {
 	private AppTemplateMapper&MockObject $mapper;
 	private ManifestService&MockObject $manifestService;
 	private ManifestImportService&MockObject $importService;
+	private IGroupManager&MockObject $groupManager;
 	private AppTemplateService $service;
 
 	protected function setUp(): void {
@@ -34,7 +36,9 @@ class AppTemplateServiceTest extends TestCase {
 		$this->importService = $this->createMock(ManifestImportService::class);
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getTime')->willReturn(1766130000);
-		$this->service = new AppTemplateService($this->mapper, $this->manifestService, $this->importService, $timeFactory);
+		$this->groupManager = $this->createMock(IGroupManager::class);
+		$this->groupManager->method('isAdmin')->willReturnCallback(static fn (string $userId): bool => $userId === 'admin');
+		$this->service = new AppTemplateService($this->mapper, $this->manifestService, $this->importService, $timeFactory, $this->groupManager);
 	}
 
 	public function testSavingStoresTheManifestOfTheApplicationUnderTheUser(): void {
@@ -49,7 +53,7 @@ class AppTemplateServiceTest extends TestCase {
 
 		$listed = $this->service->save(7, 'alice', '  Case handling ', ['cases']);
 
-		$this->assertSame(['id' => 3, 'name' => 'Case handling', 'ownerId' => 'alice', 'createdAt' => 1766130000], $listed);
+		$this->assertSame(['id' => 3, 'name' => 'Case handling', 'ownerId' => 'alice', 'createdAt' => 1766130000, 'instanceWide' => false], $listed);
 		$this->assertSame($manifest, $stored->getManifestArray());
 	}
 
@@ -71,13 +75,15 @@ class AppTemplateServiceTest extends TestCase {
 
 	public function testOnlyOwnTemplatesAreListedReadAndDeleted(): void {
 		$own = $this->template(3, 'alice');
-		$this->mapper->method('findByOwner')->with('alice')->willReturn([$own]);
-		$this->mapper->method('findOwned')->willReturnCallback(static function (int $id, string $ownerId) use ($own): AppTemplate {
-			if ($id === 3 && $ownerId === 'alice') {
+		$this->mapper->method('findUsable')->with('alice')->willReturn([$own]);
+		$onlyAlice = static function (int $id, string $userId) use ($own): AppTemplate {
+			if ($id === 3 && $userId === 'alice') {
 				return $own;
 			}
 			throw new DoesNotExistException('none');
-		});
+		};
+		$this->mapper->method('findOwned')->willReturnCallback($onlyAlice);
+		$this->mapper->method('findUsableById')->willReturnCallback($onlyAlice);
 		$this->mapper->expects($this->once())->method('delete')->with($own);
 
 		$this->assertSame([3], array_column($this->service->findForUser('alice'), 'id'));
@@ -96,7 +102,7 @@ class AppTemplateServiceTest extends TestCase {
 	public function testAnApplicationIsCreatedFromTheTemplateUnderTheGivenName(): void {
 		$own = $this->template(3, 'alice');
 		$own->setManifestArray(['application' => ['slug' => 'cases', 'name' => 'Cases'], 'tables' => []]);
-		$this->mapper->method('findOwned')->with(3, 'alice')->willReturn($own);
+		$this->mapper->method('findUsableById')->with(3, 'alice')->willReturn($own);
 		$imported = [];
 		$this->importService->expects($this->exactly(2))->method('importNew')->willReturnCallback(static function (array $manifest, string $userId) use (&$imported): array {
 			$imported[] = [$manifest['application']['name'], $userId];
@@ -110,7 +116,7 @@ class AppTemplateServiceTest extends TestCase {
 	}
 
 	public function testNoApplicationIsCreatedFromSomeoneElsesTemplate(): void {
-		$this->mapper->method('findOwned')->willThrowException(new DoesNotExistException('none'));
+		$this->mapper->method('findUsableById')->willThrowException(new DoesNotExistException('none'));
 		$this->importService->expects($this->never())->method('importNew');
 
 		$this->expectException(NotFoundError::class);
@@ -121,6 +127,39 @@ class AppTemplateServiceTest extends TestCase {
 		$this->mapper->expects($this->once())->method('deleteByOwner')->with('alice')->willReturn(2);
 
 		$this->assertSame(2, $this->service->deleteForUser('alice'));
+	}
+
+	public function testAnAdminMakesATemplateInstanceWide(): void {
+		$template = $this->template(3, 'alice');
+		$this->mapper->method('findById')->with(3)->willReturn($template);
+		$this->mapper->expects($this->once())->method('update')->with($template)->willReturnArgument(0);
+
+		$this->assertTrue($this->service->setInstanceWide(3, 'admin', true)['instanceWide']);
+		$this->assertTrue($template->getInstanceWide());
+	}
+
+	public function testOnlyAnAdminMakesATemplateInstanceWide(): void {
+		$this->mapper->expects($this->never())->method('findById');
+		$this->mapper->expects($this->never())->method('update');
+
+		$this->expectException(PermissionError::class);
+		$this->service->setInstanceWide(3, 'alice', true);
+	}
+
+	public function testAnInstanceWideTemplateIsUsableByEveryoneButDeletedOnlyByItsOwner(): void {
+		$shared = $this->template(3, 'alice');
+		$shared->setInstanceWide(true);
+		$this->mapper->method('findUsable')->with('bob')->willReturn([$shared]);
+		$this->mapper->method('findUsableById')->with(3, 'bob')->willReturn($shared);
+		$this->mapper->method('findOwned')->willThrowException(new DoesNotExistException('none'));
+		$this->mapper->expects($this->never())->method('delete');
+		$this->importService->expects($this->once())->method('importNew')->with($shared->getManifestArray(), 'bob')
+			->willReturn(['context' => 14, 'plan' => [], 'tables' => [], 'menuSkipped' => []]);
+
+		$this->assertSame([['id' => 3, 'instanceWide' => true]], array_map(static fn (array $t): array => ['id' => $t['id'], 'instanceWide' => $t['instanceWide']], $this->service->findForUser('bob')));
+		$this->assertSame(14, $this->service->createApplication(3, 'bob')['context']);
+		$this->expectException(NotFoundError::class);
+		$this->service->delete(3, 'bob');
 	}
 
 	private function template(int $id, string $ownerId): AppTemplate {

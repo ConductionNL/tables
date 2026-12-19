@@ -21,6 +21,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setOwnerId(string $ownerId)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $createdAt)
+ * @method bool getInstanceWide()
+ * @method void setInstanceWide(bool $instanceWide)
  * @method string getManifest()
  * @method void setManifest(string $manifest)
  */
@@ -28,10 +30,12 @@ class AppTemplate extends Entity implements \JsonSerializable {
 	protected ?string $name = null;
 	protected ?string $ownerId = null;
 	protected ?int $createdAt = null;
+	protected ?bool $instanceWide = false;
 	protected ?string $manifest = null;
 
 	public function __construct() {
 		$this->addType('createdAt', 'integer');
+		$this->addType('instanceWide', 'boolean');
 	}
 
 	/**
@@ -52,7 +56,7 @@ class AppTemplate extends Entity implements \JsonSerializable {
 	/**
 	 * The template as listed: without its manifest.
 	 *
-	 * @return array{id: int, name: string, ownerId: string, createdAt: int}
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool}
 	 */
 	public function jsonSerialize(): array {
 		return [
@@ -60,6 +64,7 @@ class AppTemplate extends Entity implements \JsonSerializable {
 			'name' => (string)$this->getName(),
 			'ownerId' => (string)$this->getOwnerId(),
 			'createdAt' => (int)$this->getCreatedAt(),
+			'instanceWide' => (bool)$this->getInstanceWide(),
 		];
 	}
 }

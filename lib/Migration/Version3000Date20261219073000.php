@@ -20,8 +20,8 @@ use OCP\Migration\SimpleMigrationStep;
 use Override;
 
 #[CreateTable(table: 'tables_app_templates',
-	columns: ['id', 'name', 'owner_id', 'created_at', 'manifest'],
-	description: 'applications saved as templates: the manifest as JSON text, with name, owner and creation time for listing')
+	columns: ['id', 'name', 'owner_id', 'created_at', 'instance_wide', 'manifest'],
+	description: 'applications saved as templates: the manifest as JSON text, with name, owner, creation time and the instance-wide flag for listing')
 ]
 #[AddIndex(table: 'tables_app_templates', type: IndexType::INDEX, description: 'owner_id + created_at (tables_app_tpl_owner)')]
 class Version3000Date20261219073000 extends SimpleMigrationStep {
@@ -39,6 +39,7 @@ class Version3000Date20261219073000 extends SimpleMigrationStep {
 		$table->addColumn('name', Types::STRING, ['notnull' => true, 'length' => 200]);
 		$table->addColumn('owner_id', Types::STRING, ['notnull' => true, 'length' => 64]);
 		$table->addColumn('created_at', Types::BIGINT, ['notnull' => true, 'default' => 0]);
+		$table->addColumn('instance_wide', Types::BOOLEAN, ['notnull' => false, 'default' => false]);
 		$table->addColumn('manifest', Types::TEXT, ['notnull' => false]);
 		$table->setPrimaryKey(['id']);
 		$table->addIndex(['owner_id', 'created_at'], 'tables_app_tpl_owner');

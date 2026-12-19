@@ -21,7 +21,7 @@
 				<div v-for="template in appTemplates" :key="template.id" class="col-2 block space-R space-B">
 					<NcTile
 						:title="template.name"
-						:body="t('tables', 'Template with its tables, pages and menu.')"
+						:body="template.instanceWide ? t('tables', 'Template for everyone, with its tables, pages and menu.') : t('tables', 'Template with its tables, pages and menu.')"
 						:active="templateId === template.id"
 						:tabbable="true"
 						data-cy="createContextTemplate"
