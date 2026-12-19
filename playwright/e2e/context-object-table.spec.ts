@@ -99,7 +99,7 @@ test.describe('Object table widget', () => {
 		await expect(cards.first()).toContainText('Oak & Co')
 		await expect(cards.first().locator('img')).toHaveAttribute('src', logo)
 
-		await cards.nth(1).focus()
+		await cards.nth(1).getByRole('link', { name: 'Desk' }).focus()
 		await page.keyboard.press('Enter')
 		await expect(page).toHaveURL(new RegExp(`/application/${contextId}/page/${pageId}/row/\\d+$`))
 		await expect(page.locator('[data-cy="editRowModal"]').getByRole('textbox').first()).toHaveValue('Desk')
