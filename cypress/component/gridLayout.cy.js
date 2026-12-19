@@ -11,8 +11,10 @@ import {
 	applyNodePositions,
 	cloneGrid,
 	columnsForWidth,
+	contextPages,
 	gridToWidgets,
 	isBlank,
+	linkGroups,
 	nextFreeRow,
 	nodeTarget,
 	orderedNodeRelIds,
@@ -177,5 +179,35 @@ describe('grid layout', () => {
 
 		expect(updated[0]).to.equal(layout[0])
 		expect(updated[1]).to.deep.equal({ widgetId: 'w2', gridX: 0, gridY: 2, gridWidth: 12, gridHeight: 3 })
+	})
+
+	it('lists links pages with the grid pages, after the start page', () => {
+		const context = { pages: {
+			7: { id: 7, page_type: 'links', slug: 'links' },
+			3: { id: 3, page_type: 'grid', slug: 'cases' },
+			1: { id: 1, page_type: 'startpage', slug: 'dashboard' },
+			9: { id: 9, page_type: 'map', slug: 'map' },
+		} }
+
+		expect(contextPages(context).map(known => known.id)).to.deep.equal([1, 3, 7])
+	})
+
+	it('resolves the cards of a links page to the pages the reader can open', () => {
+		const context = { pages: {
+			1: { id: 1, page_type: 'startpage', slug: 'dashboard' },
+			3: { id: 3, page_type: 'grid', slug: 'cases' },
+		} }
+		const links = { id: 7, pageType: 'links', settings: { groups: [
+			{ caption: 'Work', cards: [
+				{ label: 'Cases', description: 'Open cases', page: 'cases' },
+				{ label: 'Hidden', page: 'secret' },
+			] },
+			{ caption: 'Gone', cards: [{ label: 'Hidden', page: 'secret' }] },
+		] } }
+
+		expect(linkGroups(links, context)).to.deep.equal([
+			{ caption: 'Work', cards: [{ label: 'Cases', description: 'Open cases', pageId: 3 }] },
+		])
+		expect(linkGroups({ settings: null }, context)).to.deep.equal([])
 	})
 })

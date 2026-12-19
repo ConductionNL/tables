@@ -28,7 +28,11 @@
 			<div :id="pagePanelId"
 				role="tabpanel"
 				:aria-labelledby="selectedPageId !== null ? pageTabId(selectedPageId) : undefined">
-				<GridPage v-if="activePage"
+				<LinksPage v-if="activePage && isLinksPage(activePage)"
+					:key="activePage.id"
+					:context="activeContext"
+					:page="activePage" />
+				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
 					:context="activeContext"
@@ -64,8 +68,9 @@ import { useTablesStore } from '../store/store.js'
 import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
+import LinksPage from '../modules/grid/LinksPage.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
+import { PAGE_TYPE_LINKS, contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
 import { getDialogBuilder } from '@nextcloud/dialogs'
@@ -77,6 +82,7 @@ export default {
 		ErrorMessage,
 		ContextPageBar,
 		GridPage,
+		LinksPage,
 		ContextPageForm,
 	},
 
@@ -158,6 +164,13 @@ export default {
 	},
 
 	methods: {
+		/**
+		 * @param {object} page a page as the API returns it
+		 * @return {boolean} whether it is a links page
+		 */
+		isLinksPage(page) {
+			return (page?.pageType ?? page?.page_type) === PAGE_TYPE_LINKS
+		},
 		pageTabId,
 		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'deleteContextPage']),
 		contextSignature() {
