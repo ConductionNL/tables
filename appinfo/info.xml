@@ -59,6 +59,7 @@ Have a good time and manage whatever you want.
 			<step>OCA\Tables\Migration\NewDbStructureRepairStep</step>
 			<step>OCA\Tables\Migration\DbRowSleeveSequence</step>
 			<step>OCA\Tables\Migration\FixApplicationNodesWithoutPermissions</step>
+			<step>OCA\Tables\Migration\RemoveLinksOfDeletedRows</step>
 		</post-migration>
 	</repair-steps>
 	<commands>

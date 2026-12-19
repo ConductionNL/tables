@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
@@ -20,8 +21,8 @@ use OCP\IDBConnection;
 class LinkMapper extends QBMapper {
 	protected string $table = 'tables_links';
 
-	/** Ids per delete statement; each id is used twice (source and target). */
-	public const DELETE_CHUNK = 400;
+	/** Ids per delete statement: one IN list each for source and target. */
+	public const DELETE_CHUNK = Application::MAX_IN_PARAMETERS;
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, Link::class);
@@ -78,7 +79,7 @@ class LinkMapper extends QBMapper {
 	/**
 	 * Removes every link that starts or ends at one of many objects of a type.
 	 * The ids go to the database in chunks, so a large table stays within the
-	 * parameter limits of every supported database.
+	 * IN list limit of every supported database.
 	 *
 	 * @param list<string> $ids
 	 * @return int the number of links removed
