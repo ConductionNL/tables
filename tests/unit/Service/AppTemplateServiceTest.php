@@ -15,6 +15,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\AppTemplateService;
+use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -24,14 +25,16 @@ use PHPUnit\Framework\TestCase;
 class AppTemplateServiceTest extends TestCase {
 	private AppTemplateMapper&MockObject $mapper;
 	private ManifestService&MockObject $manifestService;
+	private ManifestImportService&MockObject $importService;
 	private AppTemplateService $service;
 
 	protected function setUp(): void {
 		$this->mapper = $this->createMock(AppTemplateMapper::class);
 		$this->manifestService = $this->createMock(ManifestService::class);
+		$this->importService = $this->createMock(ManifestImportService::class);
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getTime')->willReturn(1766130000);
-		$this->service = new AppTemplateService($this->mapper, $this->manifestService, $timeFactory);
+		$this->service = new AppTemplateService($this->mapper, $this->manifestService, $this->importService, $timeFactory);
 	}
 
 	public function testSavingStoresTheManifestOfTheApplicationUnderTheUser(): void {
@@ -88,6 +91,30 @@ class AppTemplateServiceTest extends TestCase {
 			}
 		}
 		$this->assertSame(3, $this->service->delete(3, 'alice')['id']);
+	}
+
+	public function testAnApplicationIsCreatedFromTheTemplateUnderTheGivenName(): void {
+		$own = $this->template(3, 'alice');
+		$own->setManifestArray(['application' => ['slug' => 'cases', 'name' => 'Cases'], 'tables' => []]);
+		$this->mapper->method('findOwned')->with(3, 'alice')->willReturn($own);
+		$imported = [];
+		$this->importService->expects($this->exactly(2))->method('importNew')->willReturnCallback(static function (array $manifest, string $userId) use (&$imported): array {
+			$imported[] = [$manifest['application']['name'], $userId];
+			return ['context' => 12, 'plan' => [], 'tables' => [], 'menuSkipped' => []];
+		});
+
+		$this->assertSame(12, $this->service->createApplication(3, 'alice', ' Cases 2027 ')['context']);
+		$this->service->createApplication(3, 'alice');
+
+		$this->assertSame([['Cases 2027', 'alice'], ['Cases', 'alice']], $imported);
+	}
+
+	public function testNoApplicationIsCreatedFromSomeoneElsesTemplate(): void {
+		$this->mapper->method('findOwned')->willThrowException(new DoesNotExistException('none'));
+		$this->importService->expects($this->never())->method('importNew');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->createApplication(3, 'bob');
 	}
 
 	public function testTheTemplatesOfADeletedUserAreRemoved(): void {

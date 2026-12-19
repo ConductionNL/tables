@@ -89,6 +89,34 @@ class AppTemplateController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Create an application from a template
+	 *
+	 * Creates a new application owned by the user with the tables, pages, widgets and
+	 * menu of the template, and rows only when the template has them.
+	 *
+	 * @param int $templateId ID of the template
+	 * @param string|null $name Name of the new application; without it the name the template was saved with
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: Application created; `context` is its ID
+	 * 400: Too long a name, or the template no longer imports
+	 * 404: The user has no template with this ID
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 10, period: 60)]
+	public function createApplication(int $templateId, ?string $name = null): DataResponse {
+		try {
+			return new DataResponse($this->templateService->createApplication($templateId, $this->userId, $name));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Delete an application template
 	 *
 	 * Only the template is removed; applications made from it stay.

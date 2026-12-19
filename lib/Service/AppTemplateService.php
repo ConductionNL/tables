@@ -29,6 +29,7 @@ class AppTemplateService {
 	public function __construct(
 		private readonly AppTemplateMapper $mapper,
 		private readonly ManifestService $manifestService,
+		private readonly ManifestImportService $importService,
 		private readonly ITimeFactory $timeFactory,
 	) {
 	}
@@ -80,6 +81,26 @@ class AppTemplateService {
 	 */
 	public function manifest(int $templateId, string $userId): array {
 		return $this->findOwned($templateId, $userId)->getManifestArray();
+	}
+
+	/**
+	 * Creates an application of the user from a template: its tables, pages, widgets and
+	 * menu, and rows only when the template carries them. Without a name the application
+	 * is named as the one the template was saved from.
+	 *
+	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
+	 * @throws NotFoundError when the user has no template with that id
+	 * @throws BadRequestError when the name is too long or the manifest no longer imports
+	 * @throws InternalError
+	 * @throws Exception
+	 */
+	public function createApplication(int $templateId, string $userId, ?string $name = null): array {
+		$manifest = $this->manifest($templateId, $userId);
+		$name = TextHelper::title($name, 'an application');
+		if ($name !== null && is_array($manifest['application'] ?? null)) {
+			$manifest['application']['name'] = $name;
+		}
+		return $this->importService->importNew($manifest, $userId);
 	}
 
 	/**
