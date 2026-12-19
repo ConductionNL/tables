@@ -517,6 +517,26 @@ export function detailPageForTable(context, tableId) {
 }
 
 /**
+ * The title of a row: the value of the column the table shows as a card title, or else of
+ * its first text column. A row without one is called by its id.
+ *
+ * @param {object} row the row as api/2 returns it, with data as a list of {columnId, value}
+ * @param {Array} columns the columns of its table
+ * @param {number|null|undefined} titleColumnId the column the table shows as a card title
+ * @return {string} the title
+ */
+export function rowTitle(row, columns, titleColumnId) {
+	const column = (columns ?? []).find(column => column.id === titleColumnId)
+		?? (columns ?? []).find(column => column.type === 'text')
+		?? null
+	const cell = column ? (row?.data ?? []).find(cell => cell?.columnId === column.id) : null
+	const value = cell && cell.value !== null && cell.value !== undefined && cell.value !== ''
+		? String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
+		: ''
+	return value.trim() || t('tables', 'Row {id}', { id: row?.id })
+}
+
+/**
  * @param {object} page a page as the API returns it, or as listed in an application
  * @return {string} its title; the start page is called Home until it gets one, and any
  *                  other page without one goes by its slug

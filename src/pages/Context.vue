@@ -28,6 +28,13 @@
 			<div :id="pagePanelId"
 				role="tabpanel"
 				:aria-labelledby="selectedPageId !== null ? pageTabId(selectedPageId) : undefined">
+				<NcBreadcrumbs v-if="activePage && detailRow && !detailRowMissing"
+					class="context__breadcrumbs"
+					data-cy="detailPageBreadcrumbs">
+					<NcBreadcrumb :name="activeContext.name" :to="{ name: 'context', params: { contextId: activeContextId } }" />
+					<NcBreadcrumb :name="pageTitle(activePage)" :to="{ name: 'contextPage', params: { contextId: activeContextId, pageId: activePage.id } }" />
+					<NcBreadcrumb :name="detailRowTitle" data-cy="detailPageRowTitle" />
+				</NcBreadcrumbs>
 				<ErrorMessage v-if="activePage && detailRowMissing" :message="t('tables', 'This row could not be found')" />
 				<GridPage v-else-if="activePage"
 					ref="gridPage"
@@ -59,7 +66,7 @@
 <script>
 import MainModals from '../modules/modals/Modals.vue'
 import { mapState, mapActions } from 'pinia'
-import { NcIconSvgWrapper } from '@nextcloud/vue'
+import { NcBreadcrumb, NcBreadcrumbs, NcIconSvgWrapper } from '@nextcloud/vue'
 import { emit } from '@nextcloud/event-bus'
 import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import svgHelper from '../shared/components/ncIconPicker/mixins/svgHelper.js'
@@ -68,7 +75,7 @@ import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { contextPages, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
+import { contextPages, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
 import { useDataStore } from '../store/data.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
@@ -77,6 +84,8 @@ import { getDialogBuilder } from '@nextcloud/dialogs'
 export default {
 	components: {
 		MainModals,
+		NcBreadcrumb,
+		NcBreadcrumbs,
 		NcIconSvgWrapper,
 		ErrorMessage,
 		ContextPageBar,
@@ -108,7 +117,8 @@ export default {
 	},
 
 	computed: {
-		...mapState(useTablesStore, ['contexts', 'activeContextId', 'activeContext']),
+		...mapState(useTablesStore, ['contexts', 'activeContextId', 'activeContext', 'tables']),
+		...mapState(useDataStore, ['getColumns']),
 		// The page shown: the grid page in the route, else the start page
 		selectedPageId() {
 			if (this.$route.params.pageId) {
@@ -122,6 +132,15 @@ export default {
 		// The row the shown detail page is open on, as {tableId, rowId}; null on any other page
 		detailRowOfPage() {
 			return this.detailRow ? detailRowTarget(this.activePage, this.activeContext?.nodes, this.$route.params.rowId) : null
+		},
+		// The header of a detail page names its row by the table's card title column
+		detailRowTitle() {
+			if (!this.detailRow) {
+				return ''
+			}
+			const tableId = this.detailRow.tableId
+			const table = this.tables.find(table => table.id === tableId)
+			return rowTitle(this.detailRow, this.getColumns(false, tableId), table?.viewSettings?.cardTitleSource)
 		},
 	},
 
@@ -174,7 +193,8 @@ export default {
 
 	methods: {
 		pageTabId,
-		...mapActions(useDataStore, ['loadRowFromBE']),
+		pageTitle,
+		...mapActions(useDataStore, ['loadRowFromBE', 'loadColumnsFromBE']),
 		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'deleteContextPage']),
 		contextSignature() {
 			const ctx = this.activeContext
@@ -285,6 +305,10 @@ export default {
 			}
 			const target = detailRowTarget(page, this.activeContext?.nodes, this.$route.params.rowId)
 			const row = target ? await this.loadRowFromBE(target) : null
+			if (row) {
+				// The columns name the row in the header
+				await this.loadColumnsFromBE({ view: null, tableId: target.tableId }).catch(() => false)
+			}
 			if (page !== this.activePage) {
 				return
 			}
@@ -388,6 +412,11 @@ export default {
 </script>
 
 <style scoped lang="scss">
+.context__breadcrumbs {
+	margin-inline: calc(2 * var(--default-grid-baseline));
+	margin-block-end: calc(2 * var(--default-grid-baseline));
+}
+
 .context {
 	.row.first-row {
 		position: sticky;
