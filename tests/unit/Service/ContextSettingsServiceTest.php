@@ -14,7 +14,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use PHPUnit\Framework\MockObject\MockObject;
-use Test\TestCase;
+use PHPUnit\Framework\TestCase;
 
 class ContextSettingsServiceTest extends TestCase {
 	private ContextSettingMapper&MockObject $mapper;
@@ -149,5 +149,88 @@ class ContextSettingsServiceTest extends TestCase {
 		$this->mapper->expects($this->once())->method('deleteByContextId')->with(3)->willReturn(1);
 
 		$this->service->deleteForContext(3);
+	}
+
+	public function testExportCarriesTheSchemaAndTheValues(): void {
+		$this->mapper->method('findByContextId')->with(3)->willReturn($this->stored(self::SCHEMA, ['contact' => 'a@b.nl']));
+
+		$this->assertSame(['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl']], $this->service->export(3));
+	}
+
+	public function testExportOfAnApplicationWithoutSettingsIsEmpty(): void {
+		$this->mapper->method('findByContextId')->willReturn(null);
+
+		$this->assertSame(['schema' => [], 'values' => []], $this->service->export(3));
+	}
+
+	public static function invalidImports(): array {
+		return [
+			'not an object' => ['nope'],
+			'schema not an object' => [['schema' => 'x', 'values' => []]],
+			'value not declared' => [['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl', 'other' => 1]]],
+			'required value missing' => [['schema' => self::SCHEMA, 'values' => []]],
+			'value outside the enum' => [['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl', 'defaultView' => 'view_9']]],
+			'values without a schema' => [['values' => ['contact' => 'a@b.nl']]],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidImports
+	 */
+	public function testAnImportWhoseValuesDoNotMatchItsSchemaIsRefusedBeforeWriting(mixed $settings): void {
+		$this->allow(true, true);
+		$this->mapper->expects($this->never())->method('insert');
+		$this->mapper->expects($this->never())->method('update');
+		$this->mapper->expects($this->never())->method('deleteByContextId');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->import(3, $settings, 'manager');
+	}
+
+	public function testAManagerImportsSchemaAndValuesTogether(): void {
+		$this->allow(true, true);
+		$this->mapper->method('findByContextId')->willReturn(null);
+		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(function (ContextSetting $setting) {
+			$this->assertSame(3, $setting->getContextId());
+			$this->assertSame(self::SCHEMA, $setting->getSchemaArray());
+			$this->assertSame(['contact' => 'a@b.nl'], $setting->getValuesArray());
+			$this->assertSame('manager', $setting->getLastEditBy());
+			return $setting;
+		});
+
+		$this->service->import(3, ['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl']], 'manager');
+	}
+
+	public function testImportingEmptySettingsRemovesTheStoredOnes(): void {
+		$this->allow(true, true);
+		$this->mapper->expects($this->once())->method('deleteByContextId')->with(3);
+		$this->mapper->expects($this->never())->method('insert');
+
+		$this->service->import(3, ['schema' => [], 'values' => []], 'manager');
+	}
+
+	public function testAReaderCannotImportSettings(): void {
+		$this->allow(true, false);
+		$this->mapper->expects($this->never())->method('insert');
+		$this->mapper->expects($this->never())->method('update');
+
+		$this->expectException(PermissionError::class);
+		$this->service->import(3, ['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl']], 'reader');
+	}
+
+	public function testSomeoneWhoCannotSeeTheApplicationGets404OnImport(): void {
+		$this->allow(false, false);
+		$this->mapper->expects($this->never())->method('insert');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->import(3, ['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl']], 'stranger');
+	}
+
+	public function testRestoreStoresTheSettingsOfANewApplicationWithoutAPermissionLookup(): void {
+		$this->permissions->expects($this->never())->method('canManageContextById');
+		$this->mapper->method('findByContextId')->willReturn(null);
+		$this->mapper->expects($this->once())->method('insert')->willReturnArgument(0);
+
+		$this->service->restore(11, ['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl']], 'owner');
 	}
 }

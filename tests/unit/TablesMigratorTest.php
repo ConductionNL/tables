@@ -28,6 +28,7 @@ use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ContextSettingsService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\RowService;
@@ -72,6 +73,7 @@ class TablesMigratorTest extends TestCase {
 	private $contextService;
 	private $shareService;
 	private $menuService;
+	private ContextSettingsService&MockObject $contextSettingsService;
 
 	protected function setUp(): void {
 		$this->l10n = $this->createMock(IL10N::class);
@@ -98,6 +100,7 @@ class TablesMigratorTest extends TestCase {
 		$this->shareService = $this->createMock(ShareService::class);
 
 		$this->menuService = $this->createMock(MenuService::class);
+		$this->contextSettingsService = $this->createMock(ContextSettingsService::class);
 		$this->migrator = new TablesMigrator(
 			$this->l10n,
 			$this->tableMapper,
@@ -123,6 +126,7 @@ class TablesMigratorTest extends TestCase {
 			$this->shareService,
 			$this->menuService,
 			$this->createMock(IJobList::class),
+			$this->contextSettingsService,
 		);
 	}
 
@@ -192,6 +196,8 @@ class TablesMigratorTest extends TestCase {
 
 		$menu = [['parent' => null, 'title' => 'Site', 'displayTitle' => 'Site', 'icon' => null, 'description' => null, 'target' => ['url' => 'https://nextcloud.com']]];
 		$this->menuService->method('export')->with($context, 'user1')->willReturn($menu);
+		$settings = ['schema' => ['type' => 'object', 'properties' => ['city' => ['type' => 'string']]], 'values' => ['city' => 'Utrecht']];
+		$this->contextSettingsService->method('export')->with(3)->willReturn($settings);
 
 		$files = [];
 		$exportDestination->method('addFileContents')->willReturnCallback(static function (string $path, string $content) use (&$files): void {
@@ -202,6 +208,7 @@ class TablesMigratorTest extends TestCase {
 		$contexts = json_decode($files['contexts.json'], true);
 		$this->assertSame([$widget], $contexts[0]['pages'][5]['widgets']);
 		$this->assertSame($menu, $contexts[0]['menu']);
+		$this->assertSame($settings, $contexts[0]['settings']);
 	}
 
 	public function testExportCarriesTagCellsWithTheNameOfTheirTag(): void {

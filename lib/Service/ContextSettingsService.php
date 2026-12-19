@@ -84,6 +84,84 @@ class ContextSettingsService {
 	}
 
 	/**
+	 * The settings as an export of the application carries them. Preferences are personal
+	 * and never part of it.
+	 *
+	 * @return array{schema: array<string, mixed>, values: array<string, mixed>}
+	 * @throws InternalError
+	 */
+	public function export(int $contextId): array {
+		$setting = $this->find($contextId);
+		return [
+			'schema' => $setting?->getSchemaArray() ?? [],
+			'values' => $setting?->getValuesArray() ?? [],
+		];
+	}
+
+	/**
+	 * Checks exported settings before anything is written: the schema must be valid and the
+	 * values must match it.
+	 *
+	 * @return array{schema: array<string, mixed>, values: array<string, mixed>}
+	 * @throws BadRequestError
+	 */
+	public function validateImport(mixed $settings): array {
+		if (!is_array($settings) || !is_array($settings['schema'] ?? []) || !is_array($settings['values'] ?? [])) {
+			throw new BadRequestError('The settings of a scheme must hold a schema and values as objects');
+		}
+		/** @var array<string, mixed> $schema */
+		$schema = $settings['schema'] ?? [];
+		/** @var array<string, mixed> $values */
+		$values = $settings['values'] ?? [];
+		if ($schema !== []) {
+			$this->assertValidSchema($schema);
+		}
+		$this->assertValuesMatch($values, $schema);
+		return ['schema' => $schema, 'values' => $values];
+	}
+
+	/**
+	 * Replaces the settings of an application with imported ones, as its manager; empty
+	 * settings remove them.
+	 *
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 */
+	public function import(int $contextId, mixed $settings, string $userId): void {
+		$this->assertManager($contextId, $userId);
+		$this->store($contextId, $this->validateImport($settings), $userId);
+	}
+
+	/**
+	 * Stores the settings of an application that is being created by an import, inside its
+	 * transaction, where the importing user is the owner.
+	 *
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 */
+	public function restore(int $contextId, mixed $settings, string $userId): void {
+		$this->store($contextId, $this->validateImport($settings), $userId);
+	}
+
+	/**
+	 * @param array{schema: array<string, mixed>, values: array<string, mixed>} $settings
+	 * @throws InternalError
+	 */
+	private function store(int $contextId, array $settings, string $userId): void {
+		if ($settings['schema'] === [] && $settings['values'] === []) {
+			$this->deleteForContext($contextId);
+			return;
+		}
+		$setting = $this->find($contextId) ?? $this->newSetting($contextId);
+		$setting->setSettingsSchema(json_encode($settings['schema'], JSON_THROW_ON_ERROR));
+		$setting->setSettingValues(json_encode($settings['values'], JSON_THROW_ON_ERROR));
+		$setting->setLastEditBy($userId);
+		$this->save($setting);
+	}
+
+	/**
 	 * Removes the settings of an application; called inside the transaction that deletes it.
 	 *
 	 * @throws InternalError

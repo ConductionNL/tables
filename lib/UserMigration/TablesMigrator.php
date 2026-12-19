@@ -35,6 +35,7 @@ use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ContextSettingsService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\RowService;
@@ -97,6 +98,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		private ShareService $shareService,
 		private MenuService $menuService,
 		private IJobList $jobList,
+		private ContextSettingsService $contextSettingsService,
 	) {
 	}
 
@@ -137,7 +139,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 			$contexts = $this->contextMapper->findAll($uid);
 			$this->contextService->addWidgetsToPages($contexts);
 			$exportDestination->addFileContents(self::FILE_CONTEXTS, json_encode(array_map(
-				fn (Context $context): array => $context->jsonSerialize() + ['menu' => $this->menuService->export($context, $uid)],
+				fn (Context $context): array => $context->jsonSerialize() + ['menu' => $this->menuService->export($context, $uid), 'settings' => $this->contextSettingsService->export($context->getId())],
 				$contexts,
 			)));
 			$contextIds = array_map(fn ($c) => $c->getId(), $contexts);

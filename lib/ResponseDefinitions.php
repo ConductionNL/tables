@@ -366,6 +366,11 @@ namespace OCA\Tables;
  *   values: array<string, mixed>,
  * }
  *
+ * @psalm-type TablesContextPreferences = array{
+ *   contextId: int,
+ *   preferences: array<string, mixed>,
+ * }
+ *
  * @psalm-type TablesPage = array{
  *   id: int,
  *   contextId: int,

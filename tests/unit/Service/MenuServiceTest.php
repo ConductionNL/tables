@@ -31,6 +31,7 @@ use OCA\Tables\Helper\GroupHelper;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\MenuOrderEntry;
 use OCA\Tables\Model\MenuTarget;
+use OCA\Tables\Service\ContextPreferencesService;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\ContextSettingsService;
 use OCA\Tables\Service\GridWidgetTypes;
@@ -132,6 +133,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			$this->menuItemMapper,
 			$this->menuService,
 			$this->createMock(ContextSettingsService::class),
+			$this->createMock(ContextPreferencesService::class),
 		);
 		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper);
 	}

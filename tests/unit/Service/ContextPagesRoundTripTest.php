@@ -29,6 +29,7 @@ use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\MenuTarget;
 use OCA\Tables\Model\TableScheme;
 use OCA\Tables\Model\WidgetInput;
+use OCA\Tables\Service\ContextPreferencesService;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\ContextSettingsService;
 use OCA\Tables\Service\GridWidgetTypes;
@@ -109,6 +110,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			$menuItemMapper,
 			$this->menuService,
 			$this->createMock(ContextSettingsService::class),
+			$this->createMock(ContextPreferencesService::class),
 		);
 	}
 
