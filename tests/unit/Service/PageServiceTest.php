@@ -457,6 +457,20 @@ class PageServiceTest extends TestCase {
 		$this->assertSame([['id' => 31]], $this->service->delete(7, self::GRID_PAGE)['widgets']);
 	}
 
+	public function testDeleteRemovesTheActionsOpeningThePageInTheSameTransaction(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$start = clone $this->pages[self::START_PAGE];
+		$start->setActions('[{"id":"open","label":"Overview","icon":null,"kind":"open_page","settings":{"page":"overview"}},'
+			. '{"id":"home","label":"Home","icon":null,"kind":"open_page","settings":{"page":"dashboard"}}]');
+		$untouched = $this->page(9, Page::TYPE_GRID, 'other', 'Other');
+		$this->pageMapper->method('findByContextId')->with(7)->willReturn([$start, $untouched]);
+		$this->pageMapper->expects($this->once())->method('update')->with($start);
+
+		$this->service->delete(7, self::GRID_PAGE);
+
+		$this->assertSame(['home'], array_column($start->getActionsList(), 'id'));
+	}
+
 	public function testTheStartPageCannotBeDeleted(): void {
 		$this->pageMapper->expects($this->never())->method('deleteByPageId');
 		$this->expectException(BadRequestError::class);

@@ -4,7 +4,7 @@
 -->
 <template>
 	<div class="grid-page" :data-cy="isStartPage ? 'startPageGrid' : 'gridPage'">
-		<div v-if="showHeading || canEdit" class="grid-page__header">
+		<div v-if="showHeading || canEdit || (page.actions ?? []).length > 0" class="grid-page__header">
 			<div v-if="showHeading" class="grid-page__heading">
 				<h2 class="grid-page__title" data-cy="gridPageTitle">
 					<NamedIcon v-if="page.icon" :name="page.icon" :size="20" />
@@ -14,6 +14,10 @@
 					{{ page.description }}
 				</p>
 			</div>
+			<PageActions v-if="!isEditing"
+				:context="context"
+				:actions="page.actions ?? []"
+				class="grid-page__page-actions" />
 			<div v-if="canEdit" class="grid-page__actions">
 				<template v-if="isEditing">
 					<NcButton ref="addWidgetButton"
@@ -109,6 +113,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { mapActions, mapState } from 'pinia'
 import GridLevel from './GridLevel.vue'
 import AddWidget from '../modals/AddWidget.vue'
+import PageActions from './PageActions.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
@@ -121,6 +126,7 @@ import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
 export default {
 	name: 'GridPage',
 	components: {
+		PageActions,
 		NcActionButton,
 		NcActions,
 		NcButton,

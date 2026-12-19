@@ -612,6 +612,24 @@ export const useTablesStore = defineStore('store', {
 		},
 
 		/**
+		 * Replaces the actions of a page.
+		 *
+		 * @param {object} params parameters
+		 * @param {number} params.contextId id of the application
+		 * @param {number} params.pageId id of the page
+		 * @param {object[]} params.actions the actions
+		 * @return {Promise<object|null>} the page, or null when the actions could not be saved
+		 */
+		async setContextPageActions({ contextId, pageId, actions }) {
+			try {
+				return (await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/actions', { contextId, pageId }), { actions })).data.ocs.data
+			} catch (e) {
+				displayError(e, t('tables', 'Could not save the actions of the page.'))
+				return null
+			}
+		},
+
+		/**
 		 * @param {object} params parameters
 		 * @param {number} params.contextId id of the application
 		 * @param {number} params.pageId id of the page

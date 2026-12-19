@@ -37,6 +37,7 @@
 				resize="vertical"
 				rows="3"
 				data-cy="contextPageDescription" />
+			<PageActionsEditor v-if="page" v-model="actions" :context="context" />
 		</div>
 		<template #actions>
 			<NcButton variant="primary"
@@ -52,6 +53,7 @@
 <script>
 import { NcButton, NcDialog, NcTextArea, NcTextField } from '@nextcloud/vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
+import PageActionsEditor from './sections/PageActionsEditor.vue'
 import { isStartPage, pageSlugError } from '../grid/gridLayout.js'
 
 /**
@@ -66,6 +68,7 @@ export default {
 		NcDialog,
 		NcTextArea,
 		NcTextField,
+		PageActionsEditor,
 	},
 	props: {
 		showModal: {
@@ -74,6 +77,11 @@ export default {
 		},
 		// The page to edit; null for a new page
 		page: {
+			type: Object,
+			default: null,
+		},
+		// The application, for the pages an action can open
+		context: {
 			type: Object,
 			default: null,
 		},
@@ -90,6 +98,7 @@ export default {
 			icon: null,
 			slug: '',
 			description: '',
+			actions: [],
 		}
 	},
 	computed: {
@@ -102,6 +111,7 @@ export default {
 		},
 		canSubmit() {
 			return (this.isStartPage || this.title.trim() !== '') && this.slugError === null
+				&& this.actions.every(action => action.label.trim() !== '' && action.settings?.page)
 		},
 	},
 	watch: {
@@ -111,6 +121,7 @@ export default {
 				this.icon = this.page?.icon ?? null
 				this.slug = ''
 				this.description = this.page?.description ?? ''
+				this.actions = JSON.parse(JSON.stringify(this.page?.actions ?? []))
 			}
 		},
 	},
@@ -128,7 +139,11 @@ export default {
 			if (!this.page && slug !== '') {
 				data.slug = slug
 			}
-			this.$emit('submit', data)
+			// The actions have their own route; they go along only when they changed
+			const actions = this.page && JSON.stringify(this.actions) !== JSON.stringify(this.page.actions ?? [])
+				? this.actions.map(action => ({ ...action, label: action.label.trim() }))
+				: undefined
+			this.$emit('submit', data, actions)
 		},
 	},
 }
