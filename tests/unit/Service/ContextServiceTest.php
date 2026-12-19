@@ -1493,7 +1493,7 @@ final class ContextServiceTest extends TestCase {
 		$this->assertSame([
 			'Skipping page 1 of an imported scheme: an application has one start page',
 			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, tables, tabs',
-			'Skipping page 4 of an imported scheme: its type is not startpage or grid',
+			'Skipping page 4 of an imported scheme: its type is not startpage, grid or detail',
 			'Skipping page 5 of an imported scheme: 50 widgets past the limit of 100 widgets of a page',
 		], $warnings);
 	}

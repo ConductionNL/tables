@@ -149,6 +149,32 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame(json_encode($expected), json_encode($withoutIds($gridPages[0]['widgets'])));
 	}
 
+	public function testAnExportedDetailPageIsImportedBoundToItsTable(): void {
+		[$context, $relation] = $this->createContextWithGridPage();
+		$this->contextIds[] = $context->getId();
+		$detail = new Page();
+		$detail->setContextId($context->getId());
+		$detail->setPageType(Page::TYPE_DETAIL);
+		$detail->setSlug('project');
+		$detail->setTitle('Project');
+		$detail->setNodeRelId($relation->getId());
+		$this->pageMapper->insert($detail);
+
+		$exported = json_decode(json_encode(array_merge(
+			$this->contextMapper->findById($context->getId(), self::OWNER)->jsonSerialize(),
+			['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER))],
+		)), true);
+		$exported['nodes'][$relation->getId()]['node_id'] = 4242;
+
+		$imported = $this->service->importContext($exported, self::OWNER, [4242 => 4242], []);
+		$this->contextIds[] = $imported->getId();
+
+		$importedContext = $this->contextMapper->findById($imported->getId(), self::OWNER);
+		$detailPages = array_values(array_filter($importedContext->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_DETAIL));
+		$this->assertCount(1, $detailPages);
+		$this->assertSame(['project', 'Project', array_key_first($importedContext->getNodes())], [$detailPages[0]['slug'], $detailPages[0]['title'], $detailPages[0]['node_rel_id']]);
+	}
+
 	public function testAStartPageExportedWithoutWidgetsIsFilledOnImportAndOneWithAnEmptyListIsNot(): void {
 		[$context, $relation] = $this->createContextWithGridPage();
 		$exported = json_decode(json_encode(array_merge(
@@ -325,6 +351,13 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		]);
 		$notes = $this->insertGridPage($source->getId(), null, 'Notes');
 		$this->menuService->create($source->getId(), 'Notes', null, null, MenuTarget::fromArray(['pageId' => $notes->getId()]), self::OWNER);
+		$task = new Page();
+		$task->setContextId($source->getId());
+		$task->setPageType(Page::TYPE_DETAIL);
+		$task->setSlug('task');
+		$task->setTitle('Task');
+		$task->setNodeRelId($relationIds[4181]);
+		$this->pageMapper->insert($task);
 
 		$tableService = $this->createMock(TableService::class);
 		$tableService->method('find')->willReturnCallback(static fn (int $id): Table => self::withUuid(new Table(), $id, sprintf('00000001-0000-4000-8000-%012d', $id)));
@@ -338,6 +371,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			return $view;
 		});
 		$scheme = $this->withServices([TableService::class => $tableService, ViewService::class => $viewService], fn (): array => json_decode(json_encode($this->service->getScheme($source->getId(), self::OWNER)), true));
+		$exportedTask = array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'task'))[0];
+		$this->assertSame([Page::TYPE_DETAIL, 'table', '00000001-0000-4000-8000-000000004181'], [$exportedTask['page_type'], $exportedTask['targetType'], $exportedTask['targetUuid']]);
 		$this->assertSame(['targetType' => 'view', 'targetUuid' => '00000002-0000-4000-8000-000000004182'], array_diff_key(array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))[0]['widgets'][2]['source'], ['nodeRelId' => true]));
 		// the columns of the tables are not under test here
 		$scheme['tables'] = [['uuid' => '00000001-0000-4000-8000-000000004181', 'views' => [['uuid' => '00000002-0000-4000-8000-000000004182']]]];
@@ -365,7 +400,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 
 		$this->assertSame([], $preview['pages']['skipped']);
 		$this->assertSame(
-			[['update', Page::TYPE_STARTPAGE, 1, 0], ['add', Page::TYPE_GRID, 5, 2], ['add', Page::TYPE_GRID, 0, 0]],
+			[['update', Page::TYPE_STARTPAGE, 1, 0], ['add', Page::TYPE_GRID, 5, 2], ['add', Page::TYPE_GRID, 0, 0], ['add', Page::TYPE_DETAIL, 0, 0]],
 			array_map(static fn (array $page): array => [$page['action'], $page['pageType'], $page['widgetCount'], $page['unlinkedWidgetCount']], $preview['pages']['summary']),
 		);
 		$this->assertSame([], $preview['menu']['skipped']);
@@ -383,6 +418,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			[['header', null], ['data', $targetRelationIds[5181]], ['data', $targetRelationIds[5182]], ['data', null], ['data', null]],
 			array_map(static fn (array $widget): array => [$widget['type'], $widget['source']['nodeRelId'] ?? null], $byTitle['Overview']['widgets']),
 		);
+		$this->assertSame([Page::TYPE_DETAIL, 'task', $targetRelationIds[5181]], [$byTitle['Task']['page_type'], $byTitle['Task']['slug'], $byTitle['Task']['node_rel_id']]);
 		$notesId = $byTitle['Notes']['id'];
 		$this->assertSame('page_' . $notesId, $byTitle['Notes']['slug']);
 		$this->assertSame([['pageId' => $notesId]], array_column(array_values(array_filter($this->menuService->findAll($targetId, self::OWNER)['menu'], static fn (array $item): bool => $item['title'] === 'Notes')), 'target'));
@@ -477,6 +513,24 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		usort($gridPages, static fn (array $a, array $b): int => $a['id'] <=> $b['id']);
 		$this->assertSame(['reports', 'page_' . $gridPages[1]['id']], array_column($gridPages, 'title'));
 		$this->assertSame(array_column($gridPages, 'slug'), array_column($gridPages, 'title'));
+	}
+
+	public function testADetailPageWhoseTableIsNotInTheApplicationIsSkipped(): void {
+		$tableService = $this->createMock(TableService::class);
+		$tableService->method('findAll')->willReturn([]);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$this->contextIds[] = $target->getId();
+		$pages = [
+			['id' => 1, 'page_type' => Page::TYPE_DETAIL, 'slug' => 'task', 'title' => 'Task', 'targetType' => 'table', 'targetUuid' => '00000001-0000-4000-8000-000000004181'],
+			['id' => 2, 'page_type' => Page::TYPE_DETAIL, 'slug' => 'loose', 'title' => 'Loose'],
+		];
+
+		$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), ['pages' => $pages], self::OWNER));
+		$this->service->importScheme($target->getId(), 'Target', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, $preview['pages']['to']);
+
+		$this->assertSame([], $preview['pages']['summary']);
+		$this->assertSame(['the table of a detail page is not in the application', 'the table of a detail page is not in the application'], array_column($preview['pages']['skipped'], 'reason'));
+		$this->assertSame([], array_filter($this->contextMapper->findById($target->getId(), self::OWNER)->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_DETAIL));
 	}
 
 	public function testAGridPageNamedLikeTheStartPageIsANewPageAndItsMenuItemOpensIt(): void {
