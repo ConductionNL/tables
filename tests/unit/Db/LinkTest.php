@@ -40,4 +40,27 @@ class LinkTest extends TestCase {
 		$link->setSummary('not json');
 		$this->assertSame([], $link->getSummaryArray());
 	}
+
+	public function testTheApiFormLeavesTheHashesOut(): void {
+		$link = new Link();
+		$link->setId(7);
+		$link->setEnds('tables_row', '12', 'mail-message', '<abc@example.org>');
+		$link->setLinkType(Link::TYPE_CORRESPONDENCE);
+		$link->setSummary('{"subject":"Permit 12"}');
+		$link->setCreatedBy('jane');
+		$link->setCreatedAt('2026-12-19 05:00:00');
+
+		$this->assertSame([
+			'id' => 7,
+			'sourceType' => 'tables_row',
+			'sourceId' => '12',
+			'targetType' => 'mail-message',
+			'targetId' => '<abc@example.org>',
+			'linkType' => 'correspondence',
+			'note' => null,
+			'summary' => ['subject' => 'Permit 12'],
+			'createdBy' => 'jane',
+			'createdAt' => '2026-12-19 05:00:00',
+		], $link->jsonSerialize());
+	}
 }

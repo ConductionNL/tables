@@ -9,11 +9,15 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use JsonSerializable;
+use OCA\Tables\ResponseDefinitions;
 use OCP\AppFramework\Db\Entity;
 
 /**
  * One stored edge between two objects, named by type and id the way the server's
  * collaboration resources name them (`tables_row`, `file`, `deck-card`, `mail-message`).
+ *
+ * @psalm-import-type TablesLink from ResponseDefinitions
  *
  * @method getSourceType(): string
  * @method setSourceType(string $value): void
@@ -38,7 +42,7 @@ use OCP\AppFramework\Db\Entity;
  * @method getCreatedAt(): string
  * @method setCreatedAt(string $value): void
  */
-class Link extends Entity {
+class Link extends Entity implements JsonSerializable {
 	public const TYPE_RELATED = 'related';
 	public const TYPE_CORRESPONDENCE = 'correspondence';
 	public const TYPE_ATTACHMENT = 'attachment';
@@ -88,5 +92,25 @@ class Link extends Entity {
 	public function getSummaryArray(): array {
 		$summary = json_decode($this->getSummary() ?? '', true);
 		return is_array($summary) ? $summary : [];
+	}
+
+	/**
+	 * The link as the API returns it; the lookup hashes stay internal.
+	 *
+	 * @psalm-return TablesLink
+	 */
+	public function jsonSerialize(): array {
+		return [
+			'id' => $this->id,
+			'sourceType' => $this->sourceType ?? '',
+			'sourceId' => $this->sourceId ?? '',
+			'targetType' => $this->targetType ?? '',
+			'targetId' => $this->targetId ?? '',
+			'linkType' => $this->linkType ?? '',
+			'note' => $this->note,
+			'summary' => $this->getSummaryArray(),
+			'createdBy' => $this->createdBy ?? '',
+			'createdAt' => $this->createdAt ?? '',
+		];
 	}
 }
