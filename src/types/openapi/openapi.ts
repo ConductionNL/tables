@@ -1485,6 +1485,8 @@ export type components = {
                 readonly [key: string]: Record<string, never>;
             };
             readonly url: string | null;
+            /** @enum {string} */
+            readonly direction: "outgoing" | "incoming";
             readonly createdBy: string;
             readonly createdAt: string;
         };

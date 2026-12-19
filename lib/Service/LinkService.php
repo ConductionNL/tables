@@ -40,6 +40,9 @@ class LinkService {
 	}
 
 	/**
+	 * The links of a row from both ends: the ones it starts, and the ones that
+	 * point at it from an object this reader may open.
+	 *
 	 * @return Link[]
 	 * @throws NotFoundError
 	 * @throws PermissionError
@@ -51,14 +54,33 @@ class LinkService {
 			throw new PermissionError('Cannot read the links of row ' . $rowId);
 		}
 		try {
-			$links = $this->linkMapper->findBySource(self::ROW_TYPE, (string)$rowId);
+			$outgoing = $this->linkMapper->findBySource(self::ROW_TYPE, (string)$rowId);
+			$incoming = $this->linkMapper->findByTarget(self::ROW_TYPE, (string)$rowId);
 		} catch (Exception $e) {
 			throw new InternalError($e->getMessage());
 		}
-		// Every reader of the row sees each link with its summary; the URL
-		// only when this reader may open the other end.
-		foreach ($links as $link) {
+		// Every reader of the row sees each of its own links with the summary;
+		// the URL only when this reader may open the other end.
+		$links = [];
+		foreach ($outgoing as $link) {
+			$link->setDirection(Link::DIRECTION_OUTGOING);
 			$link->setOpenUrl($this->linkTargets->openUrl((string)$link->getTargetType(), (string)$link->getTargetId(), $userId));
+			$links[] = $link;
+		}
+		// A link made from another object carries the summary of this row, not
+		// of the object it starts at, so it is listed only to a reader who may
+		// open that object; for anyone else it stays hidden, in the count too.
+		foreach ($incoming as $link) {
+			if ($link->getSourceType() === self::ROW_TYPE && $link->getSourceId() === (string)$rowId) {
+				continue;
+			}
+			$url = $this->linkTargets->openUrl((string)$link->getSourceType(), (string)$link->getSourceId(), $userId);
+			if ($url === null) {
+				continue;
+			}
+			$link->setDirection(Link::DIRECTION_INCOMING);
+			$link->setOpenUrl($url);
+			$links[] = $link;
 		}
 		return $links;
 	}

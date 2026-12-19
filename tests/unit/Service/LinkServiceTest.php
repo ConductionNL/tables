@@ -81,6 +81,51 @@ class LinkServiceTest extends TestCase {
 		$this->assertSame(2, $this->service->countForRow(12, 'alice'));
 	}
 
+	private function rowLink(string $sourceId, string $targetId): Link {
+		$link = new Link();
+		$link->setEnds('tables_row', $sourceId, 'tables_row', $targetId);
+		return $link;
+	}
+
+	public function testARowListsTheRowsThatLinkToItWithAUrlToTheirRow(): void {
+		$this->grant(true, false);
+		$outgoing = $this->rowLink('12', '30');
+		$incoming = $this->rowLink('31', '12');
+		$this->linkMapper->expects($this->once())->method('findBySource')->with('tables_row', '12')->willReturn([$outgoing]);
+		$this->linkMapper->expects($this->once())->method('findByTarget')->with('tables_row', '12')->willReturn([$incoming]);
+		$this->linkTargets->method('openUrl')
+			->willReturnCallback(fn (string $type, string $id, string $userId) => 'https://cloud/row/' . $id);
+
+		$links = $this->service->findForRow(12, 'alice');
+
+		$this->assertSame([$outgoing, $incoming], $links);
+		$this->assertSame(['outgoing', 'https://cloud/row/30'], [$links[0]->jsonSerialize()['direction'], $links[0]->jsonSerialize()['url']]);
+		$this->assertSame(['incoming', 'https://cloud/row/31'], [$links[1]->jsonSerialize()['direction'], $links[1]->jsonSerialize()['url']], 'an incoming link opens the object it starts at');
+	}
+
+	public function testALinkFromAnObjectTheReaderCannotOpenIsHiddenAndNotCounted(): void {
+		$this->grant(true, false);
+		$hidden = $this->rowLink('31', '12');
+		$shown = $this->rowLink('32', '12');
+		$this->linkMapper->method('findBySource')->willReturn([]);
+		$this->linkMapper->method('findByTarget')->willReturn([$hidden, $shown]);
+		$this->linkTargets->method('openUrl')
+			->willReturnCallback(fn (string $type, string $id, string $userId) => $id === '32' ? 'https://cloud/row/32' : null);
+
+		$this->assertSame([$shown], $this->service->findForRow(12, 'alice'));
+		$this->assertSame(1, $this->service->countForRow(12, 'alice'));
+	}
+
+	public function testALinkOfARowToItselfIsListedOnce(): void {
+		$this->grant(true, false);
+		$self = $this->rowLink('12', '12');
+		$this->linkMapper->method('findBySource')->willReturn([$self]);
+		$this->linkMapper->method('findByTarget')->willReturn([$self]);
+		$this->linkTargets->method('openUrl')->willReturn('https://cloud/row/12');
+
+		$this->assertSame(1, $this->service->countForRow(12, 'alice'));
+	}
+
 	public function testSomeoneWithoutReadAccessGetsNoCount(): void {
 		$this->grant(false, false);
 		$this->linkMapper->expects($this->never())->method('findBySource');
@@ -92,6 +137,7 @@ class LinkServiceTest extends TestCase {
 	public function testSomeoneWithoutReadAccessListsNothing(): void {
 		$this->grant(false, false);
 		$this->linkMapper->expects($this->never())->method('findBySource');
+		$this->linkMapper->expects($this->never())->method('findByTarget');
 
 		$this->expectException(PermissionError::class);
 		$this->service->findForRow(12, 'alice');

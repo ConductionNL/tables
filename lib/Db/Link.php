@@ -54,6 +54,8 @@ class Link extends Entity implements JsonSerializable {
 	public const TYPE_CORRESPONDENCE = 'correspondence';
 	public const TYPE_ATTACHMENT = 'attachment';
 	public const TYPE_PARENT = 'parent';
+	public const DIRECTION_OUTGOING = 'outgoing';
+	public const DIRECTION_INCOMING = 'incoming';
 	public const LINK_TYPES = [self::TYPE_RELATED, self::TYPE_CORRESPONDENCE, self::TYPE_ATTACHMENT, self::TYPE_PARENT];
 
 	protected ?string $sourceType = null;
@@ -120,6 +122,20 @@ class Link extends Entity implements JsonSerializable {
 		return $this->openUrl;
 	}
 
+	/**
+	 * Whether the link was listed from its source (outgoing) or from its
+	 * target (incoming). Not stored.
+	 */
+	private string $direction = self::DIRECTION_OUTGOING;
+
+	public function setDirection(string $direction): void {
+		$this->direction = $direction;
+	}
+
+	public function getDirection(): string {
+		return $this->direction;
+	}
+
 	public function jsonSerialize(): array {
 		return [
 			'id' => $this->id,
@@ -131,6 +147,7 @@ class Link extends Entity implements JsonSerializable {
 			'note' => $this->note,
 			'summary' => $this->getSummaryArray(),
 			'url' => $this->openUrl,
+			'direction' => $this->direction,
 			'createdBy' => $this->createdBy ?? '',
 			'createdAt' => $this->createdAt ?? '',
 		];

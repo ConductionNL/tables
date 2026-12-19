@@ -116,6 +116,7 @@ namespace OCA\Tables;
  * 	note: ?string,
  * 	summary: array<string, mixed>,
  * 	url: ?string,
+ * 	direction: 'outgoing'|'incoming',
  * 	createdBy: string,
  * 	createdAt: string,
  * }
