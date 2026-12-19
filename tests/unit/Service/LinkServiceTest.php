@@ -124,4 +124,25 @@ class LinkServiceTest extends TestCase {
 		$this->expectException(NotFoundError::class);
 		$this->service->delete(6, 'alice');
 	}
+
+	public function testALinkOfAnotherRowIsNotFoundThroughThisRow(): void {
+		$this->grant(true, true);
+		$link = new Link();
+		$link->setEnds('tables_row', '12', 'deck-card', '7');
+		$this->linkMapper->method('find')->with(5)->willReturn($link);
+		$this->linkMapper->expects($this->never())->method('delete');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->delete(5, 'alice', 13);
+	}
+
+	public function testALinkOfTheNamedRowIsRemoved(): void {
+		$this->grant(true, true);
+		$link = new Link();
+		$link->setEnds('tables_row', '12', 'deck-card', '7');
+		$this->linkMapper->method('find')->with(5)->willReturn($link);
+		$this->linkMapper->expects($this->once())->method('delete')->with($link)->willReturn($link);
+
+		$this->assertSame($link, $this->service->delete(5, 'alice', 12));
+	}
 }

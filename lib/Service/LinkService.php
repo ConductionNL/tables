@@ -92,11 +92,14 @@ class LinkService {
 	/**
 	 * Removes one link of a row.
 	 *
+	 * A route that names the row passes it as $rowId: a link of another row is then
+	 * not found, so a node route cannot reach links of rows outside the node.
+	 *
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws InternalError
 	 */
-	public function delete(int $linkId, string $userId): Link {
+	public function delete(int $linkId, string $userId, ?int $rowId = null): Link {
 		try {
 			$link = $this->linkMapper->find($linkId);
 		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
@@ -106,6 +109,9 @@ class LinkService {
 		}
 		if ($link->getSourceType() !== self::ROW_TYPE) {
 			throw new NotFoundError('Link ' . $linkId . ' does not start at a row');
+		}
+		if ($rowId !== null && $link->getSourceId() !== (string)$rowId) {
+			throw new NotFoundError('Link ' . $linkId . ' does not belong to row ' . $rowId);
 		}
 		$this->assertCanUpdateRow((int)$link->getSourceId(), $userId);
 		try {
