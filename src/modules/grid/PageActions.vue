@@ -30,17 +30,22 @@
 </template>
 
 <script>
+import axios from '@nextcloud/axios'
+import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
+import { generateOcsUrl } from '@nextcloud/router'
 import { NcActionButton, NcActions, NcButton } from '@nextcloud/vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { contextPages } from './gridLayout.js'
+import { NODE_TYPE_TABLE } from '../../shared/constants.ts'
 
 // More actions than this collapse into a menu
 const MAX_BUTTONS = 3
 
 /**
  * The actions of a page as buttons. An action opening a page names it by slug; a page
- * the user cannot see is not in the application, so its action is left out.
+ * the user cannot see is not in the application, so its action is left out. An action
+ * setting a value shows only when the page is opened with a row.
  */
 export default {
 	name: 'PageActions',
@@ -60,12 +65,26 @@ export default {
 			default: () => [],
 		},
 	},
+	emits: ['done'],
 	computed: {
 		pagesBySlug() {
 			return Object.fromEntries(contextPages(this.context).map(page => [page.slug, page]))
 		},
+		// A set value action needs the row the page is opened with
+		rowId() {
+			const rowId = Number(this.$route?.params?.rowId)
+			return Number.isInteger(rowId) && rowId > 0 ? rowId : null
+		},
 		runnable() {
-			return this.actions.filter(action => action.kind === 'open_page' && this.pagesBySlug[action.settings?.page])
+			return this.actions.filter(action => {
+				if (action.kind === 'open_page') {
+					return !!this.pagesBySlug[action.settings?.page]
+				}
+				if (action.kind === 'set_value') {
+					return this.rowId !== null && !!this.context.nodes?.[action.settings?.nodeRelId]
+				}
+				return false
+			})
 		},
 		shown() {
 			return this.runnable.length > MAX_BUTTONS ? this.runnable.slice(0, MAX_BUTTONS - 1) : this.runnable
@@ -76,9 +95,34 @@ export default {
 	},
 	methods: {
 		t,
-		run(action) {
+		async run(action) {
+			if (action.kind === 'set_value') {
+				await this.setValue(action)
+				return
+			}
 			const page = this.pagesBySlug[action.settings.page]
 			this.$router.push({ name: 'contextPage', params: { contextId: this.context.id, pageId: page.id } })
+		},
+		/**
+		 * Writes one value of the current row through the rows route, so its permission
+		 * checks apply.
+		 *
+		 * @param {object} action the action
+		 */
+		async setValue(action) {
+			const node = this.context.nodes[action.settings.nodeRelId]
+			const collection = node.node_type === NODE_TYPE_TABLE ? 'tables' : 'views'
+			try {
+				await axios.put(generateOcsUrl('/apps/tables/api/2/{collection}/{nodeId}/rows/{rowId}', { collection, nodeId: node.node_id, rowId: this.rowId }), {
+					data: [{ columnId: action.settings.columnId, value: action.settings.value }],
+				})
+				showSuccess(t('tables', '{label}: done', { label: action.label }))
+				this.$emit('done', action)
+			} catch (e) {
+				showError(e.response?.status === 403
+					? t('tables', 'You may not change this row.')
+					: t('tables', 'Could not run {label}.', { label: action.label }))
+			}
 		},
 	},
 }

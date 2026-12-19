@@ -103,3 +103,66 @@ test.describe('Page actions: open page', () => {
 		await asManager.dispose()
 	})
 })
+
+test.describe('Page actions: set value', () => {
+	test('a manager sets a value of the open row; a reader is refused by the rows route', async ({ browser, playwright, baseURL }) => {
+		const admin = await playwright.request.newContext({ baseURL })
+		const manager = await createRandomUser(admin)
+		const reader = await createRandomUser(admin)
+		const asManager = await playwright.request.newContext({ baseURL })
+		// the api/1 routes want a logged-in session
+		const managerContext = await browser.newContext({ baseURL })
+		const managerPage = await managerContext.newPage()
+		await login(managerPage, manager)
+		const v1 = managerPage.request
+
+		const table = await (await ocsRequest(v1, manager, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'Cases' } })).json()
+		const column = await (await ocsRequest(v1, manager, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${table.id}/columns`, data: { title: 'Status', type: 'text', subtype: 'line', mandatory: false } })).json()
+		const row = await (await ocsRequest(v1, manager, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${table.id}/rows`, data: { data: { [column.id]: 'open' } } })).json()
+		const app = await ocsData(asManager, manager, 'POST', API, { name: 'Cases', iconName: 'star', description: '', nodes: [{ id: table.id, type: 0, permissions: 1 }] })
+		await ocsRequest(asManager, manager, {
+			method: 'POST',
+			url: '/index.php/apps/tables/api/1/shares',
+			data: { nodeId: app.id, nodeType: 'context', receiver: reader.userId, receiverType: 'user', permissionRead: true, displayMode: 2 },
+		})
+		const nodeRelId = Number(Object.keys((await ocsData(asManager, manager, 'GET', `${API}/${app.id}`)).nodes)[0])
+		const casePage = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Case', slug: 'case' })
+		await ocsData(asManager, manager, 'PUT', `${API}/${app.id}/pages/${casePage.id}/actions`, {
+			actions: [{ id: 'done', label: 'Mark as done', icon: null, kind: 'set_value', settings: { nodeRelId, columnId: column.id, value: 'done' } }],
+		})
+
+		const readCell = async () => {
+			const res = await ocsRequest(v1, manager, { method: 'GET', url: `/index.php/apps/tables/api/1/rows/${row.id}` })
+			return (await res.json()).data.find((cell: { columnId: number }) => cell.columnId === column.id)?.value
+		}
+
+		for (const [user, expected] of [[reader, 'open'], [manager, 'done']] as const) {
+			const context = await browser.newContext({ baseURL, viewport: { width: 360, height: 800 } })
+			const page = await context.newPage()
+			await login(page, user)
+			await page.goto(`/index.php/apps/tables/#/application/${app.id}/page/${casePage.id}/row/${row.id}`)
+			const button = page.locator('[data-cy="pageAction-done"]')
+			await expect(button).toBeVisible({ timeout: 30000 })
+			await button.focus()
+			await page.keyboard.press('Enter')
+			await expect(page.getByText(user === reader ? 'You may not change this row.' : 'Mark as done: done')).toBeVisible()
+			await page.screenshot({ path: `screenshots/proto-3454/set-value-${user === reader ? 'reader' : 'manager'}-360.png` })
+			expect(await readCell()).toBe(expected)
+			await context.close()
+		}
+
+		// without a row the action is not offered
+		const context = await browser.newContext({ baseURL })
+		const page = await context.newPage()
+		await login(page, manager)
+		await page.goto(`/index.php/apps/tables/#/application/${app.id}/page/${casePage.id}`)
+		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
+		await expect(page.locator('[data-cy="pageAction-done"]')).toHaveCount(0)
+		await context.close()
+
+		await managerContext.close()
+		for (const c of [admin, asManager]) {
+			await c.dispose()
+		}
+	})
+})
