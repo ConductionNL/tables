@@ -74,10 +74,12 @@ class ManifestController extends AOCSController {
 	 * and views by technical name). An item on the instance but not in the manifest is
 	 * `absent`; an item that cannot be applied, such as a column whose type differs, is
 	 * `refuse` with a reason. `relations` lists relation columns whose target table is
-	 * neither in the manifest nor in the application.
+	 * neither in the manifest nor in the application. With `delete`, `absent` items would be
+	 * deleted and `breaks` lists the relation columns that would lose their target.
 	 *
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param bool $delete whether the import would delete what the manifest lacks
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -88,9 +90,9 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function preview(int $contextId, array $manifest): DataResponse {
+	public function preview(int $contextId, array $manifest, bool $delete = false): DataResponse {
 		try {
-			return new DataResponse($this->importService->preview($contextId, $manifest, $this->userId));
+			return new DataResponse($this->importService->preview($contextId, $manifest, $this->userId, $delete));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -108,11 +110,14 @@ class ManifestController extends AOCSController {
 	 * Creates the tables, columns, views and pages that are missing and updates the ones that
 	 * changed, matched by slug and technical name, in one transaction. The menu takes the
 	 * manifest's items in its order, followed by the items the manifest does not have.
-	 * Existing ids are kept and nothing is deleted. A manifest the preview refuses an item of
-	 * is not applied.
+	 * Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables,
+	 * columns, views, pages and menu items the manifest lacks are deleted in the same
+	 * transaction, with what depends on them. A manifest the preview refuses an item of is
+	 * not applied.
 	 *
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param bool $delete whether to delete what the manifest lacks
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -123,9 +128,9 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function import(int $contextId, array $manifest): DataResponse {
+	public function import(int $contextId, array $manifest, bool $delete = false): DataResponse {
 		try {
-			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId));
+			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId, $delete));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {

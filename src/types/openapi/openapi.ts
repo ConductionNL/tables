@@ -933,7 +933,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a manifest into an application
-         * @description A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application.
+         * @description A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target.
          */
         readonly post: operations["manifest-preview"];
         readonly delete?: never;
@@ -953,7 +953,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a manifest into an application
-         * @description Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept and nothing is deleted. A manifest the preview refuses an item of is not applied.
+         * @description Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them. A manifest the preview refuses an item of is not applied.
          */
         readonly post: operations["manifest-import"];
         readonly delete?: never;
@@ -8334,6 +8334,11 @@ export interface operations {
                     readonly manifest: {
                         readonly [key: string]: Record<string, never>;
                     };
+                    /**
+                     * @description whether the import would delete what the manifest lacks
+                     * @default false
+                     */
+                    readonly delete?: boolean;
                 };
             };
         };
@@ -8453,6 +8458,11 @@ export interface operations {
                     readonly manifest: {
                         readonly [key: string]: Record<string, never>;
                     };
+                    /**
+                     * @description whether to delete what the manifest lacks
+                     * @default false
+                     */
+                    readonly delete?: boolean;
                 };
             };
         };

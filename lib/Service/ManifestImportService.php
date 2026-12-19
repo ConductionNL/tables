@@ -56,10 +56,12 @@ class ManifestImportService {
 	}
 
 	/**
-	 * The dry run of importing a manifest into an application.
+	 * The dry run of importing a manifest into an application. With `$delete`, `absent`
+	 * items would be deleted, and `breaks` lists the relation columns of the application
+	 * that point at a table or view the import would delete.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}
+	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, breaks?: list<array{table: string, column: string, target: string}>}
 	 * @throws BadRequestError when the manifest does not match the manifest schema
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError
@@ -67,8 +69,8 @@ class ManifestImportService {
 	 * @throws MultipleObjectsReturnedException
 	 * @throws Exception
 	 */
-	public function preview(int $contextId, array $manifest, string $userId): array {
-		return $this->plan($contextId, $manifest, $userId)['plan'];
+	public function preview(int $contextId, array $manifest, string $userId, bool $delete = false): array {
+		return $this->plan($contextId, $manifest, $userId, $delete)['plan'];
 	}
 
 	/**
@@ -132,7 +134,9 @@ class ManifestImportService {
 	 * Imports a manifest into an application: creates the tables, columns, views and pages
 	 * that are missing and updates the ones that changed, in one transaction, keeping the
 	 * ids of existing items. The menu takes the manifest's items in its order, followed by
-	 * the items the manifest does not have. Nothing is deleted. A plan with a refused item
+	 * the items the manifest does not have. Nothing is deleted unless `$delete` is given: then
+	 * the `absent` tables, columns, views, pages and menu items go in the same transaction,
+	 * with the widgets, menu items and nodes that depend on them. A plan with a refused item
 	 * is not applied.
 	 *
 	 * @param array<string, mixed> $manifest
@@ -145,8 +149,8 @@ class ManifestImportService {
 	 * @throws MultipleObjectsReturnedException
 	 * @throws Exception
 	 */
-	public function import(int $contextId, array $manifest, string $userId): array {
-		['plan' => $plan, 'ids' => $ids, 'manifest' => $manifest, 'currentMenu' => $currentMenu] = $this->plan($contextId, $manifest, $userId);
+	public function import(int $contextId, array $manifest, string $userId, bool $delete = false): array {
+		['plan' => $plan, 'ids' => $ids, 'manifest' => $manifest, 'currentMenu' => $currentMenu] = $this->plan($contextId, $manifest, $userId, $delete);
 		$refused = [];
 		foreach ($plan['tables'] as $table) {
 			if ($table['action'] === self::REFUSE) {
@@ -211,7 +215,10 @@ class ManifestImportService {
 			}
 			$nodeRelIdOf = $this->nodeRelIdResolver($contextId, $manifest['nodes'], $tableIds, $viewIds, $userId);
 			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf);
-			$menuSkipped = $this->importMenu($contextId, $manifest['menu'], $plan['menu'], $currentMenu, $pageIds, $nodeRelIdOf, $userId);
+			$menuSkipped = $this->importMenu($contextId, $manifest['menu'], $plan['menu'], $delete ? [] : $currentMenu, $pageIds, $nodeRelIdOf, $userId, $delete);
+			if ($delete) {
+				$this->deleteAbsent($contextId, $plan, $ids, $userId);
+			}
 			$this->db->commit();
 		} catch (\Throwable $e) {
 			$this->db->rollBack();
@@ -304,6 +311,43 @@ class ManifestImportService {
 	}
 
 	/**
+	 * Deletes what the plan lists as `absent`: views and columns of the tables that stay,
+	 * then the tables, then the pages. Deleting a table or view also removes its widget
+	 * sources, page contents, menu items and node in the application.
+	 *
+	 * @param array<string, mixed> $plan
+	 * @param array<string, mixed> $ids the ids of the application's items by slug and technical name
+	 * @throws Exception
+	 */
+	private function deleteAbsent(int $contextId, array $plan, array $ids, string $userId): void {
+		foreach ($plan['tables'] as $table) {
+			if ($table['action'] === self::ABSENT) {
+				continue;
+			}
+			foreach ($table['views'] ?? [] as $view) {
+				if ($view['action'] === self::ABSENT) {
+					$this->viewService->delete($ids['views'][$table['slug']][$view['technicalName']], $userId);
+				}
+			}
+			foreach ($table['columns'] ?? [] as $column) {
+				if ($column['action'] === self::ABSENT) {
+					$this->columnService->delete($ids['columns'][$table['slug']][$column['technicalName']], false, $userId);
+				}
+			}
+		}
+		foreach ($plan['tables'] as $table) {
+			if ($table['action'] === self::ABSENT) {
+				$this->tableService->delete($ids['tables'][$table['slug']], $userId);
+			}
+		}
+		foreach ($plan['pages'] as $page) {
+			if ($page['action'] === self::ABSENT) {
+				$this->pageService->delete($contextId, $ids['pages'][$page['slug']]);
+			}
+		}
+	}
+
+	/**
 	 * Saves the menu of the manifest when the plan creates or changes an item: the
 	 * manifest's items in their order, then the items of the application the manifest does
 	 * not have, at the top level. A target is a page by slug, a table by slug or a view by
@@ -319,9 +363,9 @@ class ManifestImportService {
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function importMenu(int $contextId, array $menu, array $menuPlan, array $current, array $pageIds, \Closure $nodeRelIdOf, string $userId): array {
+	private function importMenu(int $contextId, array $menu, array $menuPlan, array $current, array $pageIds, \Closure $nodeRelIdOf, string $userId, bool $delete = false): array {
 		$actions = array_column($menuPlan, 'action');
-		if (!in_array(self::CREATE, $actions, true) && !in_array(self::CHANGE, $actions, true)) {
+		if (!in_array(self::CREATE, $actions, true) && !in_array(self::CHANGE, $actions, true) && !($delete && in_array(self::ABSENT, $actions, true))) {
 			return [];
 		}
 		$targetKey = static function (array $target): string {
@@ -510,12 +554,62 @@ class ManifestImportService {
 	 * @param array<string, mixed> $manifest
 	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
 	 */
-	private function plan(int $contextId, array $manifest, string $userId): array {
+	private function plan(int $contextId, array $manifest, string $userId, bool $delete = false): array {
 		$manifest = $this->validated($manifest);
 		['manifest' => $current, 'ids' => $ids] = $this->manifestService->exportWithIds($contextId, $userId);
 		$current = json_decode(json_encode($current, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+		$plan = $this->planAgainst($current, $manifest);
+		if ($delete) {
+			$plan['breaks'] = self::brokenRelations($current['tables'], $plan['tables']);
+		}
 
-		return ['ids' => $ids, 'manifest' => $manifest, 'currentMenu' => $current['menu'], 'plan' => $this->planAgainst($current, $manifest)];
+		return ['ids' => $ids, 'manifest' => $manifest, 'currentMenu' => $current['menu'], 'plan' => $plan];
+	}
+
+	/**
+	 * Relation columns of the application that stay but point at a table or view the plan
+	 * deletes.
+	 *
+	 * @param list<array<string, mixed>> $current the application's tables as the export gives them
+	 * @param list<array<string, mixed>> $tablePlan
+	 * @return list<array{table: string, column: string, target: string}>
+	 */
+	private static function brokenRelations(array $current, array $tablePlan): array {
+		$deleted = [];
+		$deletedColumns = [];
+		foreach ($tablePlan as $table) {
+			if ($table['action'] === self::ABSENT) {
+				$deleted[] = $table['slug'];
+				continue;
+			}
+			foreach ($table['views'] ?? [] as $view) {
+				if ($view['action'] === self::ABSENT) {
+					$deleted[] = $table['slug'] . '/' . $view['technicalName'];
+				}
+			}
+			foreach ($table['columns'] ?? [] as $column) {
+				if ($column['action'] === self::ABSENT) {
+					$deletedColumns[] = $table['slug'] . '.' . $column['technicalName'];
+				}
+			}
+		}
+		$breaks = [];
+		foreach ($current as $table) {
+			if (in_array($table['slug'], $deleted, true)) {
+				continue;
+			}
+			foreach ($table['columns'] as $column) {
+				$target = $column['relation']['target'] ?? null;
+				if ($target === null || in_array($table['slug'] . '.' . $column['technicalName'], $deletedColumns, true)) {
+					continue;
+				}
+				$name = isset($target['view']) ? $target['table'] . '/' . $target['view'] : $target['table'];
+				if (in_array($target['table'], $deleted, true) || in_array($name, $deleted, true)) {
+					$breaks[] = ['table' => $table['slug'], 'column' => $column['technicalName'], 'target' => $name];
+				}
+			}
+		}
+		return $breaks;
 	}
 
 	/**

@@ -389,6 +389,52 @@ class ManifestImportServiceTest extends TestCase {
 		$service->importNew($incoming, 'alice');
 	}
 
+	public function testWithoutTheDeleteOptionNothingIsDeleted(): void {
+		$incoming = $this->example;
+		array_pop($incoming['pages']);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->pageService->expects($this->never())->method('delete');
+		$this->tableService->expects($this->never())->method('delete');
+
+		$plan = $this->service->import(1, $incoming, 'alice')['plan'];
+
+		$this->assertSame('absent', $plan['pages'][1]['action']);
+		$this->assertArrayNotHasKey('breaks', $plan);
+	}
+
+	public function testTheDeleteOptionDeletesWhatIsAbsentAndListsWhatBreaks(): void {
+		$incoming = $this->example;
+		array_pop($incoming['pages']);
+		$incoming['tables'][0]['views'] = [];
+		$incoming['tables'][0]['columns'] = array_values(array_filter($incoming['tables'][0]['columns'], static fn (array $column): bool => $column['technicalName'] !== 'budget'));
+		$incoming['menu'] = array_values(array_filter($incoming['menu'], static fn (array $item): bool => !isset($item['target']['view']) && ($item['target']['page'] ?? null) !== 'client_report'));
+		$current = $this->example;
+		$current['tables'][0]['columns'][] = ['technicalName' => 'open_link', 'title' => 'Open', 'type' => 'relation', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => [], 'relation' => ['type' => 'view', 'target' => ['table' => 'projects', 'view' => 'open_projects'], 'labelColumn' => null]];
+		$incoming['tables'][0]['columns'][] = $current['tables'][0]['columns'][3];
+		$manifestService = $this->createMock(ManifestService::class);
+		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
+		$manifestService->method('exportWithIds')->willReturn(['manifest' => $current, 'ids' => self::IDS]);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+
+		$this->assertSame([['table' => 'projects', 'column' => 'open_link', 'target' => 'projects/open_projects']], $service->preview(1, $incoming, 'alice', true)['breaks']);
+
+		$this->db->expects($this->once())->method('commit');
+		$this->viewService->expects($this->once())->method('delete')->with(200, 'alice');
+		$this->columnService->expects($this->once())->method('delete')->with(1002, false, 'alice');
+		$this->tableService->expects($this->never())->method('delete');
+		$this->pageService->expects($this->once())->method('delete')->with(1, 11);
+		$menu = null;
+		$this->menuService->expects($this->once())->method('import')->willReturnCallback(function ($ctx, array $exported) use (&$menu) {
+			$menu = $exported;
+			return [];
+		});
+
+		$service->import(1, $incoming, 'alice', true);
+
+		$this->assertSame([['page' => 'home'], ['table' => 'projects']], array_column($menu, 'target'));
+	}
+
 	public function testAReorderedMenuPlansAPositionChange(): void {
 		$incoming = $this->example;
 		$incoming['menu'] = [$incoming['menu'][0], $incoming['menu'][3], $incoming['menu'][1], ['parent' => 2] + $incoming['menu'][2]];
