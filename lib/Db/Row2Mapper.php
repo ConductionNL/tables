@@ -1602,6 +1602,13 @@ class Row2Mapper {
 			}
 		}
 		try {
+			// The links of the table's rows go first, while the row ids can still be read.
+			$rowIds = array_map(static fn (int $id): string => (string)$id, $this->rowSleeveMapper->findIdsForTable($tableId));
+			$this->linkMapper->deleteForObjects(Link::ROW_OBJECT, $rowIds);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+		}
+		try {
 			$this->rowSleeveMapper->deleteAllForTable($tableId);
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);

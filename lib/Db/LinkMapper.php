@@ -20,6 +20,9 @@ use OCP\IDBConnection;
 class LinkMapper extends QBMapper {
 	protected string $table = 'tables_links';
 
+	/** Ids per delete statement; each id is used twice (source and target). */
+	public const DELETE_CHUNK = 400;
+
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, Link::class);
 	}
@@ -70,6 +73,28 @@ class LinkMapper extends QBMapper {
 			->where($qb->expr()->eq('source_hash', $qb->createNamedParameter($hash)))
 			->orWhere($qb->expr()->eq('target_hash', $qb->createNamedParameter($hash)));
 		return $qb->executeStatement();
+	}
+
+	/**
+	 * Removes every link that starts or ends at one of many objects of a type.
+	 * The ids go to the database in chunks, so a large table stays within the
+	 * parameter limits of every supported database.
+	 *
+	 * @param list<string> $ids
+	 * @return int the number of links removed
+	 * @throws Exception
+	 */
+	public function deleteForObjects(string $type, array $ids): int {
+		$removed = 0;
+		foreach (array_chunk($ids, self::DELETE_CHUNK) as $chunk) {
+			$hashes = array_map(static fn (string $id): string => Link::objectHash($type, $id), $chunk);
+			$qb = $this->db->getQueryBuilder();
+			$qb->delete($this->table)
+				->where($qb->expr()->in('source_hash', $qb->createNamedParameter($hashes, IQueryBuilder::PARAM_STR_ARRAY)))
+				->orWhere($qb->expr()->in('target_hash', $qb->createNamedParameter($hashes, IQueryBuilder::PARAM_STR_ARRAY)));
+			$removed += $qb->executeStatement();
+		}
+		return $removed;
 	}
 
 	/**

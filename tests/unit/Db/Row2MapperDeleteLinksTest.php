@@ -91,4 +91,31 @@ class Row2MapperDeleteLinksTest extends TestCase {
 		$this->expectException(\Exception::class);
 		$this->mapper->delete($this->row(7));
 	}
+
+	public function testDeletingATableRemovesTheLinksOfItsRowsBeforeTheRows(): void {
+		$order = [];
+		$this->rowSleeveMapper->expects($this->once())->method('findIdsForTable')->with(5)->willReturn([11, 12]);
+		$this->linkMapper->expects($this->once())->method('deleteForObjects')
+			->with(Link::ROW_OBJECT, ['11', '12'])
+			->willReturnCallback(function () use (&$order): int {
+				$order[] = 'links';
+				return 3;
+			});
+		$this->rowSleeveMapper->expects($this->once())->method('deleteAllForTable')->with(5)->willReturnCallback(function () use (&$order): int {
+			$order[] = 'sleeves';
+			return 2;
+		});
+
+		$this->mapper->deleteAllForTable(5, []);
+
+		$this->assertSame(['links', 'sleeves'], $order);
+	}
+
+	public function testATableWhoseLinksCannotBeRemovedStillLosesItsRows(): void {
+		$this->rowSleeveMapper->method('findIdsForTable')->willReturn([11]);
+		$this->linkMapper->method('deleteForObjects')->willThrowException(new \OCP\DB\Exception('locked'));
+		$this->rowSleeveMapper->expects($this->once())->method('deleteAllForTable')->with(5);
+
+		$this->mapper->deleteAllForTable(5, []);
+	}
 }
