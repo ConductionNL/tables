@@ -100,7 +100,90 @@ export function withPageFilter(settings, pageFilter) {
 	if (settings.pageFilter !== 'follow' || !pageFilter?.filters?.length) {
 		return settings
 	}
-	return { ...settings, filter: [...(settings.filter ?? []), ...pageFilter.filters] }
+	return { ...settings, filter: [...(settings.filter ?? []), ...resolvePeriodTokens(pageFilter.filters)] }
+}
+
+/** The periods a page filter offers for a date column, relative to today. */
+export const PERIOD_PRESETS = ['week', 'month', 'quarter']
+
+const PERIOD_START = '@period-start:'
+const PERIOD_END = '@period-end:'
+
+/**
+ * The filters for one date column of a page filter. A preset is kept as a token, so that
+ * "this month" still means the current month when the viewer comes back next month; a custom
+ * range is kept as dates. The end of a range is exclusive, so a date and time on the last day
+ * still counts.
+ *
+ * @param {string} field the column's technical name
+ * @param {{preset: string, from: string, to: string}} period a preset, or 'custom' with YYYY-MM-DD dates
+ * @return {Array<{field: string, operator: string, value: string}>} zero, one or two filters
+ */
+export function periodFilters(field, period) {
+	if (PERIOD_PRESETS.includes(period?.preset)) {
+		return [
+			{ field, operator: 'is-greater-than-or-equal', value: PERIOD_START + period.preset },
+			{ field, operator: 'is-lower-than', value: PERIOD_END + period.preset },
+		]
+	}
+	if (period?.preset !== 'custom') {
+		return []
+	}
+	const filters = []
+	if (period.from) {
+		filters.push({ field, operator: 'is-greater-than-or-equal', value: period.from })
+	}
+	if (period.to) {
+		const next = new Date(period.to + 'T00:00:00Z')
+		next.setUTCDate(next.getUTCDate() + 1)
+		filters.push({ field, operator: 'is-lower-than', value: next.toISOString().slice(0, 10) })
+	}
+	return filters
+}
+
+/**
+ * Reads the period of one date column back from kept filters, the reverse of periodFilters.
+ *
+ * @param {Array} filters the kept filters
+ * @param {string} field the column's technical name
+ * @return {{preset: string, from: string, to: string}} 'any' when the column is not filtered
+ */
+export function periodOf(filters, field) {
+	const own = (filters ?? []).filter(filter => filter.field === field)
+	const from = own.find(filter => filter.operator === 'is-greater-than-or-equal')?.value ?? ''
+	const until = own.find(filter => filter.operator === 'is-lower-than')?.value ?? ''
+	if (from.startsWith(PERIOD_START)) {
+		return { preset: from.slice(PERIOD_START.length), from: '', to: '' }
+	}
+	if (!from && !until) {
+		return { preset: 'any', from: '', to: '' }
+	}
+	let to = ''
+	if (until) {
+		const last = new Date(until + 'T00:00:00Z')
+		last.setUTCDate(last.getUTCDate() - 1)
+		to = last.toISOString().slice(0, 10)
+	}
+	return { preset: 'custom', from, to }
+}
+
+/**
+ * Replaces the period tokens of kept filters with the dates they stand for today.
+ *
+ * @param {Array} filters the kept filters
+ * @param {Date} now today
+ * @return {Array} the filters as the rows listing takes them
+ */
+export function resolvePeriodTokens(filters, now = new Date()) {
+	return filters.map(filter => {
+		const value = String(filter.value)
+		const isStart = value.startsWith(PERIOD_START)
+		if (!isStart && !value.startsWith(PERIOD_END)) {
+			return filter
+		}
+		const bounds = periodBounds(value.slice((isStart ? PERIOD_START : PERIOD_END).length), now)
+		return { ...filter, value: isStart ? bounds.currentStart : bounds.nextStart }
+	})
 }
 
 /**
@@ -141,11 +224,11 @@ export async function fetchColumns(target) {
  *
  * @param {Array<Array>} columnLists the columns of each followed table or view
  * @param {Array<string>} names technical names or column ids from the widget settings, empty for all shared columns
- * @return {Array<{field: string, title: string, options: Array<{id: number, label: string}>|null, operator: string}>} the fields
+ * @return {Array<{field: string, title: string, options: Array<{id: number, label: string}>|null, operator: string, isDate: boolean}>} the fields
  */
 export function sharedFilterFields(columnLists, names = []) {
 	if (columnLists.length === 0) {
-		return names.map(field => ({ field, title: field, options: null, operator: 'is-equal' }))
+		return names.map(field => ({ field, title: field, options: null, operator: 'is-equal', isDate: false }))
 	}
 	const [first, ...others] = columnLists
 	const candidates = names.length > 0
@@ -157,6 +240,7 @@ export function sharedFilterFields(columnLists, names = []) {
 		if (matches.some(match => !match || match.type !== column.type)) {
 			continue
 		}
+		const isDate = column.type === 'datetime' && column.subtype !== 'time'
 		const isSelection = column.type === 'selection' && column.subtype !== 'check'
 		const optionKey = item => JSON.stringify((item.selectionOptions ?? []).map(option => [option.id, option.label]))
 		const sameOptions = isSelection && matches.every(match => optionKey(match) === optionKey(column))
@@ -165,6 +249,7 @@ export function sharedFilterFields(columnLists, names = []) {
 			title: column.title || column.technicalName,
 			options: sameOptions ? (column.selectionOptions ?? []).map(option => ({ id: option.id, label: option.label })) : null,
 			operator: isSelection && column.subtype === 'multi' ? 'contains-item' : 'is-equal',
+			isDate,
 		})
 	}
 	return fields

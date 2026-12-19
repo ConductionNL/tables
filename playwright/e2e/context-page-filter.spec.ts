@@ -64,4 +64,49 @@ test.describe('Page filter', () => {
 		await filter.getByRole('button', { name: 'Clear' }).click()
 		await expect(values).toHaveText(['4', '4'])
 	})
+
+	test('A date column offers periods that stay relative to today', async ({ userPage: { page, user } }) => {
+		const table = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/tables?format=json`, data: { title: 'page filter dates' } })
+		const tableId = (await table.json()).ocs.data.id
+		const ordered = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/columns/datetime?format=json`, data: { baseNodeId: tableId, baseNodeType: 'table', title: 'Ordered', subtype: 'date' } })).json()).ocs.data.id
+		const today = new Date().toISOString().slice(0, 10)
+		for (const day of [today, today, '2020-01-15']) {
+			await ocsRequest(page.request, user, { method: 'POST', url: `${API}/tables/${tableId}/rows?format=json`, data: { data: { [ordered]: day } } })
+		}
+		const contextId = (await (await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `${API}/contexts?format=json`,
+			data: { name: 'page filter dates', iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
+		})).json()).ocs.data.id
+		const nodeRelId = Number(Object.keys((await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}?format=json` })).json()).ocs.data.nodes)[0])
+		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages?format=json`, data: { title: 'Dates' } })).json()).ocs.data.id
+		const saved = await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'pagefilter', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 3, settings: {} },
+					{ type: 'stat', title: 'Orders', gridX: 0, gridY: 3, gridWidth: 4, gridHeight: 2, source: { nodeRelId }, settings: { aggregate: 'count', pageFilter: 'follow' } },
+				],
+			},
+		})
+		expect(saved.ok()).toBe(true)
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		const value = page.locator('[data-cy="statWidgetValue"]')
+		await expect(value).toHaveText('3', { timeout: 30000 })
+
+		const period = page.locator('[data-cy="pageFilterPeriod"]')
+		await period.getByText('This month', { exact: true }).click()
+		await page.locator('[data-cy="pageFilterWidget"]').getByRole('button', { name: 'Apply' }).click()
+		await expect(value).toHaveText('2')
+
+		// kept as a period, not as the dates of this month
+		const kept = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${pageId}/filter?format=json` })
+		expect((await kept.json()).ocs.data.map(filter => filter.value)).toEqual(['@period-start:month', '@period-end:month'])
+
+		await page.reload()
+		await expect(value).toHaveText('2', { timeout: 30000 })
+		await expect(period.getByRole('radio', { name: 'This month' })).toBeChecked()
+	})
 })
