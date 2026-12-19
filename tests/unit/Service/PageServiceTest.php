@@ -239,6 +239,21 @@ class PageServiceTest extends TestCase {
 		$this->service->update(7, self::GRID_PAGE, null, null, null, null, null, null, self::NODE_REL);
 	}
 
+	public function testADetailPageHoldsARowWidget(): void {
+		$this->pages[11] = $this->page(11, Page::TYPE_DETAIL, 'case', 'Case');
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findVersion')->willReturn(5);
+		$synced = null;
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturnCallback(function (int $pageId, array $widgets) use (&$synced): array {
+			$synced = $widgets;
+			return [];
+		});
+
+		$this->service->update(7, 11, null, null, null, null, [self::widget(['type' => 'row', 'settings' => ['part' => 'metadata']])], 4);
+
+		$this->assertSame(['row'], array_map(static fn (WidgetInput $w): string => $w->type, $synced));
+	}
+
 	public function testCreateInAnApplicationThatIsGoneIsNotFound(): void {
 		$contextMapper = $this->createMock(ContextMapper::class);
 		$contextMapper->method('lock')->willReturn(false);
@@ -492,6 +507,7 @@ class PageServiceTest extends TestCase {
 		return [
 			'not an object' => [['x'], 'Widget 0 must be an object'],
 			'unknown type' => [[self::widget(['type' => 'chart'])], 'Unknown widget type'],
+			'row widget on a grid page' => [[self::widget(['type' => 'row', 'settings' => ['part' => 'fields']])], 'only fits on a detail page'],
 			'source of another application' => [[self::widget(['type' => 'data', 'settings' => [], 'source' => ['nodeRelId' => 99]])], 'The source of widget 0'],
 			'the same id twice' => [[self::widget(['id' => 31]), self::widget(['id' => 31])], 'Widget 1 has the id of another widget'],
 			'too many' => [array_fill(0, 101, self::widget()), 'A page holds at most 100 widgets'],

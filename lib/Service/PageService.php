@@ -196,7 +196,7 @@ class PageService {
 			if ($version === null) {
 				throw new BadRequestError('A save of the widgets of a page names the version of the page it is based on.');
 			}
-			$inputs = $this->readWidgets($widgets, $contextId);
+			$inputs = $this->readWidgets($widgets, $contextId, $page->getPageType());
 		}
 
 		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $nodeRelId): ?array {
@@ -299,7 +299,7 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	private function readWidgets(array $widgets, int $contextId): array {
+	private function readWidgets(array $widgets, int $contextId, string $pageType): array {
 		if (count($widgets) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 			throw new BadRequestError('A page holds at most ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . ' widgets.');
 		}
@@ -313,6 +313,9 @@ class PageService {
 			}
 			if ($input->id !== null) {
 				$seenIds[$input->id] = true;
+			}
+			if ($input->type === GridWidgetTypes::TYPE_ROW && $pageType !== Page::TYPE_DETAIL) {
+				throw new BadRequestError('Widget ' . $index . ' shows the open row and only fits on a detail page.');
 			}
 			if ($input->nodeRelId !== null && !isset($nodes[$input->nodeRelId])) {
 				throw new BadRequestError('The source of widget ' . $index . ' must be {nodeRelId} of a table or view of this application.');

@@ -90,6 +90,7 @@
 			:editing-widget="widgetBeingConfigured"
 			:nodes="context.nodes"
 			:allow-tabs="targetTab === null"
+			:allow-row="page.pageType === 'detail'"
 			@close="closeAddWidget"
 			@submit="onWidgetSubmit" />
 	</div>

@@ -112,7 +112,7 @@ class GridWidgetTypes {
 				'hasSource' => false,
 				'settings' => [],
 			],
-			// the row a detail page is open on; on any other page it shows an empty state
+			// the row a detail page is open on; only a detail page holds it
 			self::TYPE_ROW => [
 				'type' => self::TYPE_ROW,
 				'title' => $this->l10n->t('Open row'),
