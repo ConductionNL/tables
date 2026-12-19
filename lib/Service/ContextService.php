@@ -83,6 +83,7 @@ class ContextService {
 		private GridWidgetTypes $gridWidgetTypes,
 		private MenuItemMapper $menuItemMapper,
 		private MenuService $menuService,
+		private ContextSettingsService $contextSettingsService,
 	) {
 	}
 
@@ -402,6 +403,7 @@ class ContextService {
 				$this->pageMapper->deleteByPageId($pageId);
 			}
 			$this->menuItemMapper->deleteByContextId($context->getId());
+			$this->contextSettingsService->deleteForContext($context->getId());
 			$this->contextMapper->delete($context);
 		}, $this->dbc);
 		$this->auditLogService->log(Operation::ContextDeleted, 'Tables application with ID %s was deleted', [

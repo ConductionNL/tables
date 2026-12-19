@@ -60,6 +60,7 @@ final class ContextServiceTest extends TestCase {
 	private MockObject $permissionsService;
 	private MockObject $tableMapper;
 	private MockObject $viewMapper;
+	private ContextSettingsService&MockObject $contextSettingsService;
 	/** @var array<class-string, object> services replaced for a test, with the originals */
 	private array $replacedServices = [];
 	/** @var list<mixed> */
@@ -91,6 +92,7 @@ final class ContextServiceTest extends TestCase {
 		$urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$this->menuService = $this->createMock(MenuService::class);
+		$this->contextSettingsService = $this->createMock(ContextSettingsService::class);
 
 		$this->serviceArguments = [
 			$this->contextMapper,
@@ -112,6 +114,7 @@ final class ContextServiceTest extends TestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->menuItemMapper,
 			$this->menuService,
+			$this->contextSettingsService,
 		];
 		$this->service = new ContextService(...$this->serviceArguments);
 	}
@@ -670,6 +673,7 @@ final class ContextServiceTest extends TestCase {
 
 		$this->widgetService->expects($this->once())->method('deleteByPageIds')->with([301, 302]);
 		$this->pageMapper->expects($this->exactly(2))->method('deleteByPageId');
+		$this->contextSettingsService->expects($this->once())->method('deleteForContext')->with(7);
 		$this->contextMapper->expects($this->once())->method('delete')->with($context);
 
 		$this->service->delete(7, 'user-1');

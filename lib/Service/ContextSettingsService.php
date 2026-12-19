@@ -14,9 +14,12 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\ResponseDefinitions;
 use OCP\DB\Exception;
 
 /**
+ * @psalm-import-type TablesContextSettings from ResponseDefinitions
+ *
  * Settings of an application: every member reads them, only its managers write the schema and
  * the values, and values are checked against the schema before they are stored.
  */
@@ -30,7 +33,7 @@ class ContextSettingsService {
 	}
 
 	/**
-	 * @return array{contextId: int, schema: array<string, mixed>, values: array<string, mixed>}
+	 * @return TablesContextSettings
 	 * @throws NotFoundError
 	 * @throws InternalError
 	 */
@@ -48,6 +51,7 @@ class ContextSettingsService {
 
 	/**
 	 * @param array<string, mixed> $schema
+	 * @return TablesContextSettings
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws BadRequestError
@@ -64,6 +68,7 @@ class ContextSettingsService {
 
 	/**
 	 * @param array<string, mixed> $values
+	 * @return TablesContextSettings
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws BadRequestError
