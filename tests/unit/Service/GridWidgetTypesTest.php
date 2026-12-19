@@ -45,6 +45,24 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['pageSize' => '50'], $this->types->sanitizeSettings('data', null));
 	}
 
+	public function testTheListWidgetsReadARowsSourceWithTheirOwnSettings(): void {
+		foreach (['objecttable', 'cardgrid'] as $type) {
+			$definition = $this->types->get($type);
+			$this->assertTrue($definition['hasSource'], $type . ' reads a table or view');
+			$this->assertSame(['10', '25', '50'], array_column($definition['settings']['pageSize']['options'], 'value'));
+		}
+		$this->assertSame(['columns', 'sort', 'pageSize'], array_keys($this->types->get('objecttable')['settings']));
+		$this->assertSame(['titleField', 'subtitleField', 'imageField', 'sort', 'pageSize'], array_keys($this->types->get('cardgrid')['settings']));
+		$this->assertSame(
+			['columns' => 'title,status', 'sort' => '-updatedAt', 'pageSize' => '25'],
+			$this->types->sanitizeSettings('objecttable', ['columns' => 'title,status', 'sort' => '-updatedAt', 'pageSize' => '25', 'filter' => 'x']),
+		);
+		$this->assertSame(
+			['titleField' => '', 'subtitleField' => '', 'imageField' => '', 'sort' => '', 'pageSize' => '10'],
+			$this->types->sanitizeSettings('cardgrid', null),
+		);
+	}
+
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);
@@ -74,6 +92,8 @@ class GridWidgetTypesTest extends TestCase {
 			'alignment unknown' => ['header', ['heading' => 'A', 'textAlign' => 'left'], 'header.textAlign must be one of'],
 			'page size as a number' => ['data', ['pageSize' => 10], 'data.pageSize must be one of'],
 			'page size off the list' => ['data', ['pageSize' => '20'], 'data.pageSize must be one of'],
+			'object table page size of a data widget' => ['objecttable', ['pageSize' => '100'], 'objecttable.pageSize must be one of'],
+			'card title not a string' => ['cardgrid', ['titleField' => ['title']], 'cardgrid.titleField must be a string'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
 		];

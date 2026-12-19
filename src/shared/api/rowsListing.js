@@ -82,11 +82,12 @@ export function filterParameter(filters) {
  * @param {Array} [request.sorting] Sort rules chosen in the widget
  * @param {string} [request.search] Words to look for
  * @param {Array} [request.filters] Filters chosen in the table's column menu
+ * @param {string} [request.sortField] The listing's sort as is, in place of sort rules
  * @return {object} The query parameters
  */
-export function rowsListingParams({ page = 1, limit = DEFAULT_PAGE_SIZE, sorting = null, search = '', filters = null }) {
+export function rowsListingParams({ page = 1, limit = DEFAULT_PAGE_SIZE, sorting = null, search = '', filters = null, sortField = '' }) {
 	const params = { page, limit }
-	const sort = sortParameter(sorting)
+	const sort = sortField ? sortField : sortParameter(sorting)
 	if (sort !== null) {
 		params.sort = sort
 	}
