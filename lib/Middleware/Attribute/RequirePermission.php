@@ -40,7 +40,7 @@ class RequirePermission {
 	}
 
 	/**
-	 * @return int|'context'|null
+	 * @return int|'context'|'column'|null
 	 */
 	public function getType(): int|string|null {
 		return $this->type;
