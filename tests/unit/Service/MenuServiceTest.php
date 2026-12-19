@@ -131,6 +131,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->menuItemMapper,
 			$this->menuService,
+			$this->createMock(PageFilterService::class),
 		);
 		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper, $this->createMock(PageFilterService::class));
 	}

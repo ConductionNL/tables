@@ -57,6 +57,7 @@ final class ContextServiceTest extends TestCase {
 	private MockObject $dbConnection;
 	private MockObject $menuItemMapper;
 	private MockObject $menuService;
+	private MockObject $pageFilterService;
 	private MockObject $permissionsService;
 	private MockObject $tableMapper;
 	private MockObject $viewMapper;
@@ -91,6 +92,7 @@ final class ContextServiceTest extends TestCase {
 		$urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$this->menuService = $this->createMock(MenuService::class);
+		$this->pageFilterService = $this->createMock(PageFilterService::class);
 
 		$this->serviceArguments = [
 			$this->contextMapper,
@@ -112,6 +114,7 @@ final class ContextServiceTest extends TestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->menuItemMapper,
 			$this->menuService,
+			$this->pageFilterService,
 		];
 		$this->service = new ContextService(...$this->serviceArguments);
 	}
@@ -671,6 +674,17 @@ final class ContextServiceTest extends TestCase {
 		$this->widgetService->expects($this->once())->method('deleteByPageIds')->with([301, 302]);
 		$this->pageMapper->expects($this->exactly(2))->method('deleteByPageId');
 		$this->contextMapper->expects($this->once())->method('delete')->with($context);
+
+		$this->service->delete(7, 'user-1');
+	}
+
+	public function testDeleteForgetsThePageFiltersOfEveryPage(): void {
+		$context = new Context();
+		$context->id = 7;
+		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
+		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([301, 302]);
+
+		$this->pageFilterService->expects($this->once())->method('deleteForPages')->with([301, 302]);
 
 		$this->service->delete(7, 'user-1');
 	}
