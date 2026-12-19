@@ -13,6 +13,9 @@ export const PAGE_TYPE_GRID = 'grid'
 /** The page type of the start page of an application. */
 export const PAGE_TYPE_START = 'startpage'
 
+/** A page that shows one row of the table it is bound to. */
+export const PAGE_TYPE_DETAIL = 'detail'
+
 /** Names of this form are kept for the names the server gives pages itself. */
 export const PAGE_SLUG_RESERVED = /^page_\d+$/
 
@@ -450,6 +453,32 @@ export function contextPages(context) {
  */
 export function isStartPage(page) {
 	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_START
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it shows one row of the table it is bound to
+ */
+export function isDetailPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_DETAIL
+}
+
+/**
+ * The row a detail page shows.
+ *
+ * @param {object} page the detail page, as the API returns it
+ * @param {object} nodes the nodes of the application by relation id, as in context.nodes
+ * @param {string|number|undefined} rowId the row id in the route
+ * @return {{tableId: number, rowId: number}|null} the row, or null when the page is no detail
+ * page, has no table bound or the route names no row
+ */
+export function detailRowTarget(page, nodes, rowId) {
+	const target = isDetailPage(page) ? nodeTarget(page.nodeRelId ? nodes?.[page.nodeRelId] : null) : null
+	const id = parseInt(rowId)
+	if (target?.type !== 'table' || !(id > 0)) {
+		return null
+	}
+	return { tableId: target.id, rowId: id }
 }
 
 /**

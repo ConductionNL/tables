@@ -28,7 +28,8 @@
 			<div :id="pagePanelId"
 				role="tabpanel"
 				:aria-labelledby="selectedPageId !== null ? pageTabId(selectedPageId) : undefined">
-				<GridPage v-if="activePage"
+				<ErrorMessage v-if="activePage && detailRowMissing" :message="t('tables', 'This row could not be found')" />
+				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
 					:context="activeContext"
@@ -65,7 +66,8 @@ import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
+import { contextPages, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
+import { useDataStore } from '../store/data.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
 import { getDialogBuilder } from '@nextcloud/dialogs'
@@ -98,6 +100,8 @@ export default {
 			pageFormPending: false,
 			pagePanelId: 'context-page-panel',
 			pageBeingEdited: null,
+			detailRow: null,
+			detailRowMissing: false,
 		}
 	},
 
@@ -133,8 +137,13 @@ export default {
 		},
 		// Another application loads its page itself, when it is loaded
 		$route(to, from) {
-			if (to.params.contextId === from.params.contextId && to.params.pageId !== from.params.pageId) {
+			if (to.params.contextId !== from.params.contextId) {
+				return
+			}
+			if (to.params.pageId !== from.params.pageId) {
 				this.loadActivePage()
+			} else if (to.params.rowId !== from.params.rowId) {
+				this.loadDetailRow()
 			}
 		},
 		'context.iconName': {
@@ -159,6 +168,7 @@ export default {
 
 	methods: {
 		pageTabId,
+		...mapActions(useDataStore, ['loadRowFromBE']),
 		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'deleteContextPage']),
 		contextSignature() {
 			const ctx = this.activeContext
@@ -235,6 +245,7 @@ export default {
 				const page = await this.loadContextPage({ contextId: this.activeContextId, pageId })
 				if (request === this.pageRequest && pageId === this.selectedPageId) {
 					this.activePage = page
+					await this.loadDetailRow()
 				}
 			} catch (e) {
 				if (request !== this.pageRequest) {
@@ -253,6 +264,25 @@ export default {
 			if (request === this.pageRequest) {
 				await this.loadApplicationNodes()
 			}
+		},
+		/**
+		 * Reads the row a detail page shows. A detail page opened without a row, or on a row
+		 * the user cannot read, shows that the row could not be found.
+		 */
+		async loadDetailRow() {
+			const page = this.activePage
+			if (!isDetailPage(page)) {
+				this.detailRow = null
+				this.detailRowMissing = false
+				return
+			}
+			const target = detailRowTarget(page, this.activeContext?.nodes, this.$route.params.rowId)
+			const row = target ? await this.loadRowFromBE(target) : null
+			if (page !== this.activePage) {
+				return
+			}
+			this.detailRow = row
+			this.detailRowMissing = row === null
 		},
 		/**
 		 * Puts the tables and views of the application in the store, without their rows.
