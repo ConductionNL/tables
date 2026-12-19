@@ -166,3 +166,70 @@ test.describe('Page actions: set value', () => {
 		}
 	})
 })
+
+test.describe('Page actions: create row', () => {
+	test('a manager adds a row and lands on it; a reader is refused by the rows route', async ({ browser, playwright, baseURL }) => {
+		const admin = await playwright.request.newContext({ baseURL })
+		const manager = await createRandomUser(admin)
+		const reader = await createRandomUser(admin)
+		const asManager = await playwright.request.newContext({ baseURL })
+		// the api/1 routes want a logged-in session
+		const managerContext = await browser.newContext({ baseURL })
+		const managerPage = await managerContext.newPage()
+		await login(managerPage, manager)
+		const v1 = managerPage.request
+
+		const table = await (await ocsRequest(v1, manager, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'Tasks' } })).json()
+		const column = await (await ocsRequest(v1, manager, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${table.id}/columns`, data: { title: 'Status', type: 'text', subtype: 'line', mandatory: false } })).json()
+		const app = await ocsData(asManager, manager, 'POST', API, { name: 'Tasks', iconName: 'star', description: '', nodes: [{ id: table.id, type: 0, permissions: 1 }] })
+		await ocsRequest(asManager, manager, {
+			method: 'POST',
+			url: '/index.php/apps/tables/api/1/shares',
+			data: { nodeId: app.id, nodeType: 'context', receiver: reader.userId, receiverType: 'user', permissionRead: true, displayMode: 2 },
+		})
+		const nodeRelId = Number(Object.keys((await ocsData(asManager, manager, 'GET', `${API}/${app.id}`)).nodes)[0])
+		const home = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Home', slug: 'home' })
+		const taskPage = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Task', slug: 'task' })
+		await ocsData(asManager, manager, 'PUT', `${API}/${app.id}/pages/${home.id}/actions`, {
+			actions: [{ id: 'add', label: 'New task', icon: null, kind: 'create_row', settings: { nodeRelId, values: [{ columnId: column.id, value: 'open' }], page: 'task' } }],
+		})
+
+		const countRows = async () => {
+			const res = await ocsRequest(v1, manager, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${table.id}/rows` })
+			return (await res.json()).length
+		}
+
+		for (const user of [reader, manager]) {
+			const context = await browser.newContext({ baseURL, viewport: { width: 360, height: 800 } })
+			const page = await context.newPage()
+			await login(page, user)
+			await page.goto(`/index.php/apps/tables/#/application/${app.id}/page/${home.id}`)
+			const button = page.locator('[data-cy="pageAction-add"]')
+			await expect(button).toBeVisible({ timeout: 30000 })
+			await button.focus()
+			await page.keyboard.press('Enter')
+			if (user === reader) {
+				await expect(page.getByText('You may not add rows here.')).toBeVisible()
+				expect(await countRows()).toBe(0)
+			} else {
+				await expect(page.getByText('New task: done')).toBeVisible()
+				await expect(page).toHaveURL(new RegExp(`/application/${app.id}/page/${taskPage.id}/row/\\d+$`))
+				expect(await countRows()).toBe(1)
+			}
+			const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+			expect(overflow).toBeLessThanOrEqual(0)
+			await page.screenshot({ path: `screenshots/proto-3454/create-row-${user === reader ? 'reader' : 'manager'}-360.png` })
+			await context.close()
+		}
+
+		// deleting the page it opens keeps the action, which then only adds the row
+		await ocsData(asManager, manager, 'DELETE', `${API}/${app.id}/pages/${taskPage.id}`)
+		const after = await ocsData(asManager, manager, 'GET', `${API}/${app.id}/pages/${home.id}`)
+		expect(after.actions).toEqual([{ id: 'add', label: 'New task', icon: null, kind: 'create_row', settings: { nodeRelId, values: [{ columnId: column.id, value: 'open' }], page: null } }])
+
+		await managerContext.close()
+		for (const c of [admin, asManager]) {
+			await c.dispose()
+		}
+	})
+})
