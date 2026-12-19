@@ -32,9 +32,9 @@ final class CalendarItemServiceTest extends TestCase {
 			'uid' => 'hearing-1',
 			'type' => 'VEVENT',
 			'objects' => [[
-				'SUMMARY' => [['Hearing', []]],
-				'DTSTART' => [[new DateTimeImmutable('2027-01-12T09:00:00+00:00'), []]],
-				'DTEND' => [[new DateTimeImmutable('2027-01-12T10:00:00+00:00'), []]],
+				'SUMMARY' => ['Hearing', []],
+				'DTSTART' => [new DateTimeImmutable('2027-01-12T09:00:00+00:00'), []],
+				'DTEND' => [new DateTimeImmutable('2027-01-12T10:00:00+00:00'), []],
 			]],
 		]]);
 		$this->manager->expects($this->once())->method('getCalendarsForPrincipal')->with('principals/users/alice')->willReturn([$empty, $work]);
@@ -51,6 +51,16 @@ final class CalendarItemServiceTest extends TestCase {
 			'calendar' => 'Work',
 		], $item);
 		$this->service->find('alice', 'hearing-1');
+	}
+
+	public function testARepeatablePropertyUsesItsFirstValue(): void {
+		$this->manager->method('getCalendarsForPrincipal')->willReturn([$this->calendar('Work', [[
+			'uid' => 'visit-1',
+			'type' => 'VEVENT',
+			'objects' => [['SUMMARY' => [['Visit', []], ['Second', []]]]],
+		]])]);
+
+		$this->assertSame('Visit', $this->service->find('alice', 'visit-1')['title']);
 	}
 
 	public function testATaskUsesItsDueTime(): void {

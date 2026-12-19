@@ -126,9 +126,9 @@ class CalendarItemService {
 				'uid' => $uid,
 				'available' => true,
 				'type' => $type,
-				'title' => $this->text($object['SUMMARY'][0][0] ?? null),
-				'start' => $this->time($object[$type === 'task' ? 'DUE' : 'DTSTART'][0][0] ?? null),
-				'end' => $this->time($object['DTEND'][0][0] ?? null),
+				'title' => $this->text($this->propertyValue($object['SUMMARY'] ?? null)),
+				'start' => $this->time($this->propertyValue($object[$type === 'task' ? 'DUE' : 'DTSTART'] ?? null)),
+				'end' => $this->time($this->propertyValue($object['DTEND'] ?? null)),
 				'calendar' => $calendar->getDisplayName() ?? $calendar->getUri(),
 			];
 		}
@@ -140,6 +140,18 @@ class CalendarItemService {
 	 */
 	private function unavailable(string $uid): array {
 		return ['uid' => $uid, 'available' => false, 'type' => null, 'title' => null, 'start' => null, 'end' => null, 'calendar' => null];
+	}
+
+	/**
+	 * The value of a property of a search result: a property that occurs once is
+	 * [value, parameters], one that may repeat is a list of those.
+	 */
+	private function propertyValue(mixed $property): mixed {
+		if (!is_array($property)) {
+			return null;
+		}
+		$first = $property[0] ?? null;
+		return is_array($first) ? ($first[0] ?? null) : $first;
 	}
 
 	private function text(mixed $value): ?string {
