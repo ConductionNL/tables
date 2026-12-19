@@ -847,6 +847,40 @@ final class ContextServiceTest extends TestCase {
 		self::assertSame([600, 'text', null, ['gridX' => 6, 'gridY' => 7, 'gridWidth' => 6, 'gridHeight' => 2], ['text' => 'Hi'], null, null, null], $inserted[2]);
 	}
 
+	public function testAnImportedImageWidgetDropsItsFileIdAndIsSkipped(): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->id = 8;
+			return $context;
+		});
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 600;
+			return $page;
+		});
+		$inserted = [];
+		$this->widgetService->method('insertAll')->willReturnCallback(function (int $pageId, array $widgets) use (&$inserted): array {
+			$inserted = [...$inserted, ...self::widgetArgs($pageId, $widgets)];
+			return [];
+		});
+
+		$this->service->importContext([
+			'name' => 'Gallery',
+			'nodes' => [],
+			'pages' => [[
+				'id' => 301,
+				'page_type' => Page::TYPE_GRID,
+				'slug' => 'photos',
+				'widgets' => [
+					['type' => 'image', 'title' => null, 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 4, 'settings' => ['file' => '4711', 'alt' => 'Team photo', 'fit' => 'cover'], 'source' => null],
+					['type' => 'text', 'title' => null, 'gridX' => 6, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => 'Hi'], 'source' => null],
+				],
+			]],
+		], 'user-1', [], []);
+
+		$types = array_map(static fn (array $widget): string => $widget[1], $inserted);
+		self::assertContains('text', $types);
+		self::assertNotContains('image', $types, 'the file id of another instance never reaches this one');
+	}
+
 	public function testANewApplicationGetsAStartPageNamedDashboard(): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->id = 7;
@@ -1492,7 +1526,7 @@ final class ContextServiceTest extends TestCase {
 		$this->assertCount(GridWidgetTypes::MAX_WIDGETS_PER_PAGE, $synced[401]);
 		$this->assertSame([
 			'Skipping page 1 of an imported scheme: an application has one start page',
-			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, tables, tabs',
+			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, tables, tabs, image, video',
 			'Skipping page 4 of an imported scheme: its type is not startpage or grid',
 			'Skipping page 5 of an imported scheme: 50 widgets past the limit of 100 widgets of a page',
 		], $warnings);

@@ -33,11 +33,21 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_IMAGE = 'image';
+	public const TYPE_VIDEO = 'video';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
 	public const DATA_HEIGHT = 5;
 	public const TABLES_HEIGHT = 8;
+	public const IMAGE_HEIGHT = 4;
+	/** The image types the Files preview renders in every browser. */
+	public const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+	public const VIDEO_HEIGHT = 5;
+	/** The video types every supported browser plays in a video element. */
+	public const VIDEO_MIME_TYPES = ['video/mp4', 'video/webm'];
+	/** A Files node id: digits only, no leading zero. */
+	private const FILE_ID_PATTERN = '/^[1-9][0-9]{0,18}\z/';
 	public const GRID_MAX_HEIGHT = 100;
 	public const GRID_MAX_Y = 10000;
 	public const MAX_WIDGETS_PER_PAGE = 100;
@@ -121,6 +131,34 @@ class GridWidgetTypes {
 					'tabs' => ['type' => 'tabs', 'title' => $this->l10n->t('Tabs'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_TABS],
 				],
 			],
+			self::TYPE_IMAGE => [
+				'type' => self::TYPE_IMAGE,
+				'title' => $this->l10n->t('Image'),
+				'defaultWidth' => 6,
+				'defaultHeight' => self::IMAGE_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					// the id of a node in Files, specific to this instance
+					'file' => ['type' => 'file', 'title' => $this->l10n->t('Image'), 'default' => '', 'required' => true, 'mimeTypes' => self::IMAGE_MIME_TYPES],
+					'alt' => ['type' => 'string', 'title' => $this->l10n->t('Alternative text'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Describe the image for people who cannot see it')],
+					'fit' => ['type' => 'enum', 'title' => $this->l10n->t('Fit'), 'default' => 'contain', 'options' => [
+						['value' => 'contain', 'label' => $this->l10n->t('Show the whole image')],
+						['value' => 'cover', 'label' => $this->l10n->t('Fill the widget')],
+					]],
+				],
+			],
+			self::TYPE_VIDEO => [
+				'type' => self::TYPE_VIDEO,
+				'title' => $this->l10n->t('Video'),
+				'defaultWidth' => 6,
+				'defaultHeight' => self::VIDEO_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					// the id of a node in Files, specific to this instance; outside hosts are not played
+					'file' => ['type' => 'file', 'title' => $this->l10n->t('Video'), 'default' => '', 'required' => true, 'mimeTypes' => self::VIDEO_MIME_TYPES],
+					'description' => ['type' => 'string', 'title' => $this->l10n->t('Description'), 'default' => '', 'hint' => $this->l10n->t('Say what the video shows for people who cannot watch it')],
+				],
+			],
 		];
 	}
 
@@ -194,6 +232,7 @@ class GridWidgetTypes {
 	private function sanitizeValue(string $label, array $property, mixed $value): string|array {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
+			'file' => $this->sanitizeFileId($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 		};
@@ -249,6 +288,26 @@ class GridWidgetTypes {
 			throw new BadRequestError('Widget setting ' . $label . ' must be a string.');
 		}
 		if ($isRequired && TextHelper::trim($value) === '') {
+			throw new BadRequestError('Widget setting ' . $label . ' is required.');
+		}
+		return $value;
+	}
+
+	/**
+	 * The id of a Files node as a string of digits. Whether the viewer may read the node
+	 * is checked when the page is shown, not here.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeFileId(string $label, mixed $value, bool $isRequired): string {
+		if (is_int($value)) {
+			$value = (string)$value;
+		}
+		$value ??= '';
+		if (!is_string($value) || ($value !== '' && preg_match(self::FILE_ID_PATTERN, $value) !== 1)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be the id of a file.');
+		}
+		if ($isRequired && $value === '') {
 			throw new BadRequestError('Widget setting ' . $label . ' is required.');
 		}
 		return $value;
