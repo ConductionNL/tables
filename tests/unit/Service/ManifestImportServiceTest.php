@@ -286,6 +286,68 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame([['index' => 9, 'title' => 'x', 'reason' => 'r']], $result['menuSkipped']);
 	}
 
+	public function testARelationToAnExistingViewImportsAsAViewRelation(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['columns'][] = ['technicalName' => 'follow_up', 'title' => 'Follow-up', 'type' => 'relation', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => [], 'relation' => ['type' => 'view', 'target' => ['table' => 'projects', 'view' => 'open_projects'], 'labelColumn' => 'name']];
+		$created = [];
+		$this->columnService->expects($this->once())->method('create')->willReturnCallback(function (?string $userId, ?int $tableId, ?int $viewId, ColumnDto $dto) use (&$created) {
+			$created[] = $dto->getCustomSettings();
+			$column = new \OCA\Tables\Db\Column();
+			$column->setId(3001);
+			return $column;
+		});
+		$this->viewService->expects($this->never())->method('update');
+
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['{"relationType":"view","targetId":200,"labelColumn":1000}'], $created);
+	}
+
+	public function testARelationToAViewTheImportCreatesWaitsForThatView(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['views'][] = ['technicalName' => 'done', 'title' => 'Done', 'emoji' => null, 'description' => '', 'columns' => ['name'], 'filter' => [], 'sort' => []];
+		$incoming['tables'][0]['views'][] = ['technicalName' => 'follow', 'title' => 'Follow-up', 'emoji' => null, 'description' => '', 'columns' => ['name', 'follow_up'], 'filter' => [], 'sort' => []];
+		$incoming['tables'][0]['columns'][] = ['technicalName' => 'follow_up', 'title' => 'Follow-up', 'type' => 'relation', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => [], 'relation' => ['type' => 'view', 'target' => ['table' => 'projects', 'view' => 'done'], 'labelColumn' => null]];
+		$table = new Table();
+		$table->setId(100);
+		$this->tableService->method('find')->willReturn($table);
+		$order = [];
+		$this->viewService->method('create')->willReturnCallback(function (string $title, ?string $emoji, Table $table, string $userId, string $name) use (&$order) {
+			$order[] = 'create view ' . $name;
+			$view = new View();
+			$view->setId($name === 'done' ? 401 : 402);
+			return $view;
+		});
+		$this->viewService->method('update')->willReturnCallback(function (int $id, ViewUpdateInput $input) use (&$order) {
+			$order[] = 'update view ' . $id . ' ' . implode(',', array_column(self::details($input)['columns'], 'columnId'));
+			return new View();
+		});
+		$this->columnService->method('create')->willReturnCallback(function (?string $userId, ?int $tableId, ?int $viewId, ColumnDto $dto) use (&$order) {
+			$order[] = 'create column ' . $dto->getCustomSettings();
+			$column = new \OCA\Tables\Db\Column();
+			$column->setId(3001);
+			return $column;
+		});
+
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame([
+			'create view done', 'update view 401 1000',
+			'create view follow', 'update view 402 1000',
+			'create column {"relationType":"view","targetId":401,"labelColumn":null}',
+			'update view 402 1000,3001',
+		], $order);
+	}
+
+	public function testARelationToAViewNoOneHasIsAMissingTarget(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['columns'][] = ['technicalName' => 'follow_up', 'title' => 'Follow-up', 'type' => 'relation', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => [], 'relation' => ['type' => 'view', 'target' => ['table' => 'projects', 'view' => 'archived'], 'labelColumn' => null]];
+
+		$plan = $this->service->preview(1, $incoming, 'alice');
+
+		$this->assertSame([['table' => 'projects', 'column' => 'follow_up', 'target' => 'projects/archived']], $plan['relations']);
+	}
+
 	public function testAReorderedMenuPlansAPositionChange(): void {
 		$incoming = $this->example;
 		$incoming['menu'] = [$incoming['menu'][0], $incoming['menu'][3], $incoming['menu'][1], ['parent' => 2] + $incoming['menu'][2]];

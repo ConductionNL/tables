@@ -130,28 +130,11 @@ class ManifestImportService {
 				}
 			}
 			$columnIds = $ids['columns'];
-			// Relations last, so their target tables exist.
-			foreach ([false, true] as $relations) {
-				foreach ($manifest['tables'] as $table) {
-					$columnPlan = array_column($planBySlug[$table['slug']]['columns'], null, 'technicalName');
-					foreach ($table['columns'] as $column) {
-						if (($column['type'] === Column::TYPE_RELATION) !== $relations) {
-							continue;
-						}
-						$action = $columnPlan[$column['technicalName']]['action'];
-						if ($action === self::KEEP) {
-							continue;
-						}
-						$dto = ColumnDto::createFromArray(self::columnData($column, $tableIds, $columnIds));
-						if ($action === self::CREATE) {
-							$columnIds[$table['slug']][$column['technicalName']] = $this->columnService->create($userId, $tableIds[$table['slug']], null, $dto)->getId();
-						} else {
-							$this->columnService->update($ids['columns'][$table['slug']][$column['technicalName']], $userId, $dto);
-						}
-					}
-				}
-			}
 			$viewIds = $ids['views'];
+			// Relations after the other columns, so their target tables exist; a relation to a
+			// view the import creates waits for that view.
+			$deferred = $this->importColumns($manifest['tables'], $planBySlug, $ids['columns'], $tableIds, $columnIds, $viewIds, $userId, false);
+			array_push($deferred, ...$this->importColumns($manifest['tables'], $planBySlug, $ids['columns'], $tableIds, $columnIds, $viewIds, $userId, true));
 			foreach ($manifest['tables'] as $table) {
 				$viewPlan = array_column($planBySlug[$table['slug']]['views'], null, 'technicalName');
 				foreach ($table['views'] as $view) {
@@ -166,6 +149,9 @@ class ManifestImportService {
 					$this->viewService->update($viewId, ViewUpdateInput::fromInputArray(self::viewData($view, $columnIds[$table['slug']] ?? [])), $userId);
 				}
 			}
+			if ($deferred !== []) {
+				$this->importDeferredViewRelations($manifest['tables'], $planBySlug, $deferred, $ids['columns'], $tableIds, $columnIds, $viewIds, $userId);
+			}
 			$nodeRelIdOf = $this->nodeRelIdResolver($contextId, $manifest['nodes'], $tableIds, $viewIds, $userId);
 			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf);
 			$menuSkipped = $this->importMenu($contextId, $manifest['menu'], $plan['menu'], $currentMenu, $pageIds, $nodeRelIdOf, $userId);
@@ -175,6 +161,89 @@ class ManifestImportService {
 			throw $e;
 		}
 		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped];
+	}
+
+	/**
+	 * Creates or updates the columns of one phase: the plain columns, or the relation
+	 * columns. A relation to a view that does not exist yet is left out and returned as
+	 * table slug and technical name.
+	 *
+	 * @param list<array<string, mixed>> $tables the manifest's tables
+	 * @param array<string, array<string, mixed>> $planBySlug
+	 * @param array<string, array<string, int>> $existingColumnIds
+	 * @param array<string, int> $tableIds
+	 * @param array<string, array<string, int>> $columnIds updated with the created columns
+	 * @param array<string, array<string, int>> $viewIds
+	 * @return list<array{table: string, column: string}>
+	 * @throws Exception
+	 */
+	private function importColumns(array $tables, array $planBySlug, array $existingColumnIds, array $tableIds, array &$columnIds, array $viewIds, string $userId, bool $relations): array {
+		$deferred = [];
+		foreach ($tables as $table) {
+			$columnPlan = array_column($planBySlug[$table['slug']]['columns'], null, 'technicalName');
+			foreach ($table['columns'] as $column) {
+				if (($column['type'] === Column::TYPE_RELATION) !== $relations || $columnPlan[$column['technicalName']]['action'] === self::KEEP) {
+					continue;
+				}
+				$target = $column['relation']['target'] ?? null;
+				if (isset($target['view']) && !isset($viewIds[$target['table']][$target['view']])) {
+					$deferred[] = ['table' => $table['slug'], 'column' => $column['technicalName']];
+					continue;
+				}
+				$this->saveColumn($table['slug'], $column, $columnPlan[$column['technicalName']]['action'], $existingColumnIds, $tableIds, $columnIds, $viewIds, $userId);
+			}
+		}
+		return $deferred;
+	}
+
+	/**
+	 * Saves the relation columns whose target view the import has just created, then saves
+	 * again every view of the manifest that shows one of them, now that the column exists.
+	 *
+	 * @param list<array<string, mixed>> $tables the manifest's tables
+	 * @param array<string, array<string, mixed>> $planBySlug
+	 * @param list<array{table: string, column: string}> $deferred
+	 * @param array<string, array<string, int>> $existingColumnIds
+	 * @param array<string, int> $tableIds
+	 * @param array<string, array<string, int>> $columnIds
+	 * @param array<string, array<string, int>> $viewIds
+	 * @throws Exception
+	 */
+	private function importDeferredViewRelations(array $tables, array $planBySlug, array $deferred, array $existingColumnIds, array $tableIds, array &$columnIds, array $viewIds, string $userId): void {
+		$tablesBySlug = array_column($tables, null, 'slug');
+		foreach ($deferred as ['table' => $slug, 'column' => $name]) {
+			$column = array_column($tablesBySlug[$slug]['columns'], null, 'technicalName')[$name];
+			$action = array_column($planBySlug[$slug]['columns'], 'action', 'technicalName')[$name];
+			$this->saveColumn($slug, $column, $action, $existingColumnIds, $tableIds, $columnIds, $viewIds, $userId);
+		}
+		$deferredBySlug = [];
+		foreach ($deferred as ['table' => $slug, 'column' => $name]) {
+			$deferredBySlug[$slug][] = $name;
+		}
+		foreach ($deferredBySlug as $slug => $names) {
+			foreach ($tablesBySlug[$slug]['views'] as $view) {
+				if (array_intersect($names, $view['columns']) !== []) {
+					$this->viewService->update($viewIds[$slug][$view['technicalName']], ViewUpdateInput::fromInputArray(self::viewData($view, $columnIds[$slug] ?? [])), $userId);
+				}
+			}
+		}
+	}
+
+	/**
+	 * @param array<string, mixed> $column
+	 * @param array<string, array<string, int>> $existingColumnIds
+	 * @param array<string, int> $tableIds
+	 * @param array<string, array<string, int>> $columnIds
+	 * @param array<string, array<string, int>> $viewIds
+	 * @throws Exception
+	 */
+	private function saveColumn(string $tableSlug, array $column, string $action, array $existingColumnIds, array $tableIds, array &$columnIds, array $viewIds, string $userId): void {
+		$dto = ColumnDto::createFromArray(self::columnData($column, $tableIds, $columnIds, $viewIds));
+		if ($action === self::CREATE) {
+			$columnIds[$tableSlug][$column['technicalName']] = $this->columnService->create($userId, $tableIds[$tableSlug], null, $dto)->getId();
+			return;
+		}
+		$this->columnService->update($existingColumnIds[$tableSlug][$column['technicalName']], $userId, $dto);
 	}
 
 	/**
@@ -354,22 +423,24 @@ class ManifestImportService {
 	}
 
 	/**
-	 * The column as the column API takes it; a relation's target and label column are
-	 * turned back from slug and technical name into ids.
+	 * The column as the column API takes it; a relation's target table or view and its label
+	 * column are turned back from slug and technical name into ids.
 	 *
 	 * @param array<string, mixed> $column
 	 * @param array<string, int> $tableIds
 	 * @param array<string, array<string, int>> $columnIds
+	 * @param array<string, array<string, int>> $viewIds
 	 * @return array<string, mixed>
 	 */
-	private static function columnData(array $column, array $tableIds, array $columnIds): array {
+	private static function columnData(array $column, array $tableIds, array $columnIds, array $viewIds = []): array {
 		$data = ['title' => $column['title'], 'technicalName' => $column['technicalName'], 'type' => $column['type'], 'subtype' => $column['subtype'], 'mandatory' => $column['mandatory'], 'description' => $column['description']] + (array)$column['settings'];
 		$relation = $column['relation'] ?? null;
 		if (is_array($relation) && isset($relation['target']['table'])) {
 			$target = $relation['target']['table'];
+			$view = $relation['target']['view'] ?? null;
 			$data['customSettings'] = [
-				Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE,
-				Column::RELATION_TARGET_ID => $tableIds[$target],
+				Column::RELATION_TYPE => $view === null ? Column::RELATION_TYPE_TABLE : Column::RELATION_TYPE_VIEW,
+				Column::RELATION_TARGET_ID => $view === null ? $tableIds[$target] : $viewIds[$target][$view],
 				Column::RELATION_LABEL_COLUMN => $relation['labelColumn'] !== null ? ($columnIds[$target][$relation['labelColumn']] ?? null) : null,
 			];
 		}
@@ -393,7 +464,7 @@ class ManifestImportService {
 			'tables' => $this->planTables($current['tables'], $manifest['tables'], array_column($current['dependencies'], 'slug')),
 			'pages' => self::planList($current['pages'], $manifest['pages'], 'slug', self::PAGE_FIELDS),
 			'menu' => self::planMenu($current['menu'], $manifest['menu']),
-			'relations' => self::missingRelationTargets($manifest, array_merge(array_column($current['tables'], 'slug'), array_column($current['dependencies'], 'slug'))),
+			'relations' => self::missingRelationTargets($manifest, array_merge(array_column($current['tables'], 'slug'), array_column($current['dependencies'], 'slug')), array_map(static fn (array $table): array => array_column($table['views'], 'technicalName'), array_column($current['tables'], null, 'slug'))),
 		]];
 	}
 
@@ -542,20 +613,27 @@ class ManifestImportService {
 
 	/**
 	 * Relation columns whose target table is neither in the manifest nor already used by
-	 * the application.
+	 * the application, or whose target view is in neither.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @param list<string> $known slugs of the tables the application already has
+	 * @param array<string, list<string>> $knownViews technical names of the application's views by table slug
 	 * @return list<array{table: string, column: string, target: string}>
 	 */
-	private static function missingRelationTargets(array $manifest, array $known): array {
+	private static function missingRelationTargets(array $manifest, array $known, array $knownViews = []): array {
 		$known = array_merge($known, array_column($manifest['tables'], 'slug'), array_column($manifest['dependencies'], 'slug'));
+		foreach ($manifest['tables'] as $table) {
+			$knownViews[$table['slug']] = array_merge($knownViews[$table['slug']] ?? [], array_column($table['views'], 'technicalName'));
+		}
 		$missing = [];
 		foreach ($manifest['tables'] as $table) {
 			foreach ($table['columns'] as $column) {
 				$target = $column['relation']['target']['table'] ?? null;
+				$view = $column['relation']['target']['view'] ?? null;
 				if ($target !== null && !in_array($target, $known, true)) {
 					$missing[] = ['table' => $table['slug'], 'column' => $column['technicalName'], 'target' => $target];
+				} elseif ($target !== null && $view !== null && !in_array($view, $knownViews[$target] ?? [], true)) {
+					$missing[] = ['table' => $table['slug'], 'column' => $column['technicalName'], 'target' => $target . '/' . $view];
 				}
 			}
 		}
