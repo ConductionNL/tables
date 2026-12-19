@@ -518,16 +518,20 @@ export function detailPageForTable(context, tableId) {
 
 /**
  * The title of a row: the value of the column the table shows as a card title, or else of
- * its first text column. A row without one is called by its id.
+ * its first one-line text column, or else of its first text column. A row without one is
+ * called by its id.
  *
  * @param {object} row the row as api/2 returns it, with data as a list of {columnId, value}
- * @param {Array} columns the columns of its table
+ * @param {Array} columns the columns of its table, as parsed column objects or as the API returns them
  * @param {number|null|undefined} titleColumnId the column the table shows as a card title
  * @return {string} the title
  */
 export function rowTitle(row, columns, titleColumnId) {
+	const isText = column => String(column?.type ?? '').startsWith('text')
+	const isTextLine = column => column?.type === 'text-line' || (column?.type === 'text' && column?.subtype === 'line')
 	const column = (columns ?? []).find(column => column.id === titleColumnId)
-		?? (columns ?? []).find(column => column.type === 'text')
+		?? (columns ?? []).find(isTextLine)
+		?? (columns ?? []).find(isText)
 		?? null
 	const cell = column ? (row?.data ?? []).find(cell => cell?.columnId === column.id) : null
 	const value = cell && cell.value !== null && cell.value !== undefined && cell.value !== ''
