@@ -7,56 +7,49 @@
 		<NcEmptyContent v-if="unavailable" :name="t('tables', 'This list is not available to you')" />
 		<template v-else>
 			<div class="object-table-widget__scroll">
-				<table class="object-table-widget__table">
-					<thead>
-						<tr>
-							<th v-for="column in shownColumns" :key="column.id" scope="col" :aria-sort="ariaSort(column)">
-								<NcButton variant="tertiary-no-background"
-									class="object-table-widget__sort"
-									:aria-label="t('tables', 'Sort by {column}', { column: column.title })"
-									@click="toggleSort(column)">
-									{{ column.title }}<span v-if="sortField(column)" aria-hidden="true">{{ sortDescending ? ' ↓' : ' ↑' }}</span>
-								</NcButton>
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						<tr v-for="row in rows"
-							:key="row.id"
-							class="object-table-widget__row"
-							tabindex="0"
+				<NcTable v-model:sort="tableSort"
+					:caption="t('tables', 'Rows')"
+					:columns="tableColumns"
+					:rows="tableRows"
+					:loading="loading"
+					@row-click="item => open(item.row)">
+					<template v-for="(column, index) in tableColumns" :key="column.key" #[`cell-${column.key}`]="{ row: item, value }">
+						<NcButton v-if="index === 0"
+							variant="tertiary-no-background"
+							class="object-table-widget__open"
 							data-cy="objectTableRow"
-							@click="open(row)"
-							@keydown.enter.prevent="open(row)"
-							@keydown.space.prevent="open(row)">
-							<td v-for="column in shownColumns" :key="column.id">
-								{{ cellText(row, column) }}
-							</td>
-						</tr>
-					</tbody>
-				</table>
-				<p v-if="!loading && rows.length === 0" class="object-table-widget__empty">
-					{{ t('tables', 'No rows') }}
-				</p>
+							@click.stop="open(item.row)">
+							{{ value || '#' + item.id }}
+						</NcButton>
+						<template v-else>
+							{{ value }}
+						</template>
+					</template>
+					<template #empty>
+						<p class="object-table-widget__empty">
+							{{ t('tables', 'No rows') }}
+						</p>
+					</template>
+				</NcTable>
 			</div>
-			<div v-if="pages > 1" class="object-table-widget__pager">
-				<NcButton :disabled="page <= 1 || loading" :aria-label="t('tables', 'Previous page')" @click="go(page - 1)">
-					‹
-				</NcButton>
-				<span data-cy="objectTablePage">{{ t('tables', 'Page {page} of {pages}', { page, pages }) }}</span>
-				<NcButton :disabled="page >= pages || loading" :aria-label="t('tables', 'Next page')" @click="go(page + 1)">
-					›
-				</NcButton>
-			</div>
+			<NcPagination v-if="pages > 1"
+				class="object-table-widget__pager"
+				data-cy="objectTablePager"
+				:page="page"
+				:page-size="pageSize"
+				:total-items="total"
+				@update:page="go" />
 		</template>
 	</div>
 </template>
 
 <script>
 import { NcButton, NcEmptyContent } from '@nextcloud/vue'
+import NcPagination from '../../../shared/components/ncVue/NcPagination.vue'
+import NcTable from '../../../shared/components/ncVue/NcTable.vue'
 import { translate as t } from '@nextcloud/l10n'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
-import { cellText, chosenColumns, fetchColumns, nextSort, openRow } from './listWidget.js'
+import { cellText, chosenColumns, fetchColumns, openRow } from './listWidget.js'
 
 /**
  * A light, read-only list of the rows of a table or view with the columns chosen in its
@@ -64,7 +57,7 @@ import { cellText, chosenColumns, fetchColumns, nextSort, openRow } from './list
  */
 export default {
 	name: 'ObjectTableWidget',
-	components: { NcButton, NcEmptyContent },
+	components: { NcButton, NcEmptyContent, NcPagination, NcTable },
 	props: {
 		target: {
 			type: Object,
@@ -81,6 +74,7 @@ export default {
 			rows: [],
 			page: 1,
 			pages: 0,
+			total: 0,
 			sort: this.settings.sort ?? '',
 			loading: false,
 			unavailable: false,
@@ -93,6 +87,33 @@ export default {
 		},
 		sortDescending() {
 			return this.sort.startsWith('-')
+		},
+		pageSize() {
+			return Number(this.settings.pageSize) || 10
+		},
+		tableColumns() {
+			return this.shownColumns.map(column => ({ key: 'c' + column.id, label: column.title, sortable: true }))
+		},
+		tableRows() {
+			return this.rows.map(row => {
+				const item = { id: row.id, row }
+				for (const column of this.shownColumns) {
+					item['c' + column.id] = cellText(row, column)
+				}
+				return item
+			})
+		},
+		tableSort: {
+			get() {
+				const column = this.shownColumns.find(candidate => this.sortField(candidate))
+				return column ? { key: 'c' + column.id, order: this.sortDescending ? 'desc' : 'asc' } : null
+			},
+			set(sort) {
+				const column = sort ? this.shownColumns.find(candidate => 'c' + candidate.id === sort.key) : null
+				const field = column ? (column.technicalName || String(column.id)) : ''
+				this.sort = field && sort.order === 'desc' ? '-' + field : field
+				this.go(1)
+			},
 		},
 	},
 	watch: {
@@ -108,12 +129,6 @@ export default {
 		sortField(column) {
 			const field = this.sort.replace(/^-/, '')
 			return field !== '' && (field === column.technicalName || field === String(column.id))
-		},
-		ariaSort(column) {
-			if (!this.sortField(column)) {
-				return 'none'
-			}
-			return this.sortDescending ? 'descending' : 'ascending'
 		},
 		async reload() {
 			this.sort = this.settings.sort ?? ''
@@ -139,6 +154,7 @@ export default {
 					this.rows = result.rows
 					this.page = result.page
 					this.pages = result.pages
+					this.total = result.total
 				}
 			} catch (e) {
 				if (request === this.request) {
@@ -149,10 +165,6 @@ export default {
 					this.loading = false
 				}
 			}
-		},
-		toggleSort(column) {
-			this.sort = nextSort(this.sort, column)
-			return this.go(1)
 		},
 		open(row) {
 			openRow(this.$router, this.$route, this.target, row, this.columns)
@@ -171,31 +183,6 @@ export default {
 	&__scroll {
 		flex: 1 1 auto;
 		overflow: auto;
-	}
-
-	&__table {
-		width: 100%;
-		border-collapse: collapse;
-
-		th, td {
-			padding: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
-			text-align: start;
-			border-bottom: 1px solid var(--color-border);
-			overflow-wrap: anywhere;
-		}
-	}
-
-	&__row {
-		cursor: pointer;
-
-		&:hover, &:focus-visible {
-			background-color: var(--color-background-hover);
-		}
-
-		&:focus-visible {
-			outline: 2px solid var(--color-main-text);
-			outline-offset: -2px;
-		}
 	}
 
 	&__empty {
