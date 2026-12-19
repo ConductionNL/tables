@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\ColumnsHelper;
+use OCA\Tables\RowAudit\RowAuditScope;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ImportService;
 use OCA\Tables\Service\PermissionsService;
@@ -58,6 +59,7 @@ final class ImportServiceAuditLogTest extends TestCase {
 			$this->createMock(IFilenameValidator::class),
 			$appDataFactory,
 			$auditLogService,
+			new RowAuditScope(),
 		);
 	}
 
