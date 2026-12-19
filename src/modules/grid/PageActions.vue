@@ -45,7 +45,8 @@ const MAX_BUTTONS = 3
 /**
  * The actions of a page as buttons. An action opening a page names it by slug; a page
  * the user cannot see is not in the application, so its action is left out. An action
- * setting a value shows only when the page is opened with a row.
+ * setting a value shows only when the page is opened with a row. An action creating a
+ * row shows whenever its table or view is in the application.
  */
 export default {
 	name: 'PageActions',
@@ -83,6 +84,9 @@ export default {
 				if (action.kind === 'set_value') {
 					return this.rowId !== null && !!this.context.nodes?.[action.settings?.nodeRelId]
 				}
+				if (action.kind === 'create_row') {
+					return !!this.context.nodes?.[action.settings?.nodeRelId]
+				}
 				return false
 			})
 		},
@@ -100,8 +104,39 @@ export default {
 				await this.setValue(action)
 				return
 			}
+			if (action.kind === 'create_row') {
+				await this.createRow(action)
+				return
+			}
 			const page = this.pagesBySlug[action.settings.page]
 			this.$router.push({ name: 'contextPage', params: { contextId: this.context.id, pageId: page.id } })
+		},
+		/**
+		 * Adds a row with the configured values through the rows route, so its permission
+		 * checks apply, then opens the new row on the configured page, if any.
+		 *
+		 * @param {object} action the action
+		 */
+		async createRow(action) {
+			const node = this.context.nodes[action.settings.nodeRelId]
+			const collection = node.node_type === NODE_TYPE_TABLE ? 'tables' : 'views'
+			const data = Object.fromEntries((action.settings.values ?? []).map(cell => [cell.columnId, cell.value]))
+			let rowId
+			try {
+				const res = await axios.post(generateOcsUrl('/apps/tables/api/2/{collection}/{nodeId}/rows', { collection, nodeId: node.node_id }), { data })
+				rowId = res.data?.ocs?.data?.id
+			} catch (e) {
+				showError(e.response?.status === 403
+					? t('tables', 'You may not add rows here.')
+					: t('tables', 'Could not run {label}.', { label: action.label }))
+				return
+			}
+			showSuccess(t('tables', '{label}: done', { label: action.label }))
+			this.$emit('done', action)
+			const page = this.pagesBySlug[action.settings.page]
+			if (page && rowId) {
+				this.$router.push({ name: 'contextPageRow', params: { contextId: this.context.id, pageId: page.id, rowId } })
+			}
 		},
 		/**
 		 * Writes one value of the current row through the rows route, so its permission
