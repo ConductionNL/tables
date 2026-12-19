@@ -19,13 +19,16 @@ use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DbErrorStub;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IDBConnection;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\Security\ISecureRandom;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -76,6 +79,9 @@ class PageServiceTest extends TestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->createMock(IDBConnection::class),
 			$this->createMock(MenuItemMapper::class),
+			$this->createMock(PermissionsService::class),
+			$this->createMock(UserHelper::class),
+			$this->createMock(IGroupManager::class),
 		);
 	}
 
@@ -169,7 +175,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper->method('lock')->willReturn(false);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class));
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class));
 
 		$this->expectException(NotFoundError::class);
 		$service->createGridPage(7, 'Planning', null, null, null);
@@ -199,7 +205,7 @@ class PageServiceTest extends TestCase {
 		$this->widgetService->expects($this->never())->method($this->anything());
 		$menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$menuItemMapper->expects($this->never())->method($this->anything());
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper);
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class));
 
 		$this->expectException(NotFoundError::class);
 		$this->expectExceptionMessage('Application 7 does not exist');

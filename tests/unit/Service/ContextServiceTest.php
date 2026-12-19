@@ -675,6 +675,29 @@ final class ContextServiceTest extends TestCase {
 		$this->service->delete(7, 'user-1');
 	}
 
+	public function testAMemberGetsTheApplicationWithoutThePagesOfGroupsTheyAreInNoneOf(): void {
+		$context = new Context();
+		$context->id = 7;
+		$context->setPages([1 => ['id' => 1], 2 => ['id' => 2], 3 => ['id' => 3]]);
+		$this->contextMapper->method('findById')->willReturn($context);
+		$this->permissionsService->method('canManageContext')->willReturn(false);
+		$this->permissionsService->method('getUserGroupIds')->with('bob')->willReturn(['intake']);
+		$this->pageMapper->method('findGroupsByContextId')->with(7)->willReturn([2 => '["managers"]', 3 => '["intake"]']);
+
+		$this->assertSame([1, 3], array_keys($this->service->findById(7, 'bob')->getPages()));
+	}
+
+	public function testAManagerGetsEveryPageOfTheApplication(): void {
+		$context = new Context();
+		$context->id = 7;
+		$context->setPages([1 => ['id' => 1], 2 => ['id' => 2]]);
+		$this->contextMapper->method('findById')->willReturn($context);
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$this->pageMapper->expects($this->never())->method('findGroupsByContextId');
+
+		$this->assertSame([1, 2], array_keys($this->service->findById(7, 'alice')->getPages()));
+	}
+
 	public function testDeletingAnApplicationRemovesItsMenuLastBeforeTheApplication(): void {
 		$context = new Context();
 		$context->id = 7;

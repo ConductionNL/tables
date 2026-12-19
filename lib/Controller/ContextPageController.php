@@ -13,6 +13,7 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\GridWidgetTypes;
@@ -52,14 +53,14 @@ class ContextPageController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
 	 * 200: Page returned
-	 * 404: Not found, also when the user has no access to the application
+	 * 404: Not found, also when the user has no access to the application or the page is limited to groups the user is in none of
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function show(int $contextId, int $pageId): DataResponse {
 		try {
-			return new DataResponse($this->pageService->find($contextId, $pageId));
+			return new DataResponse($this->pageService->find($contextId, $pageId, $this->userId));
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (Exception $e) {
@@ -75,16 +76,85 @@ class ContextPageController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
 	 * 200: Page returned
-	 * 404: Not found, also when the user has no access to the application
+	 * 404: Not found, also when the user has no access to the application or the page is limited to groups the user is in none of
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{slug}', requirements: ['contextId' => '\d+', 'slug' => '[a-z][a-z0-9_]*'])]
 	public function showBySlug(int $contextId, string $slug): DataResponse {
 		try {
-			return new DataResponse($this->pageService->findBySlug($contextId, $slug));
+			return new DataResponse($this->pageService->findBySlug($contextId, $slug, $this->userId));
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Limit a page of an application to groups
+	 *
+	 * A member in none of the groups does not get the page; opening it answers 404. The
+	 * groups never grant access to the data on the page. Managers always see every page.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the page
+	 * @param list<string>|null $groups Group ids; null or an empty list shows the page to everyone
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Groups stored
+	 * 400: Not a list of existing group ids, or more than 50
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	public function groups(int $contextId, int $pageId, ?array $groups = null): DataResponse {
+		try {
+			return new DataResponse($this->pageService->setGroups($contextId, $pageId, $groups, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Limit a widget of a page to groups
+	 *
+	 * A member in none of the groups does not get the widget, nor the widgets inside it.
+	 * The groups never grant access to the data the widget shows.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the page
+	 * @param int $widgetId ID of the widget
+	 * @param list<string>|null $groups Group ids; null or an empty list shows the widget to everyone
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Groups stored, the page returned with its widgets
+	 * 400: Not a list of existing group ids, or more than 50
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+', 'widgetId' => '\d+'])]
+	public function widgetGroups(int $contextId, int $pageId, int $widgetId, ?array $groups = null): DataResponse {
+		try {
+			return new DataResponse($this->pageService->setWidgetGroups($contextId, $pageId, $widgetId, $groups, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
 		} catch (Exception $e) {
 			return $this->handleError($e);
 		}

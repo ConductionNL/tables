@@ -191,6 +191,41 @@ class MenuController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Limit an item of a menu to groups
+	 *
+	 * Who is in none of the groups does not see the item, nor the items of a group item.
+	 * The groups never grant access to what the item opens; table and view permissions
+	 * still apply. Managers of the application always see every item with its groups.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $itemId ID of the item
+	 * @param list<string>|null $groups Group ids; null or an empty list shows the item to everyone
+	 * @return DataResponse<Http::STATUS_OK, TablesMenuItem, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Groups stored
+	 * 400: Not a list of existing group ids, or more than 50
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/menu/{itemId}/groups', requirements: ['contextId' => '\d+', 'itemId' => '\d+'])]
+	public function groups(int $contextId, int $itemId, ?array $groups = null): DataResponse {
+		try {
+			return new DataResponse($this->menuService->setGroups($contextId, $itemId, $groups, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Delete an item of a menu
 	 *
 	 * The items of a deleted group move to the top level. The only item that opens the

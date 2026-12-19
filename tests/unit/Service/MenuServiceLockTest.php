@@ -17,10 +17,12 @@ use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\MenuTarget;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\IDBConnection;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use PHPUnit\Framework\TestCase;
 
@@ -47,7 +49,7 @@ class MenuServiceLockTest extends TestCase {
 		$permissionsService->method('canManageContext')->willReturn(true);
 		$menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$menuItemMapper->expects($this->never())->method($this->anything());
-		$service = new MenuService($contextMapper, $this->createMock(ContextNodeRelationMapper::class), $menuItemMapper, $permissionsService, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class));
+		$service = new MenuService($contextMapper, $this->createMock(ContextNodeRelationMapper::class), $menuItemMapper, $permissionsService, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
 
 		$this->expectException(NotFoundError::class);
 		$write($service);
@@ -83,7 +85,7 @@ class MenuServiceLockTest extends TestCase {
 		$item = new MenuItem();
 		$item->setContextId(7);
 		$menuItemMapper->method('findById')->willReturn($item);
-		$service = new MenuService($contextMapper, $contextNodeRelMapper, $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class));
+		$service = new MenuService($contextMapper, $contextNodeRelMapper, $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
 
 		try {
 			$write($service);
