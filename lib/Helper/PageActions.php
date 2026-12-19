@@ -24,7 +24,10 @@ final class PageActions {
 	public const KIND_CREATE_ROW = 'create_row';
 
 	/** Kinds the server accepts */
-	public const KINDS = [self::KIND_OPEN_PAGE, self::KIND_SET_VALUE];
+	public const KINDS = [self::KIND_OPEN_PAGE, self::KIND_SET_VALUE, self::KIND_CREATE_ROW];
+
+	/** Most column values a create row action fills */
+	public const MAX_VALUES = 50;
 
 	public const MAX_ACTIONS = 20;
 	public const MAX_LABEL_LENGTH = 100;
@@ -117,11 +120,57 @@ final class PageActions {
 			}
 			return ['nodeRelId' => $nodeRelId, 'columnId' => $columnId, 'value' => $value];
 		}
+		if ($kind === self::KIND_CREATE_ROW) {
+			return self::createRowSettings($index, $settings, $pageSlugs, $nodeRelIds);
+		}
 		$page = $settings['page'] ?? null;
 		if (!is_string($page) || !in_array($page, $pageSlugs, true)) {
 			throw new BadRequestError('Action ' . $index . ' must open a page of this application, named by its slug.');
 		}
 		return ['page' => $page];
+	}
+
+	/**
+	 * A create row action names the table or view to add to, the values to fill in and,
+	 * optionally, the page that opens on the new row.
+	 *
+	 * @param array<array-key, mixed> $settings
+	 * @param list<string> $pageSlugs
+	 * @param list<int> $nodeRelIds
+	 * @return array{nodeRelId: int, values: list<array{columnId: int, value: scalar|null}>, page: ?string}
+	 * @throws BadRequestError
+	 */
+	private static function createRowSettings(int $index, array $settings, array $pageSlugs, array $nodeRelIds): array {
+		$nodeRelId = $settings['nodeRelId'] ?? null;
+		if (!is_int($nodeRelId) || !in_array($nodeRelId, $nodeRelIds, true)) {
+			throw new BadRequestError('Action ' . $index . ' must add a row to a table or view of this application, named by its {nodeRelId}.');
+		}
+		$values = $settings['values'] ?? [];
+		if (!is_array($values) || !array_is_list($values) || count($values) > self::MAX_VALUES) {
+			throw new BadRequestError('The values of action ' . $index . ' must be a list of at most ' . self::MAX_VALUES . ' {columnId, value} pairs.');
+		}
+		$seenColumns = [];
+		$cleanValues = [];
+		foreach ($values as $value) {
+			$columnId = is_array($value) ? ($value['columnId'] ?? null) : null;
+			if (!is_int($columnId) || $columnId <= 0 || isset($seenColumns[$columnId])) {
+				throw new BadRequestError('Each value of action ' . $index . ' needs the id of a column, once.');
+			}
+			$seenColumns[$columnId] = true;
+			$cell = $value['value'] ?? null;
+			if ($cell !== null && !is_scalar($cell)) {
+				throw new BadRequestError('Action ' . $index . ' fills a column with a single value: text, a number, true or false, or null.');
+			}
+			$cleanValues[] = ['columnId' => $columnId, 'value' => $cell];
+		}
+		$page = $settings['page'] ?? null;
+		if ($page === '') {
+			$page = null;
+		}
+		if ($page !== null && (!is_string($page) || !in_array($page, $pageSlugs, true))) {
+			throw new BadRequestError('Action ' . $index . ' may open the new row on a page of this application only, named by its slug.');
+		}
+		return ['nodeRelId' => $nodeRelId, 'values' => $cleanValues, 'page' => $page];
 	}
 
 	/**
@@ -131,10 +180,17 @@ final class PageActions {
 	 * @return list<TablesPageAction>|null null when none are left
 	 */
 	public static function withoutPage(array $actions, string $slug): ?array {
-		$left = array_values(array_filter(
-			$actions,
-			static fn (array $action): bool => !($action['kind'] === self::KIND_OPEN_PAGE && ($action['settings']['page'] ?? null) === $slug),
-		));
+		$left = [];
+		foreach ($actions as $action) {
+			if (($action['settings']['page'] ?? null) === $slug) {
+				if ($action['kind'] === self::KIND_OPEN_PAGE) {
+					continue;
+				}
+				// A create row action still adds its row; it no longer opens a page
+				$action['settings']['page'] = null;
+			}
+			$left[] = $action;
+		}
 		return $left === [] ? null : $left;
 	}
 

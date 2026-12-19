@@ -45,8 +45,12 @@ class PageActionController extends AOCSController {
 	/**
 	 * [api v2] Set the actions of a page
 	 *
-	 * Replaces the buttons of a page. An action opens a page of the same application,
-	 * named by its slug; running it goes through the page route, so its checks apply.
+	 * Replaces the buttons of a page. Kinds: open_page opens a page of the same application,
+	 * settings {page: slug}; set_value writes one cell of the row the page is opened with,
+	 * settings {nodeRelId, columnId, value}; create_row adds a row to a table or view of the
+	 * application, settings {nodeRelId, values: [{columnId, value}], page: slug or null}, and
+	 * opens it on that page when one is named. Running an action goes through the page and
+	 * rows routes, so their checks apply.
 	 *
 	 * @param int $contextId ID of the application
 	 * @param int $pageId ID of the page

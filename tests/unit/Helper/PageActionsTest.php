@@ -24,6 +24,24 @@ class PageActionsTest extends TestCase {
 		return ['id' => 'done', 'label' => 'Mark as done', 'kind' => 'set_value', 'settings' => array_merge(['nodeRelId' => 20, 'columnId' => 5, 'value' => 'done'], $settings)];
 	}
 
+	private static function addTask(array $settings = []): array {
+		return ['id' => 'add', 'label' => 'New task', 'kind' => 'create_row', 'settings' => array_merge(['nodeRelId' => 20, 'values' => [['columnId' => 5, 'value' => 'open']], 'page' => 'report'], $settings)];
+	}
+
+	public function testACreateRowActionKeepsNodeValuesAndPage(): void {
+		$this->assertSame(
+			['nodeRelId' => 20, 'values' => [['columnId' => 5, 'value' => 'open'], ['columnId' => 6, 'value' => null]], 'page' => 'report'],
+			PageActions::normalize([self::addTask(['values' => [['columnId' => 5, 'value' => 'open', 'x' => 1], ['columnId' => 6]], 'extra' => 1])], self::SLUGS, [20])[0]['settings'],
+		);
+	}
+
+	public function testACreateRowActionNeedsNoValuesOrPage(): void {
+		$this->assertSame(
+			['nodeRelId' => 20, 'values' => [], 'page' => null],
+			PageActions::normalize([self::addTask(['values' => [], 'page' => ''])], self::SLUGS, [20])[0]['settings'],
+		);
+	}
+
 	public function testASetValueActionKeepsNodeColumnAndValue(): void {
 		$this->assertSame(
 			['nodeRelId' => 20, 'columnId' => 5, 'value' => true],
@@ -58,7 +76,14 @@ class PageActionsTest extends TestCase {
 			'label too long' => [[self::openReport(['label' => str_repeat('a', 101)])]],
 			'icon not a string' => [[self::openReport(['icon' => 3])]],
 			'unknown kind' => [[self::openReport(['kind' => 'api_call'])]],
-			'kind not served yet' => [[self::openReport(['kind' => 'create_row'])]],
+			'create row without a node' => [[self::addTask(['nodeRelId' => null])]],
+			'create row in a node of another application' => [[self::addTask(['nodeRelId' => 99])]],
+			'create row values not a list' => [[self::addTask(['values' => ['5' => 'open']])]],
+			'create row value without a column' => [[self::addTask(['values' => [['value' => 'open']]])]],
+			'create row same column twice' => [[self::addTask(['values' => [['columnId' => 5], ['columnId' => 5]]])]],
+			'create row value a list' => [[self::addTask(['values' => [['columnId' => 5, 'value' => ['a']]]])]],
+			'create row too many values' => [[self::addTask(['values' => array_map(static fn (int $i): array => ['columnId' => $i], range(1, 51))])]],
+			'create row opens a page of another application' => [[self::addTask(['page' => 'elsewhere'])]],
 			'set value without a node' => [[self::setDone(['nodeRelId' => null])]],
 			'set value in a node of another application' => [[self::setDone(['nodeRelId' => 99])]],
 			'set value without a column' => [[self::setDone(['columnId' => 0])]],
@@ -88,6 +113,14 @@ class PageActionsTest extends TestCase {
 		$left = PageActions::withoutPage($actions, 'report');
 		$this->assertSame(['home'], array_column($left, 'id'));
 		$this->assertNull(PageActions::withoutPage($left, 'dashboard'));
+	}
+
+	public function testWithoutPageKeepsACreateRowActionButDropsItsPage(): void {
+		$actions = PageActions::normalize([self::addTask(), self::openReport()], self::SLUGS, [20]);
+		$left = PageActions::withoutPage($actions, 'report');
+		$this->assertSame(['add'], array_column($left, 'id'));
+		$this->assertNull($left[0]['settings']['page']);
+		$this->assertSame($left, PageActions::withoutPage($left, 'report'));
 	}
 
 	public function testEncodeAndDecodeRoundTrip(): void {

@@ -197,7 +197,8 @@ class PageService {
 	}
 
 	/**
-	 * Removes the actions of the other pages that open a page being deleted.
+	 * Removes the actions of the other pages that open a page being deleted; a create row
+	 * action that opened it keeps adding its row.
 	 *
 	 * @throws Exception
 	 */
@@ -208,7 +209,7 @@ class PageService {
 				continue;
 			}
 			$left = PageActions::withoutPage($actions, $slug);
-			if (count($left ?? []) !== count($actions)) {
+			if ($left !== $actions) {
 				$other->setActionsList($left);
 				$this->pageMapper->update($other);
 			}
