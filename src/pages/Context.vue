@@ -34,6 +34,16 @@
 					<NcBreadcrumb :name="activeContext.name" :to="{ name: 'context', params: { contextId: activeContextId } }" />
 					<NcBreadcrumb :name="pageTitle(activePage)" :to="{ name: 'contextPage', params: { contextId: activeContextId, pageId: activePage.id } }" />
 					<NcBreadcrumb :name="detailRowTitle" data-cy="detailPageRowTitle" />
+					<template #actions>
+						<NcButton variant="secondary"
+							data-cy="detailPageActivity"
+							@click="openRowActivity">
+							<template #icon>
+								<LightningBoltOutline :size="20" />
+							</template>
+							{{ t('tables', 'Activity') }}
+						</NcButton>
+					</template>
 				</NcBreadcrumbs>
 				<ErrorMessage v-if="activePage && detailRowMissing" :message="t('tables', 'This row could not be found')" />
 				<GridPage v-else-if="activePage"
@@ -66,7 +76,9 @@
 <script>
 import MainModals from '../modules/modals/Modals.vue'
 import { mapState, mapActions } from 'pinia'
-import { NcBreadcrumb, NcBreadcrumbs, NcIconSvgWrapper } from '@nextcloud/vue'
+import { NcBreadcrumb, NcBreadcrumbs, NcButton, NcIconSvgWrapper } from '@nextcloud/vue'
+import LightningBoltOutline from 'vue-material-design-icons/LightningBoltOutline.vue'
+import { CLOSE_ROW_ACTIVITY, OPEN_ROW_ACTIVITY } from '../modules/detail/DetailRowSidebar.vue'
 import { emit } from '@nextcloud/event-bus'
 import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import svgHelper from '../shared/components/ncIconPicker/mixins/svgHelper.js'
@@ -86,6 +98,8 @@ export default {
 		MainModals,
 		NcBreadcrumb,
 		NcBreadcrumbs,
+		NcButton,
+		LightningBoltOutline,
 		NcIconSvgWrapper,
 		ErrorMessage,
 		ContextPageBar,
@@ -189,6 +203,10 @@ export default {
 			open: false,
 		})
 		await this.reload()
+	},
+
+	beforeUnmount() {
+		emit(CLOSE_ROW_ACTIVITY)
 	},
 
 	methods: {
@@ -296,6 +314,18 @@ export default {
 		 * or without a row by someone who cannot change the application, shows that the row
 		 * could not be found.
 		 */
+		openRowActivity() {
+			const target = this.detailRowOfPage
+			if (!target) {
+				return
+			}
+			emit(OPEN_ROW_ACTIVITY, {
+				tableId: target.tableId,
+				rowId: target.rowId,
+				title: this.detailRowTitle,
+				columns: this.getColumns(false, target.tableId),
+			})
+		},
 		async loadDetailRow() {
 			const page = this.activePage
 			if (!isDetailPage(page)) {
