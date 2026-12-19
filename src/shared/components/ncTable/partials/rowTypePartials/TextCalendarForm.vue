@@ -13,7 +13,7 @@
 			track-by="uid"
 			:loading="loading"
 			:disabled="column.viewColumnInformation?.readonly"
-			:placeholder="t('tables', 'Search your calendars')"
+			:placeholder="placeholder"
 			:aria-label-combobox="t('tables', 'Calendar item')"
 			@search="onSearch">
 			<template #option="item">
@@ -42,7 +42,7 @@ import debounce from 'debounce'
 import RowFormWrapper from './RowFormWrapper.vue'
 import rowHelper from '../../../../components/ncTable/mixins/rowHelper.js'
 import displayError from '../../../../utils/displayError.js'
-import { fetchCalendarItem, formatCalendarItemTime, searchCalendarItems } from '../../../../utils/calendarItems.js'
+import { acceptedCalendarKinds, fetchCalendarItem, formatCalendarItemTime, searchCalendarItems } from '../../../../utils/calendarItems.js'
 
 export default {
 	name: 'TextCalendarForm',
@@ -76,6 +76,13 @@ export default {
 	},
 
 	computed: {
+		placeholder() {
+			const kinds = acceptedCalendarKinds(this.column)
+			if (kinds.length === 1) {
+				return kinds[0] === 'task' ? t('tables', 'Search your tasks') : t('tables', 'Search your events')
+			}
+			return t('tables', 'Search your calendars')
+		},
 		selected: {
 			get() {
 				return this.current
@@ -117,7 +124,7 @@ export default {
 		},
 		async search(term) {
 			try {
-				this.options = await searchCalendarItems(term)
+				this.options = await searchCalendarItems(term, acceptedCalendarKinds(this.column))
 			} catch (e) {
 				displayError(e, t('tables', 'Could not search your calendars.'))
 			} finally {

@@ -337,6 +337,8 @@ export default {
 				this.titleMissingError = false
 				showInfo(t('tables', 'You need to select a type for the new column.'))
 				this.typeMissingError = true
+			} else if (this.combinedType === ColumnTypes.TextCalendar && this.column.customSettings?.calendarKinds?.length === 0) {
+				showError(t('tables', 'Cannot create new column. Select at least one kind of calendar item.'))
 			} else if (this.column.type === ColumnTypes.Relation && !this.column.customSettings?.relationType) {
 				showInfo(t('tables', 'Please select a relation type.'))
 			} else if (this.column.type === ColumnTypes.Relation && !this.column.customSettings?.targetId) {
@@ -390,6 +392,8 @@ export default {
 				data.textMaxLength = this.column.textMaxLength
 			} else if (this.combinedType === ColumnTypes.TextRich) {
 				data.textDefault = this.column.textDefault
+			} else if (this.combinedType === ColumnTypes.TextCalendar) {
+				data.customSettings.calendarKinds = this.column.customSettings?.calendarKinds ?? ['event', 'task']
 			} else if (this.combinedType === ColumnTypes.TextLink) {
 				data.textAllowedPattern = this.column.textAllowedPattern
 				data.customSettings.showPreview = !!this.column.customSettings?.showPreview
