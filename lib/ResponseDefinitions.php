@@ -106,6 +106,21 @@ namespace OCA\Tables;
  *  dataByAlias: array<string, array{columnId: int, value: mixed}>,
  * }
  *
+ * @psalm-type TablesLink = array{
+ * 	id: int,
+ * 	sourceType: string,
+ * 	sourceId: string,
+ * 	targetType: string,
+ * 	targetId: string,
+ * 	linkType: string,
+ * 	note: ?string,
+ * 	summary: array<string, mixed>,
+ * 	url: ?string,
+ * 	direction: 'outgoing'|'incoming',
+ * 	createdBy: string,
+ * 	createdAt: string,
+ * }
+ *
  * @psalm-type TablesRowPage = array{
  * 	results: list<TablesRow>,
  * 	total: int,

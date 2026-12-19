@@ -9,7 +9,7 @@
 		size="large"
 		@closing="actionCancel">
 		<div class="modal__content" @keydown="onKeydown">
-			<div v-if="isActivityEnabled" class="tabs-navigation">
+			<div class="tabs-navigation">
 				<NcButton :aria-label="t('tables', 'Edit')"
 					:active="activeTabId === 'edit'"
 					:variant="activeTabId === 'edit' ? 'primary' : 'secondary'"
@@ -21,7 +21,18 @@
 					</template>
 					{{ t('tables', 'Edit') }}
 				</NcButton>
-				<NcButton :aria-label="t('tables', 'Activity')"
+				<NcButton :aria-label="t('tables', 'Links')"
+					:active="activeTabId === 'links'"
+					:variant="activeTabId === 'links' ? 'primary' : 'secondary'"
+					wide
+					@click="activeTabId = 'links'">
+					<template #icon>
+						<NcIconSvgWrapper :svg="IconLink" />
+					</template>
+					{{ t('tables', 'Links') }}
+				</NcButton>
+				<NcButton v-if="isActivityEnabled"
+					:aria-label="t('tables', 'Activity')"
 					:active="activeTabId === 'activity'"
 					:variant="activeTabId === 'activity' ? 'primary' : 'secondary'"
 					wide
@@ -33,6 +44,12 @@
 					{{ t('tables', 'Activity') }}
 				</NcButton>
 			</div>
+
+			<RowLinks v-if="activeTabId === 'links' && row"
+				:node-collection="isView ? 'views' : 'tables'"
+				:node-id="element.id"
+				:row-id="row.id"
+				:can-edit="canUpdateData(element)" />
 
 			<div v-if="activeTabId === 'edit' && localRow" class="row">
 				<div v-for="column in nonMetaColumns" :key="column.id">
@@ -85,7 +102,9 @@
 </template>
 
 <script>
-import { NcDialog, NcButton, NcNoteCard } from '@nextcloud/vue'
+import { NcDialog, NcButton, NcNoteCard, NcIconSvgWrapper } from '@nextcloud/vue'
+import IconLink from '@material-symbols/svg-400/outlined/link.svg?raw'
+import RowLinks from '../main/partials/RowLinks.vue'
 import { showError } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import '@nextcloud/dialogs/style.css'
@@ -106,6 +125,8 @@ import activityMixin from '../../shared/mixins/activityMixin.js'
 export default {
 	name: 'EditRow',
 	components: {
+		NcIconSvgWrapper,
+		RowLinks,
 		ActivityList,
 		NcDialog,
 		NcButton,
@@ -149,6 +170,7 @@ export default {
 			localLoading: false,
 			allowedProtocols: ALLOWED_PROTOCOLS,
 			activeTabId: 'edit',
+			IconLink,
 		}
 	},
 	computed: {

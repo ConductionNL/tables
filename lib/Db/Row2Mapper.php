@@ -46,6 +46,7 @@ class Row2Mapper {
 		private ViewMapper $viewMapper,
 		private PermissionsService $permissionsService,
 		private SearchIndexMapper $searchIndexMapper,
+		private LinkMapper $linkMapper,
 	) {
 	}
 
@@ -65,6 +66,8 @@ class Row2Mapper {
 				$this->getCellMapperFromType($columnType)->deleteAllForRow($row->getId());
 			}
 			$this->rowSleeveMapper->deleteById($row->getId());
+			// The row's links go with it, from either end, so no link points at a row that is gone.
+			$this->linkMapper->deleteForObject(Link::ROW_OBJECT, (string)$row->getId());
 			$this->db->commit();
 		} catch (Throwable $e) {
 			$this->db->rollBack();
@@ -1597,6 +1600,13 @@ class Row2Mapper {
 			} catch (InternalError $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 			}
+		}
+		try {
+			// The links of the table's rows go first, while the row ids can still be read.
+			$rowIds = array_map(static fn (int $id): string => (string)$id, $this->rowSleeveMapper->findIdsForTable($tableId));
+			$this->linkMapper->deleteForObjects(Link::ROW_OBJECT, $rowIds);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
 		}
 		try {
 			$this->rowSleeveMapper->deleteAllForTable($tableId);
