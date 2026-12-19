@@ -40,6 +40,8 @@ class GridWidgetTypes {
 	public const DATA_HEIGHT = 5;
 	public const TABLES_HEIGHT = 8;
 	public const IMAGE_HEIGHT = 4;
+	/** The image types the Files preview renders in every browser. */
+	public const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 	/** A Files node id: digits only, no leading zero. */
 	private const FILE_ID_PATTERN = '/^[1-9][0-9]{0,18}\z/';
 	public const GRID_MAX_HEIGHT = 100;
@@ -133,7 +135,7 @@ class GridWidgetTypes {
 				'hasSource' => false,
 				'settings' => [
 					// the id of a node in Files, specific to this instance
-					'file' => ['type' => 'file', 'title' => $this->l10n->t('Image'), 'default' => '', 'required' => true],
+					'file' => ['type' => 'file', 'title' => $this->l10n->t('Image'), 'default' => '', 'required' => true, 'mimeTypes' => self::IMAGE_MIME_TYPES],
 					'alt' => ['type' => 'string', 'title' => $this->l10n->t('Alternative text'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Describe the image for people who cannot see it')],
 					'fit' => ['type' => 'enum', 'title' => $this->l10n->t('Fit'), 'default' => 'contain', 'options' => [
 						['value' => 'contain', 'label' => $this->l10n->t('Show the whole image')],

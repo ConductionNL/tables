@@ -316,6 +316,7 @@ namespace OCA\Tables;
  *   required?: bool,
  *   maxItems?: int,
  *   hint?: string,
+ *   mimeTypes?: list<string>,
  * }
  *
  * @psalm-type TablesWidgetType = array{

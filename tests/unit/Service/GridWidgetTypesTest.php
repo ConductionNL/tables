@@ -48,6 +48,7 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['file' => '42', 'alt' => 'Our logo', 'fit' => 'contain'], $this->types->sanitizeSettings('image', ['file' => 42, 'alt' => 'Our logo']));
 		$this->assertSame(['file' => '42', 'alt' => 'Team photo', 'fit' => 'cover'], $this->types->sanitizeSettings('image', ['file' => '42', 'alt' => 'Team photo', 'fit' => 'cover']));
 		$this->assertFalse($this->types->get('image')['hasSource']);
+		$this->assertSame(GridWidgetTypes::IMAGE_MIME_TYPES, $this->types->get('image')['settings']['file']['mimeTypes'] ?? null);
 	}
 
 	public static function invalidImageSettings(): array {

@@ -1854,6 +1854,7 @@ export type components = {
             /** Format: int64 */
             readonly maxItems?: number;
             readonly hint?: string;
+            readonly mimeTypes?: readonly string[];
         };
         readonly WidgetTab: {
             readonly key: string;

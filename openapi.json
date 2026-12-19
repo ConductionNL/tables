@@ -2091,6 +2091,12 @@
                     },
                     "hint": {
                         "type": "string"
+                    },
+                    "mimeTypes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },
