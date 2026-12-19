@@ -16,6 +16,7 @@ use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Link\LinkTargets;
 use OCA\Tables\Service\LinkService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -27,6 +28,7 @@ class LinkServiceTest extends TestCase {
 	private LinkMapper&MockObject $linkMapper;
 	private Row2Mapper&MockObject $rowMapper;
 	private PermissionsService&MockObject $permissionsService;
+	private LinkTargets&MockObject $linkTargets;
 	private LinkService $service;
 
 	protected function setUp(): void {
@@ -36,7 +38,8 @@ class LinkServiceTest extends TestCase {
 		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('now')->willReturn(new DateTimeImmutable('2026-12-18 10:00:00'));
-		$this->service = new LinkService($this->linkMapper, $this->rowMapper, $this->permissionsService, $timeFactory);
+		$this->linkTargets = $this->createMock(LinkTargets::class);
+		$this->service = new LinkService($this->linkMapper, $this->rowMapper, $this->permissionsService, $timeFactory, $this->linkTargets);
 	}
 
 	private function grant(bool $read, bool $update): void {
@@ -50,6 +53,25 @@ class LinkServiceTest extends TestCase {
 		$this->linkMapper->expects($this->once())->method('findBySource')->with('tables_row', '12')->willReturn([$link]);
 
 		$this->assertSame([$link], $this->service->findForRow(12, 'alice'));
+	}
+
+	public function testAReaderGetsAUrlOnlyForTheEndsTheyMayOpen(): void {
+		$this->grant(true, false);
+		$open = new Link();
+		$open->setTargetType('file');
+		$open->setTargetId('40');
+		$closed = new Link();
+		$closed->setTargetType('mail-message');
+		$closed->setTargetId('<a@example.org>');
+		$this->linkMapper->method('findBySource')->willReturn([$open, $closed]);
+		$this->linkTargets->expects($this->exactly(2))->method('openUrl')
+			->willReturnCallback(fn (string $type, string $id, string $userId) => $type === 'file' && $userId === 'alice' ? 'https://cloud/f/40' : null);
+
+		$links = $this->service->findForRow(12, 'alice');
+
+		$this->assertSame('https://cloud/f/40', $links[0]->jsonSerialize()['url']);
+		$this->assertNull($links[1]->jsonSerialize()['url']);
+		$this->assertSame(2, count($links), 'a link the reader cannot open is listed, with its summary and without a URL');
 	}
 
 	public function testTheCountIsTheNumberOfLinksTheReaderIsShown(): void {

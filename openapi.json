@@ -457,6 +457,7 @@
                     "linkType",
                     "note",
                     "summary",
+                    "url",
                     "createdBy",
                     "createdAt"
                 ],
@@ -489,6 +490,10 @@
                         "additionalProperties": {
                             "type": "object"
                         }
+                    },
+                    "url": {
+                        "type": "string",
+                        "nullable": true
                     },
                     "createdBy": {
                         "type": "string"

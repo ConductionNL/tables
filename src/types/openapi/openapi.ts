@@ -1484,6 +1484,7 @@ export type components = {
             readonly summary: {
                 readonly [key: string]: Record<string, never>;
             };
+            readonly url: string | null;
             readonly createdBy: string;
             readonly createdAt: string;
         };

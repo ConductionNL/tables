@@ -16,6 +16,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Link\LinkTargets;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -34,6 +35,7 @@ class LinkService {
 		private Row2Mapper $rowMapper,
 		private PermissionsService $permissionsService,
 		private ITimeFactory $timeFactory,
+		private LinkTargets $linkTargets,
 	) {
 	}
 
@@ -49,10 +51,16 @@ class LinkService {
 			throw new PermissionError('Cannot read the links of row ' . $rowId);
 		}
 		try {
-			return $this->linkMapper->findBySource(self::ROW_TYPE, (string)$rowId);
+			$links = $this->linkMapper->findBySource(self::ROW_TYPE, (string)$rowId);
 		} catch (Exception $e) {
 			throw new InternalError($e->getMessage());
 		}
+		// Every reader of the row sees each link with its summary; the URL
+		// only when this reader may open the other end.
+		foreach ($links as $link) {
+			$link->setOpenUrl($this->linkTargets->openUrl((string)$link->getTargetType(), (string)$link->getTargetId(), $userId));
+		}
+		return $links;
 	}
 
 	/**

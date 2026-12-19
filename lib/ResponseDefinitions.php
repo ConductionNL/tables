@@ -115,6 +115,7 @@ namespace OCA\Tables;
  * 	linkType: string,
  * 	note: ?string,
  * 	summary: array<string, mixed>,
+ * 	url: ?string,
  * 	createdBy: string,
  * 	createdAt: string,
  * }

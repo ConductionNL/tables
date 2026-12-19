@@ -59,6 +59,7 @@ class LinkTest extends TestCase {
 			'linkType' => 'correspondence',
 			'note' => null,
 			'summary' => ['subject' => 'Permit 12'],
+			'url' => null,
 			'createdBy' => 'jane',
 			'createdAt' => '2026-12-19 05:00:00',
 		], $link->jsonSerialize());

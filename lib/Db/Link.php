@@ -106,6 +106,20 @@ class Link extends Entity implements JsonSerializable {
 	 *
 	 * @psalm-return TablesLink
 	 */
+	/**
+	 * The URL that opens the other end for the reader the link was listed
+	 * for; null when that reader may not open it. Not stored.
+	 */
+	private ?string $openUrl = null;
+
+	public function setOpenUrl(?string $openUrl): void {
+		$this->openUrl = $openUrl;
+	}
+
+	public function getOpenUrl(): ?string {
+		return $this->openUrl;
+	}
+
 	public function jsonSerialize(): array {
 		return [
 			'id' => $this->id,
@@ -116,6 +130,7 @@ class Link extends Entity implements JsonSerializable {
 			'linkType' => $this->linkType ?? '',
 			'note' => $this->note,
 			'summary' => $this->getSummaryArray(),
+			'url' => $this->openUrl,
 			'createdBy' => $this->createdBy ?? '',
 			'createdAt' => $this->createdAt ?? '',
 		];
