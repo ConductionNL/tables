@@ -52,6 +52,21 @@ class LinkServiceTest extends TestCase {
 		$this->assertSame([$link], $this->service->findForRow(12, 'alice'));
 	}
 
+	public function testTheCountIsTheNumberOfLinksTheReaderIsShown(): void {
+		$this->grant(true, false);
+		$this->linkMapper->expects($this->once())->method('findBySource')->with('tables_row', '12')->willReturn([new Link(), new Link()]);
+
+		$this->assertSame(2, $this->service->countForRow(12, 'alice'));
+	}
+
+	public function testSomeoneWithoutReadAccessGetsNoCount(): void {
+		$this->grant(false, false);
+		$this->linkMapper->expects($this->never())->method('findBySource');
+
+		$this->expectException(PermissionError::class);
+		$this->service->countForRow(12, 'alice');
+	}
+
 	public function testSomeoneWithoutReadAccessListsNothing(): void {
 		$this->grant(false, false);
 		$this->linkMapper->expects($this->never())->method('findBySource');

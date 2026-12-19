@@ -56,6 +56,18 @@ class LinkService {
 	}
 
 	/**
+	 * The number of links of a row, counted from the same list a reader gets,
+	 * so a link the list leaves out is never counted.
+	 *
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws InternalError
+	 */
+	public function countForRow(int $rowId, string $userId): int {
+		return count($this->findForRow($rowId, $userId));
+	}
+
+	/**
 	 * @throws BadRequestError
 	 * @throws NotFoundError
 	 * @throws PermissionError

@@ -80,6 +80,40 @@ class LinkOCSController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Count the links of a row
+	 *
+	 * The count follows the same rule as the list: a link the list does not show is not counted.
+	 *
+	 * @param 'tables'|'views' $nodeCollection Indicates whether the row is read in a table or a view
+	 * @param int $nodeId The identifier of the table or view
+	 * @param int $rowId The identifier of the row
+	 * @return DataResponse<Http::STATUS_OK, array{count: non-negative-int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Number of links returned
+	 * 400: Invalid request parameters
+	 * 403: No permissions
+	 * 404: The row is not in this table or view
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_READ, typeParam: 'nodeCollection')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/links/count', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
+	public function countRowLinks(string $nodeCollection, int $nodeId, int $rowId): DataResponse {
+		try {
+			$this->assertRowInNode($nodeCollection, $nodeId, $rowId);
+			return new DataResponse(['count' => max(0, $this->linkService->countForRow($rowId, $this->userId))]);
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Link a row to an object
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether the row is read in a table or a view

@@ -72,6 +72,23 @@ class LinkOCSControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->deleteRowLink('views', 3, 12, 5)->getStatus());
 	}
 
+	public function testTheLinksOfARowAreCountedInsideTheNode(): void {
+		$this->rowService->expects($this->once())->method('findInNode')->with(12, 4, null, 'alice')->willReturn(new Row2());
+		$this->linkService->expects($this->once())->method('countForRow')->with(12, 'alice')->willReturn(3);
+
+		$response = $this->controller->countRowLinks('tables', 4, 12);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['count' => 3], $response->getData());
+	}
+
+	public function testARowTheNodeDoesNotShowHasNoCount(): void {
+		$this->rowService->method('findInNode')->willThrowException(new NotFoundError('not in this view'));
+		$this->linkService->expects($this->never())->method('countForRow');
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->countRowLinks('views', 3, 12)->getStatus());
+	}
+
 	public function testALinkIsCreatedOnTheRowOfTheTable(): void {
 		$this->rowService->expects($this->once())->method('findInNode')->with(12, 4, null, 'alice')->willReturn(new Row2());
 		$this->linkService->expects($this->once())->method('createForRow')
