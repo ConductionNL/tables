@@ -126,6 +126,41 @@ class ContextPageController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Limit a widget of a page to groups
+	 *
+	 * A member in none of the groups does not get the widget, nor the widgets inside it.
+	 * The groups never grant access to the data the widget shows.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the page
+	 * @param int $widgetId ID of the widget
+	 * @param list<string>|null $groups Group ids; null or an empty list shows the widget to everyone
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Groups stored, the page returned with its widgets
+	 * 400: Not a list of existing group ids, or more than 50
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+', 'widgetId' => '\d+'])]
+	public function widgetGroups(int $contextId, int $pageId, int $widgetId, ?array $groups = null): DataResponse {
+		try {
+			return new DataResponse($this->pageService->setWidgetGroups($contextId, $pageId, $widgetId, $groups, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Add a grid page to an application
 	 *
 	 * @param int $contextId ID of the application

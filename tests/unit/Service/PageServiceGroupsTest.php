@@ -41,6 +41,9 @@ class PageServiceGroupsTest extends TestCase {
 	private Page $page;
 	private bool $manager = false;
 	private bool $access = true;
+	private WidgetService&MockObject $widgetService;
+	/** @var list<array<string, mixed>> */
+	private array $widgets = [];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -55,8 +58,9 @@ class PageServiceGroupsTest extends TestCase {
 		$this->permissions->method('canAccessContextById')->willReturnCallback(fn (): bool => $this->access);
 		$this->userHelper = $this->createMock(UserHelper::class);
 		$this->groupManager = $this->createMock(IGroupManager::class);
-		$widgetService = $this->createMock(WidgetService::class);
-		$widgetService->method('findByPageIds')->willReturn([]);
+		$this->widgetService = $this->createMock(WidgetService::class);
+		$this->widgetService->method('findByPageIds')->willReturnCallback(fn (): array => [5 => $this->widgets]);
+		$widgetService = $this->widgetService;
 		$this->service = new PageService(
 			$contextMapper,
 			$this->pageMapper,
@@ -153,6 +157,61 @@ class PageServiceGroupsTest extends TestCase {
 
 		$this->assertSame(['intake'], $both->getGroupsList());
 		$this->assertNull($only->getGroupsList());
+	}
+
+	public function testAMemberGetsOnlyTheWidgetsOfTheirGroupsAndNotTheChildrenOfAHiddenOne(): void {
+		$this->page = $this->page(5, null);
+		$this->userHelper->method('getGroupIdsForUser')->willReturn(['intake']);
+		$this->widgets = [
+			$this->widget(1, null, null),
+			$this->widget(2, null, ['intake']),
+			$this->widget(3, 4, null),
+			$this->widget(4, null, ['managers']),
+			$this->widget(5, 3, null),
+		];
+
+		$widgets = $this->service->find(3, 5, 'bob')['widgets'];
+
+		$this->assertSame([1, 2], array_column($widgets, 'id'), 'a child of a hidden container is hidden, also when it comes first');
+		$this->assertArrayNotHasKey('groups', $widgets[1]);
+	}
+
+	public function testAManagerGetsEveryWidgetWithItsGroups(): void {
+		$this->manager = true;
+		$this->widgets = [$this->widget(1, null, ['managers']), $this->widget(2, null, null)];
+
+		$this->assertSame([['managers'], null], array_column($this->service->find(3, 5, 'alice')['widgets'], 'groups'));
+	}
+
+	public function testAManagerLimitsAWidget(): void {
+		$this->manager = true;
+		$this->groupManager->method('groupExists')->willReturn(true);
+		$this->widgetService->expects($this->once())->method('setGroups')->with(5, 9, ['intake']);
+
+		$this->service->setWidgetGroups(3, 5, 9, ['intake'], 'alice');
+	}
+
+	public function testAReaderCannotLimitAWidget(): void {
+		$this->groupManager->method('groupExists')->willReturn(true);
+		$this->widgetService->expects($this->never())->method('setGroups');
+
+		$this->expectException(PermissionError::class);
+		$this->service->setWidgetGroups(3, 5, 9, ['intake'], 'bob');
+	}
+
+	public function testADeletedGroupLeavesTheWidgetsToo(): void {
+		$this->pageMapper->method('findLimitedToGroup')->willReturn([]);
+		$this->widgetService->expects($this->once())->method('removeGroup')->with('managers');
+
+		$this->service->removeGroup('managers');
+	}
+
+	/**
+	 * @param list<string>|null $groups
+	 * @return array<string, mixed>
+	 */
+	private function widget(int $id, ?int $parentId, ?array $groups): array {
+		return ['id' => $id, 'type' => 'text', 'title' => null, 'icon' => null, 'description' => null, 'gridX' => 0, 'gridY' => $id, 'gridWidth' => 1, 'gridHeight' => 1, 'settings' => [], 'source' => null, 'parentId' => $parentId, 'parentTab' => null, 'groups' => $groups];
 	}
 
 	/**

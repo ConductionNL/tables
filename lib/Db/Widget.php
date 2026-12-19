@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Helper\GroupVisibility;
 use OCP\AppFramework\Db\Entity;
 
 /**
@@ -44,6 +45,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setParentId(?int $value): void
  * @method getParentTab(): ?string
  * @method setParentTab(?string $value): void
+ * @method getVisibleGroups(): ?string
+ * @method setVisibleGroups(?string $value): void
  */
 class Widget extends Entity {
 	/** Non-ASCII text and slashes are stored as written, so limits count the text itself. */
@@ -62,6 +65,7 @@ class Widget extends Entity {
 	protected ?int $nodeRelId = null;
 	protected ?int $parentId = null;
 	protected ?string $parentTab = null;
+	protected ?string $visibleGroups = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -107,5 +111,21 @@ class Widget extends Entity {
 		$settings = $this->getSettingsArray();
 		ksort($settings);
 		return $settings === [] ? new \stdClass() : $settings;
+	}
+
+	/**
+	 * The groups that see the widget, or null for everyone.
+	 *
+	 * @return list<string>|null
+	 */
+	public function getGroupsList(): ?array {
+		return GroupVisibility::decode($this->visibleGroups);
+	}
+
+	/**
+	 * @param list<string>|null $groups
+	 */
+	public function setGroupsList(?array $groups): void {
+		$this->setVisibleGroups(GroupVisibility::encode($groups));
 	}
 }

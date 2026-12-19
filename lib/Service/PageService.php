@@ -69,8 +69,8 @@ class PageService {
 	 */
 	public function find(int $contextId, int $pageId, ?string $userId = null): array {
 		$page = $this->getPage($contextId, $pageId);
-		$manager = $this->assertVisible($page, $userId);
-		return $this->response($page, $this->widgetService->findByPageIds([$pageId])[$pageId] ?? [], $manager);
+		$memberGroups = $this->assertVisible($page, $userId);
+		return $this->response($page, $this->widgetService->findByPageIds([$pageId])[$pageId] ?? [], $memberGroups);
 	}
 
 	/**
@@ -84,8 +84,8 @@ class PageService {
 		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
 			throw new NotFoundError('Application ' . $contextId . ' has no page ' . $slug, 0, $e);
 		}
-		$manager = $this->assertVisible($page, $userId);
-		return $this->response($page, $this->widgetService->findByPageIds([$page->getId()])[$page->getId()] ?? [], $manager);
+		$memberGroups = $this->assertVisible($page, $userId);
+		return $this->response($page, $this->widgetService->findByPageIds([$page->getId()])[$page->getId()] ?? [], $memberGroups);
 	}
 
 	/**
@@ -100,18 +100,7 @@ class PageService {
 	 * @throws Exception
 	 */
 	public function setGroups(int $contextId, int $pageId, mixed $groups, string $userId): array {
-		$groups = GroupVisibility::normalize($groups);
-		foreach ($groups ?? [] as $groupId) {
-			if (!$this->groupManager->groupExists($groupId)) {
-				throw new BadRequestError('Group ' . $groupId . ' does not exist');
-			}
-		}
-		if (!$this->permissions->canAccessContextById($contextId, $userId)) {
-			throw new NotFoundError('Application ' . $contextId . ' does not exist');
-		}
-		if (!$this->permissions->canManageContextById($contextId, $userId)) {
-			throw new PermissionError('Only managers of the application can limit its pages to groups');
-		}
+		$groups = $this->checkedGroups($contextId, $groups, $userId);
 		$page = $this->getPage($contextId, $pageId);
 		$page->resetUpdatedFields();
 		$page->setGroupsList($groups);
@@ -119,12 +108,34 @@ class PageService {
 			$this->lockApplication($contextId);
 			$this->pageMapper->update($page);
 		}, $this->dbc);
-		return $this->response($page, $this->widgetService->findByPageIds([$pageId])[$pageId] ?? [], true);
+		return $this->response($page, $this->widgetService->findByPageIds([$pageId])[$pageId] ?? []);
 	}
 
 	/**
-	 * Takes a deleted group out of every page limited to it, in one transaction. A page
-	 * whose last group goes is shown to everyone again.
+	 * Limits a widget of a page to groups, or with null or an empty list shows it to
+	 * everyone again. A member in none of the groups does not get the widget, nor the
+	 * widgets inside it. The groups never grant access to the data the widget shows.
+	 *
+	 * @param mixed $groups list of group ids, or null
+	 * @return TablesPage the page with its widgets
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws Exception
+	 */
+	public function setWidgetGroups(int $contextId, int $pageId, int $widgetId, mixed $groups, string $userId): array {
+		$groups = $this->checkedGroups($contextId, $groups, $userId);
+		$page = $this->getPage($contextId, $pageId);
+		$this->atomic(function () use ($contextId, $pageId, $widgetId, $groups): void {
+			$this->lockApplication($contextId);
+			$this->widgetService->setGroups($pageId, $widgetId, $groups);
+		}, $this->dbc);
+		return $this->response($page, $this->widgetService->findByPageIds([$pageId])[$pageId] ?? []);
+	}
+
+	/**
+	 * Takes a deleted group out of every page and widget limited to it, in one transaction.
+	 * A page or widget whose last group goes is shown to everyone again.
 	 *
 	 * @throws Exception
 	 */
@@ -139,7 +150,32 @@ class PageService {
 				$page->setGroupsList(GroupVisibility::without($groups, $groupId));
 				$this->pageMapper->update($page);
 			}
+			$this->widgetService->removeGroup($groupId);
 		}, $this->dbc);
+	}
+
+	/**
+	 * Checks a list of groups from a request and that the user manages the application.
+	 *
+	 * @return list<string>|null
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	private function checkedGroups(int $contextId, mixed $groups, string $userId): ?array {
+		$groups = GroupVisibility::normalize($groups);
+		foreach ($groups ?? [] as $groupId) {
+			if (!$this->groupManager->groupExists($groupId)) {
+				throw new BadRequestError('Group ' . $groupId . ' does not exist');
+			}
+		}
+		if (!$this->permissions->canAccessContextById($contextId, $userId)) {
+			throw new NotFoundError('Application ' . $contextId . ' does not exist');
+		}
+		if (!$this->permissions->canManageContextById($contextId, $userId)) {
+			throw new PermissionError('Only managers of the application can limit its pages and widgets to groups');
+		}
+		return $groups;
 	}
 
 	/**
@@ -147,17 +183,18 @@ class PageService {
 	 * does not tell that it exists. Managers see every page. Without a user (internal
 	 * calls) nothing is filtered.
 	 *
-	 * @return bool whether the user manages the application
+	 * @return array<array-key, string>|null the groups of a member who does not manage the application, null for a manager or an internal call
 	 * @throws NotFoundError
 	 */
-	private function assertVisible(Page $page, ?string $userId): bool {
+	private function assertVisible(Page $page, ?string $userId): ?array {
 		if ($userId === null || $this->permissions->canManageContextById($page->getContextId(), $userId)) {
-			return true;
+			return null;
 		}
-		if (!GroupVisibility::allows($page->getGroupsList(), $this->userHelper->getGroupIdsForUser($userId) ?? [])) {
+		$userGroupIds = $this->userHelper->getGroupIdsForUser($userId) ?? [];
+		if (!GroupVisibility::allows($page->getGroupsList(), $userGroupIds)) {
 			throw new NotFoundError('Page ' . $page->getId() . ' does not exist');
 		}
-		return false;
+		return $userGroupIds;
 	}
 
 	/**
@@ -311,8 +348,11 @@ class PageService {
 	 * @param list<TablesWidget> $widgets
 	 * @return TablesPage
 	 */
-	private function response(Page $page, array $widgets, bool $manager = true): array {
-		return $page->jsonSerialize() + ['widgets' => $widgets] + ($manager ? ['groups' => $page->getGroupsList()] : []);
+	private function response(Page $page, array $widgets, ?array $memberGroups = null): array {
+		if ($memberGroups !== null) {
+			return $page->jsonSerialize() + ['widgets' => WidgetService::forMember($widgets, $memberGroups)];
+		}
+		return $page->jsonSerialize() + ['widgets' => $widgets, 'groups' => $page->getGroupsList()];
 	}
 
 	/**
