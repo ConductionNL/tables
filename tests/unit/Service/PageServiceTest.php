@@ -19,6 +19,7 @@ use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Model\FilesPageConfig;
 use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
@@ -515,11 +516,11 @@ class PageServiceTest extends TestCase {
 
 		$this->assertNull($this->service->createGridPage(7, 'Planning', null, null, null)['config']);
 		$this->expectException(BadRequestError::class);
-		$this->expectExceptionMessage('Only a links page has config.');
+		$this->expectExceptionMessage('Only a links or files page has config.');
 		$this->service->createPage(7, Page::TYPE_GRID, 'Planning', null, null, null, self::links('overview'));
 	}
 
-	public function testOnlyGridAndLinksPagesCanBeCreated(): void {
+	public function testOnlyGridLinksAndFilesPagesCanBeCreated(): void {
 		$this->pageMapper->expects($this->never())->method('insert');
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
 		foreach ([Page::TYPE_STARTPAGE, 'map', ''] as $type) {
@@ -527,7 +528,35 @@ class PageServiceTest extends TestCase {
 				$this->service->createPage(7, $type, 'Planning', null, null, null, null);
 				$this->fail($type . ' was created.');
 			} catch (BadRequestError $e) {
-				$this->assertSame('A page type is one of grid, links.', $e->getMessage());
+				$this->assertSame('A page type is one of grid, links, files.', $e->getMessage());
+			}
+		}
+	}
+
+	public function testAFilesPageStartsWithoutAFolderAndKeepsTheOneItIsGiven(): void {
+		$this->pageMapper->expects($this->never())->method('findSlugsForContext');
+		$this->pageMapper->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 9;
+			$page->setSlug('page_9');
+			return $page;
+		});
+
+		$this->assertSame(['fileId' => null], $this->service->createPage(7, Page::TYPE_FILES, 'Documents', null, null, null, null)['config']);
+		$this->assertSame(['fileId' => 412], $this->service->createPage(7, Page::TYPE_FILES, 'Documents', null, null, null, FilesPageConfig::fromInputArray(['fileId' => 412]))['config']);
+	}
+
+	public function testConfigOfAnotherPageTypeIsRefused(): void {
+		$this->pageMapper->expects($this->never())->method('insert');
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+		foreach ([
+			'links config on a files page' => [Page::TYPE_FILES, self::links('overview'), 'The config is that of a links page, not of a files page.'],
+			'files config on a links page' => [Page::TYPE_LINKS, FilesPageConfig::fromInputArray(['fileId' => 412]), 'The config is that of a files page, not of a links page.'],
+		] as $case => [$type, $config, $message]) {
+			try {
+				$this->service->createPage(7, $type, 'Documents', null, null, null, $config);
+				$this->fail($case . ' was created.');
+			} catch (BadRequestError $e) {
+				$this->assertSame($message, $e->getMessage(), $case);
 			}
 		}
 	}
@@ -561,7 +590,7 @@ class PageServiceTest extends TestCase {
 		$this->pageMapper->expects($this->never())->method('update');
 		foreach ([
 			'card to a missing page' => [3, 'A card opens gone, which is not a page of this application.'],
-			'config on a grid page' => [self::GRID_PAGE, 'Only a links page has config.'],
+			'config on a grid page' => [self::GRID_PAGE, 'Only a links or files page has config.'],
 		] as $case => [$pageId, $message]) {
 			try {
 				$this->service->update(7, $pageId, null, null, null, null, null, null, self::links('gone'));

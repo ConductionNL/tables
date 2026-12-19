@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Model;
 
+use OCA\Tables\Db\Page;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
@@ -22,7 +23,7 @@ use OCA\Tables\Validation\TechnicalNameValidator;
  * @psalm-type LinksCard = array{label: string, description: ?string, icon: ?string, page: string}
  * @psalm-type LinksGroup = array{caption: ?string, cards: list<LinksCard>}
  */
-final class LinksPageConfig {
+final class LinksPageConfig implements PageConfig {
 	public const MAX_GROUPS = 20;
 	public const MAX_CARDS = 50;
 	private const SHAPE = 'The config of a links page are {groups: [{caption, cards: [{label, description, icon, page}]}]}, with page the slug of a page of this application.';
@@ -64,6 +65,10 @@ final class LinksPageConfig {
 		} catch (BadRequestError) {
 			return null;
 		}
+	}
+
+	public function pageType(): string {
+		return Page::TYPE_LINKS;
 	}
 
 	/**

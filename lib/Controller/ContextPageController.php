@@ -14,7 +14,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
-use OCA\Tables\Model\LinksPageConfig;
+use OCA\Tables\Model\PageConfigInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
@@ -103,8 +103,8 @@ class ContextPageController extends AOCSController {
 	 * @param string|null $slug Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
 	 * @param string|null $icon Name of the icon shown with the title
 	 * @param string|null $description Description of the page
-	 * @param 'grid'|'links' $pageType Type of the page
-	 * @param array<string, mixed>|null $config Config of a links page; a links page without it starts with no cards
+	 * @param 'grid'|'links'|'files' $pageType Type of the page
+	 * @param array<string, mixed>|null $config Config of a links page (`{groups}`) or a files page (`{fileId}`, the file id of a folder or null); without it a links page starts with no cards and a files page without a folder
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page created
@@ -118,8 +118,8 @@ class ContextPageController extends AOCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/pages', requirements: ['contextId' => '\d+'])]
 	public function createGridPage(int $contextId, string $title, ?string $slug = null, ?string $icon = null, ?string $description = null, string $pageType = 'grid', ?array $config = null): DataResponse {
 		try {
-			$linksConfig = $config === null ? null : LinksPageConfig::fromInputArray($config);
-			return new DataResponse($this->pageService->createPage($contextId, $pageType, $title, $slug, $icon, $description, $linksConfig));
+			$pageConfig = $config === null ? null : PageConfigInput::forType($pageType, $config);
+			return new DataResponse($this->pageService->createPage($contextId, $pageType, $title, $slug, $icon, $description, $pageConfig));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -160,7 +160,7 @@ class ContextPageController extends AOCSController {
 	 * @param string|null $description New description, empty to remove it
 	 * @param list<TablesWidgetInput>|null $widgets All widgets of the page
 	 * @param int|null $version The version of the page the widgets were edited from, needed with widgets
-	 * @param array<string, mixed>|null $config New config of a links page, see the create route
+	 * @param array<string, mixed>|null $config New config of a links or files page, see the create route
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page updated
@@ -175,8 +175,8 @@ class ContextPageController extends AOCSController {
 	#[ApiRoute(verb: 'PATCH', url: '/api/2/contexts/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function update(int $contextId, int $pageId, ?string $title = null, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $widgets = null, ?int $version = null, ?array $config = null): DataResponse {
 		try {
-			$linksConfig = $config === null ? null : LinksPageConfig::fromInputArray($config);
-			return new DataResponse($this->pageService->update($contextId, $pageId, $title, $slug, $icon, $description, $widgets, $version, $linksConfig));
+			$pageConfig = $config === null ? null : PageConfigInput::byShape($config);
+			return new DataResponse($this->pageService->update($contextId, $pageId, $title, $slug, $icon, $description, $widgets, $version, $pageConfig));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (ConflictError $e) {
