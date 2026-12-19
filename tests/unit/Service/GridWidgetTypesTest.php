@@ -66,9 +66,9 @@ class GridWidgetTypesTest extends TestCase {
 	public function testTheMapWidgetNamesItsCoordinateColumns(): void {
 		$map = $this->types->get('map');
 		$this->assertTrue($map['hasSource']);
-		$this->assertSame(['latitudeField', 'longitudeField', 'titleField'], array_keys($map['settings']));
+		$this->assertSame(['geometry', 'latitudeField', 'longitudeField', 'geojsonField', 'titleField'], array_keys($map['settings']));
 		$this->assertSame(
-			['latitudeField' => 'lat', 'longitudeField' => 'lng', 'titleField' => ''],
+			['geometry' => 'points', 'latitudeField' => 'lat', 'longitudeField' => 'lng', 'geojsonField' => '', 'titleField' => ''],
 			$this->types->sanitizeSettings('map', ['latitudeField' => 'lat', 'longitudeField' => 'lng', 'zoom' => 3]),
 		);
 	}
@@ -80,6 +80,13 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(
 			['relationField' => 'customer', 'direction' => 'in', 'titleField' => ''],
 			$this->types->sanitizeSettings('relatedrows', ['relationField' => 'customer']),
+		);
+	}
+
+	public function testAGeojsonMapNeedsOnlyItsJsonColumn(): void {
+		$this->assertSame(
+			['geometry' => 'geojson', 'latitudeField' => '', 'longitudeField' => '', 'geojsonField' => 'area', 'titleField' => 'name'],
+			$this->types->sanitizeSettings('map', ['geometry' => 'geojson', 'geojsonField' => 'area', 'titleField' => 'name']),
 		);
 	}
 
@@ -117,6 +124,8 @@ class GridWidgetTypesTest extends TestCase {
 			'related rows without a relation column' => ['relatedrows', [], 'relatedrows.relationField is required'],
 			'related rows in a direction not built' => ['relatedrows', ['relationField' => 'customer', 'direction' => 'out'], 'relatedrows.direction must be one of'],
 			'map without a longitude column' => ['map', ['latitudeField' => 'lat'], 'map.longitudeField is required'],
+			'geojson map without its column' => ['map', ['geometry' => 'geojson', 'latitudeField' => 'lat', 'longitudeField' => 'lng'], 'map.geojsonField is required'],
+			'map of an unknown geometry' => ['map', ['geometry' => 'wkt', 'geojsonField' => 'area'], 'map.geometry must be one of'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
 		];

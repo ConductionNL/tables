@@ -38,6 +38,8 @@ class GridWidgetTypes {
 	public const TYPE_RELATED_ROWS = 'relatedrows';
 	public const TYPE_MAP = 'map';
 	public const MAP_MAX_POINTS = 500;
+	public const MAP_GEOMETRY_POINTS = 'points';
+	public const MAP_GEOMETRY_GEOJSON = 'geojson';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -148,8 +150,13 @@ class GridWidgetTypes {
 				'defaultHeight' => 8,
 				'hasSource' => true,
 				'settings' => [
-					'latitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Latitude column'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name of a number column')],
-					'longitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Longitude column'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name of a number column')],
+					'geometry' => ['type' => 'enum', 'title' => $this->l10n->t('Where the places come from'), 'default' => self::MAP_GEOMETRY_POINTS, 'options' => [
+						['value' => self::MAP_GEOMETRY_POINTS, 'label' => $this->l10n->t('A latitude and a longitude column')],
+						['value' => self::MAP_GEOMETRY_GEOJSON, 'label' => $this->l10n->t('A json column with GeoJSON')],
+					]],
+					'latitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Latitude column'), 'default' => '', 'hint' => $this->l10n->t('Technical name of a number column')],
+					'longitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Longitude column'), 'default' => '', 'hint' => $this->l10n->t('Technical name of a number column')],
+					'geojsonField' => ['type' => 'string', 'title' => $this->l10n->t('GeoJSON column'), 'default' => '', 'hint' => $this->l10n->t('Technical name of a json column holding a GeoJSON geometry or feature')],
 					'titleField' => ['type' => 'string', 'title' => $this->l10n->t('Title column'), 'default' => '', 'hint' => $this->l10n->t('Technical name. Empty uses the first column.')],
 				],
 			],
@@ -253,6 +260,9 @@ class GridWidgetTypes {
 			$value = array_key_exists($name, $settings) ? $settings[$name] : $property['default'];
 			$sanitized[$name] = $this->sanitizeValue($type . '.' . $name, $property, $value);
 		}
+		if ($type === self::TYPE_MAP) {
+			$this->checkMapColumns($sanitized);
+		}
 		$json = json_encode((object)$sanitized, Widget::SETTINGS_JSON_FLAGS);
 		if ($json === false) {
 			throw new BadRequestError('The settings of a ' . $type . ' widget must be valid UTF-8 text.');
@@ -261,6 +271,24 @@ class GridWidgetTypes {
 			throw new BadRequestError('The settings of a ' . $type . ' widget take more than ' . self::SETTINGS_MAX_BYTES . ' bytes.');
 		}
 		return $sanitized;
+	}
+
+	/**
+	 * A map reads its places from a latitude and a longitude column, or from a GeoJSON column.
+	 * The columns of the chosen kind are required.
+	 *
+	 * @param array<string, TablesWidgetValue> $settings
+	 * @throws BadRequestError
+	 */
+	private function checkMapColumns(array $settings): void {
+		$required = $settings['geometry'] === self::MAP_GEOMETRY_GEOJSON
+			? ['geojsonField']
+			: ['latitudeField', 'longitudeField'];
+		foreach ($required as $name) {
+			if (!is_string($settings[$name]) || TextHelper::trim($settings[$name]) === '') {
+				throw new BadRequestError('Widget setting map.' . $name . ' is required.');
+			}
+		}
 	}
 
 	/**

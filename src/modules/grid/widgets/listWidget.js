@@ -253,3 +253,37 @@ export async function writeRelation(column, rowId, targetRowId) {
 		: await axios.put(url, { target: targetRowId })
 	return response.data.ocs.data
 }
+
+const GEOJSON_TYPES = ['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon', 'GeometryCollection', 'Feature', 'FeatureCollection']
+
+/**
+ * The places of rows from a json column holding GeoJSON: a geometry, a feature or a feature
+ * collection per cell. A cell that is empty, not JSON or of another type is left out.
+ *
+ * @param {Array} rows rows of the listing
+ * @param {Array} columns the columns of the source
+ * @param {{geojsonField: string, titleField: string}} settings the widget's settings
+ * @return {Array<{id: number, row: object, geojson: object, title: string}>} one place per row with GeoJSON
+ */
+export function shapesOf(rows, columns, settings) {
+	const named = name => chosenColumns(columns, name, 0)[0] ?? null
+	const geojsonColumn = named(settings.geojsonField)
+	if (!geojsonColumn) {
+		return []
+	}
+	const titleColumn = named(settings.titleField) ?? columns.find(column => column !== geojsonColumn) ?? null
+	return rows.flatMap(row => {
+		let value = (row.data ?? []).find(cell => cell.columnId === geojsonColumn.id)?.value
+		if (typeof value === 'string') {
+			try {
+				value = JSON.parse(value)
+			} catch (e) {
+				return []
+			}
+		}
+		if (!value || typeof value !== 'object' || !GEOJSON_TYPES.includes(value.type)) {
+			return []
+		}
+		return [{ id: row.id, row, geojson: value, title: titleColumn ? cellText(row, titleColumn) || '#' + row.id : '#' + row.id }]
+	})
+}

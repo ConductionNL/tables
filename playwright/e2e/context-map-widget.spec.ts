@@ -62,4 +62,41 @@ test.describe('Map widget', () => {
 		await expect(page.locator('[data-cy="editRowModal"]').getByRole('textbox').first()).toHaveValue('Utrecht')
 		expect(external).toEqual([])
 	})
+
+	test('A json column with GeoJSON shows a point and an area per row, also as a list', async ({ userPage: { page, user } }) => {
+		const tableId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/tables?format=json`, data: { title: 'map areas' } })).json()).ocs.data.id
+		const name = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/columns/text?format=json`, data: { baseNodeId: tableId, baseNodeType: 'table', title: 'Name', subtype: 'line' } })).json()).ocs.data.id
+		const shape = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/columns/json?format=json`, data: { baseNodeId: tableId, baseNodeType: 'table', title: 'Shape' } })).json()).ocs.data.id
+		const square = { type: 'Polygon', coordinates: [[[4.85, 52.35], [4.95, 52.35], [4.95, 52.40], [4.85, 52.40], [4.85, 52.35]]] }
+		await ocsRequest(page.request, user, { method: 'POST', url: `${API}/tables/${tableId}/rows?format=json`, data: { data: { [name]: 'Centre', [shape]: JSON.stringify(square) } } })
+		await ocsRequest(page.request, user, { method: 'POST', url: `${API}/tables/${tableId}/rows?format=json`, data: { data: { [name]: 'Station', [shape]: JSON.stringify({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [5.11, 52.09] } }) } } })
+		await ocsRequest(page.request, user, { method: 'POST', url: `${API}/tables/${tableId}/rows?format=json`, data: { data: { [name]: 'Not a place', [shape]: JSON.stringify({ type: 'Circle' }) } } })
+		const contextId = (await (await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `${API}/contexts?format=json`,
+			data: { name: 'areas', iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
+		})).json()).ocs.data.id
+		const nodeRelId = Number(Object.keys((await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}?format=json` })).json()).ocs.data.nodes)[0])
+		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages?format=json`, data: { title: 'Areas' } })).json()).ocs.data.id
+		const saved = await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'map', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 10, source: { nodeRelId }, settings: { geometry: 'geojson', geojsonField: String(shape), titleField: String(name) } },
+				],
+			},
+		})
+		expect(saved.ok()).toBe(true)
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		const widget = page.locator('[data-cy="mapWidget"]')
+		await expect(widget.locator('path.leaflet-interactive')).toHaveCount(2, { timeout: 30000 })
+		await widget.getByText('2 points').click()
+		await expect(widget.locator('[data-cy="mapWidgetPoint"]')).toHaveText(['Centre', 'Station'])
+		await widget.locator('[data-cy="mapWidgetPoint"]').first().focus()
+		await page.keyboard.press('Enter')
+		await expect(page).toHaveURL(new RegExp(`/application/${contextId}/page/${pageId}/row/\\d+$`))
+	})
 })
