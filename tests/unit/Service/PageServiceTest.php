@@ -488,6 +488,14 @@ class PageServiceTest extends TestCase {
 		$this->assertSame([['id' => 31]], $this->service->delete(7, self::GRID_PAGE)['widgets']);
 	}
 
+	public function testDeletingAPageEmptiesTheLinksToItInTheSameApplication(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([self::START_PAGE]);
+		$this->widgetService->expects($this->once())->method('removeLinksTo')->with([self::START_PAGE], 'page', 'overview');
+
+		$this->service->delete(7, self::GRID_PAGE);
+	}
+
 	public function testTheStartPageCannotBeDeleted(): void {
 		$this->pageMapper->expects($this->never())->method('deleteByPageId');
 		$this->expectException(BadRequestError::class);

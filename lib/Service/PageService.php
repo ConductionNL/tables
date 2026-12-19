@@ -179,7 +179,7 @@ class PageService {
 			throw new BadRequestError('The start page of an application cannot be deleted.');
 		}
 
-		$widgets = $this->atomic(function () use ($contextId, $pageId): array {
+		$widgets = $this->atomic(function () use ($contextId, $pageId, $page): array {
 			$this->lockApplication($contextId);
 			if (!$this->pageMapper->raiseVersion($pageId, null)) {
 				throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
@@ -189,6 +189,10 @@ class PageService {
 			$this->menuItemMapper->deleteByPageIds([$pageId]);
 			$this->pageContentMapper->deleteByPageId($pageId);
 			$this->pageMapper->deleteByPageId($pageId);
+			$slug = $page->getSlug();
+			if ($slug !== null) {
+				$this->widgetService->removeLinksTo($this->pageMapper->getPageIdsForContext($contextId), 'page', $slug);
+			}
 			return $widgets;
 		}, $this->dbc);
 

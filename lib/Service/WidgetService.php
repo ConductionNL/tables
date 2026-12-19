@@ -193,6 +193,31 @@ class WidgetService {
 	}
 
 	/**
+	 * Empties every link setting on the given pages that points at the given target,
+	 * so no widget keeps a link to a page, table or view that is gone from the application.
+	 *
+	 * @param int[] $pageIds the pages of the application
+	 * @param 'page'|'table'|'view' $kind
+	 * @throws Exception
+	 */
+	public function removeLinksTo(array $pageIds, string $kind, string $target): void {
+		foreach ($this->widgetMapper->findByPageIds($pageIds, true) as $widget) {
+			$settings = $widget->getSettingsArray();
+			$changed = false;
+			foreach ($settings as $name => $value) {
+				if (is_array($value) && ($value['kind'] ?? null) === $kind && (string)($value['target'] ?? '') === $target) {
+					$settings[$name] = [];
+					$changed = true;
+				}
+			}
+			if ($changed) {
+				$widget->setSettingsArray($settings);
+				$this->widgetMapper->update($widget);
+			}
+		}
+	}
+
+	/**
 	 * @param list<WidgetInput> $widgets
 	 * @throws \InvalidArgumentException when one is not a node of the application of the page
 	 * @throws Exception
