@@ -484,37 +484,60 @@ class ManifestImportService {
 	}
 
 	/**
-	 * Menu items by their target: one item per page, table or view, or link.
+	 * Menu items by their target: one item per page, table or view, or link. Besides title,
+	 * icon and description, an item changes when its parent's target differs or when it
+	 * moves among the items both menus share, so a reorder in the manifest is applied while
+	 * items only one side has do not shift the others.
 	 *
 	 * @param list<array<string, mixed>> $current
 	 * @param list<array<string, mixed>> $incoming
 	 * @return list<array<string, mixed>>
 	 */
 	private static function planMenu(array $current, array $incoming): array {
-		$keyed = static function (array $menu): array {
-			$byKey = [];
-			foreach ($menu as $item) {
-				$target = $item['target'];
-				ksort($target);
-				$byKey[json_encode($target, JSON_THROW_ON_ERROR)] = $item;
-			}
-			return $byKey;
-		};
-		$currentByKey = $keyed($current);
+		$currentByKey = self::menuByTarget($current);
+		$incomingByKey = self::menuByTarget($incoming);
+		$shared = array_values(array_intersect(array_keys($incomingByKey), array_keys($currentByKey)));
+		$currentShared = array_values(array_intersect(array_keys($currentByKey), $shared));
 		$plan = [];
-		foreach ($keyed($incoming) as $key => $item) {
+		foreach ($incomingByKey as $key => $item) {
 			$existing = $currentByKey[$key] ?? null;
 			unset($currentByKey[$key]);
-			$plan[] = [
-				'target' => $item['target'],
-				'action' => $existing === null ? self::CREATE : self::action($existing, $item, ['title', 'icon', 'description']),
-				'changed' => $existing === null ? [] : self::changedFields($existing, $item, ['title', 'icon', 'description']),
-			];
+			if ($existing === null) {
+				$plan[] = ['target' => $item['target'], 'action' => self::CREATE, 'changed' => []];
+				continue;
+			}
+			$changed = self::changedFields($existing, $item, ['title', 'icon', 'description', 'parent']);
+			if (array_search($key, $shared, true) !== array_search($key, $currentShared, true)) {
+				$changed[] = 'position';
+			}
+			$plan[] = ['target' => $item['target'], 'action' => $changed === [] ? self::KEEP : self::CHANGE, 'changed' => $changed];
 		}
 		foreach ($currentByKey as $item) {
 			$plan[] = ['target' => $item['target'], 'action' => self::ABSENT, 'changed' => []];
 		}
 		return $plan;
+	}
+
+	/**
+	 * Menu items keyed by their target, with `parent` given as the parent item's target
+	 * instead of its position.
+	 *
+	 * @param list<array<string, mixed>> $menu
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function menuByTarget(array $menu): array {
+		$keys = array_map(static function (array $item): string {
+			$target = $item['target'];
+			ksort($target);
+			return json_encode($target, JSON_THROW_ON_ERROR);
+		}, array_values($menu));
+		$byKey = [];
+		foreach (array_values($menu) as $index => $item) {
+			$parent = $item['parent'] ?? null;
+			$item['parent'] = is_int($parent) ? ($keys[$parent] ?? null) : null;
+			$byKey[$keys[$index]] = $item;
+		}
+		return $byKey;
 	}
 
 	/**

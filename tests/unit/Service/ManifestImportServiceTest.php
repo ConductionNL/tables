@@ -286,6 +286,56 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame([['index' => 9, 'title' => 'x', 'reason' => 'r']], $result['menuSkipped']);
 	}
 
+	public function testAReorderedMenuPlansAPositionChange(): void {
+		$incoming = $this->example;
+		$incoming['menu'] = [$incoming['menu'][0], $incoming['menu'][3], $incoming['menu'][1], ['parent' => 2] + $incoming['menu'][2]];
+
+		$plan = $this->service->preview(1, $incoming, 'alice');
+
+		$this->assertSame([
+			[['page' => 'home'], 'keep', []],
+			[['page' => 'client_report'], 'change', ['position']],
+			[['table' => 'projects'], 'change', ['position']],
+			[['table' => 'projects', 'view' => 'open_projects'], 'change', ['position']],
+		], array_map(static fn (array $item): array => [$item['target'], $item['action'], $item['changed']], $plan['menu']));
+	}
+
+	public function testAMovedParentPlansAParentChange(): void {
+		$incoming = $this->example;
+		$incoming['menu'][2]['parent'] = null;
+
+		$plan = $this->service->preview(1, $incoming, 'alice');
+
+		$this->assertSame(['change', ['parent']], [$plan['menu'][2]['action'], $plan['menu'][2]['changed']]);
+		$this->assertSame(['keep', 'keep', 'keep'], [$plan['menu'][0]['action'], $plan['menu'][1]['action'], $plan['menu'][3]['action']]);
+	}
+
+	public function testAnItemOnlyTheManifestHasDoesNotMoveTheOthers(): void {
+		$incoming = $this->example;
+		array_unshift($incoming['menu'], ['parent' => null, 'title' => 'Board', 'icon' => null, 'description' => null, 'target' => ['page' => 'board']]);
+		$incoming['menu'][3]['parent'] = 2;
+
+		$plan = $this->service->preview(1, $incoming, 'alice');
+
+		$this->assertSame(['create', 'keep', 'keep', 'keep', 'keep'], array_column($plan['menu'], 'action'));
+	}
+
+	public function testAReorderedMenuIsSavedInTheManifestsOrder(): void {
+		$incoming = $this->example;
+		$incoming['menu'] = [$incoming['menu'][0], $incoming['menu'][3], $incoming['menu'][1], ['parent' => 2] + $incoming['menu'][2]];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$received = null;
+		$this->menuService->expects($this->once())->method('import')->willReturnCallback(function ($ctx, array $exported) use (&$received) {
+			$received = $exported;
+			return [];
+		});
+
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame([['page' => 'home'], ['page' => 'client_report'], ['table' => 'projects'], ['view' => 'projects/open_projects']], array_column($received, 'target'));
+		$this->assertSame([null, null, null, 2], array_column($received, 'parent'));
+	}
+
 	public function testAnUnchangedMenuIsNotSaved(): void {
 		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
 		$this->menuService->expects($this->never())->method('import');
