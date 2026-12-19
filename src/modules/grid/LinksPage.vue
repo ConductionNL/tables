@@ -148,10 +148,18 @@ export default {
 	}
 
 	&__card-editor {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		display: flex;
+		flex-wrap: wrap;
 		gap: calc(var(--default-grid-baseline) * 2);
-		align-items: end;
+		align-items: flex-end;
+
+		> * {
+			flex: 1 1 200px;
+		}
+
+		> button {
+			flex: 0 0 auto;
+		}
 	}
 
 	&__group + &__group {
