@@ -17,6 +17,7 @@ use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\IDBConnection;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -45,6 +46,13 @@ class ContextControllerTest extends TestCase {
 		);
 	}
 
+	public function testCreateIsRateLimited(): void {
+		$attributes = (new \ReflectionMethod(ContextController::class, 'create'))->getAttributes(UserRateLimit::class);
+
+		$this->assertCount(1, $attributes);
+		$this->assertSame(['limit' => 20, 'period' => 60], $attributes[0]->getArguments());
+	}
+
 	public function testCreateRefusesANodeSlugThatIsNoString(): void {
 		$this->contextService->expects($this->never())->method('create');
 
@@ -60,6 +68,27 @@ class ContextControllerTest extends TestCase {
 
 		$response = $this->controller->update(7, null, null, null, [
 			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_READ, 'order' => 10, 'slug' => ['customers']],
+		]);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testCreateRefusesAMalformedNodeSlugBeforeTheService(): void {
+		$this->contextService->expects($this->never())->method('create');
+
+		$response = $this->controller->create('CRM', 'equalizer', '', [
+			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'slug' => 'Bad-Slug'],
+		]);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame(['message' => 'Slug must start with a lowercase letter and contain only lowercase letters, numbers, and underscores.'], $response->getData());
+	}
+
+	public function testUpdateRefusesAMalformedNodeSlugBeforeTheService(): void {
+		$this->contextService->expects($this->never())->method('update');
+
+		$response = $this->controller->update(7, null, null, null, [
+			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_READ, 'slug' => str_repeat('a', 201)],
 		]);
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
