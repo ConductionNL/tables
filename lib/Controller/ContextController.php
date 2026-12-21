@@ -27,6 +27,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
@@ -102,7 +103,7 @@ class ContextController extends AOCSController {
 	 * @param string $iconName Material design icon name of the context
 	 * @param string $description Descriptive text of the context
 	 * @psalm-param list<array{id: int, type: int, permissions?: int, slug?: string}> $nodes optional nodes to be connected to this context, each with an optional slug unique within the context; table_<number> and view_<number> are reserved for automatic slugs. Each table or view must be listed only once. Permissions are a bitmask of read (1), create (2), update (4), delete (8) and manage (16) that includes read.
-	 * @param ?string $slug Slug of the context, unique on the instance and fixed once given; application_<number> is reserved for automatic slugs, and application_{id} is used when omitted
+	 * @param ?string $slug Slug of the context, unique on the instance and fixed once given; application_<number> is reserved for automatic slugs, and application_{id} is used when omitted. A slug is a name for the whole instance: creating an application with a slug that another application has is refused, so the slug must not hold confidential information
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesContext, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, array{message: string}, array{}>
 	 *
@@ -111,6 +112,7 @@ class ContextController extends AOCSController {
 	 * 403: lacking permissions on a resource
 	 */
 	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
 	public function create(string $name, string $iconName, string $description = '', array $nodes = [], ?string $slug = null): DataResponse {
 		try {
 			if (!IconHelper::isValid($iconName)) {
