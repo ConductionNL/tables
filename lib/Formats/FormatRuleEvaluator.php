@@ -21,12 +21,14 @@ use Throwable;
  * sequences of Unicode code points and an integer equals the same float. Both evaluators run the
  * vectors in tests/formats/format-vectors.json. The log operation is refused.
  *
- * This evaluator is authoritative; the one in the browser only gives early feedback. The two
- * agree on what the vectors cover and nothing more. Elsewhere they can differ: in patterns, .
- * matches \r and U+2028 here but not in JavaScript, \s matches only ASCII whitespace here, and
- * syntax such as \A, POSIX classes and inline flags works only here; and the library operations
- * ==, in, %, /, cat, max and var with a dotted path into a string follow PHP's rules here and
- * JavaScript's there. Rules other than the shipped ones have to stay within what the vectors cover.
+ * This evaluator is authoritative; the one in the browser only gives early feedback. Patterns
+ * mean the same in both: assertValidRule() and assertPortablePattern() refuse a pattern that
+ * PortablePatternCheck finds JavaScript cannot run the same way, such as \A, POSIX classes and
+ * inline flags, and matching rewrites a pattern with PortablePatternCheck::toPcre(), so that ., \s
+ * and the other constructs PCRE reads differently match what they match in JavaScript. The library
+ * operations ==, in, %, /, cat, max and var with a dotted path into a string differ: they
+ * follow PHP's rules here and JavaScript's there. Rules other than the shipped ones have to stay
+ * within what the vectors cover for those.
  */
 class FormatRuleEvaluator {
 	private const PATTERN_DELIMITER = "\x01";
