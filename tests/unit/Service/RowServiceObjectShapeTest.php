@@ -757,6 +757,84 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->assertSame('anything', $this->readObject($created->getId())['surname']);
 	}
 
+	/**
+	 * The cells of a whole row, as the edit form of the web interface sends them.
+	 *
+	 * @param array<string, mixed> $valuesByName
+	 * @return list<array{columnId: int, value: mixed}>
+	 */
+	private function cells(array $valuesByName): array {
+		$cells = [];
+		foreach ($valuesByName as $technicalName => $value) {
+			$cells[] = ['columnId' => $this->columnsByName[$technicalName]->getId(), 'value' => $value];
+		}
+		return $cells;
+	}
+
+	/**
+	 * @return array<string, array{string, string, mixed, mixed}>
+	 */
+	public static function valueThatFailsAFormatGivenLater(): array {
+		return [
+			'text' => ['surname', 'email', 'not an address', 'not an address'],
+			'a number read as an int, sent as a string' => ['age', 'percentage', 500, '500'],
+			'a number read as an int, sent as a float' => ['age', 'percentage', 500, 500.0],
+		];
+	}
+
+	/**
+	 * @dataProvider valueThatFailsAFormatGivenLater
+	 */
+	public function testAnUnchangedValueThatFailsAFormatGivenLaterDoesNotKeepTheRowFromBeingSavedInCells(string $technicalName, string $format, mixed $stored, mixed $sent): void {
+		$rowId = $this->storeRow(['name' => 'Zed', $technicalName => $stored]);
+		$this->columnsByName[$technicalName]->setFormat($format);
+		$storedBefore = $this->storedValue($rowId, $technicalName);
+
+		$updated = $this->rowService->updateSet($rowId, null, $this->cells(['name' => 'Zed B', $technicalName => $sent]), 'test_user', self::$testTableId);
+
+		$this->assertSame([$this->columnsByName['name']->getId()], array_column($updated->getChangedCells(), 'columnId'));
+		$this->assertSame('Zed B', $this->storedValue($rowId, 'name'));
+		$this->assertSame($storedBefore, $this->storedValue($rowId, $technicalName));
+	}
+
+	/**
+	 * @return array<string, array{string, string, mixed, mixed, string}>
+	 */
+	public static function changedValueThatFailsTheFormat(): array {
+		return [
+			'text' => ['surname', 'email', 'not an address', 'still not an address', 'Validation failed: Surname did not match the criteria for Email address, such as jane@example.org'],
+			'a number' => ['age', 'percentage', 500, '501', 'Validation failed: Age did not match the criteria for Percentage, such as 42'],
+		];
+	}
+
+	/**
+	 * @dataProvider changedValueThatFailsTheFormat
+	 */
+	public function testAChangedValueThatFailsTheFormatIsRefusedInCells(string $technicalName, string $format, mixed $stored, mixed $sent, string $message): void {
+		$rowId = $this->storeRow(['name' => 'Zed', $technicalName => $stored]);
+		$this->columnsByName[$technicalName]->setFormat($format);
+		$storedBefore = $this->storedValue($rowId, $technicalName);
+
+		try {
+			$this->rowService->updateSet($rowId, null, $this->cells(['name' => 'Zed B', $technicalName => $sent]), 'test_user', self::$testTableId);
+			$this->fail('A changed value that fails the format was accepted.');
+		} catch (BadRequestError $e) {
+			$this->assertSame($message, $e->getMessage());
+		}
+		$this->assertSame('Zed', $this->storedValue($rowId, 'name'));
+		$this->assertSame($storedBefore, $this->storedValue($rowId, $technicalName));
+	}
+
+	public function testANewRowWithTheFailingValueOfAStoredRowIsRefusedInCells(): void {
+		$this->storeRow(['name' => 'Zed', 'surname' => 'not an address']);
+		$this->columnsByName['surname']->setFormat('email');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Validation failed: Surname did not match the criteria for Email address, such as jane@example.org');
+
+		$this->rowService->create(self::$testTableId, null, RowDataInput::fromArray($this->cells(['name' => 'Zed', 'surname' => 'not an address'])));
+	}
+
 	private function createFormatValueValidator(): FormatValueValidator {
 		$email = new Format();
 		$email->setTechnicalName('email');
@@ -764,9 +842,16 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$email->setExample('jane@example.org');
 		$email->setType(Column::TYPE_TEXT);
 		$email->setRule('{"match":[{"var":"value"},"^[^@ ]+@[^@ ]+$"]}');
+		$percentage = new Format();
+		$percentage->setTechnicalName('percentage');
+		$percentage->setLabel('Percentage');
+		$percentage->setExample('42');
+		$percentage->setType(Column::TYPE_NUMBER);
+		$percentage->setRule('{"<=":[{"var":"value"},100]}');
+		$formats = [Column::TYPE_TEXT => ['email' => $email], Column::TYPE_NUMBER => ['percentage' => $percentage]];
 		$formatService = $this->createMock(FormatService::class);
 		$formatService->method('findUsableFormat')->willReturnCallback(
-			static fn (string $technicalName, string $columnType): ?Format => $technicalName === 'email' && $columnType === Column::TYPE_TEXT ? $email : null,
+			static fn (string $technicalName, string $columnType): ?Format => $formats[$columnType][$technicalName] ?? null,
 		);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
