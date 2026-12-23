@@ -15,7 +15,7 @@ class ColumnDtoValidator {
 	/**
 	 * reserved keys to avoid confusion with meta fields and common row keys.
 	 */
-	private const RESERVED_TECHNICAL_NAMES = [
+	public const RESERVED_TECHNICAL_NAMES = [
 		'id',
 		'created_by',
 		'created_at',
