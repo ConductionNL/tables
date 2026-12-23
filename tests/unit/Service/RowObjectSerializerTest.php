@@ -226,8 +226,9 @@ class RowObjectSerializerTest extends TestCase {
 			$written[$cell['columnId']] = $cell['value'];
 		}
 		// every column without a stored value is read as null and written back as null, a
-		// usergroup column as an empty list
+		// tag and a usergroup column as an empty list
 		$expected = array_map(static fn (int $columnId): mixed => $stored[$columnId] ?? null, array_combine(array_keys($this->columns), array_keys($this->columns)));
+		$expected[11] = [];
 		$expected[12] = [];
 		$this->assertSame($expected, $written);
 	}
@@ -298,6 +299,9 @@ class RowObjectSerializerTest extends TestCase {
 			'multiple selection without a cell' => [10, 'labels', null],
 			'multiple selection, an empty list' => [10, 'labels', []],
 			'multiple selection, empty text' => [10, 'labels', ''],
+			'tag without a cell' => [11, 'tags', null],
+			'tag, an empty list' => [11, 'tags', []],
+			'tag, empty text' => [11, 'tags', ''],
 			'usergroup without a cell' => [12, 'owners', null],
 			'usergroup, an empty list' => [12, 'owners', []],
 			'usergroup, empty text' => [12, 'owners', ''],
