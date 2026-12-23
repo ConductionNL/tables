@@ -34,6 +34,7 @@ use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\RelationTargetService;
 use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\WidgetService;
@@ -100,6 +101,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			$widgetService,
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->menuItemMapper,
+			$this->createMock(RelationTargetService::class),
 		);
 		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper);
 		$this->menuService = new MenuService($contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $viewMapper, $this->connectionAdapter);

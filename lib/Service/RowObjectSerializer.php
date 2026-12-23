@@ -36,7 +36,7 @@ use Psr\Log\LoggerInterface;
  * view. A relation to a row that no longer exists reads as null, so writing it back
  * clears a writable relation and leaves a read-only or mandatory one as it is.
  *
- * @psalm-import-type TablesRowObject from ResponseDefinitions
+ * @psalm-import-type TablesRowRelationTarget from ResponseDefinitions
  * @psalm-import-type TablesRowSelf from ResponseDefinitions
  */
 class RowObjectSerializer {
@@ -55,7 +55,7 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * @return TablesRowObject
+	 * @return TablesRowRelationTarget a row without extended relations
 	 * @throws InternalError
 	 */
 	public function serialize(Row2 $row): array {
@@ -64,7 +64,7 @@ class RowObjectSerializer {
 
 	/**
 	 * @param Row2[] $rows
-	 * @return list<TablesRowObject>
+	 * @return list<TablesRowRelationTarget>
 	 * @throws InternalError
 	 */
 	public function serializeAll(array $rows): array {
