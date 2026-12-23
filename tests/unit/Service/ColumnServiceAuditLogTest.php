@@ -23,6 +23,7 @@ use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\ViewService;
 use OCA\Tables\Validation\ColumnDtoValidator;
+use OCP\BackgroundJob\IJobList;
 use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -57,6 +58,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			$this->createMock(UserHelper::class),
 			$this->createMock(ColumnDtoValidator::class),
 			$this->auditLogService,
+			$this->createMock(IJobList::class),
 		);
 
 		$column = new Column();
