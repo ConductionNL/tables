@@ -14,6 +14,7 @@ use OCA\Tables\Db\Context;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Listener\UserDeletedListener;
+use OCA\Tables\Model\TableDeleteRelationMode;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\TableService;
 use OCP\IUser;
@@ -34,6 +35,15 @@ class UserDeletedListenerTest extends TestCase {
 		$this->contextService = $this->createMock(ContextService::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->listener = new UserDeletedListener($this->tableService, $this->contextService, $this->logger);
+	}
+
+	public function testTheTablesOfADeletedUserOnlyUnlinkTheRelationsOfOtherTables(): void {
+		$table = new Table();
+		$table->setId(5);
+		$this->tableService->method('findAll')->willReturn([$table]);
+		$this->tableService->expects($this->once())->method('delete')->with(5, 'bob', TableDeleteRelationMode::UnlinkOnly);
+
+		$this->listener->handle($this->event('bob'));
 	}
 
 	public function testDeletesTheApplicationsTheUserOwnsAndLeavesSharedOnes(): void {
@@ -69,7 +79,7 @@ class UserDeletedListenerTest extends TestCase {
 		$table = new Table();
 		$table->setId(3);
 		$this->tableService->method('findAll')->willReturn([$table]);
-		$this->tableService->expects($this->once())->method('delete')->with(3, 'alice');
+		$this->tableService->expects($this->once())->method('delete')->with(3, 'alice', TableDeleteRelationMode::UnlinkOnly);
 
 		$this->listener->handle($this->event('alice'));
 
