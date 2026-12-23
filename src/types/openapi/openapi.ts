@@ -1533,7 +1533,7 @@ export type components = {
         readonly RowObject: {
             readonly "@self": components["schemas"]["RowSelf"];
         } & {
-            readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"]) | null;
+            readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"] | components["schemas"]["RowRelationTarget"]) | null;
         };
         readonly RowObjectPage: {
             readonly results: readonly components["schemas"]["RowObject"][];
@@ -1557,6 +1557,11 @@ export type components = {
             readonly page: number;
             /** Format: int64 */
             readonly pages: number;
+        };
+        readonly RowRelationTarget: {
+            readonly "@self": components["schemas"]["RowSelf"];
+        } & {
+            readonly [key: string]: (components["schemas"]["RowObjectValue"] | components["schemas"]["RowSelf"]) | null;
         };
         readonly RowSelf: {
             /** Format: int64 */
@@ -10263,6 +10268,8 @@ export interface operations {
                 readonly filter?: string | null;
                 /** @description The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), checkboxes as true or false (the column default when the row has no value), selections as the id of their option, multiple selections as a list of option ids and usergroup columns as a list of users, groups and teams, both an empty list without a value, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
+                /** @description Comma separated names of relation columns among the returned fields, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. In the cells shape the value of the cell becomes the target; in XML a target is shaped as a row, with <self/> and an element per column */
+                readonly extend?: string | null;
             };
             readonly header: {
                 /** @description Required to be true for the API request to pass */
@@ -10292,7 +10299,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid query parameters, or the table or view is federated */
+            /** @description Invalid query parameters, an extend that names a field that is no returned relation column, or the table or view is federated */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -10503,6 +10510,8 @@ export interface operations {
             readonly query?: {
                 /** @description The shape of the returned row, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), checkboxes as true or false (the column default when the row has no value), selections as the id of their option, multiple selections as a list of option ids and usergroup columns as a list of users, groups and teams, both an empty list without a value, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules */
                 readonly shape?: "cells" | "object" | null;
+                /** @description Comma separated names of relation columns whose target rows are returned in place of their value, see the extend of getRows */
+                readonly extend?: string | null;
             };
             readonly header: {
                 /** @description Required to be true for the API request to pass */
@@ -10534,7 +10543,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description An unknown shape, or the table or view is federated */
+            /** @description An unknown shape, an extend that names a field that is no relation column, or the table or view is federated */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
