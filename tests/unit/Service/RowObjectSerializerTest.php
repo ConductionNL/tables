@@ -298,6 +298,33 @@ class RowObjectSerializerTest extends TestCase {
 	}
 
 	/**
+	 * @return array<string, array{mixed}>
+	 */
+	public static function emptyArrayProvider(): array {
+		return [
+			'without a cell' => [null],
+			'an empty list' => [[]],
+			'empty text' => [''],
+		];
+	}
+
+	/**
+	 * @dataProvider emptyArrayProvider
+	 */
+	public function testAnEmptyArrayColumnReadsAsAnEmptyList(mixed $stored): void {
+		$this->columns[12] = $this->column(12, Column::TYPE_ARRAY, 'text-line', 'emails');
+		$values = $stored === null ? [] : [12 => $stored];
+
+		$this->assertSame([], $this->serializer->serialize($this->row($values, [12]))['emails']);
+	}
+
+	public function testAnArrayColumnIsTheListOfItsElements(): void {
+		$this->columns[12] = $this->column(12, Column::TYPE_ARRAY, 'text-line', 'emails');
+
+		$this->assertSame(['a@example.org'], $this->serializer->serialize($this->row([12 => ['a@example.org']], [12]))['emails']);
+	}
+
+	/**
 	 * @dataProvider emptyListProvider
 	 */
 	public function testAnEmptyListColumnReadsAsAnEmptyList(int $columnId, string $name, mixed $stored): void {

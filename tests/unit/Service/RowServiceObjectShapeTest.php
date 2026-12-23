@@ -567,7 +567,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 	 */
 	public static function emptyLists(): array {
 		$cases = [];
-		foreach (['skills' => [1], 'owner' => [['id' => 'admin', 'type' => 0]]] as $name => $filled) {
+		foreach (['skills' => [1], 'owner' => [['id' => 'admin', 'type' => 0]], 'emails' => ['a@example.org']] as $name => $filled) {
 			foreach (['an empty list' => [], 'null' => null] as $emptyName => $empty) {
 				foreach (['object' => true, 'cells' => false] as $shape => $isObject) {
 					$cases["$name, $emptyName, $shape"] = [$name, $empty, $isObject, $filled];
@@ -602,6 +602,8 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 
 		$this->assertSame([], $read['skills']);
 		$this->assertSame([], $read['owner']);
+		$this->assertSame([], $read['emails']);
+		$this->assertSame([], $read['measures']);
 	}
 
 	/**
@@ -1097,7 +1099,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 
 		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['emails' => []]), 'test_user', self::$testTableId);
 
-		$this->assertNull($this->readObject($created->getId())['emails']);
+		$this->assertSame([], $this->readObject($created->getId())['emails']);
 	}
 
 	public function testAnEmptyStringClearsAnArrayInCells(): void {
@@ -1107,7 +1109,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 
 		$row = $this->rowService->findInNode($created->getId(), self::$testTableId, null, 'test_user');
 		$this->assertSame(['a@example.org'], $this->cellOf($row, 'emails'));
-		$this->assertNull($this->readObject($created->getId())['measures']);
+		$this->assertSame([], $this->readObject($created->getId())['measures']);
 	}
 
 	public function testAnObjectGivenForTheStoredListIsReported(): void {
