@@ -237,6 +237,21 @@ class ColumnMapper extends QBMapper {
 	}
 
 	/**
+	 * Every relation column of the instance. Their targets are kept in the custom settings,
+	 * so the caller picks the relations that point at a table from these.
+	 *
+	 * @return Column[]
+	 * @throws Exception
+	 */
+	public function findAllRelations(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('type', $qb->createNamedParameter(Column::TYPE_RELATION)));
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * Reads the column from the database, past the cache, for processes such as background jobs
 	 * that outlive a request.
 	 *
