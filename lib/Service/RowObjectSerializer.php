@@ -24,8 +24,8 @@ use Psr\Log\LoggerInterface;
 /**
  * Turns rows into the object shape of api/2: one property per column the row is read
  * with, keyed by its technical name and null when the row has no value for it (an empty
- * list for a multiple selection or a usergroup column, and the column default for a
- * checkbox), and the metadata in `@self`. A row that was read can be written back
+ * list for a multiple selection, a usergroup or an array column, and the column default
+ * for a checkbox), and the metadata in `@self`. A row that was read can be written back
  * unchanged: a value that is the one its cell is read as is neither validated nor written
  * again, also when it could
  * no longer be stored as it is, such as a cell that refers to a user, group or selection
@@ -164,10 +164,11 @@ class RowObjectSerializer {
 	}
 
 	/**
-	 * A multiple selection or a usergroup column, which holds a list of values.
+	 * A multiple selection, a usergroup or an array column, which holds a list of values.
 	 */
 	private function isList(Column $column): bool {
 		return $column->getType() === Column::TYPE_USERGROUP
+			|| $column->isArrayColumn()
 			|| ($column->getType() === Column::TYPE_SELECTION && in_array($column->getSubtype(), [self::SUBTYPE_SELECTION_MULTI, Column::SUBTYPE_SELECTION_MULTI], true));
 	}
 
@@ -177,13 +178,13 @@ class RowObjectSerializer {
 
 	/**
 	 * The elements of an array cell in their order, each read as a cell of the element type;
-	 * null for a cell without elements.
+	 * null for a stored value that is not a list.
 	 *
 	 * @param array<int, true> $relationTargets
 	 * @return list<mixed>|null
 	 */
 	private function elements(Column $column, mixed $value, array $relationTargets): ?array {
-		if (!is_array($value) || $value === []) {
+		if (!is_array($value)) {
 			return null;
 		}
 		$elementColumn = $column->getElementColumn();
