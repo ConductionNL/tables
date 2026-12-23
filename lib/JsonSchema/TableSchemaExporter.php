@@ -134,7 +134,8 @@ class TableSchemaExporter {
 			Column::TYPE_SELECTION => $this->selectionKeywords($column),
 			Column::TYPE_DATETIME => $this->datetimeKeywords($column),
 			Column::TYPE_USERGROUP => $this->usergroupKeywords($column),
-			Column::TYPE_RELATION => $this->relationKeywords(),
+			Column::TYPE_RELATION => $this->relationKeywords($column),
+			Column::TYPE_ARRAY => $this->arrayKeywords($column),
 			default => [],
 		};
 		$property['x-tables-column-id'] = $column->getId();
@@ -399,12 +400,35 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * A relation holds the row id of its target row, as the object shape reads and writes it without
-	 * extend. Where it points travels in x-tables-relation-target.
+	 * Arrays read as the list of their elements in order; items describes one element as a
+	 * column of the element type, with its format.
+	 *
+	 * @return array<string, mixed>
+	 * @throws Exception
+	 */
+	private function arrayKeywords(Column $column): array {
+		$elementColumn = $column->getElementColumn();
+		$items = match ($elementColumn->getType()) {
+			Column::TYPE_TEXT => $this->textKeywords($elementColumn),
+			Column::TYPE_NUMBER => $this->numberKeywords($elementColumn),
+			Column::TYPE_DATETIME => $this->datetimeKeywords($elementColumn),
+			default => [],
+		};
+		return ['type' => 'array', 'items' => $items, 'maxItems' => $column->getArrayMaxItems()];
+	}
+
+	/**
+	 * A relation holds the row id of its target row, and a relation with several targets the list
+	 * of the row ids of its targets, as the object shape reads and writes them without extend. Where
+	 * they point travels in x-tables-relation-target.
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function relationKeywords(): array {
-		return ['type' => 'integer'];
+	private function relationKeywords(Column $column): array {
+		$target = ['type' => 'integer'];
+		if (!$column->isMultiRelation()) {
+			return $target;
+		}
+		return ['type' => 'array', 'items' => $target, 'uniqueItems' => true, 'maxItems' => $column->getArrayMaxItems()];
 	}
 }

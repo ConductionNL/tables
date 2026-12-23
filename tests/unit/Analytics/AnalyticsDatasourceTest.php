@@ -188,6 +188,24 @@ final class AnalyticsDatasourceTest extends TestCase {
 		self::assertSame([['Order 1', 'Acme Corp', 1]], $result['data']);
 	}
 
+	public function testReadDataListsTheLabelsOfARelationWithSeveralTargets(): void {
+		$parents = $this->createColumn(2, 'Customers', 'relation');
+		$parents->setCustomSettings(json_encode([Column::RELATION_MULTIPLE_ITEMS => true]));
+		$this->columnService->method('findAllByTable')->willReturn([$parents]);
+		$this->relationService->method('getRelationData')->willReturn([
+			42 => ['id' => 42, 'label' => 'Acme Corp'],
+			43 => ['id' => 43, 'label' => 'Globex'],
+		]);
+
+		$row = new Row2();
+		$row->setData([['columnId' => 2, 'value' => [43, 42, 99]]]);
+		$this->rowService->method('findAllByTable')->willReturn([$row]);
+
+		$result = $this->datasource->readData(['tableId' => '123', 'user_id' => 'user1']);
+
+		self::assertSame([['Globex, Acme Corp, 99', 1]], $result['data']);
+	}
+
 	public function testReadDataFormatsDefaultValuesForAnalytics(): void {
 		$numberColumn = $this->createColumn(1, 'Amount', 'number');
 		$numberColumn->setNumberDefault(10);
@@ -304,6 +322,25 @@ final class AnalyticsDatasourceTest extends TestCase {
 				$this->createRow('Alpha', 5),
 				$this->createRow('Beta', 7),
 			]);
+	}
+
+	public function testReadDataWritesAnArrayAsAJsonList(): void {
+		$this->columnService->method('findAllByTable')->willReturn([
+			$this->createColumn(1, 'Emails', 'array', 'text-line'),
+			$this->createColumn(2, 'Scores', 'array', 'number'),
+		]);
+		$row = new Row2();
+		$row->setData([
+			['columnId' => 1, 'value' => ['b@example.org', 'a@example.org', 'b@example.org']],
+		]);
+		$this->rowService->method('findAllByTable')->willReturn([$row]);
+
+		$result = $this->datasource->readData([
+			'tableId' => '123',
+			'user_id' => 'user1',
+		]);
+
+		self::assertSame([['["b@example.org","a@example.org","b@example.org"]', '', 1]], $result['data']);
 	}
 
 	private function createColumn(int $id, string $title, string $type, string $subtype = ''): Column {

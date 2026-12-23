@@ -119,7 +119,10 @@ class ColumnsHelper {
 		}
 
 		$businessClassName = 'OCA\Tables\Service\ColumnTypes\\';
-		$businessClassName .= ucfirst($column->getType()) . ucfirst($column->getSubtype()) . 'Business';
+		// the subtype of an array column is the type of its elements, which ArrayBusiness handles
+		$businessClassName .= $column->isArrayColumn()
+			? 'ArrayBusiness'
+			: ucfirst($column->getType()) . ucfirst($column->getSubtype()) . 'Business';
 		/** @var IColumnTypeBusiness $columnBusiness */
 		$columnBusiness = Server::get($businessClassName);
 
