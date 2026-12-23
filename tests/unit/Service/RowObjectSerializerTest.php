@@ -48,6 +48,7 @@ class RowObjectSerializerTest extends TestCase {
 			9 => $this->column(9, Column::TYPE_SELECTION, '', 'status'),
 			10 => $this->column(10, Column::TYPE_SELECTION, 'multi', 'labels'),
 			11 => $this->column(11, Column::TYPE_TAG, '', 'tags'),
+			12 => $this->column(12, Column::TYPE_USERGROUP, '', 'owners'),
 		];
 		$this->rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
@@ -106,7 +107,7 @@ class RowObjectSerializerTest extends TestCase {
 	public function testEveryColumnHasAPropertyAlsoWithoutAStoredCell(): void {
 		$object = $this->serializer->serialize($this->row([1 => 'Alice']));
 
-		$this->assertSame(['@self', 'name', 'meeting', 'birthday', 'website', 'project', 'is_active', 'age', 'starts_at', 'status', 'labels', 'tags'], array_keys($object));
+		$this->assertSame(['@self', 'name', 'meeting', 'birthday', 'website', 'project', 'is_active', 'age', 'starts_at', 'status', 'labels', 'tags', 'owners'], array_keys($object));
 		$this->assertSame('Alice', $object['name']);
 		$this->assertNull($object['age']);
 	}
@@ -224,8 +225,11 @@ class RowObjectSerializerTest extends TestCase {
 		foreach ($result['cells'] as $cell) {
 			$written[$cell['columnId']] = $cell['value'];
 		}
-		// every column without a stored value is read as null and written back as null
+		// every column without a stored value is read as null and written back as null, a
+		// tag and a usergroup column as an empty list
 		$expected = array_map(static fn (int $columnId): mixed => $stored[$columnId] ?? null, array_combine(array_keys($this->columns), array_keys($this->columns)));
+		$expected[11] = [];
+		$expected[12] = [];
 		$this->assertSame($expected, $written);
 	}
 
@@ -288,5 +292,32 @@ class RowObjectSerializerTest extends TestCase {
 	public function testMultipleSelectionIsAListOfOptionIds(): void {
 		$object = $this->serializer->serialize($this->row([10 => [1, 3]]));
 		$this->assertSame([1, 3], $object['labels']);
+	}
+
+	public static function emptyListProvider(): array {
+		return [
+			'multiple selection without a cell' => [10, 'labels', null],
+			'multiple selection, an empty list' => [10, 'labels', []],
+			'multiple selection, empty text' => [10, 'labels', ''],
+			'tag without a cell' => [11, 'tags', null],
+			'tag, an empty list' => [11, 'tags', []],
+			'tag, empty text' => [11, 'tags', ''],
+			'usergroup without a cell' => [12, 'owners', null],
+			'usergroup, an empty list' => [12, 'owners', []],
+			'usergroup, empty text' => [12, 'owners', ''],
+		];
+	}
+
+	/**
+	 * @dataProvider emptyListProvider
+	 */
+	public function testAnEmptyListColumnReadsAsAnEmptyList(int $columnId, string $name, mixed $stored): void {
+		$values = $stored === null ? [] : [$columnId => $stored];
+		$this->assertSame([], $this->serializer->serialize($this->row($values))[$name]);
+	}
+
+	public function testAUsergroupIsTheListOfItsEntries(): void {
+		$owners = [['id' => 'alice', 'type' => 0, 'displayName' => 'Alice']];
+		$this->assertSame($owners, $this->serializer->serialize($this->row([12 => $owners]))['owners']);
 	}
 }
