@@ -83,19 +83,21 @@ class SeedCoreFormatsTest extends DatabaseTestCase {
 		$this->assertFalse($email->isEnabled(), 'refreshing a definition keeps whether it is enabled');
 	}
 
-	public function testLeavesACoreFormatAnAdministratorChanged(): void {
+	public function testRefreshesACoreFormatAnAdministratorEnabledOrDisabled(): void {
 		$this->runSeeder();
 		$email = $this->formatsByName()['email'];
 		$email->setVersion('0.9.0');
 		$email->setRule('{"==":[1,1]}');
+		$email->setEnabled(false);
 		$email->setUpdatedBy('admin');
 		$this->mapper->update($email);
 
 		$this->runSeeder();
 
 		$email = $this->formatsByName()['email'];
-		$this->assertSame('0.9.0', $email->getVersion());
-		$this->assertSame(['==' => [1, 1]], $email->getRuleAsArray());
+		$this->assertSame('1.0.0', $email->getVersion());
+		$this->assertArrayHasKey('match', $email->getRuleAsArray());
+		$this->assertFalse($email->isEnabled());
 	}
 
 	public function testLeavesFormatsAnAdministratorCreated(): void {

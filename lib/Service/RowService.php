@@ -64,6 +64,7 @@ class RowService extends SuperService {
 		private readonly RowVisibilityService $rowVisibility,
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly RowObjectInputConverter $rowObjectInputConverter,
+		private readonly FormatValueValidator $formatValueValidator,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -570,13 +571,18 @@ class RowService extends SuperService {
 	/**
 	 * @param Column[] $columns
 	 * @param array<string, string>|null $conversionErrors null for cells, which are validated leniently and stored as empty when they cannot be parsed; for the object shape the errors of its conversion, which turn on strict validation
+	 * @param list<array{columnId: int, value: mixed}> $previousData the cells of the row that is updated, none when a row is created
 	 * @throws InternalError
 	 * @throws BadRequestError
 	 * @throws RowValidationError when validating strictly and a property cannot be stored as given
 	 */
-	private function cleanupAndValidateData(RowDataInput $data, array $columns, ?int $tableId, ?int $viewId, ?int $rowId = null, ?array $conversionErrors = null): RowDataInput {
+	private function cleanupAndValidateData(RowDataInput $data, array $columns, ?int $tableId, ?int $viewId, ?int $rowId = null, ?array $conversionErrors = null, array $previousData = []): RowDataInput {
 		$isStrict = $conversionErrors !== null;
 		$errors = $conversionErrors ?? [];
+		$storedValues = [];
+		foreach ($previousData as $cell) {
+			$storedValues[(int)$cell['columnId']] = $cell['value'];
+		}
 		$view = $viewId ? $this->viewMapper->find($viewId) : null;
 		$readOnlyColumns = $view ? $this->extractColumnsByProperty($view, 'isReadonly') : [];
 		$mandatoryColumns = [];
@@ -646,6 +652,22 @@ class RowService extends SuperService {
 				$errors[RowObjectInputConverter::nameOf($column)] = 'The value cannot be stored in a column of type ' . $column->getType() . ($column->getSubtype() ? '/' . $column->getSubtype() : '') . '.';
 				continue;
 			}
+			try {
+				// a value that is already stored is not checked again, so that a value that fails
+				// a format given to the column later does not keep the other cells from being saved
+				if (!$this->isStoredValue($column, $parsedValue, $storedValues)) {
+					$this->formatValueValidator->validate($column, $parsedValue);
+				}
+			} catch (BadRequestError $e) {
+				if (!$isStrict) {
+					throw $e;
+				}
+				$errors[RowObjectInputConverter::nameOf($column)] = $e->translatedMessage ?: $e->getMessage();
+				continue;
+			} catch (Exception $e) {
+				$this->logger->error($e->getMessage(), ['exception' => $e]);
+				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+			}
 			$out->add((int)$entry['columnId'], $parsedValue);
 		}
 
@@ -666,6 +688,24 @@ class RowService extends SuperService {
 			throw new RowValidationError($errors);
 		}
 		return $out;
+	}
+
+	/**
+	 * Whether a parsed value is the one the cell of the row already holds, as the row is read.
+	 * Numbers are compared by their value, since a cell is read as an int or a float depending
+	 * on the decimals of its column; every other value has to be identical.
+	 *
+	 * @param array<int, mixed> $storedValues the values of the row that is updated, by column id
+	 */
+	private function isStoredValue(Column $column, mixed $parsed, array $storedValues): bool {
+		if (!array_key_exists($column->getId(), $storedValues)) {
+			return false;
+		}
+		$stored = $storedValues[$column->getId()];
+		if ($column->getType() === Column::TYPE_NUMBER && is_numeric($parsed) && is_numeric($stored)) {
+			return (float)$parsed === (float)$stored;
+		}
+		return $parsed === $stored;
 	}
 
 	/**
@@ -1008,7 +1048,7 @@ class RowService extends SuperService {
 
 		$previousData = $item->getData();
 		[$data, $conversionErrors] = $this->toRowDataInput($data, $columns, $view ?? null, $previousData ?? []);
-		$data = $this->cleanupAndValidateData($data, $columns, $item->getTableId(), $viewId, $id, $conversionErrors);
+		$data = $this->cleanupAndValidateData($data, $columns, $item->getTableId(), $viewId, $id, $conversionErrors, $previousData ?? []);
 
 		foreach ($data as $entry) {
 			// Check whether the column of which the value should change is part of the table / view
