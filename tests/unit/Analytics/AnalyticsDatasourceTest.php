@@ -306,6 +306,25 @@ final class AnalyticsDatasourceTest extends TestCase {
 			]);
 	}
 
+	public function testReadDataWritesAnArrayAsAJsonList(): void {
+		$this->columnService->method('findAllByTable')->willReturn([
+			$this->createColumn(1, 'Emails', 'array', 'text-line'),
+			$this->createColumn(2, 'Scores', 'array', 'number'),
+		]);
+		$row = new Row2();
+		$row->setData([
+			['columnId' => 1, 'value' => ['b@example.org', 'a@example.org', 'b@example.org']],
+		]);
+		$this->rowService->method('findAllByTable')->willReturn([$row]);
+
+		$result = $this->datasource->readData([
+			'tableId' => '123',
+			'user_id' => 'user1',
+		]);
+
+		self::assertSame([['["b@example.org","a@example.org","b@example.org"]', '', 1]], $result['data']);
+	}
+
 	private function createColumn(int $id, string $title, string $type, string $subtype = ''): Column {
 		$column = new Column();
 		$column->setId($id);
