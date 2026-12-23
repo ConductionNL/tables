@@ -14,6 +14,7 @@ use DateTimeInterface;
 use DateTimeZone;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\RowCellTag;
 use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Helper\InstanceTimezone;
@@ -24,7 +25,7 @@ use Psr\Log\LoggerInterface;
 /**
  * Turns rows into the object shape of api/2: one property per column the row is read
  * with, keyed by its technical name and null when the row has no value for it (an empty
- * list for a multiple selection or a usergroup column, and the column default for a
+ * list for a multiple selection, a usergroup or a tag column, and the column default for a
  * checkbox), and the metadata in `@self`. A row that was read can be written back
  * unchanged: a value that is the one its cell is read as is neither validated nor written
  * again, also when it could
@@ -152,16 +153,17 @@ class RowObjectSerializer {
 			$this->isPlainDatetime($column) => $this->isoDatetime((string)$value, $this->instanceTimezone->get()) ?? $value,
 			$column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK => $this->link($value),
 			$column->getType() === Column::TYPE_RELATION => $this->relation((int)$value, $relationTargets),
+			$column->getType() === Column::TYPE_TAG => RowCellTag::idsOf($value) ?? [],
 			$column->getType() === Column::TYPE_SELECTION && ($column->getSubtype() ?? '') === '' => $this->selection($value),
 			default => $value,
 		};
 	}
 
 	/**
-	 * A multiple selection or a usergroup column, which holds a list of values.
+	 * A multiple selection, a usergroup or a tag column, which holds a list of values.
 	 */
 	private function isList(Column $column): bool {
-		return $column->getType() === Column::TYPE_USERGROUP
+		return in_array($column->getType(), [Column::TYPE_USERGROUP, Column::TYPE_TAG], true)
 			|| ($column->getType() === Column::TYPE_SELECTION && in_array($column->getSubtype(), [self::SUBTYPE_SELECTION_MULTI, Column::SUBTYPE_SELECTION_MULTI], true));
 	}
 

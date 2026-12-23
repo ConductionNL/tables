@@ -24,6 +24,7 @@ use OCA\Tables\Listener\LoadAdditionalEntriesListener;
 use OCA\Tables\Listener\LoadAdditionalListener;
 use OCA\Tables\Listener\ReceiverCleanupListener;
 use OCA\Tables\Listener\ResourceTypeRegisterListener;
+use OCA\Tables\Listener\SystemTagDeletedListener;
 use OCA\Tables\Listener\TablesReferenceListener;
 use OCA\Tables\Listener\UserDeletedListener;
 use OCA\Tables\Listener\WhenRowDeletedAuditLogListener;
@@ -55,6 +56,7 @@ use OCP\OCM\Events\LocalOCMDiscoveryEvent;
 use OCP\Security\Signature\ISignatoryManager;
 use OCP\Server;
 use OCP\Share\ShareReview\RegisterShareReviewSourceEvent;
+use OCP\SystemTag\ManagerEvent;
 use OCP\User\Events\BeforeUserDeletedEvent;
 use OCP\User\Events\UserDeletedEvent;
 use Psr\Container\ContainerInterface;
@@ -109,6 +111,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(GroupDeletedEvent::class, ReceiverCleanupListener::class);
 		$context->registerEventListener(CircleDestroyedEvent::class, ReceiverCleanupListener::class);
 		$context->registerEventListener(LocalOCMDiscoveryEvent::class, ResourceTypeRegisterListener::class);
+		$context->registerEventListener(ManagerEvent::EVENT_DELETE, SystemTagDeletedListener::class);
 
 		$context->registerSearchProvider(SearchTablesProvider::class);
 

@@ -21,6 +21,7 @@ class ColumnsHelper {
 		Column::TYPE_SELECTION,
 		Column::TYPE_USERGROUP,
 		Column::TYPE_RELATION,
+		Column::TYPE_TAG,
 	];
 
 	/**
@@ -61,6 +62,9 @@ class ColumnsHelper {
 		}
 		if (str_starts_with($placeholder, '@relation-id-')) {
 			return substr($placeholder, 13);
+		}
+		if (str_starts_with($placeholder, '@tag-id-')) {
+			return substr($placeholder, 8);
 		}
 
 		$placeholderParts = explode(':', $placeholder, 2);

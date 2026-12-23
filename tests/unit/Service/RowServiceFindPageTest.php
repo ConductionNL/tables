@@ -94,6 +94,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->createMock(RowVisibilityService::class),
 			new RowQueryResolver(),
 			$this->createMock(RowObjectInputConverter::class),
+			$this->createMock(\OCA\Tables\Service\TagService::class),
 		);
 	}
 

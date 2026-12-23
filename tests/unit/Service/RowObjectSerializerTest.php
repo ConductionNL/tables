@@ -47,7 +47,8 @@ class RowObjectSerializerTest extends TestCase {
 			8 => $this->column(8, Column::TYPE_DATETIME, Column::SUBTYPE_DATETIME_TIME, 'starts_at'),
 			9 => $this->column(9, Column::TYPE_SELECTION, '', 'status'),
 			10 => $this->column(10, Column::TYPE_SELECTION, 'multi', 'labels'),
-			11 => $this->column(11, Column::TYPE_USERGROUP, '', 'owners'),
+			11 => $this->column(11, Column::TYPE_TAG, '', 'tags'),
+			12 => $this->column(12, Column::TYPE_USERGROUP, '', 'owners'),
 		];
 		$this->rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
@@ -106,7 +107,7 @@ class RowObjectSerializerTest extends TestCase {
 	public function testEveryColumnHasAPropertyAlsoWithoutAStoredCell(): void {
 		$object = $this->serializer->serialize($this->row([1 => 'Alice']));
 
-		$this->assertSame(['@self', 'name', 'meeting', 'birthday', 'website', 'project', 'is_active', 'age', 'starts_at', 'status', 'labels', 'owners'], array_keys($object));
+		$this->assertSame(['@self', 'name', 'meeting', 'birthday', 'website', 'project', 'is_active', 'age', 'starts_at', 'status', 'labels', 'tags', 'owners'], array_keys($object));
 		$this->assertSame('Alice', $object['name']);
 		$this->assertNull($object['age']);
 	}
@@ -189,6 +190,12 @@ class RowObjectSerializerTest extends TestCase {
 		$this->assertNull($this->serializer->serialize($this->row([1 => 'Alice']))['project']);
 	}
 
+	public function testTagsBecomeTheListOfTheirIds(): void {
+		$serialized = $this->serializer->serialize($this->row([11 => [['id' => 7, 'name' => 'Urgent'], ['id' => 9, 'name' => 'Backlog']]]));
+
+		$this->assertSame([7, 9], $serialized['tags']);
+	}
+
 	public function testOtherValuesAndEmptyCells(): void {
 		$object = $this->serializer->serialize($this->row([1 => 'Alice', 7 => 42, 2 => '']));
 		$this->assertSame('Alice', $object['name']);
@@ -219,9 +226,10 @@ class RowObjectSerializerTest extends TestCase {
 			$written[$cell['columnId']] = $cell['value'];
 		}
 		// every column without a stored value is read as null and written back as null, a
-		// usergroup column as an empty list
+		// tag and a usergroup column as an empty list
 		$expected = array_map(static fn (int $columnId): mixed => $stored[$columnId] ?? null, array_combine(array_keys($this->columns), array_keys($this->columns)));
 		$expected[11] = [];
+		$expected[12] = [];
 		$this->assertSame($expected, $written);
 	}
 
@@ -291,9 +299,12 @@ class RowObjectSerializerTest extends TestCase {
 			'multiple selection without a cell' => [10, 'labels', null],
 			'multiple selection, an empty list' => [10, 'labels', []],
 			'multiple selection, empty text' => [10, 'labels', ''],
-			'usergroup without a cell' => [11, 'owners', null],
-			'usergroup, an empty list' => [11, 'owners', []],
-			'usergroup, empty text' => [11, 'owners', ''],
+			'tag without a cell' => [11, 'tags', null],
+			'tag, an empty list' => [11, 'tags', []],
+			'tag, empty text' => [11, 'tags', ''],
+			'usergroup without a cell' => [12, 'owners', null],
+			'usergroup, an empty list' => [12, 'owners', []],
+			'usergroup, empty text' => [12, 'owners', ''],
 		];
 	}
 
@@ -307,6 +318,6 @@ class RowObjectSerializerTest extends TestCase {
 
 	public function testAUsergroupIsTheListOfItsEntries(): void {
 		$owners = [['id' => 'alice', 'type' => 0, 'displayName' => 'Alice']];
-		$this->assertSame($owners, $this->serializer->serialize($this->row([11 => $owners]))['owners']);
+		$this->assertSame($owners, $this->serializer->serialize($this->row([12 => $owners]))['owners']);
 	}
 }
