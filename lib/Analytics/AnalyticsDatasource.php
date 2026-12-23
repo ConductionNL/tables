@@ -380,6 +380,13 @@ class AnalyticsDatasource implements IDatasource {
 		}
 
 		$relationData = $this->relationService->getRelationData($column);
+		// a relation with several targets lists their labels
+		if (is_array($value)) {
+			return implode(', ', array_map(
+				static fn (mixed $targetId): string => $relationData[(int)$targetId]['label'] ?? (string)$targetId,
+				array_values($value),
+			));
+		}
 		$valueId = (int)$value;
 
 		return $relationData[$valueId]['label'] ?? (string)$value;
