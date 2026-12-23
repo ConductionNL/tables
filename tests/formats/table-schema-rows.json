@@ -66,12 +66,12 @@
         "rating": null,
         "progress": null,
         "status": null,
-        "sectors": null,
+        "sectors": [],
         "active": true,
         "last_contact": null,
         "since": null,
         "call_at": null,
-        "owner": null,
+        "owner": [],
         "contact": null,
         "nickname": null
     }
