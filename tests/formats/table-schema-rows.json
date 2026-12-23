@@ -1,0 +1,78 @@
+[
+    {
+        "@self": {
+            "id": 21,
+            "uuid": "0192a6e4-0000-7000-9000-000000000021",
+            "tableId": 7,
+            "createdBy": "alice",
+            "createdAt": "2026-10-16T12:30:00+00:00",
+            "updatedBy": "bob",
+            "updatedAt": "2026-11-02T08:00:00+00:00"
+        },
+        "name": "Jane Doe",
+        "notes": "Met at the fair",
+        "profile": "<p>Long-standing customer</p>",
+        "website": {
+            "title": "Example",
+            "url": "https://example.org",
+            "providerId": "url"
+        },
+        "email": "jane@example.org",
+        "homepage": "https://example.org/jane",
+        "postcode": "1234 AB",
+        "bsn": "123456782",
+        "revenue": 1250.5,
+        "employees": 12,
+        "rating": 4,
+        "progress": 60,
+        "status": 2,
+        "sectors": [
+            1,
+            2
+        ],
+        "active": false,
+        "last_contact": "2026-10-16T14:30:00+02:00",
+        "since": "2026-01-01",
+        "call_at": "09:30",
+        "owner": [
+            {
+                "id": "alice",
+                "type": 0
+            }
+        ],
+        "contact": 5,
+        "nickname": "JD"
+    },
+    {
+        "@self": {
+            "id": 22,
+            "uuid": "0192a6e4-0000-7000-9000-000000000022",
+            "tableId": 7,
+            "createdBy": "alice",
+            "createdAt": "2026-10-16T12:30:00+00:00",
+            "updatedBy": "bob",
+            "updatedAt": "2026-11-02T08:00:00+00:00"
+        },
+        "name": "John Doe",
+        "notes": null,
+        "profile": null,
+        "website": null,
+        "email": "john@example.org",
+        "homepage": null,
+        "postcode": null,
+        "bsn": null,
+        "revenue": null,
+        "employees": null,
+        "rating": null,
+        "progress": null,
+        "status": null,
+        "sectors": [],
+        "active": true,
+        "last_contact": null,
+        "since": null,
+        "call_at": null,
+        "owner": [],
+        "contact": null,
+        "nickname": null
+    }
+]
