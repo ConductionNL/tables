@@ -8,6 +8,11 @@
 			:href="fileUrl"
 			class="cell-file__link"
 			:title="fileName">
+			<img v-if="previewUrl"
+				:src="previewUrl"
+				alt=""
+				class="cell-file__preview"
+				loading="lazy">
 			{{ fileName }}
 		</a>
 		<div v-if="canEditCell()" class="cell-file__actions">
@@ -84,6 +89,14 @@ export default {
 			return this.value?.name ?? t('tables', 'File {id}', { id: this.fileId })
 		},
 
+		previewUrl() {
+			const mimetype = this.value?.mimetype ?? ''
+			if (!mimetype.startsWith('image/')) {
+				return null
+			}
+			return generateUrl('/core/preview?fileId={id}&x=64&y=64&a=1', { id: this.fileId })
+		},
+
 		fileUrl() {
 			return generateUrl('/f/{id}', { id: this.fileId })
 		},
@@ -155,6 +168,15 @@ export default {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	text-decoration: underline;
+}
+
+.cell-file__preview {
+	width: 32px;
+	height: 32px;
+	object-fit: cover;
+	vertical-align: middle;
+	margin-inline-end: 4px;
+	border-radius: var(--border-radius);
 }
 
 .cell-file__actions {
