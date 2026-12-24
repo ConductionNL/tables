@@ -34,8 +34,8 @@ class FileBusiness extends SuperBusiness {
 
 	/**
 	 * @throws BadRequestError when the value is not a node id or the file type is not accepted
-	 * @throws PermissionError when the node exists but the user cannot read it
-	 * @throws NotFoundError when there is no such node
+	 * @throws PermissionError when the user sees the node but may not read it
+	 * @throws NotFoundError when the user has no such node
 	 */
 	public function validateValue(mixed $value, Column $column, string $userId, int $tableId, ?int $rowId): void {
 		$nodeId = RowCellFile::idOf($value);
@@ -45,11 +45,10 @@ class FileBusiness extends SuperBusiness {
 		if ($nodeId === false) {
 			throw new BadRequestError('Expected the id of a file.');
 		}
+		// A node outside the user's own folder answers as missing, so a caller cannot probe
+		// which node ids exist elsewhere in the instance.
 		$node = $this->rootFolder->getUserFolder($userId)->getFirstNodeById($nodeId);
 		if ($node === null) {
-			if ($this->rootFolder->getFirstNodeById($nodeId) !== null) {
-				throw new PermissionError('The file cannot be read by the current user.');
-			}
 			throw new NotFoundError('The file does not exist.');
 		}
 		if (!$node->isReadable()) {

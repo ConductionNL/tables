@@ -63,23 +63,16 @@ class FileBusinessTest extends TestCase {
 		$this->business->validateValue('report.pdf', $this->column, 'alice', 1, null);
 	}
 
-	public function testFileOfSomeoneElseAnswersPermissionError(): void {
+	public function testFileOutsideTheUsersFolderAnswersNotFound(): void {
 		$this->userFolder->method('getFirstNodeById')->willReturn(null);
-		$this->rootFolder->method('getFirstNodeById')->with(42)->willReturn($this->file('application/pdf'));
-		$this->expectException(PermissionError::class);
+		$this->rootFolder->expects($this->never())->method('getFirstNodeById');
+		$this->expectException(NotFoundError::class);
 		$this->business->validateValue(42, $this->column, 'alice', 1, null);
 	}
 
 	public function testUnreadableFileAnswersPermissionError(): void {
 		$this->userFolder->method('getFirstNodeById')->willReturn($this->file('application/pdf', false));
 		$this->expectException(PermissionError::class);
-		$this->business->validateValue(42, $this->column, 'alice', 1, null);
-	}
-
-	public function testMissingFileAnswersNotFound(): void {
-		$this->userFolder->method('getFirstNodeById')->willReturn(null);
-		$this->rootFolder->method('getFirstNodeById')->willReturn(null);
-		$this->expectException(NotFoundError::class);
 		$this->business->validateValue(42, $this->column, 'alice', 1, null);
 	}
 
