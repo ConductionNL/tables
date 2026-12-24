@@ -15,6 +15,7 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
@@ -27,10 +28,12 @@ use Psr\Log\LoggerInterface;
 class ContextPageControllerTest extends TestCase {
 	private ContextPageController $controller;
 	private PageService&MockObject $pageService;
+	private PermissionsService&MockObject $permissionsService;
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->pageService = $this->createMock(PageService::class);
+		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$this->controller = new ContextPageController(
@@ -40,7 +43,40 @@ class ContextPageControllerTest extends TestCase {
 			'alice',
 			$this->pageService,
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+			$this->permissionsService,
 		);
+	}
+
+	/**
+	 * @return array<string, array{0: bool, 1: list<string>}>
+	 */
+	public static function viewers(): array {
+		return [
+			'a reader sees links to what they can read only' => [false, ['Tasks', 'Overview', 'Site', 'Note']],
+			'a manager sees every link, so a save keeps them' => [true, ['Tasks', 'Hidden', 'Overview', 'Site', 'Note']],
+		];
+	}
+
+	/**
+	 * @dataProvider viewers
+	 * @param list<string> $expected
+	 */
+	public function testALinkToATableOrViewTheViewerCannotReadIsLeftOutForAReader(bool $manager, array $expected): void {
+		$link = static fn (string $label, string $kind, string $target): array => ['type' => 'link', 'settings' => ['label' => $label, 'link' => ['kind' => $kind, 'target' => $target]]];
+		$page = ['id' => 2, 'contextId' => 7, 'pageType' => 'grid', 'slug' => 'overview', 'title' => 'Overview', 'icon' => null, 'description' => null, 'widgets' => [
+			$link('Tasks', 'table', '5'),
+			$link('Hidden', 'view', '9'),
+			$link('Overview', 'page', 'overview'),
+			$link('Site', 'url', 'https://example.com'),
+			['type' => 'text', 'settings' => ['label' => 'Note', 'text' => 'Hi']],
+		]];
+		$this->pageService->method('find')->willReturn($page);
+		$this->permissionsService->method('canManageContextById')->with(7, 'alice')->willReturn($manager);
+		$this->permissionsService->method('canReadRowsByElementId')->willReturnCallback(static fn (int $id, string $kind, ?string $userId): bool => $kind === 'table' && $id === 5 && $userId === 'alice');
+
+		$widgets = $this->controller->show(7, 2)->getData()['widgets'];
+
+		$this->assertSame($expected, array_map(static fn (array $widget): string => $widget['settings']['label'], $widgets));
 	}
 
 	/**
@@ -108,7 +144,7 @@ class ContextPageControllerTest extends TestCase {
 	public function testWidgetTypesListsEveryType(): void {
 		$response = $this->controller->widgetTypes();
 
-		$this->assertSame(['header', 'text', 'data', 'tables', 'tabs'], array_column($response->getData(), 'type'));
+		$this->assertSame(['header', 'text', 'data', 'tables', 'tabs', 'link'], array_column($response->getData(), 'type'));
 		$this->assertSame('{}', json_encode($response->getData()[2]['settings']), 'a type without settings has an empty object');
 		$this->assertIsArray($response->getData()[0]['settings']);
 	}
