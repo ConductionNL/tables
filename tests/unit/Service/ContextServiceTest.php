@@ -876,6 +876,58 @@ final class ContextServiceTest extends TestCase {
 		self::assertSame([600, 'text', null, ['gridX' => 6, 'gridY' => 7, 'gridWidth' => 6, 'gridHeight' => 2], ['text' => 'Hi'], null, null, null], $inserted[2]);
 	}
 
+	public function testAnImportedLinkLeadsToTheTableOrViewItWasImportedAsAndOneThatDidNotComeAlongIsSkipped(): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->id = 8;
+			return $context;
+		});
+		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ContextNodeRelation $relation): ContextNodeRelation {
+			$relation->id = 501;
+			return $relation;
+		});
+		$pageCount = 0;
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page) use (&$pageCount): Page {
+			$page->id = 600 + $pageCount++;
+			return $page;
+		});
+		$inserted = [];
+		$this->widgetService->method('insertAll')->willReturnCallback(function (int $pageId, array $widgets) use (&$inserted): array {
+			if ($pageId === 600) {
+				$inserted = [...$inserted, ...self::widgetArgs($pageId, $widgets)];
+			}
+			return [];
+		});
+		$this->logger->expects(self::atLeastOnce())->method('warning');
+
+		$link = static fn (string $label, array $target, int $gridY): array => ['type' => 'link', 'title' => null, 'gridX' => 0, 'gridY' => $gridY, 'gridWidth' => 3, 'gridHeight' => 1, 'settings' => ['label' => $label, 'link' => $target, 'variant' => 'primary'], 'source' => null];
+		$this->service->importContext([
+			'name' => 'Projects',
+			'nodes' => [['id' => 101, 'node_id' => 5, 'node_type' => 0, 'permissions' => 1], ['id' => 102, 'node_id' => 9, 'node_type' => 1, 'permissions' => 1]],
+			'pages' => [[
+				'id' => 301,
+				'page_type' => Page::TYPE_GRID,
+				'slug' => 'overview',
+				'title' => 'Overview',
+				'widgets' => [
+					$link('Tasks', ['kind' => 'table', 'target' => '5'], 0),
+					$link('Open tasks', ['kind' => 'view', 'target' => '9'], 1),
+					$link('Gone', ['kind' => 'table', 'target' => '6'], 2),
+					$link('Site', ['kind' => 'url', 'target' => 'https://example.com'], 3),
+				],
+			]],
+		], 'user-1', [5 => 77], [9 => 88]);
+
+		self::assertSame(
+			[
+				['Tasks', ['kind' => 'table', 'target' => '77']],
+				['Open tasks', ['kind' => 'view', 'target' => '88']],
+				['Site', ['kind' => 'url', 'target' => 'https://example.com']],
+			],
+			array_map(static fn (array $widget): array => [$widget[4]['label'], $widget[4]['link']], $inserted),
+			'the link to table 6, which was not imported, is skipped rather than kept on an id of this instance',
+		);
+	}
+
 	public function testANewApplicationGetsAStartPageNamedDashboard(): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->id = 7;
@@ -1521,7 +1573,7 @@ final class ContextServiceTest extends TestCase {
 		$this->assertCount(GridWidgetTypes::MAX_WIDGETS_PER_PAGE, $synced[401]);
 		$this->assertSame([
 			'Skipping page 1 of an imported scheme: an application has one start page',
-			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, tables, tabs',
+			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, tables, tabs, link',
 			'Skipping page 4 of an imported scheme: its type is not startpage or grid',
 			'Skipping page 5 of an imported scheme: 50 widgets past the limit of 100 widgets of a page',
 		], $warnings);
