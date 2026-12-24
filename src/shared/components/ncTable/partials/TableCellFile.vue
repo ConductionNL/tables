@@ -10,14 +10,47 @@
 			:title="value.name">
 			{{ value.name }}
 		</a>
+		<div v-if="canEditCell()" class="cell-file__actions">
+			<NcButton variant="tertiary"
+				:aria-label="value ? t('tables', 'Replace file') : t('tables', 'Choose file')"
+				:disabled="localLoading"
+				@click="pickFile">
+				<template #icon>
+					<PaperclipIcon :size="20" />
+				</template>
+			</NcButton>
+			<NcButton v-if="value && !column.mandatory"
+				variant="tertiary"
+				:aria-label="t('tables', 'Remove file')"
+				:disabled="localLoading"
+				@click="removeFile">
+				<template #icon>
+					<CloseIcon :size="20" />
+				</template>
+			</NcButton>
+		</div>
 	</div>
 </template>
 
 <script>
+import { getFilePickerBuilder, FilePickerType } from '@nextcloud/dialogs'
 import { generateUrl } from '@nextcloud/router'
+import { translate as t } from '@nextcloud/l10n'
+import { NcButton } from '@nextcloud/vue'
+import PaperclipIcon from 'vue-material-design-icons/Paperclip.vue'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
+import cellEditMixin from '../mixins/cellEditMixin.js'
 
 export default {
 	name: 'TableCellFile',
+
+	components: {
+		NcButton,
+		PaperclipIcon,
+		CloseIcon,
+	},
+
+	mixins: [cellEditMixin],
 
 	props: {
 		column: {
@@ -37,20 +70,87 @@ export default {
 		},
 	},
 
+	emits: [
+		'input',
+		'update:value',
+	],
+
 	computed: {
 		fileUrl() {
 			return generateUrl('/f/{id}', { id: this.value.id })
+		},
+
+		acceptedMimeTypes() {
+			const accepted = this.column?.customSettings?.acceptedMimeTypes
+			return Array.isArray(accepted) ? accepted : []
+		},
+	},
+
+	methods: {
+		t,
+
+		async pickFile() {
+			const picker = getFilePickerBuilder(t('tables', 'Choose a file for this cell'))
+				.setType(FilePickerType.Custom)
+				.setMultiSelect(false)
+				.setMimeTypeFilter(this.acceptedMimeTypes)
+				.addButton({
+					label: t('tables', 'Choose'),
+					type: 'primary',
+					callback: (nodes) => this.save(nodes[0]),
+				})
+				.build()
+			try {
+				await picker.pick()
+			} catch (e) {
+				// the dialog was closed without a choice
+			}
+		},
+
+		async save(node) {
+			if (!node?.fileid) {
+				return
+			}
+			const file = { id: node.fileid, name: node.basename, mimetype: node.mime }
+			const success = await this.updateCellValue(file.id)
+			if (success) {
+				this.$emit('input', file)
+				this.$emit('update:value', file)
+			}
+			this.localLoading = false
+		},
+
+		async removeFile() {
+			const success = await this.updateCellValue(null)
+			if (success) {
+				this.$emit('input', null)
+				this.$emit('update:value', null)
+			}
+			this.localLoading = false
 		},
 	},
 }
 </script>
 
 <style lang="scss" scoped>
+.cell-file {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
 .cell-file__link {
-	display: block;
+	flex: 1 1 auto;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	text-decoration: underline;
+}
+
+.cell-file__actions {
+	display: flex;
+	flex: 0 0 auto;
 }
 </style>
