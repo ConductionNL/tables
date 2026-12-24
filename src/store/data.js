@@ -22,6 +22,33 @@ function genStateKey(isView, elementId) {
 const VIEW_COUNT_REFRESH_DELAY = 500
 const viewCountRefreshTimers = new Map()
 
+/**
+ * Requests for row pages that are on their way, keyed like `rowPages`.
+ * A page that is invalidated while its request runs is removed here,
+ * so the late answer is not stored.
+ */
+const rowPageRequests = new Map()
+
+/**
+ * The cache key of a row source: its collection and id, then the query with its keys sorted.
+ *
+ * @param {boolean} isView Whether the source is a view
+ * @param {number} elementId The id of the table or view
+ * @param {object} query The parameters of the rows listing (page, limit, sort, search, filter, ...)
+ * @return {string}
+ */
+export function rowPageKey(isView, elementId, query = {}) {
+	return (isView ? 'views' : 'tables') + '/' + elementId + '?' + canonicalQuery(query)
+}
+
+function canonicalQuery(value) {
+	if (value === null || typeof value !== 'object') {
+		return JSON.stringify(value ?? null)
+	}
+	const keys = Object.keys(value).filter(key => value[key] !== undefined && value[key] !== null && value[key] !== '').sort()
+	return '{' + keys.map(key => JSON.stringify(key) + ':' + canonicalQuery(value[key])).join(',') + '}'
+}
+
 function canManageTable(table) {
 	if (!table.isShared) {
 		return true
@@ -33,6 +60,9 @@ export const useDataStore = defineStore('data', {
 	state: () => ({
 		loading: {},
 		rows: {},
+		rowPages: {},
+		rowItems: {},
+		rowLinks: {},
 		columns: {},
 		publicToken: null,
 		relations: {},
@@ -69,6 +99,10 @@ export const useDataStore = defineStore('data', {
 			this.loading = {}
 			this.columns = {}
 			this.rows = {}
+			this.rowPages = {}
+			this.rowItems = {}
+			this.rowLinks = {}
+			rowPageRequests.clear()
 			this.publicToken = null
 			this.relations = {}
 			this.relationsLoading = {}
@@ -296,6 +330,128 @@ export const useDataStore = defineStore('data', {
 			}, VIEW_COUNT_REFRESH_DELAY))
 		},
 
+		/**
+		 * One page of the rows listing (api/2), from the cache when it holds the same source and query.
+		 * Two calls for the same page while its request runs share that request.
+		 *
+		 * @param {object} params The source and query
+		 * @param {boolean} params.isView Whether the source is a view
+		 * @param {number} params.elementId The id of the table or view
+		 * @param {object} params.query The parameters of the rows listing
+		 * @param {boolean} params.force Read from the server even when the page is cached
+		 * @return {Promise<object|null>} The page ({ rows, total, page, pages, ... }) or null on an error
+		 */
+		async fetchRowPage({ isView, elementId, query = {}, force = false }) {
+			const key = rowPageKey(isView, elementId, query)
+			if (!force && this.rowPages[key]) {
+				return this.rowPages[key].page
+			}
+			if (!force && rowPageRequests.has(key)) {
+				return rowPageRequests.get(key)
+			}
+
+			const tableId = isView ? (useTablesStore().getView(elementId)?.tableId ?? null) : elementId
+			const request = axios.get(generateOcsUrl('/apps/tables/api/2/' + (isView ? 'views' : 'tables') + '/' + elementId + '/rows'), { params: query })
+				.then(res => {
+					const page = res.data.ocs.data
+					if (rowPageRequests.get(key) === request) {
+						this.rowPages[key] = { isView, elementId, tableId, page }
+						for (const row of page.rows ?? []) {
+							const rowId = row.id ?? row['@self']?.id
+							if (rowId !== undefined) {
+								this.rowItems[rowId] = row
+							}
+						}
+					}
+					return page
+				})
+				.catch(e => {
+					displayError(e, t('tables', 'Could not load rows.'))
+					return null
+				})
+				.finally(() => {
+					if (rowPageRequests.get(key) === request) {
+						rowPageRequests.delete(key)
+					}
+				})
+			rowPageRequests.set(key, request)
+			return request
+		},
+
+		/**
+		 * One row by its id, from the cache when a page or an earlier read brought it.
+		 *
+		 * @param {object} params The source and row
+		 * @param {boolean} params.isView Whether the source is a view
+		 * @param {number} params.elementId The id of the table or view the row is read through
+		 * @param {number} params.rowId The id of the row
+		 * @param {boolean} params.force Read from the server even when the row is cached
+		 * @return {Promise<object|null>}
+		 */
+		async fetchRowItem({ isView, elementId, rowId, force = false }) {
+			if (!force && this.rowItems[rowId]) {
+				return this.rowItems[rowId]
+			}
+			try {
+				const res = await axios.get(generateOcsUrl('/apps/tables/api/2/' + (isView ? 'views' : 'tables') + '/' + elementId + '/rows/' + rowId))
+				this.rowItems[rowId] = res.data.ocs.data
+				return this.rowItems[rowId]
+			} catch (e) {
+				displayError(e, t('tables', 'Could not load row.'))
+				return null
+			}
+		},
+
+		/**
+		 * Drops the cached pages of a table and of every view on it, also those still being read.
+		 * A page of a view whose table is not known is dropped as well.
+		 *
+		 * @param {number} tableId The id of the table whose rows changed
+		 */
+		invalidateRowPages(tableId) {
+			for (const key of [...Object.keys(this.rowPages), ...rowPageRequests.keys()]) {
+				const cached = this.rowPages[key]
+				const sourceTableId = cached ? cached.tableId : this.rowPageTableId(key)
+				if (sourceTableId === null || sourceTableId === tableId) {
+					delete this.rowPages[key]
+					rowPageRequests.delete(key)
+				}
+			}
+		},
+
+		rowPageTableId(key) {
+			const [collection, id] = key.split('?')[0].split('/')
+			const elementId = Number(id)
+			return collection === 'views' ? (useTablesStore().getView(elementId)?.tableId ?? null) : elementId
+		},
+
+		/**
+		 * Updates the cache after a row was created, changed or deleted through the store.
+		 *
+		 * @param {object} params The change
+		 * @param {boolean} params.isView Whether the change went through a view
+		 * @param {number} params.elementId The id of the table or view
+		 * @param {number} params.rowId The id of the row
+		 * @param {object|null} params.row The row as the server returned it, null after a delete
+		 */
+		rowChanged({ isView, elementId, rowId, row }) {
+			const tableId = row?.tableId ?? (isView ? (useTablesStore().getView(elementId)?.tableId ?? null) : elementId)
+			if (row && rowId != null) {
+				this.rowItems[rowId] = row
+			} else if (!row) {
+				delete this.rowItems[rowId]
+				delete this.rowLinks[rowId]
+			}
+			if (tableId === null) {
+				for (const key of Object.keys(this.rowPages)) {
+					delete this.rowPages[key]
+				}
+				rowPageRequests.clear()
+				return
+			}
+			this.invalidateRowPages(tableId)
+		},
+
 		async loadRowsFromBE({ tableId, viewId }) {
 			const stateId = genStateKey(!!(viewId), viewId ?? tableId)
 			this.loading[stateId] = true
@@ -356,6 +512,7 @@ export const useDataStore = defineStore('data', {
 				return false
 			}
 
+			this.rowChanged({ isView, elementId, rowId: id, row: res.data.ocs.data })
 			const stateId = genStateKey(isView, elementId)
 			if (stateId && this.rows[stateId]) {
 				const row = res.data.ocs.data
@@ -399,6 +556,8 @@ export const useDataStore = defineStore('data', {
 				return false
 			}
 
+			const insertedRow = res?.data?.ocs?.data
+			this.rowChanged({ isView: viewId != null, elementId: viewId ?? tableId, rowId: insertedRow?.id, row: insertedRow })
 			const stateId = genStateKey(!!(viewId), viewId ?? tableId)
 			if (stateId && this.rows[stateId]) {
 				const row = res?.data?.ocs?.data
@@ -454,6 +613,7 @@ export const useDataStore = defineStore('data', {
 				return false
 			}
 
+			this.rowChanged({ isView, elementId, rowId, row: null })
 			const stateId = genStateKey(isView, elementId)
 			if (stateId && this.rows[stateId]) {
 				const filteredRows = this.rows[stateId].filter(r => r.id !== rowId)
