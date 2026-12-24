@@ -1184,7 +1184,7 @@ class ContextService {
 		// tabs widgets first: one that moves to the page can still hold the widgets of its tabs
 		foreach ([true, false] as $tabsWidgets) {
 			foreach ($inputs as $position => $input) {
-				if (($input->type === GridWidgetTypes::TYPE_TABS) !== $tabsWidgets) {
+				if (in_array($input->type, GridWidgetTypes::PARENT_TYPES, true) !== $tabsWidgets) {
 					continue;
 				}
 				try {

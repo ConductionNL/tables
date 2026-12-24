@@ -241,16 +241,37 @@ class GridWidgetTypesTest extends TestCase {
 		$this->addToAssertionCount(1);
 	}
 
+	public function testWidgetsInAContainerSitThereWithoutATab(): void {
+		$widgets = [
+			self::widget('header'),
+			self::widget('container'),
+			self::widget('text', 1),
+			self::widget('data', 1),
+		];
+
+		GridWidgetTypes::validateParents($widgets);
+		$this->addToAssertionCount(1);
+	}
+
+	public function testTheContainerHasALineBorderByDefault(): void {
+		$this->assertSame(['border' => 'line'], $this->types->sanitizeSettings('container', []));
+		$this->assertSame(['border' => 'none'], $this->types->sanitizeSettings('container', ['border' => 'none']));
+	}
+
 	public static function misplacedWidgets(): array {
 		return [
 			'tab without a tabs widget' => [[self::widget('text', null, 'a')], 0, 'Widget 0 names a tab but no tabs widget'],
-			'parent not a tabs widget' => [[self::widget('text'), self::widget('text', 0, 'a')], 1, 'Widget 1 must sit in a tabs widget of the same page'],
-			'parent not in the list' => [[self::widget('tabs'), self::widget('text', 5, 'a')], 1, 'Widget 1 must sit in a tabs widget of the same page'],
-			'its own parent' => [[self::widget('tabs', 0, 'a')], 0, 'Widget 0 must sit in a tabs widget of the same page'],
-			'tabs in a tab' => [[self::widget('tabs'), self::widget('tabs', 0, 'a')], 1, 'Widget 1 would nest tabs more than one level deep'],
-			'parent sits in a tab' => [[self::widget('tabs'), self::widget('tabs', 0, 'a'), self::widget('text', 1, 'a')], 2, 'Widget 2 would nest tabs more than one level deep'],
+			'parent not a tabs widget' => [[self::widget('text'), self::widget('text', 0, 'a')], 1, 'Widget 1 must sit in a tabs widget or a container of the same page'],
+			'parent not in the list' => [[self::widget('tabs'), self::widget('text', 5, 'a')], 1, 'Widget 1 must sit in a tabs widget or a container of the same page'],
+			'its own parent' => [[self::widget('tabs', 0, 'a')], 0, 'Widget 0 must sit in a tabs widget or a container of the same page'],
+			'tabs in a tab' => [[self::widget('tabs'), self::widget('tabs', 0, 'a')], 1, 'Widget 1 would nest tabs or containers more than one level deep'],
+			'parent sits in a tab' => [[self::widget('tabs'), self::widget('tabs', 0, 'a'), self::widget('text', 1, 'a')], 2, 'Widget 2 would nest tabs or containers more than one level deep'],
 			'unknown tab key' => [[self::widget('tabs'), self::widget('text', 0, 'c')], 1, 'Widget 1 must name the key of one of the tabs'],
 			'no tab key' => [[self::widget('tabs'), self::widget('text', 0)], 1, 'Widget 1 must name the key of one of the tabs'],
+			'tab in a container' => [[self::widget('container'), self::widget('text', 0, 'a')], 1, 'Widget 1 sits in a container, which has no tabs'],
+			'container in a container' => [[self::widget('container'), self::widget('container', 0)], 1, 'Widget 1 would nest tabs or containers more than one level deep'],
+			'container in a tab' => [[self::widget('tabs'), self::widget('container', 0, 'a')], 1, 'Widget 1 would nest tabs or containers more than one level deep'],
+			'tabs in a container' => [[self::widget('container'), self::widget('tabs', 0)], 1, 'Widget 1 would nest tabs or containers more than one level deep'],
 			'unresolved parentId' => [[self::widget('tabs', null, null, 10), self::widget('text', null, 'a', null, 10)], 1, 'Widget 1 names its tabs widget by an id that was not resolved'],
 		];
 	}

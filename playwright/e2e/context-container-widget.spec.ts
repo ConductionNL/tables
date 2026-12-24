@@ -1,0 +1,74 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { type APIRequestContext } from '@playwright/test'
+import { test, expect } from '../support/fixtures'
+import { ocsRequest, type TestUser } from '../support/api'
+
+test.use({ viewport: { width: 1600, height: 1000 } })
+
+const API = '/ocs/v2.php/apps/tables/api/2'
+
+function basicAuth(user: TestUser) {
+	return 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64')
+}
+
+async function createApplicationWithPage(request: APIRequestContext, user: TestUser, name: string) {
+	const table = await ocsRequest(request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: name + ' table' } })
+	const tableId = (await table.json()).id
+	const context = await ocsRequest(request, user, {
+		method: 'POST',
+		url: `${API}/contexts?format=json`,
+		data: { name, iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
+	})
+	const contextId = (await context.json()).ocs.data.id
+	const page = await ocsRequest(request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages?format=json`, data: { title: 'Grouped' } })
+	return { contextId, pageId: (await page.json()).ocs.data.id }
+}
+
+test.describe('Container widget', () => {
+	test('Shows the widgets in a container, and offers no tabs or container inside one', async ({ userPage: { page, user } }) => {
+		const { contextId, pageId } = await createApplicationWithPage(page.request, user, 'container app')
+		const saved = await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'container', title: 'Group', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 8, settings: {} },
+					{ type: 'text', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 2, settings: { text: 'Inside the group' }, parentIndex: 0 },
+				],
+			},
+		})
+		expect(saved.ok()).toBe(true)
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		const container = page.locator('[data-cy="containerWidget"]')
+		await expect(container.getByText('Inside the group')).toBeVisible({ timeout: 30000 })
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await container.locator('[data-cy="containerWidgetAdd"]').click()
+		await page.locator('[data-cy="addWidgetType"] input').click()
+		await expect(page.getByRole('option', { name: 'Text', exact: true })).toBeVisible()
+		await expect(page.getByRole('option', { name: 'Tabs', exact: true })).toHaveCount(0)
+		await expect(page.getByRole('option', { name: 'Container', exact: true })).toHaveCount(0)
+	})
+
+	test('A container in a container is refused', async ({ userPage: { page, user } }) => {
+		const { contextId, pageId } = await createApplicationWithPage(page.request, user, 'nested container app')
+		const nested = await page.request.fetch(`${API}/contexts/${contextId}/pages/${pageId}?format=json`, {
+			method: 'PATCH',
+			headers: { 'OCS-APIRequest': 'true', 'Content-Type': 'application/json', Authorization: basicAuth(user) },
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'container', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 8, settings: {} },
+					{ type: 'container', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 4, settings: {}, parentIndex: 0 },
+				],
+			},
+		})
+		expect(nested.status()).toBe(400)
+	})
+})

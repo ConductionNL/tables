@@ -33,6 +33,9 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_CONTAINER = 'container';
+	/** Widget types other widgets can sit in. */
+	public const PARENT_TYPES = [self::TYPE_TABS, self::TYPE_CONTAINER];
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -119,6 +122,19 @@ class GridWidgetTypes {
 				'hasSource' => false,
 				'settings' => [
 					'tabs' => ['type' => 'tabs', 'title' => $this->l10n->t('Tabs'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_TABS],
+				],
+			],
+			self::TYPE_CONTAINER => [
+				'type' => self::TYPE_CONTAINER,
+				'title' => $this->l10n->t('Container'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => 8,
+				'hasSource' => false,
+				'settings' => [
+					'border' => ['type' => 'enum', 'title' => $this->l10n->t('Border'), 'default' => 'line', 'options' => [
+						['value' => 'line', 'label' => $this->l10n->t('Line')],
+						['value' => 'none', 'label' => $this->l10n->t('None')],
+					]],
 				],
 			],
 		];
@@ -376,8 +392,9 @@ class GridWidgetTypes {
 	}
 
 	/**
-	 * Checks where one widget of a list sits: on the page, or in a tab of a tabs widget of
-	 * the same list that sits on the page itself, so tabs go one level deep.
+	 * Checks where one widget of a list sits: on the page, in a tab of a tabs widget, or in
+	 * a container, of the same list. The tabs widget or container sits on the page itself,
+	 * and holds no tabs widget or container, so grouping goes one level deep.
 	 *
 	 * @param list<WidgetInput> $widgets
 	 * @throws BadRequestError
@@ -394,11 +411,17 @@ class GridWidgetTypes {
 			return;
 		}
 		$parent = $widgets[$widget->parentIndex] ?? null;
-		if ($widget->parentIndex === $index || $parent === null || $parent->type !== self::TYPE_TABS) {
-			throw new BadRequestError('Widget ' . $index . ' must sit in a tabs widget of the same page.');
+		if ($widget->parentIndex === $index || $parent === null || !in_array($parent->type, self::PARENT_TYPES, true)) {
+			throw new BadRequestError('Widget ' . $index . ' must sit in a tabs widget or a container of the same page.');
 		}
-		if ($parent->parentIndex !== null || $widget->type === self::TYPE_TABS) {
-			throw new BadRequestError('Widget ' . $index . ' would nest tabs more than one level deep.');
+		if ($parent->parentIndex !== null || in_array($widget->type, self::PARENT_TYPES, true)) {
+			throw new BadRequestError('Widget ' . $index . ' would nest tabs or containers more than one level deep.');
+		}
+		if ($parent->type === self::TYPE_CONTAINER) {
+			if ($widget->parentTab !== null) {
+				throw new BadRequestError('Widget ' . $index . ' sits in a container, which has no tabs.');
+			}
+			return;
 		}
 		if ($widget->parentTab === null || !in_array($widget->parentTab, self::tabKeys($parent->settings), true)) {
 			throw new BadRequestError('Widget ' . $index . ' must name the key of one of the tabs of its tabs widget.');
