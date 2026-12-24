@@ -15,6 +15,7 @@ use OCA\Tables\BackgroundJob\ReindexColumnJob;
 use OCA\Tables\Constants\ColumnType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -60,6 +61,7 @@ class ColumnService extends SuperService {
 		private readonly ColumnDtoValidator $columnDtoValidator,
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly IJobList $jobList,
+		private readonly PageMapper $pageMapper,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -702,6 +704,7 @@ class ColumnService extends SuperService {
 
 		try {
 			$this->mapper->delete($item);
+			$this->pageMapper->removeColumnFromForms($id);
 		} catch (\OCP\DB\Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
