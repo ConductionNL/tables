@@ -4,22 +4,22 @@
 -->
 <template>
 	<div class="cell-file">
-		<a v-if="value"
+		<a v-if="fileId"
 			:href="fileUrl"
 			class="cell-file__link"
-			:title="value.name">
-			{{ value.name }}
+			:title="fileName">
+			{{ fileName }}
 		</a>
 		<div v-if="canEditCell()" class="cell-file__actions">
 			<NcButton variant="tertiary"
-				:aria-label="value ? t('tables', 'Replace file') : t('tables', 'Choose file')"
+				:aria-label="fileId ? t('tables', 'Replace file') : t('tables', 'Choose file')"
 				:disabled="localLoading"
 				@click="pickFile">
 				<template #icon>
 					<PaperclipIcon :size="20" />
 				</template>
 			</NcButton>
-			<NcButton v-if="value && !column.mandatory"
+			<NcButton v-if="fileId && !column.mandatory"
 				variant="tertiary"
 				:aria-label="t('tables', 'Remove file')"
 				:disabled="localLoading"
@@ -63,9 +63,9 @@ export default {
 			default: null,
 		},
 
-		/** the file as cells read it, { id, name, mimetype }, or null */
+		/** the file as cells read it, { id, name, mimetype }, or null; a row write answers the bare id */
 		value: {
-			type: Object,
+			type: [Object, Number],
 			default: null,
 		},
 	},
@@ -76,8 +76,16 @@ export default {
 	],
 
 	computed: {
+		fileId() {
+			return typeof this.value === 'number' ? this.value : this.value?.id ?? null
+		},
+
+		fileName() {
+			return this.value?.name ?? t('tables', 'File {id}', { id: this.fileId })
+		},
+
 		fileUrl() {
-			return generateUrl('/f/{id}', { id: this.value.id })
+			return generateUrl('/f/{id}', { id: this.fileId })
 		},
 
 		acceptedMimeTypes() {
