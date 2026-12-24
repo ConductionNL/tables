@@ -187,6 +187,7 @@ export const useTablesStore = defineStore('store', {
 		/**
 		 * We have two sources of views, this coming from tables endpoint, and those
 		 * that were shared directly or through contexts.
+		 * @param tables
 		 */
 		replaceViewsOfListedTables(tables) {
 			const tableIdsShippingViews = new Set(
@@ -573,7 +574,11 @@ export const useTablesStore = defineStore('store', {
 		 */
 		async createContextPage({ contextId, data }) {
 			const { pageType, ...fields } = data
-			const path = pageType === 'detail' ? '/apps/tables/api/2/contexts/{contextId}/detail-pages' : '/apps/tables/api/2/contexts/{contextId}/pages'
+			const paths = {
+				detail: '/apps/tables/api/2/contexts/{contextId}/detail-pages',
+				form: '/apps/tables/api/2/contexts/{contextId}/form-pages',
+			}
+			const path = paths[pageType] ?? '/apps/tables/api/2/contexts/{contextId}/pages'
 			let page
 			try {
 				page = (await axios.post(generateOcsUrl(path, { contextId }), fields)).data.ocs.data

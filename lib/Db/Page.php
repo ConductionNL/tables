@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\Entity;
 
@@ -28,11 +29,14 @@ use OCP\AppFramework\Db\Entity;
  * @method setVersion(int $value): void
  * @method getNodeRelId(): ?int
  * @method setNodeRelId(?int $value): void
+ * @method getFormConfig(): ?string
+ * @method setFormConfig(?string $value): void
  */
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
 	public const TYPE_GRID = 'grid';
 	public const TYPE_DETAIL = 'detail';
+	public const TYPE_FORM = 'form';
 	public const START_PAGE_SLUG = 'dashboard';
 	public const DEFAULT_SLUG_PREFIX = 'page_';
 
@@ -43,8 +47,10 @@ class Page extends Entity implements \JsonSerializable {
 	protected ?string $icon = null;
 	protected ?string $description = null;
 	protected ?int $version = null;
-	/** The table node of the application a detail page shows one row of; null on other pages and once that node is gone */
+	/** The table node of the application a detail or form page shows one row of; null on other pages and once that node is gone */
 	protected ?int $nodeRelId = null;
+	/** The steps and columns of a form page as JSON text; null on other pages */
+	protected ?string $formConfig = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -71,6 +77,7 @@ class Page extends Entity implements \JsonSerializable {
 			'description' => $this->getDescription(),
 			'version' => (int)$this->getVersion(),
 			'nodeRelId' => $this->getNodeRelId(),
+			'form' => $this->getFormConfig() === null ? null : FormConfig::fromJson($this->getFormConfig())->jsonSerialize(),
 		];
 	}
 }

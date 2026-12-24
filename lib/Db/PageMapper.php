@@ -7,6 +7,7 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Model\FormConfig;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
@@ -144,7 +145,7 @@ class PageMapper extends QBMapper {
 	}
 
 	/**
-	 * Unbinds every detail page from the given table nodes. The pages stay and show an
+	 * Unbinds every detail and form page from the given table nodes. The pages stay and show an
 	 * empty state until a builder binds them again.
 	 *
 	 * @param int[] $nodeRelIds
@@ -159,6 +160,39 @@ class PageMapper extends QBMapper {
 			->set('node_rel_id', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
 			->where($qb->expr()->in('node_rel_id', $qb->createNamedParameter($nodeRelIds, IQueryBuilder::PARAM_INT_ARRAY)));
 		$qb->executeStatement();
+	}
+
+	/**
+	 * Takes a column out of every form that lists it. A step left without columns goes,
+	 * and a form left without any column is cleared, so its page shows an empty state
+	 * until a builder fills it again.
+	 *
+	 * @throws Exception
+	 */
+	public function removeColumnFromForms(int $columnId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'form_config')
+			->from($this->table)
+			->where($qb->expr()->eq('page_type', $qb->createNamedParameter(Page::TYPE_FORM)))
+			->andWhere($qb->expr()->like('form_config', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter((string)$columnId) . '%')));
+		$result = $qb->executeQuery();
+		$candidates = $result->fetchAll();
+		$result->closeCursor();
+
+		$update = $this->db->getQueryBuilder();
+		$update->update($this->table)
+			->set('form_config', $update->createParameter('form'))
+			->where($update->expr()->eq('id', $update->createParameter('id')));
+		foreach ($candidates as $candidate) {
+			$form = FormConfig::fromJson((string)$candidate['form_config']);
+			if (!in_array($columnId, $form->getColumnIds(), true)) {
+				continue;
+			}
+			$remaining = $form->withoutColumns([$columnId]);
+			$update->setParameter('form', $remaining?->toJson(), $remaining === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR);
+			$update->setParameter('id', (int)$candidate['id'], IQueryBuilder::PARAM_INT);
+			$update->executeStatement();
+		}
 	}
 
 	public function deleteByPageId(int $pageId): int {

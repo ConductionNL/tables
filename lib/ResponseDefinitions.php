@@ -360,6 +360,17 @@ namespace OCA\Tables;
  *   parentTab: ?string,
  * }
  *
+ * @psalm-type TablesFormStep = array{
+ *   title: ?string,
+ *   columns: list<int>,
+ * }
+ *
+ * @psalm-type TablesFormConfig = array{
+ *   steps: list<TablesFormStep>,
+ *   afterSubmit: string,
+ *   confirmation: ?string,
+ * }
+ *
  * @psalm-type TablesPage = array{
  *   id: int,
  *   contextId: int,
@@ -370,6 +381,7 @@ namespace OCA\Tables;
  *   description: ?string,
  *   version: int,
  *   nodeRelId: ?int,
+ *   form: ?TablesFormConfig,
  *   widgets: list<TablesWidget>,
  * }
  *

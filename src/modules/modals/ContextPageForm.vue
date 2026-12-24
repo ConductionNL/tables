@@ -17,21 +17,27 @@
 				data-cy="contextPageType">
 				<NcRadioGroupButton :label="t('tables', 'Grid')" :value="PAGE_TYPE_GRID" data-cy="contextPageTypeGrid" />
 				<NcRadioGroupButton :label="t('tables', 'Detail of one row')" :value="PAGE_TYPE_DETAIL" data-cy="contextPageTypeDetail" />
+				<NcRadioGroupButton :label="t('tables', 'Form')" :value="PAGE_TYPE_FORM" data-cy="contextPageTypeForm" />
 			</NcRadioGroup>
-			<template v-if="isDetail">
+			<template v-if="isDetail || isForm">
 				<NcSelect v-if="tableOptions.length > 0"
 					:model-value="tableOption"
 					:input-label="t('tables', 'Table')"
 					:options="tableOptions"
 					:clearable="false"
 					:required="true"
-					:placeholder="t('tables', 'Pick the table whose rows this page shows')"
+					:placeholder="isForm ? t('tables', 'Pick the table this form adds rows to') : t('tables', 'Pick the table whose rows this page shows')"
 					label="label"
 					data-cy="contextPageTable"
-					@update:model-value="option => nodeRelId = option?.id ?? null" />
+					@update:model-value="selectTable" />
 				<NcNoteCard v-else type="info" data-cy="contextPageNoTable">
 					{{ t('tables', 'Add a table to the application first.') }}
 				</NcNoteCard>
+				<FormStepsEditor v-if="isForm && formTableId !== null"
+					:key="formTableId"
+					v-model:value="form"
+					:table-id="formTableId"
+					@update:missing-mandatory="titles => missingMandatory = titles" />
 			</template>
 			<NcTextField v-model="title"
 				:label="t('tables', 'Title')"
@@ -76,16 +82,26 @@ import { NcButton, NcDialog, NcNoteCard, NcRadioGroup, NcRadioGroupButton, NcSel
 import { mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
-import { PAGE_TYPE_DETAIL, PAGE_TYPE_GRID, applicationTableOptions, isDetailPage, isStartPage, pageSlugError } from '../grid/gridLayout.js'
+import FormStepsEditor from '../form/FormStepsEditor.vue'
+import { PAGE_TYPE_DETAIL, PAGE_TYPE_FORM, PAGE_TYPE_GRID, applicationTableOptions, isDetailPage, isStartPage, nodeTarget, pageSlugError } from '../grid/gridLayout.js'
+
+/**
+ * @return {{steps: Array, afterSubmit: string, confirmation: string}} a form with one empty step
+ */
+function emptyForm() {
+	return { steps: [{ title: '', columns: [] }], afterSubmit: 'confirm', confirmation: '' }
+}
 
 /**
  * Asks for the type, title, icon, slug and description of a new page, or for the title,
  * icon and description of the page being edited, whose slug and type never change. A
- * detail page also asks for the table whose rows it shows; that table can be changed.
+ * detail page also asks for the table whose rows it shows; that table can be changed. A
+ * form page asks for its table and the columns of that table it asks for, in steps.
  */
 export default {
 	name: 'ContextPageForm',
 	components: {
+		FormStepsEditor,
 		IconField,
 		NcButton,
 		NcDialog,
@@ -121,8 +137,11 @@ export default {
 	data() {
 		return {
 			PAGE_TYPE_DETAIL,
+			PAGE_TYPE_FORM,
 			PAGE_TYPE_GRID,
 			pageType: PAGE_TYPE_GRID,
+			form: emptyForm(),
+			missingMandatory: [],
 			nodeRelId: null,
 			title: '',
 			icon: null,
@@ -134,6 +153,17 @@ export default {
 		...mapState(useTablesStore, ['tables']),
 		isDetail() {
 			return this.page ? isDetailPage(this.page) : this.pageType === PAGE_TYPE_DETAIL
+		},
+		isForm() {
+			return (this.page ? this.page.pageType : this.pageType) === PAGE_TYPE_FORM
+		},
+		// The table behind the chosen node, whose columns the form asks for
+		formTableId() {
+			const target = this.nodeRelId === null ? null : nodeTarget(this.nodes[this.nodeRelId])
+			return target?.type === 'table' ? target.id : null
+		},
+		formIsComplete() {
+			return this.form.steps.length > 0 && this.form.steps.every(step => step.columns.length > 0) && this.missingMandatory.length === 0
 		},
 		tableOptions() {
 			return applicationTableOptions(this.nodes, this.tables)
@@ -151,7 +181,8 @@ export default {
 		canSubmit() {
 			return (this.isStartPage || this.title.trim() !== '')
 				&& this.slugError === null
-				&& (!this.isDetail || this.tableOption !== null)
+				&& (!(this.isDetail || this.isForm) || this.tableOption !== null)
+				&& (!this.isForm || this.formIsComplete)
 		},
 	},
 	watch: {
@@ -163,10 +194,18 @@ export default {
 				this.icon = this.page?.icon ?? null
 				this.slug = ''
 				this.description = this.page?.description ?? ''
+				this.form = this.page?.form ? JSON.parse(JSON.stringify(this.page.form)) : emptyForm()
 			}
 		},
 	},
 	methods: {
+		selectTable(option) {
+			const nodeRelId = option?.id ?? null
+			if (nodeRelId !== this.nodeRelId) {
+				this.form = emptyForm()
+			}
+			this.nodeRelId = nodeRelId
+		},
 		/**
 		 * Hands the fields to the parent. Fields left empty are sent empty, so they are removed.
 		 * A slug and a type go only with a new page; left empty, the server gives a slug.
@@ -184,8 +223,14 @@ export default {
 			if (!this.page) {
 				data.pageType = this.pageType
 			}
-			if (this.isDetail) {
+			if (this.isDetail || this.isForm) {
 				data.nodeRelId = this.nodeRelId
+			}
+			if (this.isForm) {
+				data.form = {
+					...this.form,
+					steps: this.form.steps.map(step => ({ title: step.title?.trim() || null, columns: step.columns })),
+				}
 			}
 			this.$emit('submit', data)
 		},
