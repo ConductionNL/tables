@@ -1110,6 +1110,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/form-pages": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * [api v2] Add a form page to an application
+         * @description A form page creates one row of a table of the application. `form` lists the columns of that table it asks for, grouped into `steps` in the order they are shown, and `afterSubmit`: `confirm` to show `confirmation`, or `open` to open the new row. The row is created through the row routes of the table, which check the right to create rows there.
+         */
+        readonly post: operations["context_page-create-form-page"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/widget-types": {
         readonly parameters: {
             readonly query?: never;
@@ -1416,6 +1436,15 @@ export type components = {
             readonly displayMode: number;
             readonly userId: string;
         };
+        readonly FormConfig: {
+            readonly steps: readonly components["schemas"]["FormStep"][];
+            readonly afterSubmit: string;
+            readonly confirmation: string | null;
+        };
+        readonly FormStep: {
+            readonly title: string | null;
+            readonly columns: readonly number[];
+        };
         readonly ImportState: {
             /** Format: int64 */
             readonly found_columns_count: number;
@@ -1506,6 +1535,7 @@ export type components = {
             readonly version: number;
             /** Format: int64 */
             readonly nodeRelId: number | null;
+            readonly form: components["schemas"]["FormConfig"] | null;
             readonly widgets: readonly components["schemas"]["Widget"][];
         };
         readonly PublicColumn: {
@@ -8887,10 +8917,15 @@ export interface operations {
                     readonly version?: number | null;
                     /**
                      * Format: int64
-                     * @description Node relation ID of the table in this application a detail page shows rows of; only for detail pages
+                     * @description Node relation ID of the table in this application a detail page shows rows of, or a form page creates rows in; only for detail and form pages
                      * @default null
                      */
                     readonly nodeRelId?: number | null;
+                    /**
+                     * @description Steps and columns of a form page; only for form pages
+                     * @default null
+                     */
+                    readonly form?: components["schemas"]["FormConfig"] | null;
                 };
             };
         };
@@ -9538,6 +9573,143 @@ export interface operations {
                 };
             };
             /** @description Invalid title, icon or description, an invalid or taken slug, a node that is not a table of the application, or a table that already has a detail page */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "context_page-create-form-page": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description ID of the application */
+                readonly contextId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @description Title of the page */
+                    readonly title: string;
+                    /**
+                     * Format: int64
+                     * @description Node relation ID of the table in this application the form creates rows in
+                     */
+                    readonly nodeRelId: number;
+                    /** @description Steps and columns of the form */
+                    readonly form: components["schemas"]["FormConfig"];
+                    /**
+                     * @description Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
+                     * @default null
+                     */
+                    readonly slug?: string | null;
+                    /**
+                     * @description Name of the icon shown with the title
+                     * @default null
+                     */
+                    readonly icon?: string | null;
+                    /**
+                     * @description Description of the page
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Page created */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Page"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid title, icon, description or form, an invalid or taken slug, a node that is not a table of the application, or a column of another table */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

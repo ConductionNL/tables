@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\MenuItemMapper;
@@ -19,6 +20,7 @@ use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
@@ -42,6 +44,7 @@ class PageServiceTest extends TestCase {
 	private PageMapper&MockObject $pageMapper;
 	private PageContentMapper&MockObject $pageContentMapper;
 	private WidgetService&MockObject $widgetService;
+	private ColumnMapper&MockObject $columnMapper;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -67,6 +70,8 @@ class PageServiceTest extends TestCase {
 		$this->widgetService = $this->createMock(WidgetService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
+		$this->columnMapper->method('findAllIdsByTable')->with(3)->willReturn([31, 32, 33]);
 
 		$this->service = new PageService(
 			$contextMapper,
@@ -76,6 +81,7 @@ class PageServiceTest extends TestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->createMock(IDBConnection::class),
 			$this->createMock(MenuItemMapper::class),
+			$this->columnMapper,
 		);
 	}
 
@@ -190,7 +196,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper->method('findById')->willReturn($context);
 		$contextMapper->method('lock')->willReturn(true);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class));
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(ColumnMapper::class));
 
 		foreach (['a view' => 21, 'a node of another application' => 99] as $case => $nodeRelId) {
 			try {
@@ -199,6 +205,66 @@ class PageServiceTest extends TestCase {
 			} catch (BadRequestError $e) {
 				$this->assertStringContainsString('is not a table of application 7', $e->getMessage());
 			}
+		}
+	}
+
+	public function testCreateFormPageStoresItsStepsAndBindsItToATableOfTheApplication(): void {
+		$this->pageMapper->expects($this->once())->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 12;
+			$page->setSlug('page_12');
+			return $page;
+		});
+		$form = FormConfig::createFromInputArray(['steps' => [['title' => 'You', 'columns' => [32, 31]], ['columns' => [33]]], 'afterSubmit' => 'open']);
+
+		$page = $this->service->createFormPage(7, 'Request', self::NODE_REL, $form, null, null, null);
+
+		$this->assertSame([12, Page::TYPE_FORM, self::NODE_REL], [$page['id'], $page['pageType'], $page['nodeRelId']]);
+		$this->assertSame([
+			'steps' => [['title' => 'You', 'columns' => [32, 31]], ['title' => null, 'columns' => [33]]],
+			'afterSubmit' => 'open',
+			'confirmation' => null,
+		], $page['form']);
+	}
+
+	public function testCreateFormPageRefusesAColumnOfAnotherTable(): void {
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+		$form = FormConfig::createFromInputArray(['steps' => [['columns' => [31, 99]]]]);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('not columns of its table: 99');
+		$this->service->createFormPage(7, 'Request', self::NODE_REL, $form, null, null, null);
+	}
+
+	public function testCreateFormPageRefusesANodeThatIsNotATableOfTheApplication(): void {
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('is not a table of application 7');
+		$this->service->createFormPage(7, 'Request', 99, FormConfig::createFromInputArray(['steps' => [['columns' => [31]]]]), null, null, null);
+	}
+
+	public function testAFormPageChangesItsFormThroughUpdateAndHasNoWidgets(): void {
+		$this->pages[12] = $this->page(12, Page::TYPE_FORM, 'request', 'Request');
+		$this->pages[12]->setNodeRelId(self::NODE_REL);
+		$this->pages[12]->setFormConfig(FormConfig::createFromInputArray(['steps' => [['columns' => [31]]]])->toJson());
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findVersion')->willReturn(2);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+
+		$page = $this->service->update(7, 12, null, null, null, null, null, null, null, FormConfig::createFromInputArray(['steps' => [['columns' => [33, 31]]]]));
+		$this->assertSame([33, 31], $page['form']['steps'][0]['columns']);
+
+		try {
+			$this->service->update(7, 12, null, null, null, null, [], 1);
+			$this->fail('Widgets on a form page were accepted.');
+		} catch (BadRequestError $e) {
+			$this->assertStringContainsString('has no widgets', $e->getMessage());
+		}
+		try {
+			$this->service->update(7, self::GRID_PAGE, null, null, null, null, null, null, null, FormConfig::createFromInputArray(['steps' => [['columns' => [31]]]]));
+			$this->fail('A form on a grid page was accepted.');
+		} catch (BadRequestError $e) {
+			$this->assertStringContainsString('Only a form page has a form', $e->getMessage());
 		}
 	}
 
@@ -235,7 +301,7 @@ class PageServiceTest extends TestCase {
 		$this->assertSame(self::NODE_REL, $this->service->update(7, 11, null, null, null, null, null, null, self::NODE_REL)['nodeRelId']);
 
 		$this->expectException(BadRequestError::class);
-		$this->expectExceptionMessage('Only a detail page is bound to a table.');
+		$this->expectExceptionMessage('Only a detail or form page is bound to a table.');
 		$this->service->update(7, self::GRID_PAGE, null, null, null, null, null, null, self::NODE_REL);
 	}
 
@@ -259,7 +325,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper->method('lock')->willReturn(false);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class));
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(ColumnMapper::class));
 
 		$this->expectException(NotFoundError::class);
 		$service->createGridPage(7, 'Planning', null, null, null);
@@ -289,7 +355,7 @@ class PageServiceTest extends TestCase {
 		$this->widgetService->expects($this->never())->method($this->anything());
 		$menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$menuItemMapper->expects($this->never())->method($this->anything());
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper);
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper, $this->createMock(ColumnMapper::class));
 
 		$this->expectException(NotFoundError::class);
 		$this->expectExceptionMessage('Application 7 does not exist');
