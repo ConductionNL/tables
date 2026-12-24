@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
@@ -71,7 +72,7 @@ class PageServiceTest extends TestCase {
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
-		$this->columnMapper->method('findAllIdsByTable')->with(3)->willReturn([31, 32, 33]);
+		$this->columnMapper->method('findAllByTable')->with(3)->willReturn([$this->column(31, false), $this->column(32, false), $this->column(33, true)]);
 
 		$this->service = new PageService(
 			$contextMapper,
@@ -83,6 +84,14 @@ class PageServiceTest extends TestCase {
 			$this->createMock(MenuItemMapper::class),
 			$this->columnMapper,
 		);
+	}
+
+	private function column(int $id, bool $mandatory): Column {
+		$column = new Column();
+		$column->id = $id;
+		$column->setTitle('Column ' . $id);
+		$column->setMandatory($mandatory);
+		return $column;
 	}
 
 	private function page(int $id, string $type, string $slug, ?string $title): Page {
@@ -233,6 +242,14 @@ class PageServiceTest extends TestCase {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('not columns of its table: 99');
 		$this->service->createFormPage(7, 'Request', self::NODE_REL, $form, null, null, null);
+	}
+
+	public function testCreateFormPageRefusesAFormThatLeavesOutAMandatoryColumn(): void {
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('leaves out mandatory columns, so it could never be submitted: Column 33');
+		$this->service->createFormPage(7, 'Request', self::NODE_REL, FormConfig::createFromInputArray(['steps' => [['columns' => [31, 32]]]]), null, null, null);
 	}
 
 	public function testCreateFormPageRefusesANodeThatIsNotATableOfTheApplication(): void {

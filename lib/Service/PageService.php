@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\MenuItemMapper;
@@ -184,10 +185,15 @@ class PageService {
 	 * @throws Exception
 	 */
 	private function assertColumnsOfTable(FormConfig $form, int $tableId): void {
-		$tableColumnIds = array_map('intval', $this->columnMapper->findAllIdsByTable($tableId));
+		$columns = $this->columnMapper->findAllByTable($tableId);
+		$tableColumnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
 		$foreign = array_diff($form->getColumnIds(), $tableColumnIds);
 		if ($foreign !== []) {
 			throw new BadRequestError('The form lists columns that are not columns of its table: ' . implode(', ', $foreign) . '.');
+		}
+		$missing = array_filter($columns, static fn (Column $column): bool => (bool)$column->getMandatory() && !in_array($column->getId(), $form->getColumnIds(), true));
+		if ($missing !== []) {
+			throw new BadRequestError('The form leaves out mandatory columns, so it could never be submitted: ' . implode(', ', array_map(static fn (Column $column): string => $column->getTitle(), $missing)) . '.');
 		}
 	}
 

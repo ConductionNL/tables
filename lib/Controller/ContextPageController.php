@@ -177,7 +177,7 @@ class ContextPageController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page created
-	 * 400: Invalid title, icon, description or form, an invalid or taken slug, a node that is not a table of the application, or a column of another table
+	 * 400: Invalid title, icon, description or form, an invalid or taken slug, a node that is not a table of the application, a column of another table, or a mandatory column left out
 	 * 403: No permissions
 	 * 404: Not found
 	 */

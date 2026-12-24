@@ -9709,7 +9709,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid title, icon, description or form, an invalid or taken slug, a node that is not a table of the application, or a column of another table */
+            /** @description Invalid title, icon, description or form, an invalid or taken slug, a node that is not a table of the application, a column of another table, or a mandatory column left out */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

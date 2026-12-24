@@ -194,7 +194,7 @@ export default {
 				const response = await axios.post(generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows', { tableId: this.tableId }), { data: this.row })
 				created = response.data.ocs.data
 			} catch (e) {
-				showError(t('tables', 'The form could not be submitted'))
+				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'The form could not be submitted'))
 				return
 			} finally {
 				this.sending = false
