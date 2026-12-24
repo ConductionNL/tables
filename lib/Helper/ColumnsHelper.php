@@ -22,6 +22,7 @@ class ColumnsHelper {
 		Column::TYPE_USERGROUP,
 		Column::TYPE_RELATION,
 		Column::TYPE_TAG,
+		Column::TYPE_FILE,
 	];
 
 	/**

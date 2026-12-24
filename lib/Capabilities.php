@@ -68,6 +68,7 @@ class Capabilities implements ICapability {
 					'datetime-time',
 					'usergroup',
 					'tag',
+					'file',
 				]
 			],
 		];
