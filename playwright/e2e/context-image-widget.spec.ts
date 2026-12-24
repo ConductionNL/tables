@@ -77,9 +77,9 @@ test.describe('Image widget', () => {
 
 	test('An image without alternative text is refused, and a reader cannot save one', async ({ userPage: { page, user }, request }) => {
 		const { contextId, pageId } = await createApplicationWithPage(page.request, user, 'image rules app')
-		const noAlt = await ocsRequest(page.request, user, {
+		const noAlt = await page.request.fetch(`${API}/contexts/${contextId}/pages/${pageId}?format=json`, {
 			method: 'PATCH',
-			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			headers: { 'OCS-APIRequest': 'true', 'Content-Type': 'application/json', Authorization: basicAuth(user) },
 			data: { version: 0, widgets: [imageWidget('42', '')] },
 		})
 		expect(noAlt.status()).toBe(400)
@@ -112,7 +112,7 @@ test.describe('Image widget', () => {
 		await page.getByRole('option', { name: 'Image', exact: true }).click()
 		await page.locator('[data-cy="fileFieldPick"]').click()
 		await page.getByRole('dialog').getByText('picked.jpeg').click()
-		await page.getByRole('button', { name: 'Choose' }).click()
+		await page.getByRole('button', { name: 'Choose', exact: true }).click()
 		await expect(page.locator('[data-cy="fileFieldName"]')).toHaveText('picked.jpeg')
 		await page.locator('[data-cy="widgetFieldAlt"] input').fill('A picked photo')
 		await page.locator('[data-cy="addWidgetSubmit"]').click()
