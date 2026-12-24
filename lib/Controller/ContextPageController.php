@@ -17,6 +17,7 @@ use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -40,6 +41,7 @@ class ContextPageController extends AOCSController {
 		string $userId,
 		private readonly PageService $pageService,
 		private readonly GridWidgetTypes $gridWidgetTypes,
+		private readonly PermissionsService $permissionsService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -59,7 +61,7 @@ class ContextPageController extends AOCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function show(int $contextId, int $pageId): DataResponse {
 		try {
-			return new DataResponse($this->pageService->find($contextId, $pageId));
+			return new DataResponse($this->forViewer($contextId, $this->pageService->find($contextId, $pageId)));
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (Exception $e) {
@@ -82,7 +84,7 @@ class ContextPageController extends AOCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{slug}', requirements: ['contextId' => '\d+', 'slug' => '[a-z][a-z0-9_]*'])]
 	public function showBySlug(int $contextId, string $slug): DataResponse {
 		try {
-			return new DataResponse($this->pageService->findBySlug($contextId, $slug));
+			return new DataResponse($this->forViewer($contextId, $this->pageService->findBySlug($contextId, $slug)));
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (Exception $e) {
@@ -225,5 +227,30 @@ class ContextPageController extends AOCSController {
 			static fn (array $type): array => $type['settings'] === [] ? ['settings' => new \stdClass()] + $type : $type,
 			$this->gridWidgetTypes->all(),
 		)));
+	}
+
+	/**
+	 * The page as this user may see it. Someone who cannot manage the application does not
+	 * get a link widget to a table or view they cannot read, so its id and title stay
+	 * hidden. A manager gets every widget: a save replaces the widgets of a page, so a
+	 * widget left out of what they loaded would be deleted by their next save.
+	 *
+	 * @psalm-param TablesPage $page
+	 * @psalm-return TablesPage
+	 */
+	private function forViewer(int $contextId, array $page): array {
+		if (!is_array($page['widgets'] ?? null) || $this->permissionsService->canManageContextById($contextId, $this->userId)) {
+			return $page;
+		}
+		$page['widgets'] = array_values(array_filter($page['widgets'], function (mixed $widget): bool {
+			$link = is_array($widget) && ($widget['type'] ?? null) === GridWidgetTypes::TYPE_LINK ? ($widget['settings']['link'] ?? null) : null;
+			if (!is_array($link) || !in_array($link['kind'] ?? null, ['table', 'view'], true)) {
+				return true;
+			}
+			$target = $link['target'] ?? null;
+			return (is_int($target) || is_string($target) && ctype_digit($target))
+				&& $this->permissionsService->canReadRowsByElementId((int)$target, $link['kind'], $this->userId);
+		}));
+		return $page;
 	}
 }

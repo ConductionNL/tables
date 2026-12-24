@@ -414,9 +414,11 @@ class ContextService {
 	public function deleteNodeRel(int $nodeId, int $nodeType): void {
 		try {
 			$this->atomic(function () use ($nodeId, $nodeType): void {
-				$this->lockContexts($this->contextNodeRelMapper->getContextIdsForNode($nodeId, $nodeType));
+				$contextIds = $this->contextNodeRelMapper->getContextIdsForNode($nodeId, $nodeType);
+				$this->lockContexts($contextIds);
 				$nodeRelIds = $this->contextNodeRelMapper->getRelIdsForNode($nodeId, $nodeType);
 				$this->widgetService->deleteSourcesByNodeRelIds($nodeRelIds);
+				$this->removeLinksToNode($contextIds, $nodeId, $nodeType);
 				$this->pageContentMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->menuItemMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->contextNodeRelMapper->deleteByNodeRelIds($nodeRelIds);
@@ -518,12 +520,30 @@ class ContextService {
 			$nodeRelation = $this->contextNodeRelMapper->findById($nodeRelationId);
 			$this->lockContexts([$nodeRelation->getContextId()]);
 			$this->widgetService->deleteSourcesByNodeRelIds([$nodeRelationId]);
+			$this->removeLinksToNode([(int)$nodeRelation->getContextId()], (int)$nodeRelation->getNodeId(), (int)$nodeRelation->getNodeType());
 			$contents = $this->pageContentMapper->findByNodeRelation($nodeRelationId);
 			$this->pageContentMapper->deleteByNodeRelIds([$nodeRelationId]);
 			$this->menuItemMapper->deleteByNodeRelIds([$nodeRelationId]);
 			$nodeRelation = $this->removeNodeFromContext($nodeRelation);
 			return [$nodeRelation, $contents];
 		}, $this->dbc);
+	}
+
+	/**
+	 * Empties the link widgets on the pages of these applications that lead to
+	 * a table or view that is no longer part of them.
+	 *
+	 * @param int[] $contextIds
+	 * @throws Exception
+	 */
+	private function removeLinksToNode(array $contextIds, int $nodeId, int $nodeType): void {
+		$kind = $nodeType === Application::NODE_TYPE_TABLE ? 'table' : 'view';
+		foreach (array_unique($contextIds) as $contextId) {
+			$pageIds = $this->pageMapper->getPageIdsForContext($contextId);
+			if ($pageIds !== []) {
+				$this->widgetService->removeLinksTo($pageIds, $kind, (string)$nodeId);
+			}
+		}
 	}
 
 	/**
@@ -747,7 +767,7 @@ class ContextService {
 			$nodes[] = $node;
 		}
 
-		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids), $this->dbc);
+		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids, $tableIds, $viewIds), $this->dbc);
 	}
 
 	/**
@@ -756,9 +776,11 @@ class ContextService {
 	 *
 	 * @param list<array{oldRelId: int|string|null, nodeType: int, nodeId: int, permissions: int}> $nodes
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids
+	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
+	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
 	 * @throws Exception
 	 */
-	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids): Context {
+	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids, array $tableIds = [], array $viewIds = []): Context {
 		$newContext = new Context();
 		$newContext->setName($context['name'] ?? '');
 		$newContext->setIcon($context['iconName'] ?? '');
@@ -833,7 +855,7 @@ class ContextService {
 			if (count($widgets) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 				$this->logger->warning('Skipping ' . (count($widgets) - GridWidgetTypes::MAX_WIDGETS_PER_PAGE) . ' imported widgets: a page holds at most ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . '.');
 			}
-			$this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap);
+			$this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap, $tableIds, $viewIds);
 		}
 
 		if ($startPageId === null) {
@@ -1143,18 +1165,22 @@ class ContextService {
 	 * Imports the widgets of a page the way the API would save them: a widget that does
 	 * not pass is skipped with the reason, and a data widget keeps its source only when
 	 * that table or view came along. A widget in a tab goes into the imported tabs widget
-	 * it was in, and onto the page when that tabs widget or tab did not come along.
+	 * it was in, and onto the page when that tabs widget or tab did not come along. A link
+	 * to a table or view leads to the one it was imported as; a link to one that did not
+	 * come along loses its target, so a widget that needs one is skipped with the reason.
 	 *
 	 * @param list<mixed> $widgets
 	 * @param array<array-key, ContextNodeRelation> $nodeRelMap new node relations by exported id
+	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
+	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
-	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap): void {
+	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap, array $tableIds = [], array $viewIds = []): void {
 		$inputs = [];
 		foreach ($widgets as $index => $widgetArr) {
 			try {
-				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->prepareImportedWidget($widgetArr) : $widgetArr);
+				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->importedLinks($this->prepareImportedWidget($widgetArr), $tableIds, $viewIds) : $widgetArr);
 			} catch (BadRequestError $e) {
 				$this->logger->warning('Skipping an imported widget: ' . $e->getMessage());
 				continue;
@@ -1235,6 +1261,40 @@ class ContextService {
 		}
 		if (is_string($widgetArr['type'] ?? null) && !($this->gridWidgetTypes->all()[$widgetArr['type']]['hasSource'] ?? true)) {
 			$widgetArr['source'] = null;
+		}
+		return $widgetArr;
+	}
+
+	/**
+	 * An exported widget whose link settings to a table or view name the table or view it
+	 * was imported as. Ids are per instance, so a link to one that was not imported is
+	 * emptied rather than kept: kept, it could open an unrelated table of the importer.
+	 *
+	 * @param array<array-key, mixed> $widgetArr
+	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
+	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
+	 * @return array<array-key, mixed>
+	 */
+	private function importedLinks(array $widgetArr, array $tableIds, array $viewIds): array {
+		$type = $widgetArr['type'] ?? null;
+		$schema = is_string($type) ? ($this->gridWidgetTypes->all()[$type]['settings'] ?? []) : [];
+		if (!is_array($widgetArr['settings'] ?? null)) {
+			return $widgetArr;
+		}
+		foreach ($schema as $name => $property) {
+			$link = $widgetArr['settings'][$name] ?? null;
+			if (($property['type'] ?? null) !== 'link' || !is_array($link) || !in_array($link['kind'] ?? null, ['table', 'view'], true)) {
+				continue;
+			}
+			$ids = $link['kind'] === 'table' ? $tableIds : $viewIds;
+			$target = $link['target'] ?? null;
+			$newId = is_int($target) || is_string($target) && ctype_digit($target) ? ($ids[(int)$target] ?? null) : null;
+			if ($newId === null) {
+				$this->logger->warning('Emptying an imported link: its ' . $link['kind'] . ' was not imported.');
+				$widgetArr['settings'][$name] = [];
+				continue;
+			}
+			$widgetArr['settings'][$name] = ['kind' => $link['kind'], 'target' => (string)$newId];
 		}
 		return $widgetArr;
 	}
