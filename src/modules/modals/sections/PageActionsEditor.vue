@@ -16,6 +16,10 @@
 				:label="t('tables', 'Label')"
 				:maxlength="100"
 				@update:model-value="label => change(index, { label })" />
+			<IconField :model-value="action.icon"
+				:label="t('tables', 'Icon')"
+				:data-cy="'pageActionIcon-' + index"
+				@update:model-value="icon => change(index, { icon: icon || null })" />
 			<NcSelect :model-value="kindOption(action.kind)"
 				class="page-actions-editor__kind"
 				:input-label="t('tables', 'Does')"
@@ -123,6 +127,7 @@ import Plus from 'vue-material-design-icons/Plus.vue'
 import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import { mapActions, mapState } from 'pinia'
 import { contextPages, pageTitle } from '../../grid/gridLayout.js'
+import IconField from '../../../shared/components/ncIconPicker/IconField.vue'
 import { useTablesStore } from '../../../store/store.js'
 import { useDataStore } from '../../../store/data.js'
 import { NODE_TYPE_TABLE } from '../../../shared/constants.ts'
@@ -135,6 +140,7 @@ import { NODE_TYPE_TABLE } from '../../../shared/constants.ts'
 export default {
 	name: 'PageActionsEditor',
 	components: {
+		IconField,
 		NcButton,
 		NcSelect,
 		NcTextField,
