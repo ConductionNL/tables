@@ -503,4 +503,63 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 		}
 		return new DataResponse($column->jsonSerialize());
 	}
+
+	/**
+	 * [api v2] Create new file column
+	 *
+	 * Cells of a file column hold the id of one node in Files. A user may only store a file
+	 * they can read, and reading a row gives name and mime type only to those who may read it.
+	 * `customSettings.acceptedMimeTypes` limits the accepted types, as full mime types or
+	 * groups such as `image/*`.
+	 *
+	 * @param int $baseNodeId Context of the column creation
+	 * @param string $title Title
+	 * @param string|null $technicalName Technical name, generated from the id when not given
+	 * @param string|null $description Description
+	 * @param list<int>|null $selectedViewIds View IDs where this columns
+	 *                                        should be added
+	 * @param boolean $mandatory Is mandatory
+	 * @param 'table'|'view' $baseNodeType Context type of the column creation
+	 * @param array<string, mixed> $customSettings Custom settings for the
+	 *                                             column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column created
+	 * 400: Invalid request data
+	 * 403: No permission
+	 * 404: Not found
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 * @throws BadRequestError
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function createFileColumn(int $baseNodeId, string $title, ?string $technicalName, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
+		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
+		$viewId = $baseNodeType === 'view' ? $baseNodeId : null;
+		try {
+			$column = $this->service->create(
+				$this->userId,
+				$tableId,
+				$viewId,
+				new ColumnDto(
+					title: $title,
+					technicalName: $technicalName,
+					type: ColumnType::FILE->value,
+					mandatory: $mandatory,
+					description: $description,
+					customSettings: json_encode($customSettings),
+				),
+				$selectedViewIds
+			);
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		}
+		return new DataResponse($column->jsonSerialize());
+	}
 }
