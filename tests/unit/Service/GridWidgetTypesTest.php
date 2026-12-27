@@ -317,4 +317,63 @@ class GridWidgetTypesTest extends TestCase {
 			'not an object' => ['https://example.org'],
 		];
 	}
+
+	public function testALinksWidgetKeepsEachItemWithItsLabelAndLink(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINKS, ['items' => [
+			['label' => ' Projects ', 'link' => ['kind' => 'table', 'target' => '12']],
+			['label' => 'Handbook', 'link' => ['kind' => 'url', 'target' => 'https://example.org/handbook']],
+		]]);
+		$this->assertSame('', $settings['heading']);
+		$this->assertSame([
+			['label' => 'Projects', 'link' => ['kind' => 'table', 'target' => '12']],
+			['label' => 'Handbook', 'link' => ['kind' => 'url', 'target' => 'https://example.org/handbook']],
+		], $settings['items']);
+	}
+
+	/**
+	 * @dataProvider invalidLinkItems
+	 */
+	public function testALinksWidgetWithABadItemIsRefused(mixed $items, string $message): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($message);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINKS, ['items' => $items]);
+	}
+
+	public static function invalidLinkItems(): array {
+		$item = ['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'start']];
+		return [
+			'no items' => [[], 'needs at least one link'],
+			'not a list' => [['a' => $item], 'must be a list of links'],
+			'too many' => [array_fill(0, GridWidgetTypes::MAX_LINK_ITEMS + 1, $item), 'holds at most'],
+			'item without label' => [[['link' => $item['link']]], 'links.items.0.label'],
+			'item without link' => [[['label' => 'Open']], 'links.items.0.link needs a target'],
+			'javascript url' => [[['label' => 'Open', 'link' => ['kind' => 'url', 'target' => 'javascript:alert(1)']]], 'no valid url target'],
+		];
+	}
+
+	public function testLinksOfReadsALinkSettingAndEveryLinkOfALinksSetting(): void {
+		$one = ['kind' => 'view', 'target' => '7'];
+		$two = ['kind' => 'page', 'target' => 'start'];
+		$this->assertSame([$one], GridWidgetTypes::linksOf($this->types->get(GridWidgetTypes::TYPE_LINK)['settings'], ['label' => 'Open', 'link' => $one]));
+		$this->assertSame([$one, $two], GridWidgetTypes::linksOf(
+			$this->types->get(GridWidgetTypes::TYPE_LINKS)['settings'],
+			['items' => [['label' => 'A', 'link' => $one], ['label' => 'B', 'link' => $two]]],
+		));
+		$this->assertSame([], GridWidgetTypes::linksOf($this->types->get(GridWidgetTypes::TYPE_TEXT)['settings'], ['text' => 'Hello']));
+	}
+
+	public function testMapLinksEmptiesALinkSettingAndDropsAnEmptiedItem(): void {
+		$dropTables = static fn (array $link): array => $link['kind'] === 'table' ? [] : $link;
+		$this->assertSame(
+			['label' => 'Open', 'link' => []],
+			GridWidgetTypes::mapLinks($this->types->get(GridWidgetTypes::TYPE_LINK)['settings'], ['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '3']], $dropTables),
+		);
+		$this->assertSame(
+			['heading' => 'Go', 'items' => [['label' => 'B', 'link' => ['kind' => 'view', 'target' => '4']]]],
+			GridWidgetTypes::mapLinks($this->types->get(GridWidgetTypes::TYPE_LINKS)['settings'], ['heading' => 'Go', 'items' => [
+				['label' => 'A', 'link' => ['kind' => 'table', 'target' => '3']],
+				['label' => 'B', 'link' => ['kind' => 'view', 'target' => '4']],
+			]], $dropTables),
+		);
+	}
 }

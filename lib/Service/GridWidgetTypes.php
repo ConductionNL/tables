@@ -27,6 +27,8 @@ use OCP\Security\ISecureRandom;
  * @psalm-import-type TablesWidgetValue from ResponseDefinitions
  * @psalm-import-type TablesWidgetSettingSchema from ResponseDefinitions
  * @psalm-import-type TablesWidgetType from ResponseDefinitions
+ * @psalm-import-type TablesWidgetLink from ResponseDefinitions
+ * @psalm-import-type TablesWidgetLinkItem from ResponseDefinitions
  */
 class GridWidgetTypes {
 	public const TYPE_HEADER = 'header';
@@ -35,8 +37,11 @@ class GridWidgetTypes {
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
 	public const TYPE_LINK = 'link';
+	public const TYPE_LINKS = 'links';
 	public const LINK_KINDS = ['page', 'table', 'view', 'url'];
 	public const LINK_HEIGHT = 1;
+	public const LINKS_HEIGHT = 4;
+	public const MAX_LINK_ITEMS = 50;
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -141,6 +146,17 @@ class GridWidgetTypes {
 					]],
 				],
 			],
+			self::TYPE_LINKS => [
+				'type' => self::TYPE_LINKS,
+				'title' => $this->l10n->t('Links'),
+				'defaultWidth' => 4,
+				'defaultHeight' => self::LINKS_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'heading' => ['type' => 'string', 'title' => $this->l10n->t('Heading'), 'default' => ''],
+					'items' => ['type' => 'links', 'title' => $this->l10n->t('Links'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_LINK_ITEMS],
+				],
+			],
 		];
 	}
 
@@ -217,7 +233,102 @@ class GridWidgetTypes {
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 			'link' => $this->sanitizeLink($label, $value, $property['required'] ?? false),
+			'links' => $this->sanitizeLinkItems($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_LINK_ITEMS),
 		};
+	}
+
+	/**
+	 * A list of link items, each a `label` and a `link` with the shape of a link setting.
+	 *
+	 * @return list<TablesWidgetLinkItem>
+	 * @throws BadRequestError
+	 */
+	private function sanitizeLinkItems(string $label, mixed $value, bool $isRequired, int $maxItems): array {
+		$value ??= [];
+		if (!is_array($value) || !array_is_list($value)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be a list of links.');
+		}
+		if ($isRequired && $value === []) {
+			throw new BadRequestError('Widget setting ' . $label . ' needs at least one link.');
+		}
+		if (count($value) > $maxItems) {
+			throw new BadRequestError('Widget setting ' . $label . ' holds at most ' . $maxItems . ' links.');
+		}
+		$items = [];
+		foreach ($value as $position => $item) {
+			$itemLabel = $label . '.' . $position;
+			if (!is_array($item)) {
+				throw new BadRequestError('Widget setting ' . $itemLabel . ' must be {label, link}.');
+			}
+			$itemText = is_string($item['label'] ?? null) ? TextHelper::trim($item['label']) : '';
+			if ($itemText === '' || mb_strlen($itemText) > TextHelper::TITLE_MAX_LENGTH) {
+				throw new BadRequestError('Widget setting ' . $itemLabel . '.label needs a label of at most ' . TextHelper::TITLE_MAX_LENGTH . ' characters.');
+			}
+			$items[] = ['label' => $itemText, 'link' => $this->sanitizeLink($itemLabel . '.link', $item['link'] ?? null, true)];
+		}
+		return $items;
+	}
+
+	/**
+	 * Every link in the settings of a widget: a `link` setting, and the link of every
+	 * item of a `links` setting. The paths that check, rewrite or hide links read
+	 * them through here, so a new widget type that holds links needs no change there.
+	 *
+	 * @param array<string, TablesWidgetSettingSchema> $schema the settings of the widget's type
+	 * @param array<array-key, mixed> $settings
+	 * @return list<TablesWidgetLink>
+	 */
+	public static function linksOf(array $schema, array $settings): array {
+		$links = [];
+		self::mapLinks($schema, $settings, static function (array $link) use (&$links): array {
+			$links[] = $link;
+			return $link;
+		});
+		return $links;
+	}
+
+	/**
+	 * The settings with every link replaced by what `$replace` returns for it. An empty
+	 * array empties a `link` setting and drops the item from a `links` setting.
+	 *
+	 * @param array<string, TablesWidgetSettingSchema> $schema the settings of the widget's type
+	 * @param array<array-key, mixed> $settings
+	 * @param callable(TablesWidgetLink): (TablesWidgetLink|array<empty, empty>) $replace
+	 * @return array<array-key, mixed>
+	 */
+	public static function mapLinks(array $schema, array $settings, callable $replace): array {
+		foreach ($schema as $name => $property) {
+			$value = $settings[$name] ?? null;
+			if (!is_array($value) || $value === []) {
+				continue;
+			}
+			if ($property['type'] === 'link' && self::isLink($value)) {
+				$settings[$name] = $replace($value);
+			} elseif ($property['type'] === 'links' && array_is_list($value)) {
+				$items = [];
+				foreach ($value as $item) {
+					if (!is_array($item) || !self::isLink($item['link'] ?? null)) {
+						$items[] = $item;
+						continue;
+					}
+					$link = $replace($item['link']);
+					if ($link !== []) {
+						$items[] = ['label' => $item['label'] ?? '', 'link' => $link];
+					}
+				}
+				$settings[$name] = $items;
+			}
+		}
+		return $settings;
+	}
+
+	/**
+	 * @psalm-assert-if-true TablesWidgetLink $value
+	 */
+	private static function isLink(mixed $value): bool {
+		return is_array($value)
+			&& in_array($value['kind'] ?? null, self::LINK_KINDS, true)
+			&& is_string($value['target'] ?? null);
 	}
 
 	/**

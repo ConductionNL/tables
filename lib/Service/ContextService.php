@@ -1281,21 +1281,18 @@ class ContextService {
 		if (!is_array($widgetArr['settings'] ?? null)) {
 			return $widgetArr;
 		}
-		foreach ($schema as $name => $property) {
-			$link = $widgetArr['settings'][$name] ?? null;
-			if (($property['type'] ?? null) !== 'link' || !is_array($link) || !in_array($link['kind'] ?? null, ['table', 'view'], true)) {
-				continue;
+		$widgetArr['settings'] = GridWidgetTypes::mapLinks($schema, $widgetArr['settings'], function (array $link) use ($tableIds, $viewIds): array {
+			if ($link['kind'] !== 'table' && $link['kind'] !== 'view') {
+				return $link;
 			}
 			$ids = $link['kind'] === 'table' ? $tableIds : $viewIds;
-			$target = $link['target'] ?? null;
-			$newId = is_int($target) || is_string($target) && ctype_digit($target) ? ($ids[(int)$target] ?? null) : null;
+			$newId = ctype_digit($link['target']) ? ($ids[(int)$link['target']] ?? null) : null;
 			if ($newId === null) {
 				$this->logger->warning('Emptying an imported link: its ' . $link['kind'] . ' was not imported.');
-				$widgetArr['settings'][$name] = [];
-				continue;
+				return [];
 			}
-			$widgetArr['settings'][$name] = ['kind' => $link['kind'], 'target' => (string)$newId];
-		}
+			return ['kind' => $link['kind'], 'target' => (string)$newId];
+		});
 		return $widgetArr;
 	}
 
