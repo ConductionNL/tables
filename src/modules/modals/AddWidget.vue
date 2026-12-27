@@ -81,6 +81,8 @@
 				v-model="settings"
 				:properties="widgetType.settings" />
 
+			<PageActionsEditor v-if="context && editingWidget?.id" v-model="actions" :context="context" />
+
 			<p v-if="missingFields.length > 0" class="add-widget__hint" data-cy="addWidgetMissing">
 				{{ t('tables', 'Still needed: {fields}', { fields: missingFields.join(', ') }, undefined, { escape: false, sanitize: false }) }}
 			</p>
@@ -98,6 +100,8 @@ import { NcButton, NcDialog, NcLoadingIcon, NcSelect, NcTextArea, NcTextField } 
 import { translate as t } from '@nextcloud/l10n'
 import { mapActions, mapState } from 'pinia'
 import SchemaForm from '../grid/SchemaForm.vue'
+import PageActionsEditor from './sections/PageActionsEditor.vue'
+import { areCompleteActions } from '../grid/pageActions.js'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
@@ -119,6 +123,7 @@ export default {
 		NcSelect,
 		NcTextArea,
 		NcTextField,
+		PageActionsEditor,
 		SchemaForm,
 		SelectOptionLabel,
 	},
@@ -136,6 +141,11 @@ export default {
 			type: Object,
 			default: () => ({}),
 		},
+		// The application, for the pages and nodes the actions of a saved widget can name
+		context: {
+			type: Object,
+			default: null,
+		},
 		// False for a widget in a tab: tabs go one level deep
 		allowTabs: {
 			type: Boolean,
@@ -151,6 +161,7 @@ export default {
 			description: '',
 			settings: {},
 			nodeRelId: null,
+			actions: [],
 			// False until the form is filled, so nothing typed early gets overwritten
 			ready: false,
 		}
@@ -202,7 +213,7 @@ export default {
 			return missing
 		},
 		canSubmit() {
-			return !!this.widgetType && this.missingFields.length === 0
+			return !!this.widgetType && this.missingFields.length === 0 && areCompleteActions(this.actions)
 		},
 	},
 	watch: {
@@ -233,7 +244,9 @@ export default {
 				this.description = this.editingWidget.description ?? ''
 				this.settings = { ...defaultSettings(this.widgetType), ...JSON.parse(JSON.stringify(this.editingWidget.settings ?? {})) }
 				this.nodeRelId = this.editingWidget.nodeRelId ?? null
+				this.actions = JSON.parse(JSON.stringify(this.editingWidget.actions ?? []))
 			} else {
+				this.actions = []
 				this.title = ''
 				this.icon = null
 				this.description = ''
@@ -266,6 +279,7 @@ export default {
 				description: trimText(this.description),
 				settings: JSON.parse(JSON.stringify(this.settings)),
 				nodeRelId: this.hasSource ? this.nodeRelId : null,
+				actions: JSON.parse(JSON.stringify(this.actions)),
 			})
 		},
 	},

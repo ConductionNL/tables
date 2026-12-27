@@ -7,6 +7,7 @@
 		<template #widget="{ item, narrow }">
 			<GridWidget :widget="grid.widgetsByKey()[item.widgetId]"
 				:nodes="grid.nodes()"
+				:context="grid.context()"
 				:start-page-content="grid.startPageContent()"
 				:layout-item="item"
 				:editable="grid.editable()"

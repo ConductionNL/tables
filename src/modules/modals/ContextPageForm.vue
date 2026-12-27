@@ -54,30 +54,13 @@
 import { NcButton, NcDialog, NcTextArea, NcTextField } from '@nextcloud/vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import PageActionsEditor from './sections/PageActionsEditor.vue'
+import { actionsToSave, areCompleteActions } from '../grid/pageActions.js'
 import { isStartPage, pageSlugError } from '../grid/gridLayout.js'
 
 /**
  * Asks for the title, icon, slug and description of a new grid page, or for the title,
  * icon and description of the page being edited, whose slug never changes.
  */
-/**
- * @param {object} action a page action as the actions route takes it
- * @return {boolean} whether it names everything its kind needs: a page to open, or a table or view with the column it sets
- */
-function isCompleteAction(action) {
-	const settings = action.settings ?? {}
-	switch (action.kind) {
-	case 'open_page':
-		return !!settings.page
-	case 'set_value':
-		return !!settings.nodeRelId && !!settings.columnId
-	case 'create_row':
-		return !!settings.nodeRelId
-	default:
-		return false
-	}
-}
-
 export default {
 	name: 'ContextPageForm',
 	components: {
@@ -129,7 +112,7 @@ export default {
 		},
 		canSubmit() {
 			return (this.isStartPage || this.title.trim() !== '') && this.slugError === null
-				&& this.actions.every(action => action.label.trim() !== '' && isCompleteAction(action))
+				&& areCompleteActions(this.actions)
 		},
 	},
 	watch: {
@@ -159,7 +142,7 @@ export default {
 			}
 			// The actions have their own route; they go along only when they changed
 			const actions = this.page && JSON.stringify(this.actions) !== JSON.stringify(this.page.actions ?? [])
-				? this.actions.map(action => ({ ...action, label: action.label.trim() }))
+				? actionsToSave(this.actions)
 				: undefined
 			this.$emit('submit', data, actions)
 		},

@@ -630,6 +630,25 @@ export const useTablesStore = defineStore('store', {
 		},
 
 		/**
+		 * Replaces the actions of a widget.
+		 *
+		 * @param {object} params parameters
+		 * @param {number} params.contextId id of the application
+		 * @param {number} params.pageId id of the page
+		 * @param {number} params.widgetId id of the widget
+		 * @param {object[]} params.actions the actions
+		 * @return {Promise<object|null>} the page, or null when the actions could not be saved
+		 */
+		async setContextWidgetActions({ contextId, pageId, widgetId, actions }) {
+			try {
+				return (await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/widgets/{widgetId}/actions', { contextId, pageId, widgetId }), { actions })).data.ocs.data
+			} catch (e) {
+				displayError(e, t('tables', 'Could not save the actions of the widget.'))
+				return null
+			}
+		},
+
+		/**
 		 * @param {object} params parameters
 		 * @param {number} params.contextId id of the application
 		 * @param {number} params.pageId id of the page
