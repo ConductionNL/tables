@@ -202,6 +202,24 @@ class PageActionsTest extends TestCase {
 		$this->assertSame(['report-2'], array_column(array_column(PageActions::normalize($imported, ['report-2']), 'settings'), 'page'));
 	}
 
+	public function testForImportPointsWriteActionsAtTheImportedTableAndColumnsOnlyWhenAllCameAlong(): void {
+		$exported = [
+			self::setDone(),
+			self::setDone(['columnId' => 7]),
+			self::addTask(['values' => [['columnId' => 5, 'value' => 'open'], ['columnId' => 6, 'value' => 'high']], 'page' => 'missing']),
+			self::addTask(['values' => [['columnId' => 5, 'value' => 'open'], ['columnId' => 7, 'value' => 'x']]]),
+			self::setDone(['nodeRelId' => 21]),
+		];
+
+		$imported = PageActions::forImport($exported, ['report' => 'report-2'], [20 => 120], [5 => 105, 6 => 106]);
+
+		$this->assertSame([
+			['nodeRelId' => 120, 'columnId' => 105, 'value' => 'done'],
+			['nodeRelId' => 120, 'values' => [['columnId' => 105, 'value' => 'open'], ['columnId' => 106, 'value' => 'high']], 'page' => null],
+		], array_column($imported, 'settings'), 'an unmapped column or table drops the action, an unmapped page only the page');
+		$this->assertCount(2, PageActions::normalize($imported, ['report-2'], [120]));
+	}
+
 	public function testForImportTakesNothingFromWhatIsNotAList(): void {
 		$this->assertSame([], PageActions::forImport(null, ['report' => 'report']));
 	}

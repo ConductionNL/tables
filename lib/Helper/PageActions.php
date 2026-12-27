@@ -275,31 +275,92 @@ final class PageActions {
 	}
 
 	/**
-	 * The open page actions of an export, pointed at the pages of the import. Actions that
-	 * write are left out: their column ids are only unique per instance, so after an import
-	 * they could name a column of an unrelated table.
+	 * The actions of an export, pointed at the pages, tables and views of the import. An open
+	 * page action comes along when its page did. A set value or create row action comes along
+	 * only when its table or view and every column it writes did, as column ids are only
+	 * unique per instance and an unmapped one could name a column of an unrelated table. A
+	 * create row action whose page did not come along still adds its row.
 	 *
 	 * @param mixed $actions the actions as exported
 	 * @param array<string, string> $slugMap imported slugs by exported slug
+	 * @param array<int, int> $nodeRelMap imported node relation ids by exported id
+	 * @param array<int, int> $columnMap imported column ids by exported id
 	 * @return list<array<string, mixed>> the actions to store, for {@see self::normalize()}
 	 */
-	public static function forImport(mixed $actions, array $slugMap): array {
+	public static function forImport(mixed $actions, array $slugMap, array $nodeRelMap = [], array $columnMap = []): array {
 		if (!is_array($actions)) {
 			return [];
 		}
 		$imported = [];
 		foreach ($actions as $action) {
-			if (!is_array($action) || ($action['kind'] ?? null) !== self::KIND_OPEN_PAGE || !is_array($action['settings'] ?? null)) {
+			if (!is_array($action) || !is_array($action['settings'] ?? null)) {
 				continue;
 			}
-			$slug = $action['settings']['page'] ?? null;
-			if (!is_string($slug) || !isset($slugMap[$slug])) {
-				continue;
+			$settings = match ($action['kind'] ?? null) {
+				self::KIND_OPEN_PAGE => self::importedOpenPage($action['settings'], $slugMap),
+				self::KIND_SET_VALUE => self::importedSetValue($action['settings'], $nodeRelMap, $columnMap),
+				self::KIND_CREATE_ROW => self::importedCreateRow($action['settings'], $slugMap, $nodeRelMap, $columnMap),
+				default => null,
+			};
+			if ($settings !== null) {
+				$action['settings'] = $settings;
+				$imported[] = $action;
 			}
-			$action['settings'] = ['page' => $slugMap[$slug]];
-			$imported[] = $action;
 		}
 		return $imported;
+	}
+
+	/**
+	 * @param array<array-key, mixed> $settings
+	 * @param array<string, string> $slugMap
+	 * @return array{page: string}|null
+	 */
+	private static function importedOpenPage(array $settings, array $slugMap): ?array {
+		$slug = $settings['page'] ?? null;
+		return is_string($slug) && isset($slugMap[$slug]) ? ['page' => $slugMap[$slug]] : null;
+	}
+
+	/**
+	 * @param array<array-key, mixed> $settings
+	 * @param array<int, int> $nodeRelMap
+	 * @param array<int, int> $columnMap
+	 * @return array<array-key, mixed>|null
+	 */
+	private static function importedSetValue(array $settings, array $nodeRelMap, array $columnMap): ?array {
+		$nodeRelId = $settings['nodeRelId'] ?? null;
+		$columnId = $settings['columnId'] ?? null;
+		if (!is_int($nodeRelId) || !isset($nodeRelMap[$nodeRelId]) || !is_int($columnId) || !isset($columnMap[$columnId])) {
+			return null;
+		}
+		return ['nodeRelId' => $nodeRelMap[$nodeRelId], 'columnId' => $columnMap[$columnId]] + $settings;
+	}
+
+	/**
+	 * @param array<array-key, mixed> $settings
+	 * @param array<string, string> $slugMap
+	 * @param array<int, int> $nodeRelMap
+	 * @param array<int, int> $columnMap
+	 * @return array<array-key, mixed>|null
+	 */
+	private static function importedCreateRow(array $settings, array $slugMap, array $nodeRelMap, array $columnMap): ?array {
+		$nodeRelId = $settings['nodeRelId'] ?? null;
+		if (!is_int($nodeRelId) || !isset($nodeRelMap[$nodeRelId])) {
+			return null;
+		}
+		$values = [];
+		foreach (is_array($settings['values'] ?? null) ? $settings['values'] : [] as $value) {
+			$columnId = is_array($value) ? ($value['columnId'] ?? null) : null;
+			if (!is_int($columnId) || !isset($columnMap[$columnId])) {
+				return null;
+			}
+			$values[] = ['columnId' => $columnMap[$columnId]] + $value;
+		}
+		$page = $settings['page'] ?? null;
+		return [
+			'nodeRelId' => $nodeRelMap[$nodeRelId],
+			'values' => $values,
+			'page' => is_string($page) ? ($slugMap[$page] ?? null) : null,
+		];
 	}
 
 	/**

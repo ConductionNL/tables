@@ -769,11 +769,12 @@ class ContextService {
 	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
 	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids ids of the tables and views this import created, by kind and exported uuid
+	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
 	 * @return Context the imported application
 	 *
 	 * @throws \Exception
 	 */
-	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = []): Context {
+	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = [], array $columnIds = []): Context {
 		$nodes = [];
 		foreach (is_array($context['nodes'] ?? null) ? $context['nodes'] : [] as $nodeArr) {
 			$node = is_array($nodeArr) ? self::importedNode($nodeArr, $tableIds, $viewIds) : null;
@@ -788,7 +789,7 @@ class ContextService {
 			$nodes[] = $node;
 		}
 
-		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids), $this->dbc);
+		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids, $columnIds), $this->dbc);
 	}
 
 	/**
@@ -797,9 +798,10 @@ class ContextService {
 	 *
 	 * @param list<array{oldRelId: int|string|null, nodeType: int, nodeId: int, permissions: int}> $nodes
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids
+	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
 	 * @throws Exception
 	 */
-	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids): Context {
+	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids, array $columnIds): Context {
 		$newContext = new Context();
 		$newContext->setName($context['name'] ?? '');
 		$newContext->setIcon($context['iconName'] ?? '');
@@ -885,7 +887,13 @@ class ContextService {
 			$widgetsWithActions[] = $this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap);
 		}
 
-		$this->importPageActions($pagesWithActions, array_merge(...$widgetsWithActions), $importedSlugs);
+		$nodeRelIds = [];
+		foreach ($nodeRelMap as $oldRelId => $nodeRel) {
+			if (is_int($oldRelId) || ctype_digit($oldRelId)) {
+				$nodeRelIds[(int)$oldRelId] = $nodeRel->getId();
+			}
+		}
+		$this->importPageActions($pagesWithActions, array_merge(...$widgetsWithActions), $importedSlugs, $nodeRelIds, $columnIds);
 
 		if ($startPageId === null) {
 			$this->logger->warning('An imported application had no start page; it gets a new one.');
@@ -1233,11 +1241,13 @@ class ContextService {
 	 * @param list<array{Page, mixed}> $pagesWithActions the imported pages with their exported actions
 	 * @param list<array{Widget, mixed}> $widgetsWithActions the imported widgets with their exported actions
 	 * @param array<string, string> $importedSlugs imported slugs by exported slug
+	 * @param array<int, int> $nodeRelMap imported node relation ids by exported id
+	 * @param array<int, int> $columnMap imported column ids by exported id
 	 * @throws Exception
 	 */
-	private function importPageActions(array $pagesWithActions, array $widgetsWithActions, array $importedSlugs): void {
+	private function importPageActions(array $pagesWithActions, array $widgetsWithActions, array $importedSlugs, array $nodeRelMap = [], array $columnMap = []): void {
 		foreach ($pagesWithActions as [$page, $exported]) {
-			$stored = $this->importedActions($exported, $importedSlugs, 'page ' . $page->getSlug());
+			$stored = $this->importedActions($exported, $importedSlugs, $nodeRelMap, $columnMap, 'page ' . $page->getSlug());
 			if ($stored !== null) {
 				$page->resetUpdatedFields();
 				$page->setActionsList($stored);
@@ -1245,7 +1255,7 @@ class ContextService {
 			}
 		}
 		foreach ($widgetsWithActions as [$widget, $exported]) {
-			$stored = $this->importedActions($exported, $importedSlugs, 'widget ' . $widget->getId());
+			$stored = $this->importedActions($exported, $importedSlugs, $nodeRelMap, $columnMap, 'widget ' . $widget->getId());
 			if ($stored !== null) {
 				$this->widgetService->setActions($widget, $stored);
 			}
@@ -1255,19 +1265,21 @@ class ContextService {
 	/**
 	 * @param mixed $exported the actions as exported
 	 * @param array<string, string> $importedSlugs imported slugs by exported slug
+	 * @param array<int, int> $nodeRelMap imported node relation ids by exported id
+	 * @param array<int, int> $columnMap imported column ids by exported id
 	 * @param string $owner the page or widget, for the log
 	 * @return list<TablesPageAction>|null the actions to store, null for none
 	 */
-	private function importedActions(mixed $exported, array $importedSlugs, string $owner): ?array {
-		$actions = PageActions::forImport($exported, $importedSlugs);
+	private function importedActions(mixed $exported, array $importedSlugs, array $nodeRelMap, array $columnMap, string $owner): ?array {
+		$actions = PageActions::forImport($exported, $importedSlugs, $nodeRelMap, $columnMap);
 		if (is_array($exported) && count($actions) < count($exported)) {
-			$this->logger->warning('Skipping ' . (count($exported) - count($actions)) . ' imported actions of ' . $owner . ': only actions that open an imported page come along.');
+			$this->logger->warning('Skipping ' . (count($exported) - count($actions)) . ' imported actions of ' . $owner . ': an action comes along only when the page, table, view and columns it names did.');
 		}
 		if ($actions === []) {
 			return null;
 		}
 		try {
-			return PageActions::normalize($actions, array_values($importedSlugs));
+			return PageActions::normalize($actions, array_values($importedSlugs), array_values($nodeRelMap));
 		} catch (BadRequestError $e) {
 			$this->logger->warning('Skipping the imported actions of ' . $owner . ': ' . $e->getMessage());
 			return null;
