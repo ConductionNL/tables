@@ -148,7 +148,7 @@ class ManifestImportServiceTest extends TestCase {
 		$this->db->expects($this->never())->method('rollBack');
 		$this->tableService->expects($this->once())->method('create')->with('Invoices', 'custom', null, '', 'alice')->willReturn($created);
 		$this->tableService->expects($this->once())->method('update')->with(100, 'All projects', null, '', null, 'alice');
-		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 300, Application::NODE_TYPE_TABLE, 15, 100, 'alice');
+		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 300, Application::NODE_TYPE_TABLE, 15, 100, 'alice', 'invoices');
 		$this->columnService->expects($this->once())->method('update')->with(1000, 'alice', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTitle() === 'Project name' && $dto->getTechnicalName() === 'name'));
 		$createdColumns = [];
 		$this->columnService->expects($this->exactly(2))->method('create')->willReturnCallback(function (?string $userId, ?int $tableId, ?int $viewId, ColumnDto $dto) use (&$createdColumns) {

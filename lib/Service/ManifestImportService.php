@@ -185,7 +185,7 @@ class ManifestImportService {
 				if ($action === self::CREATE) {
 					$created = $this->tableService->create($table['title'], 'custom', $table['emoji'], $table['description'], $userId);
 					$tableIds[$table['slug']] = $created->getId();
-					$this->contextService->addNodeToContextAndStartpage($contextId, $created->getId(), Application::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? Application::PERMISSION_READ, 100, $userId);
+					$this->contextService->addNodeToContextAndStartpage($contextId, $created->getId(), Application::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? Application::PERMISSION_READ, 100, $userId, $table['slug']);
 				} elseif ($action === self::CHANGE && $planBySlug[$table['slug']]['changed'] !== []) {
 					$this->tableService->update($tableIds[$table['slug']], $table['title'], $table['emoji'], $table['description'], null, $userId);
 				}

@@ -216,6 +216,48 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame(['page' => 'client_report'], $manifest['menu'][3]['target']);
 	}
 
+	public function testAStoredTableSlugIsExportedAndRelationsNameIt(): void {
+		$nodes = $this->context->getNodes();
+		$nodes[10]['slug'] = 'work';
+		$this->context->setNodes($nodes);
+
+		$manifest = $this->service->export(1, self::OWNER);
+
+		$this->assertSame(['work'], array_column($manifest['tables'], 'slug'));
+		$this->assertSame('work', $manifest['nodes'][0]['table']);
+		$this->assertSame([['slug' => 'clients-contacts', 'title' => 'Clients & contacts']], $manifest['dependencies']);
+	}
+
+	public function testAStoredSlugWinsOverATitleThatDerivesTheSameSlug(): void {
+		$first = new Table();
+		$first->setTitle('Projects');
+		$second = new Table();
+		$second->setTitle('Archive');
+		$third = new Table();
+		$third->setTitle('Notes');
+		$nodes = [
+			1 => ['id' => 1, 'node_id' => 7, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
+			2 => ['id' => 2, 'node_id' => 8, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1, 'slug' => 'projects'],
+			3 => ['id' => 3, 'node_id' => 9, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1, 'slug' => null],
+		];
+
+		$this->assertSame(
+			[7 => 'projects-2', 8 => 'projects', 9 => 'notes'],
+			ManifestService::tableSlugs($nodes, [7 => $first, 8 => $second, 9 => $third]),
+		);
+	}
+
+	public function testAStoredSlugOfAViewNodeOrAnUnreadableTableIsIgnored(): void {
+		$table = new Table();
+		$table->setTitle('Projects');
+		$nodes = [
+			1 => ['id' => 1, 'node_id' => 7, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1, 'slug' => 'open'],
+			2 => ['id' => 2, 'node_id' => 99, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1, 'slug' => 'hidden'],
+		];
+
+		$this->assertSame([7 => 'projects'], ManifestService::tableSlugs($nodes, [7 => $table]));
+	}
+
 	public function testSlugsAreUniqueAndStartWithALetter(): void {
 		$this->assertSame(
 			['a' => 'projects', 'b' => 'projects-2', 'c' => 'table-2026', 'd' => 'table', 'e' => 'cafe-creme'],

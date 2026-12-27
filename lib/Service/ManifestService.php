@@ -96,7 +96,7 @@ class ManifestService {
 		$nodes = $context->getNodes() ?? [];
 		[$tables, $views] = $this->readableNodes($nodes, $userId);
 
-		$tableSlugs = self::uniqueSlugs(array_map(static fn (Table $table): string => (string)$table->getTitle(), $tables), 'table');
+		$tableSlugs = self::tableSlugs($nodes, $tables);
 		$columnsByTable = [];
 		$columnRefs = [];
 		foreach ($tables as $tableId => $table) {
@@ -445,6 +445,35 @@ class ManifestService {
 	 * The technical name a view is exported under. The name of a view must be unique
 	 * within its table; one view is resolved the same way from every place that names it.
 	 */
+	/**
+	 * The slug of each table: the one stored on its node of the application, else one
+	 * derived from its title that no stored slug takes.
+	 *
+	 * @param array<array-key, array{id: int, node_id: int, node_type: int, permissions: int, slug?: ?string}> $nodes
+	 * @param array<int, Table> $tables
+	 * @return array<int, string> by table id, in the order of `$tables`
+	 */
+	public static function tableSlugs(array $nodes, array $tables): array {
+		$stored = [];
+		foreach ($nodes as $node) {
+			$slug = $node['slug'] ?? null;
+			if ($node['node_type'] === Application::NODE_TYPE_TABLE && isset($tables[$node['node_id']]) && is_string($slug) && $slug !== '' && !in_array($slug, $stored, true)) {
+				$stored[$node['node_id']] = $slug;
+			}
+		}
+		$derived = self::uniqueSlugs(
+			array_map(static fn (Table $table): string => (string)$table->getTitle(), array_diff_key($tables, $stored)),
+			'table',
+			'-',
+			array_values($stored),
+		);
+		$slugs = [];
+		foreach (array_keys($tables) as $tableId) {
+			$slugs[$tableId] = $stored[$tableId] ?? $derived[$tableId];
+		}
+		return $slugs;
+	}
+
 	private static function viewName(View $view): string {
 		return self::slugify(self::givenName($view->getTechnicalName(), 'view_') ?? (string)$view->getTitle(), 'view', '_');
 	}
