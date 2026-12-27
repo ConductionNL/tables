@@ -88,6 +88,19 @@ class PageMapper extends QBMapper {
 	}
 
 	/**
+	 * Removes every action of a page.
+	 *
+	 * @throws Exception
+	 */
+	public function clearActions(int $pageId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->table)
+			->set('actions', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)));
+		$qb->executeStatement();
+	}
+
+	/**
 	 * @throws DoesNotExistException
 	 * @throws Exception
 	 */
@@ -131,5 +144,35 @@ class PageMapper extends QBMapper {
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)));
 
 		return $qb->executeStatement();
+	}
+
+	/**
+	 * The pages of an application.
+	 *
+	 * @return list<Page>
+	 * @throws Exception
+	 */
+	public function findByContextId(int $contextId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
+			->orderBy('id');
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * The pages that carry actions, in every application.
+	 *
+	 * @return list<Page>
+	 * @throws Exception
+	 */
+	public function findWithActions(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->isNotNull('actions'))
+			->orderBy('id');
+		return $this->findEntities($qb);
 	}
 }

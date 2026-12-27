@@ -49,6 +49,11 @@
 		<p v-if="widget.description" class="grid-widget__description" data-cy="gridWidgetDescription">
 			{{ widget.description }}
 		</p>
+		<PageActions v-if="!editable && context && widget.actions?.length"
+			:context="context"
+			:actions="widget.actions"
+			class="grid-widget__actions"
+			data-cy="gridWidgetActions" />
 		<div class="grid-widget__body">
 			<component :is="widgetComponent" v-if="widgetComponent" v-bind="componentProps" />
 			<p v-else class="grid-widget__unknown">
@@ -75,6 +80,7 @@ import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import { mapActions, mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
+import PageActions from './PageActions.vue'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetTarget } from './gridLayout.js'
 import { WIDGET_TYPE_DATA, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
 
@@ -99,6 +105,7 @@ export default {
 		ArrowUp,
 		CogOutline,
 		NamedIcon,
+		PageActions,
 		TrashCanOutline,
 	},
 	inject: {
@@ -115,6 +122,11 @@ export default {
 		widget: {
 			type: Object,
 			required: true,
+		},
+		// The application, for the pages and nodes the actions of the widget name
+		context: {
+			type: Object,
+			default: null,
 		},
 		// The nodes of the application by relation id, to find the table or view of a data widget
 		nodes: {
@@ -317,6 +329,10 @@ export default {
 		padding: var(--default-grid-baseline) calc(3 * var(--default-grid-baseline));
 		color: var(--color-text-maxcontrast);
 		white-space: pre-wrap;
+	}
+
+	&__actions {
+		padding: var(--default-grid-baseline) calc(3 * var(--default-grid-baseline));
 	}
 
 	&__body {

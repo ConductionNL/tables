@@ -13,6 +13,7 @@ use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\PageActions;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
@@ -157,6 +158,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 				'source' => null,
 				'parentId' => null,
 				'parentTab' => null,
+				'actions' => [],
 			],
 			[
 				'id' => $data->getId(),
@@ -172,6 +174,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 				'source' => ['nodeRelId' => $this->rel(31)],
 				'parentId' => null,
 				'parentTab' => null,
+				'actions' => [],
 			],
 		], json_decode(json_encode($byPage[$this->page]), true));
 	}
@@ -217,6 +220,34 @@ class WidgetServiceTest extends DatabaseTestCase {
 		$this->assertNotSame($removed->getId(), $data['id']);
 		$this->assertSame(['nodeRelId' => $this->rel(62)], $data['source']);
 		$this->assertSame($other->getId(), $widgets[$this->otherPage][0]['id']);
+	}
+
+	public function testReplaceDeletesEveryWidgetOfThePageAndReturnsTheNewOnesInTheirOrder(): void {
+		$old = $this->insert($this->page, 'header', null, $this->position(0, 0, 12, 2), ['heading' => 'Old'], null);
+		$other = $this->insert($this->otherPage, 'text', null, $this->position(0, 0, 6, 2), ['text' => 'Stays'], null);
+
+		$saved = $this->service->replacePage($this->page, [
+			new WidgetInput(null, 'text', 'Low', null, null, 0, 5, 6, 2, ['text' => 'Low'], null),
+			new WidgetInput(null, 'data', 'High', null, null, 0, 0, 6, 5, [], $this->rel(63)),
+		]);
+
+		$this->assertSame(['Low', 'High'], array_map(static fn (Widget $widget): ?string => $widget->getTitle(), $saved), 'the order of the input, not the grid');
+		$ids = array_column($this->service->findByPageIds([$this->page])[$this->page], 'id');
+		$this->assertEqualsCanonicalizing(array_map(static fn (Widget $widget): int => $widget->getId(), $saved), $ids);
+		$this->assertNotContains($old->getId(), $ids);
+		$this->assertSame($other->getId(), $this->service->findByPageIds([$this->otherPage])[$this->otherPage][0]['id']);
+	}
+
+	public function testReplaceRefusesAWidgetWithAnIdBeforeAnyWrite(): void {
+		$kept = $this->insert($this->page, 'text', null, $this->position(0, 0, 6, 2), ['text' => 'A'], null);
+
+		try {
+			$this->service->replacePage($this->page, [new WidgetInput($kept->getId(), 'text', null, null, null, 0, 0, 6, 2, ['text' => 'B'], null)]);
+			$this->fail('A widget with an id replaced the page.');
+		} catch (\InvalidArgumentException) {
+		}
+
+		$this->assertSame([$kept->getId()], array_column($this->service->findByPageIds([$this->page])[$this->page], 'id'));
 	}
 
 	public function testSyncWritesAndClearsTheOptionalFields(): void {
@@ -296,6 +327,24 @@ class WidgetServiceTest extends DatabaseTestCase {
 	/**
 	 * @return array{gridX: int, gridY: int, gridWidth: int, gridHeight: int}
 	 */
+	public function testRewriteActionsSavesOnlyTheWidgetsWhoseActionsChanged(): void {
+		$opening = $this->insert($this->page, 'text', 'Opens two', $this->position(0, 0, 6, 2), ['text' => 'A'], null);
+		$other = $this->insert($this->page, 'text', 'Opens one', $this->position(0, 2, 6, 2), ['text' => 'B'], null);
+		$elsewhere = $this->insert($this->otherPage, 'text', 'Elsewhere', $this->position(0, 0, 6, 2), ['text' => 'C'], null);
+		$mapper = new WidgetMapper($this->connectionAdapter);
+		foreach ([[$opening, 'two'], [$other, 'one'], [$elsewhere, 'two']] as [$widget, $slug]) {
+			$widget->setActionsList([['id' => 'go', 'label' => 'Go', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => $slug]]]);
+			$mapper->update($widget);
+		}
+
+		$this->service->rewriteActions([$this->page], static fn (array $actions): ?array => PageActions::withoutPage($actions, 'two'));
+
+		$this->assertNull($mapper->findById($opening->getId())->getActionsList());
+		$this->assertSame('one', $mapper->findById($other->getId())->getActionsList()[0]['settings']['page']);
+		$this->assertSame('two', $mapper->findById($elsewhere->getId())->getActionsList()[0]['settings']['page']);
+		$this->assertSame([$other->getId()], array_map(static fn (Widget $w): int => $w->getId(), $mapper->findWithActions([$this->page])));
+	}
+
 	private function position(int $x, int $y, int $width, int $height): array {
 		return ['gridX' => $x, 'gridY' => $y, 'gridWidth' => $width, 'gridHeight' => $height];
 	}

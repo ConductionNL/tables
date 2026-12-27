@@ -13,6 +13,7 @@ use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\PageActions;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCP\DB\Exception;
@@ -25,6 +26,7 @@ use OCP\IDBConnection;
  *
  * @psalm-import-type TablesWidgetSettingValue from Widget
  * @psalm-import-type TablesWidget from ResponseDefinitions
+ * @psalm-import-type TablesPageAction from PageActions
  */
 class WidgetService {
 	use \OCP\AppFramework\Db\TTransactional;
@@ -60,9 +62,47 @@ class WidgetService {
 				'source' => $widget->getNodeRelId() !== null ? ['nodeRelId' => $widget->getNodeRelId()] : null,
 				'parentId' => $widget->getParentId(),
 				'parentTab' => $widget->getParentTab(),
+				'actions' => $widget->getActionsList() ?? [],
 			];
 		}
 		return $byPage;
+	}
+
+	/**
+	 * Stores the actions of a widget; callers check them with {@see PageActions::normalize()}.
+	 *
+	 * @param list<TablesPageAction>|null $actions
+	 * @throws Exception
+	 */
+	public function setActions(Widget $widget, ?array $actions): Widget {
+		$widget->resetUpdatedFields();
+		$widget->setActionsList($actions);
+		return $this->widgetMapper->update($widget);
+	}
+
+	/**
+	 * Rewrites the actions of the widgets on the given pages or, for null, on every page,
+	 * and saves the widgets whose actions changed.
+	 *
+	 * @param int[]|null $pageIds
+	 * @param \Closure(list<TablesPageAction>): (list<TablesPageAction>|null) $rewrite
+	 * @throws Exception
+	 */
+	public function rewriteActions(?array $pageIds, \Closure $rewrite): void {
+		if ($pageIds === []) {
+			return;
+		}
+		foreach ($this->widgetMapper->findWithActions($pageIds) as $widget) {
+			$actions = $widget->getActionsList();
+			if ($actions === null) {
+				continue;
+			}
+			$left = $rewrite($actions);
+			if ($left !== $actions) {
+				$widget->setActionsList($left);
+				$this->widgetMapper->update($widget);
+			}
+		}
 	}
 
 	/**
@@ -128,6 +168,31 @@ class WidgetService {
 
 			$this->saveAll($pageId, $widgets, $existing);
 			return $this->findByPageIds([$pageId])[$pageId] ?? [];
+		}, $this->db);
+	}
+
+	/**
+	 * Replaces every widget of a page with the given new widgets, in one transaction.
+	 *
+	 * @param list<WidgetInput> $widgets widgets without ids; a widget in a tab names its tabs widget by position
+	 * @return list<Widget> the saved widgets in the order of `$widgets`
+	 * @throws BadRequestError when a widget names a tab it can't sit in
+	 * @throws \InvalidArgumentException when a widget has an id, or a source is not a node of the application of the page
+	 * @throws Exception
+	 * @throws \JsonException
+	 */
+	public function replacePage(int $pageId, array $widgets): array {
+		foreach ($widgets as $input) {
+			if ($input->id !== null) {
+				throw new \InvalidArgumentException('A replacing widget has no id');
+			}
+		}
+		GridWidgetTypes::validateParents($widgets);
+		return $this->atomic(function () use ($pageId, $widgets): array {
+			$existingIds = array_map(static fn (Widget $widget): int => $widget->getId(), $this->widgetMapper->findByPageIds([$pageId], true));
+			$this->assertSourcesOfPage($pageId, $widgets);
+			$this->deleteByIds($existingIds);
+			return $this->saveAll($pageId, $widgets, []);
 		}, $this->db);
 	}
 

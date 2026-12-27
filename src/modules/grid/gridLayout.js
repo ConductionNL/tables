@@ -199,6 +199,7 @@ export function pageToGrid(page) {
 			nodeRelId: widget.source?.nodeRelId ?? null,
 			parentKey: widget.parentId ? 'w' + widget.parentId : null,
 			parentTab: widget.parentTab ?? null,
+			actions: copy(widget.actions ?? []),
 		})),
 		layout: widgets.map(widget => ({
 			widgetId: 'w' + widget.id,

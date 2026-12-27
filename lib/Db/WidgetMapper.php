@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace OCA\Tables\Db;
 
 use OCA\Tables\AppInfo\Application;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -21,6 +23,19 @@ class WidgetMapper extends QBMapper {
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, Widget::class);
+	}
+
+	/**
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function findById(int $id): Widget {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+		return $this->findEntity($qb);
 	}
 
 	/**
@@ -108,5 +123,30 @@ class WidgetMapper extends QBMapper {
 			$qb->setParameter('nodeRelIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$qb->executeStatement();
 		}
+	}
+
+	/**
+	 * The widgets that carry actions, on the given pages or, for null, on every page.
+	 *
+	 * @param int[]|null $pageIds
+	 * @return list<Widget>
+	 * @throws Exception
+	 */
+	public function findWithActions(?array $pageIds = null): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->isNotNull('actions'))
+			->orderBy('id');
+		if ($pageIds === null) {
+			return $this->findEntities($qb);
+		}
+		$qb->andWhere($qb->expr()->in('page_id', $qb->createParameter('pageIds')));
+		$results = [];
+		foreach (array_chunk($pageIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('pageIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$results[] = $this->findEntities($qb);
+		}
+		return array_merge(...$results);
 	}
 }

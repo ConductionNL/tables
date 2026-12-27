@@ -776,6 +776,43 @@ final class ContextServiceTest extends TestCase {
 		$this->assertSame(['lock 7', 'sources', 'contents', 'relations'], $this->calls);
 	}
 
+	/**
+	 * @dataProvider nodeRemovals
+	 */
+	public function testRemovingANodeDropsThePageActionsWritingToIt(\Closure $remove): void {
+		$this->contextNodeRelMapper->method('getContextIdsForNode')->willReturn([7]);
+		$this->contextNodeRelMapper->method('getRelIdsForNode')->willReturn([101]);
+		$relation = new ContextNodeRelation();
+		$relation->id = 101;
+		$relation->setContextId(7);
+		$this->contextNodeRelMapper->method('findById')->willReturn($relation);
+		$this->contextNodeRelMapper->method('delete')->willReturnArgument(0);
+		$this->pageContentMapper->method('findByNodeRelation')->willReturn([]);
+
+		$writing = new Page();
+		$writing->setActionsList([
+			['id' => 'done', 'label' => 'Done', 'icon' => null, 'kind' => 'set_value', 'settings' => ['nodeRelId' => 101, 'columnId' => 5, 'value' => 'done']],
+			['id' => 'add', 'label' => 'Add', 'icon' => null, 'kind' => 'create_row', 'settings' => ['nodeRelId' => 102, 'values' => [], 'page' => null]],
+		]);
+		$untouched = new Page();
+		$untouched->setActionsList([
+			['id' => 'report', 'label' => 'Report', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'report']],
+		]);
+		$empty = new Page();
+		foreach ([61 => $writing, 62 => $empty, 63 => $untouched] as $id => $page) {
+			$page->setId($id);
+		}
+		$this->pageMapper->method('findByContextId')->with(7)->willReturn([$writing, $empty, $untouched]);
+		$this->pageMapper->expects($this->once())->method('update')->with($writing)->willReturnArgument(0);
+		$this->widgetService->expects($this->once())->method('rewriteActions')->with([61, 62, 63], $this->callback(
+			static fn (\Closure $rewrite): bool => $rewrite([['id' => 'done', 'label' => 'Done', 'icon' => null, 'kind' => 'set_value', 'settings' => ['nodeRelId' => 101, 'columnId' => 5, 'value' => 'done']]]) === null,
+		));
+
+		$remove($this->service);
+
+		self::assertSame(['add'], array_column($writing->getActionsList(), 'id'));
+	}
+
 	private function recordNodeRemoval(): void {
 		$this->widgetService->method('deleteSourcesByNodeRelIds')->willReturnCallback(function (): void {
 			$this->calls[] = 'sources';
@@ -1454,7 +1491,7 @@ final class ContextServiceTest extends TestCase {
 		});
 		$synced = [];
 		$widgetsOf = static fn (array $widgets): array => array_map(static fn (WidgetInput $widget): array => [$widget->type, $widget->title, $widget->nodeRelId], $widgets);
-		$this->widgetService->method('syncPage')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, $widgetsOf): array {
+		$this->widgetService->method('replacePage')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, $widgetsOf): array {
 			$synced[$pageId] = $widgetsOf($widgets);
 			return [];
 		});
@@ -1515,7 +1552,7 @@ final class ContextServiceTest extends TestCase {
 		$this->pageMapper->method('update')->willReturnArgument(0);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
 		$this->pageMapper->expects($this->never())->method('insert');
-		$this->widgetService->expects($this->once())->method('syncPage')->with(302, []);
+		$this->widgetService->expects($this->once())->method('replacePage')->with(302, []);
 
 		$this->service->importScheme(7, 'Intake', 'star', '', [], ['addTables' => [], 'modifyTables' => []], 'user-1', null, [
 			['page_type' => Page::TYPE_GRID, 'slug' => 'page_302', 'title' => 'Theirs'],

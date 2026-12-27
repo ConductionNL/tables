@@ -25,11 +25,13 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\IconHelper;
+use OCA\Tables\Helper\PageActions;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
@@ -53,6 +55,9 @@ use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @psalm-import-type TablesPageAction from PageActions
+ */
 class ContextService {
 	/** The most pages a scheme import brings; the rest are skipped. */
 	public const MAX_SCHEME_PAGES = 50;
@@ -414,8 +419,10 @@ class ContextService {
 	public function deleteNodeRel(int $nodeId, int $nodeType): void {
 		try {
 			$this->atomic(function () use ($nodeId, $nodeType): void {
-				$this->lockContexts($this->contextNodeRelMapper->getContextIdsForNode($nodeId, $nodeType));
+				$contextIds = $this->contextNodeRelMapper->getContextIdsForNode($nodeId, $nodeType);
+				$this->lockContexts($contextIds);
 				$nodeRelIds = $this->contextNodeRelMapper->getRelIdsForNode($nodeId, $nodeType);
+				$this->removeActionsWritingTo($contextIds, $nodeRelIds);
 				$this->widgetService->deleteSourcesByNodeRelIds($nodeRelIds);
 				$this->pageContentMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->menuItemMapper->deleteByNodeRelIds($nodeRelIds);
@@ -517,6 +524,7 @@ class ContextService {
 			// the order of deleteNodeRel(): application, widget sources, page contents, menu items, relation
 			$nodeRelation = $this->contextNodeRelMapper->findById($nodeRelationId);
 			$this->lockContexts([$nodeRelation->getContextId()]);
+			$this->removeActionsWritingTo([$nodeRelation->getContextId()], [$nodeRelationId]);
 			$this->widgetService->deleteSourcesByNodeRelIds([$nodeRelationId]);
 			$contents = $this->pageContentMapper->findByNodeRelation($nodeRelationId);
 			$this->pageContentMapper->deleteByNodeRelIds([$nodeRelationId]);
@@ -524,6 +532,39 @@ class ContextService {
 			$nodeRelation = $this->removeNodeFromContext($nodeRelation);
 			return [$nodeRelation, $contents];
 		}, $this->dbc);
+	}
+
+	/**
+	 * Removes the set value and create row actions of the applications' pages and widgets that write
+	 * to one of the given tables or views.
+	 *
+	 * @param list<int> $contextIds
+	 * @param list<int> $nodeRelIds
+	 * @throws Exception
+	 */
+	private function removeActionsWritingTo(array $contextIds, array $nodeRelIds): void {
+		if ($nodeRelIds === []) {
+			return;
+		}
+		$pageIds = [];
+		foreach (array_unique($contextIds) as $contextId) {
+			foreach ($this->pageMapper->findByContextId($contextId) as $page) {
+				$pageIds[] = $page->getId();
+				$actions = $page->getActionsList();
+				if ($actions === null) {
+					continue;
+				}
+				$left = PageActions::withoutNodeRels($actions, $nodeRelIds);
+				if ($left !== $actions) {
+					$page->setActionsList($left);
+					$this->pageMapper->update($page);
+				}
+			}
+		}
+		$this->widgetService->rewriteActions(
+			$pageIds,
+			static fn (array $actions): ?array => PageActions::withoutNodeRels($actions, $nodeRelIds),
+		);
 	}
 
 	/**
@@ -728,11 +769,12 @@ class ContextService {
 	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
 	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids ids of the tables and views this import created, by kind and exported uuid
+	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
 	 * @return Context the imported application
 	 *
 	 * @throws \Exception
 	 */
-	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = []): Context {
+	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = [], array $columnIds = []): Context {
 		$nodes = [];
 		foreach (is_array($context['nodes'] ?? null) ? $context['nodes'] : [] as $nodeArr) {
 			$node = is_array($nodeArr) ? self::importedNode($nodeArr, $tableIds, $viewIds) : null;
@@ -747,7 +789,7 @@ class ContextService {
 			$nodes[] = $node;
 		}
 
-		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids), $this->dbc);
+		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids, $columnIds), $this->dbc);
 	}
 
 	/**
@@ -756,9 +798,10 @@ class ContextService {
 	 *
 	 * @param list<array{oldRelId: int|string|null, nodeType: int, nodeId: int, permissions: int}> $nodes
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids
+	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
 	 * @throws Exception
 	 */
-	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids): Context {
+	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids, array $columnIds): Context {
 		$newContext = new Context();
 		$newContext->setName($context['name'] ?? '');
 		$newContext->setIcon($context['iconName'] ?? '');
@@ -779,6 +822,12 @@ class ContextService {
 
 		// insert pages
 		$pageIdsBySlug = [];
+		/** @var array<string, string> $importedSlugs */
+		$importedSlugs = [];
+		/** @var list<array{Page, mixed}> $pagesWithActions */
+		$pagesWithActions = [];
+		/** @var list<list<array{Widget, mixed}>> $widgetsWithActions */
+		$widgetsWithActions = [];
 		$pages = $this->importablePages(is_array($context['pages'] ?? null) ? $context['pages'] : []);
 		$slugs = $this->importedPageSlugs($pages);
 		$startPageId = null;
@@ -806,7 +855,9 @@ class ContextService {
 			}
 			if (is_string($pageArr['slug'] ?? null)) {
 				$pageIdsBySlug[$pageArr['slug']] ??= $page->getId();
+				$importedSlugs[$pageArr['slug']] ??= (string)$page->getSlug();
 			}
+			$pagesWithActions[] = [$page, $pageArr['actions'] ?? null];
 
 			// insert page conten
 			if (!empty($pageArr['content'])) {
@@ -833,8 +884,16 @@ class ContextService {
 			if (count($widgets) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 				$this->logger->warning('Skipping ' . (count($widgets) - GridWidgetTypes::MAX_WIDGETS_PER_PAGE) . ' imported widgets: a page holds at most ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . '.');
 			}
-			$this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap);
+			$widgetsWithActions[] = $this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap);
 		}
+
+		$nodeRelIds = [];
+		foreach ($nodeRelMap as $oldRelId => $nodeRel) {
+			if (is_int($oldRelId) || ctype_digit($oldRelId)) {
+				$nodeRelIds[(int)$oldRelId] = $nodeRel->getId();
+			}
+		}
+		$this->importPageActions($pagesWithActions, array_merge(...$widgetsWithActions), $importedSlugs, $nodeRelIds, $columnIds);
 
 		if ($startPageId === null) {
 			$this->logger->warning('An imported application had no start page; it gets a new one.');
@@ -1147,11 +1206,13 @@ class ContextService {
 	 *
 	 * @param list<mixed> $widgets
 	 * @param array<array-key, ContextNodeRelation> $nodeRelMap new node relations by exported id
+	 * @return list<array{Widget, mixed}> the imported widgets with their exported actions
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
-	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap): void {
+	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap): array {
 		$inputs = [];
+		$exportedActions = [];
 		foreach ($widgets as $index => $widgetArr) {
 			try {
 				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->prepareImportedWidget($widgetArr) : $widgetArr);
@@ -1161,8 +1222,68 @@ class ContextService {
 			}
 			$newNodeRel = $input->nodeRelId !== null ? ($nodeRelMap[$input->nodeRelId] ?? null) : null;
 			$inputs[] = $input->withNodeRelId($newNodeRel?->getId());
+			$exportedActions[] = is_array($widgetArr) ? ($widgetArr['actions'] ?? null) : null;
 		}
-		$this->widgetService->insertAll($pageId, $this->placeImportedWidgets($inputs));
+		$saved = $this->widgetService->insertAll($pageId, $this->placeImportedWidgets($inputs));
+		$withActions = [];
+		foreach ($saved as $position => $widget) {
+			if (($exportedActions[$position] ?? null) !== null) {
+				$withActions[] = [$widget, $exportedActions[$position]];
+			}
+		}
+		return $withActions;
+	}
+
+	/**
+	 * Stores the open page actions of the imported pages, once every page exists, so an
+	 * action can open a page imported after its own.
+	 *
+	 * @param list<array{Page, mixed}> $pagesWithActions the imported pages with their exported actions
+	 * @param list<array{Widget, mixed}> $widgetsWithActions the imported widgets with their exported actions
+	 * @param array<string, string> $importedSlugs imported slugs by exported slug
+	 * @param array<int, int> $nodeRelMap imported node relation ids by exported id
+	 * @param array<int, int> $columnMap imported column ids by exported id
+	 * @throws Exception
+	 */
+	private function importPageActions(array $pagesWithActions, array $widgetsWithActions, array $importedSlugs, array $nodeRelMap = [], array $columnMap = []): void {
+		foreach ($pagesWithActions as [$page, $exported]) {
+			$stored = $this->importedActions($exported, $importedSlugs, $nodeRelMap, $columnMap, 'page ' . $page->getSlug());
+			if ($stored !== null) {
+				$page->resetUpdatedFields();
+				$page->setActionsList($stored);
+				$this->pageMapper->update($page);
+			}
+		}
+		foreach ($widgetsWithActions as [$widget, $exported]) {
+			$stored = $this->importedActions($exported, $importedSlugs, $nodeRelMap, $columnMap, 'widget ' . $widget->getId());
+			if ($stored !== null) {
+				$this->widgetService->setActions($widget, $stored);
+			}
+		}
+	}
+
+	/**
+	 * @param mixed $exported the actions as exported
+	 * @param array<string, string> $importedSlugs imported slugs by exported slug
+	 * @param array<int, int> $nodeRelMap imported node relation ids by exported id
+	 * @param array<int, int> $columnMap imported column ids by exported id
+	 * @param string $owner the page or widget, for the log
+	 * @return list<TablesPageAction>|null the actions to store, null for none
+	 */
+	private function importedActions(mixed $exported, array $importedSlugs, array $nodeRelMap, array $columnMap, string $owner): ?array {
+		$actions = PageActions::forImport($exported, $importedSlugs, $nodeRelMap, $columnMap);
+		if (is_array($exported) && count($actions) < count($exported)) {
+			$this->logger->warning('Skipping ' . (count($exported) - count($actions)) . ' imported actions of ' . $owner . ': an action comes along only when the page, table, view and columns it names did.');
+		}
+		if ($actions === []) {
+			return null;
+		}
+		try {
+			return PageActions::normalize($actions, array_values($importedSlugs), array_values($nodeRelMap));
+		} catch (BadRequestError $e) {
+			$this->logger->warning('Skipping the imported actions of ' . $owner . ': ' . $e->getMessage());
+			return null;
+		}
 	}
 
 	/**
@@ -1603,7 +1724,7 @@ class ContextService {
 	 *
 	 * @param list<array<array-key, mixed>> $schemePages
 	 * @param array<string, ?int> $nodes the nodes of the application after the import, by node type and uuid (`<type>:<uuid>`), with their id when it is known
-	 * @return array{pages: list<array{entry: array<array-key, mixed>, exportedSlug: ?string, pageId: ?int, pageType: string, slug: ?string, title: ?string, currentTitle: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, unlinkedWidgetCount: int}>, skipped: list<array{pageIndex: int, page: mixed, widgetIndex: ?int, widget: mixed, reason: string}>}
+	 * @return array{pages: list<array{entry: array<array-key, mixed>, exportedSlug: ?string, pageId: ?int, pageType: string, slug: ?string, title: ?string, currentTitle: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}, actions: mixed}>, unlinkedWidgetCount: int, actions: mixed}>, skipped: list<array{pageIndex: int, page: mixed, widgetIndex: ?int, widget: mixed, reason: string}>}
 	 */
 	private function resolveSchemePages(Context $context, array $schemePages, array $nodes): array {
 		$startPageId = null;
@@ -1696,7 +1817,7 @@ class ContextService {
 						$unlinked++;
 					}
 				}
-				$widgets[] = ['widget' => $widget['widget'], 'source' => $node];
+				$widgets[] = ['widget' => $widget['widget'], 'source' => $node, 'actions' => $widgetArr['actions'] ?? null];
 				$keptEntries[] = $widgetArr;
 			}
 
@@ -1714,6 +1835,7 @@ class ContextService {
 				'description' => $this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'),
 				'widgets' => $widgets,
 				'unlinkedWidgetCount' => $unlinked,
+				'actions' => $pageArr['actions'] ?? null,
 			];
 		}
 		return ['pages' => $pages, 'skipped' => $skipped];
@@ -1722,13 +1844,13 @@ class ContextService {
 	/**
 	 * Saves the pages of a scheme as {@see self::resolveSchemePages()} resolved them. A page
 	 * takes the title, icon and description of the scheme, and its widgets replace the
-	 * widgets of the page. A new page without a free slug gets the default name,
+	 * widgets and the actions of the page. A new page without a free slug gets the default name,
 	 * and a new grid page without a title gets that name as its title. Like a save through
 	 * {@see PageService}, the import raises the version of every page it updates, so a save
 	 * based on the version from before the import is refused.
 	 *
 	 * @param Context $context the application, loaded after its nodes were imported
-	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, slug: ?string, title: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, ...}> $pages
+	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, slug: ?string, title: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}, actions: mixed}>, actions: mixed, ...}> $pages
 	 * @return list<int> ids of the pages, in the order of `$pages`
 	 * @throws Exception
 	 * @throws \JsonException
@@ -1740,6 +1862,18 @@ class ContextService {
 		}
 		$currentPages = $context->getPages() ?? [];
 		$pageIds = [];
+		/** @var list<array{Page, mixed}> $pagesWithActions */
+		$pagesWithActions = [];
+		/** @var list<array{Widget, mixed}> $widgetsWithActions */
+		$widgetsWithActions = [];
+		// an action may open a page the scheme leaves alone, so every page of the application is a target
+		/** @var array<string, string> $importedSlugs */
+		$importedSlugs = [];
+		foreach ($currentPages as $current) {
+			if (is_string($current['slug'] ?? null)) {
+				$importedSlugs[$current['slug']] = $current['slug'];
+			}
+		}
 		foreach ($pages as $resolved) {
 			$widgets = $this->placeImportedWidgets(array_map(
 				static fn (array $kept): WidgetInput => $kept['widget']->withNodeRelId($kept['source'] !== null ? ($relIds[sprintf('t%di%d', $kept['source'][0], $kept['source'][1])] ?? null) : null),
@@ -1756,7 +1890,8 @@ class ContextService {
 				if ($page->getUpdatedFields() !== []) {
 					$this->pageMapper->update($page);
 				}
-				$this->widgetService->syncPage($pageId, $widgets);
+				$saved = $this->widgetService->replacePage($pageId, $widgets);
+				$this->pageMapper->clearActions($pageId);
 			} else {
 				$page = new Page();
 				$page->setContextId($context->getId());
@@ -1776,10 +1911,21 @@ class ContextService {
 					$this->pageMapper->update($page);
 				}
 				$pageId = $page->getId();
-				$this->widgetService->insertAll($pageId, $widgets);
+				$saved = $this->widgetService->insertAll($pageId, $widgets);
 			}
 			$pageIds[] = $pageId;
+			$pagesWithActions[] = [$page, $resolved['actions']];
+			$slug = $page->getSlug() ?? $resolved['slug'];
+			if ($resolved['exportedSlug'] !== null && $slug !== null) {
+				$importedSlugs[$resolved['exportedSlug']] = $slug;
+			}
+			foreach ($saved as $position => $widget) {
+				if (($resolved['widgets'][$position]['actions'] ?? null) !== null) {
+					$widgetsWithActions[] = [$widget, $resolved['widgets'][$position]['actions']];
+				}
+			}
 		}
+		$this->importPageActions($pagesWithActions, $widgetsWithActions, $importedSlugs);
 		return $pageIds;
 	}
 

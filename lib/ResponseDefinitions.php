@@ -358,6 +358,7 @@ namespace OCA\Tables;
  *   source: ?array{nodeRelId: int},
  *   parentId: ?int,
  *   parentTab: ?string,
+ *   actions: list<TablesPageAction>,
  * }
  *
  * @psalm-type TablesPage = array{
@@ -369,7 +370,16 @@ namespace OCA\Tables;
  *   icon: ?string,
  *   description: ?string,
  *   version: int,
+ *   actions: list<TablesPageAction>,
  *   widgets: list<TablesWidget>,
+ * }
+ *
+ * @psalm-type TablesPageAction = array{
+ *   id: string,
+ *   label: string,
+ *   icon: ?string,
+ *   kind: string,
+ *   settings: array<string, mixed>,
  * }
  *
  * @psalm-type TablesMenuTarget = array{pageId: int}|array{nodeRelId: int}|array{url: string}

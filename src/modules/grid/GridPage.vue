@@ -4,7 +4,7 @@
 -->
 <template>
 	<div class="grid-page" :data-cy="isStartPage ? 'startPageGrid' : 'gridPage'">
-		<div v-if="showHeading || canEdit" class="grid-page__header">
+		<div v-if="showHeading || canEdit || (page.actions ?? []).length > 0" class="grid-page__header">
 			<div v-if="showHeading" class="grid-page__heading">
 				<h2 class="grid-page__title" data-cy="gridPageTitle">
 					<NamedIcon v-if="page.icon" :name="page.icon" :size="20" />
@@ -14,6 +14,10 @@
 					{{ page.description }}
 				</p>
 			</div>
+			<PageActions v-if="!isEditing"
+				:context="context"
+				:actions="page.actions ?? []"
+				class="grid-page__page-actions" />
 			<div v-if="canEdit" class="grid-page__actions">
 				<template v-if="isEditing">
 					<NcButton ref="addWidgetButton"
@@ -89,6 +93,7 @@
 		<AddWidget :show-modal="addWidgetOpen"
 			:editing-widget="widgetBeingConfigured"
 			:nodes="context.nodes"
+			:context="context"
 			:allow-tabs="targetTab === null"
 			@close="closeAddWidget"
 			@submit="onWidgetSubmit" />
@@ -109,9 +114,11 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { mapActions, mapState } from 'pinia'
 import GridLevel from './GridLevel.vue'
 import AddWidget from '../modals/AddWidget.vue'
+import PageActions from './PageActions.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
+import { actionsToSave } from './pageActions.js'
 import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
 
 /**
@@ -121,6 +128,7 @@ import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
 export default {
 	name: 'GridPage',
 	components: {
+		PageActions,
 		NcActionButton,
 		NcActions,
 		NcButton,
@@ -144,6 +152,7 @@ export default {
 				shownLayout: this.shownLayout,
 				widgetsByKey: () => this.widgetsById,
 				nodes: () => this.context.nodes,
+				context: () => this.context,
 				startPageContent: () => this.startPageContent,
 				editable: () => this.canChange,
 				changeLayout: this.onLayoutChange,
@@ -265,7 +274,7 @@ export default {
 		window.removeEventListener('beforeunload', this.warnBeforeUnload)
 	},
 	methods: {
-		...mapActions(useTablesStore, ['updateContextPage', 'loadWidgetTypes']),
+		...mapActions(useTablesStore, ['updateContextPage', 'setContextWidgetActions', 'loadWidgetTypes']),
 		/**
 		 * Lets the browser warn before the tab closes or reloads with unsaved changes.
 		 *
@@ -400,7 +409,7 @@ export default {
 				const grid = {
 					...this.draftGrid,
 					widgets: this.draftGrid.widgets.map(widget => widget.key === configuredKey
-						? { ...widget, title: payload.title, icon: payload.icon, description: payload.description, settings: payload.settings, nodeRelId: payload.nodeRelId }
+						? { ...widget, title: payload.title, icon: payload.icon, description: payload.description, settings: payload.settings, nodeRelId: payload.nodeRelId, actions: payload.actions }
 						: widget),
 				}
 				this.draftGrid = releaseRemovedTabs(grid, configuredKey, widgetTabs(payload.settings))
@@ -468,6 +477,33 @@ export default {
 			}
 		},
 		/**
+		 * Saves the actions of the widgets whose actions changed, through their own route, once
+		 * the widgets themselves are saved. A widget added in this edit has no actions yet.
+		 *
+		 * @param {object} sent the grid that was saved
+		 * @param {object} page the page as the save returned it
+		 * @return {Promise<object|null>} the page with the actions, or null when one could not be saved
+		 */
+		async saveWidgetActions(sent, page) {
+			let latest = page
+			for (const widget of page.widgets ?? []) {
+				const draft = sent.widgets.find(item => item.id === widget.id)
+				if (!draft || JSON.stringify(draft.actions ?? []) === JSON.stringify(widget.actions ?? [])) {
+					continue
+				}
+				latest = await this.setContextWidgetActions({
+					contextId: this.context.id,
+					pageId: this.page.id,
+					widgetId: widget.id,
+					actions: actionsToSave(draft.actions ?? []),
+				})
+				if (!latest) {
+					return null
+				}
+			}
+			return latest
+		},
+		/**
 		 * Saves the whole grid at once.
 		 */
 		async save() {
@@ -484,13 +520,14 @@ export default {
 				// the version this edit started from, so a save by someone else in between is not undone
 				data: { widgets: gridToWidgets(sent, this.widgetTypes), version: this.page.version },
 			})
+			const saved = page ? await this.saveWidgetActions(sent, page) : null
 			this.saving = false
 			// A failed save is already reported by the store
-			if (page) {
+			if (saved) {
 				if (this.draftGrid === sent) {
 					this.draftGrid = null
 				}
-				this.$emit('saved', page)
+				this.$emit('saved', saved)
 				this.focusLater(() => this.$refs.editButton?.$el)
 				showSuccess(t('tables', 'Page saved'))
 			}

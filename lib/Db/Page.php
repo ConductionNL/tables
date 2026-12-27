@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Helper\PageActions;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\Entity;
 
@@ -26,6 +27,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setDescription(?string $value): void
  * @method getVersion(): int
  * @method setVersion(int $value): void
+ * @method getActions(): ?string
+ * @method setActions(?string $value): void
  */
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
@@ -40,6 +43,7 @@ class Page extends Entity implements \JsonSerializable {
 	protected ?string $icon = null;
 	protected ?string $description = null;
 	protected ?int $version = null;
+	protected ?string $actions = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -54,6 +58,20 @@ class Page extends Entity implements \JsonSerializable {
 		return TechnicalNameValidator::isDefaultName($slug, self::DEFAULT_SLUG_PREFIX);
 	}
 
+	/**
+	 * @return list<array{id: string, label: string, icon: ?string, kind: string, settings: array<string, mixed>}>|null
+	 */
+	public function getActionsList(): ?array {
+		return PageActions::decode($this->getActions());
+	}
+
+	/**
+	 * @param list<array{id: string, label: string, icon: ?string, kind: string, settings: array<string, mixed>}>|null $actions
+	 */
+	public function setActionsList(?array $actions): void {
+		$this->setActions(PageActions::encode($actions));
+	}
+
 	public function jsonSerialize(): array {
 		return [
 			'id' => $this->getId(),
@@ -64,6 +82,7 @@ class Page extends Entity implements \JsonSerializable {
 			'icon' => $this->getIcon(),
 			'description' => $this->getDescription(),
 			'version' => (int)$this->getVersion(),
+			'actions' => $this->getActionsList() ?? [],
 		];
 	}
 }
