@@ -200,6 +200,33 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame(['open', 'closed'], array_column($importedTabs['settings']['tabs'], 'key'));
 	}
 
+	public function testWidgetsInAContainerComeAlongInTheirContainerAndOrphansStayOnThePage(): void {
+		[$context, $relation, $gridPageId] = $this->createContextWithGridPage();
+		$this->widgetService->insertAll($gridPageId, [
+			new WidgetInput(null, 'container', null, null, null, 0, 7, 12, 8, ['border' => 'none'], null),
+			new WidgetInput(null, 'text', null, null, null, 0, 0, 6, 2, ['text' => 'Grouped'], null, 0),
+		]);
+		$exported = json_decode(json_encode(array_merge(
+			$this->contextMapper->findById($context->getId(), self::OWNER)->jsonSerialize(),
+			['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER))],
+		)), true);
+		$exported['nodes'][$relation->getId()]['node_id'] = 4247;
+		// A widget whose container did not come along, listed first so the positions of the others shift
+		array_unshift($exported['pages'][$gridPageId]['widgets'], ['type' => 'text', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => 'Orphan'], 'parentId' => 999999]);
+
+		$imported = $this->service->importContext($exported, self::OWNER, [4247 => 4247], []);
+		$this->assertNotNull($imported);
+
+		$pages = $this->service->getPagesWithWidgets($this->contextMapper->findById($imported->getId(), self::OWNER));
+		$grid = array_values(array_filter($pages, static fn (array $page): bool => $page['page_type'] === Page::TYPE_GRID))[0];
+		$containers = array_values(array_filter($grid['widgets'], static fn (array $widget): bool => $widget['type'] === 'container'));
+		$texts = array_map(static fn (array $widget): array => [$widget['settings']['text'], $widget['parentId'], $widget['parentTab']], array_filter($grid['widgets'], static fn (array $widget): bool => $widget['type'] === 'text'));
+		usort($texts, static fn (array $a, array $b): int => strcmp($a[0], $b[0]));
+		$this->assertCount(1, $containers);
+		$this->assertSame([['Grouped', $containers[0]['id'], null], ['Orphan', null, null]], $texts);
+		$this->assertSame('none', $containers[0]['settings']['border']);
+	}
+
 	public function testAnUnknownIconIsDroppedOnImport(): void {
 		[$context, $relation, $gridPageId] = $this->createContextWithGridPage();
 		$exported = json_decode(json_encode(array_merge(
