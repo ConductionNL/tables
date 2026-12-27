@@ -235,6 +235,70 @@ final class PageActions {
 	}
 
 	/**
+	 * The actions without what points at a page, table, view or column that is gone: an
+	 * open page action to a missing page and a set value action on a missing node or
+	 * column go; a create row action on a missing node goes, one opening a missing page
+	 * no longer opens it and one filling a missing column keeps its other values.
+	 *
+	 * @param list<TablesPageAction> $actions
+	 * @param list<string> $pageSlugs the pages of the application
+	 * @param list<int> $nodeRelIds the tables and views of the application
+	 * @param list<int> $columnIds the columns that exist among those the actions name
+	 * @return list<TablesPageAction>|null null when none are left
+	 */
+	public static function withoutDangling(array $actions, array $pageSlugs, array $nodeRelIds, array $columnIds): ?array {
+		$left = [];
+		foreach ($actions as $action) {
+			$settings = $action['settings'];
+			if ($action['kind'] !== self::KIND_OPEN_PAGE && !in_array($settings['nodeRelId'] ?? null, $nodeRelIds, true)) {
+				continue;
+			}
+			$page = $settings['page'] ?? null;
+			if ($page !== null && !in_array($page, $pageSlugs, true)) {
+				if ($action['kind'] === self::KIND_OPEN_PAGE) {
+					continue;
+				}
+				$action['settings']['page'] = null;
+			}
+			if ($action['kind'] === self::KIND_SET_VALUE && !in_array($settings['columnId'] ?? null, $columnIds, true)) {
+				continue;
+			}
+			if ($action['kind'] === self::KIND_CREATE_ROW && is_array($settings['values'] ?? null)) {
+				$action['settings']['values'] = array_values(array_filter(
+					$settings['values'],
+					static fn (mixed $value): bool => is_array($value) && in_array($value['columnId'] ?? null, $columnIds, true),
+				));
+			}
+			$left[] = $action;
+		}
+		return $left === [] ? null : $left;
+	}
+
+	/**
+	 * The ids of the columns the actions write to.
+	 *
+	 * @param list<TablesPageAction> $actions
+	 * @return list<int>
+	 */
+	public static function columnIds(array $actions): array {
+		$ids = [];
+		foreach ($actions as $action) {
+			$settings = $action['settings'];
+			if ($action['kind'] === self::KIND_SET_VALUE && is_int($settings['columnId'] ?? null)) {
+				$ids[] = $settings['columnId'];
+			}
+			if ($action['kind'] === self::KIND_CREATE_ROW && is_array($settings['values'] ?? null)) {
+				foreach ($settings['values'] as $value) {
+					if (is_array($value) && is_int($value['columnId'] ?? null)) {
+						$ids[] = $value['columnId'];
+					}
+				}
+			}
+		}
+		return array_values(array_unique($ids));
+	}
+
+	/**
 	 * @return list<TablesPageAction>|null
 	 */
 	public static function decode(?string $stored): ?array {

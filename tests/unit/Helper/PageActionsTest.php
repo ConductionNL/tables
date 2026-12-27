@@ -161,4 +161,36 @@ class PageActionsTest extends TestCase {
 		$this->assertNull(PageActions::decode('not json'));
 		$this->assertNull(PageActions::decode('[]'));
 	}
+
+	public function testWithoutDanglingKeepsActionsWhoseTargetsExist(): void {
+		$actions = [self::openReport(), self::setDone(), self::addTask()];
+
+		$this->assertSame($actions, PageActions::withoutDangling($actions, ['report'], [20], [5]));
+	}
+
+	public function testWithoutDanglingDropsAnOpenPageActionToAMissingPage(): void {
+		$this->assertNull(PageActions::withoutDangling([self::openReport()], ['intake'], [20], [5]));
+	}
+
+	public function testWithoutDanglingDropsWritingActionsOnAMissingNode(): void {
+		$this->assertSame(['report'], array_column(PageActions::withoutDangling([self::openReport(), self::setDone(), self::addTask()], ['report'], [21], [5]), 'id'));
+	}
+
+	public function testWithoutDanglingDropsASetValueActionOnAMissingColumnAndTrimsCreateRow(): void {
+		$left = PageActions::withoutDangling([self::setDone(), self::addTask(['values' => [['columnId' => 5, 'value' => 'open'], ['columnId' => 6, 'value' => 'x']]])], ['report'], [20], [6]);
+
+		$this->assertSame(['add'], array_column($left, 'id'));
+		$this->assertSame([['columnId' => 6, 'value' => 'x']], $left[0]['settings']['values']);
+	}
+
+	public function testWithoutDanglingKeepsACreateRowActionThatOpensAMissingPage(): void {
+		$left = PageActions::withoutDangling([self::addTask()], ['intake'], [20], [5]);
+
+		$this->assertNull($left[0]['settings']['page']);
+		$this->assertSame([['columnId' => 5, 'value' => 'open']], $left[0]['settings']['values']);
+	}
+
+	public function testColumnIdsListsEachWrittenColumnOnce(): void {
+		$this->assertSame([5, 6], PageActions::columnIds([self::openReport(), self::setDone(), self::addTask(['values' => [['columnId' => 5, 'value' => 'a'], ['columnId' => 6, 'value' => 'b']]])]));
+	}
 }
