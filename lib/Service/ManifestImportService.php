@@ -185,7 +185,7 @@ class ManifestImportService {
 				if ($action === self::CREATE) {
 					$created = $this->tableService->create($table['title'], 'custom', $table['emoji'], $table['description'], $userId);
 					$tableIds[$table['slug']] = $created->getId();
-					$this->contextService->addNodeToContextAndStartpage($contextId, $created->getId(), Application::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? Application::PERMISSION_READ, 100, $userId);
+					$this->contextService->addNodeToContextAndStartpage($contextId, $created->getId(), Application::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? Application::PERMISSION_READ, 100, $userId, $table['slug']);
 				} elseif ($action === self::CHANGE && $planBySlug[$table['slug']]['changed'] !== []) {
 					$this->tableService->update($tableIds[$table['slug']], $table['title'], $table['emoji'], $table['description'], null, $userId);
 				}
@@ -537,6 +537,16 @@ class ManifestImportService {
 	 */
 	private static function columnData(array $column, array $tableIds, array $columnIds, array $viewIds = []): array {
 		$data = ['title' => $column['title'], 'technicalName' => $column['technicalName'], 'type' => $column['type'], 'subtype' => $column['subtype'], 'mandatory' => $column['mandatory'], 'description' => $column['description']] + (array)$column['settings'];
+		$custom = [];
+		foreach (ManifestService::CUSTOM_SETTINGS[$column['type']] ?? [] as $key) {
+			if (array_key_exists($key, $data)) {
+				$custom[$key] = $data[$key];
+				unset($data[$key]);
+			}
+		}
+		if ($custom !== []) {
+			$data['customSettings'] = $custom;
+		}
 		$relation = $column['relation'] ?? null;
 		if (is_array($relation) && isset($relation['target']['table'])) {
 			$target = $relation['target']['table'];

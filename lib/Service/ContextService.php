@@ -474,9 +474,9 @@ class ContextService {
 	 * @throws DoesNotExistException
 	 * @throws Exception
 	 */
-	public function addNodeToContextById(int $contextId, int $nodeId, int $nodeType, int $permissions, ?string $userId): ContextNodeRelation {
+	public function addNodeToContextById(int $contextId, int $nodeId, int $nodeType, int $permissions, ?string $userId, ?string $slug = null): ContextNodeRelation {
 		$context = $this->contextMapper->findById($contextId, $userId, false);
-		return $this->addNodeToContext($context, $nodeId, $nodeType, $permissions);
+		return $this->addNodeToContext($context, $nodeId, $nodeType, $permissions, $slug);
 	}
 
 	/**
@@ -501,8 +501,8 @@ class ContextService {
 	 * @throws DoesNotExistException
 	 * @throws Exception
 	 */
-	public function addNodeToContextAndStartpage(int $contextId, int $nodeId, int $nodeType, int $permissions, int $order, string $userId): array {
-		$relation = $this->addNodeToContextById($contextId, $nodeId, $nodeType, $permissions, $userId);
+	public function addNodeToContextAndStartpage(int $contextId, int $nodeId, int $nodeType, int $permissions, int $order, string $userId, ?string $slug = null): array {
+		$relation = $this->addNodeToContextById($contextId, $nodeId, $nodeType, $permissions, $userId, $slug);
 		$pageContent = $this->addNodeRelToPage($relation, $order);
 		return [$relation, $pageContent];
 	}
@@ -546,8 +546,9 @@ class ContextService {
 	/**
 	 * @throws Exception
 	 */
-	public function addNodeToContext(Context $context, int $nodeId, int $nodeType, int $permissions): ContextNodeRelation {
+	public function addNodeToContext(Context $context, int $nodeId, int $nodeType, int $permissions, ?string $slug = null): ContextNodeRelation {
 		$contextNodeRel = new ContextNodeRelation();
+		$contextNodeRel->setSlug($slug);
 		$contextNodeRel->setContextId($context->getId());
 		$contextNodeRel->setNodeId($nodeId);
 		$contextNodeRel->setNodeType($nodeType);

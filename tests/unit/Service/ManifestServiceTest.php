@@ -171,6 +171,40 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame(['type' => 'table', 'target' => ['table' => 'clients-contacts'], 'labelColumn' => 'company'], $client['relation']);
 	}
 
+	public function testAFileColumnIsExported(): void {
+		$this->columns[100][] = self::column(1003, 100, 'Plan', 'plan', Column::TYPE_FILE, '');
+
+		$manifest = $this->service->export(1, self::OWNER);
+		$plan = $manifest['tables'][0]['columns'][3];
+
+		$this->assertSame('plan', $plan['technicalName']);
+		$this->assertSame('file', $plan['type']);
+		$this->assertArrayNotHasKey('relation', $plan);
+	}
+
+	public function testAJsonColumnCarriesItsSchemaAndAFileColumnItsAcceptedTypes(): void {
+		$schema = ['type' => 'object', 'required' => ['size'], 'properties' => ['size' => ['type' => 'integer']]];
+		$this->columns[100][] = self::column(1004, 100, 'Specs', 'specs', Column::TYPE_JSON, '', [], ['jsonSchema' => $schema, 'other' => 'left out']);
+		$this->columns[100][] = self::column(1005, 100, 'Photo', 'photo', Column::TYPE_FILE, '', [], ['acceptedMimeTypes' => ['image/*']]);
+		$this->columns[100][] = self::column(1006, 100, 'Raw', 'raw', Column::TYPE_JSON, '');
+
+		$columns = array_column($this->service->export(1, self::OWNER)['tables'][0]['columns'], null, 'technicalName');
+
+		$this->assertEquals((object)['jsonSchema' => $schema], $columns['specs']['settings']);
+		$this->assertEquals((object)['acceptedMimeTypes' => ['image/*']], $columns['photo']['settings']);
+		$this->assertEquals((object)[], $columns['raw']['settings']);
+	}
+
+	public function testUniqueIsLeftOutWhenItIsOff(): void {
+		$this->columns[100][] = self::column(1007, 100, 'Code', 'code', Column::TYPE_TEXT, 'line', ['textUnique' => false]);
+		$this->columns[100][] = self::column(1008, 100, 'Key', 'key', Column::TYPE_TEXT, 'line', ['textUnique' => true]);
+
+		$columns = array_column($this->service->export(1, self::OWNER)['tables'][0]['columns'], null, 'technicalName');
+
+		$this->assertEquals((object)[], $columns['code']['settings']);
+		$this->assertEquals((object)['textUnique' => true], $columns['key']['settings']);
+	}
+
 	public function testATableOwnedBySomeoneElseIsADependency(): void {
 		$manifest = $this->service->export(1, self::OWNER);
 
@@ -203,6 +237,48 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame('company', $manifest['tables'][0]['columns'][1]['relation']['labelColumn']);
 		$this->assertSame(['home', 'client_report'], array_column($manifest['pages'], 'slug'));
 		$this->assertSame(['page' => 'client_report'], $manifest['menu'][3]['target']);
+	}
+
+	public function testAStoredTableSlugIsExportedAndRelationsNameIt(): void {
+		$nodes = $this->context->getNodes();
+		$nodes[10]['slug'] = 'work';
+		$this->context->setNodes($nodes);
+
+		$manifest = $this->service->export(1, self::OWNER);
+
+		$this->assertSame(['work'], array_column($manifest['tables'], 'slug'));
+		$this->assertSame('work', $manifest['nodes'][0]['table']);
+		$this->assertSame([['slug' => 'clients-contacts', 'title' => 'Clients & contacts']], $manifest['dependencies']);
+	}
+
+	public function testAStoredSlugWinsOverATitleThatDerivesTheSameSlug(): void {
+		$first = new Table();
+		$first->setTitle('Projects');
+		$second = new Table();
+		$second->setTitle('Archive');
+		$third = new Table();
+		$third->setTitle('Notes');
+		$nodes = [
+			1 => ['id' => 1, 'node_id' => 7, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
+			2 => ['id' => 2, 'node_id' => 8, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1, 'slug' => 'projects'],
+			3 => ['id' => 3, 'node_id' => 9, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1, 'slug' => null],
+		];
+
+		$this->assertSame(
+			[7 => 'projects-2', 8 => 'projects', 9 => 'notes'],
+			ManifestService::tableSlugs($nodes, [7 => $first, 8 => $second, 9 => $third]),
+		);
+	}
+
+	public function testAStoredSlugOfAViewNodeOrAnUnreadableTableIsIgnored(): void {
+		$table = new Table();
+		$table->setTitle('Projects');
+		$nodes = [
+			1 => ['id' => 1, 'node_id' => 7, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1, 'slug' => 'open'],
+			2 => ['id' => 2, 'node_id' => 99, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1, 'slug' => 'hidden'],
+		];
+
+		$this->assertSame([7 => 'projects'], ManifestService::tableSlugs($nodes, [7 => $table]));
 	}
 
 	public function testSlugsAreUniqueAndStartWithALetter(): void {

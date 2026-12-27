@@ -107,6 +107,7 @@ class RowQueryResolver {
 		'selection-check' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY],
 		'usergroup' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'tag' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'file' => [FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'relation' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'meta-id' => [...self::COMPARISONS, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'meta-user' => [FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::BEGINS_WITH, FilterOperator::ENDS_WITH, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
@@ -294,10 +295,16 @@ class RowQueryResolver {
 	 */
 	private function resolveSort(array $sort, array $columnsByName): array {
 		return array_map(
-			fn (array $sortRule): array => [
-				'columnId' => $this->resolveColumnId($sortRule['field'], $columnsByName),
-				'mode' => $sortRule['mode'],
-			],
+			function (array $sortRule) use ($columnsByName): array {
+				$column = $columnsByName[$sortRule['field']] ?? null;
+				if ($column instanceof Column && $column->getType() === Column::TYPE_JSON) {
+					throw new BadRequestError(sprintf('%s holds JSON values, which cannot be sorted on.', $sortRule['field']));
+				}
+				return [
+					'columnId' => $this->resolveColumnId($sortRule['field'], $columnsByName),
+					'mode' => $sortRule['mode'],
+				];
+			},
 			$sort,
 		);
 	}
