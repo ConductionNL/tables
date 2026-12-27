@@ -157,6 +157,41 @@ class ContextPageController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Add a list page to an application
+	 *
+	 * A list page lists the rows of one table or view of the application, with list
+	 * settings of its own, so one view can look different on two pages.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param string $title Title of the page
+	 * @param int $nodeRelId Node relation ID of the table or view in this application whose rows the page lists
+	 * @param string|null $slug Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
+	 * @param string|null $icon Name of the icon shown with the title
+	 * @param string|null $description Description of the page
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Page created
+	 * 400: Invalid title, icon or description, an invalid or taken slug, or a node that is not a table or view of the application
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/list-pages', requirements: ['contextId' => '\d+'])]
+	public function createListPage(int $contextId, string $title, int $nodeRelId, ?string $slug = null, ?string $icon = null, ?string $description = null): DataResponse {
+		try {
+			return new DataResponse($this->pageService->createListPage($contextId, $title, $nodeRelId, $slug, $icon, $description));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Change a page or its widgets
 	 *
 	 * Fields left out keep their value; an empty icon or description removes it. A given

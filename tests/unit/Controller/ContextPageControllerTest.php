@@ -52,6 +52,7 @@ class ContextPageControllerTest extends TestCase {
 			'show' => ['find', [7, 2], static fn (ContextPageController $controller) => $controller->show(7, 2)],
 			'show by name' => ['findBySlug', [7, 'overview'], static fn (ContextPageController $controller) => $controller->showBySlug(7, 'overview')],
 			'create' => ['createGridPage', [7, 'Overview', 'overview', 'star', 'At a glance'], static fn (ContextPageController $controller) => $controller->createGridPage(7, 'Overview', 'overview', 'star', 'At a glance')],
+			'create list page' => ['createListPage', [7, 'Cases', 31, null, null, null], static fn (ContextPageController $controller) => $controller->createListPage(7, 'Cases', 31)],
 			'update' => ['update', [7, 2, null, 'overview', '', null, $widgets, 4], static fn (ContextPageController $controller) => $controller->update(7, 2, null, 'overview', '', null, $widgets, 4)],
 			'destroy' => ['delete', [7, 2], static fn (ContextPageController $controller) => $controller->destroy(7, 2)],
 		];
