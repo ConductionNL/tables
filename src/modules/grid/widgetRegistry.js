@@ -11,6 +11,7 @@ import LinkWidget from './widgets/LinkWidget.vue'
 import LinksWidget from './widgets/LinksWidget.vue'
 import QuickLinksWidget from './widgets/QuickLinksWidget.vue'
 import TileWidget from './widgets/TileWidget.vue'
+import MenuWidget from './widgets/MenuWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -21,6 +22,7 @@ export const WIDGET_TYPE_LINK = 'link'
 export const WIDGET_TYPE_LINKS = 'links'
 export const WIDGET_TYPE_QUICKLINKS = 'quicklinks'
 export const WIDGET_TYPE_TILE = 'tile'
+export const WIDGET_TYPE_MENU = 'menu'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -37,6 +39,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_LINKS]: LinksWidget,
 	[WIDGET_TYPE_QUICKLINKS]: QuickLinksWidget,
 	[WIDGET_TYPE_TILE]: TileWidget,
+	[WIDGET_TYPE_MENU]: MenuWidget,
 }
 
 /**
