@@ -52,6 +52,12 @@
 				:label="property.title"
 				:required="!!property.required"
 				@update:model-value="link => set(name, link)" />
+			<LinkItemsEditor v-else-if="property.type === 'links'"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				:required="!!property.required"
+				:max-items="property.maxItems"
+				@update:model-value="items => set(name, items)" />
 		</div>
 	</div>
 </template>
@@ -60,6 +66,7 @@
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import LinkEditor from './LinkEditor.vue'
+import LinkItemsEditor from './LinkItemsEditor.vue'
 import TabsEditor from './TabsEditor.vue'
 
 /**
@@ -70,6 +77,7 @@ export default {
 	name: 'SchemaForm',
 	components: {
 		LinkEditor,
+		LinkItemsEditor,
 		NcSelect,
 		NcTextArea,
 		NcTextField,

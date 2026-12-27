@@ -22,6 +22,7 @@
 import { NcButton } from '@nextcloud/vue'
 import { mapState } from 'pinia'
 import { useTablesStore } from '../../../store/store.js'
+import { resolveLinkTarget } from '../linkTarget.js'
 
 const VARIANTS = ['primary', 'secondary', 'tertiary']
 
@@ -49,20 +50,12 @@ export default {
 			return VARIANTS.includes(this.settings.variant) ? this.settings.variant : 'secondary'
 		},
 		target() {
-			const { kind, target } = this.settings.link ?? {}
-			if (kind === 'url') {
-				return { href: target }
-			}
-			if (kind === 'table' || kind === 'view') {
-				const list = kind === 'table' ? this.tables : this.views
-				return list.some(node => String(node.id) === String(target)) ? { to: '/' + kind + '/' + target } : null
-			}
-			if (kind === 'page') {
-				const context = this.getContext(this.activeContextId)
-				const page = Object.values(context?.pages ?? {}).find(p => p.slug === target)
-				return page ? { to: '/application/' + this.activeContextId + '/page/' + page.id } : null
-			}
-			return null
+			return resolveLinkTarget(this.settings.link, {
+				tables: this.tables,
+				views: this.views,
+				context: this.getContext(this.activeContextId),
+				contextId: this.activeContextId,
+			})
 		},
 	},
 }
