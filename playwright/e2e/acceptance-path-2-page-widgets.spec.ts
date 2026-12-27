@@ -170,4 +170,35 @@ test.describe('Acceptance path 2: pages designed with every widget type', () => 
 		}
 		await readerContext.close()
 	})
+
+	test('At 360 px a designed page shows its widgets with nothing cut off and no sideways scroll', async ({ userPage: { page, user }, browser, baseURL }) => {
+		const { contextId, price } = await seedApplication(page.request, user, 'path2 narrow')
+		const nodeRelId = Number(Object.keys((await data(page.request, user, 'GET', `/contexts/${contextId}`)).nodes)[0])
+		const pageId = (await data(page.request, user, 'POST', `/contexts/${contextId}/pages`, { title: 'Narrow' })).id
+		await data(page.request, user, 'PATCH', `/contexts/${contextId}/pages/${pageId}`, {
+			version: 0,
+			widgets: [
+				{ type: 'header', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 2, settings: { heading: 'Narrow heading' } },
+				{ type: 'text', title: 'Narrow note', gridX: 0, gridY: 2, gridWidth: 6, gridHeight: 2, settings: { text: 'Fits the phone.' } },
+				{ type: 'stat', title: 'Narrow total', gridX: 6, gridY: 2, gridWidth: 6, gridHeight: 2, source: { nodeRelId }, settings: { aggregate: 'sum', field: String(price) } },
+				{ type: 'data', title: 'Narrow list', gridX: 0, gridY: 4, gridWidth: 12, gridHeight: 5, source: { nodeRelId }, settings: { pageSize: '10' } },
+			],
+		})
+
+		const narrowContext = await browser.newContext({ baseURL, viewport: { width: 360, height: 800 } })
+		const narrow = await narrowContext.newPage()
+		await login(narrow, user)
+		await narrow.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		await expect(narrow.locator('[data-cy="statWidgetValue"]')).toHaveText('12', { timeout: 30000 })
+		await expect(narrow.getByText('Fits the phone.')).toBeVisible()
+		const overflow = await narrow.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+		expect(overflow, 'page scrolls sideways').toBeLessThanOrEqual(0)
+		for (const title of ['Narrow note', 'Narrow total', 'Narrow list']) {
+			const box = await widget(narrow, title).boundingBox()
+			expect(box, `${title} is laid out`).not.toBeNull()
+			expect(box!.x).toBeGreaterThanOrEqual(0)
+			expect(box!.x + box!.width, `${title} is cut off`).toBeLessThanOrEqual(361)
+		}
+		await narrowContext.close()
+	})
 })
