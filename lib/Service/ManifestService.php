@@ -50,6 +50,12 @@ class ManifestService {
 	];
 
 	/**
+	 * Switches that are off when a column is made without them, so an export leaves them
+	 * out when they are off, as a manifest written by hand does.
+	 */
+	private const OFF_WHEN_ABSENT = ['textUnique'];
+
+	/**
 	 * Settings a column type keeps in its custom settings, exported beside its other
 	 * settings under the same key.
 	 */
@@ -256,7 +262,7 @@ class ManifestService {
 		$serialized = $column->jsonSerialize();
 		$settings = [];
 		foreach (self::COLUMN_SETTINGS[$serialized['type']] ?? [] as $key) {
-			if ($serialized[$key] !== null && $serialized[$key] !== '' && $serialized[$key] !== []) {
+			if ($serialized[$key] !== null && $serialized[$key] !== '' && $serialized[$key] !== [] && !($serialized[$key] === false && in_array($key, self::OFF_WHEN_ABSENT, true))) {
 				$settings[$key] = $serialized[$key];
 			}
 		}
