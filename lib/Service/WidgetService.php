@@ -60,6 +60,7 @@ class WidgetService {
 				'source' => $widget->getNodeRelId() !== null ? ['nodeRelId' => $widget->getNodeRelId()] : null,
 				'parentId' => $widget->getParentId(),
 				'parentTab' => $widget->getParentTab(),
+				'actions' => $widget->getActionsList() ?? [],
 			];
 		}
 		return $byPage;

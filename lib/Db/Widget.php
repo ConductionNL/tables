@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Helper\PageActions;
 use OCP\AppFramework\Db\Entity;
 
 /**
@@ -44,6 +45,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setParentId(?int $value): void
  * @method getParentTab(): ?string
  * @method setParentTab(?string $value): void
+ * @method getActions(): ?string
+ * @method setActions(?string $value): void
  */
 class Widget extends Entity {
 	/** Non-ASCII text and slashes are stored as written, so limits count the text itself. */
@@ -62,6 +65,7 @@ class Widget extends Entity {
 	protected ?int $nodeRelId = null;
 	protected ?int $parentId = null;
 	protected ?string $parentTab = null;
+	protected ?string $actions = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -72,6 +76,20 @@ class Widget extends Entity {
 		$this->addType('gridHeight', 'integer');
 		$this->addType('nodeRelId', 'integer');
 		$this->addType('parentId', 'integer');
+	}
+
+	/**
+	 * @return list<array{id: string, label: string, icon: ?string, kind: string, settings: array<string, mixed>}>|null
+	 */
+	public function getActionsList(): ?array {
+		return PageActions::decode($this->getActions());
+	}
+
+	/**
+	 * @param list<array{id: string, label: string, icon: ?string, kind: string, settings: array<string, mixed>}>|null $actions
+	 */
+	public function setActionsList(?array $actions): void {
+		$this->setActions(PageActions::encode($actions));
 	}
 
 	/**

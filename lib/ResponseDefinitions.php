@@ -358,6 +358,7 @@ namespace OCA\Tables;
  *   source: ?array{nodeRelId: int},
  *   parentId: ?int,
  *   parentTab: ?string,
+ *   actions: list<TablesPageAction>,
  * }
  *
  * @psalm-type TablesPage = array{

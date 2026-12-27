@@ -80,4 +80,40 @@ class PageActionController extends AOCSController {
 			return $this->handleError($e);
 		}
 	}
+
+	/**
+	 * [api v2] Set the actions of a widget
+	 *
+	 * Replaces the buttons of a widget on a page. The kinds and their settings are those of
+	 * the actions of a page.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the page
+	 * @param int $widgetId ID of the widget
+	 * @param list<array{id: string, label: string, icon: ?string, kind: string, settings: array<string, mixed>}>|null $actions The actions; null or an empty list removes them
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Actions stored, the page returned with its widgets
+	 * 400: Invalid actions, an unknown kind or a page that is not in the application
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 30, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/widgets/{widgetId}/actions', requirements: ['contextId' => '\d+', 'pageId' => '\d+', 'widgetId' => '\d+'])]
+	public function updateWidget(int $contextId, int $pageId, int $widgetId, ?array $actions = null): DataResponse {
+		try {
+			$this->pageActionService->setWidgetActions($contextId, $pageId, $widgetId, $actions, $this->userId);
+			return new DataResponse($this->pageService->find($contextId, $pageId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
 }
