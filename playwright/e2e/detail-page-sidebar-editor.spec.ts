@@ -46,7 +46,9 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		const editor = page.locator('[data-cy="detailSidebarEditor"]')
 		await editor.getByRole('button', { name: 'Move Related rows up' }).focus()
 		await page.keyboard.press('Enter')
-		await editor.locator('[data-cy="sidebarTabVisible-activity"]').getByRole('checkbox').uncheck()
+		// The switch's input is visually hidden behind its label, so the label is what a user clicks.
+		await editor.getByText('Activity', { exact: true }).click()
+		await expect(editor.getByRole('checkbox', { name: 'Activity' })).not.toBeChecked()
 		await editor.locator('[data-cy="detailSidebarSave"]').click()
 		await expect(editor).toHaveCount(0)
 
