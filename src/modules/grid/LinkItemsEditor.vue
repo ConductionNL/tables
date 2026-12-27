@@ -16,6 +16,11 @@
 					:label="t('tables', 'Label of link {number}', { number: index + 1 })"
 					:required="true"
 					@update:model-value="text => change(index, { label: text })" />
+				<NcTextField v-if="withIcon"
+					:model-value="item.icon ?? ''"
+					:label="t('tables', 'Icon of link {number}', { number: index + 1 })"
+					:helper-text="t('tables', 'The name of an icon, for example account')"
+					@update:model-value="icon => change(index, { icon })" />
 				<LinkEditor :model-value="item.link"
 					:label="t('tables', 'Link {number} opens', { number: index + 1 })"
 					:required="true"
@@ -49,7 +54,8 @@ import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import LinkEditor from './LinkEditor.vue'
 
 /**
- * Edits a list of link items, each a label and a link target.
+ * Edits a list of link items, each a label, a link target and, with `withIcon`, the
+ * name of an icon.
  */
 export default {
 	name: 'LinkItemsEditor',
@@ -71,6 +77,10 @@ export default {
 			type: Number,
 			default: 50,
 		},
+		withIcon: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['update:modelValue'],
 	methods: {
@@ -89,7 +99,8 @@ export default {
 			this.$emit('update:modelValue', this.modelValue.filter((_, at) => at !== index))
 		},
 		add() {
-			this.$emit('update:modelValue', [...this.modelValue, { label: '', link: { kind: 'page', target: '' } }])
+			const item = { label: '', link: { kind: 'page', target: '' } }
+			this.$emit('update:modelValue', [...this.modelValue, this.withIcon ? { ...item, icon: '' } : item])
 		},
 	},
 }

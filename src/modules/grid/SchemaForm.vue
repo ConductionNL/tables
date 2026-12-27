@@ -57,6 +57,7 @@
 				:label="property.title"
 				:required="!!property.required"
 				:max-items="property.maxItems"
+				:with-icon="!!property.withIcon"
 				@update:model-value="items => set(name, items)" />
 		</div>
 	</div>
