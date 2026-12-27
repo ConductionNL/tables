@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Migration;
+
+use OCA\Tables\Migration\EmptyLinksOutsideTheirApplication;
+use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Migration\IOutput;
+
+class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
+	private EmptyLinksOutsideTheirApplication $step;
+
+	protected function setUp(): void {
+		parent::setUp();
+		// the step repairs every widget it finds; rolling back keeps the instance as it was
+		$this->connectionAdapter->beginTransaction();
+		$this->step = new EmptyLinksOutsideTheirApplication($this->connectionAdapter);
+	}
+
+	protected function tearDown(): void {
+		$this->connectionAdapter->rollBack();
+		parent::tearDown();
+	}
+
+	public function testLinksOutsideTheApplicationAreEmptiedAndTheRestIsKept(): void {
+		$contextId = $this->insert('context', ['name' => 'Intake portal', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
+		$otherId = $this->insert('context', ['name' => 'Other', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
+		$this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 11, 'permissions' => 1]);
+		$this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 1, 'node_id' => 12, 'permissions' => 1]);
+		$this->insert('rel_context_node', ['context_id' => $otherId, 'node_type' => 0, 'node_id' => 21, 'permissions' => 1]);
+		$pageId = $this->insert('page', ['context_id' => $contextId, 'page_type' => 'grid', 'slug' => 'requests', 'title' => 'Requests', 'version' => 0]);
+		$this->insert('page', ['context_id' => $otherId, 'page_type' => 'grid', 'slug' => 'elsewhere', 'title' => 'Elsewhere', 'version' => 0]);
+
+		$kept = [
+			$this->link($pageId, ['kind' => 'page', 'target' => 'requests']),
+			$this->link($pageId, ['kind' => 'table', 'target' => 11]),
+			$this->link($pageId, ['kind' => 'view', 'target' => '12']),
+			$this->link($pageId, ['kind' => 'url', 'target' => 'https://example.org']),
+		];
+		$emptied = [
+			$this->link($pageId, ['kind' => 'page', 'target' => 'elsewhere']),
+			$this->link($pageId, ['kind' => 'table', 'target' => 21]),
+			$this->link($pageId, ['kind' => 'view', 'target' => 11]),
+		];
+
+		$output = $this->createMock(IOutput::class);
+		$output->expects($this->once())->method('info')->with('3 widgets had a link outside their application emptied.');
+		$this->step->run($output);
+
+		foreach ($kept as $id) {
+			$this->assertNotSame([], $this->linkOf($id), 'widget ' . $id . ' keeps its link');
+		}
+		foreach ($emptied as $id) {
+			$this->assertSame([], $this->linkOf($id), 'widget ' . $id . ' has its link emptied');
+		}
+
+		$again = $this->createMock(IOutput::class);
+		$again->expects($this->once())->method('info')->with('0 widgets had a link outside their application emptied.');
+		$this->step->run($again);
+	}
+
+	/**
+	 * @param array<string, int|string> $link
+	 */
+	private function link(int $pageId, array $link): int {
+		return $this->insert('widget', [
+			'page_id' => $pageId, 'type' => 'link', 'grid_x' => 0, 'grid_y' => 0, 'grid_width' => 6, 'grid_height' => 1,
+			'settings' => json_encode(['label' => 'Go', 'link' => $link], JSON_THROW_ON_ERROR),
+		]);
+	}
+
+	private function linkOf(int $widgetId): mixed {
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->select('settings')
+			->from('tables_contexts_widget')
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($widgetId, IQueryBuilder::PARAM_INT)));
+		$result = $qb->executeQuery();
+		$settings = json_decode((string)$result->fetchOne(), true);
+		$result->closeCursor();
+		return $settings['link'] ?? null;
+	}
+
+	/**
+	 * @param array<string, int|string> $values
+	 */
+	private function insert(string $table, array $values): int {
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->insert('tables_contexts_' . $table)
+			->values(array_map(static fn (int|string $value) => $qb->createNamedParameter($value, is_int($value) ? IQueryBuilder::PARAM_INT : IQueryBuilder::PARAM_STR), $values))
+			->executeStatement();
+		return $qb->getLastInsertId();
+	}
+}
