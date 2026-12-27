@@ -21,6 +21,8 @@ use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Service\ColumnTypes\FileBusiness;
+use OCA\Tables\Service\ColumnTypes\JsonSchemaCheck;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -45,6 +47,15 @@ class ManifestService {
 		Column::TYPE_SELECTION => ['selectionOptions', 'selectionDefault'],
 		Column::TYPE_DATETIME => ['datetimeDefault'],
 		Column::TYPE_USERGROUP => ['usergroupDefault', 'usergroupMultipleItems', 'usergroupSelectUsers', 'usergroupSelectGroups', 'usergroupSelectTeams', 'showUserStatus'],
+	];
+
+	/**
+	 * Settings a column type keeps in its custom settings, exported beside its other
+	 * settings under the same key.
+	 */
+	public const CUSTOM_SETTINGS = [
+		Column::TYPE_JSON => [JsonSchemaCheck::SETTINGS_KEY],
+		Column::TYPE_FILE => [FileBusiness::SETTING_ACCEPTED_TYPES],
 	];
 
 	public function __construct(
@@ -247,6 +258,12 @@ class ManifestService {
 		foreach (self::COLUMN_SETTINGS[$serialized['type']] ?? [] as $key) {
 			if ($serialized[$key] !== null && $serialized[$key] !== '' && $serialized[$key] !== []) {
 				$settings[$key] = $serialized[$key];
+			}
+		}
+		$custom = $column->getCustomSettingsArray();
+		foreach (self::CUSTOM_SETTINGS[$serialized['type']] ?? [] as $key) {
+			if (isset($custom[$key]) && $custom[$key] !== []) {
+				$settings[$key] = $custom[$key];
 			}
 		}
 		$exported = [

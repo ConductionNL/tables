@@ -537,6 +537,16 @@ class ManifestImportService {
 	 */
 	private static function columnData(array $column, array $tableIds, array $columnIds, array $viewIds = []): array {
 		$data = ['title' => $column['title'], 'technicalName' => $column['technicalName'], 'type' => $column['type'], 'subtype' => $column['subtype'], 'mandatory' => $column['mandatory'], 'description' => $column['description']] + (array)$column['settings'];
+		$custom = [];
+		foreach (ManifestService::CUSTOM_SETTINGS[$column['type']] ?? [] as $key) {
+			if (array_key_exists($key, $data)) {
+				$custom[$key] = $data[$key];
+				unset($data[$key]);
+			}
+		}
+		if ($custom !== []) {
+			$data['customSettings'] = $custom;
+		}
 		$relation = $column['relation'] ?? null;
 		if (is_array($relation) && isset($relation['target']['table'])) {
 			$target = $relation['target']['table'];

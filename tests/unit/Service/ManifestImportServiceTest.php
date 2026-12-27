@@ -129,6 +129,34 @@ class ManifestImportServiceTest extends TestCase {
 		}
 	}
 
+	public function testImportPutsAJsonSchemaAndAcceptedFileTypesInTheCustomSettings(): void {
+		$incoming = $this->example;
+		$schema = ['type' => 'object', 'required' => ['size']];
+		$incoming['tables'][] = ['slug' => 'products', 'title' => 'Products', 'emoji' => null, 'description' => '', 'views' => [], 'columns' => [
+			['technicalName' => 'specs', 'title' => 'Specs', 'type' => 'json', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => ['jsonSchema' => $schema]],
+			['technicalName' => 'photo', 'title' => 'Photo', 'type' => 'file', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => ['acceptedMimeTypes' => ['image/*']]],
+			['technicalName' => 'raw', 'title' => 'Raw', 'type' => 'json', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => []],
+		]];
+		$incoming['nodes'][] = ['type' => 'table', 'table' => 'products', 'permissions' => 15];
+		$created = new Table();
+		$created->setId(300);
+		$this->tableService->method('create')->willReturn($created);
+		$this->tableService->method('find')->willReturn($created);
+		$createdColumns = [];
+		$this->columnService->expects($this->exactly(3))->method('create')->willReturnCallback(function (?string $userId, ?int $tableId, ?int $viewId, ColumnDto $dto) use (&$createdColumns) {
+			$createdColumns[$dto->getTechnicalName()] = $dto->getCustomSettings();
+			$column = new \OCA\Tables\Db\Column();
+			$column->setId(3000 + count($createdColumns));
+			return $column;
+		});
+
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['jsonSchema' => $schema], json_decode((string)$createdColumns['specs'], true));
+		$this->assertSame(['acceptedMimeTypes' => ['image/*']], json_decode((string)$createdColumns['photo'], true));
+		$this->assertNull($createdColumns['raw']);
+	}
+
 	public function testImportCreatesAndUpdatesInOneTransactionKeepingIds(): void {
 		$incoming = $this->example;
 		$incoming['tables'][0]['title'] = 'All projects';

@@ -182,6 +182,19 @@ class ManifestServiceTest extends TestCase {
 		$this->assertArrayNotHasKey('relation', $plan);
 	}
 
+	public function testAJsonColumnCarriesItsSchemaAndAFileColumnItsAcceptedTypes(): void {
+		$schema = ['type' => 'object', 'required' => ['size'], 'properties' => ['size' => ['type' => 'integer']]];
+		$this->columns[100][] = self::column(1004, 100, 'Specs', 'specs', Column::TYPE_JSON, '', [], ['jsonSchema' => $schema, 'other' => 'left out']);
+		$this->columns[100][] = self::column(1005, 100, 'Photo', 'photo', Column::TYPE_FILE, '', [], ['acceptedMimeTypes' => ['image/*']]);
+		$this->columns[100][] = self::column(1006, 100, 'Raw', 'raw', Column::TYPE_JSON, '');
+
+		$columns = array_column($this->service->export(1, self::OWNER)['tables'][0]['columns'], null, 'technicalName');
+
+		$this->assertEquals((object)['jsonSchema' => $schema], $columns['specs']['settings']);
+		$this->assertEquals((object)['acceptedMimeTypes' => ['image/*']], $columns['photo']['settings']);
+		$this->assertEquals((object)[], $columns['raw']['settings']);
+	}
+
 	public function testATableOwnedBySomeoneElseIsADependency(): void {
 		$manifest = $this->service->export(1, self::OWNER);
 
