@@ -344,6 +344,7 @@ export default {
 				title: this.detailRowTitle,
 				columns: this.getColumns(false, target.tableId),
 				context: this.activeContext,
+				sidebar: this.activePage?.sidebar ?? null,
 			})
 		},
 		async loadDetailRow() {
