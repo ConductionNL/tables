@@ -16,6 +16,39 @@
 				:label="t('tables', 'Label')"
 				:maxlength="100"
 				@update:model-value="label => change(index, { label })" />
+			<NcSelect :model-value="kindOption(action.kind)"
+				class="page-actions-editor__kind"
+				:input-label="t('tables', 'Does')"
+				:options="kindOptions"
+				:clearable="false"
+				label="label"
+				:data-cy="'pageActionKind-' + index"
+				@update:model-value="option => changeKind(index, option.kind)" />
+			<NcSelect v-if="action.kind === 'set_value' || action.kind === 'create_row'"
+				:model-value="nodeOption(action.settings?.nodeRelId)"
+				class="page-actions-editor__page"
+				:input-label="action.kind === 'set_value' ? t('tables', 'In table or view') : t('tables', 'Adds a row to')"
+				:options="nodeOptions"
+				:clearable="false"
+				label="label"
+				:data-cy="'pageActionNode-' + index"
+				@update:model-value="option => changeNode(index, option.nodeRelId)" />
+			<template v-if="action.kind === 'set_value'">
+				<NcSelect :model-value="columnOption(action.settings?.nodeRelId, action.settings?.columnId)"
+					class="page-actions-editor__page"
+					:input-label="t('tables', 'Column')"
+					:options="columnOptions(action.settings?.nodeRelId)"
+					:clearable="false"
+					label="label"
+					:data-cy="'pageActionColumn-' + index"
+					@update:model-value="option => changeSettings(index, { columnId: option.columnId, value: null })" />
+				<NcTextField :model-value="valueText(action.settings?.value)"
+					class="page-actions-editor__label"
+					:label="t('tables', 'Sets the value')"
+					:type="columnType(action.settings?.nodeRelId, action.settings?.columnId) === 'number' ? 'number' : 'text'"
+					:data-cy="'pageActionValue-' + index"
+					@update:model-value="text => changeSettings(index, { value: parseValue(action.settings?.nodeRelId, action.settings?.columnId, text) })" />
+			</template>
 			<NcSelect v-if="action.kind === 'open_page'"
 				:model-value="pageOption(action.settings?.page)"
 				class="page-actions-editor__page"
@@ -53,11 +86,16 @@ import { translate as t } from '@nextcloud/l10n'
 import { NcButton, NcSelect, NcTextField } from '@nextcloud/vue'
 import Plus from 'vue-material-design-icons/Plus.vue'
 import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
+import { mapActions, mapState } from 'pinia'
 import { contextPages, pageTitle } from '../../grid/gridLayout.js'
+import { useTablesStore } from '../../../store/store.js'
+import { useDataStore } from '../../../store/data.js'
+import { NODE_TYPE_TABLE } from '../../../shared/constants.ts'
 
 /**
- * Edits the actions of a page: each a label and, for the kinds that open one, a page of
- * the application. The value is the list the actions route takes.
+ * Edits the actions of a page: each a label, a kind and the settings of that kind (a page
+ * to open, or a table or view of the application with the column and value it writes).
+ * The value is the list the actions route takes.
  */
 export default {
 	name: 'PageActionsEditor',
@@ -79,13 +117,91 @@ export default {
 		},
 	},
 	emits: ['update:modelValue'],
+	data() {
+		return {
+			// columns per node relation id, loaded when an action names the node
+			columnsByNodeRel: {},
+		}
+	},
 	computed: {
+		...mapState(useTablesStore, ['getTable', 'getView']),
+		kindOptions() {
+			return [
+				{ kind: 'open_page', label: t('tables', 'Open a page') },
+				{ kind: 'set_value', label: t('tables', 'Set a value') },
+				{ kind: 'create_row', label: t('tables', 'Add a row') },
+			]
+		},
+		nodeOptions() {
+			return Object.values(this.context?.nodes ?? {}).map(node => {
+				const element = node.node_type === NODE_TYPE_TABLE ? this.getTable(node.node_id) : this.getView(node.node_id)
+				return { nodeRelId: node.id, label: element?.title ?? t('tables', 'Table or view {id}', { id: node.node_id }) }
+			})
+		},
 		pageOptions() {
 			return contextPages(this.context).map(page => ({ slug: page.slug, label: pageTitle(page) }))
 		},
 	},
+	watch: {
+		modelValue: {
+			handler(actions) {
+				actions.forEach(action => this.loadColumns(action.settings?.nodeRelId))
+			},
+			immediate: true,
+		},
+	},
 	methods: {
 		t,
+		...mapActions(useDataStore, ['getColumnsFromBE']),
+		kindOption(kind) {
+			return this.kindOptions.find(option => option.kind === kind) ?? null
+		},
+		nodeOption(nodeRelId) {
+			return this.nodeOptions.find(option => option.nodeRelId === nodeRelId) ?? null
+		},
+		columnOptions(nodeRelId) {
+			return (this.columnsByNodeRel[nodeRelId] ?? []).map(column => ({ columnId: column.id, label: column.title, type: column.type }))
+		},
+		columnOption(nodeRelId, columnId) {
+			return this.columnOptions(nodeRelId).find(option => option.columnId === columnId) ?? null
+		},
+		columnType(nodeRelId, columnId) {
+			return this.columnOption(nodeRelId, columnId)?.type ?? null
+		},
+		valueText(value) {
+			return value === null || value === undefined ? '' : String(value)
+		},
+		// A number column stores a number, every other column the text as typed; empty clears the cell
+		parseValue(nodeRelId, columnId, text) {
+			if (text === '') {
+				return null
+			}
+			return this.columnType(nodeRelId, columnId) === 'number' && !Number.isNaN(Number(text)) ? Number(text) : text
+		},
+		async loadColumns(nodeRelId) {
+			const node = this.context?.nodes?.[nodeRelId]
+			if (!node || this.columnsByNodeRel[nodeRelId]) {
+				return
+			}
+			this.columnsByNodeRel[nodeRelId] = []
+			const columns = node.node_type === NODE_TYPE_TABLE
+				? await this.getColumnsFromBE({ tableId: node.node_id })
+				: await this.getColumnsFromBE({ viewId: node.node_id })
+			this.columnsByNodeRel[nodeRelId] = columns ?? []
+		},
+		changeKind(index, kind) {
+			const firstNode = this.nodeOptions[0]?.nodeRelId
+			const settings = {
+				open_page: { page: this.pageOptions[0]?.slug },
+				set_value: { nodeRelId: firstNode, columnId: null, value: null },
+				create_row: { nodeRelId: firstNode, values: [], page: null },
+			}[kind]
+			this.change(index, { kind, settings })
+		},
+		changeNode(index, nodeRelId) {
+			const action = this.modelValue[index]
+			this.changeSettings(index, action.kind === 'set_value' ? { nodeRelId, columnId: null, value: null } : { nodeRelId, values: [] })
+		},
 		pageOption(slug) {
 			return this.pageOptions.find(option => option.slug === slug) ?? null
 		},
@@ -130,6 +246,7 @@ export default {
 	}
 
 	&__label,
+	&__kind,
 	&__page {
 		flex: 1 1 200px;
 		min-width: 0;
