@@ -53,3 +53,23 @@ Nextcloud 35.0.4 on PostgreSQL 16 and on MariaDB 10.11, each with APCu and PHP-F
 | import of 10,000 rows | about 150 s, once | 106 s, once | |
 
 On MariaDB the filtered, sorted page is over its target.
+
+## Round 1, 27 December 2026: the search index
+
+The same set-up on PostgreSQL 16, `proto/base` with this branch at e07f6e4, a freshly seeded table. The read cases ran once with the table unindexed (the seed's state), then `occ tables:search:reindex` built the index and every case ran again. Median in ms.
+
+| Case | Unindexed | Indexed | Target |
+|---|---|---|---|
+| page | 180 | 199 | 500 |
+| count | 109 | 103 | 300 |
+| page-unfiltered | 90 | 82 | |
+| filter-selection | 95 | 98 | |
+| search, `charlie` (matches 94,736 rows) | 1,668 | 203 | |
+| search, `4242` (matches a handful) | 1,521 | 78 | |
+| create | 60 | 62 to 74 | |
+| update | 58 | 61 to 69 | |
+| import of 10,000 rows | about 150 s in round 0 | 236 s, once | |
+
+Building the index for 100,000 rows took 163 s in one `occ` run and wrote 11.75 million index rows (about 117 per row, 1.8 GB with its indexes). The import of 10,000 rows added 1.46 million more. The indexed search and the cell scan returned the same total and the same first rows.
+
+The search case of round 0 (3,089 ms) and the unindexed search here (1,668 ms) differ on what should be the same stack; the cell scan is sensitive to what PostgreSQL holds in memory, so compare search rounds only within one run.
