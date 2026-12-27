@@ -92,6 +92,40 @@ test.describe('Container widget', () => {
 		await expect(page.getByText('Inside the group')).toHaveCount(0)
 	})
 
+	test('Moving a container that holds a widget takes the widget along', async ({ userPage: { page, user } }) => {
+		const { contextId, pageId } = await createApplicationWithPage(page.request, user, 'move container app')
+		const saved = await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'container', title: 'Group', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 8, settings: {} },
+					{ type: 'text', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 2, settings: { text: 'Inside the group' }, parentIndex: 0 },
+				],
+			},
+		})
+		expect(saved.ok()).toBe(true)
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		const container = page.locator('[data-cy="containerWidget"]')
+		await expect(container.getByText('Inside the group')).toBeVisible({ timeout: 30000 })
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.getByRole('button', { name: 'Actions for Group' }).click()
+		await page.getByRole('menuitem', { name: 'Move down' }).click()
+		await page.locator('[data-cy="gridPageSave"]').click()
+		await expect(page.getByText('Page saved')).toBeVisible()
+
+		const read = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${pageId}?format=json` })
+		const widgets = (await read.json()).ocs.data.widgets as Array<{ id: number, type: string, gridY: number, parentId: number | null }>
+		const group = widgets.find(widget => widget.type === 'container')
+		const child = widgets.find(widget => widget.type === 'text')
+		expect(group?.gridY).toBe(1)
+		expect(child?.parentId).toBe(group?.id)
+		expect(child?.gridY).toBe(0)
+		await expect(container.getByText('Inside the group')).toBeVisible()
+	})
+
 	test('A container in a container is refused', async ({ userPage: { page, user } }) => {
 		const { contextId, pageId } = await createApplicationWithPage(page.request, user, 'nested container app')
 		const nested = await page.request.fetch(`${API}/contexts/${contextId}/pages/${pageId}?format=json`, {
