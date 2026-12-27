@@ -133,6 +133,9 @@ export default {
 
 	mixins: [exportTableMixin],
 
+	inject: {
+		serverPaging: { default: false },
+	},
 	props: {
 		rows: {
 			type: Array,
@@ -266,6 +269,7 @@ export default {
 				canHideColumns: this.canHideColumns,
 				canFilter: this.canFilter,
 				showActions: this.showActions,
+				showPagination: !this.serverPaging,
 			}
 		},
 		parsedColumns() {
