@@ -13,6 +13,7 @@ use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\PageActions;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
@@ -298,6 +299,24 @@ class WidgetServiceTest extends DatabaseTestCase {
 	/**
 	 * @return array{gridX: int, gridY: int, gridWidth: int, gridHeight: int}
 	 */
+	public function testRewriteActionsSavesOnlyTheWidgetsWhoseActionsChanged(): void {
+		$opening = $this->insert($this->page, 'text', 'Opens two', $this->position(0, 0, 6, 2), ['text' => 'A'], null);
+		$other = $this->insert($this->page, 'text', 'Opens one', $this->position(0, 2, 6, 2), ['text' => 'B'], null);
+		$elsewhere = $this->insert($this->otherPage, 'text', 'Elsewhere', $this->position(0, 0, 6, 2), ['text' => 'C'], null);
+		$mapper = new WidgetMapper($this->connectionAdapter);
+		foreach ([[$opening, 'two'], [$other, 'one'], [$elsewhere, 'two']] as [$widget, $slug]) {
+			$widget->setActionsList([['id' => 'go', 'label' => 'Go', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => $slug]]]);
+			$mapper->update($widget);
+		}
+
+		$this->service->rewriteActions([$this->page], static fn (array $actions): ?array => PageActions::withoutPage($actions, 'two'));
+
+		$this->assertNull($mapper->findById($opening->getId())->getActionsList());
+		$this->assertSame('one', $mapper->findById($other->getId())->getActionsList()[0]['settings']['page']);
+		$this->assertSame('two', $mapper->findById($elsewhere->getId())->getActionsList()[0]['settings']['page']);
+		$this->assertSame([$other->getId()], array_map(static fn (Widget $w): int => $w->getId(), $mapper->findWithActions([$this->page])));
+	}
+
 	private function position(int $x, int $y, int $width, int $height): array {
 		return ['gridX' => $x, 'gridY' => $y, 'gridWidth' => $width, 'gridHeight' => $height];
 	}

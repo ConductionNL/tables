@@ -13,6 +13,7 @@ use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\PageActions;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCP\DB\Exception;
@@ -25,6 +26,7 @@ use OCP\IDBConnection;
  *
  * @psalm-import-type TablesWidgetSettingValue from Widget
  * @psalm-import-type TablesWidget from ResponseDefinitions
+ * @psalm-import-type TablesPageAction from PageActions
  */
 class WidgetService {
 	use \OCP\AppFramework\Db\TTransactional;
@@ -64,6 +66,31 @@ class WidgetService {
 			];
 		}
 		return $byPage;
+	}
+
+	/**
+	 * Rewrites the actions of the widgets on the given pages or, for null, on every page,
+	 * and saves the widgets whose actions changed.
+	 *
+	 * @param int[]|null $pageIds
+	 * @param \Closure(list<TablesPageAction>): (list<TablesPageAction>|null) $rewrite
+	 * @throws Exception
+	 */
+	public function rewriteActions(?array $pageIds, \Closure $rewrite): void {
+		if ($pageIds === []) {
+			return;
+		}
+		foreach ($this->widgetMapper->findWithActions($pageIds) as $widget) {
+			$actions = $widget->getActionsList();
+			if ($actions === null) {
+				continue;
+			}
+			$left = $rewrite($actions);
+			if ($left !== $actions) {
+				$widget->setActionsList($left);
+				$this->widgetMapper->update($widget);
+			}
+		}
 	}
 
 	/**

@@ -24,6 +24,7 @@ use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\ViewService;
+use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Validation\ColumnDtoValidator;
 use OCP\BackgroundJob\IJobList;
 use OCP\IL10N;
@@ -35,6 +36,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 	private ColumnMapper&MockObject $mapper;
 	private AuditLogServiceInterface&MockObject $auditLogService;
 	private PageMapper&MockObject $pageMapper;
+	private WidgetService&MockObject $widgetService;
 	private ColumnService $service;
 
 	protected function setUp(): void {
@@ -63,6 +65,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			$this->auditLogService,
 			$this->createMock(IJobList::class),
 			$this->pageMapper = $this->createMock(PageMapper::class),
+			$this->widgetService = $this->createMock(WidgetService::class),
 		);
 
 		$column = new Column();
@@ -100,6 +103,10 @@ final class ColumnServiceAuditLogTest extends TestCase {
 		$this->pageMapper->method('findWithActions')->willReturn([$page]);
 		$this->pageMapper->expects($this->once())->method('update')->with($page)->willReturnArgument(0);
 
+		$this->widgetService->expects($this->once())->method('rewriteActions')->with(null, $this->callback(
+			static fn (\Closure $rewrite): bool => $rewrite([['id' => 'done', 'label' => 'Done', 'icon' => null, 'kind' => 'set_value', 'settings' => ['nodeRelId' => 1, 'columnId' => 9, 'value' => 'done']]]) === null,
+		));
+
 		$this->service->delete(9, false, 'alice');
 
 		$this->assertSame(['add'], array_column($page->getActionsList(), 'id'));
@@ -108,6 +115,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 
 	public function testDeleteTogetherWithTableLeavesPageActionsToTheNodeCleanup(): void {
 		$this->pageMapper->expects($this->never())->method('findWithActions');
+		$this->widgetService->expects($this->never())->method('rewriteActions');
 
 		$this->service->delete(9, true, 'alice');
 	}

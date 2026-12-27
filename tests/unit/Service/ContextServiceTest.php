@@ -798,8 +798,15 @@ final class ContextServiceTest extends TestCase {
 		$untouched->setActionsList([
 			['id' => 'report', 'label' => 'Report', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'report']],
 		]);
-		$this->pageMapper->method('findByContextId')->with(7)->willReturn([$writing, new Page(), $untouched]);
+		$empty = new Page();
+		foreach ([61 => $writing, 62 => $empty, 63 => $untouched] as $id => $page) {
+			$page->setId($id);
+		}
+		$this->pageMapper->method('findByContextId')->with(7)->willReturn([$writing, $empty, $untouched]);
 		$this->pageMapper->expects($this->once())->method('update')->with($writing)->willReturnArgument(0);
+		$this->widgetService->expects($this->once())->method('rewriteActions')->with([61, 62, 63], $this->callback(
+			static fn (\Closure $rewrite): bool => $rewrite([['id' => 'done', 'label' => 'Done', 'icon' => null, 'kind' => 'set_value', 'settings' => ['nodeRelId' => 101, 'columnId' => 5, 'value' => 'done']]]) === null,
+		));
 
 		$remove($this->service);
 

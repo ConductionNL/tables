@@ -465,6 +465,9 @@ class PageServiceTest extends TestCase {
 		$untouched = $this->page(9, Page::TYPE_GRID, 'other', 'Other');
 		$this->pageMapper->method('findByContextId')->with(7)->willReturn([$start, $untouched]);
 		$this->pageMapper->expects($this->once())->method('update')->with($start);
+		$this->widgetService->expects($this->once())->method('rewriteActions')->with([$start->getId(), 9], $this->callback(
+			static fn (\Closure $rewrite): bool => $rewrite([['id' => 'open', 'label' => 'Overview', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'overview']]]) === null,
+		));
 
 		$this->service->delete(7, self::GRID_PAGE);
 

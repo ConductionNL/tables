@@ -531,7 +531,7 @@ class ContextService {
 	}
 
 	/**
-	 * Removes the set value and create row actions of the applications' pages that write
+	 * Removes the set value and create row actions of the applications' pages and widgets that write
 	 * to one of the given tables or views.
 	 *
 	 * @param list<int> $contextIds
@@ -542,8 +542,10 @@ class ContextService {
 		if ($nodeRelIds === []) {
 			return;
 		}
+		$pageIds = [];
 		foreach (array_unique($contextIds) as $contextId) {
 			foreach ($this->pageMapper->findByContextId($contextId) as $page) {
+				$pageIds[] = $page->getId();
 				$actions = $page->getActionsList();
 				if ($actions === null) {
 					continue;
@@ -555,6 +557,10 @@ class ContextService {
 				}
 			}
 		}
+		$this->widgetService->rewriteActions(
+			$pageIds,
+			static fn (array $actions): ?array => PageActions::withoutNodeRels($actions, $nodeRelIds),
+		);
 	}
 
 	/**

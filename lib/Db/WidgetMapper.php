@@ -124,4 +124,29 @@ class WidgetMapper extends QBMapper {
 			$qb->executeStatement();
 		}
 	}
+
+	/**
+	 * The widgets that carry actions, on the given pages or, for null, on every page.
+	 *
+	 * @param int[]|null $pageIds
+	 * @return list<Widget>
+	 * @throws Exception
+	 */
+	public function findWithActions(?array $pageIds = null): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->isNotNull('actions'))
+			->orderBy('id');
+		if ($pageIds === null) {
+			return $this->findEntities($qb);
+		}
+		$qb->andWhere($qb->expr()->in('page_id', $qb->createParameter('pageIds')));
+		$results = [];
+		foreach (array_chunk($pageIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('pageIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$results[] = $this->findEntities($qb);
+		}
+		return array_merge(...$results);
+	}
 }

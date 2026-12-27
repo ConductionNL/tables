@@ -197,13 +197,14 @@ class PageService {
 	}
 
 	/**
-	 * Removes the actions of the other pages that open a page being deleted; a create row
+	 * Removes the actions of the other pages and their widgets that open a page being deleted; a create row
 	 * action that opened it keeps adding its row.
 	 *
 	 * @throws Exception
 	 */
 	private function removeActionsOpening(int $contextId, string $slug): void {
-		foreach ($this->pageMapper->findByContextId($contextId) as $other) {
+		$pages = $this->pageMapper->findByContextId($contextId);
+		foreach ($pages as $other) {
 			$actions = $other->getActionsList();
 			if ($actions === null) {
 				continue;
@@ -214,6 +215,10 @@ class PageService {
 				$this->pageMapper->update($other);
 			}
 		}
+		$this->widgetService->rewriteActions(
+			array_map(static fn (Page $other): int => $other->getId(), $pages),
+			static fn (array $actions): ?array => PageActions::withoutPage($actions, $slug),
+		);
 	}
 
 	/**

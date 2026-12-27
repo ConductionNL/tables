@@ -63,6 +63,7 @@ class ColumnService extends SuperService {
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly IJobList $jobList,
 		private readonly PageMapper $pageMapper,
+		private readonly WidgetService $widgetService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -736,7 +737,7 @@ class ColumnService extends SuperService {
 	}
 
 	/**
-	 * Removes a deleted column from the page actions that write to it.
+	 * Removes a deleted column from the page and widget actions that write to it.
 	 *
 	 * @throws InternalError
 	 */
@@ -753,6 +754,7 @@ class ColumnService extends SuperService {
 					$this->pageMapper->update($page);
 				}
 			}
+			$this->widgetService->rewriteActions(null, static fn (array $actions): ?array => PageActions::withoutColumn($actions, $columnId));
 		} catch (\OCP\DB\Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
