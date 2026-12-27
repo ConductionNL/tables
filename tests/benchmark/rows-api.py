@@ -229,6 +229,17 @@ def run(client, args):
 		"filter-selection": lambda: client.call("GET", listing, query={f"filter[{selection}]": "3", "limit": "50"}),
 		"search": lambda: client.call("GET", listing, query={"search": "charlie", "limit": "50"}),
 	}
+	aggregate = f"/api/2/tables/{table}/aggregate"
+	if client.call("GET", aggregate)[0] == 200:
+		# One count per option is what a grouped count costs over this endpoint: it has no group-by.
+		def grouped_count():
+			calls = [client.call("GET", aggregate, query={f"filter[{selection}]": str(option)}) for option in range(1, len(SELECTION_OPTIONS) + 1)]
+			return max(c[0] for c in calls), sum(c[1] for c in calls), [c[2] for c in calls]
+		cases["grouped-count"] = grouped_count
+		sum_filter = {"aggregate": "sum", "field": str(number), f"filter[{selection}]": "3", f"filter[{text}][contains]": "bravo"}
+		cases["sum"] = lambda: client.call("GET", aggregate, query=sum_filter)
+	else:
+		print(f"{'grouped-count':17} skipped: no aggregate endpoint on this branch", flush=True)
 	results = {}
 	status, _, payload = cases["count"]()
 	print(f"{'filter matches':17} {data_of(status, payload, 'count')['total']} of {data_of(*client.call('GET', listing, query={'limit': '1'})[::2], 'total')['total']} rows", flush=True)

@@ -34,8 +34,10 @@ The command marks the table indexed, so from then on the search case reads the i
 | search | one word; without the search index after the seed, with it after `tables:search:reindex` | |
 | create, update | one row through `api/2` | before and after an index change |
 | import | CSV of 10,000 rows through `api/1/import/table` | before and after an index change |
+| grouped-count | one `aggregate` count per option of a selection column (8 requests, one after the other), summed | 1 s |
+| sum | `aggregate=sum` of a number column under a selection and a text filter (about 830 rows) | |
 
-The grouped count on a selection column (target 1 s) and opening an application with 10 menu items (target 1 s to the first page) are not cases yet: the rows API has no grouped count, and the second needs a seeded application.
+The grouped count and the sum need the `api/2/tables/{id}/aggregate` endpoint of `proto/3431-stat-widgets`; on a branch without it the script skips them. That endpoint has no group-by, so the grouped count is one count per option. Opening an application with 10 menu items (target 1 s to the first page) is not a case yet: it needs a seeded application.
 
 ## Round 0, 27 December 2026
 
@@ -73,3 +75,14 @@ The same set-up on PostgreSQL 16, `proto/base` with this branch at e07f6e4, a fr
 Building the index for 100,000 rows took 163 s in one `occ` run and wrote 11.75 million index rows (about 117 per row, 1.8 GB with its indexes). The import of 10,000 rows added 1.46 million more. The indexed search and the cell scan returned the same total and the same first rows.
 
 The search case of round 0 (3,089 ms) and the unindexed search here (1,668 ms) differ on what should be the same stack; the cell scan is sensitive to what PostgreSQL holds in memory, so compare search rounds only within one run.
+
+## Round 2, 27 December 2026: the aggregate endpoint
+
+The same PostgreSQL stack with the app at `proto/3431-stat-widgets` (dd02583), the indexed table of round 1, which by now holds 110,035 rows after the import. Median in ms.
+
+| Case | Median | Target |
+|---|---|---|
+| grouped-count (8 counts) | 769 | 1,000 |
+| sum (834 rows) | 403 | |
+
+A single count is 88 ms warm and about 840 ms on the first call after a restart. The sum reads the rows it adds up: it refuses more than 10,000 of them (400, "A sum reads at most 10000 rows; narrow the filter."), so a sum under the round's text filter alone (16,668 rows) cannot be asked, and 834 rows already take 403 ms. Its value comes back as a float with rounding noise (416517.879999999).
