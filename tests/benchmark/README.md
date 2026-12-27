@@ -6,7 +6,7 @@
 # once: create the table through the API, write the rows with the database client
 python3 tests/benchmark/rows-api.py seed --base http://127.0.0.1:8080 --password-file app-password.txt \
     --sql-command "psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U nextcloud nextcloud"
-# MariaDB: --dialect mysql --sql-command "mysql nextcloud"
+# MariaDB: --dialect mysql --sql-command "mariadb nextcloud"
 
 # each round: the read cases, a single create and update, and a CSV import of 10k rows
 python3 tests/benchmark/rows-api.py run --base http://127.0.0.1:8080 --password-file app-password.txt \
@@ -31,17 +31,17 @@ The grouped count on a selection column (target 1 s) and opening an application 
 
 ## Round 0, 27 December 2026
 
-Nextcloud 35.0.4, PostgreSQL 16, APCu, PHP-FPM 8.4 (20 workers) behind nginx, Xdebug off, `proto/base` at f8116c6.
+Nextcloud 35.0.4 on PostgreSQL 16 and on MariaDB 10.11, each with APCu and PHP-FPM 8.4 (20 workers) behind nginx, Xdebug off, `proto/base` at f8116c6. Median in ms; the filter matched 16,668 of 100,000 rows on both.
 
-| Case | Median |
-|---|---|
-| page | 153 ms |
-| count | 105 ms |
-| page-unfiltered | 91 ms |
-| filter-selection | 110 ms |
-| search | 3,089 ms |
-| create | 56 ms |
-| update | 53 ms |
-| import of 10,000 rows | about 150 s, once |
+| Case | PostgreSQL 16 | MariaDB 10.11 | Target |
+|---|---|---|---|
+| page | 153 | 620 | 500 |
+| count | 105 | 241 | 300 |
+| page-unfiltered | 91 | 49 | |
+| filter-selection | 110 | 235 | |
+| search | 3,089 | 1,161 | |
+| create | 56 | 29 | |
+| update | 53 | 29 | |
+| import of 10,000 rows | about 150 s, once | 106 s, once | |
 
-MariaDB not run yet.
+On MariaDB the filtered, sorted page is over its target.

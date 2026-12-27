@@ -189,7 +189,7 @@ def mysql_seed_sql(prefix, table_id, columns, rows, user):
 	words = "ELT({}, " + ",".join(f"'{w}'" for w in WORDS) + ")"
 	series = f"(SELECT id, created_at, ROW_NUMBER() OVER (ORDER BY id) AS n FROM {prefix}tables_row_sleeves WHERE table_id = {table_id}) r"
 	return (
-		"SET SESSION cte_max_recursion_depth = 10000000;\nSTART TRANSACTION;\n"
+		"SET SESSION max_recursive_iterations = 10000000;\nSTART TRANSACTION;\n"
 		f"INSERT INTO {prefix}tables_row_sleeves (table_id, created_by, created_at, last_edit_by, last_edit_at, uuid) "
 		f"WITH RECURSIVE g(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < {rows}) "
 		f"SELECT {table_id}, '{user}', NOW() - INTERVAL n MINUTE, '{user}', NOW(), UUID() FROM g;\n"
