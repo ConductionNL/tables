@@ -264,7 +264,7 @@ class PageService {
 			if ($input->nodeRelId !== null && !isset($nodes[$input->nodeRelId])) {
 				throw new BadRequestError('The source of widget ' . $index . ' must be {nodeRelId} of a table or view of this application.');
 			}
-			$this->validateLinks($index, $input->settings, $contextId, $nodes);
+			$this->validateLinks($index, $input->type, $input->settings, $contextId, $nodes);
 			$inputs[] = $input;
 		}
 		$inputs = GridWidgetTypes::resolveParents($inputs);
@@ -273,26 +273,23 @@ class PageService {
 	}
 
 	/**
-	 * Refuses a link setting whose page, table or view is not part of the application.
+	 * Refuses a link whose page, table or view is not part of the application.
 	 *
 	 * @param array<string, mixed> $settings
 	 * @param array<array-key, array<string, mixed>> $nodes
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function validateLinks(int $index, array $settings, int $contextId, array $nodes): void {
-		foreach ($settings as $name => $value) {
-			if (!is_array($value) || !isset($value['kind'], $value['target'])) {
-				continue;
-			}
-			$isPart = match ($value['kind']) {
-				'page' => $this->hasPage($contextId, (string)$value['target']),
-				'table' => $this->hasNode($nodes, Application::NODE_TYPE_TABLE, (int)$value['target']),
-				'view' => $this->hasNode($nodes, Application::NODE_TYPE_VIEW, (int)$value['target']),
+	private function validateLinks(int $index, string $type, array $settings, int $contextId, array $nodes): void {
+		foreach (GridWidgetTypes::linksOf($this->gridWidgetTypes->get($type)['settings'], $settings) as $link) {
+			$isPart = match ($link['kind']) {
+				'page' => $this->hasPage($contextId, $link['target']),
+				'table' => $this->hasNode($nodes, Application::NODE_TYPE_TABLE, (int)$link['target']),
+				'view' => $this->hasNode($nodes, Application::NODE_TYPE_VIEW, (int)$link['target']),
 				default => true,
 			};
 			if (!$isPart) {
-				throw new BadRequestError('Setting ' . $name . ' of widget ' . $index . ' links to a ' . $value['kind'] . ' that is not part of this application.');
+				throw new BadRequestError('Widget ' . $index . ' links to a ' . $link['kind'] . ' that is not part of this application.');
 			}
 		}
 	}

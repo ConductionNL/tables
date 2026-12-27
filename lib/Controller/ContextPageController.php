@@ -32,6 +32,7 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesPage from ResponseDefinitions
  * @psalm-import-type TablesWidgetType from ResponseDefinitions
  * @psalm-import-type TablesWidgetInput from ResponseDefinitions
+ * @psalm-import-type TablesWidgetLink from ResponseDefinitions
  */
 class ContextPageController extends AOCSController {
 	public function __construct(
@@ -231,8 +232,8 @@ class ContextPageController extends AOCSController {
 
 	/**
 	 * The page as this user may see it. Someone who cannot manage the application does not
-	 * get a link widget to a table or view they cannot read, so its id and title stay
-	 * hidden. A manager gets every widget: a save replaces the widgets of a page, so a
+	 * get a link to a table or view they cannot read, so its id and title stay hidden:
+	 * a link widget is left out, a links widget loses that item. A manager gets every widget: a save replaces the widgets of a page, so a
 	 * widget left out of what they loaded would be deleted by their next save.
 	 *
 	 * @psalm-param TablesPage $page
@@ -242,15 +243,34 @@ class ContextPageController extends AOCSController {
 		if (!is_array($page['widgets'] ?? null) || $this->permissionsService->canManageContextById($contextId, $this->userId)) {
 			return $page;
 		}
-		$page['widgets'] = array_values(array_filter($page['widgets'], function (mixed $widget): bool {
-			$link = is_array($widget) && ($widget['type'] ?? null) === GridWidgetTypes::TYPE_LINK ? ($widget['settings']['link'] ?? null) : null;
-			if (!is_array($link) || !in_array($link['kind'] ?? null, ['table', 'view'], true)) {
-				return true;
+		$types = $this->gridWidgetTypes->all();
+		$widgets = [];
+		foreach ($page['widgets'] as $widget) {
+			$type = is_array($widget) ? ($widget['type'] ?? null) : null;
+			if (!is_string($type) || !isset($types[$type]) || !is_array($widget['settings'] ?? null)) {
+				$widgets[] = $widget;
+				continue;
 			}
-			$target = $link['target'] ?? null;
-			return (is_int($target) || is_string($target) && ctype_digit($target))
-				&& $this->permissionsService->canReadRowsByElementId((int)$target, $link['kind'], $this->userId);
-		}));
+			$schema = (array)$types[$type]['settings'];
+			$readable = GridWidgetTypes::mapLinks($schema, $widget['settings'], fn (array $link): array => $this->canOpen($link) ? $link : []);
+			if ($type === GridWidgetTypes::TYPE_LINK && ($readable['link'] ?? []) === []) {
+				continue;
+			}
+			$widget['settings'] = $readable;
+			$widgets[] = $widget;
+		}
+		$page['widgets'] = $widgets;
 		return $page;
+	}
+
+	/**
+	 * @psalm-param TablesWidgetLink $link
+	 */
+	private function canOpen(array $link): bool {
+		if ($link['kind'] !== 'table' && $link['kind'] !== 'view') {
+			return true;
+		}
+		return ctype_digit($link['target'])
+			&& $this->permissionsService->canReadRowsByElementId((int)$link['target'], $link['kind'], $this->userId);
 	}
 }

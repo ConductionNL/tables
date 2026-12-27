@@ -80,6 +80,40 @@ class ContextPageControllerTest extends TestCase {
 	}
 
 	/**
+	 * @dataProvider listViewers
+	 * @param list<string> $expected
+	 */
+	public function testALinksWidgetLosesTheItemsAReaderCannotOpen(bool $manager, array $expected): void {
+		$item = static fn (string $label, string $kind, string $target): array => ['label' => $label, 'link' => ['kind' => $kind, 'target' => $target]];
+		$page = ['id' => 2, 'contextId' => 7, 'pageType' => 'grid', 'slug' => 'overview', 'title' => 'Overview', 'icon' => null, 'description' => null, 'widgets' => [
+			['type' => 'links', 'settings' => ['heading' => 'Go to', 'items' => [
+				$item('Tasks', 'table', '5'),
+				$item('Hidden', 'view', '9'),
+				$item('Site', 'url', 'https://example.com'),
+			]]],
+		]];
+		$this->pageService->method('find')->willReturn($page);
+		$this->permissionsService->method('canManageContextById')->with(7, 'alice')->willReturn($manager);
+		$this->permissionsService->method('canReadRowsByElementId')->willReturnCallback(static fn (int $id, string $kind, ?string $userId): bool => $kind === 'table' && $id === 5 && $userId === 'alice');
+
+		$widgets = $this->controller->show(7, 2)->getData()['widgets'];
+
+		$this->assertCount(1, $widgets);
+		$this->assertSame('Go to', $widgets[0]['settings']['heading']);
+		$this->assertSame($expected, array_column($widgets[0]['settings']['items'], 'label'));
+	}
+
+	/**
+	 * @return array<string, array{0: bool, 1: list<string>}>
+	 */
+	public static function listViewers(): array {
+		return [
+			'a reader keeps the items they can open' => [false, ['Tasks', 'Site']],
+			'a manager keeps every item, so a save keeps them' => [true, ['Tasks', 'Hidden', 'Site']],
+		];
+	}
+
+	/**
 	 * @return array<string, array{0: string, 1: list<mixed>, 2: \Closure(ContextPageController): DataResponse}>
 	 */
 	public static function endpoints(): array {
@@ -144,7 +178,7 @@ class ContextPageControllerTest extends TestCase {
 	public function testWidgetTypesListsEveryType(): void {
 		$response = $this->controller->widgetTypes();
 
-		$this->assertSame(['header', 'text', 'data', 'tables', 'tabs', 'link'], array_column($response->getData(), 'type'));
+		$this->assertSame(['header', 'text', 'data', 'tables', 'tabs', 'link', 'links'], array_column($response->getData(), 'type'));
 		$this->assertSame('{}', json_encode($response->getData()[2]['settings']), 'a type without settings has an empty object');
 		$this->assertIsArray($response->getData()[0]['settings']);
 	}

@@ -319,6 +319,18 @@ class PageServiceTest extends TestCase {
 		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::link('table', '3'), self::link('page', 'overview'), self::link('url', 'https://example.org')], 4);
 	}
 
+	public function testAnItemOfALinksWidgetOutsideTheApplicationIsRefused(): void {
+		$this->pageMapper->method('findBySlug')->willThrowException(new DoesNotExistException('Page does not exist'));
+		$this->widgetService->expects($this->never())->method('syncPage');
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget 0 links to a table that is not part of this application');
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::widget(['type' => 'links', 'gridWidth' => 4, 'gridHeight' => 4, 'settings' => ['items' => [
+			['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => '3']],
+			['label' => 'Elsewhere', 'link' => ['kind' => 'table', 'target' => '99']],
+		]]])], 4);
+	}
+
 	/**
 	 * @dataProvider linksOutsideTheApplication
 	 */
