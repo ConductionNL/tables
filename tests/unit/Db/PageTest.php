@@ -58,7 +58,21 @@ class PageTest extends DatabaseTestCase {
 			'description' => 'Open tasks by team',
 			'version' => 0,
 			'nodeRelId' => null,
+			'listSettings' => null,
 		], $this->load($page->getId())->jsonSerialize());
+	}
+
+	public function testATablePageKeepsItsListSettings(): void {
+		$page = new Page();
+		$page->setContextId(self::CONTEXT);
+		$page->setPageType(Page::TYPE_GRID);
+		$page->setSlug('cases');
+		$settings = ['columns' => [7, 5], 'sort' => [['columnId' => 5, 'mode' => 'DESC']], 'quickFilters' => [7], 'opensDetail' => false];
+		$page->setListSettingsList($settings);
+		$page = $this->mapper->insert($page);
+
+		$this->assertSame($settings, $this->load($page->getId())->getListSettingsList());
+		$this->assertSame($settings, $this->load($page->getId())->jsonSerialize()['listSettings']);
 	}
 
 	public function testADetailPageKeepsItsTableUntilTheNodeIsCleared(): void {

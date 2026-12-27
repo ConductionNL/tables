@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Helper\PageListSettings;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\Entity;
 
@@ -28,6 +29,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setVersion(int $value): void
  * @method getNodeRelId(): ?int
  * @method setNodeRelId(?int $value): void
+ * @method getListSettings(): ?string
+ * @method setListSettings(?string $value): void
  */
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
@@ -45,12 +48,29 @@ class Page extends Entity implements \JsonSerializable {
 	protected ?int $version = null;
 	/** The table node of the application a detail page shows one row of; null on other pages and once that node is gone */
 	protected ?int $nodeRelId = null;
+	/** How a table or view page lists its rows, as JSON text; null for the view's own list */
+	protected ?string $listSettings = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
 		$this->addType('contextId', 'integer');
 		$this->addType('version', 'integer');
 		$this->addType('nodeRelId', 'integer');
+	}
+
+	/**
+	 * @return array{columns: list<int>, sort: list<array{columnId: int, mode: 'ASC'|'DESC'}>, quickFilters: list<int>, opensDetail: bool}|null
+	 */
+	public function getListSettingsList(): ?array {
+		return PageListSettings::decode($this->getListSettings());
+	}
+
+	/**
+	 * @param array{columns: list<int>, sort: list<array{columnId: int, mode: 'ASC'|'DESC'}>, quickFilters: list<int>, opensDetail: bool}|null $settings
+	 * @throws \JsonException
+	 */
+	public function setListSettingsList(?array $settings): void {
+		$this->setListSettings(PageListSettings::encode($settings));
 	}
 
 	/**
@@ -71,6 +91,7 @@ class Page extends Entity implements \JsonSerializable {
 			'description' => $this->getDescription(),
 			'version' => (int)$this->getVersion(),
 			'nodeRelId' => $this->getNodeRelId(),
+			'listSettings' => $this->getListSettingsList(),
 		];
 	}
 }
