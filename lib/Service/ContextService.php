@@ -25,6 +25,7 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -54,6 +55,9 @@ use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use Psr\Log\LoggerInterface;
 
+/**
+ * @psalm-import-type TablesPageAction from PageActions
+ */
 class ContextService {
 	/** The most pages a scheme import brings; the rest are skipped. */
 	public const MAX_SCHEME_PAGES = 50;
@@ -820,6 +824,8 @@ class ContextService {
 		$importedSlugs = [];
 		/** @var list<array{Page, mixed}> $pagesWithActions */
 		$pagesWithActions = [];
+		/** @var list<list<array{Widget, mixed}>> $widgetsWithActions */
+		$widgetsWithActions = [];
 		$pages = $this->importablePages(is_array($context['pages'] ?? null) ? $context['pages'] : []);
 		$slugs = $this->importedPageSlugs($pages);
 		$startPageId = null;
@@ -876,10 +882,10 @@ class ContextService {
 			if (count($widgets) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 				$this->logger->warning('Skipping ' . (count($widgets) - GridWidgetTypes::MAX_WIDGETS_PER_PAGE) . ' imported widgets: a page holds at most ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . '.');
 			}
-			$this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap);
+			$widgetsWithActions[] = $this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap);
 		}
 
-		$this->importPageActions($pagesWithActions, $importedSlugs);
+		$this->importPageActions($pagesWithActions, array_merge(...$widgetsWithActions), $importedSlugs);
 
 		if ($startPageId === null) {
 			$this->logger->warning('An imported application had no start page; it gets a new one.');
@@ -1192,11 +1198,13 @@ class ContextService {
 	 *
 	 * @param list<mixed> $widgets
 	 * @param array<array-key, ContextNodeRelation> $nodeRelMap new node relations by exported id
+	 * @return list<array{Widget, mixed}> the imported widgets with their exported actions
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
-	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap): void {
+	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap): array {
 		$inputs = [];
+		$exportedActions = [];
 		foreach ($widgets as $index => $widgetArr) {
 			try {
 				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->prepareImportedWidget($widgetArr) : $widgetArr);
@@ -1206,8 +1214,16 @@ class ContextService {
 			}
 			$newNodeRel = $input->nodeRelId !== null ? ($nodeRelMap[$input->nodeRelId] ?? null) : null;
 			$inputs[] = $input->withNodeRelId($newNodeRel?->getId());
+			$exportedActions[] = is_array($widgetArr) ? ($widgetArr['actions'] ?? null) : null;
 		}
-		$this->widgetService->insertAll($pageId, $this->placeImportedWidgets($inputs));
+		$saved = $this->widgetService->insertAll($pageId, $this->placeImportedWidgets($inputs));
+		$withActions = [];
+		foreach ($saved as $position => $widget) {
+			if (($exportedActions[$position] ?? null) !== null) {
+				$withActions[] = [$widget, $exportedActions[$position]];
+			}
+		}
+		return $withActions;
 	}
 
 	/**
@@ -1215,28 +1231,46 @@ class ContextService {
 	 * action can open a page imported after its own.
 	 *
 	 * @param list<array{Page, mixed}> $pagesWithActions the imported pages with their exported actions
+	 * @param list<array{Widget, mixed}> $widgetsWithActions the imported widgets with their exported actions
 	 * @param array<string, string> $importedSlugs imported slugs by exported slug
 	 * @throws Exception
 	 */
-	private function importPageActions(array $pagesWithActions, array $importedSlugs): void {
-		$slugs = array_values($importedSlugs);
+	private function importPageActions(array $pagesWithActions, array $widgetsWithActions, array $importedSlugs): void {
 		foreach ($pagesWithActions as [$page, $exported]) {
-			$actions = PageActions::forImport($exported, $importedSlugs);
-			if (is_array($exported) && count($actions) < count($exported)) {
-				$this->logger->warning('Skipping ' . (count($exported) - count($actions)) . ' imported actions of page ' . $page->getSlug() . ': only actions that open an imported page come along.');
+			$stored = $this->importedActions($exported, $importedSlugs, 'page ' . $page->getSlug());
+			if ($stored !== null) {
+				$page->resetUpdatedFields();
+				$page->setActionsList($stored);
+				$this->pageMapper->update($page);
 			}
-			if ($actions === []) {
-				continue;
+		}
+		foreach ($widgetsWithActions as [$widget, $exported]) {
+			$stored = $this->importedActions($exported, $importedSlugs, 'widget ' . $widget->getId());
+			if ($stored !== null) {
+				$this->widgetService->setActions($widget, $stored);
 			}
-			try {
-				$stored = PageActions::normalize($actions, $slugs);
-			} catch (BadRequestError $e) {
-				$this->logger->warning('Skipping the imported actions of page ' . $page->getSlug() . ': ' . $e->getMessage());
-				continue;
-			}
-			$page->resetUpdatedFields();
-			$page->setActionsList($stored);
-			$this->pageMapper->update($page);
+		}
+	}
+
+	/**
+	 * @param mixed $exported the actions as exported
+	 * @param array<string, string> $importedSlugs imported slugs by exported slug
+	 * @param string $owner the page or widget, for the log
+	 * @return list<TablesPageAction>|null the actions to store, null for none
+	 */
+	private function importedActions(mixed $exported, array $importedSlugs, string $owner): ?array {
+		$actions = PageActions::forImport($exported, $importedSlugs);
+		if (is_array($exported) && count($actions) < count($exported)) {
+			$this->logger->warning('Skipping ' . (count($exported) - count($actions)) . ' imported actions of ' . $owner . ': only actions that open an imported page come along.');
+		}
+		if ($actions === []) {
+			return null;
+		}
+		try {
+			return PageActions::normalize($actions, array_values($importedSlugs));
+		} catch (BadRequestError $e) {
+			$this->logger->warning('Skipping the imported actions of ' . $owner . ': ' . $e->getMessage());
+			return null;
 		}
 	}
 

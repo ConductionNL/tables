@@ -69,6 +69,18 @@ class WidgetService {
 	}
 
 	/**
+	 * Stores the actions of a widget; callers check them with {@see PageActions::normalize()}.
+	 *
+	 * @param list<TablesPageAction>|null $actions
+	 * @throws Exception
+	 */
+	public function setActions(Widget $widget, ?array $actions): Widget {
+		$widget->resetUpdatedFields();
+		$widget->setActionsList($actions);
+		return $this->widgetMapper->update($widget);
+	}
+
+	/**
 	 * Rewrites the actions of the widgets on the given pages or, for null, on every page,
 	 * and saves the widgets whose actions changed.
 	 *

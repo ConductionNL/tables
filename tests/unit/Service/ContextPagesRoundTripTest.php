@@ -161,6 +161,10 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			['id' => 'home', 'label' => 'Home', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'dashboard']],
 			['id' => 'done', 'label' => 'Done', 'icon' => null, 'kind' => 'set_value', 'settings' => ['nodeRelId' => $relation->getId(), 'columnId' => 5, 'value' => 'done']],
 		];
+		$exported['pages'][$gridPageId]['widgets'][0]['actions'] = [
+			['id' => 'back', 'label' => 'Back', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'overview']],
+			['id' => 'gone', 'label' => 'Gone', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'not-exported']],
+		];
 
 		$imported = $this->service->importContext($exported, self::OWNER, [4242 => 4242], []);
 
@@ -168,6 +172,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$gridPages = array_values(array_filter($importedPages, static fn (array $page): bool => $page['page_type'] === Page::TYPE_GRID));
 		$actions = $this->pageMapper->findById((int)$gridPages[0]['id'])->getActionsList();
 		$this->assertSame([['id' => 'home', 'label' => 'Home', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'dashboard']]], $actions);
+		$this->assertSame([['id' => 'back', 'label' => 'Back', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'overview']]], $gridPages[0]['widgets'][0]['actions']);
+		$this->assertSame([], $gridPages[0]['widgets'][1]['actions']);
 	}
 
 	public function testAStartPageExportedWithoutWidgetsIsFilledOnImportAndOneWithAnEmptyListIsNot(): void {
