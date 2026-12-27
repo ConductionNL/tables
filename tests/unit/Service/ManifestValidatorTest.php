@@ -32,6 +32,18 @@ class ManifestValidatorTest extends TestCase {
 		$this->assertSame([], $this->validator->validate($this->fixture, $this->schema));
 	}
 
+	public function testAFileColumnIsValid(): void {
+		$this->fixture['tables'][0]['columns'][] = ['technicalName' => 'plan', 'title' => 'Plan', 'type' => 'file', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => []];
+
+		$this->assertSame([], $this->validator->validate($this->fixture, $this->schema));
+	}
+
+	public function testAnUnknownColumnTypeIsRefused(): void {
+		$this->fixture['tables'][0]['columns'][0]['type'] = 'spreadsheet';
+
+		$this->assertSame(['/tables/0/columns/0/type: must be one of ["text","number","selection","datetime","usergroup","relation","tag","file"]'], $this->validator->validate($this->fixture, $this->schema));
+	}
+
 	public function testAWrongFormatVersionIsRefused(): void {
 		$this->fixture['formatVersion'] = 2;
 
