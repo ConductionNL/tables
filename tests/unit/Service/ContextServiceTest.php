@@ -776,6 +776,36 @@ final class ContextServiceTest extends TestCase {
 		$this->assertSame(['lock 7', 'sources', 'contents', 'relations'], $this->calls);
 	}
 
+	/**
+	 * @dataProvider nodeRemovals
+	 */
+	public function testRemovingANodeDropsThePageActionsWritingToIt(\Closure $remove): void {
+		$this->contextNodeRelMapper->method('getContextIdsForNode')->willReturn([7]);
+		$this->contextNodeRelMapper->method('getRelIdsForNode')->willReturn([101]);
+		$relation = new ContextNodeRelation();
+		$relation->id = 101;
+		$relation->setContextId(7);
+		$this->contextNodeRelMapper->method('findById')->willReturn($relation);
+		$this->contextNodeRelMapper->method('delete')->willReturnArgument(0);
+		$this->pageContentMapper->method('findByNodeRelation')->willReturn([]);
+
+		$writing = new Page();
+		$writing->setActionsList([
+			['id' => 'done', 'label' => 'Done', 'icon' => null, 'kind' => 'set_value', 'settings' => ['nodeRelId' => 101, 'columnId' => 5, 'value' => 'done']],
+			['id' => 'add', 'label' => 'Add', 'icon' => null, 'kind' => 'create_row', 'settings' => ['nodeRelId' => 102, 'values' => [], 'page' => null]],
+		]);
+		$untouched = new Page();
+		$untouched->setActionsList([
+			['id' => 'report', 'label' => 'Report', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'report']],
+		]);
+		$this->pageMapper->method('findByContextId')->with(7)->willReturn([$writing, new Page(), $untouched]);
+		$this->pageMapper->expects($this->once())->method('update')->with($writing)->willReturnArgument(0);
+
+		$remove($this->service);
+
+		self::assertSame(['add'], array_column($writing->getActionsList(), 'id'));
+	}
+
 	private function recordNodeRemoval(): void {
 		$this->widgetService->method('deleteSourcesByNodeRelIds')->willReturnCallback(function (): void {
 			$this->calls[] = 'sources';

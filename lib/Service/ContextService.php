@@ -30,6 +30,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\IconHelper;
+use OCA\Tables\Helper\PageActions;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
@@ -414,8 +415,10 @@ class ContextService {
 	public function deleteNodeRel(int $nodeId, int $nodeType): void {
 		try {
 			$this->atomic(function () use ($nodeId, $nodeType): void {
-				$this->lockContexts($this->contextNodeRelMapper->getContextIdsForNode($nodeId, $nodeType));
+				$contextIds = $this->contextNodeRelMapper->getContextIdsForNode($nodeId, $nodeType);
+				$this->lockContexts($contextIds);
 				$nodeRelIds = $this->contextNodeRelMapper->getRelIdsForNode($nodeId, $nodeType);
+				$this->removeActionsWritingTo($contextIds, $nodeRelIds);
 				$this->widgetService->deleteSourcesByNodeRelIds($nodeRelIds);
 				$this->pageContentMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->menuItemMapper->deleteByNodeRelIds($nodeRelIds);
@@ -517,6 +520,7 @@ class ContextService {
 			// the order of deleteNodeRel(): application, widget sources, page contents, menu items, relation
 			$nodeRelation = $this->contextNodeRelMapper->findById($nodeRelationId);
 			$this->lockContexts([$nodeRelation->getContextId()]);
+			$this->removeActionsWritingTo([$nodeRelation->getContextId()], [$nodeRelationId]);
 			$this->widgetService->deleteSourcesByNodeRelIds([$nodeRelationId]);
 			$contents = $this->pageContentMapper->findByNodeRelation($nodeRelationId);
 			$this->pageContentMapper->deleteByNodeRelIds([$nodeRelationId]);
@@ -524,6 +528,33 @@ class ContextService {
 			$nodeRelation = $this->removeNodeFromContext($nodeRelation);
 			return [$nodeRelation, $contents];
 		}, $this->dbc);
+	}
+
+	/**
+	 * Removes the set value and create row actions of the applications' pages that write
+	 * to one of the given tables or views.
+	 *
+	 * @param list<int> $contextIds
+	 * @param list<int> $nodeRelIds
+	 * @throws Exception
+	 */
+	private function removeActionsWritingTo(array $contextIds, array $nodeRelIds): void {
+		if ($nodeRelIds === []) {
+			return;
+		}
+		foreach (array_unique($contextIds) as $contextId) {
+			foreach ($this->pageMapper->findByContextId($contextId) as $page) {
+				$actions = $page->getActionsList();
+				if ($actions === null) {
+					continue;
+				}
+				$left = PageActions::withoutNodeRels($actions, $nodeRelIds);
+				if ($left !== $actions) {
+					$page->setActionsList($left);
+					$this->pageMapper->update($page);
+				}
+			}
+		}
 	}
 
 	/**

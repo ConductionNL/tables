@@ -195,6 +195,22 @@ final class PageActions {
 	}
 
 	/**
+	 * The actions without the set value and create row actions that write to one of the
+	 * given tables or views: without their node they have nothing left to write to.
+	 *
+	 * @param list<TablesPageAction> $actions
+	 * @param list<int> $nodeRelIds node relation ids leaving the application
+	 * @return list<TablesPageAction>|null null when none are left
+	 */
+	public static function withoutNodeRels(array $actions, array $nodeRelIds): ?array {
+		$left = array_values(array_filter(
+			$actions,
+			static fn (array $action): bool => !in_array($action['settings']['nodeRelId'] ?? null, $nodeRelIds, true),
+		));
+		return $left === [] ? null : $left;
+	}
+
+	/**
 	 * @return list<TablesPageAction>|null
 	 */
 	public static function decode(?string $stored): ?array {

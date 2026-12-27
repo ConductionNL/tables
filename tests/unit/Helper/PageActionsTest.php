@@ -123,6 +123,19 @@ class PageActionsTest extends TestCase {
 		$this->assertSame($left, PageActions::withoutPage($left, 'report'));
 	}
 
+	public function testWithoutNodeRelsDropsOnlyActionsWritingToThem(): void {
+		$actions = PageActions::normalize([self::setDone(), self::addTask(['nodeRelId' => 21]), self::openReport()], self::SLUGS, [20, 21]);
+		$left = PageActions::withoutNodeRels($actions, [20]);
+		$this->assertSame(['add', 'report'], array_column($left, 'id'));
+		$this->assertSame($left, PageActions::withoutNodeRels($left, [20]));
+		$this->assertSame(['report'], array_column(PageActions::withoutNodeRels($left, [21]), 'id'));
+	}
+
+	public function testWithoutNodeRelsLeavesNullWhenNoneAreLeft(): void {
+		$actions = PageActions::normalize([self::setDone(), self::addTask()], self::SLUGS, [20]);
+		$this->assertNull(PageActions::withoutNodeRels($actions, [20]));
+	}
+
 	public function testEncodeAndDecodeRoundTrip(): void {
 		$actions = PageActions::normalize([self::openReport()], self::SLUGS);
 		$this->assertSame($actions, PageActions::decode(PageActions::encode($actions)));
