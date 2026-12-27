@@ -152,4 +152,12 @@ export default {
 	display: flex;
 	margin-inline-start: auto;
 }
+
+/* On a narrow screen the column picker takes its own line under the tab, so the move buttons stay beside the tab name. */
+@media (max-width: 512px) {
+	.sidebar-editor__columns {
+		order: 1;
+		flex-basis: 100%;
+	}
+}
 </style>
