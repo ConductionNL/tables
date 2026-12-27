@@ -310,3 +310,66 @@ test.describe('Page actions: create row', () => {
 		}
 	})
 })
+
+test.describe('Widget actions', () => {
+	test('a manager adds an action to a widget; a member opens a page with it', async ({ userPage: { page, user: manager }, playwright, baseURL }) => {
+		const admin = await playwright.request.newContext({ baseURL })
+		const reader = await createRandomUser(admin)
+		const asManager = await playwright.request.newContext({ baseURL })
+		const asReader = await playwright.request.newContext({ baseURL })
+		const app = await ocsData(asManager, manager, 'POST', API, { name: 'Widgets', iconName: 'star', description: '' })
+		await ocsRequest(asManager, manager, {
+			method: 'POST',
+			url: '/index.php/apps/tables/api/1/shares',
+			data: { nodeId: app.id, nodeType: 'context', receiver: reader.userId, receiverType: 'user', permissionRead: true, displayMode: 2 },
+		})
+		const intake = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Intake', slug: 'intake' })
+		const report = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Report', slug: 'report' })
+		const withWidget = await ocsData(asManager, manager, 'PATCH', `${API}/${app.id}/pages/${intake.id}`, {
+			version: intake.version,
+			widgets: [{ type: 'text', title: 'Notes', icon: null, description: '', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 3, settings: { text: 'Read me' } }],
+		})
+		const widgetId = withWidget.widgets[0].id
+
+		const refused = await asReader.put(`${API}/${app.id}/pages/${intake.id}/widgets/${widgetId}/actions?format=json`, {
+			headers: { 'OCS-APIRequest': 'true', Authorization: 'Basic ' + Buffer.from(`${reader.userId}:${reader.password}`).toString('base64') },
+			data: { actions: [] },
+		})
+		expect(refused.status()).toBe(403)
+
+		await page.goto(`/index.php/apps/tables/#/application/${app.id}/page/${intake.id}`)
+		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.getByRole('button', { name: 'Actions for Notes' }).click()
+		await page.getByRole('menuitem', { name: 'Configure widget' }).click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await dialog.locator('[data-cy="pageActionAdd"]').click()
+		const row = dialog.locator('[data-cy="pageActionRow-0"]')
+		await row.getByLabel('Label').fill('Go to the report')
+		await row.locator('.vs__selected, input').last().click()
+		await page.locator('.vs__dropdown-option', { hasText: 'Report' }).click()
+		await dialog.locator('[data-cy="addWidgetSubmit"]').click()
+		await expect(dialog).toBeHidden()
+		await page.locator('[data-cy="gridPageSave"]').click()
+		await expect(page.locator('[data-cy="gridPageEdit"]')).toBeVisible()
+
+		const saved = await ocsData(asManager, manager, 'GET', `${API}/${app.id}/pages/${intake.id}`)
+		expect(saved.widgets[0].actions).toEqual([{ id: 'action-1', label: 'Go to the report', icon: null, kind: 'open_page', settings: { page: 'report' } }])
+		expect(saved.actions).toEqual([])
+
+		const widgetButton = page.locator('[data-cy="gridWidgetActions"] [data-cy="pageAction-action-1"]')
+		await expect(widgetButton).toBeVisible()
+		await page.setViewportSize({ width: 360, height: 800 })
+		await expect(widgetButton).toBeVisible()
+		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+		expect(overflow).toBeLessThanOrEqual(0)
+		await page.screenshot({ path: 'screenshots/proto-3454/widget-action-360.png' })
+		await widgetButton.focus()
+		await page.keyboard.press('Enter')
+		await expect(page).toHaveURL(new RegExp(`/application/${app.id}/page/${report.id}$`))
+
+		for (const context of [admin, asManager, asReader]) {
+			await context.dispose()
+		}
+	})
+})
