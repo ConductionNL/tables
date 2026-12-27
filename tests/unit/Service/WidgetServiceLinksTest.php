@@ -38,4 +38,21 @@ class WidgetServiceLinksTest extends TestCase {
 		$this->assertSame(['label' => 'Open', 'link' => []], $toPage->getSettingsArray());
 		$this->assertSame(['kind' => 'table', 'target' => '3'], $toTable->getSettingsArray()['link']);
 	}
+
+	public function testAnItemOfALinksWidgetToTheTargetIsDroppedAndTheOthersStay(): void {
+		$list = self::widget(['heading' => 'Go to', 'items' => [
+			['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => '3']],
+			['label' => 'Done', 'link' => ['kind' => 'table', 'target' => '4']],
+		]]);
+		$mapper = $this->createMock(WidgetMapper::class);
+		$mapper->method('findByPageIds')->willReturn([$list]);
+		$mapper->expects($this->once())->method('update')->with($list);
+
+		(new WidgetService($mapper, $this->createMock(ContextNodeRelationMapper::class), $this->createMock(IDBConnection::class)))
+			->removeLinksTo([1], 'table', '3');
+
+		$this->assertSame(['heading' => 'Go to', 'items' => [
+			['label' => 'Done', 'link' => ['kind' => 'table', 'target' => '4']],
+		]], $list->getSettingsArray());
+	}
 }

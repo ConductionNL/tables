@@ -264,7 +264,7 @@ class PageService {
 			if ($input->nodeRelId !== null && !isset($nodes[$input->nodeRelId])) {
 				throw new BadRequestError('The source of widget ' . $index . ' must be {nodeRelId} of a table or view of this application.');
 			}
-			$this->validateLinks($index, $input->type, $input->settings, $contextId, $nodes);
+			$this->validateLinks($index, $input->settings, $contextId, $nodes);
 			$inputs[] = $input;
 		}
 		$inputs = GridWidgetTypes::resolveParents($inputs);
@@ -280,8 +280,8 @@ class PageService {
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function validateLinks(int $index, string $type, array $settings, int $contextId, array $nodes): void {
-		foreach (GridWidgetTypes::linksOf($this->gridWidgetTypes->get($type)['settings'], $settings) as $link) {
+	private function validateLinks(int $index, array $settings, int $contextId, array $nodes): void {
+		foreach (GridWidgetTypes::linksOf($settings) as $link) {
 			$isPart = match ($link['kind']) {
 				'page' => $this->hasPage($contextId, $link['target']),
 				'table' => $this->hasNode($nodes, Application::NODE_TYPE_TABLE, (int)$link['target']),

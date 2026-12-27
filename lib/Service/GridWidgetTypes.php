@@ -270,17 +270,17 @@ class GridWidgetTypes {
 	}
 
 	/**
-	 * Every link in the settings of a widget: a `link` setting, and the link of every
-	 * item of a `links` setting. The paths that check, rewrite or hide links read
-	 * them through here, so a new widget type that holds links needs no change there.
+	 * Every link in the settings of a widget: a setting that is a link, and the link of
+	 * every item of a setting that is a list of link items. The paths that check, rewrite
+	 * or hide links read them through here, so a new widget type that holds links in
+	 * either shape needs no change there.
 	 *
-	 * @param array<string, TablesWidgetSettingSchema> $schema the settings of the widget's type
 	 * @param array<array-key, mixed> $settings
 	 * @return list<TablesWidgetLink>
 	 */
-	public static function linksOf(array $schema, array $settings): array {
+	public static function linksOf(array $settings): array {
 		$links = [];
-		self::mapLinks($schema, $settings, static function (array $link) use (&$links): array {
+		self::mapLinks($settings, static function (array $link) use (&$links): array {
 			$links[] = $link;
 			return $link;
 		});
@@ -289,31 +289,22 @@ class GridWidgetTypes {
 
 	/**
 	 * The settings with every link replaced by what `$replace` returns for it. An empty
-	 * array empties a `link` setting and drops the item from a `links` setting.
+	 * array empties a link setting and drops the item from a list of link items.
 	 *
-	 * @param array<string, TablesWidgetSettingSchema> $schema the settings of the widget's type
 	 * @param array<array-key, mixed> $settings
 	 * @param callable(TablesWidgetLink): (TablesWidgetLink|array<empty, empty>) $replace
 	 * @return array<array-key, mixed>
 	 */
-	public static function mapLinks(array $schema, array $settings, callable $replace): array {
-		foreach ($schema as $name => $property) {
-			$value = $settings[$name] ?? null;
-			if (!is_array($value) || $value === []) {
-				continue;
-			}
-			if ($property['type'] === 'link' && self::isLink($value)) {
-				$settings[$name] = $replace($value);
-			} elseif ($property['type'] === 'links' && array_is_list($value)) {
+	public static function mapLinks(array $settings, callable $replace): array {
+		foreach ($settings as $name => $value) {
+			if (self::isLink($value)) {
+				$settings[$name] = $replace(self::link($value));
+			} elseif (self::isLinkItemList($value)) {
 				$items = [];
 				foreach ($value as $item) {
-					if (!is_array($item) || !self::isLink($item['link'] ?? null)) {
-						$items[] = $item;
-						continue;
-					}
-					$link = $replace($item['link']);
+					$link = $replace(self::link($item['link']));
 					if ($link !== []) {
-						$items[] = ['label' => $item['label'] ?? '', 'link' => $link];
+						$items[] = ['label' => $item['label'], 'link' => $link];
 					}
 				}
 				$settings[$name] = $items;
@@ -323,12 +314,38 @@ class GridWidgetTypes {
 	}
 
 	/**
-	 * @psalm-assert-if-true TablesWidgetLink $value
+	 * @psalm-assert-if-true list<array{label: string, link: array{kind: 'page'|'table'|'view'|'url', target: string|int}}> $value
+	 */
+	private static function isLinkItemList(mixed $value): bool {
+		if (!is_array($value) || $value === [] || !array_is_list($value)) {
+			return false;
+		}
+		foreach ($value as $item) {
+			if (!is_array($item) || !is_string($item['label'] ?? null) || !self::isLink($item['link'] ?? null)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * A link setting as stored; settings written before targets were strings may hold an
+	 * integer id.
+	 *
+	 * @psalm-assert-if-true array{kind: 'page'|'table'|'view'|'url', target: string|int} $value
 	 */
 	private static function isLink(mixed $value): bool {
 		return is_array($value)
 			&& in_array($value['kind'] ?? null, self::LINK_KINDS, true)
-			&& is_string($value['target'] ?? null);
+			&& (is_string($value['target'] ?? null) || is_int($value['target'] ?? null));
+	}
+
+	/**
+	 * @param array{kind: 'page'|'table'|'view'|'url', target: string|int} $value
+	 * @return TablesWidgetLink
+	 */
+	private static function link(array $value): array {
+		return ['kind' => $value['kind'], 'target' => (string)$value['target']];
 	}
 
 	/**

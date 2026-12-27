@@ -50,9 +50,19 @@ class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
 			$this->link($pageId, ['kind' => 'view', 'target' => 11]),
 		];
 
+		$list = $this->insert('widget', [
+			'page_id' => $pageId, 'type' => 'links', 'grid_x' => 0, 'grid_y' => 0, 'grid_width' => 4, 'grid_height' => 4,
+			'settings' => json_encode(['heading' => '', 'items' => [
+				['label' => 'Ours', 'link' => ['kind' => 'table', 'target' => '11']],
+				['label' => 'Theirs', 'link' => ['kind' => 'table', 'target' => '21']],
+			]], JSON_THROW_ON_ERROR),
+		]);
+
 		$output = $this->createMock(IOutput::class);
-		$output->expects($this->once())->method('info')->with('3 widgets had a link outside their application emptied.');
+		$output->expects($this->once())->method('info')->with('4 widgets had a link outside their application emptied.');
 		$this->step->run($output);
+
+		$this->assertSame(['Ours'], array_column($this->settingsOf($list)['items'], 'label'), 'a links widget loses only the item outside');
 
 		foreach ($kept as $id) {
 			$this->assertNotSame([], $this->linkOf($id), 'widget ' . $id . ' keeps its link');
@@ -77,6 +87,10 @@ class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
 	}
 
 	private function linkOf(int $widgetId): mixed {
+		return $this->settingsOf($widgetId)['link'] ?? null;
+	}
+
+	private function settingsOf(int $widgetId): array {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->select('settings')
 			->from('tables_contexts_widget')
@@ -84,7 +98,7 @@ class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
 		$result = $qb->executeQuery();
 		$settings = json_decode((string)$result->fetchOne(), true);
 		$result->closeCursor();
-		return $settings['link'] ?? null;
+		return is_array($settings) ? $settings : [];
 	}
 
 	/**

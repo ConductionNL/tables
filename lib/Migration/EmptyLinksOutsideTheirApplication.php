@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Migration;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Service\GridWidgetTypes;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\Migration\IOutput;
@@ -37,6 +38,10 @@ class EmptyLinksOutsideTheirApplication implements IRepairStep {
 			->from('tables_contexts_widget', 'w')
 			->innerJoin('w', 'tables_contexts_page', 'p', $qb->expr()->eq('w.page_id', 'p.id'))
 			->where($qb->expr()->like('w.settings', $qb->createNamedParameter('%"kind"%')));
+		$update = $this->dbc->getQueryBuilder();
+		$update->update('tables_contexts_widget')
+			->set('settings', $update->createParameter('settings'))
+			->where($update->expr()->eq('id', $update->createParameter('id')));
 		$result = $qb->executeQuery();
 		$emptied = 0;
 		$targets = [];
@@ -46,24 +51,19 @@ class EmptyLinksOutsideTheirApplication implements IRepairStep {
 				continue;
 			}
 			$contextId = (int)$row['context_id'];
-			$targets[$contextId] ??= $this->targetsOf($contextId);
-			$changed = false;
-			foreach ($settings as $name => $value) {
-				$kind = is_array($value) ? ($value['kind'] ?? null) : null;
-				if (!is_string($kind) || !isset($targets[$contextId][$kind])) {
-					continue;
+			$allowed = $targets[$contextId] ??= $this->targetsOf($contextId);
+			$hasEmptied = false;
+			$kept = GridWidgetTypes::mapLinks($settings, static function (array $link) use ($allowed, &$hasEmptied): array {
+				if (!isset($allowed[$link['kind']]) || in_array($link['target'], $allowed[$link['kind']], true)) {
+					return $link;
 				}
-				if (!in_array((string)($value['target'] ?? ''), $targets[$contextId][$kind], true)) {
-					$settings[$name] = [];
-					$changed = true;
-				}
-			}
-			if ($changed) {
-				$update = $this->dbc->getQueryBuilder();
-				$update->update('tables_contexts_widget')
-					->set('settings', $update->createNamedParameter(json_encode($settings, JSON_THROW_ON_ERROR)))
-					->where($update->expr()->eq('id', $update->createNamedParameter((int)$row['id'], IQueryBuilder::PARAM_INT)))
-					->executeStatement();
+				$hasEmptied = true;
+				return [];
+			});
+			if ($hasEmptied) {
+				$update->setParameter('settings', json_encode($kept, JSON_THROW_ON_ERROR));
+				$update->setParameter('id', (int)$row['id'], IQueryBuilder::PARAM_INT);
+				$update->executeStatement();
 				$emptied++;
 			}
 		}

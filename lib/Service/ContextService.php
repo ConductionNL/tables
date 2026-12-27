@@ -1276,12 +1276,10 @@ class ContextService {
 	 * @return array<array-key, mixed>
 	 */
 	private function importedLinks(array $widgetArr, array $tableIds, array $viewIds): array {
-		$type = $widgetArr['type'] ?? null;
-		$schema = is_string($type) ? ($this->gridWidgetTypes->all()[$type]['settings'] ?? []) : [];
 		if (!is_array($widgetArr['settings'] ?? null)) {
 			return $widgetArr;
 		}
-		$widgetArr['settings'] = GridWidgetTypes::mapLinks($schema, $widgetArr['settings'], function (array $link) use ($tableIds, $viewIds): array {
+		$widgetArr['settings'] = GridWidgetTypes::mapLinks($widgetArr['settings'], function (array $link) use ($tableIds, $viewIds): array {
 			if ($link['kind'] !== 'table' && $link['kind'] !== 'view') {
 				return $link;
 			}

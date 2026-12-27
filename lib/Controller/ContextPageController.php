@@ -243,16 +243,14 @@ class ContextPageController extends AOCSController {
 		if (!is_array($page['widgets'] ?? null) || $this->permissionsService->canManageContextById($contextId, $this->userId)) {
 			return $page;
 		}
-		$types = $this->gridWidgetTypes->all();
 		$widgets = [];
 		foreach ($page['widgets'] as $widget) {
-			$type = is_array($widget) ? ($widget['type'] ?? null) : null;
-			if (!is_string($type) || !isset($types[$type]) || !is_array($widget['settings'] ?? null)) {
+			if (!is_array($widget) || !is_array($widget['settings'] ?? null)) {
 				$widgets[] = $widget;
 				continue;
 			}
-			$schema = (array)$types[$type]['settings'];
-			$readable = GridWidgetTypes::mapLinks($schema, $widget['settings'], fn (array $link): array => $this->canOpen($link) ? $link : []);
+			$type = $widget['type'] ?? null;
+			$readable = GridWidgetTypes::mapLinks($widget['settings'], fn (array $link): array => $this->canOpen($link) ? $link : []);
 			if ($type === GridWidgetTypes::TYPE_LINK && ($readable['link'] ?? []) === []) {
 				continue;
 			}

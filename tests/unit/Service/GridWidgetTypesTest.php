@@ -354,23 +354,22 @@ class GridWidgetTypesTest extends TestCase {
 	public function testLinksOfReadsALinkSettingAndEveryLinkOfALinksSetting(): void {
 		$one = ['kind' => 'view', 'target' => '7'];
 		$two = ['kind' => 'page', 'target' => 'start'];
-		$this->assertSame([$one], GridWidgetTypes::linksOf($this->types->get(GridWidgetTypes::TYPE_LINK)['settings'], ['label' => 'Open', 'link' => $one]));
+		$this->assertSame([$one], GridWidgetTypes::linksOf(['label' => 'Open', 'link' => $one]));
 		$this->assertSame([$one, $two], GridWidgetTypes::linksOf(
-			$this->types->get(GridWidgetTypes::TYPE_LINKS)['settings'],
 			['items' => [['label' => 'A', 'link' => $one], ['label' => 'B', 'link' => $two]]],
 		));
-		$this->assertSame([], GridWidgetTypes::linksOf($this->types->get(GridWidgetTypes::TYPE_TEXT)['settings'], ['text' => 'Hello']));
+		$this->assertSame([], GridWidgetTypes::linksOf(['text' => 'Hello', 'tabs' => [['key' => 'a', 'title' => 'A']]]));
 	}
 
 	public function testMapLinksEmptiesALinkSettingAndDropsAnEmptiedItem(): void {
 		$dropTables = static fn (array $link): array => $link['kind'] === 'table' ? [] : $link;
 		$this->assertSame(
 			['label' => 'Open', 'link' => []],
-			GridWidgetTypes::mapLinks($this->types->get(GridWidgetTypes::TYPE_LINK)['settings'], ['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '3']], $dropTables),
+			GridWidgetTypes::mapLinks(['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '3']], $dropTables),
 		);
 		$this->assertSame(
 			['heading' => 'Go', 'items' => [['label' => 'B', 'link' => ['kind' => 'view', 'target' => '4']]]],
-			GridWidgetTypes::mapLinks($this->types->get(GridWidgetTypes::TYPE_LINKS)['settings'], ['heading' => 'Go', 'items' => [
+			GridWidgetTypes::mapLinks(['heading' => 'Go', 'items' => [
 				['label' => 'A', 'link' => ['kind' => 'table', 'target' => '3']],
 				['label' => 'B', 'link' => ['kind' => 'view', 'target' => '4']],
 			]], $dropTables),
