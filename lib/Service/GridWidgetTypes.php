@@ -38,9 +38,12 @@ class GridWidgetTypes {
 	public const TYPE_TABS = 'tabs';
 	public const TYPE_LINK = 'link';
 	public const TYPE_LINKS = 'links';
+	public const TYPE_QUICKLINKS = 'quicklinks';
 	public const LINK_KINDS = ['page', 'table', 'view', 'url'];
 	public const LINK_HEIGHT = 1;
 	public const LINKS_HEIGHT = 4;
+	public const QUICKLINKS_HEIGHT = 2;
+	public const MAX_QUICKLINKS = 12;
 	public const MAX_LINK_ITEMS = 50;
 
 	public const GRID_COLUMNS = 12;
@@ -157,6 +160,16 @@ class GridWidgetTypes {
 					'items' => ['type' => 'links', 'title' => $this->l10n->t('Links'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_LINK_ITEMS],
 				],
 			],
+			self::TYPE_QUICKLINKS => [
+				'type' => self::TYPE_QUICKLINKS,
+				'title' => $this->l10n->t('Quick links'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => self::QUICKLINKS_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'items' => ['type' => 'links', 'title' => $this->l10n->t('Quick links'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_QUICKLINKS, 'withIcon' => true],
+				],
+			],
 		];
 	}
 
@@ -233,17 +246,18 @@ class GridWidgetTypes {
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 			'link' => $this->sanitizeLink($label, $value, $property['required'] ?? false),
-			'links' => $this->sanitizeLinkItems($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_LINK_ITEMS),
+			'links' => $this->sanitizeLinkItems($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_LINK_ITEMS, $property['withIcon'] ?? false),
 		};
 	}
 
 	/**
-	 * A list of link items, each a `label` and a `link` with the shape of a link setting.
+	 * A list of link items, each a `label` and a `link` with the shape of a link setting,
+	 * and with `$hasIcon` an `icon`, the name of an icon, which may be empty.
 	 *
 	 * @return list<TablesWidgetLinkItem>
 	 * @throws BadRequestError
 	 */
-	private function sanitizeLinkItems(string $label, mixed $value, bool $isRequired, int $maxItems): array {
+	private function sanitizeLinkItems(string $label, mixed $value, bool $isRequired, int $maxItems, bool $hasIcon): array {
 		$value ??= [];
 		if (!is_array($value) || !array_is_list($value)) {
 			throw new BadRequestError('Widget setting ' . $label . ' must be a list of links.');
@@ -264,7 +278,15 @@ class GridWidgetTypes {
 			if ($itemText === '' || mb_strlen($itemText) > TextHelper::TITLE_MAX_LENGTH) {
 				throw new BadRequestError('Widget setting ' . $itemLabel . '.label needs a label of at most ' . TextHelper::TITLE_MAX_LENGTH . ' characters.');
 			}
-			$items[] = ['label' => $itemText, 'link' => $this->sanitizeLink($itemLabel . '.link', $item['link'] ?? null, true)];
+			$sanitized = ['label' => $itemText, 'link' => $this->sanitizeLink($itemLabel . '.link', $item['link'] ?? null, true)];
+			if ($hasIcon) {
+				$icon = is_string($item['icon'] ?? null) ? TextHelper::trim($item['icon']) : '';
+				if ($icon !== '' && !IconHelper::isValid($icon)) {
+					throw new BadRequestError('Widget setting ' . $itemLabel . '.icon must be the name of an icon.');
+				}
+				$sanitized['icon'] = $icon;
+			}
+			$items[] = $sanitized;
 		}
 		return $items;
 	}
@@ -304,7 +326,7 @@ class GridWidgetTypes {
 				foreach ($value as $item) {
 					$link = $replace(self::link($item['link']));
 					if ($link !== []) {
-						$items[] = ['label' => $item['label'], 'link' => $link];
+						$items[] = array_replace($item, ['link' => $link]);
 					}
 				}
 				$settings[$name] = $items;

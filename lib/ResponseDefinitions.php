@@ -308,7 +308,7 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesWidgetLink = array{kind: 'page'|'table'|'view'|'url', target: string}
  *
- * @psalm-type TablesWidgetLinkItem = array{label: string, link: TablesWidgetLink}
+ * @psalm-type TablesWidgetLinkItem = array{label: string, link: TablesWidgetLink, icon?: string}
  *
  * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>|TablesWidgetLink|list<TablesWidgetLinkItem>|array<empty, empty>
  *
@@ -319,6 +319,7 @@ namespace OCA\Tables;
  *   options?: list<array{value: string, label: string}>,
  *   required?: bool,
  *   maxItems?: int,
+ *   withIcon?: bool,
  *   hint?: string,
  * }
  *

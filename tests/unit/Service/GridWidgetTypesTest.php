@@ -375,4 +375,30 @@ class GridWidgetTypesTest extends TestCase {
 			]], $dropTables),
 		);
 	}
+
+	public function testAQuickLinkKeepsItsIconAndAnEmptyIconIsAllowed(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_QUICKLINKS, ['items' => [
+			['label' => 'Requests', 'icon' => ' account ', 'link' => ['kind' => 'table', 'target' => '3']],
+			['label' => 'Help', 'link' => ['kind' => 'url', 'target' => 'https://example.org']],
+		]]);
+		$this->assertSame(['account', ''], array_column($settings['items'], 'icon'));
+	}
+
+	public function testAQuickLinkWithAnUnknownIconIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('quicklinks.items.0.icon must be the name of an icon');
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_QUICKLINKS, ['items' => [['label' => 'Go', 'icon' => '../etc', 'link' => ['kind' => 'page', 'target' => 'start']]]]);
+	}
+
+	public function testALinksWidgetItemHasNoIcon(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINKS, ['items' => [['label' => 'Go', 'icon' => 'table', 'link' => ['kind' => 'page', 'target' => 'start']]]]);
+		$this->assertSame([['label' => 'Go', 'link' => ['kind' => 'page', 'target' => 'start']]], $settings['items']);
+	}
+
+	public function testMapLinksKeepsTheOtherKeysOfAnItem(): void {
+		$this->assertSame(
+			['items' => [['label' => 'A', 'icon' => 'table', 'link' => ['kind' => 'table', 'target' => '8']]]],
+			GridWidgetTypes::mapLinks(['items' => [['label' => 'A', 'icon' => 'table', 'link' => ['kind' => 'table', 'target' => '3']]]], static fn (array $link): array => ['kind' => 'table', 'target' => '8']),
+		);
+	}
 }
