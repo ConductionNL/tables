@@ -402,6 +402,12 @@ namespace OCA\Tables;
  *   parentTab: ?string,
  * }
  *
+ * @psalm-type TablesSidebarTab = array{
+ *   tab: string,
+ *   visible: bool,
+ *   columnIds: list<int>,
+ * }
+ *
  * @psalm-type TablesPage = array{
  *   id: int,
  *   contextId: int,
@@ -412,6 +418,7 @@ namespace OCA\Tables;
  *   description: ?string,
  *   version: int,
  *   nodeRelId: ?int,
+ *   sidebar: list<TablesSidebarTab>,
  *   widgets: list<TablesWidget>,
  * }
  *
