@@ -113,7 +113,7 @@ final class PageSidebar {
 	 * @return list<TablesSidebarTab>
 	 */
 	public static function withoutColumn(array $tabs, int $columnId): array {
-		return array_map(static fn (array $tab): array => ['columnIds' => array_values(array_filter($tab['columnIds'], static fn (int $id): bool => $id !== $columnId))] + $tab, $tabs);
+		return array_map(static fn (array $tab): array => array_merge($tab, ['columnIds' => array_values(array_filter($tab['columnIds'], static fn (int $id): bool => $id !== $columnId))]), $tabs);
 	}
 
 	/**
