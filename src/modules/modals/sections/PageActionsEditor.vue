@@ -49,6 +49,41 @@
 					:data-cy="'pageActionValue-' + index"
 					@update:model-value="text => changeSettings(index, { value: parseValue(action.settings?.nodeRelId, action.settings?.columnId, text) })" />
 			</template>
+			<div v-if="action.kind === 'create_row'" class="page-actions-editor__values">
+				<div v-for="(cell, valueIndex) in action.settings?.values ?? []"
+					:key="valueIndex"
+					class="page-actions-editor__row"
+					:data-cy="'pageActionValueRow-' + index + '-' + valueIndex">
+					<NcSelect :model-value="columnOption(action.settings?.nodeRelId, cell.columnId)"
+						class="page-actions-editor__page"
+						:input-label="t('tables', 'Column')"
+						:options="columnOptions(action.settings?.nodeRelId)"
+						:clearable="false"
+						label="label"
+						@update:model-value="option => changeValue(index, valueIndex, { columnId: option.columnId, value: null })" />
+					<NcTextField :model-value="valueText(cell.value)"
+						class="page-actions-editor__label"
+						:label="t('tables', 'Value')"
+						:type="columnType(action.settings?.nodeRelId, cell.columnId) === 'number' ? 'number' : 'text'"
+						@update:model-value="text => changeValue(index, valueIndex, { value: parseValue(action.settings?.nodeRelId, cell.columnId, text) })" />
+					<NcButton variant="tertiary"
+						:aria-label="t('tables', 'Remove this value')"
+						@click="removeValue(index, valueIndex)">
+						<template #icon>
+							<TrashCanOutline :size="20" />
+						</template>
+					</NcButton>
+				</div>
+				<NcButton variant="tertiary"
+					:disabled="unusedColumnOptions(action).length === 0"
+					:data-cy="'pageActionAddValue-' + index"
+					@click="addValue(index)">
+					<template #icon>
+						<Plus :size="20" />
+					</template>
+					{{ t('tables', 'Fill a column') }}
+				</NcButton>
+			</div>
 			<NcSelect v-if="action.kind === 'open_page'"
 				:model-value="pageOption(action.settings?.page)"
 				class="page-actions-editor__page"
@@ -198,6 +233,23 @@ export default {
 			}[kind]
 			this.change(index, { kind, settings })
 		},
+		unusedColumnOptions(action) {
+			const used = new Set((action.settings?.values ?? []).map(cell => cell.columnId))
+			return this.columnOptions(action.settings?.nodeRelId).filter(option => !used.has(option.columnId))
+		},
+		changeValue(index, valueIndex, fields) {
+			const values = this.modelValue[index].settings.values.map((cell, i) => i === valueIndex ? { ...cell, ...fields } : cell)
+			this.changeSettings(index, { values })
+		},
+		removeValue(index, valueIndex) {
+			this.changeSettings(index, { values: this.modelValue[index].settings.values.filter((_, i) => i !== valueIndex) })
+		},
+		addValue(index) {
+			const column = this.unusedColumnOptions(this.modelValue[index])[0]
+			if (column) {
+				this.changeSettings(index, { values: [...(this.modelValue[index].settings.values ?? []), { columnId: column.columnId, value: null }] })
+			}
+		},
 		changeNode(index, nodeRelId) {
 			const action = this.modelValue[index]
 			this.changeSettings(index, action.kind === 'set_value' ? { nodeRelId, columnId: null, value: null } : { nodeRelId, values: [] })
@@ -208,7 +260,6 @@ export default {
 		change(index, fields) {
 			this.$emit('update:modelValue', this.modelValue.map((action, i) => i === index ? { ...action, ...fields } : action))
 		},
-		// Keeps the settings this editor has no fields for yet, such as the values of a create row action
 		changeSettings(index, fields) {
 			this.change(index, { settings: { ...this.modelValue[index].settings, ...fields } })
 		},
@@ -243,6 +294,13 @@ export default {
 		flex-wrap: wrap;
 		align-items: flex-end;
 		gap: calc(2 * var(--default-grid-baseline));
+	}
+
+	&__values {
+		display: flex;
+		flex-direction: column;
+		gap: var(--default-grid-baseline);
+		flex: 1 1 100%;
 	}
 
 	&__label,
