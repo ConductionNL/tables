@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -36,6 +38,7 @@ class PageActionService {
 		private readonly PageMapper $pageMapper,
 		private readonly PermissionsService $permissions,
 		private readonly IDBConnection $dbc,
+		private readonly ViewMapper $viewMapper,
 	) {
 	}
 
@@ -62,12 +65,60 @@ class PageActionService {
 			}
 			$page = $this->getPage($contextId, $pageId);
 			$slugs = array_map(static fn (Page $p): string => (string)$p->getSlug(), $this->pageMapper->findByContextId($contextId));
-			$nodeRelIds = array_map('intval', array_keys($this->contextMapper->findById($contextId, null, false)->getNodes() ?? []));
-			$stored = PageActions::normalize($actions, $slugs, $nodeRelIds);
+			$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+			$stored = PageActions::normalize($actions, $slugs, array_map('intval', array_keys($nodes)));
+			$this->refuseReadOnlyColumns($stored ?? [], $nodes);
 			$page->setActionsList($stored);
 			$this->pageMapper->update($page);
 			return $stored ?? [];
 		}, $this->dbc);
+	}
+
+	/**
+	 * Refuses an action that writes to a column its view shows read-only: the rows route
+	 * of the view leaves such a value out, so the action would change nothing.
+	 *
+	 * @param list<TablesPageAction> $actions
+	 * @param array<array-key, mixed> $nodes the nodes of the application, keyed by node relation id
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function refuseReadOnlyColumns(array $actions, array $nodes): void {
+		$readOnlyByView = [];
+		foreach ($actions as $index => $action) {
+			$node = $nodes[$action['settings']['nodeRelId'] ?? null] ?? null;
+			if (!is_array($node) || (int)($node['node_type'] ?? -1) !== Application::NODE_TYPE_VIEW) {
+				continue;
+			}
+			$viewId = (int)$node['node_id'];
+			$readOnlyByView[$viewId] ??= $this->readOnlyColumnIds($viewId);
+			$columnIds = $action['kind'] === PageActions::KIND_SET_VALUE
+				? [$action['settings']['columnId'] ?? null]
+				: array_column($action['settings']['values'] ?? [], 'columnId');
+			if (array_intersect($columnIds, $readOnlyByView[$viewId]) !== []) {
+				throw new BadRequestError('Action ' . $index . ' writes to a column that is read-only in its view.');
+			}
+		}
+	}
+
+	/**
+	 * @return list<int>
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function readOnlyColumnIds(int $viewId): array {
+		try {
+			$view = $this->viewMapper->find($viewId);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
+			throw new BadRequestError('View ' . $viewId . ' does not exist', 0, $e);
+		}
+		$ids = [];
+		foreach ($view->getColumnsSettingsArray() as $column) {
+			if ($column->isReadonly()) {
+				$ids[] = $column->getId();
+			}
+		}
+		return $ids;
 	}
 
 	/**

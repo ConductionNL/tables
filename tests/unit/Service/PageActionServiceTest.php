@@ -13,6 +13,8 @@ use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\View;
+use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -31,11 +33,18 @@ class PageActionServiceTest extends TestCase {
 		$contextMapper = $this->createMock(ContextMapper::class);
 		$contextMapper->method('lock')->willReturn(true);
 		$context = new Context();
-		$context->setNodes([20 => ['id' => 20, 'node_id' => 3, 'node_type' => 0, 'permissions' => 1]]);
+		$context->setNodes([
+			20 => ['id' => 20, 'node_id' => 3, 'node_type' => 0, 'permissions' => 1],
+			22 => ['id' => 22, 'node_id' => 8, 'node_type' => 1, 'permissions' => 1],
+		]);
 		$contextMapper->method('findById')->willReturn($context);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->permissions = $this->createMock(PermissionsService::class);
-		$this->service = new PageActionService($contextMapper, $this->pageMapper, $this->permissions, $this->createMock(IDBConnection::class));
+		$view = new View();
+		$view->setColumns('[{"columnId":7,"order":1,"readonly":true,"mandatory":false},{"columnId":9,"order":2,"readonly":false,"mandatory":false}]');
+		$viewMapper = $this->createMock(ViewMapper::class);
+		$viewMapper->method('find')->with(8)->willReturn($view);
+		$this->service = new PageActionService($contextMapper, $this->pageMapper, $this->permissions, $this->createMock(IDBConnection::class), $viewMapper);
 	}
 
 	private static function page(int $id, string $slug, int $contextId = 3): Page {
@@ -119,5 +128,38 @@ class PageActionServiceTest extends TestCase {
 
 		$this->expectException(BadRequestError::class);
 		$this->service->setActions(3, 5, [['id' => 'done', 'label' => 'Done', 'kind' => 'set_value', 'settings' => ['nodeRelId' => 21, 'columnId' => 7, 'value' => 'done']]], 'manager');
+	}
+
+	public static function readOnlyWrites(): array {
+		return [
+			'set value' => [['id' => 'done', 'label' => 'Done', 'kind' => 'set_value', 'settings' => ['nodeRelId' => 22, 'columnId' => 7, 'value' => 'done']]],
+			'create row' => [['id' => 'add', 'label' => 'Add', 'kind' => 'create_row', 'settings' => ['nodeRelId' => 22, 'values' => [['columnId' => 9, 'value' => 'a'], ['columnId' => 7, 'value' => 'b']]]]],
+		];
+	}
+
+	/**
+	 * @dataProvider readOnlyWrites
+	 */
+	public function testAnActionOnAColumnTheViewShowsReadOnlyIsRefused(array $action): void {
+		$this->allow(true, true);
+		$page = self::page(5, 'intake');
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->pageMapper->method('findByContextId')->willReturn([$page]);
+		$this->pageMapper->expects($this->never())->method('update');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('read-only in its view');
+		$this->service->setActions(3, 5, [$action], 'manager');
+	}
+
+	public function testAnActionOnAWritableColumnOfAViewIsStored(): void {
+		$this->allow(true, true);
+		$page = self::page(5, 'intake');
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->pageMapper->method('findByContextId')->willReturn([$page]);
+
+		$stored = $this->service->setActions(3, 5, [['id' => 'done', 'label' => 'Done', 'kind' => 'set_value', 'settings' => ['nodeRelId' => 22, 'columnId' => 9, 'value' => 'x']]], 'manager');
+
+		$this->assertSame(9, $stored[0]['settings']['columnId']);
 	}
 }
