@@ -22,6 +22,7 @@
 				<RelationIcon v-if="props.id === 'relation'" />
 				<TagIcon v-if="props.id === 'tag'" />
 				<FileIcon v-if="props.id === 'file'" />
+				<JsonIcon v-if="props.id === 'json'" />
 				<div class="multiSelectOptionLabel">
 					{{ props.label }}
 				</div>
@@ -39,6 +40,7 @@
 			<RelationIcon v-if="props.id === 'relation'" />
 			<TagIcon v-if="props.id === 'tag'" />
 			<FileIcon v-if="props.id === 'file'" />
+			<JsonIcon v-if="props.id === 'json'" />
 			<div class="multiSelectOptionLabel">
 				{{ props.label }}
 			</div>
@@ -59,6 +61,7 @@ import ContactsIcon from 'vue-material-design-icons/ContactsOutline.vue'
 import RelationIcon from 'vue-material-design-icons/LinkVariant.vue'
 import TagIcon from 'vue-material-design-icons/TagOutline.vue'
 import FileIcon from 'vue-material-design-icons/FileOutline.vue'
+import JsonIcon from 'vue-material-design-icons/CodeJson.vue'
 import { NcSelect } from '@nextcloud/vue'
 
 export default {
@@ -75,6 +78,7 @@ export default {
 		RelationIcon,
 		TagIcon,
 		FileIcon,
+		JsonIcon,
 	},
 	props: {
 		columnId: {
@@ -104,6 +108,7 @@ export default {
 				{ id: 'relation', label: t('tables', 'Relation') },
 				{ id: 'tag', label: t('tables', 'Tags') },
 				{ id: 'file', label: t('tables', 'File') },
+				{ id: 'json', label: t('tables', 'JSON') },
 			],
 		}
 	},

@@ -20,6 +20,7 @@ import UsergroupColumn from './columnsTypes/usergroup.js'
 import RelationColumn from './columnsTypes/relation.js'
 import TagColumn from './columnsTypes/tag.js'
 import FileColumn from './columnsTypes/file.js'
+import JsonColumn from './columnsTypes/json.js'
 
 export function parseCol(col) {
 	const columnType = col.type + (col.subtype === '' ? '' : '-' + col.subtype)
@@ -41,6 +42,7 @@ export function parseCol(col) {
 	case ColumnTypes.Relation: return new RelationColumn(col)
 	case ColumnTypes.Tag: return new TagColumn(col)
 	case ColumnTypes.File: return new FileColumn(col)
+	case ColumnTypes.Json: return new JsonColumn(col)
 	default: throw Error(columnType + ' is not a valid column type!')
 	}
 }

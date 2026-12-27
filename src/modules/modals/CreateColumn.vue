@@ -129,6 +129,7 @@ import UsergroupForm from '../../shared/components/ncTable/partials/columnTypePa
 import RelationForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/RelationForm.vue'
 import TagForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TagForm.vue'
 import FileForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/FileForm.vue'
+import JsonForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/JsonForm.vue'
 import { useTablesStore } from '../../store/store.js'
 import { useDataStore } from '../../store/data.js'
 import { mapActions } from 'pinia'
@@ -163,6 +164,7 @@ export default {
 		RelationForm,
 		TagForm,
 		FileForm,
+		JsonForm,
 	},
 	props: {
 		showModal: {
@@ -242,6 +244,7 @@ export default {
 				{ id: 'relation', label: t('tables', 'Relation') },
 				{ id: 'tag', label: t('tables', 'Tags') },
 				{ id: 'file', label: t('tables', 'File') },
+				{ id: 'json', label: t('tables', 'JSON') },
 			],
 		}
 	},

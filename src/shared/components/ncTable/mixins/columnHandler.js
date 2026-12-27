@@ -20,6 +20,7 @@ export const ColumnTypes = {
 	Relation: 'relation',
 	Tag: 'tag',
 	File: 'file',
+	Json: 'json',
 }
 
 export function getColumnWidthStyle(column) {

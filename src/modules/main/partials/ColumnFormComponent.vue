@@ -25,6 +25,7 @@ import UsergroupForm from '../../../shared/components/ncTable/partials/rowTypePa
 import RelationForm from '../../../shared/components/ncTable/partials/rowTypePartials/RelationForm.vue'
 import TagForm from '../../../shared/components/ncTable/partials/rowTypePartials/TagForm.vue'
 import FileForm from '../../../shared/components/ncTable/partials/rowTypePartials/FileForm.vue'
+import JsonForm from '../../../shared/components/ncTable/partials/rowTypePartials/JsonForm.vue'
 
 export default {
 	name: 'ColumnFormComponent',
@@ -46,6 +47,7 @@ export default {
 		RelationForm,
 		TagForm,
 		FileForm,
+		JsonForm,
 	},
 	props: {
 		column: {
