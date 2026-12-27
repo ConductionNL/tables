@@ -105,6 +105,44 @@ test.describe('Page actions: open page', () => {
 })
 
 test.describe('Page actions: set value', () => {
+	test('a manager makes a create row action with a value in the editor', async ({ browser, playwright, baseURL }) => {
+		const admin = await playwright.request.newContext({ baseURL })
+		const manager = await createRandomUser(admin)
+		const asManager = await playwright.request.newContext({ baseURL })
+		const context = await browser.newContext({ baseURL })
+		const page = await context.newPage()
+		await login(page, manager)
+		const v1 = page.request
+
+		const table = await (await ocsRequest(v1, manager, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'Tickets' } })).json()
+		const column = await (await ocsRequest(v1, manager, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${table.id}/columns`, data: { title: 'Status', type: 'text', subtype: 'line', mandatory: false } })).json()
+		const app = await ocsData(asManager, manager, 'POST', API, { name: 'Tickets', iconName: 'star', description: '', nodes: [{ id: table.id, type: 0, permissions: 1 }] })
+		const nodeRelId = Number(Object.keys((await ocsData(asManager, manager, 'GET', `${API}/${app.id}`)).nodes)[0])
+		const listPage = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'List', slug: 'list' })
+
+		await page.goto(`/index.php/apps/tables/#/application/${app.id}/page/${listPage.id}`)
+		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
+		await page.locator('[data-cy="gridPageActions"] button').first().click()
+		await page.locator('[data-cy="gridPageEditDetails"]').click()
+		const dialog = page.locator('[data-cy="contextPageForm"]')
+		await dialog.locator('[data-cy="pageActionAdd"]').click()
+		const row = dialog.locator('[data-cy="pageActionRow-0"]')
+		await row.getByLabel('Label').fill('New ticket')
+		await row.locator('[data-cy="pageActionKind-0"] input').click()
+		await page.locator('.vs__dropdown-option', { hasText: 'Add a row' }).click()
+		await row.locator('[data-cy="pageActionAddValue-0"]').click()
+		await row.locator('[data-cy="pageActionValueRow-0-0"]').getByRole('textbox', { name: 'Value' }).fill('open')
+		await dialog.locator('[data-cy="contextPageSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = await ocsData(asManager, manager, 'GET', `${API}/${app.id}/pages/${listPage.id}`)
+		expect(saved.actions).toEqual([{ id: 'action-1', label: 'New ticket', icon: null, kind: 'create_row', settings: { nodeRelId, values: [{ columnId: column.id, value: 'open' }], page: null } }])
+
+		await context.close()
+		await asManager.dispose()
+		await admin.dispose()
+	})
+
 	test('a manager makes a set value action in the editor', async ({ browser, playwright, baseURL }) => {
 		const admin = await playwright.request.newContext({ baseURL })
 		const manager = await createRandomUser(admin)
