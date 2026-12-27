@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Service;
+
+use OCA\Tables\Activity\ActivityManager;
+use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\Table;
+use OCA\Tables\Db\TableMapper;
+use OCA\Tables\Dto\Column as ColumnDto;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\RowService;
+use OCA\Tables\Service\Support\AuditLogServiceInterface;
+use OCA\Tables\Service\ViewService;
+use OCA\Tables\Validation\ColumnDtoValidator;
+use OCP\BackgroundJob\IJobList;
+use OCP\IL10N;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+final class ColumnServiceJsonSchemaTest extends TestCase {
+	private ColumnMapper&MockObject $mapper;
+	private ColumnService $service;
+
+	protected function setUp(): void {
+		parent::setUp();
+
+		$table = new Table();
+		$table->setId(5);
+		$tableMapper = $this->createMock(TableMapper::class);
+		$tableMapper->method('find')->with(5)->willReturn($table);
+		$permissionsService = $this->createMock(PermissionsService::class);
+		$permissionsService->method('canCreateColumns')->willReturn(true);
+		$this->mapper = $this->createMock(ColumnMapper::class);
+		$this->mapper->method('findAllByTable')->willReturn([]);
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
+
+		$this->service = new ColumnService(
+			$permissionsService,
+			$this->createMock(LoggerInterface::class),
+			'alice',
+			$this->mapper,
+			$tableMapper,
+			$this->createMock(ViewService::class),
+			$this->createMock(RowService::class),
+			$this->createMock(ActivityManager::class),
+			$this->createMock(NotificationHelper::class),
+			$l10n,
+			$this->createMock(UserHelper::class),
+			$this->createMock(ColumnDtoValidator::class),
+			$this->createMock(AuditLogServiceInterface::class),
+			$this->createMock(IJobList::class),
+		);
+	}
+
+	public function testAnUnusableSchemaFragmentIsRefusedBeforeInsert(): void {
+		$this->mapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The JSON Schema of the column is not usable: must be a JSON object');
+		$this->service->create('alice', 5, null, new ColumnDto(
+			title: 'Payload',
+			type: 'json',
+			customSettings: json_encode(['jsonSchema' => ['type', 'object']]),
+		));
+	}
+
+	public function testAnUnresolvableReferenceIsRefusedBeforeInsert(): void {
+		$this->mapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Unresolved reference: https://example.com/schema.json#');
+		$this->service->create('alice', 5, null, new ColumnDto(
+			title: 'Payload',
+			type: 'json',
+			customSettings: json_encode(['jsonSchema' => ['$ref' => 'https://example.com/schema.json']]),
+		));
+	}
+}

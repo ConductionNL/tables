@@ -69,4 +69,13 @@ class JsonBusinessTest extends TestCase {
 		$this->expectException(BadRequestError::class);
 		$this->business->validateValue('"' . str_repeat('a', JsonBusiness::MAX_BYTES - 1) . '"', $this->column, 'alice', 1, null);
 	}
+
+	public function testAValueThatBreaksTheColumnSchemaIsRefused(): void {
+		$this->column->setCustomSettings(json_encode([JsonSchemaCheck::SETTINGS_KEY => ['type' => 'object', 'required' => ['a']]]));
+		$this->business->validateValue(['a' => 1], $this->column, 'alice', 1, null);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Column "Config" does not match its JSON Schema: /: ');
+		$this->business->validateValue(['b' => 1], $this->column, 'alice', 1, null);
+	}
 }
