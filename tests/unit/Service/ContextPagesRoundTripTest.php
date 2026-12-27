@@ -149,6 +149,27 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame(json_encode($expected), json_encode($withoutIds($gridPages[0]['widgets'])));
 	}
 
+	public function testOpenPageActionsComeAlongOnImportAndActionsThatWriteDoNot(): void {
+		[$context, $relation, $gridPageId] = $this->createContextWithGridPage();
+
+		$exported = json_decode(json_encode(array_merge(
+			$this->contextMapper->findById($context->getId(), self::OWNER)->jsonSerialize(),
+			['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER))],
+		)), true);
+		$exported['nodes'][$relation->getId()]['node_id'] = 4242;
+		$exported['pages'][$gridPageId]['actions'] = [
+			['id' => 'home', 'label' => 'Home', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'dashboard']],
+			['id' => 'done', 'label' => 'Done', 'icon' => null, 'kind' => 'set_value', 'settings' => ['nodeRelId' => $relation->getId(), 'columnId' => 5, 'value' => 'done']],
+		];
+
+		$imported = $this->service->importContext($exported, self::OWNER, [4242 => 4242], []);
+
+		$importedPages = $this->service->getPagesWithWidgets($this->contextMapper->findById($imported->getId(), self::OWNER));
+		$gridPages = array_values(array_filter($importedPages, static fn (array $page): bool => $page['page_type'] === Page::TYPE_GRID));
+		$actions = $this->pageMapper->findById((int)$gridPages[0]['id'])->getActionsList();
+		$this->assertSame([['id' => 'home', 'label' => 'Home', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'dashboard']]], $actions);
+	}
+
 	public function testAStartPageExportedWithoutWidgetsIsFilledOnImportAndOneWithAnEmptyListIsNot(): void {
 		[$context, $relation] = $this->createContextWithGridPage();
 		$exported = json_decode(json_encode(array_merge(

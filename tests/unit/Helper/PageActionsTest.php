@@ -193,4 +193,16 @@ class PageActionsTest extends TestCase {
 	public function testColumnIdsListsEachWrittenColumnOnce(): void {
 		$this->assertSame([5, 6], PageActions::columnIds([self::openReport(), self::setDone(), self::addTask(['values' => [['columnId' => 5, 'value' => 'a'], ['columnId' => 6, 'value' => 'b']]])]));
 	}
+
+	public function testForImportKeepsOpenPageActionsPointedAtTheImportedSlugs(): void {
+		$imported = PageActions::forImport([self::openReport(), self::openReport(['id' => 'gone', 'settings' => ['page' => 'missing']]), self::setDone(), self::addTask(), 'junk'], ['report' => 'report-2']);
+
+		$this->assertSame(['report'], array_column($imported, 'id'));
+		$this->assertSame(['page' => 'report-2'], $imported[0]['settings']);
+		$this->assertSame(['report-2'], array_column(array_column(PageActions::normalize($imported, ['report-2']), 'settings'), 'page'));
+	}
+
+	public function testForImportTakesNothingFromWhatIsNotAList(): void {
+		$this->assertSame([], PageActions::forImport(null, ['report' => 'report']));
+	}
 }

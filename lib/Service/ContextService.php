@@ -816,6 +816,10 @@ class ContextService {
 
 		// insert pages
 		$pageIdsBySlug = [];
+		/** @var array<string, string> $importedSlugs */
+		$importedSlugs = [];
+		/** @var list<array{Page, mixed}> $pagesWithActions */
+		$pagesWithActions = [];
 		$pages = $this->importablePages(is_array($context['pages'] ?? null) ? $context['pages'] : []);
 		$slugs = $this->importedPageSlugs($pages);
 		$startPageId = null;
@@ -843,7 +847,9 @@ class ContextService {
 			}
 			if (is_string($pageArr['slug'] ?? null)) {
 				$pageIdsBySlug[$pageArr['slug']] ??= $page->getId();
+				$importedSlugs[$pageArr['slug']] ??= (string)$page->getSlug();
 			}
+			$pagesWithActions[] = [$page, $pageArr['actions'] ?? null];
 
 			// insert page conten
 			if (!empty($pageArr['content'])) {
@@ -872,6 +878,8 @@ class ContextService {
 			}
 			$this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap);
 		}
+
+		$this->importPageActions($pagesWithActions, $importedSlugs);
 
 		if ($startPageId === null) {
 			$this->logger->warning('An imported application had no start page; it gets a new one.');
@@ -1200,6 +1208,36 @@ class ContextService {
 			$inputs[] = $input->withNodeRelId($newNodeRel?->getId());
 		}
 		$this->widgetService->insertAll($pageId, $this->placeImportedWidgets($inputs));
+	}
+
+	/**
+	 * Stores the open page actions of the imported pages, once every page exists, so an
+	 * action can open a page imported after its own.
+	 *
+	 * @param list<array{Page, mixed}> $pagesWithActions the imported pages with their exported actions
+	 * @param array<string, string> $importedSlugs imported slugs by exported slug
+	 * @throws Exception
+	 */
+	private function importPageActions(array $pagesWithActions, array $importedSlugs): void {
+		$slugs = array_values($importedSlugs);
+		foreach ($pagesWithActions as [$page, $exported]) {
+			$actions = PageActions::forImport($exported, $importedSlugs);
+			if (is_array($exported) && count($actions) < count($exported)) {
+				$this->logger->warning('Skipping ' . (count($exported) - count($actions)) . ' imported actions of page ' . $page->getSlug() . ': only actions that open an imported page come along.');
+			}
+			if ($actions === []) {
+				continue;
+			}
+			try {
+				$stored = PageActions::normalize($actions, $slugs);
+			} catch (BadRequestError $e) {
+				$this->logger->warning('Skipping the imported actions of page ' . $page->getSlug() . ': ' . $e->getMessage());
+				continue;
+			}
+			$page->resetUpdatedFields();
+			$page->setActionsList($stored);
+			$this->pageMapper->update($page);
+		}
 	}
 
 	/**

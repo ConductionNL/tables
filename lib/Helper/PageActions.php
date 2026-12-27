@@ -275,6 +275,34 @@ final class PageActions {
 	}
 
 	/**
+	 * The open page actions of an export, pointed at the pages of the import. Actions that
+	 * write are left out: their column ids are only unique per instance, so after an import
+	 * they could name a column of an unrelated table.
+	 *
+	 * @param mixed $actions the actions as exported
+	 * @param array<string, string> $slugMap imported slugs by exported slug
+	 * @return list<array<string, mixed>> the actions to store, for {@see self::normalize()}
+	 */
+	public static function forImport(mixed $actions, array $slugMap): array {
+		if (!is_array($actions)) {
+			return [];
+		}
+		$imported = [];
+		foreach ($actions as $action) {
+			if (!is_array($action) || ($action['kind'] ?? null) !== self::KIND_OPEN_PAGE || !is_array($action['settings'] ?? null)) {
+				continue;
+			}
+			$slug = $action['settings']['page'] ?? null;
+			if (!is_string($slug) || !isset($slugMap[$slug])) {
+				continue;
+			}
+			$action['settings'] = ['page' => $slugMap[$slug]];
+			$imported[] = $action;
+		}
+		return $imported;
+	}
+
+	/**
 	 * The ids of the columns the actions write to.
 	 *
 	 * @param list<TablesPageAction> $actions
