@@ -28,6 +28,22 @@
 			</template>
 			<RowRelations :relations="relations" :context="target.context" />
 		</NcAppSidebarTab>
+		<NcAppSidebarTab v-if="files.length > 0"
+			id="files"
+			:order="2"
+			:name="t('tables', 'Files')">
+			<template #icon>
+				<FileOutline :size="20" />
+			</template>
+			<ul class="row-files" data-cy="detailRowFiles">
+				<li v-for="file in files" :key="file.columnId + ':' + file.id">
+					<a :href="fileUrl(file.id)" class="row-files__link">
+						<span class="row-files__name">{{ file.name }}</span>
+						<span class="row-files__column">{{ file.column }}</span>
+					</a>
+				</li>
+			</ul>
+		</NcAppSidebarTab>
 	</NcAppSidebar>
 </template>
 
@@ -36,7 +52,8 @@ import { NcAppSidebar, NcAppSidebarTab } from '@nextcloud/vue'
 import { subscribe, unsubscribe } from '@nextcloud/event-bus'
 import { translate as t } from '@nextcloud/l10n'
 import axios from '@nextcloud/axios'
-import { generateOcsUrl } from '@nextcloud/router'
+import { generateOcsUrl, generateUrl } from '@nextcloud/router'
+import FileOutline from 'vue-material-design-icons/FileOutline.vue'
 import LightningBoltOutline from 'vue-material-design-icons/LightningBoltOutline.vue'
 import LinkVariant from 'vue-material-design-icons/LinkVariant.vue'
 import RowActivity from './RowActivity.vue'
@@ -47,13 +64,14 @@ export const CLOSE_ROW_ACTIVITY = 'tables:detail-row:close-activity'
 
 /**
  * The sidebar of a detail page: the activity of the open row and, when it has any, the
- * rows it relates to and the rows that relate to it. It sits next to the app
+ * rows it relates to and the rows that relate to it, and the files its file cells hold. It sits next to the app
  * content, so the detail page opens it through the event bus.
  */
 export default {
 	name: 'DetailRowSidebar',
 
 	components: {
+		FileOutline,
 		LightningBoltOutline,
 		LinkVariant,
 		NcAppSidebar,
@@ -66,10 +84,20 @@ export default {
 		return {
 			target: null,
 			relations: { outgoing: [], incoming: [] },
+			cells: [],
 		}
 	},
 
 	computed: {
+		// One entry per filled file cell, in column order
+		files() {
+			const fileColumns = (this.target?.columns ?? []).filter(column => column.type === 'file')
+			return fileColumns.flatMap(column => {
+				const value = this.cells.find(cell => cell.columnId === column.id)?.value
+				const id = typeof value === 'number' ? value : value?.id
+				return id ? [{ columnId: column.id, column: column.title, id, name: value?.name ?? t('tables', 'File {id}', { id }) }] : []
+			})
+		},
 		relationCount() {
 			return [...this.relations.outgoing, ...this.relations.incoming].reduce((sum, group) => sum + group.total, 0)
 		},
@@ -99,6 +127,25 @@ export default {
 		open(target) {
 			this.target = target
 			this.loadRelations(target)
+			this.loadCells(target)
+		},
+		async loadCells(target) {
+			this.cells = []
+			if (!(target.columns ?? []).some(column => column.type === 'file')) {
+				return
+			}
+			try {
+				const url = generateUrl('/apps/tables/api/1/rows/{rowId}', { rowId: target.rowId })
+				const row = (await axios.get(url)).data
+				if (this.target?.rowId === target.rowId) {
+					this.cells = row.data ?? []
+				}
+			} catch (e) {
+				// Without the row the files tab stays hidden
+			}
+		},
+		fileUrl(id) {
+			return generateUrl('/f/{id}', { id })
 		},
 		async loadRelations(target) {
 			this.relations = { outgoing: [], incoming: [] }
@@ -118,3 +165,32 @@ export default {
 	},
 }
 </script>
+
+<style lang="scss" scoped>
+.row-files {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--default-grid-baseline) * 2);
+
+	&__link {
+		display: flex;
+		flex-direction: column;
+		padding: calc(var(--default-grid-baseline) * 2);
+		border-radius: var(--border-radius-element);
+
+		&:hover,
+		&:focus-visible {
+			background-color: var(--color-background-hover);
+		}
+	}
+
+	&__name {
+		font-weight: bold;
+		overflow-wrap: anywhere;
+	}
+
+	&__column {
+		color: var(--color-text-maxcontrast);
+	}
+}
+</style>
