@@ -15,6 +15,14 @@ python3 tests/benchmark/rows-api.py run --base http://127.0.0.1:8080 --password-
 
 Sign in with an app password: a login password adds the password hash check to every request. The import adds its rows to the table, so run it last or seed a new table for the next round. The seeded rows bypass the search index, so the table is left unindexed and a search reads the cells.
 
+To time the search with the index, build it once after the seed and run the read cases again:
+
+```bash
+sudo -u www-data php occ tables:search:reindex <id printed by seed>
+```
+
+The command marks the table indexed, so from then on the search case reads the index instead of the cells. Do not write rows by SQL into a table that is marked indexed: a search would not find them until the next rebuild.
+
 ## Cases
 
 | Case | Request | Target |
@@ -23,7 +31,7 @@ Sign in with an app password: a login password adds the password hash check to e
 | count | the same filter, `limit=1`, read from `total` | 300 ms |
 | page-unfiltered | page 1000 of 50 rows | |
 | filter-selection | one selection option, 50 rows | |
-| search | one word, table without the search index | |
+| search | one word; without the search index after the seed, with it after `tables:search:reindex` | |
 | create, update | one row through `api/2` | before and after an index change |
 | import | CSV of 10,000 rows through `api/1/import/table` | before and after an index change |
 
