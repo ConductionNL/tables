@@ -179,6 +179,31 @@ class PageServiceTest extends TestCase {
 		]);
 	}
 
+	public function testCreateListPageBindsItToATableOrViewAndRefusesAnyOtherNode(): void {
+		$context = new Context();
+		$context->id = 7;
+		$context->setNodes([
+			self::NODE_REL => ['id' => self::NODE_REL, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
+			21 => ['id' => 21, 'node_id' => 5, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
+		]);
+		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper->method('findById')->willReturn($context);
+		$contextMapper->method('lock')->willReturn(true);
+		$this->pageMapper->expects($this->exactly(2))->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 30 + $page->getNodeRelId();
+			return $page;
+		});
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class));
+
+		foreach ([self::NODE_REL, 21] as $nodeRelId) {
+			$page = $service->createListPage(7, 'Cases', $nodeRelId, null, null, null);
+			$this->assertSame([Page::TYPE_LIST, 'Cases', $nodeRelId], [$page['pageType'], $page['title'], $page['nodeRelId']]);
+		}
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('is not a table or view of application 7');
+		$service->createListPage(7, 'Cases', 99, null, null, null);
+	}
+
 	public function testCreateDetailPageRefusesANodeThatIsNotATableOfTheApplication(): void {
 		$context = new Context();
 		$context->id = 7;

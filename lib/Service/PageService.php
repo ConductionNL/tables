@@ -143,6 +143,38 @@ class PageService {
 	}
 
 	/**
+	 * A page that lists the rows of one table or view of the application.
+	 *
+	 * @return array<string, mixed> the page with its (no) widgets
+	 * @throws BadRequestError when the node is not a table or view of the application
+	 * @throws Exception
+	 */
+	public function createListPage(int $contextId, string $title, int $nodeRelId, ?string $slug, ?string $icon, ?string $description): array {
+		$page = new Page();
+		$page->setContextId($contextId);
+		$page->setPageType(Page::TYPE_LIST);
+		$page->setTitle($this->validateTitle($title, Page::TYPE_LIST));
+		$page->setIcon(IconHelper::optional($icon, 'a page'));
+		$page->setDescription(TextHelper::description($description, 'a page'));
+		$page->setNodeRelId($nodeRelId);
+		if ($slug !== null) {
+			$page->setSlug($this->validateSlug($slug));
+		}
+
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $nodeRelId, $page): Page {
+			$this->lockApplication($contextId);
+			$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+			$type = isset($nodes[$nodeRelId]) ? (int)$nodes[$nodeRelId]['node_type'] : null;
+			if ($type !== Application::NODE_TYPE_TABLE && $type !== Application::NODE_TYPE_VIEW) {
+				throw new BadRequestError('Node relation ' . $nodeRelId . ' is not a table or view of application ' . $contextId . '.');
+			}
+			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
+		}, $this->dbc), $slug);
+
+		return $this->response($page, []);
+	}
+
+	/**
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
