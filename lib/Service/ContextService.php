@@ -1247,6 +1247,51 @@ class ContextService {
 	}
 
 	/**
+	 * A scheme widget whose links to a table or view name the one here with their
+	 * `targetUuid`. Ids are per instance, so a link without a uuid of a node of the
+	 * application after the import is emptied. A node whose id is not known yet, in a
+	 * preview of an import that adds it, keeps the exported id, which is never written.
+	 *
+	 * @param array<string, ?int> $nodes the nodes of the application after the import, by `<type>:<uuid>`
+	 */
+	private static function schemeLinks(mixed $widgetArr, array $nodes): mixed {
+		if (!is_array($widgetArr) || !is_array($widgetArr['settings'] ?? null)) {
+			return $widgetArr;
+		}
+		$uuids = [];
+		self::collectTargetUuids($widgetArr['settings'], $uuids);
+		$widgetArr['settings'] = GridWidgetTypes::mapLinks($widgetArr['settings'], static function (array $link) use ($nodes, $uuids): array {
+			if ($link['kind'] !== 'table' && $link['kind'] !== 'view') {
+				return $link;
+			}
+			$key = ($link['kind'] === 'table' ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW) . ':' . ($uuids[$link['kind'] . ':' . $link['target']] ?? '');
+			if (!array_key_exists($key, $nodes)) {
+				return [];
+			}
+			return $nodes[$key] === null ? $link : ['kind' => $link['kind'], 'target' => (string)$nodes[$key]];
+		});
+		return $widgetArr;
+	}
+
+	/**
+	 * The `targetUuid` of every link in the settings, by `<kind>:<target>`.
+	 *
+	 * @param array<array-key, mixed> $value
+	 * @param array<string, string> $uuids
+	 */
+	private static function collectTargetUuids(array $value, array &$uuids): void {
+		if (is_string($value['kind'] ?? null) && (is_string($value['target'] ?? null) || is_int($value['target'] ?? null)) && is_string($value['targetUuid'] ?? null)) {
+			$uuids[$value['kind'] . ':' . $value['target']] = $value['targetUuid'];
+			return;
+		}
+		foreach ($value as $child) {
+			if (is_array($child)) {
+				self::collectTargetUuids($child, $uuids);
+			}
+		}
+	}
+
+	/**
 	 * An exported widget made ready for {@see GridWidgetTypes::readWidget()}. An unknown
 	 * icon, or a source on a type that shows none, is dropped rather than the widget, and
 	 * so is a parentIndex, as an export names the tabs widget by its id.
@@ -1391,7 +1436,8 @@ class ContextService {
 
 	/**
 	 * The pages of an application as a scheme carries them: the source of a widget also
-	 * names its table or view by `targetType` and `targetUuid`, which an import resolves.
+	 * names its table or view by `targetType` and `targetUuid`, and a link to a table or
+	 * view carries its `targetUuid`, which an import resolves.
 	 *
 	 * @param array<int, array<string, mixed>> $pages the pages with their widgets
 	 * @param array<array-key, array<string, mixed>> $nodes the nodes of the scheme, with their uuid
@@ -1399,18 +1445,24 @@ class ContextService {
 	 */
 	private static function exportPages(array $pages, array $nodes): array {
 		$targets = [];
+		$uuids = [];
 		foreach ($nodes as $node) {
 			if (isset($node['node_uuid'])) {
-				$targets[$node['id']] = [
-					'targetType' => $node['node_type'] === Application::NODE_TYPE_TABLE ? 'table' : 'view',
-					'targetUuid' => $node['node_uuid'],
-				];
+				$kind = $node['node_type'] === Application::NODE_TYPE_TABLE ? 'table' : 'view';
+				$targets[$node['id']] = ['targetType' => $kind, 'targetUuid' => $node['node_uuid']];
+				$uuids[$kind . ':' . $node['node_id']] = $node['node_uuid'];
 			}
 		}
 		foreach ($pages as $pageId => $page) {
 			foreach ($page['widgets'] ?? [] as $index => $widget) {
 				if (is_array($widget['source'] ?? null)) {
 					$pages[$pageId]['widgets'][$index]['source'] += $targets[$widget['source']['nodeRelId']] ?? [];
+				}
+				if (is_array($widget['settings'] ?? null)) {
+					$pages[$pageId]['widgets'][$index]['settings'] = GridWidgetTypes::mapLinks(
+						$widget['settings'],
+						static fn (array $link): array => isset($uuids[$link['kind'] . ':' . $link['target']]) ? $link + ['targetUuid' => $uuids[$link['kind'] . ':' . $link['target']]] : $link,
+					);
 				}
 			}
 		}
@@ -1734,7 +1786,7 @@ class ContextService {
 			}
 			foreach ($widgetArrs as $widgetIndex => $widgetArr) {
 				try {
-					$widget = $this->readImportedWidget($widgetIndex, $widgetArr);
+					$widget = $this->readImportedWidget($widgetIndex, self::schemeLinks($widgetArr, $nodes));
 				} catch (BadRequestError $e) {
 					$skip($pageIndex, $pageArr, $e->getMessage(), $widgetIndex, $widgetArr);
 					continue;
