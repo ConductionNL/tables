@@ -39,11 +39,13 @@ class GridWidgetTypes {
 	public const TYPE_LINK = 'link';
 	public const TYPE_LINKS = 'links';
 	public const TYPE_QUICKLINKS = 'quicklinks';
+	public const TYPE_TILE = 'tile';
 	public const LINK_KINDS = ['page', 'table', 'view', 'url'];
 	public const LINK_HEIGHT = 1;
 	public const LINKS_HEIGHT = 4;
 	public const QUICKLINKS_HEIGHT = 2;
 	public const MAX_QUICKLINKS = 12;
+	public const TILE_HEIGHT = 3;
 	public const MAX_LINK_ITEMS = 50;
 
 	public const GRID_COLUMNS = 12;
@@ -170,6 +172,19 @@ class GridWidgetTypes {
 					'items' => ['type' => 'links', 'title' => $this->l10n->t('Quick links'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_QUICKLINKS, 'withIcon' => true],
 				],
 			],
+			self::TYPE_TILE => [
+				'type' => self::TYPE_TILE,
+				'title' => $this->l10n->t('Tile'),
+				'defaultWidth' => 3,
+				'defaultHeight' => self::TILE_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'heading' => ['type' => 'string', 'title' => $this->l10n->t('Title'), 'default' => '', 'required' => true],
+					'text' => ['type' => 'string', 'title' => $this->l10n->t('Text'), 'default' => ''],
+					'icon' => ['type' => 'icon', 'title' => $this->l10n->t('Icon'), 'default' => '', 'hint' => $this->l10n->t('The name of an icon, for example account')],
+					'link' => ['type' => 'link', 'title' => $this->l10n->t('Opens'), 'default' => [], 'required' => true],
+				],
+			],
 		];
 	}
 
@@ -246,8 +261,25 @@ class GridWidgetTypes {
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 			'link' => $this->sanitizeLink($label, $value, $property['required'] ?? false),
+			'icon' => $this->sanitizeIcon($label, $value),
 			'links' => $this->sanitizeLinkItems($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_LINK_ITEMS, $property['withIcon'] ?? false),
 		};
+	}
+
+	/**
+	 * The name of an icon, or empty for none.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeIcon(string $label, mixed $value): string {
+		$icon = is_string($value) ? TextHelper::trim($value) : $value;
+		if ($icon === null || $icon === '') {
+			return '';
+		}
+		if (!is_string($icon) || !IconHelper::isValid($icon)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be the name of an icon.');
+		}
+		return $icon;
 	}
 
 	/**

@@ -401,4 +401,29 @@ class GridWidgetTypesTest extends TestCase {
 			GridWidgetTypes::mapLinks(['items' => [['label' => 'A', 'icon' => 'table', 'link' => ['kind' => 'table', 'target' => '3']]]], static fn (array $link): array => ['kind' => 'table', 'target' => '8']),
 		);
 	}
+
+	public function testATileKeepsItsTitleIconAndLink(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_TILE, ['heading' => 'Requests', 'icon' => ' account ', 'link' => ['kind' => 'view', 'target' => '4']]);
+		$this->assertSame(['heading' => 'Requests', 'text' => '', 'icon' => 'account', 'link' => ['kind' => 'view', 'target' => '4']], $settings);
+		$this->assertSame([['kind' => 'view', 'target' => '4']], GridWidgetTypes::linksOf($settings));
+	}
+
+	/**
+	 * @dataProvider invalidTiles
+	 */
+	public function testATileThatBreaksARuleIsRefused(array $settings, string $message): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($message);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_TILE, $settings);
+	}
+
+	public static function invalidTiles(): array {
+		$link = ['kind' => 'page', 'target' => 'start'];
+		return [
+			'no title' => [['link' => $link], 'tile.heading is required'],
+			'no link' => [['heading' => 'Go'], 'tile.link needs a target'],
+			'unknown icon' => [['heading' => 'Go', 'icon' => 'no-such-icon', 'link' => $link], 'tile.icon must be the name of an icon'],
+			'icon not text' => [['heading' => 'Go', 'icon' => 5, 'link' => $link], 'tile.icon must be the name of an icon'],
+		];
+	}
 }
