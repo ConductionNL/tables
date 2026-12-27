@@ -171,6 +171,17 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame(['type' => 'table', 'target' => ['table' => 'clients-contacts'], 'labelColumn' => 'company'], $client['relation']);
 	}
 
+	public function testAFileColumnIsExported(): void {
+		$this->columns[100][] = self::column(1003, 100, 'Plan', 'plan', Column::TYPE_FILE, '');
+
+		$manifest = $this->service->export(1, self::OWNER);
+		$plan = $manifest['tables'][0]['columns'][3];
+
+		$this->assertSame('plan', $plan['technicalName']);
+		$this->assertSame('file', $plan['type']);
+		$this->assertArrayNotHasKey('relation', $plan);
+	}
+
 	public function testATableOwnedBySomeoneElseIsADependency(): void {
 		$manifest = $this->service->export(1, self::OWNER);
 
