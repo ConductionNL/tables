@@ -40,6 +40,7 @@ class GridWidgetTypes {
 	public const TYPE_LINKS = 'links';
 	public const TYPE_QUICKLINKS = 'quicklinks';
 	public const TYPE_TILE = 'tile';
+	public const TYPE_MENU = 'menu';
 	public const LINK_KINDS = ['page', 'table', 'view', 'url'];
 	public const LINK_HEIGHT = 1;
 	public const LINKS_HEIGHT = 4;
@@ -183,6 +184,19 @@ class GridWidgetTypes {
 					'text' => ['type' => 'string', 'title' => $this->l10n->t('Text'), 'default' => ''],
 					'icon' => ['type' => 'icon', 'title' => $this->l10n->t('Icon'), 'default' => '', 'hint' => $this->l10n->t('The name of an icon, for example account')],
 					'link' => ['type' => 'link', 'title' => $this->l10n->t('Opens'), 'default' => [], 'required' => true],
+				],
+			],
+			self::TYPE_MENU => [
+				'type' => self::TYPE_MENU,
+				'title' => $this->l10n->t('Menu'),
+				'defaultWidth' => 4,
+				'defaultHeight' => 6,
+				'hasSource' => false,
+				'settings' => [
+					'layout' => ['type' => 'enum', 'title' => $this->l10n->t('Layout'), 'default' => 'list', 'options' => [
+						['value' => 'list', 'label' => $this->l10n->t('List')],
+						['value' => 'buttons', 'label' => $this->l10n->t('Buttons')],
+					]],
 				],
 			],
 		];

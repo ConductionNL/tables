@@ -426,4 +426,11 @@ class GridWidgetTypesTest extends TestCase {
 			'icon not text' => [['heading' => 'Go', 'icon' => 5, 'link' => $link], 'tile.icon must be the name of an icon'],
 		];
 	}
+
+	public function testAMenuWidgetShowsTheMenuAsAListUnlessItAsksForButtons(): void {
+		$this->assertSame(['layout' => 'list'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, []));
+		$this->assertSame(['layout' => 'buttons'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'buttons']));
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'mega']);
+	}
 }
