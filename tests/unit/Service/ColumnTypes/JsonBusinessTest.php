@@ -40,6 +40,29 @@ class JsonBusinessTest extends TestCase {
 		$this->business->validateValue('{"a":', $this->column, 'alice', 1, null);
 	}
 
+	public function testAnImportedCellKeepsItsJsonText(): void {
+		// The import reads a cell as display value, parses it and decodes the result into the row data.
+		foreach (['{"a":1,"b":[true]}', '[1,2]', '"text"'] as $cell) {
+			self::assertTrue($this->business->canBeParsedDisplayValue($cell, $this->column));
+			$value = json_decode($this->business->parseDisplayValue($cell, $this->column));
+			self::assertSame($cell, $value);
+			$this->business->validateValue($value, $this->column, 'alice', 1, null);
+		}
+	}
+
+	public function testAnImportedNumberCellStaysANumber(): void {
+		// A spreadsheet reader hands a numeric cell over as a number, not as text.
+		$value = json_decode($this->business->parseDisplayValue(42, $this->column));
+		self::assertSame(42, $value);
+		$this->business->validateValue($value, $this->column, 'alice', 1, null);
+	}
+
+	public function testAnImportedCellThatIsNotJsonIsAParsingError(): void {
+		foreach (['{"a":', 'plain words', ''] as $cell) {
+			self::assertFalse($this->business->canBeParsedDisplayValue($cell, $this->column), $cell);
+		}
+	}
+
 	public function testAValueOverTheLimitIsRefused(): void {
 		$this->business->validateValue('"' . str_repeat('a', JsonBusiness::MAX_BYTES - 2) . '"', $this->column, 'alice', 1, null);
 
