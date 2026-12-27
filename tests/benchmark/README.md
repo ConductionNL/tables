@@ -35,9 +35,10 @@ The command marks the table indexed, so from then on the search case reads the i
 | create, update | one row through `api/2` | before and after an index change |
 | import | CSV of 10,000 rows through `api/1/import/table` | before and after an index change |
 | grouped-count | one `aggregate` count per option of a selection column (8 requests, one after the other), summed | 1 s |
+| open-application | an application over the table with 10 grid pages and 10 menu items (made by the script); the application, its menu, the first page and 50 rows, one request after the other, summed | 1 s |
 | sum | `aggregate=sum` of a number column under a selection and a text filter (about 830 rows) | |
 
-The grouped count and the sum need the `api/2/tables/{id}/aggregate` endpoint of `proto/3431-stat-widgets`; on a branch without it the script skips them. That endpoint has no group-by, so the grouped count is one count per option. Opening an application with 10 menu items (target 1 s to the first page) is not a case yet: it needs a seeded application.
+The grouped count and the sum need the `api/2/tables/{id}/aggregate` endpoint of `proto/3431-stat-widgets`; on a branch without it the script skips them. That endpoint has no group-by, so the grouped count is one count per option. Opening an application needs the menu routes of `proto/3444-group-visibility`; on a branch without them the script skips it. Each run creates a new application, so delete the old ones when you run often.
 
 ## Round 0, 27 December 2026
 
@@ -86,3 +87,13 @@ The same PostgreSQL stack with the app at `proto/3431-stat-widgets` (dd02583), t
 | sum (834 rows) | 403 | |
 
 A single count is 88 ms warm and about 840 ms on the first call after a restart. The sum reads the rows it adds up: it refuses more than 10,000 of them (400, "A sum reads at most 10000 rows; narrow the filter."), so a sum under the round's text filter alone (16,668 rows) cannot be asked, and 834 rows already take 403 ms. Its value comes back as a float with rounding noise (416517.879999999).
+
+## Round 3, 27 December 2026: opening an application
+
+The same stack with the app at `proto/3444-group-visibility` (cf313a3, three migrations applied with `occ upgrade`), the table of round 2 with 110,042 rows. The case counts the API requests a client needs before the first page can draw, not the browser's rendering of it, and the pages hold no widgets yet.
+
+| Case | Median | Target |
+|---|---|---|
+| open-application (4 requests) | 245 | 1,000 |
+
+The other read cases stayed where they were (page 212, count 112, search 139). A page with data widgets adds one rows request per widget, so ten widgets over this table would be about 1 s on their own.

@@ -40,7 +40,7 @@ SELECTION_COLUMNS = 4
 DATETIME_COLUMNS = 4
 SELECTION_OPTIONS = ["red", "orange", "yellow", "green", "blue", "indigo", "violet", "grey"]
 WORDS = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet"]
-TARGETS_MS = {"page": 500, "count": 300, "grouped-count": 1000, "create": None, "update": None}
+TARGETS_MS = {"page": 500, "count": 300, "grouped-count": 1000, "open-application": 1000, "create": None, "update": None}
 
 
 class Client:
@@ -215,6 +215,24 @@ def timed(operation):
 	return round(statistics.median(medians), 1), sorted(statuses)
 
 
+def has_menu(client):
+	"""True when the branch serves the application menu routes: an unknown OCS route answers 998 "Invalid query"."""
+	_, _, payload = client.call("GET", "/api/2/contexts/0/menu")
+	return "Invalid query" not in str(payload)
+
+
+def seed_application(client, table, menu_items=10):
+	"""An application over the table with as many grid pages as menu items, each item opening one page."""
+	created = data_of(*client.call("POST", "/api/2/contexts", {"name": "Benchmark application", "iconName": "equalizer", "nodes": [{"id": table, "type": 0, "permissions": 1}]})[::2], "create application")
+	context = created["id"]
+	pages = []
+	for i in range(1, menu_items + 1):
+		page = data_of(*client.call("POST", f"/api/2/contexts/{context}/pages", {"title": f"Page {i}"})[::2], "create page")
+		pages.append(page["id"])
+		data_of(*client.call("POST", f"/api/2/contexts/{context}/menu", {"title": f"Page {i}", "target": {"pageId": page["id"]}})[::2], "create menu item")
+	return context, pages
+
+
 def run(client, args):
 	table = args.table
 	columns = data_of(*client.call("GET", f"/api/2/columns/table/{table}")[::2], "list columns")
@@ -240,6 +258,20 @@ def run(client, args):
 		cases["sum"] = lambda: client.call("GET", aggregate, query=sum_filter)
 	else:
 		print(f"{'grouped-count':17} skipped: no aggregate endpoint on this branch", flush=True)
+	if has_menu(client):
+		context, pages = seed_application(client, table)
+		# What the application route needs before its first page can draw: the application, its menu, the page, and a page of rows.
+		def open_application():
+			calls = [
+				client.call("GET", f"/api/2/contexts/{context}"),
+				client.call("GET", f"/api/2/contexts/{context}/menu"),
+				client.call("GET", f"/api/2/contexts/{context}/pages/{pages[0]}"),
+				client.call("GET", listing, query={"limit": "50"}),
+			]
+			return max(c[0] for c in calls), sum(c[1] for c in calls), [c[2] for c in calls]
+		cases["open-application"] = open_application
+	else:
+		print(f"{'open-application':17} skipped: no application menu on this branch", flush=True)
 	results = {}
 	status, _, payload = cases["count"]()
 	print(f"{'filter matches':17} {data_of(status, payload, 'count')['total']} of {data_of(*client.call('GET', listing, query={'limit': '1'})[::2], 'total')['total']} rows", flush=True)
