@@ -61,6 +61,59 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		await expect(sidebar.getByRole('tab', { name: 'Activity' })).toHaveCount(0)
 	})
 
+	test('the editor works with the keyboard alone', async ({ baseURL, userPage: { page, user } }) => {
+		const api = '/ocs/v2.php/apps/tables/api/2'
+		const ocs = (method: string, path: string, data?: unknown) => call(baseURL, user, method, api + path, data)
+
+		const items = await ocs('POST', '/tables', { title: 'Items' })
+		const title = await ocs('POST', '/columns/text', { baseNodeId: items.id, baseNodeType: 'table', title: 'Title', subtype: 'line' })
+		const row = await ocs('POST', `/tables/${items.id}/rows`, { data: { [title.id]: 'First item' } })
+		const context = await ocs('POST', '/contexts', { name: 'Items app', iconName: 'equalizer', nodes: [{ id: items.id, type: 0, permissions: 15 }] })
+		const nodes = Object.values((await ocs('GET', `/contexts/${context.id}`)).nodes) as { id: number }[]
+		const itemPage = await ocs('POST', `/contexts/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
+
+		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${itemPage.id}/row/${row.id}`)
+		const opener = page.locator('[data-cy="detailPageSidebarEditor"]')
+		const editor = page.locator('[data-cy="detailSidebarEditor"]')
+		// Tab moves focus until the given element has it; fails when it is not reachable
+		const tabTo = async (target: ReturnType<typeof page.locator>) => {
+			for (let step = 0; step < 30; step++) {
+				if (await target.evaluate(element => element === document.activeElement || element.contains(document.activeElement))) {
+					return
+				}
+				await page.keyboard.press('Tab')
+			}
+			throw new Error('not reachable with Tab')
+		}
+
+		// Escape closes the dialog without saving, and focus returns to the button that opened it
+		await opener.focus()
+		await page.keyboard.press('Enter')
+		await expect(editor).toBeVisible()
+		await expect.poll(() => editor.evaluate(element => element.contains(document.activeElement))).toBe(true)
+		// @nextcloud/vue's Escape hot key ignores a key press in an input, the switches included, so Escape is pressed on a button
+		await tabTo(editor.getByRole('button', { name: 'Move Files down' }))
+		await page.keyboard.press('Escape')
+		await expect(editor).toHaveCount(0)
+		await expect(opener).toBeFocused()
+
+		// Space on the switch hides a tab, Enter on a move button moves one, Enter on Save saves
+		await page.keyboard.press('Enter')
+		await expect(editor).toBeVisible()
+		const activity = editor.getByRole('checkbox', { name: 'Activity' })
+		await tabTo(activity)
+		await page.keyboard.press('Space')
+		await expect(activity).not.toBeChecked()
+		await tabTo(editor.getByRole('button', { name: 'Move Activity up' }))
+		await page.keyboard.press('Enter')
+		await tabTo(editor.locator('[data-cy="detailSidebarSave"]'))
+		await page.keyboard.press('Enter')
+		await expect(editor).toHaveCount(0)
+
+		const saved = await ocs('GET', `/contexts/${context.id}/pages/${itemPage.id}`)
+		expect(saved.sidebar.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])).toEqual([['files', true], ['activity', false], ['relations', true]])
+	})
+
 	test('a tab may only read columns of the table of the page', async ({ baseURL, userPage: { user } }) => {
 		const api = '/ocs/v2.php/apps/tables/api/2'
 		const table = await call(baseURL, user, 'POST', api + '/tables', { title: 'Items' })
