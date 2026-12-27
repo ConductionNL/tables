@@ -30,6 +30,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\IconHelper;
+use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
@@ -730,11 +731,12 @@ class ContextService {
 	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
 	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids ids of the tables and views this import created, by kind and exported uuid
+	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
 	 * @return Context the imported application
 	 *
 	 * @throws \Exception
 	 */
-	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = []): Context {
+	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = [], array $columnIds = []): Context {
 		$nodes = [];
 		foreach (is_array($context['nodes'] ?? null) ? $context['nodes'] : [] as $nodeArr) {
 			$node = is_array($nodeArr) ? self::importedNode($nodeArr, $tableIds, $viewIds) : null;
@@ -749,7 +751,7 @@ class ContextService {
 			$nodes[] = $node;
 		}
 
-		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids), $this->dbc);
+		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids, $columnIds), $this->dbc);
 	}
 
 	/**
@@ -758,9 +760,10 @@ class ContextService {
 	 *
 	 * @param list<array{oldRelId: int|string|null, nodeType: int, nodeId: int, permissions: int}> $nodes
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids
+	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
 	 * @throws Exception
 	 */
-	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids): Context {
+	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids, array $columnIds = []): Context {
 		$newContext = new Context();
 		$newContext->setName($context['name'] ?? '');
 		$newContext->setIcon($context['iconName'] ?? '');
@@ -796,6 +799,7 @@ class ContextService {
 				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
 				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
 				$page->setNodeRelId($bound !== null && $bound->getNodeType() === Application::NODE_TYPE_TABLE ? $bound->getId() : null);
+				$page->setSidebarList(PageSidebar::forImport($pageArr['sidebar'] ?? null, $columnIds));
 			}
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);

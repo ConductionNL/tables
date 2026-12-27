@@ -107,6 +107,38 @@ final class PageSidebar {
 	}
 
 	/**
+	 * The sidebar of an export, pointed at the columns of the import. A column that did not
+	 * come along leaves its tab, as column ids are only unique per instance.
+	 *
+	 * @param mixed $tabs the sidebar as exported
+	 * @param array<int, int> $columnMap imported column ids by exported id
+	 * @return list<TablesSidebarTab>|null null for the default sidebar
+	 */
+	public static function forImport(mixed $tabs, array $columnMap): ?array {
+		if (!is_array($tabs) || !array_is_list($tabs)) {
+			return null;
+		}
+		$imported = [];
+		foreach ($tabs as $tab) {
+			if (!is_array($tab)) {
+				continue;
+			}
+			$columnIds = [];
+			foreach (is_array($tab['columnIds'] ?? null) ? $tab['columnIds'] : [] as $columnId) {
+				if (is_int($columnId) && isset($columnMap[$columnId])) {
+					$columnIds[] = $columnMap[$columnId];
+				}
+			}
+			$imported[] = ['columnIds' => $columnIds] + $tab;
+		}
+		try {
+			return self::normalize($imported, array_values($columnMap));
+		} catch (BadRequestError) {
+			return null;
+		}
+	}
+
+	/**
 	 * The sidebar without a deleted column.
 	 *
 	 * @param list<TablesSidebarTab> $tabs

@@ -84,4 +84,16 @@ class PageSidebarTest extends TestCase {
 		$page->setSidebar('not json');
 		$this->assertNull($page->getSidebarList(), 'a broken stored value reads as the default sidebar');
 	}
+
+	public function testAnImportedSidebarReadsTheImportedColumnsAndDropsTheOthers(): void {
+		$this->assertSame(
+			[['tab' => 'relations', 'visible' => false, 'columnIds' => [112]], ['tab' => 'files', 'visible' => true, 'columnIds' => []]],
+			PageSidebar::forImport([
+				['tab' => 'relations', 'visible' => false, 'columnIds' => [12, 77]],
+				['tab' => 'files', 'visible' => true, 'columnIds' => [78]],
+			], [12 => 112]),
+		);
+		$this->assertNull(PageSidebar::forImport([['tab' => 'mails']], [12 => 112]), 'a sidebar that does not fit is left out, not the page');
+		$this->assertNull(PageSidebar::forImport(null, []));
+	}
 }
