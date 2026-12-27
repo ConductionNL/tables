@@ -246,6 +246,17 @@ class PageServiceTest extends TestCase {
 		$this->assertSame([Page::TYPE_DETAIL, self::NODE_REL], [$page['pageType'], $page['nodeRelId']]);
 	}
 
+	public function testAListPageIsFoundWithItsNodeAndListSettings(): void {
+		$this->pages[12] = $this->page(12, Page::TYPE_LIST, 'cases', 'Cases');
+		$this->pages[12]->setNodeRelId(self::NODE_REL);
+		$this->pages[12]->setListSettingsList(['columns' => [5], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true]);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+
+		$page = $this->service->find(7, 12);
+
+		$this->assertSame([Page::TYPE_LIST, self::NODE_REL, [5]], [$page['pageType'], $page['nodeRelId'], $page['listSettings']['columns']]);
+	}
+
 	public function testADetailPageIsBoundAgainThroughUpdateAndOtherPagesAreRefused(): void {
 		$this->pages[11] = $this->page(11, Page::TYPE_DETAIL, 'case', 'Case');
 		$this->pageMapper->method('raiseVersion')->willReturn(true);

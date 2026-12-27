@@ -297,8 +297,8 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_DETAIL], true)) {
-			throw new NotFoundError('Page ' . $pageId . ' is not a grid, start or detail page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_DETAIL, Page::TYPE_LIST], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a grid, start, detail or list page');
 		}
 		return $page;
 	}
