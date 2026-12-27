@@ -8,15 +8,14 @@
 			{{ settings.heading }}
 		</h3>
 		<ul v-if="items.length > 0" class="links-widget__list">
-			<li v-for="(item, index) in items" :key="index">
-				<a v-if="item.target.href"
-					:href="item.target.href"
-					target="_blank"
-					rel="noopener noreferrer">{{ item.label }}</a>
-				<router-link v-else :to="item.target.to">
-					{{ item.label }}
-				</router-link>
-			</li>
+			<NcListItem v-for="(item, index) in items"
+				:key="index"
+				:name="item.label"
+				:to="item.target.to"
+				:href="item.target.href"
+				:target="item.target.href ? '_blank' : undefined"
+				compact
+				one-line />
 		</ul>
 		<p v-else-if="editable" class="links-widget__empty">
 			{{ t('tables', 'Add the links this list shows') }}
@@ -25,6 +24,7 @@
 </template>
 
 <script>
+import { NcListItem } from '@nextcloud/vue'
 import { mapState } from 'pinia'
 import { translate as t } from '@nextcloud/l10n'
 import { useTablesStore } from '../../../store/store.js'
@@ -36,6 +36,7 @@ import { resolveLinkTarget } from '../linkTarget.js'
  */
 export default {
 	name: 'LinksWidget',
+	components: { NcListItem },
 	props: {
 		settings: {
 			type: Object,
@@ -77,13 +78,7 @@ export default {
 	}
 
 	&__list {
-		display: flex;
-		flex-direction: column;
-		gap: var(--default-grid-baseline);
-
-		a {
-			text-decoration: underline;
-		}
+		padding: 0;
 	}
 
 	&__empty {
