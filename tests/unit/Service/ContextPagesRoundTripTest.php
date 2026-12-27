@@ -461,6 +461,57 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertFalse($this->pageMapper->raiseVersion($startPageId, $versionBefore), 'a save based on the version from before the import is refused');
 	}
 
+	public function testASchemeUpdateReplacesTheActionsOfThePagesItUpdates(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		[$context, , $gridPageId] = $this->createContextWithGridPage();
+		$this->insertGridPage($context->getId(), 'reports', 'Reports');
+		$page = $this->pageMapper->findById($gridPageId);
+		$page->setActionsList([['id' => 'old', 'label' => 'Old', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'reports']]]);
+		$this->pageMapper->update($page);
+		$scheme = json_decode(json_encode(['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER))]), true);
+		$scheme['pages'][$gridPageId]['actions'] = [
+			['id' => 'home', 'label' => 'Home', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'dashboard']],
+			['id' => 'done', 'label' => 'Done', 'icon' => null, 'kind' => 'set_value', 'settings' => ['nodeRelId' => 1, 'columnId' => 5, 'value' => 'done']],
+		];
+		$scheme['pages'][$gridPageId]['widgets'][0]['actions'] = [
+			['id' => 'reports', 'label' => 'Reports', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'reports']],
+		];
+		$onlyOverview = [$scheme['pages'][$gridPageId]];
+
+		$this->service->importScheme($context->getId(), 'Projects', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, $onlyOverview);
+
+		$this->assertSame([['id' => 'home', 'label' => 'Home', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'dashboard']]], $this->pageMapper->findById($gridPageId)->getActionsList());
+		$widgets = $this->widgetService->findByPageIds([$gridPageId])[$gridPageId];
+		$this->assertSame([['id' => 'reports', 'label' => 'Reports', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'reports']]], $widgets[0]['actions'], 'an action may open a page the scheme leaves alone');
+		$this->assertSame([], $widgets[1]['actions']);
+
+		$onlyOverview[0]['actions'] = [];
+		unset($onlyOverview[0]['widgets'][0]['actions']);
+		$this->service->importScheme($context->getId(), 'Projects', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, $onlyOverview);
+
+		$this->assertNull($this->pageMapper->findById($gridPageId)->getActionsList(), 'a page without actions in the scheme ends up with none');
+		$this->assertSame([], $this->widgetService->findByPageIds([$gridPageId])[$gridPageId][0]['actions']);
+	}
+
+	public function testANewPageOfASchemeGetsItsOpenPageActionsPointedAtTheImportedSlugs(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$pages = [
+			['id' => 1, 'page_type' => Page::TYPE_GRID, 'slug' => 'reports', 'title' => 'Reports', 'actions' => [
+				['id' => 'next', 'label' => 'Next', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'page_9']],
+				['id' => 'gone', 'label' => 'Gone', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'not-in-scheme']],
+			]],
+			['id' => 2, 'page_type' => Page::TYPE_GRID, 'slug' => 'page_9', 'title' => 'Second'],
+		];
+
+		$this->service->importScheme($target->getId(), 'Target', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, $pages);
+
+		$gridPages = array_values(array_filter($this->contextMapper->findById($target->getId(), self::OWNER)->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_GRID));
+		$slugs = array_column($gridPages, 'slug', 'title');
+		$this->assertNotSame('page_9', $slugs['Second'], 'a default slug is not taken over');
+		$this->assertSame([['id' => 'next', 'label' => 'Next', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => $slugs['Second']]]], $this->pageMapper->findBySlug($target->getId(), 'reports')->getActionsList());
+	}
+
 	public function testWidgetsInTabsComeAlongThroughASchemeAndOrphansStayOnThePage(): void {
 		$tableService = $this->createMock(TableService::class);
 		$tableService->method('findAll')->willReturn([]);

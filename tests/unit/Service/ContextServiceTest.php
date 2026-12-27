@@ -1491,7 +1491,7 @@ final class ContextServiceTest extends TestCase {
 		});
 		$synced = [];
 		$widgetsOf = static fn (array $widgets): array => array_map(static fn (WidgetInput $widget): array => [$widget->type, $widget->title, $widget->nodeRelId], $widgets);
-		$this->widgetService->method('syncPage')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, $widgetsOf): array {
+		$this->widgetService->method('replacePage')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, $widgetsOf): array {
 			$synced[$pageId] = $widgetsOf($widgets);
 			return [];
 		});
@@ -1552,7 +1552,7 @@ final class ContextServiceTest extends TestCase {
 		$this->pageMapper->method('update')->willReturnArgument(0);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
 		$this->pageMapper->expects($this->never())->method('insert');
-		$this->widgetService->expects($this->once())->method('syncPage')->with(302, []);
+		$this->widgetService->expects($this->once())->method('replacePage')->with(302, []);
 
 		$this->service->importScheme(7, 'Intake', 'star', '', [], ['addTables' => [], 'modifyTables' => []], 'user-1', null, [
 			['page_type' => Page::TYPE_GRID, 'slug' => 'page_302', 'title' => 'Theirs'],

@@ -88,6 +88,19 @@ class PageMapper extends QBMapper {
 	}
 
 	/**
+	 * Removes every action of a page.
+	 *
+	 * @throws Exception
+	 */
+	public function clearActions(int $pageId): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->table)
+			->set('actions', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)));
+		$qb->executeStatement();
+	}
+
+	/**
 	 * @throws DoesNotExistException
 	 * @throws Exception
 	 */

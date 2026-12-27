@@ -222,6 +222,34 @@ class WidgetServiceTest extends DatabaseTestCase {
 		$this->assertSame($other->getId(), $widgets[$this->otherPage][0]['id']);
 	}
 
+	public function testReplaceDeletesEveryWidgetOfThePageAndReturnsTheNewOnesInTheirOrder(): void {
+		$old = $this->insert($this->page, 'header', null, $this->position(0, 0, 12, 2), ['heading' => 'Old'], null);
+		$other = $this->insert($this->otherPage, 'text', null, $this->position(0, 0, 6, 2), ['text' => 'Stays'], null);
+
+		$saved = $this->service->replacePage($this->page, [
+			new WidgetInput(null, 'text', 'Low', null, null, 0, 5, 6, 2, ['text' => 'Low'], null),
+			new WidgetInput(null, 'data', 'High', null, null, 0, 0, 6, 5, [], $this->rel(63)),
+		]);
+
+		$this->assertSame(['Low', 'High'], array_map(static fn (Widget $widget): ?string => $widget->getTitle(), $saved), 'the order of the input, not the grid');
+		$ids = array_column($this->service->findByPageIds([$this->page])[$this->page], 'id');
+		$this->assertEqualsCanonicalizing(array_map(static fn (Widget $widget): int => $widget->getId(), $saved), $ids);
+		$this->assertNotContains($old->getId(), $ids);
+		$this->assertSame($other->getId(), $this->service->findByPageIds([$this->otherPage])[$this->otherPage][0]['id']);
+	}
+
+	public function testReplaceRefusesAWidgetWithAnIdBeforeAnyWrite(): void {
+		$kept = $this->insert($this->page, 'text', null, $this->position(0, 0, 6, 2), ['text' => 'A'], null);
+
+		try {
+			$this->service->replacePage($this->page, [new WidgetInput($kept->getId(), 'text', null, null, null, 0, 0, 6, 2, ['text' => 'B'], null)]);
+			$this->fail('A widget with an id replaced the page.');
+		} catch (\InvalidArgumentException) {
+		}
+
+		$this->assertSame([$kept->getId()], array_column($this->service->findByPageIds([$this->page])[$this->page], 'id'));
+	}
+
 	public function testSyncWritesAndClearsTheOptionalFields(): void {
 		$widget = $this->insert($this->page, 'text', 'Notes', $this->position(0, 0, 6, 2), ['text' => 'A'], null, 'star', 'Before');
 		$sync = fn (?string $title, ?string $icon, ?string $description, array $settings) => $this->sync($this->page, [

@@ -1712,7 +1712,7 @@ class ContextService {
 	 *
 	 * @param list<array<array-key, mixed>> $schemePages
 	 * @param array<string, ?int> $nodes the nodes of the application after the import, by node type and uuid (`<type>:<uuid>`), with their id when it is known
-	 * @return array{pages: list<array{entry: array<array-key, mixed>, exportedSlug: ?string, pageId: ?int, pageType: string, slug: ?string, title: ?string, currentTitle: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, unlinkedWidgetCount: int}>, skipped: list<array{pageIndex: int, page: mixed, widgetIndex: ?int, widget: mixed, reason: string}>}
+	 * @return array{pages: list<array{entry: array<array-key, mixed>, exportedSlug: ?string, pageId: ?int, pageType: string, slug: ?string, title: ?string, currentTitle: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}, actions: mixed}>, unlinkedWidgetCount: int, actions: mixed}>, skipped: list<array{pageIndex: int, page: mixed, widgetIndex: ?int, widget: mixed, reason: string}>}
 	 */
 	private function resolveSchemePages(Context $context, array $schemePages, array $nodes): array {
 		$startPageId = null;
@@ -1805,7 +1805,7 @@ class ContextService {
 						$unlinked++;
 					}
 				}
-				$widgets[] = ['widget' => $widget['widget'], 'source' => $node];
+				$widgets[] = ['widget' => $widget['widget'], 'source' => $node, 'actions' => $widgetArr['actions'] ?? null];
 				$keptEntries[] = $widgetArr;
 			}
 
@@ -1823,6 +1823,7 @@ class ContextService {
 				'description' => $this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'),
 				'widgets' => $widgets,
 				'unlinkedWidgetCount' => $unlinked,
+				'actions' => $pageArr['actions'] ?? null,
 			];
 		}
 		return ['pages' => $pages, 'skipped' => $skipped];
@@ -1831,13 +1832,13 @@ class ContextService {
 	/**
 	 * Saves the pages of a scheme as {@see self::resolveSchemePages()} resolved them. A page
 	 * takes the title, icon and description of the scheme, and its widgets replace the
-	 * widgets of the page. A new page without a free slug gets the default name,
+	 * widgets and the actions of the page. A new page without a free slug gets the default name,
 	 * and a new grid page without a title gets that name as its title. Like a save through
 	 * {@see PageService}, the import raises the version of every page it updates, so a save
 	 * based on the version from before the import is refused.
 	 *
 	 * @param Context $context the application, loaded after its nodes were imported
-	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, slug: ?string, title: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, ...}> $pages
+	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, slug: ?string, title: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}, actions: mixed}>, actions: mixed, ...}> $pages
 	 * @return list<int> ids of the pages, in the order of `$pages`
 	 * @throws Exception
 	 * @throws \JsonException
@@ -1849,6 +1850,18 @@ class ContextService {
 		}
 		$currentPages = $context->getPages() ?? [];
 		$pageIds = [];
+		/** @var list<array{Page, mixed}> $pagesWithActions */
+		$pagesWithActions = [];
+		/** @var list<array{Widget, mixed}> $widgetsWithActions */
+		$widgetsWithActions = [];
+		// an action may open a page the scheme leaves alone, so every page of the application is a target
+		/** @var array<string, string> $importedSlugs */
+		$importedSlugs = [];
+		foreach ($currentPages as $current) {
+			if (is_string($current['slug'] ?? null)) {
+				$importedSlugs[$current['slug']] = $current['slug'];
+			}
+		}
 		foreach ($pages as $resolved) {
 			$widgets = $this->placeImportedWidgets(array_map(
 				static fn (array $kept): WidgetInput => $kept['widget']->withNodeRelId($kept['source'] !== null ? ($relIds[sprintf('t%di%d', $kept['source'][0], $kept['source'][1])] ?? null) : null),
@@ -1865,7 +1878,8 @@ class ContextService {
 				if ($page->getUpdatedFields() !== []) {
 					$this->pageMapper->update($page);
 				}
-				$this->widgetService->syncPage($pageId, $widgets);
+				$saved = $this->widgetService->replacePage($pageId, $widgets);
+				$this->pageMapper->clearActions($pageId);
 			} else {
 				$page = new Page();
 				$page->setContextId($context->getId());
@@ -1885,10 +1899,21 @@ class ContextService {
 					$this->pageMapper->update($page);
 				}
 				$pageId = $page->getId();
-				$this->widgetService->insertAll($pageId, $widgets);
+				$saved = $this->widgetService->insertAll($pageId, $widgets);
 			}
 			$pageIds[] = $pageId;
+			$pagesWithActions[] = [$page, $resolved['actions']];
+			$slug = $page->getSlug() ?? $resolved['slug'];
+			if ($resolved['exportedSlug'] !== null && $slug !== null) {
+				$importedSlugs[$resolved['exportedSlug']] = $slug;
+			}
+			foreach ($saved as $position => $widget) {
+				if (($resolved['widgets'][$position]['actions'] ?? null) !== null) {
+					$widgetsWithActions[] = [$widget, $resolved['widgets'][$position]['actions']];
+				}
+			}
 		}
+		$this->importPageActions($pagesWithActions, $widgetsWithActions, $importedSlugs);
 		return $pageIds;
 	}
 

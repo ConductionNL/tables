@@ -172,6 +172,31 @@ class WidgetService {
 	}
 
 	/**
+	 * Replaces every widget of a page with the given new widgets, in one transaction.
+	 *
+	 * @param list<WidgetInput> $widgets widgets without ids; a widget in a tab names its tabs widget by position
+	 * @return list<Widget> the saved widgets in the order of `$widgets`
+	 * @throws BadRequestError when a widget names a tab it can't sit in
+	 * @throws \InvalidArgumentException when a widget has an id, or a source is not a node of the application of the page
+	 * @throws Exception
+	 * @throws \JsonException
+	 */
+	public function replacePage(int $pageId, array $widgets): array {
+		foreach ($widgets as $input) {
+			if ($input->id !== null) {
+				throw new \InvalidArgumentException('A replacing widget has no id');
+			}
+		}
+		GridWidgetTypes::validateParents($widgets);
+		return $this->atomic(function () use ($pageId, $widgets): array {
+			$existingIds = array_map(static fn (Widget $widget): int => $widget->getId(), $this->widgetMapper->findByPageIds([$pageId], true));
+			$this->assertSourcesOfPage($pageId, $widgets);
+			$this->deleteByIds($existingIds);
+			return $this->saveAll($pageId, $widgets, []);
+		}, $this->db);
+	}
+
+	/**
 	 * Inserts or updates each widget once: the widgets on the page first, so a widget in a
 	 * tab is written with the id of its tabs widget.
 	 *
