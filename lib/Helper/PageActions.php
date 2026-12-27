@@ -211,6 +211,30 @@ final class PageActions {
 	}
 
 	/**
+	 * The actions without a deleted column: a set value action on it goes, a create row
+	 * action keeps its other values.
+	 *
+	 * @param list<TablesPageAction> $actions
+	 * @return list<TablesPageAction>|null null when none are left
+	 */
+	public static function withoutColumn(array $actions, int $columnId): ?array {
+		$left = [];
+		foreach ($actions as $action) {
+			if ($action['kind'] === self::KIND_SET_VALUE && ($action['settings']['columnId'] ?? null) === $columnId) {
+				continue;
+			}
+			if ($action['kind'] === self::KIND_CREATE_ROW && is_array($action['settings']['values'] ?? null)) {
+				$action['settings']['values'] = array_values(array_filter(
+					$action['settings']['values'],
+					static fn (mixed $value): bool => !is_array($value) || ($value['columnId'] ?? null) !== $columnId,
+				));
+			}
+			$left[] = $action;
+		}
+		return $left === [] ? null : $left;
+	}
+
+	/**
 	 * @return list<TablesPageAction>|null
 	 */
 	public static function decode(?string $stored): ?array {

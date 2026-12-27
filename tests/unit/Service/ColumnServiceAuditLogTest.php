@@ -13,6 +13,8 @@ use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\Page;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Helper\UserHelper;
@@ -32,6 +34,7 @@ use Psr\Log\LoggerInterface;
 final class ColumnServiceAuditLogTest extends TestCase {
 	private ColumnMapper&MockObject $mapper;
 	private AuditLogServiceInterface&MockObject $auditLogService;
+	private PageMapper&MockObject $pageMapper;
 	private ColumnService $service;
 
 	protected function setUp(): void {
@@ -59,6 +62,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			$this->createMock(ColumnDtoValidator::class),
 			$this->auditLogService,
 			$this->createMock(IJobList::class),
+			$this->pageMapper = $this->createMock(PageMapper::class),
 		);
 
 		$column = new Column();
@@ -83,6 +87,27 @@ final class ColumnServiceAuditLogTest extends TestCase {
 
 	public function testDeleteTogetherWithTableDoesNotLog(): void {
 		$this->auditLogService->expects($this->never())->method('log');
+
+		$this->service->delete(9, true, 'alice');
+	}
+
+	public function testDeleteDropsTheColumnFromPageActions(): void {
+		$page = new Page();
+		$page->setActionsList([
+			['id' => 'done', 'label' => 'Done', 'icon' => null, 'kind' => 'set_value', 'settings' => ['nodeRelId' => 1, 'columnId' => 9, 'value' => 'done']],
+			['id' => 'add', 'label' => 'Add', 'icon' => null, 'kind' => 'create_row', 'settings' => ['nodeRelId' => 1, 'values' => [['columnId' => 9, 'value' => 'a'], ['columnId' => 4, 'value' => 'b']], 'page' => null]],
+		]);
+		$this->pageMapper->method('findWithActions')->willReturn([$page]);
+		$this->pageMapper->expects($this->once())->method('update')->with($page)->willReturnArgument(0);
+
+		$this->service->delete(9, false, 'alice');
+
+		$this->assertSame(['add'], array_column($page->getActionsList(), 'id'));
+		$this->assertSame([['columnId' => 4, 'value' => 'b']], $page->getActionsList()[0]['settings']['values']);
+	}
+
+	public function testDeleteTogetherWithTableLeavesPageActionsToTheNodeCleanup(): void {
+		$this->pageMapper->expects($this->never())->method('findWithActions');
 
 		$this->service->delete(9, true, 'alice');
 	}

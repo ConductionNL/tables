@@ -147,4 +147,19 @@ class PageMapper extends QBMapper {
 			->orderBy('id');
 		return $this->findEntities($qb);
 	}
+
+	/**
+	 * The pages that carry actions, in every application.
+	 *
+	 * @return list<Page>
+	 * @throws Exception
+	 */
+	public function findWithActions(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->isNotNull('actions'))
+			->orderBy('id');
+		return $this->findEntities($qb);
+	}
 }

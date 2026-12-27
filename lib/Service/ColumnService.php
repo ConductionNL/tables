@@ -15,6 +15,7 @@ use OCA\Tables\BackgroundJob\ReindexColumnJob;
 use OCA\Tables\Constants\ColumnType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -23,6 +24,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\PageActions;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\SelectionOptions;
 use OCA\Tables\Notification\NotificationHelper;
@@ -60,6 +62,7 @@ class ColumnService extends SuperService {
 		private readonly ColumnDtoValidator $columnDtoValidator,
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly IJobList $jobList,
+		private readonly PageMapper $pageMapper,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -722,6 +725,7 @@ class ColumnService extends SuperService {
 
 		if (!$skipRowCleanup) {
 			$this->viewService->deleteColumnDataFromViews($id, $table);
+			$this->deleteColumnFromPageActions($id);
 			$this->auditLogService->log(Operation::ColumnDeleted, 'Column with ID: %s of table with ID: %s was deleted', [
 				'columnId' => $id,
 				'tableId' => $item->getTableId(),
@@ -729,6 +733,30 @@ class ColumnService extends SuperService {
 		}
 
 		return $this->enhanceColumn($item);
+	}
+
+	/**
+	 * Removes a deleted column from the page actions that write to it.
+	 *
+	 * @throws InternalError
+	 */
+	private function deleteColumnFromPageActions(int $columnId): void {
+		try {
+			foreach ($this->pageMapper->findWithActions() as $page) {
+				$actions = $page->getActionsList();
+				if ($actions === null) {
+					continue;
+				}
+				$left = PageActions::withoutColumn($actions, $columnId);
+				if ($left !== $actions) {
+					$page->setActionsList($left);
+					$this->pageMapper->update($page);
+				}
+			}
+		} catch (\OCP\DB\Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
 	}
 
 	/**

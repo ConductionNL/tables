@@ -136,6 +136,23 @@ class PageActionsTest extends TestCase {
 		$this->assertNull(PageActions::withoutNodeRels($actions, [20]));
 	}
 
+	public function testWithoutColumnDropsASetValueOnItAndTrimsCreateRowValues(): void {
+		$actions = PageActions::normalize([
+			self::setDone(),
+			array_merge(self::setDone(['columnId' => 6]), ['id' => 'other']),
+			self::addTask(['values' => [['columnId' => 5, 'value' => 'open'], ['columnId' => 6, 'value' => 'x']]]),
+			self::openReport(),
+		], self::SLUGS, [20]);
+		$left = PageActions::withoutColumn($actions, 5);
+		$this->assertSame(['other', 'add', 'report'], array_column($left, 'id'));
+		$this->assertSame([['columnId' => 6, 'value' => 'x']], $left[1]['settings']['values']);
+		$this->assertSame($left, PageActions::withoutColumn($left, 5));
+	}
+
+	public function testWithoutColumnLeavesNullWhenNoneAreLeft(): void {
+		$this->assertNull(PageActions::withoutColumn(PageActions::normalize([self::setDone()], self::SLUGS, [20]), 5));
+	}
+
 	public function testEncodeAndDecodeRoundTrip(): void {
 		$actions = PageActions::normalize([self::openReport()], self::SLUGS);
 		$this->assertSame($actions, PageActions::decode(PageActions::encode($actions)));
