@@ -105,6 +105,45 @@ test.describe('Page actions: open page', () => {
 })
 
 test.describe('Page actions: set value', () => {
+	test('a manager makes a set value action in the editor', async ({ browser, playwright, baseURL }) => {
+		const admin = await playwright.request.newContext({ baseURL })
+		const manager = await createRandomUser(admin)
+		const asManager = await playwright.request.newContext({ baseURL })
+		const context = await browser.newContext({ baseURL })
+		const page = await context.newPage()
+		await login(page, manager)
+		const v1 = page.request
+
+		const table = await (await ocsRequest(v1, manager, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'Tasks' } })).json()
+		const column = await (await ocsRequest(v1, manager, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${table.id}/columns`, data: { title: 'Status', type: 'text', subtype: 'line', mandatory: false } })).json()
+		const app = await ocsData(asManager, manager, 'POST', API, { name: 'Tasks', iconName: 'star', description: '', nodes: [{ id: table.id, type: 0, permissions: 1 }] })
+		const nodeRelId = Number(Object.keys((await ocsData(asManager, manager, 'GET', `${API}/${app.id}`)).nodes)[0])
+		const taskPage = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Task', slug: 'task' })
+
+		await page.goto(`/index.php/apps/tables/#/application/${app.id}/page/${taskPage.id}`)
+		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
+		await page.locator('[data-cy="gridPageActions"] button').first().click()
+		await page.locator('[data-cy="gridPageEditDetails"]').click()
+		const dialog = page.locator('[data-cy="contextPageForm"]')
+		await dialog.locator('[data-cy="pageActionAdd"]').click()
+		const row = dialog.locator('[data-cy="pageActionRow-0"]')
+		await row.getByLabel('Label').fill('Mark as done')
+		await row.locator('[data-cy="pageActionKind-0"] input').click()
+		await page.locator('.vs__dropdown-option', { hasText: 'Set a value' }).click()
+		await row.locator('[data-cy="pageActionColumn-0"] input').click()
+		await page.locator('.vs__dropdown-option', { hasText: 'Status' }).click()
+		await row.getByLabel('Sets the value').fill('done')
+		await dialog.locator('[data-cy="contextPageSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = await ocsData(asManager, manager, 'GET', `${API}/${app.id}/pages/${taskPage.id}`)
+		expect(saved.actions).toEqual([{ id: 'action-1', label: 'Mark as done', icon: null, kind: 'set_value', settings: { nodeRelId, columnId: column.id, value: 'done' } }])
+
+		await context.close()
+		await asManager.dispose()
+		await admin.dispose()
+	})
+
 	test('a manager sets a value of the open row; a reader is refused by the rows route', async ({ browser, playwright, baseURL }) => {
 		const admin = await playwright.request.newContext({ baseURL })
 		const manager = await createRandomUser(admin)
