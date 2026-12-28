@@ -60,6 +60,7 @@ class PublicFormServiceTest extends TestCase {
 		$this->enable(true);
 		$this->pageMapper->method('findById')->with(12)->willReturn($this->formPage());
 		$this->pageService->method('assertTableNodeOfApplication')->with(4, 30)->willReturn(7);
+		$this->columnMapper->method('findAll')->with([5, 9])->willReturn([$this->column(9, Column::TYPE_TEXT, 'long'), $this->column(5, Column::TYPE_TEXT, 'line')]);
 
 		$created = null;
 		$this->rowService->expects($this->once())->method('create')
@@ -77,6 +78,7 @@ class PublicFormServiceTest extends TestCase {
 		$this->enable(true);
 		$this->pageMapper->method('findById')->willReturn($this->formPage());
 		$this->pageService->method('assertTableNodeOfApplication')->willReturn(7);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line'), $this->column(9, Column::TYPE_TEXT, 'long')]);
 		$this->rowService->expects($this->never())->method('create');
 
 		$this->expectException(BadRequestError::class);
@@ -184,6 +186,44 @@ class PublicFormServiceTest extends TestCase {
 		$column->setType($type);
 		$column->setSubtype($subtype);
 		return $column;
+	}
+
+	public function testThePublicFormCarriesTheStepsAndOnlyTheInputSettingsOfItsColumnsInOrder(): void {
+		$this->enable(true);
+		$page = $this->formPage();
+		$page->setTitle('Ask a question');
+		$this->pageMapper->method('findById')->willReturn($page);
+		$second = $this->column(9, Column::TYPE_TEXT, 'long');
+		$second->setCreatedBy('alice');
+		$second->setTableId(7);
+		$this->columnMapper->method('findAll')->willReturn([$second, $this->column(5, Column::TYPE_TEXT, 'line')]);
+
+		$form = $this->service->publicForm($this->share('page', true));
+
+		$this->assertSame('Ask a question', $form['title']);
+		$this->assertCount(2, $form['form']['steps']);
+		$this->assertSame([5, 9], array_column($form['columns'], 'id'));
+		foreach ($form['columns'] as $column) {
+			$this->assertArrayNotHasKey('createdBy', $column);
+			$this->assertArrayNotHasKey('tableId', $column);
+			$this->assertArrayNotHasKey('usergroupDefault', $column);
+		}
+	}
+
+	public function testAUserColumnKeepsTheFormFromBeingShown(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_USERGROUP, '')]);
+
+		$this->expectException(BadRequestError::class);
+		$this->service->publicForm($this->share('page', true));
+	}
+
+	public function testATableShareShowsNoPublicForm(): void {
+		$this->enable(true);
+
+		$this->expectException(NotFoundError::class);
+		$this->service->publicForm($this->share('table', true));
 	}
 
 	private function enable(bool $enabled): void {
