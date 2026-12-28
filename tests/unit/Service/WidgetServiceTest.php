@@ -207,6 +207,35 @@ class WidgetServiceTest extends DatabaseTestCase {
 		}
 	}
 
+	public function testALocationWidgetReadsNumberColumnsOfItsDetailPagesTable(): void {
+		$sites = (int)$this->createTestTable(['title' => 'Sites'])['id'];
+		$latitude = (int)$this->createTestColumn($sites, ['title' => 'Latitude', 'type' => 'number'])['id'];
+		$longitude = (int)$this->createTestColumn($sites, ['title' => 'Longitude', 'type' => 'number'])['id'];
+		$name = (int)$this->createTestColumn($sites, ['title' => 'Name', 'type' => 'text'])['id'];
+		$sitesRel = $this->insertRow('tables_contexts_rel_context_node', ['context_id' => self::CONTEXT, 'node_id' => $sites, 'node_type' => 0, 'permissions' => 1]);
+		$detail = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'detail', 'slug' => 'site', 'node_rel_id' => $sitesRel]);
+		try {
+			$widget = $this->insert($detail, 'location', null, $this->position(0, 0, 6, 6), ['latitudeColumn' => (string)$latitude, 'longitudeColumn' => (string)$longitude], null);
+			$this->assertSame(['latitudeColumn' => (string)$latitude, 'longitudeColumn' => (string)$longitude], $widget->getSettingsArray());
+			$refused = [
+				'a text column' => [$detail, ['latitudeColumn' => (string)$name, 'longitudeColumn' => (string)$longitude]],
+				'a grid page, which has no table' => [$this->page, ['latitudeColumn' => (string)$latitude, 'longitudeColumn' => (string)$longitude]],
+			];
+			foreach ($refused as $case => [$pageId, $settings]) {
+				try {
+					$this->insert($pageId, 'location', null, $this->position(6, 0, 6, 6), $settings, null);
+					$this->fail('An insert accepted a location widget with ' . $case . '.');
+				} catch (\InvalidArgumentException) {
+				}
+			}
+		} finally {
+			foreach (['tables_columns' => 'table_id', 'tables_tables' => 'id'] as $table => $key) {
+				$qb = $this->connectionAdapter->getQueryBuilder();
+				$qb->delete($table)->where($qb->expr()->in($key, $qb->createNamedParameter([$sites], IQueryBuilder::PARAM_INT_ARRAY)))->executeStatement();
+			}
+		}
+	}
+
 	public function testDeletingAFormPageEmptiesTheFormWidgetsThatNameIt(): void {
 		$form = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'form', 'slug' => 'form']);
 		$keptForm = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'form', 'slug' => 'kept']);

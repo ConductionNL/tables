@@ -63,13 +63,23 @@ class GridWidgetTypesTest extends TestCase {
 		$link = $this->types->get('form')['settings']['linkColumn'];
 		$this->assertSame(['column', 'relation', 'formPage'], [$link['type'], $link['columnType'], $link['ofPage']]);
 		$this->assertSame(['formPage' => '42', 'linkColumn' => '9'], $this->types->sanitizeSettings('form', ['formPage' => '42', 'linkColumn' => 9]));
-		$this->assertSame([['columnId' => 9, 'columnType' => 'relation', 'pageId' => 42]], $this->types->columnReferences('form', ['formPage' => '42', 'linkColumn' => '9']));
-		$this->assertSame([['columnId' => 9, 'columnType' => 'relation', 'pageId' => null]], $this->types->columnReferences('form', ['formPage' => '', 'linkColumn' => '9']));
+		$this->assertSame([['columnId' => 9, 'columnType' => 'relation', 'pageId' => 42, 'ownPage' => false]], $this->types->columnReferences('form', ['formPage' => '42', 'linkColumn' => '9']));
+		$this->assertSame([['columnId' => 9, 'columnType' => 'relation', 'pageId' => null, 'ownPage' => false]], $this->types->columnReferences('form', ['formPage' => '', 'linkColumn' => '9']));
 		$this->assertSame([], $this->types->columnReferences('form', ['formPage' => '42', 'linkColumn' => '']));
 		$this->assertSame(['linkColumn'], $this->types->columnSettingNames('form'));
 		$this->assertSame([], $this->types->columnSettingNames('header'));
 		$this->expectException(BadRequestError::class);
 		$this->types->sanitizeSettings('form', ['formPage' => '42', 'linkColumn' => 'abc']);
+	}
+
+	public function testTheLocationWidgetNamesTwoNumberColumnsOfItsOwnPage(): void {
+		$this->assertSame(['latitudeColumn' => '3', 'longitudeColumn' => '4'], $this->types->sanitizeSettings('location', ['latitudeColumn' => 3, 'longitudeColumn' => '4']));
+		$this->assertSame([
+			['columnId' => 3, 'columnType' => 'number', 'pageId' => null, 'ownPage' => true],
+			['columnId' => 4, 'columnType' => 'number', 'pageId' => null, 'ownPage' => true],
+		], $this->types->columnReferences('location', ['latitudeColumn' => '3', 'longitudeColumn' => '4']));
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('location', ['latitudeColumn' => '3']);
 	}
 
 	public static function invalidFormPages(): array {

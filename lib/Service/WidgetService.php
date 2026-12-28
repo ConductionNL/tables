@@ -257,6 +257,9 @@ class WidgetService {
 		$detailTableId = null;
 		foreach ($widgets as $widget) {
 			foreach ($this->widgetTypes->columnReferences($widget->type, $widget->settings) as $reference) {
+				if ($reference['ownPage']) {
+					$reference['pageId'] = $pageId;
+				}
 				if ($reference['pageId'] === null) {
 					throw new \InvalidArgumentException('Column ' . $reference['columnId'] . ' needs a page whose table it is a column of');
 				}

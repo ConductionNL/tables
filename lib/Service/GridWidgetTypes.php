@@ -37,6 +37,7 @@ class GridWidgetTypes {
 	public const TYPE_TABS = 'tabs';
 	public const TYPE_ROW = 'row';
 	public const TYPE_FORM = 'form';
+	public const TYPE_LOCATION = 'location';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -151,6 +152,18 @@ class GridWidgetTypes {
 					'formPage' => ['type' => 'page', 'title' => $this->l10n->t('Form page'), 'default' => '', 'pageType' => Page::TYPE_FORM],
 					// on a detail page, a relation column of the form's table that each new row gets the open row in
 					'linkColumn' => ['type' => 'column', 'title' => $this->l10n->t('Link to the open row'), 'default' => '', 'columnType' => Column::TYPE_RELATION, 'ofPage' => 'formPage', 'hint' => $this->l10n->t('A relation column of the form\'s table. On a detail page, each new row is linked to the row the page is open on.')],
+				],
+			],
+			// the point of the row a detail page is open on, from two number columns of its table
+			self::TYPE_LOCATION => [
+				'type' => self::TYPE_LOCATION,
+				'title' => $this->l10n->t('Location'),
+				'defaultWidth' => 6,
+				'defaultHeight' => 6,
+				'hasSource' => false,
+				'settings' => [
+					'latitudeColumn' => ['type' => 'column', 'title' => $this->l10n->t('Latitude'), 'default' => '', 'required' => true, 'columnType' => Column::TYPE_NUMBER],
+					'longitudeColumn' => ['type' => 'column', 'title' => $this->l10n->t('Longitude'), 'default' => '', 'required' => true, 'columnType' => Column::TYPE_NUMBER],
 				],
 			],
 		];
@@ -351,10 +364,11 @@ class GridWidgetTypes {
 
 	/**
 	 * The columns the settings of a widget name, each with the column type it must have and
-	 * the page whose table it must be a column of.
+	 * the page whose table it must be a column of: the page another setting names, or with
+	 * `ownPage` the page the widget is on.
 	 *
 	 * @param array<string, TablesWidgetValue> $settings sanitized settings of a widget of this type
-	 * @return list<array{columnId: int, columnType: string, pageId: int|null}>
+	 * @return list<array{columnId: int, columnType: string, pageId: int|null, ownPage: bool}>
 	 * @throws BadRequestError
 	 */
 	public function columnReferences(string $type, array $settings): array {
@@ -364,8 +378,12 @@ class GridWidgetTypes {
 			if ($property['type'] !== 'column' || !is_string($value) || $value === '') {
 				continue;
 			}
-			$page = $settings[$property['ofPage'] ?? ''] ?? '';
-			$references[] = ['columnId' => (int)$value, 'columnType' => $property['columnType'] ?? '', 'pageId' => is_string($page) && $page !== '' ? (int)$page : null];
+			if (!isset($property['ofPage'])) {
+				$references[] = ['columnId' => (int)$value, 'columnType' => $property['columnType'] ?? '', 'pageId' => null, 'ownPage' => true];
+				continue;
+			}
+			$page = $settings[$property['ofPage']] ?? '';
+			$references[] = ['columnId' => (int)$value, 'columnType' => $property['columnType'] ?? '', 'pageId' => is_string($page) && $page !== '' ? (int)$page : null, 'ownPage' => false];
 		}
 		return $references;
 	}
