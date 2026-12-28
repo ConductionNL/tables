@@ -28,6 +28,7 @@ use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\IAppData;
 use OCP\Files\IFilenameValidator;
 use OCP\Files\IRootFolder;
+use OCP\IL10N;
 use OCP\ITempManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -69,6 +70,7 @@ final class ImportServiceInlineStringTest extends TestCase {
 			$this->createMock(IFilenameValidator::class),
 			$appDataFactory,
 			$this->createMock(AuditLogServiceInterface::class),
+			$this->createMock(IL10N::class),
 		);
 
 		$this->setProperty('tableId', self::TABLE_ID);
