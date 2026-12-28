@@ -15,6 +15,7 @@ use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\WidgetInput;
+use OCA\Tables\Model\WidgetStyle;
 use OCA\Tables\ResponseDefinitions;
 use OCP\IL10N;
 use OCP\Security\ISecureRandom;
@@ -406,6 +407,11 @@ class GridWidgetTypes {
 		}
 		$position = $this->validatePosition($index, $widget);
 		$settings = $this->sanitizeSettings($type, $widget['settings'] ?? null);
+		try {
+			$style = WidgetStyle::createFromInputArray($widget['style'] ?? null);
+		} catch (\InvalidArgumentException $e) {
+			throw new BadRequestError('Widget ' . $index . ': ' . $e->getMessage());
+		}
 
 		return new WidgetInput(
 			$id,
@@ -422,6 +428,7 @@ class GridWidgetTypes {
 			$parentIndex,
 			$parentTab,
 			$parentId,
+			$style->isEmpty() ? null : $style,
 		);
 	}
 

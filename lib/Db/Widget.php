@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Model\WidgetStyle;
 use OCP\AppFramework\Db\Entity;
 
 /**
@@ -110,5 +111,15 @@ class Widget extends Entity {
 		$settings = $this->getSettingsArray();
 		ksort($settings);
 		return $settings === [] ? new \stdClass() : $settings;
+	}
+
+	/**
+	 * The style for a response: the theme colours, or null when the widget has none.
+	 *
+	 * @return ?array{background: ?string, border: ?string}
+	 */
+	public function getStyleForResponse(): ?array {
+		$style = WidgetStyle::fromStored($this->getStyle());
+		return $style->isEmpty() ? null : $style->jsonSerialize();
 	}
 }

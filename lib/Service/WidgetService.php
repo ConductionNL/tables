@@ -61,6 +61,7 @@ class WidgetService {
 				'source' => $widget->getNodeRelId() !== null ? ['nodeRelId' => $widget->getNodeRelId()] : null,
 				'parentId' => $widget->getParentId(),
 				'parentTab' => $widget->getParentTab(),
+				'style' => $widget->getStyleForResponse(),
 			];
 		}
 		return $byPage;
@@ -224,5 +225,6 @@ class WidgetService {
 		$widget->setGridHeight($input->gridHeight);
 		$widget->setSettingsArray($input->settings);
 		$widget->setNodeRelId($input->nodeRelId);
+		$widget->setStyle($input->style === null ? null : json_encode($input->style, JSON_THROW_ON_ERROR));
 	}
 }

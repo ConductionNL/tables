@@ -342,6 +342,7 @@ namespace OCA\Tables;
  *   parentIndex?: int,
  *   parentId?: int,
  *   parentTab?: string,
+ *   style?: ?array{background?: ?string, border?: ?string},
  * }
  *
  * @psalm-type TablesWidget = array{
@@ -358,6 +359,7 @@ namespace OCA\Tables;
  *   source: ?array{nodeRelId: int},
  *   parentId: ?int,
  *   parentTab: ?string,
+ *   style: ?array{background: ?string, border: ?string},
  * }
  *
  * @psalm-type TablesPage = array{

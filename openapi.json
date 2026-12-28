@@ -1899,7 +1899,8 @@
                     "settings",
                     "source",
                     "parentId",
-                    "parentTab"
+                    "parentTab",
+                    "style"
                 ],
                 "properties": {
                     "id": {
@@ -1964,6 +1965,24 @@
                     "parentTab": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "style": {
+                        "type": "object",
+                        "nullable": true,
+                        "required": [
+                            "background",
+                            "border"
+                        ],
+                        "properties": {
+                            "background": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "border": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        }
                     }
                 }
             },
@@ -2037,6 +2056,20 @@
                     },
                     "parentTab": {
                         "type": "string"
+                    },
+                    "style": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                            "background": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "border": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        }
                     }
                 }
             },

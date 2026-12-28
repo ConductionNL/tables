@@ -1849,6 +1849,10 @@ export type components = {
             /** Format: int64 */
             readonly parentId: number | null;
             readonly parentTab: string | null;
+            readonly style: {
+                readonly background: string | null;
+                readonly border: string | null;
+            } | null;
         };
         readonly WidgetInput: {
             /** Format: int64 */
@@ -1877,6 +1881,10 @@ export type components = {
             /** Format: int64 */
             readonly parentId?: number;
             readonly parentTab?: string;
+            readonly style?: {
+                readonly background?: string | null;
+                readonly border?: string | null;
+            } | null;
         };
         readonly WidgetSettingSchema: {
             /** @enum {string} */

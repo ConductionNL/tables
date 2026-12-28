@@ -126,6 +126,20 @@ class GridWidgetTypesTest extends TestCase {
 		]);
 	}
 
+	public function testTheStyleOfAWidgetIsReadAndKeptThroughItsCopies(): void {
+		$widget = $this->types->readWidget(0, ['type' => 'text', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'style' => ['background' => 'primary', 'border' => null]]);
+
+		$this->assertSame(['background' => 'primary', 'border' => null], $widget->style?->jsonSerialize());
+		$this->assertSame($widget->style, $widget->withId(4)->withNodeRelId(null)->withParent(0, 'tab-1')->style);
+	}
+
+	public function testAWidgetWithoutColoursHasNoStyle(): void {
+		$base = ['type' => 'text', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2];
+
+		$this->assertNull($this->types->readWidget(0, $base)->style);
+		$this->assertNull($this->types->readWidget(0, $base + ['style' => ['background' => '', 'border' => null]])->style);
+	}
+
 	public static function icons(): array {
 		return [
 			'trimmed' => [' star ', 'star'],
@@ -153,6 +167,9 @@ class GridWidgetTypesTest extends TestCase {
 			'unknown icon' => [['icon' => 'no-such-icon'] + $widget, 'The icon of widget 1'],
 			'source on a type without one' => [['source' => ['nodeRelId' => 7]] + $widget, 'Widget 1 is a text widget'],
 			'source without a number' => [['type' => 'data', 'source' => ['nodeRelId' => '7']] + $widget, 'The source of widget 1'],
+			'free colour as style' => [['style' => ['background' => '#ff0000']] + $widget, 'Widget 1: The widget background must be one of the theme colours'],
+			'unknown style part' => [['style' => ['padding' => 'primary']] + $widget, 'Widget 1: A widget style has no part padding'],
+			'style not an object' => [['style' => 'primary'] + $widget, 'Widget 1: A widget style must be an object'],
 		];
 	}
 
