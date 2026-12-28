@@ -147,8 +147,10 @@ class StructureService {
 			$columnA['lastEditByDisplayName'], $columnB['lastEditByDisplayName'],
 			$columnA['lastEditAt'], $columnB['lastEditAt'],
 			$columnA['tableId'], $columnB['tableId'],
-			// whether a format is installed depends on the server, not on the scheme
+			// whether a format is installed, and how many values fail it, depends on the server, not on the scheme
 			$columnA['broken'], $columnB['broken'],
+			$columnA['failingValuesCount'], $columnB['failingValuesCount'],
+			$columnA['failingValuesCountPending'], $columnB['failingValuesCountPending'],
 		);
 		// a scheme written before columns had a format carries no format key
 		if (($columnA['format'] ?? null) === ($columnB['format'] ?? null)) {

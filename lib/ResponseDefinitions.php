@@ -221,6 +221,8 @@ namespace OCA\Tables;
  *  subtype: string,
  *  format: ?string,
  *  broken: bool,
+ *  failingValuesCount: int|null,
+ *  failingValuesCountPending: bool,
  *  mandatory: bool|null,
  *  description: string|null,
  *  numberDefault: float|null,
@@ -314,6 +316,7 @@ namespace OCA\Tables;
  *  updated_rows_count: int,
  *  errors_parsing_count: int,
  *  errors_count: int,
+ *  row_errors: list<array{row: int, message: string}>,
  * }
  *
  * @psalm-type TablesContext = array{
@@ -417,6 +420,21 @@ namespace OCA\Tables;
  *     notify-assigned: bool,
  *     notify-column: bool,
  *     notify-row: bool,
+ * }
+ *
+ * @psalm-type TablesFormat = array{
+ *     id: int,
+ *     technicalName: string,
+ *     label: string,
+ *     example: ?string,
+ *     type: string,
+ *     rule: array<string, mixed>,
+ *     enabled: bool,
+ *     version: string,
+ *     createdAt: string,
+ *     createdBy: ?string,
+ *     updatedAt: string,
+ *     updatedBy: ?string,
  * }
  */
 class ResponseDefinitions {
