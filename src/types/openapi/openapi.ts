@@ -1966,7 +1966,7 @@ export type components = {
         };
         readonly WidgetSettingSchema: {
             /** @enum {string} */
-            readonly type: "string" | "text" | "enum" | "tabs";
+            readonly type: "string" | "text" | "enum" | "tabs" | "page";
             readonly title: string;
             readonly default: components["schemas"]["WidgetValue"];
             readonly options?: readonly {
@@ -1977,6 +1977,7 @@ export type components = {
             /** Format: int64 */
             readonly maxItems?: number;
             readonly hint?: string;
+            readonly pageType?: string;
         };
         readonly WidgetTab: {
             readonly key: string;

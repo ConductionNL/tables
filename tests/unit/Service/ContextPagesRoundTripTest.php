@@ -80,6 +80,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->widgetService = new WidgetService(
 			new WidgetMapper($this->connectionAdapter),
 			new ContextNodeRelationMapper($this->connectionAdapter),
+			$this->pageMapper,
+			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->connectionAdapter,
 		);
 		$this->permissionsService = $this->createMock(PermissionsService::class);

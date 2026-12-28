@@ -10,13 +10,17 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\WidgetInput;
+use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IL10N;
+use OCP\Security\ISecureRandom;
 
 /**
  * Runs against the database: widgets, their settings and sources.
@@ -34,9 +38,13 @@ class WidgetServiceTest extends DatabaseTestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnArgument(0);
 		$this->service = new WidgetService(
 			new WidgetMapper($this->connectionAdapter),
 			new ContextNodeRelationMapper($this->connectionAdapter),
+			new PageMapper($this->connectionAdapter),
+			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->connectionAdapter,
 		);
 		$this->removeFixtures();
@@ -106,6 +114,32 @@ class WidgetServiceTest extends DatabaseTestCase {
 			->values(array_map(static fn (int|string $value) => $qb->createNamedParameter($value, is_int($value) ? IQueryBuilder::PARAM_INT : IQueryBuilder::PARAM_STR), $values))
 			->executeStatement();
 		return $qb->getLastInsertId();
+	}
+
+	public function testAFormWidgetNamesOnlyAFormPageOfItsOwnApplication(): void {
+		$form = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'form', 'slug' => 'form']);
+		$foreignForm = $this->insertRow('tables_contexts_page', ['context_id' => self::OTHER_CONTEXT, 'page_type' => 'form', 'slug' => 'form']);
+
+		$widget = $this->insert($this->page, 'form', null, $this->position(0, 0, 6, 8), ['formPage' => (string)$form], null);
+		$this->assertSame(['formPage' => (string)$form], $widget->getSettingsArray());
+
+		foreach (['another application' => $foreignForm, 'not a form page' => $this->otherPage] as $case => $pageId) {
+			try {
+				$this->insert($this->page, 'form', null, $this->position(6, 0, 6, 8), ['formPage' => (string)$pageId], null);
+				$this->fail('An insert accepted a form widget naming a page of ' . $case . '.');
+			} catch (\InvalidArgumentException) {
+			}
+			try {
+				$this->sync($this->page, [
+					['id' => $widget->getId(), 'type' => 'form', 'title' => null, 'position' => $this->position(0, 0, 6, 8), 'settings' => ['formPage' => (string)$pageId], 'nodeRelId' => null],
+				]);
+				$this->fail('A sync accepted a form widget naming a page of ' . $case . '.');
+			} catch (\InvalidArgumentException) {
+			}
+		}
+
+		$widgets = $this->service->findByPageIds([$this->page])[$this->page];
+		$this->assertSame([['formPage' => (string)$form]], array_map(static fn (array $widget): array => (array)$widget['settings'], $widgets));
 	}
 
 	public function testASourceOfAnotherApplicationIsRefusedOnInsertAndSync(): void {

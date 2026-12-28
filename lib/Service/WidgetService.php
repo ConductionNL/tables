@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -32,6 +33,8 @@ class WidgetService {
 	public function __construct(
 		private readonly WidgetMapper $widgetMapper,
 		private readonly ContextNodeRelationMapper $nodeRelMapper,
+		private readonly PageMapper $pageMapper,
+		private readonly GridWidgetTypes $widgetTypes,
 		private readonly IDBConnection $db,
 	) {
 	}
@@ -202,6 +205,30 @@ class WidgetService {
 		$foreign = array_diff($nodeRelIds, $this->nodeRelMapper->filterIdsOfPageContext($pageId, $nodeRelIds));
 		if ($foreign !== []) {
 			throw new \InvalidArgumentException('Node relation ' . implode(', ', $foreign) . ' is not part of the application of page ' . $pageId);
+		}
+		$this->assertPageReferencesOfPage($pageId, $widgets);
+	}
+
+	/**
+	 * @param list<WidgetInput> $widgets
+	 * @throws \InvalidArgumentException when a widget names a page that is not a page of the
+	 *                                   required type in the application of the page
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function assertPageReferencesOfPage(int $pageId, array $widgets): void {
+		$byType = [];
+		foreach ($widgets as $widget) {
+			foreach ($this->widgetTypes->pageReferences($widget->type, $widget->settings) as $reference) {
+				$byType[$reference['pageType']][$reference['pageId']] = true;
+			}
+		}
+		foreach ($byType as $pageType => $ids) {
+			$ids = array_keys($ids);
+			$foreign = array_diff($ids, $this->pageMapper->filterIdsOfPageContextByType($pageId, $ids, (string)$pageType));
+			if ($foreign !== []) {
+				throw new \InvalidArgumentException('Page ' . implode(', ', $foreign) . ' is not a ' . $pageType . ' page of the application of page ' . $pageId);
+			}
 		}
 	}
 

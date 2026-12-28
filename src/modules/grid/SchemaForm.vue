@@ -41,6 +41,15 @@
 					<SelectOptionLabel :label="label" />
 				</template>
 			</NcSelect>
+			<NcSelect v-else-if="property.type === 'page'"
+				class="schema-form__input"
+				:model-value="pageOption(property, value(name))"
+				:input-label="property.title"
+				:required="!!property.required"
+				:options="pageOptions(property)"
+				:placeholder="pageOptions(property).length === 0 ? t('tables', 'This application has no page of this kind yet') : undefined"
+				label="label"
+				@update:model-value="option => set(name, option?.value ?? '')" />
 			<TabsEditor v-else-if="property.type === 'tabs'"
 				:model-value="value(name) ?? []"
 				:label="property.title"
@@ -53,6 +62,7 @@
 
 <script>
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
+import { translate as t } from '@nextcloud/l10n'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import TabsEditor from './TabsEditor.vue'
 
@@ -78,9 +88,32 @@ export default {
 			type: Object,
 			required: true,
 		},
+		// The pages of the application, for settings that name a page
+		pages: {
+			type: Array,
+			default: () => [],
+		},
 	},
 	emits: ['update:modelValue'],
 	methods: {
+		t,
+		/**
+		 * @param {object} property a page property
+		 * @return {Array<{value: string, label: string}>} the pages of the type it asks for
+		 */
+		pageOptions(property) {
+			return this.pages
+				.filter(page => !property.pageType || page.page_type === property.pageType)
+				.map(page => ({ value: String(page.id), label: page.title || t('tables', 'Page {id}', { id: page.id }) }))
+		},
+		/**
+		 * @param {object} property a page property
+		 * @param {string} value the stored page id
+		 * @return {object|null} the option of that page
+		 */
+		pageOption(property, value) {
+			return this.pageOptions(property).find(option => option.value === value) ?? null
+		},
 		/**
 		 * @param {string} name property name
 		 * @return {string} the data-cy of the field, in camelCase

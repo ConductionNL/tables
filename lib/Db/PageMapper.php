@@ -7,6 +7,7 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Model\FormConfig;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -123,6 +124,37 @@ class PageMapper extends QBMapper {
 			$pageIds[] = (int)$row['id'];
 		}
 		return $pageIds;
+	}
+
+	/**
+	 * The ids among `$pageIds` of pages of the given type in the application of page `$pageId`.
+	 *
+	 * @param int[] $pageIds
+	 * @return int[]
+	 * @throws Exception
+	 */
+	public function filterIdsOfPageContextByType(int $pageId, array $pageIds, string $pageType): array {
+		if ($pageIds === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('other.id')
+			->from($this->table, 'other')
+			->innerJoin('other', $this->table, 'own', $qb->expr()->eq('own.context_id', 'other.context_id'))
+			->where($qb->expr()->eq('own.id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('other.page_type', $qb->createNamedParameter($pageType)))
+			->andWhere($qb->expr()->in('other.id', $qb->createParameter('ids')));
+
+		$ids = [];
+		foreach (array_chunk($pageIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$result = $qb->executeQuery();
+			while ($row = $result->fetchAssociative()) {
+				$ids[] = (int)$row['id'];
+			}
+			$result->closeCursor();
+		}
+		return $ids;
 	}
 
 	/**
