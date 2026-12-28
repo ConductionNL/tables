@@ -114,7 +114,7 @@ namespace OCA\Tables;
  * 	targetId: string,
  * 	linkType: string,
  * 	note: ?string,
- * 	summary: array<string, mixed>,
+ * 	summary: array<string, mixed>|\stdClass,
  * 	url: ?string,
  * 	direction: 'outgoing'|'incoming',
  * 	createdBy: string,

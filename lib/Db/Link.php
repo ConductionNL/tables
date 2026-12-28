@@ -104,11 +104,6 @@ class Link extends Entity implements JsonSerializable {
 	}
 
 	/**
-	 * The link as the API returns it; the lookup hashes stay internal.
-	 *
-	 * @psalm-return TablesLink
-	 */
-	/**
 	 * The URL that opens the other end for the reader the link was listed
 	 * for; null when that reader may not open it. Not stored.
 	 */
@@ -136,7 +131,13 @@ class Link extends Entity implements JsonSerializable {
 		return $this->direction;
 	}
 
+	/**
+	 * The link as the API returns it; the lookup hashes stay internal.
+	 *
+	 * @psalm-return TablesLink
+	 */
 	public function jsonSerialize(): array {
+		$summary = $this->getSummaryArray();
 		return [
 			'id' => $this->id,
 			'sourceType' => $this->sourceType ?? '',
@@ -145,7 +146,7 @@ class Link extends Entity implements JsonSerializable {
 			'targetId' => $this->targetId ?? '',
 			'linkType' => $this->linkType ?? '',
 			'note' => $this->note,
-			'summary' => $this->getSummaryArray(),
+			'summary' => $summary === [] ? new \stdClass() : $summary,
 			'url' => $this->openUrl,
 			'direction' => $this->direction,
 			'createdBy' => $this->createdBy ?? '',

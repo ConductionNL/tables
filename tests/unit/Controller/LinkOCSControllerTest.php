@@ -59,7 +59,7 @@ class LinkOCSControllerTest extends TestCase {
 		$response = $this->controller->getRowLinks('views', 3, 12);
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame([$this->link(5)->jsonSerialize()], $response->getData());
+		$this->assertEquals([$this->link(5)->jsonSerialize()], $response->getData());
 	}
 
 	public function testARowTheNodeDoesNotShowIsNotFoundAndNothingIsTouched(): void {
