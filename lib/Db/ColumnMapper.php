@@ -7,6 +7,7 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Constants\ColumnType;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
@@ -113,6 +114,26 @@ class ColumnMapper extends QBMapper {
 			$result[] = $column;
 		}
 		return $result;
+	}
+
+	/**
+	 * Relation columns whose rows are labelled by the given column.
+	 *
+	 * @return list<Column>
+	 * @throws Exception
+	 */
+	public function findRelationsLabelledBy(int $columnId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('type', $qb->createNamedParameter(ColumnType::RELATION->value)))
+			->andWhere($qb->expr()->neq('id', $qb->createNamedParameter($columnId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->like('custom_settings', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter('"' . Column::RELATION_LABEL_COLUMN . '"') . '%')));
+
+		return array_values(array_filter(
+			$this->findEntities($qb),
+			static fn (Column $relation): bool => (int)($relation->getCustomSettingsArray()[Column::RELATION_LABEL_COLUMN] ?? 0) === $columnId,
+		));
 	}
 
 	/**

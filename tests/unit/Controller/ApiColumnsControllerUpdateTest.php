@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Controller;
 use OCA\Tables\Controller\ApiColumnsController;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Dto\Column as ColumnDto;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ShareService;
@@ -144,5 +145,15 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 		$response = $this->controller->updateNumberColumn(7, title: 'Price');
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+	}
+
+	public function testADeleteOfARelationLabelColumnIs409AndDeletesNothing(): void {
+		$this->service->method('assertNotARelationLabel')->with(7)->willThrowException(new ConflictError('Column 7 labels the rows of the relation column "Customer".'));
+		$this->service->expects($this->never())->method('delete');
+
+		$response = $this->controller->destroy(7);
+
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertStringContainsString('Customer', $response->getData()['message']);
 	}
 }

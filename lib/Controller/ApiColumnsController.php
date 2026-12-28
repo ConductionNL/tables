@@ -12,6 +12,7 @@ use OCA\Tables\Constants\ColumnType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -114,19 +115,23 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 *
 	 * @param int $id Column ID
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
-	 *     array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT,
 	 *     array{message: string}, array{}>
 	 *
 	 * 200: Column deleted
 	 * 403: No permissions
 	 * 404: Not found
+	 * 409: A relation column labels its rows with this column
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 	public function destroy(int $id): DataResponse {
 		try {
+			$this->service->assertNotARelationLabel($id);
 			return new DataResponse($this->service->delete($id, false, $this->userId)->jsonSerialize());
+		} catch (ConflictError $e) {
+			return $this->handleConflictError($e);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (InternalError $e) {

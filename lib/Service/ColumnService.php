@@ -20,6 +20,7 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -662,6 +663,26 @@ class ColumnService extends SuperService {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Refuses when a relation column labels its rows with this column, so deleting it would leave that relation without labels.
+	 *
+	 * @throws ConflictError
+	 * @throws InternalError
+	 */
+	public function assertNotARelationLabel(int $id): void {
+		try {
+			$relations = $this->mapper->findRelationsLabelledBy($id);
+		} catch (\OCP\DB\Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($relations === []) {
+			return;
+		}
+		$names = array_map(static fn (Column $relation): string => '"' . $relation->getTitle() . '" (column ' . $relation->getId() . ', table ' . $relation->getTableId() . ')', $relations);
+		throw new ConflictError('Column ' . $id . ' labels the rows of the relation column ' . implode(', ', $names) . '. Choose another label column there first.');
 	}
 
 	/**

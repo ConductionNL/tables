@@ -15,6 +15,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Notification\NotificationHelper;
@@ -107,5 +108,24 @@ final class ColumnServiceAuditLogTest extends TestCase {
 
 		$this->expectException(InternalError::class);
 		$this->service->delete(9, false, 'alice');
+	}
+
+	public function testAColumnThatLabelsARelationIsRefusedWithTheRelationNamed(): void {
+		$relation = new Column();
+		$relation->setId(21);
+		$relation->setTableId(4);
+		$relation->setTitle('Customer');
+		$this->mapper->method('findRelationsLabelledBy')->with(9)->willReturn([$relation]);
+
+		$this->expectException(ConflictError::class);
+		$this->expectExceptionMessage('"Customer" (column 21, table 4)');
+
+		$this->service->assertNotARelationLabel(9);
+	}
+
+	public function testAColumnNoRelationUsesAsLabelMayBeDeleted(): void {
+		$this->mapper->expects($this->once())->method('findRelationsLabelledBy')->with(9)->willReturn([]);
+
+		$this->service->assertNotARelationLabel(9);
 	}
 }
