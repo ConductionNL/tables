@@ -689,7 +689,9 @@ class ContextService {
 		$importable = [];
 		$hasStartPage = false;
 		foreach ($pages as $key => $pageArr) {
-			$reason = self::pageSkipReason($pageArr, $hasStartPage);
+			// a form page comes along without its form: the export does not carry the form's columns
+			$isForm = is_array($pageArr) && ($pageArr['page_type'] ?? null) === Page::TYPE_FORM;
+			$reason = $isForm ? null : self::pageSkipReason($pageArr, $hasStartPage);
 			if ($reason !== null) {
 				$this->logger->warning('Skipping an imported page: ' . $reason . '.');
 				continue;
@@ -794,8 +796,8 @@ class ContextService {
 			$page->setTitle($this->importedText($pageArr['title'] ?? null, TextHelper::TITLE_MAX_LENGTH, 'page title'));
 			$page->setIcon($this->importedIcon($pageArr['icon'] ?? null));
 			$page->setDescription($this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'));
-			if ($page->getPageType() === Page::TYPE_DETAIL) {
-				// a detail page stays bound to its table when that table came along
+			if ($page->getPageType() === Page::TYPE_DETAIL || $page->getPageType() === Page::TYPE_FORM) {
+				// a detail or form page stays bound to its table when that table came along
 				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
 				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
 				$page->setNodeRelId($bound !== null && $bound->getNodeType() === Application::NODE_TYPE_TABLE ? $bound->getId() : null);

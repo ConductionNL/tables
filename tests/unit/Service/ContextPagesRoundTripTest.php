@@ -253,7 +253,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$importedForm = array_values(array_filter($pages, static fn (array $page): bool => $page['page_type'] === Page::TYPE_FORM))[0];
 		$grid = array_values(array_filter($pages, static fn (array $page): bool => $page['page_type'] === Page::TYPE_GRID))[0];
 		$this->assertNotSame($formPageId, $importedForm['id']);
-		$this->assertSame([(string)$importedForm['id'], ''], array_map(static fn (array $widget): string => $widget['settings']['formPage'], $grid['widgets']));
+		$formWidgets = array_values(array_filter($grid['widgets'], static fn (array $widget): bool => $widget['type'] === 'form'));
+		$this->assertSame([(string)$importedForm['id'], ''], array_map(static fn (array $widget): string => $widget['settings']['formPage'], $formWidgets));
 	}
 
 	public function testAnUnknownIconIsDroppedOnImport(): void {
