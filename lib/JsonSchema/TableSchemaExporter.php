@@ -16,7 +16,6 @@ use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\RelationTargetService;
-use OCA\Tables\Service\RowObjectInputConverter;
 use OCP\DB\Exception;
 
 /**
@@ -64,7 +63,7 @@ class TableSchemaExporter {
 		$properties = [RowObjectInput::SELF_KEY => self::selfProperty()];
 		$required = [];
 		foreach ($columns as $column) {
-			$name = RowObjectInputConverter::nameOf($column);
+			$name = $column->objectShapeName();
 			$property = $this->property($column, $relationTargets[$column->getId()] ?? null);
 			if ($column->getMandatory()) {
 				$required[] = $name;
