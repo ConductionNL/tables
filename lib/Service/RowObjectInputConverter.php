@@ -232,7 +232,7 @@ class RowObjectInputConverter {
 				? ['value' => null, 'error' => 'An element cannot be null.']
 				: $this->convert($elementColumn, $element);
 			if ($converted['error'] !== null) {
-				return ['value' => null, 'error' => sprintf('%s[%d]: %s', self::nameOf($column), $index, $converted['error'])];
+				return ['value' => null, 'error' => sprintf('%s[%d]: %s', $column->objectShapeName(), $index, $converted['error'])];
 			}
 			$elements[] = $converted['value'];
 		}
