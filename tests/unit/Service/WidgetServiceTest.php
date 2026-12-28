@@ -150,7 +150,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 
 		$this->service->clearPageReferences(self::CONTEXT, [$form]);
 
-		$settings = static fn (int $pageId): array => array_map(static fn (array $widget): array => (array)$widget['settings'], $this->service->findByPageIds([$pageId])[$pageId]);
+		$settings = fn (int $pageId): array => array_map(static fn (array $widget): array => (array)$widget['settings'], $this->service->findByPageIds([$pageId])[$pageId]);
 		$this->assertSame([['formPage' => '']], $settings($this->page));
 		$this->assertSame([['formPage' => (string)$keptForm]], $settings($this->otherPage));
 	}
