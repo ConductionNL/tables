@@ -166,7 +166,7 @@ class RowQueryResolver {
 	public function resolveExtension(RowExtension $extension, array $columns, ?array $returnedColumnIds = null): array {
 		$columnsByName = [];
 		foreach ($columns as $column) {
-			$columnsByName[RowObjectInputConverter::nameOf($column)] = $column;
+			$columnsByName[$column->objectShapeName()] = $column;
 		}
 
 		$columnIds = [];
