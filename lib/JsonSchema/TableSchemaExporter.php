@@ -52,6 +52,8 @@ class TableSchemaExporter {
 	];
 
 	private const TIME_PATTERN = '^[0-9]{2}:[0-9]{2}$';
+	/** a datetime as the object shape reads it, without an offset, or as it is written, with one */
+	private const DATETIME_PATTERN = '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?(Z|[+-][0-9]{2}:[0-9]{2})?$';
 
 	public function __construct(
 		private readonly FormatService $formatService,
@@ -383,7 +385,9 @@ class TableSchemaExporter {
 	}
 
 	/**
-	 * Datetimes read as ISO 8601 with their offset, dates as YYYY-MM-DD and times as HH:MM.
+	 * Datetimes read as ISO 8601 without an offset and can be written with one, dates read as
+	 * YYYY-MM-DD and times as HH:MM. JSON Schema's date-time format requires an offset, so a
+	 * datetime is described by a pattern.
 	 *
 	 * @return array<string, mixed>
 	 */
@@ -391,7 +395,7 @@ class TableSchemaExporter {
 		$keywords = match ($column->getSubtype()) {
 			Column::SUBTYPE_DATETIME_DATE => ['type' => 'string', 'format' => 'date'],
 			Column::SUBTYPE_DATETIME_TIME => ['type' => 'string', 'pattern' => self::TIME_PATTERN],
-			default => ['type' => 'string', 'format' => 'date-time'],
+			default => ['type' => 'string', 'pattern' => self::DATETIME_PATTERN],
 		};
 		if ((string)$column->getDatetimeDefault() !== '') {
 			$keywords['x-tables-default'] = $column->getDatetimeDefault();

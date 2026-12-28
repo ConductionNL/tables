@@ -26,7 +26,7 @@ const row = {
 	status: 2,
 	sectors: [1, 2],
 	active: true,
-	last_contact: '2026-10-16T14:30:00+02:00',
+	last_contact: '2026-10-16T14:30:00',
 	since: '2026-01-01',
 	call_at: '09:30',
 	owner: [{ id: 'alice', type: 0 }],
