@@ -74,7 +74,16 @@ namespace OCA\Circles\Model {
 	}
 }
 
+namespace OCA\Circles\Model\Federated {
+	class FederatedEvent {
+		public function getCircle(): \OCA\Circles\Model\Circle {}
+	}
+}
+
 namespace OCA\Circles\Events {
+	class CircleEditedEvent extends \OCP\EventDispatcher\Event {
+		public function getFederatedEvent(): \OCA\Circles\Model\Federated\FederatedEvent {}
+	}
 	class CircleDestroyedEvent extends \OCP\EventDispatcher\Event {
 		public function getCircle(): \OCA\Circles\Model\Circle {}
 	}

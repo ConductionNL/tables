@@ -11,6 +11,7 @@ use DateTime;
 use Exception;
 use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\AuditLog\Operation;
+use OCA\Tables\BackgroundJob\ReindexColumnJob;
 use OCA\Tables\Constants\ColumnType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
@@ -33,6 +34,7 @@ use OCA\Tables\Validation\ColumnDtoValidator;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
+use OCP\BackgroundJob\IJobList;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
 
@@ -57,6 +59,7 @@ class ColumnService extends SuperService {
 		private readonly UserHelper $userHelper,
 		private readonly ColumnDtoValidator $columnDtoValidator,
 		private readonly AuditLogServiceInterface $auditLogService,
+		private readonly IJobList $jobList,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -377,6 +380,7 @@ class ColumnService extends SuperService {
 			}
 			$this->columnDtoValidator->validate($columnDto);
 			$title = $this->normalizeTitle($columnDto->getTitle(), false);
+			$previousIndexedText = SearchIndexService::indexedTextSignature($item);
 
 			if ($title !== null) {
 				$item->setTitle($title);
@@ -432,6 +436,15 @@ class ColumnService extends SuperService {
 			$this->updateMetadata($item, $userId);
 			try {
 				$updatedColumn = $this->mapper->update($item);
+				// cells are found by their selection labels, so the index follows renamed labels in the background
+				if (SearchIndexService::indexedTextSignature($updatedColumn) !== $previousIndexedText) {
+					try {
+						$this->jobList->add(ReindexColumnJob::class, ['tableId' => $updatedColumn->getTableId(), 'columnId' => $updatedColumn->getId()]);
+					} catch (\Throwable $e) {
+						// the column is saved; its search tokens follow with the next rebuild of the table
+						$this->logger->error('Could not queue reindexing column ' . $updatedColumn->getId() . '; run occ tables:search:reindex ' . $updatedColumn->getTableId(), ['exception' => $e]);
+					}
+				}
 
 				$this->activityManager->triggerEvent(
 					objectType: ActivityManager::TABLES_OBJECT_COLUMN,
