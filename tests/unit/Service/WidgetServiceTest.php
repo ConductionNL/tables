@@ -38,6 +38,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 			new WidgetMapper($this->connectionAdapter),
 			new ContextNodeRelationMapper($this->connectionAdapter),
 			$this->connectionAdapter,
+			$this->createMock(\OCA\Tables\Service\WidgetColumnGuard::class),
 		);
 		$this->removeFixtures();
 		$this->page = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'grid', 'slug' => 'one']);

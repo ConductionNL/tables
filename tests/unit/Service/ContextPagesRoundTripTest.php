@@ -81,6 +81,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			new WidgetMapper($this->connectionAdapter),
 			new ContextNodeRelationMapper($this->connectionAdapter),
 			$this->connectionAdapter,
+			$this->createMock(\OCA\Tables\Service\WidgetColumnGuard::class),
 		);
 		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$this->tableMapper = $this->createMock(TableMapper::class);
