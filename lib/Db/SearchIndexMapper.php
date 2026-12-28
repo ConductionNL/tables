@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -20,7 +21,6 @@ use OCP\IDBConnection;
 class SearchIndexMapper {
 	public const TABLE = 'tables_search_index';
 	public const STATE_TABLE = 'tables_search_indexed';
-	private const DB_CHUNK_SIZE = 1_000;
 	/** Rows per multi-row insert; four parameters each stays below SQLite's oldest limit of 999 */
 	private const INSERT_CHUNK_SIZE = 200;
 
@@ -85,7 +85,7 @@ class SearchIndexMapper {
 		if ($columnIds !== null) {
 			$qb->andWhere($qb->expr()->in('column_id', $qb->createNamedParameter($columnIds, IQueryBuilder::PARAM_INT_ARRAY)));
 		}
-		foreach (array_chunk($rowIds, self::DB_CHUNK_SIZE) as $chunk) {
+		foreach (array_chunk($rowIds, Application::MAX_IN_PARAMETERS) as $chunk) {
 			$qb->setParameter('rowIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$qb->executeStatement();
 		}
