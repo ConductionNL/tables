@@ -973,7 +973,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a manifest as a new application
-         * @description A dry run: nothing is written. Every table, column, view, page and menu item is `create`; the start page is `change`, since a new application already has one, or `refuse` when the manifest gives it another slug. `relations` lists relation columns whose target is not in the manifest.
+         * @description A dry run: nothing is written. Every table, column, view, page and menu item is `create`; the start page is `change`, since a new application already has one, or `refuse` when the manifest gives it another slug. `relations` lists relation columns whose target is not in the manifest. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.
          */
         readonly post: operations["manifest-preview-new"];
         readonly delete?: never;
@@ -993,7 +993,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a manifest as a new application
-         * @description Creates an application owned by the requesting person, named after the manifest's application, and imports the manifest into it in one go. A manifest the preview refuses an item of creates nothing.
+         * @description Creates an application owned by the requesting person, named after the manifest's application, and imports the manifest into it in one go. A manifest the preview refuses an item of creates nothing. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables left out.
          */
         readonly post: operations["manifest-import-new"];
         readonly delete?: never;
@@ -8579,6 +8579,11 @@ export interface operations {
                     readonly manifest: {
                         readonly [key: string]: Record<string, never>;
                     };
+                    /**
+                     * @description `buildiq` for a buildiq application package, empty for a Tables manifest
+                     * @default
+                     */
+                    readonly source?: string;
                 };
             };
         };
@@ -8663,6 +8668,11 @@ export interface operations {
                     readonly manifest: {
                         readonly [key: string]: Record<string, never>;
                     };
+                    /**
+                     * @description `buildiq` for a buildiq application package, empty for a Tables manifest
+                     * @default
+                     */
+                    readonly source?: string;
                 };
             };
         };

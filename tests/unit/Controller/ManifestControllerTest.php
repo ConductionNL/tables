@@ -13,6 +13,7 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\ManifestController;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\Service\BuildiqManifestConverter;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -25,9 +26,11 @@ use Psr\Log\LoggerInterface;
 
 class ManifestControllerTest extends TestCase {
 	private ManifestService&MockObject $service;
+	private ManifestImportService&MockObject $importService;
 
 	protected function setUp(): void {
 		$this->service = $this->createMock(ManifestService::class);
+		$this->importService = $this->createMock(ManifestImportService::class);
 	}
 
 	public function testExportRequiresManageOnAFixedContextNodeType(): void {
@@ -35,6 +38,31 @@ class ManifestControllerTest extends TestCase {
 
 		$this->assertCount(1, $attributes);
 		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+	}
+
+	public function testABuildiqPackageIsMappedBeforeTheImportAndTheResponseListsWhatWasDropped(): void {
+		$package = ['source' => 'buildiq', 'app' => ['name' => 'Desk'], 'schemas' => ['Thing' => ['properties' => ['name' => ['type' => 'string'], 'shape' => ['type' => 'object']]]]];
+		$this->importService->expects($this->once())->method('importNew')
+			->with($this->callback(static fn (array $manifest): bool => $manifest['format'] === 'nextcloud-tables-application' && $manifest['tables'][0]['slug'] === 'thing'), 'alice')
+			->willReturn(['context' => 9]);
+
+		$response = $this->controller('alice')->importNew($package, 'buildiq');
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(9, $response->getData()['context']);
+		$this->assertSame(['schemas.Thing.properties.shape'], array_column($response->getData()['dropped'], 'path'));
+	}
+
+	public function testATablesManifestIsImportedUnchangedAndReportsNothingDropped(): void {
+		$this->importService->expects($this->once())->method('previewNew')->with(['format' => 'nextcloud-tables-application'])->willReturn(['tables' => []]);
+
+		$this->assertSame(['tables' => []], $this->controller('alice')->previewNew(['format' => 'nextcloud-tables-application'])->getData());
+	}
+
+	public function testAnUnknownSourceIsABadRequestAndImportsNothing(): void {
+		$this->importService->expects($this->never())->method('importNew');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->importNew([], 'airtable')->getStatus());
 	}
 
 	public function testPreviewAndImportRequireManageOnAFixedContextNodeType(): void {
@@ -82,7 +110,8 @@ class ManifestControllerTest extends TestCase {
 			$this->createMock(IL10N::class),
 			$userId,
 			$this->service,
-			$this->createMock(ManifestImportService::class),
+			$this->importService,
+			new BuildiqManifestConverter(),
 		);
 	}
 }
