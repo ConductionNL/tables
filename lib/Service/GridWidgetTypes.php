@@ -311,6 +311,23 @@ class GridWidgetTypes {
 	}
 
 	/**
+	 * The names of the settings of a type that name a page; none for a type the server
+	 * does not know, so a stored widget of a removed type is left alone.
+	 *
+	 * @return list<string>
+	 */
+	public function pageSettingNames(string $type): array {
+		$settings = $this->all()[$type]['settings'] ?? [];
+		$names = [];
+		foreach ($settings as $name => $property) {
+			if ($property['type'] === 'page') {
+				$names[] = (string)$name;
+			}
+		}
+		return $names;
+	}
+
+	/**
 	 * The pages the settings of a widget name, each with the page type it must have.
 	 *
 	 * @param array<string, TablesWidgetValue> $settings sanitized settings of a widget of this type

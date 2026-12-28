@@ -53,6 +53,9 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['formPage' => '7'], $this->types->sanitizeSettings('form', ['formPage' => 7]));
 		$this->assertSame([['pageId' => 42, 'pageType' => 'form']], $this->types->pageReferences('form', ['formPage' => '42']));
 		$this->assertSame([], $this->types->pageReferences('header', ['heading' => '42']));
+		$this->assertSame(['formPage'], $this->types->pageSettingNames('form'));
+		$this->assertSame([], $this->types->pageSettingNames('header'));
+		$this->assertSame([], $this->types->pageSettingNames('removed-type'));
 	}
 
 	public static function invalidFormPages(): array {

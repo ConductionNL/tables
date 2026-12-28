@@ -196,6 +196,32 @@ class WidgetService {
 	}
 
 	/**
+	 * Empties every widget setting in the application that names one of the given pages,
+	 * so a widget whose form page is deleted asks for another one. The widgets stay.
+	 *
+	 * @param int[] $pageIds
+	 * @throws Exception
+	 * @throws \JsonException
+	 */
+	public function clearPageReferences(int $contextId, array $pageIds): void {
+		$deleted = array_map(strval(...), $pageIds);
+		foreach ($this->widgetMapper->findByPageIds($this->pageMapper->getPageIdsForContext($contextId), true) as $widget) {
+			$settings = $widget->getSettingsArray();
+			$isChanged = false;
+			foreach ($this->widgetTypes->pageSettingNames($widget->getType()) as $name) {
+				if (in_array($settings[$name] ?? null, $deleted, true)) {
+					$settings[$name] = '';
+					$isChanged = true;
+				}
+			}
+			if ($isChanged) {
+				$widget->setSettingsArray($settings);
+				$this->widgetMapper->update($widget);
+			}
+		}
+	}
+
+	/**
 	 * @param list<WidgetInput> $widgets
 	 * @throws \InvalidArgumentException when one is not a node of the application of the page
 	 * @throws Exception

@@ -142,6 +142,19 @@ class WidgetServiceTest extends DatabaseTestCase {
 		$this->assertSame([['formPage' => (string)$form]], array_map(static fn (array $widget): array => (array)$widget['settings'], $widgets));
 	}
 
+	public function testDeletingAFormPageEmptiesTheFormWidgetsThatNameIt(): void {
+		$form = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'form', 'slug' => 'form']);
+		$keptForm = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'form', 'slug' => 'kept']);
+		$this->insert($this->page, 'form', null, $this->position(0, 0, 6, 8), ['formPage' => (string)$form], null);
+		$this->insert($this->otherPage, 'form', null, $this->position(0, 0, 6, 8), ['formPage' => (string)$keptForm], null);
+
+		$this->service->clearPageReferences(self::CONTEXT, [$form]);
+
+		$settings = static fn (int $pageId): array => array_map(static fn (array $widget): array => (array)$widget['settings'], $this->service->findByPageIds([$pageId])[$pageId]);
+		$this->assertSame([['formPage' => '']], $settings($this->page));
+		$this->assertSame([['formPage' => (string)$keptForm]], $settings($this->otherPage));
+	}
+
 	public function testASourceOfAnotherApplicationIsRefusedOnInsertAndSync(): void {
 		$foreign = $this->insertRow('tables_contexts_rel_context_node', ['context_id' => self::OTHER_CONTEXT, 'node_id' => 1, 'node_type' => 0, 'permissions' => 1]);
 		$widget = $this->insert($this->page, 'data', null, $this->position(0, 0, 6, 5), [], $this->rel(1));

@@ -326,6 +326,7 @@ class PageService {
 			$this->menuItemMapper->deleteByPageIds([$pageId]);
 			$this->pageContentMapper->deleteByPageId($pageId);
 			$this->pageMapper->deleteByPageId($pageId);
+			$this->widgetService->clearPageReferences($contextId, [$pageId]);
 			$this->shareMapper->deleteByNode($pageId, PublicFormService::SHARE_NODE_TYPE);
 			return $widgets;
 		}, $this->dbc);
