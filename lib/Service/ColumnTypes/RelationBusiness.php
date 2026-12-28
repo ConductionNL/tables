@@ -10,7 +10,6 @@ namespace OCA\Tables\Service\ColumnTypes;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Service\RelationService;
-use OCA\Tables\Service\RowObjectInputConverter;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -122,7 +121,7 @@ class RelationBusiness extends SuperBusiness implements IColumnTypeBusiness {
 	 * @throws BadRequestError
 	 */
 	private function validateTargets(mixed $value, Column $column): void {
-		$name = RowObjectInputConverter::nameOf($column);
+		$name = $column->objectShapeName();
 		$targets = self::listOf($value);
 		if ($targets === null) {
 			throw new BadRequestError(sprintf('%s takes a list of targets.', $name));
