@@ -28,6 +28,7 @@ use OCA\Tables\Service\RowVisibilityService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -280,9 +281,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider filterThatDoesNotFitProvider
-	 */
+	#[DataProvider('filterThatDoesNotFitProvider')]
 	public function testAFilterThatDoesNotFitTheFieldIsABadRequest(array $filter): void {
 		$this->expectException(BadRequestError::class);
 		$this->listTable(['filter' => $filter]);
@@ -327,9 +326,9 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider sharedColumnMapProvider
 	 * @param list<string>|null $viewColumns
 	 */
+	#[DataProvider('sharedColumnMapProvider')]
 	public function testTheRowsOfOneListingShareOneColumnMap(array $parameters, ?array $viewColumns): void {
 		$viewId = null;
 		if ($viewColumns !== null) {
@@ -515,9 +514,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider searchOverSelectionsProvider
-	 */
+	#[DataProvider('searchOverSelectionsProvider')]
 	public function testSearchOverSelections(string $search, array $names): void {
 		$this->assertSame(['names' => $names, 'total' => count($names)], $this->listTable(['search' => $search, 'sort' => 'name']));
 	}
