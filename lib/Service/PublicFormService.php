@@ -14,11 +14,13 @@ use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\RowDataInput;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\DB\Exception;
 use OCP\IAppConfig;
 
 /**
@@ -33,12 +35,32 @@ class PublicFormService {
 		private readonly PageMapper $pageMapper,
 		private readonly PageService $pageService,
 		private readonly RowService $rowService,
+		private readonly ShareService $shareService,
 		private readonly IAppConfig $appConfig,
 	) {
 	}
 
 	public function isEnabled(): bool {
 		return $this->appConfig->getValueBool(Application::APP_ID, self::CONFIG_KEY, false);
+	}
+
+	/**
+	 * Shares a form page of an application by link, for submitting only.
+	 *
+	 * @throws NotFoundError when public forms are off, or the page is no form page of the application
+	 * @throws PermissionError when link sharing is not allowed
+	 * @throws InternalError
+	 * @throws Exception
+	 */
+	public function share(int $contextId, int $pageId, ?string $password): Share {
+		if (!$this->isEnabled()) {
+			throw new NotFoundError('Public forms are turned off');
+		}
+		$page = $this->pageService->find($contextId, $pageId);
+		if ($page['pageType'] !== Page::TYPE_FORM) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a form page');
+		}
+		return $this->shareService->createFormLinkShare($pageId, $password);
 	}
 
 	/**

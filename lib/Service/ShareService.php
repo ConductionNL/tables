@@ -181,6 +181,25 @@ class ShareService extends SuperService {
 	 * @throws PermissionError
 	 */
 	public function createLinkShare(Table|View $node, ?string $password = null): Share {
+		return $this->createLinkShareOfNode($node->getId(), ConversionHelper::object2String($node), true, false, $password);
+	}
+
+	/**
+	 * A link share of a form page. It allows submitting the form only, never reading
+	 * the rows of its table.
+	 *
+	 * @throws InternalError
+	 * @throws PermissionError
+	 */
+	public function createFormLinkShare(int $pageId, ?string $password = null): Share {
+		return $this->createLinkShareOfNode($pageId, PublicFormService::SHARE_NODE_TYPE, false, true, $password);
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws PermissionError
+	 */
+	private function createLinkShareOfNode(int $nodeId, string $nodeType, bool $permissionRead, bool $permissionCreate, ?string $password): Share {
 		$this->assertPublicLinkSharingAllowed();
 
 		$lastError = null;
@@ -189,12 +208,12 @@ class ShareService extends SuperService {
 			// so we take up to three attempts to try to generate it.
 			try {
 				return $this->create(new ShareCreate(
-					$node->getId(),
-					ConversionHelper::object2String($node),
+					$nodeId,
+					$nodeType,
 					'',
 					ShareReceiverType::LINK,
-					true,
-					false,
+					$permissionRead,
+					$permissionCreate,
 					false,
 					false,
 					false,

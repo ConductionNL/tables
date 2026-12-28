@@ -254,6 +254,25 @@ class ShareServiceTest extends TestCase {
 		$this->shareService->createLinkShare($table);
 	}
 
+	public function testAFormLinkShareAllowsSubmittingOnly(): void {
+		$this->shareManager->method('sharingDisabledForUser')->willReturn(false);
+		$this->shareManager->method('shareApiAllowLinks')->willReturn(true);
+		$this->secureRandom->method('generate')->willReturn('formLinkToken123');
+		$this->mapper->method('insert')->willReturnCallback(fn (Share $share) => $share);
+
+		$share = $this->shareService->createFormLinkShare(12);
+
+		$this->assertSame('page', $share->getNodeType());
+		$this->assertSame(12, $share->getNodeId());
+		$this->assertSame('link', $share->getReceiverType());
+		$this->assertSame('formLinkToken123', $share->getToken());
+		$this->assertFalse($share->getPermissionRead());
+		$this->assertTrue($share->getPermissionCreate());
+		$this->assertFalse($share->getPermissionUpdate());
+		$this->assertFalse($share->getPermissionDelete());
+		$this->assertFalse($share->getPermissionManage());
+	}
+
 	public function testCreateThrowsWhenPublicLinksDisabledForGenericLinkShare(): void {
 		$this->shareManager->method('sharingDisabledForUser')->willReturn(false);
 		$this->shareManager->method('shareApiAllowLinks')->willReturn(false);

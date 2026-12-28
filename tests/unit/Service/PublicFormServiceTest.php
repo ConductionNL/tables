@@ -21,6 +21,7 @@ use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PublicFormService;
 use OCA\Tables\Service\RowService;
+use OCA\Tables\Service\ShareService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IAppConfig;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -30,6 +31,7 @@ class PublicFormServiceTest extends TestCase {
 	private PageMapper&MockObject $pageMapper;
 	private PageService&MockObject $pageService;
 	private RowService&MockObject $rowService;
+	private ShareService&MockObject $shareService;
 	private IAppConfig&MockObject $appConfig;
 	private PublicFormService $service;
 
@@ -37,8 +39,9 @@ class PublicFormServiceTest extends TestCase {
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageService = $this->createMock(PageService::class);
 		$this->rowService = $this->createMock(RowService::class);
+		$this->shareService = $this->createMock(ShareService::class);
 		$this->appConfig = $this->createMock(IAppConfig::class);
-		$this->service = new PublicFormService($this->pageMapper, $this->pageService, $this->rowService, $this->appConfig);
+		$this->service = new PublicFormService($this->pageMapper, $this->pageService, $this->rowService, $this->shareService, $this->appConfig);
 	}
 
 	public function testPublicFormsAreOffUnlessTheAdminTurnsThemOn(): void {
@@ -118,6 +121,33 @@ class PublicFormServiceTest extends TestCase {
 
 		$this->expectException(NotFoundError::class);
 		$this->service->submit($this->share('page', true), ['5' => 'Ann']);
+	}
+
+	public function testAFormPageIsSharedForSubmittingOnly(): void {
+		$this->enable(true);
+		$this->pageService->method('find')->with(4, 12)->willReturn(['pageType' => Page::TYPE_FORM]);
+		$share = new Share();
+		$this->shareService->expects($this->once())->method('createFormLinkShare')->with(12, 'secret')->willReturn($share);
+
+		$this->assertSame($share, $this->service->share(4, 12, 'secret'));
+	}
+
+	public function testAPageThatIsNoFormIsNotShared(): void {
+		$this->enable(true);
+		$this->pageService->method('find')->willReturn(['pageType' => Page::TYPE_GRID]);
+		$this->shareService->expects($this->never())->method('createFormLinkShare');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->share(4, 12, null);
+	}
+
+	public function testNothingIsSharedWhilePublicFormsAreOff(): void {
+		$this->enable(false);
+		$this->pageService->expects($this->never())->method('find');
+		$this->shareService->expects($this->never())->method('createFormLinkShare');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->share(4, 12, null);
 	}
 
 	private function enable(bool $enabled): void {
