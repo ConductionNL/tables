@@ -44,6 +44,39 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
 	}
 
+	public function testTheFormWidgetNamesAFormPageOfTheApplication(): void {
+		$form = $this->types->get('form');
+		$this->assertFalse($form['hasSource']);
+		$this->assertSame('page', $form['settings']['formPage']['type']);
+		$this->assertSame('form', $form['settings']['formPage']['pageType']);
+		$this->assertSame(['formPage' => '42'], $this->types->sanitizeSettings('form', ['formPage' => '42']));
+		$this->assertSame(['formPage' => '7'], $this->types->sanitizeSettings('form', ['formPage' => 7]));
+		$this->assertSame(['formPage' => ''], $this->types->sanitizeSettings('form', null), 'a form widget without its page asks for one');
+		$this->assertSame([['pageId' => 42, 'pageType' => 'form']], $this->types->pageReferences('form', ['formPage' => '42']));
+		$this->assertSame([], $this->types->pageReferences('header', ['heading' => '42']));
+		$this->assertSame(['formPage'], $this->types->pageSettingNames('form'));
+		$this->assertSame([], $this->types->pageSettingNames('header'));
+		$this->assertSame([], $this->types->pageSettingNames('removed-type'));
+	}
+
+	public static function invalidFormPages(): array {
+		return [
+			'zero' => ['0'],
+			'negative' => [-3],
+			'not digits' => ['12a'],
+			'leading zero' => ['012'],
+			'a list' => [['12']],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidFormPages
+	 */
+	public function testTheFormWidgetRefusesAnythingButAPageId(mixed $formPage): void {
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('form', ['formPage' => $formPage]);
+	}
+
 	public function testTheRowWidgetShowsFieldsUnlessMetadataIsChosen(): void {
 		$this->assertFalse($this->types->get('row')['hasSource']);
 		$this->assertSame(['part' => 'fields'], $this->types->sanitizeSettings('row', null));

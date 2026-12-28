@@ -34,6 +34,7 @@ use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
 use OCA\Tables\Model\FilterSet;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\WidgetInput;
@@ -689,7 +690,9 @@ class ContextService {
 		$importable = [];
 		$hasStartPage = false;
 		foreach ($pages as $key => $pageArr) {
-			$reason = self::pageSkipReason($pageArr, $hasStartPage);
+			// a form page is not a start page, so it skips the one-start-page rule as well
+			$isForm = is_array($pageArr) && ($pageArr['page_type'] ?? null) === Page::TYPE_FORM;
+			$reason = $isForm ? null : self::pageSkipReason($pageArr, $hasStartPage);
 			if ($reason !== null) {
 				$this->logger->warning('Skipping an imported page: ' . $reason . '.');
 				continue;
@@ -731,11 +734,12 @@ class ContextService {
 	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
 	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids ids of the tables and views this import created, by kind and exported uuid
+	 * @param array<int, int> $columnIds new column ids by exported id; a form page keeps the columns of its form that came along
 	 * @return Context the imported application
 	 *
 	 * @throws \Exception
 	 */
-	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = []): Context {
+	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = [], array $columnIds = []): Context {
 		$nodes = [];
 		foreach (is_array($context['nodes'] ?? null) ? $context['nodes'] : [] as $nodeArr) {
 			$node = is_array($nodeArr) ? self::importedNode($nodeArr, $tableIds, $viewIds) : null;
@@ -750,7 +754,7 @@ class ContextService {
 			$nodes[] = $node;
 		}
 
-		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids), $this->dbc);
+		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids, $columnIds), $this->dbc);
 	}
 
 	/**
@@ -759,9 +763,10 @@ class ContextService {
 	 *
 	 * @param list<array{oldRelId: int|string|null, nodeType: int, nodeId: int, permissions: int}> $nodes
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids
+	 * @param array<int, int> $columnIds new column ids by exported id
 	 * @throws Exception
 	 */
-	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids): Context {
+	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids, array $columnIds): Context {
 		$newContext = new Context();
 		$newContext->setName($context['name'] ?? '');
 		$newContext->setIcon($context['iconName'] ?? '');
@@ -785,6 +790,8 @@ class ContextService {
 		$pages = $this->importablePages(is_array($context['pages'] ?? null) ? $context['pages'] : []);
 		$slugs = $this->importedPageSlugs($pages);
 		$startPageId = null;
+		$pageIdMap = [];
+		$pendingWidgets = [];
 		foreach ($pages as $pageKey => $pageArr) {
 			$page = new Page();
 			$page->setContextId($newContext->getId());
@@ -792,11 +799,14 @@ class ContextService {
 			$page->setTitle($this->importedText($pageArr['title'] ?? null, TextHelper::TITLE_MAX_LENGTH, 'page title'));
 			$page->setIcon($this->importedIcon($pageArr['icon'] ?? null));
 			$page->setDescription($this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'));
-			if ($page->getPageType() === Page::TYPE_DETAIL) {
-				// a detail page stays bound to its table when that table came along
+			if ($page->getPageType() === Page::TYPE_DETAIL || $page->getPageType() === Page::TYPE_FORM) {
+				// a detail or form page stays bound to its table when that table came along
 				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
 				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
 				$page->setNodeRelId($bound !== null && $bound->getNodeType() === Application::NODE_TYPE_TABLE ? $bound->getId() : null);
+			}
+			if ($page->getPageType() === Page::TYPE_FORM && $page->getNodeRelId() !== null) {
+				$page->setFormConfig($this->importedForm($pageArr['form'] ?? null, $columnIds)?->toJson());
 			}
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
@@ -842,7 +852,15 @@ class ContextService {
 			if (count($widgets) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 				$this->logger->warning('Skipping ' . (count($widgets) - GridWidgetTypes::MAX_WIDGETS_PER_PAGE) . ' imported widgets: a page holds at most ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . '.');
 			}
-			$this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap);
+			$pendingWidgets[] = [$page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE)];
+			$exportedPageId = self::importedKey($pageArr['id'] ?? null);
+			if ($exportedPageId !== null) {
+				$pageIdMap[$exportedPageId] = $page->getId();
+			}
+		}
+		// after every page exists, so a widget can name a page imported after its own
+		foreach ($pendingWidgets as [$pageId, $widgets]) {
+			$this->importWidgets($pageId, $widgets, $nodeRelMap, $pageIdMap);
 		}
 
 		if ($startPageId === null) {
@@ -870,6 +888,39 @@ class ContextService {
 		}
 
 		return $newContext;
+	}
+
+	/**
+	 * The form of an imported form page with its columns renamed to the imported ones. A
+	 * column that did not come along leaves the form, and a form left without columns, or
+	 * one that does not pass, is dropped, so the page asks for a form again.
+	 *
+	 * @param array<int, int> $columnIds new column ids by exported id
+	 */
+	private function importedForm(mixed $formArr, array $columnIds): ?FormConfig {
+		if (!is_array($formArr) || !is_array($formArr['steps'] ?? null)) {
+			return null;
+		}
+		$steps = [];
+		foreach ($formArr['steps'] as $step) {
+			$columns = is_array($step) && is_array($step['columns'] ?? null) ? $step['columns'] : [];
+			$renamed = array_values(array_filter(array_map(
+				static fn (mixed $columnId): ?int => is_int($columnId) ? ($columnIds[$columnId] ?? null) : null,
+				$columns,
+			), static fn (?int $columnId): bool => $columnId !== null));
+			if ($renamed !== []) {
+				$steps[] = ['title' => $step['title'] ?? null, 'columns' => $renamed];
+			}
+		}
+		if ($steps === []) {
+			return null;
+		}
+		try {
+			return FormConfig::createFromInputArray(['steps' => $steps] + $formArr);
+		} catch (InvalidArgumentException $e) {
+			$this->logger->warning('Skipping the form of an imported form page: ' . $e->getMessage());
+			return null;
+		}
 	}
 
 	/**
@@ -1128,6 +1179,27 @@ class ContextService {
 	}
 
 	/**
+	 * Gives every form page of the applications its form, under `form`, for an export.
+	 *
+	 * @param Context[] $contexts
+	 * @throws Exception
+	 */
+	public function addFormsToPages(array $contexts): void {
+		$pageIds = [];
+		foreach ($contexts as $context) {
+			array_push($pageIds, ...array_keys($context->getPages() ?? []));
+		}
+		$forms = $this->pageMapper->findFormsByPageIds($pageIds);
+		foreach ($contexts as $context) {
+			$pages = $context->getPages() ?? [];
+			foreach (array_intersect_key($forms, $pages) as $pageId => $form) {
+				$pages[$pageId]['form'] = $form->jsonSerialize();
+			}
+			$context->setPages($pages);
+		}
+	}
+
+	/**
 	 * Gives every page of the applications its widgets, with one query for all of them.
 	 *
 	 * @param Context[] $contexts
@@ -1156,14 +1228,15 @@ class ContextService {
 	 *
 	 * @param list<mixed> $widgets
 	 * @param array<array-key, ContextNodeRelation> $nodeRelMap new node relations by exported id
+	 * @param array<array-key, int> $pageIdMap new page ids by exported id
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
-	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap): void {
+	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap, array $pageIdMap): void {
 		$inputs = [];
 		foreach ($widgets as $index => $widgetArr) {
 			try {
-				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->prepareImportedWidget($widgetArr) : $widgetArr);
+				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->prepareImportedWidget($widgetArr, $pageIdMap) : $widgetArr);
 			} catch (BadRequestError $e) {
 				$this->logger->warning('Skipping an imported widget: ' . $e->getMessage());
 				continue;
@@ -1235,15 +1308,24 @@ class ContextService {
 	 * so is a parentIndex, as an export names the tabs widget by its id.
 	 *
 	 * @param array<array-key, mixed> $widgetArr
+	 * @param array<array-key, int> $pageIdMap new page ids by exported id; empty where pages keep their ids unknown
 	 * @return array<array-key, mixed>
 	 */
-	private function prepareImportedWidget(array $widgetArr): array {
+	private function prepareImportedWidget(array $widgetArr, array $pageIdMap = []): array {
 		unset($widgetArr['parentIndex']);
 		if (isset($widgetArr['icon'])) {
 			$widgetArr['icon'] = $this->importedIcon($widgetArr['icon']);
 		}
 		if (is_string($widgetArr['type'] ?? null) && !($this->gridWidgetTypes->all()[$widgetArr['type']]['hasSource'] ?? true)) {
 			$widgetArr['source'] = null;
+		}
+		// an exported page id names a page of the exporting instance: it becomes the id of the
+		// imported page, or empty when that page did not come along, so the widget asks again
+		if (is_string($widgetArr['type'] ?? null) && is_array($widgetArr['settings'] ?? null)) {
+			foreach ($this->gridWidgetTypes->pageSettingNames($widgetArr['type']) as $name) {
+				$exportedPageId = self::importedKey($widgetArr['settings'][$name] ?? null);
+				$widgetArr['settings'][$name] = $exportedPageId !== null && isset($pageIdMap[$exportedPageId]) ? (string)$pageIdMap[$exportedPageId] : '';
+			}
 		}
 		return $widgetArr;
 	}

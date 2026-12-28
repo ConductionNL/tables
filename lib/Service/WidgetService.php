@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -32,6 +33,8 @@ class WidgetService {
 	public function __construct(
 		private readonly WidgetMapper $widgetMapper,
 		private readonly ContextNodeRelationMapper $nodeRelMapper,
+		private readonly PageMapper $pageMapper,
+		private readonly GridWidgetTypes $widgetTypes,
 		private readonly IDBConnection $db,
 	) {
 	}
@@ -193,6 +196,32 @@ class WidgetService {
 	}
 
 	/**
+	 * Empties every widget setting in the application that names one of the given pages,
+	 * so a widget whose form page is deleted asks for another one. The widgets stay.
+	 *
+	 * @param int[] $pageIds
+	 * @throws Exception
+	 * @throws \JsonException
+	 */
+	public function clearPageReferences(int $contextId, array $pageIds): void {
+		$deleted = array_map(strval(...), $pageIds);
+		foreach ($this->widgetMapper->findByPageIds($this->pageMapper->getPageIdsForContext($contextId), true) as $widget) {
+			$settings = $widget->getSettingsArray();
+			$isChanged = false;
+			foreach ($this->widgetTypes->pageSettingNames($widget->getType()) as $name) {
+				if (in_array($settings[$name] ?? null, $deleted, true)) {
+					$settings[$name] = '';
+					$isChanged = true;
+				}
+			}
+			if ($isChanged) {
+				$widget->setSettingsArray($settings);
+				$this->widgetMapper->update($widget);
+			}
+		}
+	}
+
+	/**
 	 * @param list<WidgetInput> $widgets
 	 * @throws \InvalidArgumentException when one is not a node of the application of the page
 	 * @throws Exception
@@ -202,6 +231,30 @@ class WidgetService {
 		$foreign = array_diff($nodeRelIds, $this->nodeRelMapper->filterIdsOfPageContext($pageId, $nodeRelIds));
 		if ($foreign !== []) {
 			throw new \InvalidArgumentException('Node relation ' . implode(', ', $foreign) . ' is not part of the application of page ' . $pageId);
+		}
+		$this->assertPageReferencesOfPage($pageId, $widgets);
+	}
+
+	/**
+	 * @param list<WidgetInput> $widgets
+	 * @throws \InvalidArgumentException when a widget names a page that is not a page of the
+	 *                                   required type in the application of the page
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function assertPageReferencesOfPage(int $pageId, array $widgets): void {
+		$byType = [];
+		foreach ($widgets as $widget) {
+			foreach ($this->widgetTypes->pageReferences($widget->type, $widget->settings) as $reference) {
+				$byType[$reference['pageType']][$reference['pageId']] = true;
+			}
+		}
+		foreach ($byType as $pageType => $ids) {
+			$ids = array_keys($ids);
+			$foreign = array_diff($ids, $this->pageMapper->filterIdsOfPageContextByType($pageId, $ids, (string)$pageType));
+			if ($foreign !== []) {
+				throw new \InvalidArgumentException('Page ' . implode(', ', $foreign) . ' is not a ' . $pageType . ' page of the application of page ' . $pageId);
+			}
 		}
 	}
 

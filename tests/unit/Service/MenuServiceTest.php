@@ -88,7 +88,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->contextMapper = $contextMapper;
 		$pageMapper = new PageMapper($this->connectionAdapter);
 		$pageContentMapper = new PageContentMapper($this->connectionAdapter);
-		$widgetService = new WidgetService(new WidgetMapper($this->connectionAdapter), new ContextNodeRelationMapper($this->connectionAdapter), $this->connectionAdapter);
+		$widgetService = new WidgetService(new WidgetMapper($this->connectionAdapter), new ContextNodeRelationMapper($this->connectionAdapter), $pageMapper, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter);
 		$this->menuItemMapper = new MenuItemMapper($this->connectionAdapter);
 		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$this->permissionsService->method('canManageNodeById')->willReturn(true);

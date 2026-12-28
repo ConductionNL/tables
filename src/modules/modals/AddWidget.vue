@@ -79,7 +79,8 @@
 
 			<SchemaForm v-if="widgetType"
 				v-model="settings"
-				:properties="widgetType.settings" />
+				:properties="widgetType.settings"
+				:pages="applicationPages" />
 
 			<p v-if="missingFields.length > 0" class="add-widget__hint" data-cy="addWidgetMissing">
 				{{ t('tables', 'Still needed: {fields}', { fields: missingFields.join(', ') }, undefined, { escape: false, sanitize: false }) }}
@@ -101,7 +102,7 @@ import SchemaForm from '../grid/SchemaForm.vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, defaultSettings, findWidgetType, isMissingSetting, trimText } from '../grid/gridLayout.js'
+import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, contextPages, defaultSettings, findWidgetType, isMissingSetting, trimText } from '../grid/gridLayout.js'
 import { WIDGET_TYPE_ROW, WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
 /**
@@ -161,7 +162,10 @@ export default {
 		}
 	},
 	computed: {
-		...mapState(useTablesStore, ['widgetTypes', 'tables', 'views']),
+		...mapState(useTablesStore, ['widgetTypes', 'tables', 'views', 'activeContext']),
+		applicationPages() {
+			return contextPages(this.activeContext)
+		},
 		// A type the server knows but this frontend cannot show yet is not offered
 		typeOptions() {
 			return this.widgetTypes

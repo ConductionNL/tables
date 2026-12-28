@@ -2112,7 +2112,8 @@
                             "string",
                             "text",
                             "enum",
-                            "tabs"
+                            "tabs",
+                            "page"
                         ]
                     },
                     "title": {
@@ -2147,6 +2148,9 @@
                         "format": "int64"
                     },
                     "hint": {
+                        "type": "string"
+                    },
+                    "pageType": {
                         "type": "string"
                     }
                 }

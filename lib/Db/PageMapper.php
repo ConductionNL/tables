@@ -7,6 +7,7 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Model\FormConfig;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -126,6 +127,37 @@ class PageMapper extends QBMapper {
 	}
 
 	/**
+	 * The ids among `$pageIds` of pages of the given type in the application of page `$pageId`.
+	 *
+	 * @param int[] $pageIds
+	 * @return int[]
+	 * @throws Exception
+	 */
+	public function filterIdsOfPageContextByType(int $pageId, array $pageIds, string $pageType): array {
+		if ($pageIds === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('other.id')
+			->from($this->table, 'other')
+			->innerJoin('other', $this->table, 'own', $qb->expr()->eq('own.context_id', 'other.context_id'))
+			->where($qb->expr()->eq('own.id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('other.page_type', $qb->createNamedParameter($pageType)))
+			->andWhere($qb->expr()->in('other.id', $qb->createParameter('ids')));
+
+		$ids = [];
+		foreach (array_chunk($pageIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$result = $qb->executeQuery();
+			while ($row = $result->fetchAssociative()) {
+				$ids[] = (int)$row['id'];
+			}
+			$result->closeCursor();
+		}
+		return $ids;
+	}
+
+	/**
 	 * Whether the application already has a detail page for one of its table nodes.
 	 *
 	 * @throws Exception
@@ -193,6 +225,32 @@ class PageMapper extends QBMapper {
 			$update->setParameter('id', (int)$candidate['id'], IQueryBuilder::PARAM_INT);
 			$update->executeStatement();
 		}
+	}
+
+	/**
+	 * The form of each form page among `$pageIds` that has one.
+	 *
+	 * @param list<int> $pageIds
+	 * @return array<int, FormConfig> forms by page id
+	 * @throws Exception
+	 */
+	public function findFormsByPageIds(array $pageIds): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'form_config')
+			->from($this->table)
+			->where($qb->expr()->in('id', $qb->createParameter('chunk')))
+			->andWhere($qb->expr()->eq('page_type', $qb->createNamedParameter(Page::TYPE_FORM)))
+			->andWhere($qb->expr()->isNotNull('form_config'));
+		$forms = [];
+		foreach (array_chunk($pageIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('chunk', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$result = $qb->executeQuery();
+			while ($row = $result->fetch()) {
+				$forms[(int)$row['id']] = FormConfig::fromJson((string)$row['form_config']);
+			}
+			$result->closeCursor();
+		}
+		return $forms;
 	}
 
 	public function deleteByPageId(int $pageId): int {

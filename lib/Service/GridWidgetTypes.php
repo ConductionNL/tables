@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\Db\Page;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\IconHelper;
@@ -34,6 +35,7 @@ class GridWidgetTypes {
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
 	public const TYPE_ROW = 'row';
+	public const TYPE_FORM = 'form';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -44,6 +46,7 @@ class GridWidgetTypes {
 	public const MAX_WIDGETS_PER_PAGE = 100;
 	public const MAX_TABS = 20;
 	public const TAB_KEY_MAX_LENGTH = 32;
+	private const PAGE_ID_PATTERN = '/^[1-9][0-9]{0,18}\z/';
 	private const TAB_KEY_PATTERN = '/^[A-Za-z0-9_-]+\z/';
 	/** Bytes of the settings as stored JSON. */
 	public const SETTINGS_MAX_BYTES = 60000;
@@ -136,6 +139,17 @@ class GridWidgetTypes {
 					'tabs' => ['type' => 'tabs', 'title' => $this->l10n->t('Tabs'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_TABS],
 				],
 			],
+			// a form page of the same application, filled in on another page
+			self::TYPE_FORM => [
+				'type' => self::TYPE_FORM,
+				'title' => $this->l10n->t('Form'),
+				'defaultWidth' => 6,
+				'defaultHeight' => 8,
+				'hasSource' => false,
+				'settings' => [
+					'formPage' => ['type' => 'page', 'title' => $this->l10n->t('Form page'), 'default' => '', 'pageType' => Page::TYPE_FORM],
+				],
+			],
 		];
 	}
 
@@ -210,6 +224,7 @@ class GridWidgetTypes {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
+			'page' => $this->sanitizePageId($label, $value, $property['required'] ?? false),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 		};
 	}
@@ -267,6 +282,67 @@ class GridWidgetTypes {
 			throw new BadRequestError('Widget setting ' . $label . ' is required.');
 		}
 		return $value;
+	}
+
+	/**
+	 * The id of a page, as a string of digits. Whether the page belongs to the application and
+	 * has the right type is for the caller to check, see {@see self::pageReferences()}.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizePageId(string $label, mixed $value, bool $isRequired): string {
+		if (is_int($value) && $value > 0) {
+			$value = (string)$value;
+		}
+		$value ??= '';
+		if (!is_string($value)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be the id of a page.');
+		}
+		if ($value === '') {
+			if ($isRequired) {
+				throw new BadRequestError('Widget setting ' . $label . ' is required.');
+			}
+			return '';
+		}
+		if (preg_match(self::PAGE_ID_PATTERN, $value) !== 1) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be the id of a page.');
+		}
+		return $value;
+	}
+
+	/**
+	 * The names of the settings of a type that name a page; none for a type the server
+	 * does not know, so a stored widget of a removed type is left alone.
+	 *
+	 * @return list<string>
+	 */
+	public function pageSettingNames(string $type): array {
+		$settings = $this->all()[$type]['settings'] ?? [];
+		$names = [];
+		foreach ($settings as $name => $property) {
+			if ($property['type'] === 'page') {
+				$names[] = (string)$name;
+			}
+		}
+		return $names;
+	}
+
+	/**
+	 * The pages the settings of a widget name, each with the page type it must have.
+	 *
+	 * @param array<string, TablesWidgetValue> $settings sanitized settings of a widget of this type
+	 * @return list<array{pageId: int, pageType: string}>
+	 * @throws BadRequestError
+	 */
+	public function pageReferences(string $type, array $settings): array {
+		$references = [];
+		foreach ($this->get($type)['settings'] as $name => $property) {
+			$value = $settings[$name] ?? '';
+			if ($property['type'] === 'page' && is_string($value) && $value !== '') {
+				$references[] = ['pageId' => (int)$value, 'pageType' => $property['pageType'] ?? ''];
+			}
+		}
+		return $references;
 	}
 
 	/**
