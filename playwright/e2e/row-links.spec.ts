@@ -63,7 +63,7 @@ test.describe('Links of a row', () => {
 		// The case row's editor removes the file link again
 		await page.goto(`/index.php/apps/tables/#/table/${cases.tableId}/row/${cases.rowId}`)
 		await dialog.getByRole('button', { name: 'Links' }).click()
-		await dialog.getByRole('button', { name: /Remove link to file/ }).click()
+		await dialog.getByRole('button', { name: /Remove link to permit-12\.txt/ }).click()
 		await expect(dialog.locator('[data-cy="rowLinks"] li')).toHaveCount(1)
 	})
 })
