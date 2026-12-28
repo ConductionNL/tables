@@ -2040,6 +2040,45 @@
                     }
                 }
             },
+            "WidgetLink": {
+                "type": "object",
+                "required": [
+                    "kind",
+                    "target"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "page",
+                            "table",
+                            "view",
+                            "url"
+                        ]
+                    },
+                    "target": {
+                        "type": "string"
+                    }
+                }
+            },
+            "WidgetLinkItem": {
+                "type": "object",
+                "required": [
+                    "label",
+                    "link"
+                ],
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "link": {
+                        "$ref": "#/components/schemas/WidgetLink"
+                    },
+                    "icon": {
+                        "type": "string"
+                    }
+                }
+            },
             "WidgetSettingSchema": {
                 "type": "object",
                 "required": [
@@ -2054,7 +2093,10 @@
                             "string",
                             "text",
                             "enum",
-                            "tabs"
+                            "tabs",
+                            "link",
+                            "links",
+                            "icon"
                         ]
                     },
                     "title": {
@@ -2087,6 +2129,9 @@
                     "maxItems": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "withIcon": {
+                        "type": "boolean"
                     },
                     "hint": {
                         "type": "string"
@@ -2145,7 +2190,7 @@
                 }
             },
             "WidgetValue": {
-                "oneOf": [
+                "anyOf": [
                     {
                         "type": "string"
                     },
@@ -2153,6 +2198,15 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/WidgetTab"
+                        }
+                    },
+                    {
+                        "$ref": "#/components/schemas/WidgetLink"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WidgetLinkItem"
                         }
                     }
                 ]

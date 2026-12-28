@@ -310,7 +310,7 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesWidgetLinkItem = array{label: string, link: TablesWidgetLink, icon?: string}
  *
- * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>|TablesWidgetLink|list<TablesWidgetLinkItem>|array<empty, empty>
+ * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>|TablesWidgetLink|list<TablesWidgetLinkItem>
  *
  * @psalm-type TablesWidgetSettingSchema = array{
  *   type: 'string'|'text'|'enum'|'tabs'|'link'|'links'|'icon',
