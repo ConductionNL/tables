@@ -118,3 +118,49 @@ test.describe('A form widget on a grid page', () => {
 		await shareeContext.close()
 	})
 })
+
+test.describe('A quick log form on a detail page', () => {
+	test('links each new row to the row the page is open on', async ({ userPage: { page, user } }) => {
+		const request = page.request
+		const projects = (await (await ocsRequest(request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'projects' } })).json()).id
+		const name = (await (await ocsRequest(request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${projects}/columns`, data: { title: 'Name', type: 'text', subtype: 'line', mandatory: false } })).json()).id
+		const calls = (await (await ocsRequest(request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'calls' } })).json()).id
+		const topic = (await (await ocsRequest(request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${calls}/columns`, data: { title: 'Topic', type: 'text', subtype: 'line', mandatory: false } })).json()).id
+		const link = (await (await ocsRequest(request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${calls}/columns`,
+			data: { title: 'Project', type: 'relation', mandatory: false, customSettings: { relationType: 'table', targetId: projects, labelColumn: name } },
+		})).json()).id
+		const row = (await (await ocsRequest(request, user, { method: 'POST', url: `${API}/tables/${projects}/rows?format=json`, data: { data: { [name]: 'Bridge' } } })).json()).ocs.data.id
+		const context = await ocsRequest(request, user, {
+			method: 'POST',
+			url: `${API}/contexts?format=json`,
+			data: { name: 'project desk', iconName: 'equalizer', description: '', nodes: [{ id: projects, type: 0, permissions: 31 }, { id: calls, type: 0, permissions: 31 }] },
+		})
+		const { id: contextId, nodes } = (await context.json()).ocs.data
+		const relOf = (tableId: number) => (Object.values(nodes) as { id: number, nodeId: number }[]).find(node => node.nodeId === tableId)!.id
+		const formPageId = (await (await ocsRequest(request, user, {
+			method: 'POST',
+			url: `${API}/contexts/${contextId}/form-pages?format=json`,
+			data: { title: 'Log a call', nodeRelId: relOf(calls), form: { steps: [{ title: null, columns: [topic, link] }] } },
+		})).json()).ocs.data.id
+		const detail = (await (await ocsRequest(request, user, { method: 'POST', url: `${API}/contexts/${contextId}/detail-pages?format=json`, data: { title: 'Project', nodeRelId: relOf(projects) } })).json()).ocs.data
+		const widget = (linkColumn: number) => ({ type: 'form', title: 'Log a call', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 8, settings: { formPage: String(formPageId), linkColumn: String(linkColumn) } })
+		await expect(ocsRequest(request, user, { method: 'PATCH', url: `${API}/contexts/${contextId}/pages/${detail.id}?format=json`, data: { version: detail.version, widgets: [widget(topic)] } }))
+			.rejects.toThrow('is not a relation column')
+		const saved = await ocsRequest(request, user, { method: 'PATCH', url: `${API}/contexts/${contextId}/pages/${detail.id}?format=json`, data: { version: detail.version, widgets: [widget(link)] } })
+		expect(saved.status()).toBe(200)
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${detail.id}/row/${row}`)
+		const form = page.locator('[data-cy="formWidget"]')
+		await expect(form.locator('[data-cy="Topic"] input')).toBeVisible({ timeout: 30000 })
+		await expect(form.locator('[data-cy="Project"]')).toHaveCount(0)
+		await form.locator('[data-cy="Topic"] input').fill('Kick-off call')
+		await form.locator('[data-cy="formPageSubmit"]').click()
+		await expect(form.locator('[data-cy="formPageConfirmation"]')).toBeVisible()
+
+		const rows = await ocsRequest(request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${calls}/rows` })
+		const values = Object.fromEntries(((await rows.json())[0].data as { columnId: number, value: unknown }[]).map(cell => [cell.columnId, cell.value]))
+		expect(values).toEqual({ [topic]: 'Kick-off call', [link]: row })
+	})
+})
