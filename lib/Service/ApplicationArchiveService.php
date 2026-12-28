@@ -9,24 +9,33 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\RowCellFile;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
+use OCP\Files\File;
+use OCP\Files\Folder;
+use OCP\Files\IRootFolder;
+use OCP\Files\NotPermittedException;
 use OCP\IAppConfig;
 use OCP\ITempManager;
 use ZipArchive;
 
 /**
- * Packs an application into one ZIP file: `manifest.json` with the structure and one
+ * Packs an application into one ZIP file: `manifest.json` with the structure, one
  * `rows/<table slug>.json` per exported table with the rows the exporter may read, and
- * reads such a ZIP back into a manifest within the size limits the admin configured.
+ * under `files/<node id>/<name>` the readable files those rows' file cells point at; a
+ * file cell holds that path inside the ZIP. Reads such a ZIP back within the size limits
+ * the admin configured.
  */
 class ApplicationArchiveService {
 	public const MANIFEST_PATH = 'manifest.json';
 	public const ROWS_DIRECTORY = 'rows/';
+	public const FILES_DIRECTORY = 'files/';
 	public const CONFIG_MAX_BYTES = 'archive_max_bytes';
 	public const CONFIG_MAX_UNPACKED_BYTES = 'archive_max_unpacked_bytes';
 	public const CONFIG_MAX_ENTRIES = 'archive_max_entries';
@@ -38,6 +47,7 @@ class ApplicationArchiveService {
 		private readonly ManifestService $manifestService,
 		private readonly ITempManager $tempManager,
 		private readonly IAppConfig $appConfig,
+		private readonly IRootFolder $rootFolder,
 	) {
 	}
 
@@ -59,11 +69,151 @@ class ApplicationArchiveService {
 		$rowsByTable = $manifest['rows'] ?? [];
 		unset($manifest['rows']);
 
+		$files = [];
+		$fileColumns = self::fileColumns($manifest);
+		foreach ($rowsByTable as $slug => $rows) {
+			$rowsByTable[$slug] = $this->packFileCells($rows, $fileColumns[$slug] ?? [], $userId, $files);
+		}
+
 		$entries = [self::MANIFEST_PATH => self::encode($manifest)];
 		foreach ($tableSlugs as $slug) {
 			$entries[self::ROWS_DIRECTORY . $slug . '.json'] = self::encode(array_values($rowsByTable[$slug] ?? []));
 		}
-		return $this->zip($entries);
+		return $this->zip($entries + $files);
+	}
+
+	/**
+	 * Replaces each file cell by the file's path inside the ZIP and collects the file.
+	 * A cell whose file the user cannot read is left out.
+	 *
+	 * @param array<array-key, mixed> $rows
+	 * @param list<string> $fileColumns technical names of the table's file columns
+	 * @param array<string, string> $files file contents by path inside the ZIP
+	 * @return array<array-key, mixed>
+	 */
+	private function packFileCells(array $rows, array $fileColumns, string $userId, array &$files): array {
+		if ($fileColumns === []) {
+			return $rows;
+		}
+		$userFolder = $this->rootFolder->getUserFolder($userId);
+		foreach ($rows as $index => $row) {
+			foreach ($fileColumns as $column) {
+				if (!isset($row['cells'][$column])) {
+					continue;
+				}
+				$path = $this->packFile($userFolder, RowCellFile::idOf($row['cells'][$column]), $files);
+				if ($path === null) {
+					unset($rows[$index]['cells'][$column]);
+				} else {
+					$rows[$index]['cells'][$column] = $path;
+				}
+			}
+		}
+		return $rows;
+	}
+
+	/**
+	 * @param array<string, string> $files
+	 */
+	private function packFile(Folder $userFolder, int|false|null $nodeId, array &$files): ?string {
+		if (!is_int($nodeId)) {
+			return null;
+		}
+		$node = $userFolder->getFirstNodeById($nodeId);
+		if (!$node instanceof File || !$node->isReadable()) {
+			return null;
+		}
+		$path = self::FILES_DIRECTORY . $nodeId . '/' . $node->getName();
+		if (!isset($files[$path])) {
+			try {
+				$files[$path] = $node->getContent();
+			} catch (NotPermittedException) {
+				return null;
+			}
+		}
+		return $path;
+	}
+
+	/**
+	 * Imports an application ZIP: writes its files into a new folder named after the
+	 * application in the user's home, points the file cells at them and hands the
+	 * manifest to `$import`. When `$import` fails, the folder is removed again.
+	 *
+	 * @template T
+	 * @param callable(array<string, mixed>): T $import
+	 * @return T
+	 * @throws BadRequestError when the ZIP exceeds a size limit or is not an application ZIP
+	 */
+	public function import(string $path, string $userId, callable $import): mixed {
+		$archive = $this->readArchive($path);
+		$manifest = $archive['manifest'];
+		if ($archive['files'] === []) {
+			return $import($manifest);
+		}
+
+		$userFolder = $this->rootFolder->getUserFolder($userId);
+		$name = (string)($manifest['application']['name'] ?? 'Imported application');
+		$folder = $userFolder->newFolder($userFolder->getNonExistingName(self::folderName($name)));
+		try {
+			$nodeIds = [];
+			foreach ($archive['files'] as $zipPath => $contents) {
+				$file = $folder->newFile($folder->getNonExistingName(basename($zipPath)), $contents);
+				$nodeIds[$zipPath] = $file->getId();
+			}
+			$manifest['rows'] = self::unpackFileCells($manifest['rows'] ?? [], self::fileColumns($manifest), $nodeIds);
+			return $import($manifest);
+		} catch (\Throwable $e) {
+			$folder->delete();
+			throw $e;
+		}
+	}
+
+	/**
+	 * @param array<array-key, mixed> $rowsByTable
+	 * @param array<string, list<string>> $fileColumns
+	 * @param array<string, int> $nodeIds new node id by path inside the ZIP
+	 * @return array<array-key, mixed>
+	 */
+	private static function unpackFileCells(array $rowsByTable, array $fileColumns, array $nodeIds): array {
+		foreach ($rowsByTable as $slug => $rows) {
+			foreach ($rows as $index => $row) {
+				foreach ($fileColumns[$slug] ?? [] as $column) {
+					$value = $row['cells'][$column] ?? null;
+					if (!is_string($value)) {
+						continue;
+					}
+					if (isset($nodeIds[$value])) {
+						$rowsByTable[$slug][$index]['cells'][$column] = $nodeIds[$value];
+					} else {
+						unset($rowsByTable[$slug][$index]['cells'][$column]);
+					}
+				}
+			}
+		}
+		return $rowsByTable;
+	}
+
+	/**
+	 * Technical names of the file columns per table slug.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return array<string, list<string>>
+	 */
+	private static function fileColumns(array $manifest): array {
+		$byTable = [];
+		foreach ($manifest['tables'] ?? [] as $table) {
+			foreach ($table['columns'] ?? [] as $column) {
+				if (($column['type'] ?? null) === Column::TYPE_FILE) {
+					$byTable[(string)$table['slug']][] = (string)$column['technicalName'];
+				}
+			}
+		}
+		return $byTable;
+	}
+
+	private static function folderName(string $name): string {
+		$name = trim(str_replace(['/', '\\', "\0"], ' ', $name));
+		return $name === '' || $name === '.' || $name === '..' ? 'Imported application' : $name;
 	}
 
 	/**
@@ -73,6 +223,14 @@ class ApplicationArchiveService {
 	 * @throws BadRequestError when the ZIP exceeds a size limit or is not an application ZIP
 	 */
 	public function read(string $path): array {
+		return $this->readArchive($path)['manifest'];
+	}
+
+	/**
+	 * @return array{manifest: array<string, mixed>, files: array<string, string>}
+	 * @throws BadRequestError
+	 */
+	private function readArchive(string $path): array {
 		$size = @filesize($path);
 		if ($size === false) {
 			throw new BadRequestError('The application archive cannot be read');
@@ -93,7 +251,7 @@ class ApplicationArchiveService {
 	}
 
 	/**
-	 * @return array<string, mixed>
+	 * @return array{manifest: array<string, mixed>, files: array<string, string>}
 	 * @throws BadRequestError
 	 */
 	private function readEntries(ZipArchive $zip): array {
@@ -104,6 +262,7 @@ class ApplicationArchiveService {
 		$unpacked = 0;
 		$manifest = null;
 		$rows = [];
+		$files = [];
 		for ($index = 0; $index < $zip->numFiles; $index++) {
 			$stat = $zip->statIndex($index);
 			if ($stat === false) {
@@ -121,6 +280,14 @@ class ApplicationArchiveService {
 				$manifest = $this->decode($zip, $index, $name);
 				continue;
 			}
+			if (self::isFilePath($name)) {
+				$contents = $zip->getFromIndex($index);
+				if ($contents === false) {
+					throw new BadRequestError('The application archive is damaged: ' . $name);
+				}
+				$files[$name] = $contents;
+				continue;
+			}
 			$slug = self::rowsFileSlug($name);
 			if ($slug === null) {
 				throw new BadRequestError('The application archive holds an unexpected file: ' . $name);
@@ -134,7 +301,11 @@ class ApplicationArchiveService {
 		if ($rows !== []) {
 			$manifest['rows'] = $rows;
 		}
-		return $manifest;
+		return ['manifest' => $manifest, 'files' => $files];
+	}
+
+	private static function isFilePath(string $name): bool {
+		return preg_match('#^files/[0-9]+/[^/\\\\]+$#', $name) === 1 && !str_ends_with($name, '/.') && !str_ends_with($name, '/..');
 	}
 
 	/**

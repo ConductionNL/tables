@@ -13,6 +13,9 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\ApplicationArchiveService;
 use OCA\Tables\Service\ManifestService;
+use OCP\Files\File;
+use OCP\Files\Folder;
+use OCP\Files\IRootFolder;
 use OCP\IAppConfig;
 use OCP\ITempManager;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -22,6 +25,7 @@ use ZipArchive;
 class ApplicationArchiveServiceTest extends TestCase {
 	private ManifestService&MockObject $manifestService;
 	private ITempManager&MockObject $tempManager;
+	private Folder&MockObject $userFolder;
 	/** @var array<string, int> */
 	private array $limits = [];
 	/** @var list<string> */
@@ -30,6 +34,7 @@ class ApplicationArchiveServiceTest extends TestCase {
 	protected function setUp(): void {
 		$this->manifestService = $this->createMock(ManifestService::class);
 		$this->tempManager = $this->createMock(ITempManager::class);
+		$this->userFolder = $this->createMock(Folder::class);
 		$this->tempManager->method('getTemporaryFile')->willReturnCallback(function (): string {
 			$path = (string)tempnam(sys_get_temp_dir(), 'tables-archive-test');
 			$this->paths[] = $path;
@@ -147,6 +152,82 @@ class ApplicationArchiveServiceTest extends TestCase {
 		$this->assertSame(['formatVersion' => 1], $this->service()->read($this->zipOf(['manifest.json' => '{"formatVersion":1}'])));
 	}
 
+	public function testAReadableFileGoesIntoTheZipAndItsCellNamesItsPath(): void {
+		$structure = ['formatVersion' => 1, 'tables' => [['slug' => 'docs', 'columns' => [['technicalName' => 'attachment', 'type' => 'file']]]]];
+		$rows = ['docs' => [
+			['uuid' => 'd-1', 'cells' => ['attachment' => ['id' => 41, 'name' => 'plan.pdf', 'mimetype' => 'application/pdf']]],
+			['uuid' => 'd-2', 'cells' => ['attachment' => ['id' => 99, 'name' => 'secret.pdf', 'mimetype' => 'application/pdf']]],
+		]];
+		$this->manifestService->method('export')->willReturnCallback(static fn (int $contextId, string $userId, array $rowsOf = []): array => $rowsOf === [] ? $structure : $structure + ['rows' => $rows]);
+		$file = $this->createMock(File::class);
+		$file->method('isReadable')->willReturn(true);
+		$file->method('getName')->willReturn('plan.pdf');
+		$file->method('getContent')->willReturn('%PDF-1.7');
+		$this->userFolder->method('getFirstNodeById')->willReturnMap([[41, $file], [99, null]]);
+
+		$entries = $this->unzip($this->service()->export(7, 'alice'));
+
+		$this->assertSame('%PDF-1.7', $entries['files/41/plan.pdf']);
+		$this->assertSame([
+			['uuid' => 'd-1', 'cells' => ['attachment' => 'files/41/plan.pdf']],
+			['uuid' => 'd-2', 'cells' => []],
+		], json_decode($entries['rows/docs.json'], true));
+	}
+
+	public function testImportWritesTheFilesIntoAFolderNamedAfterTheApplicationAndPointsTheCellsAtThem(): void {
+		$path = $this->zipOf([
+			'manifest.json' => json_encode(['formatVersion' => 1, 'application' => ['name' => 'Project office'], 'tables' => [['slug' => 'docs', 'columns' => [['technicalName' => 'attachment', 'type' => 'file']]]]]),
+			'rows/docs.json' => json_encode([['uuid' => 'd-1', 'cells' => ['attachment' => 'files/41/plan.pdf']], ['uuid' => 'd-2', 'cells' => ['attachment' => 'files/7/missing.pdf']]]),
+			'files/41/plan.pdf' => '%PDF-1.7',
+		]);
+		$newFile = $this->createMock(File::class);
+		$newFile->method('getId')->willReturn(512);
+		$folder = $this->createMock(Folder::class);
+		$folder->method('getNonExistingName')->willReturnArgument(0);
+		$folder->expects($this->once())->method('newFile')->with('plan.pdf', '%PDF-1.7')->willReturn($newFile);
+		$folder->expects($this->never())->method('delete');
+		$this->userFolder->method('getNonExistingName')->with('Project office')->willReturn('Project office (2)');
+		$this->userFolder->expects($this->once())->method('newFolder')->with('Project office (2)')->willReturn($folder);
+
+		$imported = $this->service()->import($path, 'bob', static fn (array $manifest): array => $manifest['rows']);
+
+		$this->assertSame(['docs' => [['uuid' => 'd-1', 'cells' => ['attachment' => 512]], ['uuid' => 'd-2', 'cells' => []]]], $imported);
+	}
+
+	public function testAFailedImportRemovesTheFolderItWrote(): void {
+		$path = $this->zipOf([
+			'manifest.json' => json_encode(['formatVersion' => 1, 'application' => ['name' => 'Project office'], 'tables' => []]),
+			'files/41/plan.pdf' => '%PDF-1.7',
+		]);
+		$newFile = $this->createMock(File::class);
+		$folder = $this->createMock(Folder::class);
+		$folder->method('getNonExistingName')->willReturnArgument(0);
+		$folder->method('newFile')->willReturn($newFile);
+		$folder->expects($this->once())->method('delete');
+		$this->userFolder->method('getNonExistingName')->willReturnArgument(0);
+		$this->userFolder->method('newFolder')->willReturn($folder);
+
+		$this->expectException(\RuntimeException::class);
+		$this->service()->import($path, 'bob', static fn (array $manifest): never => throw new \RuntimeException('import failed'));
+	}
+
+	public function testAnArchiveWithoutFilesWritesNoFolder(): void {
+		$this->userFolder->expects($this->never())->method('newFolder');
+
+		$this->assertSame(['formatVersion' => 1], $this->service()->import($this->zipOf(['manifest.json' => '{"formatVersion":1}']), 'bob', static fn (array $manifest): array => $manifest));
+	}
+
+	/** @return array<string, array{0: string}> */
+	public static function badFilePaths(): array {
+		return ['nested' => ['files/41/a/b.pdf'], 'no id' => ['files/x/b.pdf'], 'parent' => ['files/41/..']];
+	}
+
+	/** @dataProvider badFilePaths */
+	public function testAFileOutsideTheFilesLayoutIsRefused(string $name): void {
+		$this->expectException(BadRequestError::class);
+		$this->service()->read($this->zipOf(['manifest.json' => '{"formatVersion":1}', $name => 'x']));
+	}
+
 	/** @param array<string, string> $files */
 	private function zipOf(array $files): string {
 		$path = (string)tempnam(sys_get_temp_dir(), 'tables-archive-in');
@@ -170,7 +251,9 @@ class ApplicationArchiveServiceTest extends TestCase {
 	private function service(): ApplicationArchiveService {
 		$appConfig = $this->createMock(IAppConfig::class);
 		$appConfig->method('getValueInt')->willReturnCallback(fn (string $app, string $key, int $default): int => $this->limits[$key] ?? $default);
-		return new ApplicationArchiveService($this->manifestService, $this->tempManager, $appConfig);
+		$rootFolder = $this->createMock(IRootFolder::class);
+		$rootFolder->method('getUserFolder')->willReturn($this->userFolder);
+		return new ApplicationArchiveService($this->manifestService, $this->tempManager, $appConfig, $rootFolder);
 	}
 
 	/** @return array<string, string> */

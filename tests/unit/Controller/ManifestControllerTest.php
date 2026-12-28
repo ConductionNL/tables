@@ -86,7 +86,8 @@ class ManifestControllerTest extends TestCase {
 
 	public function testAnUploadedArchiveIsReadAndImported(): void {
 		$this->request->method('getUploadedFile')->with('archive')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
-		$this->archive->expects($this->once())->method('read')->with('/tmp/upload')->willReturn(['formatVersion' => 1]);
+		$this->archive->expects($this->once())->method('import')->with('/tmp/upload', 'alice')
+			->willReturnCallback(static fn (string $path, string $userId, callable $import): mixed => $import(['formatVersion' => 1]));
 		$this->importService->expects($this->once())->method('import')->with(7, ['formatVersion' => 1], 'alice', true)->willReturn(['rows' => []]);
 
 		$response = $this->controller('alice')->importArchive(7, true);
@@ -104,14 +105,14 @@ class ManifestControllerTest extends TestCase {
 
 	public function testAFailedUploadIsABadRequest(): void {
 		$this->request->method('getUploadedFile')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_PARTIAL]);
-		$this->archive->expects($this->never())->method('read');
+		$this->archive->expects($this->never())->method('import');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->importArchive(7)->getStatus());
 	}
 
 	public function testAReaderImportingAnArchiveGetsForbidden(): void {
 		$this->request->method('getUploadedFile')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
-		$this->archive->method('read')->willReturn(['formatVersion' => 1]);
+		$this->archive->method('import')->willReturnCallback(static fn (string $path, string $userId, callable $import): mixed => $import(['formatVersion' => 1]));
 		$this->importService->method('import')->willThrowException(new PermissionError('no'));
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller('reader')->importArchive(7)->getStatus());
@@ -119,7 +120,7 @@ class ManifestControllerTest extends TestCase {
 
 	public function testAnArchiveRefusedByTheImportIsABadRequest(): void {
 		$this->request->method('getUploadedFile')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
-		$this->archive->method('read')->willThrowException(new \OCA\Tables\Errors\BadRequestError('too large'));
+		$this->archive->method('import')->willThrowException(new \OCA\Tables\Errors\BadRequestError('too large'));
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->importArchiveNew()->getStatus());
 	}

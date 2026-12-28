@@ -238,7 +238,9 @@ class ManifestController extends AOCSController {
 	 * [api v2] Import an application ZIP into an application
 	 *
 	 * Reads the uploaded ZIP (form field `archive`) as written by the ZIP export, within
-	 * the size limits the admin configured, and imports it like a manifest with rows.
+	 * the size limits the admin configured, and imports it like a manifest with rows. Its
+	 * files go into a new folder named after the application in the requesting person's
+	 * home, and file cells point at them; a failed import removes that folder.
 	 *
 	 * @param int $contextId ID of the application
 	 * @param bool $delete whether the import deletes what the manifest lacks
@@ -255,8 +257,11 @@ class ManifestController extends AOCSController {
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function importArchive(int $contextId, bool $delete = false): DataResponse {
 		try {
-			$manifest = $this->archiveService->read($this->uploadedArchivePath());
-			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId, $delete));
+			return new DataResponse($this->archiveService->import(
+				$this->uploadedArchivePath(),
+				$this->userId,
+				fn (array $manifest): array => $this->importService->import($contextId, $manifest, $this->userId, $delete),
+			));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -272,7 +277,8 @@ class ManifestController extends AOCSController {
 	 * [api v2] Import an application ZIP as a new application
 	 *
 	 * Creates an application owned by the requesting person from the uploaded ZIP (form
-	 * field `archive`), within the size limits the admin configured. A refused or failing
+	 * field `archive`), within the size limits the admin configured. Its files go into a
+	 * new folder named after the application in that person's home. A refused or failing
 	 * import leaves nothing behind.
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
@@ -284,8 +290,11 @@ class ManifestController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	public function importArchiveNew(): DataResponse {
 		try {
-			$manifest = $this->archiveService->read($this->uploadedArchivePath());
-			return new DataResponse($this->importService->importNew($manifest, $this->userId));
+			return new DataResponse($this->archiveService->import(
+				$this->uploadedArchivePath(),
+				$this->userId,
+				fn (array $manifest): array => $this->importService->importNew($manifest, $this->userId),
+			));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (\Throwable $e) {

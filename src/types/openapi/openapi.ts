@@ -973,7 +973,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import an application ZIP into an application
-         * @description Reads the uploaded ZIP (form field `archive`) as written by the ZIP export, within the size limits the admin configured, and imports it like a manifest with rows.
+         * @description Reads the uploaded ZIP (form field `archive`) as written by the ZIP export, within the size limits the admin configured, and imports it like a manifest with rows. Its files go into a new folder named after the application in the requesting person's home, and file cells point at them; a failed import removes that folder.
          */
         readonly post: operations["manifest-import-archive"];
         readonly delete?: never;
@@ -993,7 +993,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import an application ZIP as a new application
-         * @description Creates an application owned by the requesting person from the uploaded ZIP (form field `archive`), within the size limits the admin configured. A refused or failing import leaves nothing behind.
+         * @description Creates an application owned by the requesting person from the uploaded ZIP (form field `archive`), within the size limits the admin configured. Its files go into a new folder named after the application in that person's home. A refused or failing import leaves nothing behind.
          */
         readonly post: operations["manifest-import-archive-new"];
         readonly delete?: never;
