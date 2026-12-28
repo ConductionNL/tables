@@ -57,7 +57,7 @@ class PublicFormOCSController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, array{submitted: bool}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: The row was created
-	 * 400: The data names a column the form does not list
+	 * 400: The data names a column the form does not list, or the form lists a column a visitor may not fill
 	 * 403: The link does not allow submitting
 	 * 404: No public form for this link, or public forms are turned off
 	 */

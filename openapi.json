@@ -18519,7 +18519,7 @@
                         }
                     },
                     "400": {
-                        "description": "The password does not meet the password policy",
+                        "description": "The password does not meet the password policy, or the form lists a column a visitor may not fill",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20220,7 +20220,7 @@
                         }
                     },
                     "400": {
-                        "description": "The data names a column the form does not list",
+                        "description": "The data names a column the form does not list, or the form lists a column a visitor may not fill",
                         "content": {
                             "application/json": {
                                 "schema": {

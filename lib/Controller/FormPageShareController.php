@@ -50,7 +50,7 @@ class FormPageShareController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, array{shareToken: string}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Link created
-	 * 400: The password does not meet the password policy
+	 * 400: The password does not meet the password policy, or the form lists a column a visitor may not fill
 	 * 403: No permissions
 	 * 404: Not found, the page is no form page, or public forms are turned off
 	 */
@@ -70,6 +70,8 @@ class FormPageShareController extends AOCSController {
 		try {
 			$share = $this->publicFormService->share($contextId, $pageId, $password);
 			return new DataResponse(['shareToken' => (string)$share->getToken()]);
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (PermissionError $e) {

@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Row2;
@@ -29,6 +31,7 @@ use PHPUnit\Framework\TestCase;
 
 class PublicFormServiceTest extends TestCase {
 	private PageMapper&MockObject $pageMapper;
+	private ColumnMapper&MockObject $columnMapper;
 	private PageService&MockObject $pageService;
 	private RowService&MockObject $rowService;
 	private ShareService&MockObject $shareService;
@@ -37,11 +40,12 @@ class PublicFormServiceTest extends TestCase {
 
 	protected function setUp(): void {
 		$this->pageMapper = $this->createMock(PageMapper::class);
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->pageService = $this->createMock(PageService::class);
 		$this->rowService = $this->createMock(RowService::class);
 		$this->shareService = $this->createMock(ShareService::class);
 		$this->appConfig = $this->createMock(IAppConfig::class);
-		$this->service = new PublicFormService($this->pageMapper, $this->pageService, $this->rowService, $this->shareService, $this->appConfig);
+		$this->service = new PublicFormService($this->pageMapper, $this->columnMapper, $this->pageService, $this->rowService, $this->shareService, $this->appConfig);
 	}
 
 	public function testPublicFormsAreOffUnlessTheAdminTurnsThemOn(): void {
@@ -126,6 +130,7 @@ class PublicFormServiceTest extends TestCase {
 	public function testAFormPageIsSharedForSubmittingOnly(): void {
 		$this->enable(true);
 		$this->pageService->method('find')->with(4, 12)->willReturn(['pageType' => Page::TYPE_FORM]);
+		$this->pageMapper->method('findById')->with(12)->willReturn($this->formPage());
 		$share = new Share();
 		$this->shareService->expects($this->once())->method('createFormLinkShare')->with(12, 'secret')->willReturn($share);
 
@@ -148,6 +153,37 @@ class PublicFormServiceTest extends TestCase {
 
 		$this->expectException(NotFoundError::class);
 		$this->service->share(4, 12, null);
+	}
+
+	public function testAFormWithARelationColumnIsNotShared(): void {
+		$this->enable(true);
+		$this->pageService->method('find')->willReturn(['pageType' => Page::TYPE_FORM]);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->columnMapper->method('findAll')->with([5, 9])->willReturn([$this->column(5, Column::TYPE_TEXT, 'line'), $this->column(9, Column::TYPE_RELATION, '')]);
+		$this->shareService->expects($this->never())->method('createFormLinkShare');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Column 9 cannot be on a public form');
+		$this->service->share(4, 12, null);
+	}
+
+	public function testALinkColumnAddedAfterSharingRefusesTheSubmit(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->pageService->method('assertTableNodeOfApplication')->willReturn(7);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINK)]);
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->submit($this->share('page', true), ['5' => 'https://example.com']);
+	}
+
+	private function column(int $id, string $type, string $subtype): Column {
+		$column = new Column();
+		$column->setId($id);
+		$column->setType($type);
+		$column->setSubtype($subtype);
+		return $column;
 	}
 
 	private function enable(bool $enabled): void {

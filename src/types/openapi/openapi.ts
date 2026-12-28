@@ -9910,7 +9910,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The password does not meet the password policy */
+            /** @description The password does not meet the password policy, or the form lists a column a visitor may not fill */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -10621,7 +10621,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The data names a column the form does not list */
+            /** @description The data names a column the form does not list, or the form lists a column a visitor may not fill */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
