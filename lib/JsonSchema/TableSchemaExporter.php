@@ -12,8 +12,8 @@ namespace OCA\Tables\JsonSchema;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\Table;
+use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\FormatService;
-use OCA\Tables\Service\RowObjectInputConverter;
 use OCP\DB\Exception;
 
 /**
@@ -52,10 +52,10 @@ class TableSchemaExporter {
 	 * @throws Exception
 	 */
 	public function export(Table $table, array $columns, string $schemaUrl): array {
-		$properties = [RowObjectInputConverter::SELF_KEY => self::selfProperty()];
+		$properties = [RowObjectInput::SELF_KEY => self::selfProperty()];
 		$required = [];
 		foreach ($columns as $column) {
-			$name = RowObjectInputConverter::nameOf($column);
+			$name = $column->objectShapeName();
 			$property = $this->property($column);
 			if ($column->getMandatory()) {
 				$required[] = $name;
