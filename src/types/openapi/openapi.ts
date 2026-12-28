@@ -1278,6 +1278,8 @@ export type components = {
             readonly lastEditAt: string;
             readonly type: string;
             readonly subtype: string;
+            readonly format: string | null;
+            readonly broken: boolean;
             readonly mandatory: boolean | null;
             readonly description: string | null;
             /** Format: double */
@@ -1433,6 +1435,8 @@ export type components = {
             readonly lastEditAt: string;
             readonly type: string;
             readonly subtype: string;
+            readonly format: string | null;
+            readonly broken: boolean;
             readonly mandatory: boolean;
             readonly description: string;
             /** Format: int64 */
@@ -3471,6 +3475,11 @@ export interface operations {
                     readonly customSettings?: {
                         readonly [key: string]: Record<string, never>;
                     };
+                    /**
+                     * @description Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
+                     * @default null
+                     */
+                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -3736,6 +3745,11 @@ export interface operations {
                     readonly customSettings?: {
                         readonly [key: string]: Record<string, never>;
                     };
+                    /**
+                     * @description Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
+                     * @default null
+                     */
+                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -3954,6 +3968,11 @@ export interface operations {
                     readonly customSettings?: {
                         readonly [key: string]: Record<string, never>;
                     };
+                    /**
+                     * @description Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it
+                     * @default null
+                     */
+                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -6414,6 +6433,11 @@ export interface operations {
                     readonly customSettings?: {
                         readonly [key: string]: Record<string, never>;
                     };
+                    /**
+                     * @description Technical name of the format that values are checked against
+                     * @default null
+                     */
+                    readonly valueFormat?: string | null;
                 };
             };
         };
@@ -6582,6 +6606,11 @@ export interface operations {
                     readonly customSettings?: {
                         readonly [key: string]: Record<string, never>;
                     };
+                    /**
+                     * @description Technical name of the format that values are checked against
+                     * @default null
+                     */
+                    readonly valueFormat?: string | null;
                 };
             };
         };

@@ -84,6 +84,8 @@
                     "lastEditAt",
                     "type",
                     "subtype",
+                    "format",
+                    "broken",
                     "mandatory",
                     "description",
                     "numberDefault",
@@ -153,6 +155,13 @@
                     },
                     "subtype": {
                         "type": "string"
+                    },
+                    "format": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "broken": {
+                        "type": "boolean"
                     },
                     "mandatory": {
                         "type": "boolean",
@@ -656,6 +665,8 @@
                     "lastEditAt",
                     "type",
                     "subtype",
+                    "format",
+                    "broken",
                     "mandatory",
                     "description",
                     "orderWeight",
@@ -703,6 +714,13 @@
                     },
                     "subtype": {
                         "type": "string"
+                    },
+                    "format": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "broken": {
+                        "type": "boolean"
                     },
                     "mandatory": {
                         "type": "boolean"
@@ -4992,6 +5010,12 @@
                                         "additionalProperties": {
                                             "type": "object"
                                         }
+                                    },
+                                    "valueFormat": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it"
                                     }
                                 }
                             }
@@ -5427,6 +5451,12 @@
                                         "additionalProperties": {
                                             "type": "object"
                                         }
+                                    },
+                                    "valueFormat": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it"
                                     }
                                 }
                             }
@@ -5691,6 +5721,12 @@
                                         "additionalProperties": {
                                             "type": "object"
                                         }
+                                    },
+                                    "valueFormat": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Technical name of the format that values are checked against, for text line and plain number columns; an empty string removes it"
                                     }
                                 }
                             }
@@ -10890,6 +10926,12 @@
                                         "additionalProperties": {
                                             "type": "object"
                                         }
+                                    },
+                                    "valueFormat": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Technical name of the format that values are checked against"
                                     }
                                 }
                             }
@@ -11237,6 +11279,12 @@
                                         "additionalProperties": {
                                             "type": "object"
                                         }
+                                    },
+                                    "valueFormat": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Technical name of the format that values are checked against"
                                     }
                                 }
                             }
