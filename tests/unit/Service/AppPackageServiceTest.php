@@ -55,7 +55,11 @@ class AppPackageServiceTest extends TestCase {
 
 		$this->assertSame('tables_app_projects_crm-1.2.0.zip', $package['fileName']);
 		$files = $this->unzip($package['content']);
-		$this->assertSame(['tables_app_projects_crm/appinfo/info.xml', 'tables_app_projects_crm/appinfo/manifest.json'], array_keys($files));
+		$this->assertSame([
+			'tables_app_projects_crm/appinfo/info.xml',
+			'tables_app_projects_crm/appinfo/manifest.json',
+			'tables_app_projects_crm/lib/Migration/ImportManifest.php',
+		], array_keys($files));
 		$this->assertSame($manifest, json_decode($files['tables_app_projects_crm/appinfo/manifest.json'], true));
 
 		$info = simplexml_load_string($files['tables_app_projects_crm/appinfo/info.xml']);
@@ -68,6 +72,13 @@ class AppPackageServiceTest extends TestCase {
 		$this->assertSame('alice', (string)$info->author);
 		$this->assertSame('34', (string)$info->dependencies->nextcloud['min-version']);
 		$this->assertSame('36', (string)$info->dependencies->nextcloud['max-version']);
+		$this->assertSame('OCA\\TablesAppProjectsCrm\\Migration\\ImportManifest', (string)$info->{'repair-steps'}->install->step);
+		$this->assertSame('OCA\\TablesAppProjectsCrm\\Migration\\ImportManifest', (string)$info->{'repair-steps'}->{'post-migration'}->step);
+
+		$repairStep = $files['tables_app_projects_crm/lib/Migration/ImportManifest.php'];
+		$this->assertStringContainsString('namespace OCA\\TablesAppProjectsCrm\\Migration;', $repairStep);
+		$this->assertStringContainsString("installOrUpdate('tables_app_projects_crm', \$manifest)", $repairStep);
+		$this->assertStringNotContainsString('{{', $repairStep);
 	}
 
 	public function testAnApplicationWithoutDescriptionIsSummarisedByItsName(): void {

@@ -21,12 +21,14 @@ use ZipArchive;
 
 /**
  * Builds an installable Nextcloud app from an application: the app template of
- * Tables with the application's manifest inside.
+ * Tables with the application's manifest inside. A template file ending in `.tpl`
+ * is written without that suffix.
  */
 class AppPackageService {
 	public const APP_ID_PREFIX = 'tables_app_';
 	private const TEMPLATE_DIR = __DIR__ . '/../../resources/app-package';
 	private const VERSION_PATTERN = '/^\d+\.\d+\.\d+$/';
+	private const TEMPLATE_SUFFIX = '.tpl';
 
 	public function __construct(
 		private readonly ManifestService $manifestService,
@@ -137,7 +139,11 @@ class AppPackageService {
 			if ($content === false) {
 				throw new InternalError('The app template file ' . $file->getFilename() . ' cannot be read.');
 			}
-			$files[substr($file->getPathname(), strlen($root) + 1)] = $content;
+			$relativePath = substr($file->getPathname(), strlen($root) + 1);
+			if (str_ends_with($relativePath, self::TEMPLATE_SUFFIX)) {
+				$relativePath = substr($relativePath, 0, -strlen(self::TEMPLATE_SUFFIX));
+			}
+			$files[$relativePath] = $content;
 		}
 		ksort($files);
 		return $files;

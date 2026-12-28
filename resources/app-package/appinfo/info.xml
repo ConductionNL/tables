@@ -18,4 +18,12 @@
 	<dependencies>
 		<nextcloud min-version="{{nextcloudMin}}" max-version="{{nextcloudMax}}"/>
 	</dependencies>
+	<repair-steps>
+		<install>
+			<step>OCA\{{namespace}}\Migration\ImportManifest</step>
+		</install>
+		<post-migration>
+			<step>OCA\{{namespace}}\Migration\ImportManifest</step>
+		</post-migration>
+	</repair-steps>
 </info>
