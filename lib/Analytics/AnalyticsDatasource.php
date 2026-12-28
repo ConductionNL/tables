@@ -256,6 +256,7 @@ class AnalyticsDatasource implements IDatasource {
 			Column::TYPE_RELATION => $this->formatRelationValue($column, $value),
 			Column::TYPE_TEXT => $this->formatTextValue($column, $value),
 			Column::TYPE_USERGROUP => $this->formatUsergroupValue($value),
+			Column::TYPE_ARRAY => json_encode(is_array($value) ? array_values($value) : []),
 			default => $value,
 		};
 	}

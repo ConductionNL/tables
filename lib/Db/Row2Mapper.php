@@ -20,6 +20,7 @@ use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\DB\Exception;
 use OCP\DB\IResult;
+use OCP\DB\QueryBuilder\ICompositeExpression;
 use OCP\DB\QueryBuilder\IParameter;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\DB\QueryBuilder\IQueryFunction;
@@ -300,6 +301,11 @@ class Row2Mapper {
 			} else {
 				$qbTmp->selectAlias($qbTmp->createFunction('NULL'), 'value_type');
 			}
+			if ($this->getCellMapperFromType($columnType) instanceof IPositionedRowCellMapper) {
+				$qbTmp->addSelect('position');
+			} else {
+				$qbTmp->selectAlias($qbTmp->createFunction('NULL'), 'position');
+			}
 
 			$qbTmp
 				->from('tables_row_cells_' . $columnType)
@@ -316,7 +322,7 @@ class Row2Mapper {
 
 		$qb->select('row_id', 'column_id', 'created_by', 'created_at', 't1.last_edit_by', 't1.last_edit_at', 'value', 'table_id')
 			// Also should be more generic (see above)
-			->addSelect('value_type')
+			->addSelect('value_type', 'position')
 			->from($qb->createFunction($qbSqlForColumnTypes), 't1')
 			->innerJoin('t1', 'tables_row_sleeves', 'rs', 'rs.id = t1.row_id');
 
@@ -383,6 +389,10 @@ class Row2Mapper {
 				$column = $sortData['columnId'] > 0 ? $this->columnMapper->find($sortData['columnId']) : null;
 			} catch (DoesNotExistException) {
 				$this->logger->debug('No column found to build filter with for id ' . $sortData['columnId']);
+				continue;
+			}
+			// the elements of an array cell give no single value to sort by
+			if ($column !== null && $column->isArrayColumn()) {
 				continue;
 			}
 
@@ -502,6 +512,9 @@ class Row2Mapper {
 	 * @throws InternalError
 	 */
 	private function getFilterExpression(IQueryBuilder $qb, Column $column, string $operator, string|array $value, ?IParameter $rowIdParameter = null, bool $literal = false): IQueryBuilder {
+		if ($column->isArrayColumn()) {
+			return $this->getArrayFilterExpression($qb, $column, $operator, $value, $rowIdParameter);
+		}
 		$paramType = $this->getColumnDbParamType($column);
 		try {
 			$value = $this->getCellMapper($column)->filterValueToQueryParam($column, $value);
@@ -597,29 +610,7 @@ class Row2Mapper {
 					: $qb->expr()->iLike('value', $parameter);
 				break;
 			case 'contains-item':
-				$filterItems = $value;
-				if (!is_array($filterItems)) {
-					$filterItems = json_decode((string)$filterItems, true) ?? null;
-					if (is_string($filterItems)) {
-						$filterItems = json_decode($filterItems, true) ?? null;
-					}
-					if (!is_array($filterItems) || $filterItems === []) {
-						$filterItems = [(string)$value];
-					}
-				}
-
-				// The value may be a list of option objects (e.g. from the UI)
-				// or a list of plain ids. Make sure we work with the option ids.
-				$filterItems = array_map(static function ($filterItem) {
-					if (is_array($filterItem) && isset($filterItem['id'])) {
-						return (string)$filterItem['id'];
-					}
-					if (is_object($filterItem) && isset($filterItem->id)) {
-						return (string)$filterItem->id;
-					}
-					return (string)$filterItem;
-				}, $filterItems);
-
+				$filterItems = $this->getFilterItems($value);
 				$filterExpressions = [];
 				$includeDefault = false;
 				foreach ($filterItems as $filterItem) {
@@ -801,6 +792,106 @@ class Row2Mapper {
 				])),
 			),
 		);
+	}
+
+	/**
+	 * The items of a contains-item filter: a list, or a JSON list, of values or of option
+	 * objects (e.g. from the UI), as strings; a value that is no list is the only item.
+	 *
+	 * @return list<string>
+	 */
+	private function getFilterItems(string|array $value): array {
+		$filterItems = $value;
+		if (!is_array($filterItems)) {
+			$filterItems = json_decode($filterItems, true) ?? null;
+			if (is_string($filterItems)) {
+				$filterItems = json_decode($filterItems, true) ?? null;
+			}
+			if (!is_array($filterItems) || $filterItems === []) {
+				$filterItems = [(string)$value];
+			}
+		}
+
+		return array_values(array_map(static function ($filterItem) {
+			if (is_array($filterItem) && isset($filterItem['id'])) {
+				return (string)$filterItem['id'];
+			}
+			if (is_object($filterItem) && isset($filterItem->id)) {
+				return (string)$filterItem->id;
+			}
+			return (string)$filterItem;
+		}, $filterItems));
+	}
+
+	/**
+	 * The rows whose array cell matches: a row matches when any of its elements does, and for
+	 * does-not-contain and is-not-equal when none of its elements contains or equals the
+	 * value. is-empty matches rows without elements, is-not-empty rows with at least one.
+	 *
+	 * @throws InternalError
+	 */
+	private function getArrayFilterExpression(IQueryBuilder $qb, Column $column, string $operator, string|array $value, ?IParameter $rowIdParameter): IQueryBuilder {
+		$elementColumn = $column->getElementColumn();
+		$paramType = $this->getColumnDbParamType($elementColumn);
+
+		$matchingRows = $this->db->getQueryBuilder();
+		$matchingRows->select('v.row_id')
+			->from('tables_row_cells_' . $column->getStorageType(), 'v')
+			->where($qb->expr()->eq('v.column_id', $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT)));
+		if ($rowIdParameter !== null) {
+			$matchingRows->andWhere($qb->expr()->eq('v.row_id', $rowIdParameter));
+		}
+
+		$isNegated = in_array($operator, ['does-not-contain', 'is-not-equal', 'is-empty'], true);
+		$elementOperator = match ($operator) {
+			'does-not-contain' => 'contains',
+			'is-not-equal' => 'is-equal',
+			default => $operator,
+		};
+		if (!in_array($elementOperator, ['is-empty', 'is-not-empty'], true)) {
+			$matchingRows->andWhere($this->getElementFilterExpression($qb, $elementOperator, $value, $paramType));
+		}
+		if (!$isNegated) {
+			return $matchingRows;
+		}
+
+		$otherRows = $this->db->getQueryBuilder();
+		$otherRows->selectAlias('sl.id', 'row_id')
+			->from('tables_row_sleeves', 'sl')
+			->where($qb->expr()->eq('sl.table_id', $qb->createNamedParameter($column->getTableId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->notIn('sl.id', $qb->createFunction($matchingRows->getSQL())));
+		if ($rowIdParameter !== null) {
+			$otherRows->andWhere($qb->expr()->eq('sl.id', $rowIdParameter));
+		}
+		return $otherRows;
+	}
+
+	/**
+	 * The condition one element of an array cell has to meet.
+	 *
+	 * @throws InternalError
+	 */
+	private function getElementFilterExpression(IQueryBuilder $qb, string $operator, string|array $value, int $paramType): string|ICompositeExpression {
+		if ($operator === 'contains-item') {
+			return $qb->expr()->orX(...array_map(
+				fn (string $filterItem): string => $qb->expr()->eq('v.value', $qb->createNamedParameter($filterItem, $paramType)),
+				$this->getFilterItems($value),
+			));
+		}
+		if (is_array($value)) {
+			throw new InternalError('Operator ' . $operator . ' does not compare an array cell with a list.');
+		}
+		return match ($operator) {
+			'begins-with' => $qb->expr()->iLike('v.value', $qb->createNamedParameter($this->db->escapeLikeParameter($value) . '%', $paramType)),
+			'ends-with' => $qb->expr()->iLike('v.value', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value), $paramType)),
+			'contains' => $qb->expr()->iLike('v.value', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value) . '%', $paramType)),
+			'is-equal' => $qb->expr()->eq('v.value', $qb->createNamedParameter($value, $paramType)),
+			'is-greater-than' => $qb->expr()->gt('v.value', $qb->createNamedParameter($value, $paramType)),
+			'is-greater-than-or-equal' => $qb->expr()->gte('v.value', $qb->createNamedParameter($value, $paramType)),
+			'is-lower-than' => $qb->expr()->lt('v.value', $qb->createNamedParameter($value, $paramType)),
+			'is-lower-than-or-equal' => $qb->expr()->lte('v.value', $qb->createNamedParameter($value, $paramType)),
+			default => throw new InternalError('Operator ' . $operator . ' is not supported.'),
+		};
 	}
 
 	/**
@@ -1053,6 +1144,8 @@ class Row2Mapper {
 		$rowValues = [];
 		$columns = [];
 		$cellMappers = [];
+		$elementColumns = [];
+		$elementPositions = [];
 
 		while ($rowData = $result->fetchAssociative()) {
 			$rowId = $rowData['row_id'] ?? null;
@@ -1063,11 +1156,21 @@ class Row2Mapper {
 			$columnId = $rowData['column_id'];
 			$column = $columns[$columnId] ??= $this->columnMapper->find($columnId);
 			$mapper = $cellMappers[$columnId] ??= $this->getCellMapper($column);
-			$value = $mapper->formatRowData($column, $rowData);
-			if ($mapper->hasMultipleValues()) {
-				$rowValues[$rowId][$columnId][] = $value;
+			if ($column->isArrayColumn()) {
+				$elementColumns[$columnId] ??= $column->getElementColumn();
+				$rowValues[$rowId][$columnId][] = $mapper->formatRowData($elementColumns[$columnId], $rowData);
+				$elementPositions[$rowId][$columnId][] = (int)$rowData['position'];
+			} elseif ($mapper->hasMultipleValues()) {
+				$rowValues[$rowId][$columnId][] = $mapper->formatRowData($column, $rowData);
 			} else {
-				$rowValues[$rowId][$columnId] = $value;
+				$rowValues[$rowId][$columnId] = $mapper->formatRowData($column, $rowData);
+			}
+		}
+
+		// the elements of an array cell are read in their order
+		foreach ($elementPositions as $rowId => $positionsByColumn) {
+			foreach ($positionsByColumn as $columnId => $positions) {
+				array_multisort($positions, SORT_NUMERIC, $rowValues[$rowId][$columnId]);
 			}
 		}
 
@@ -1332,6 +1435,10 @@ class Row2Mapper {
 
 		// insert new cell
 		$cellMapper = $this->getCellMapper($column);
+		if ($column->isArrayColumn()) {
+			$this->insertElements($cellMapper, $column, $rowId, $value, $lastEditAt, $lastEditBy);
+			return;
+		}
 
 		try {
 			$cellClassName = 'OCA\Tables\Db\RowCell' . ucfirst($column->getType());
@@ -1361,6 +1468,29 @@ class Row2Mapper {
 	}
 
 	/**
+	 * Inserts the elements of an array cell, with their positions.
+	 *
+	 * @throws InternalError
+	 */
+	private function insertElements(RowCellMapperSuper $cellMapper, Column $column, int $rowId, mixed $elements, ?string $lastEditAt, ?string $lastEditBy): void {
+		if (!$cellMapper instanceof IPositionedRowCellMapper) {
+			throw new InternalError('The cells of column ' . $column->getId() . ' cannot hold array elements.');
+		}
+		try {
+			$cellMapper->insertElements(
+				$column->getElementColumn(),
+				$rowId,
+				is_array($elements) ? array_values($elements) : [],
+				$lastEditAt ?: (new DateTime())->format('Y-m-d H:i:s'),
+				$lastEditBy ?: (string)$this->userId,
+			);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError('Failed to insert column: ' . $e->getMessage(), 0, $e);
+		}
+	}
+
+	/**
 	 * @param RowCellSuper $cell
 	 * @param RowCellMapperSuper $mapper
 	 * @param mixed $value the value should be parsed to the correct format within the row service
@@ -1380,9 +1510,9 @@ class Row2Mapper {
 		$column = $this->columnMapper->find($columnId);
 		$cellMapper = $this->getCellMapper($column);
 		try {
-			if ($cellMapper->hasMultipleValues()) {
+			if ($column->isArrayColumn() || $cellMapper->hasMultipleValues()) {
 				$this->atomic(function () use ($cellMapper, $rowId, $columnId, $value): void {
-					// For a usergroup field with mutiple values, each is inserted as a new cell
+					// Cells with several values, such as usergroups and arrays, are a row per value:
 					// we need to delete all previous cells for this row and column, otherwise we get duplicates
 					$cellMapper->deleteAllForColumnAndRow($columnId, $rowId);
 					$this->insertCell($rowId, $columnId, $value);
@@ -1400,6 +1530,31 @@ class Row2Mapper {
 	}
 
 	/**
+	 * How many cells of an array column hold more than the given number of elements.
+	 *
+	 * @throws Exception
+	 */
+	public function countCellsWithMoreElementsThan(Column $column, int $maxItems): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('row_id')
+			->from('tables_row_cells_' . $column->getStorageType())
+			->where($qb->expr()->eq('column_id', $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT)))
+			->groupBy('row_id')
+			->having($qb->expr()->gt($qb->func()->count('*'), $qb->createNamedParameter($maxItems, IQueryBuilder::PARAM_INT)));
+
+		$result = $qb->executeQuery();
+		try {
+			$count = 0;
+			while ($result->fetchAssociative() !== false) {
+				$count++;
+			}
+			return $count;
+		} finally {
+			$result->closeCursor();
+		}
+	}
+
+	/**
 	 * The stored values of a column as the API returns them, read one at a time.
 	 *
 	 * @return \Generator<int, mixed>
@@ -1408,13 +1563,14 @@ class Row2Mapper {
 	 */
 	public function findStoredValues(Column $column): \Generator {
 		$cellMapper = $this->getCellMapper($column);
+		$valueColumn = $column->isArrayColumn() ? $column->getElementColumn() : $column;
 		foreach ($cellMapper->findRawValuesForColumn($column->getId()) as $cell) {
-			yield $cellMapper->formatRowData($column, $cell);
+			yield $cellMapper->formatRowData($valueColumn, $cell);
 		}
 	}
 
 	private function getCellMapper(Column $column): RowCellMapperSuper {
-		return $this->getCellMapperFromType($column->getType());
+		return $this->getCellMapperFromType($column->getStorageType());
 	}
 
 	private function getCellMapperFromType(string $columnType): RowCellMapperSuper {

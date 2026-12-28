@@ -68,6 +68,11 @@ class Capabilities implements ICapability {
 					'datetime-date',
 					'datetime-time',
 					'usergroup',
+					'array-text-line',
+					'array-number',
+					'array-datetime',
+					'array-datetime-date',
+					'array-datetime-time',
 				]
 			],
 		];
