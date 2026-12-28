@@ -224,7 +224,7 @@ class TableService extends SuperService {
 
 		if (!$table->getIsShared() || $table->getOnSharePermissions()->manage) {
 			// add the corresponding views if it is an own table, or you have table manage rights
-			$table->setViews($this->viewService->findAll($table));
+			$table->setViews($this->viewService->findAll($table, $userId));
 		}
 
 		if ($this->favoritesService->isFavorite(Application::NODE_TYPE_TABLE, $table->getId())) {
