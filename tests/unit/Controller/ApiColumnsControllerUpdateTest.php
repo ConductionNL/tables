@@ -81,6 +81,53 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 	}
 
+	public function testASelectionColumnIsUpdatedWithItsOptions(): void {
+		$this->service->method('find')->with(9)->willReturn($this->column(9, 'selection'));
+		$this->service->expects($this->once())
+			->method('update')
+			->with(9, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getSelectionOptions() === '[{"id":1,"label":"open"}]'
+				&& $dto->getSelectionDefault() === '1'))
+			->willReturn($this->column(9, 'selection'));
+
+		$response = $this->controller->updateSelectionColumn(9, selectionOptions: '[{"id":1,"label":"open"}]', selectionDefault: '1');
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testADatetimeColumnIsUpdatedWithItsDefault(): void {
+		$this->service->method('find')->with(10)->willReturn($this->column(10, 'datetime'));
+		$this->service->expects($this->once())
+			->method('update')
+			->with(10, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getDatetimeDefault() === 'today'))
+			->willReturn($this->column(10, 'datetime'));
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->updateDatetimeColumn(10, datetimeDefault: 'today')->getStatus());
+	}
+
+	public function testAUsergroupColumnIsUpdatedWithWhatItMaySelect(): void {
+		$this->service->method('find')->with(11)->willReturn($this->column(11, 'usergroup'));
+		$this->service->expects($this->once())
+			->method('update')
+			->with(11, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getUsergroupSelectGroups() === true
+				&& $dto->getUsergroupMultipleItems() === false
+				&& $dto->getShowUserStatus() === true))
+			->willReturn($this->column(11, 'usergroup'));
+
+		$response = $this->controller->updateUsergroupColumn(11, usergroupMultipleItems: false, usergroupSelectGroups: true, showUserStatus: true);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testATagColumnIsUpdatedWithItsTitle(): void {
+		$this->service->method('find')->with(12)->willReturn($this->column(12, 'tag'));
+		$this->service->expects($this->once())
+			->method('update')
+			->with(12, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTitle() === 'Labels'))
+			->willReturn($this->column(12, 'tag'));
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->updateTagColumn(12, title: 'Labels')->getStatus());
+	}
+
 	public function testTheRouteOfAnotherTypeIsRefusedWithoutAWrite(): void {
 		$this->service->method('find')->with(8)->willReturn($this->column(8, 'text'));
 		$this->service->expects($this->never())->method('update');
