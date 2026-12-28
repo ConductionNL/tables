@@ -9,10 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\JsonSchema;
 
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\RowCellUsergroupMapper;
 use OCA\Tables\Db\RowSleeveMapper;
-use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Service\RowObjectSerializer;
-use OCP\IConfig;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -28,11 +28,13 @@ class TableSchemaRowsTest extends TestCase {
 	 * @return list<array<string, mixed>>
 	 */
 	protected function serializedRows(): array {
-		$config = $this->createMock(IConfig::class);
-		$config->method('getSystemValueString')->willReturn('Europe/Amsterdam');
 		$rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
 		$rowSleeveMapper->method('findExistingIds')->willReturn([5 => true]);
-		$serializer = new RowObjectSerializer($rowSleeveMapper, new InstanceTimezone($config), $this->createMock(LoggerInterface::class));
+		$usergroupMapper = $this->createMock(RowCellUsergroupMapper::class);
+		$usergroupMapper->method('formatRowData')->willReturnCallback(
+			static fn (Column $column, array $entry): array => ['id' => $entry['value'], 'type' => $entry['value_type'], 'displayName' => $entry['value']],
+		);
+		$serializer = new RowObjectSerializer($rowSleeveMapper, $usergroupMapper, $this->createMock(LoggerInterface::class));
 		return json_decode(json_encode($serializer->serializeAll(SchemaFixtures::rows()), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
 	}
 
