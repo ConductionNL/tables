@@ -9,13 +9,18 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
 
@@ -34,6 +39,7 @@ class WidgetService {
 		private readonly WidgetMapper $widgetMapper,
 		private readonly ContextNodeRelationMapper $nodeRelMapper,
 		private readonly PageMapper $pageMapper,
+		private readonly ColumnMapper $columnMapper,
 		private readonly GridWidgetTypes $widgetTypes,
 		private readonly IDBConnection $db,
 	) {
@@ -233,6 +239,73 @@ class WidgetService {
 			throw new \InvalidArgumentException('Node relation ' . implode(', ', $foreign) . ' is not part of the application of page ' . $pageId);
 		}
 		$this->assertPageReferencesOfPage($pageId, $widgets);
+		$this->assertColumnReferences($pageId, $widgets);
+	}
+
+	/**
+	 * Each column a widget names is a column of the required type in the table of the page
+	 * the widget names with it, so a form widget links new rows through its own form's table.
+	 * On a detail page a relation column must point at the table of that detail page, so the
+	 * open row it links to is a row of the table the relation names.
+	 *
+	 * @param list<WidgetInput> $widgets
+	 * @throws \InvalidArgumentException
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function assertColumnReferences(int $pageId, array $widgets): void {
+		$detailTableId = null;
+		foreach ($widgets as $widget) {
+			foreach ($this->widgetTypes->columnReferences($widget->type, $widget->settings) as $reference) {
+				if ($reference['pageId'] === null) {
+					throw new \InvalidArgumentException('Column ' . $reference['columnId'] . ' needs a page whose table it is a column of');
+				}
+				$tableId = $this->tableIdOfPage($reference['pageId']);
+				try {
+					$column = $this->columnMapper->find($reference['columnId']);
+				} catch (DoesNotExistException) {
+					$column = null;
+				}
+				if ($column === null || $tableId === null || $column->getTableId() !== $tableId || $column->getType() !== $reference['columnType']) {
+					throw new \InvalidArgumentException('Column ' . $reference['columnId'] . ' is not a ' . $reference['columnType'] . ' column of the table of page ' . $reference['pageId']);
+				}
+				if ($column->getType() !== Column::TYPE_RELATION) {
+					continue;
+				}
+				$detailTableId ??= $this->detailTableIdOfPage($pageId);
+				$target = $column->getCustomSettingsArray();
+				if ($detailTableId !== 0 && (($target[Column::RELATION_TYPE] ?? null) !== Column::RELATION_TYPE_TABLE || (int)($target[Column::RELATION_TARGET_ID] ?? 0) !== $detailTableId)) {
+					throw new \InvalidArgumentException('Column ' . $reference['columnId'] . ' does not point at the table of detail page ' . $pageId);
+				}
+			}
+		}
+	}
+
+	/**
+	 * The table a detail page is open on, or 0 when the page is not a detail page.
+	 *
+	 * @throws Exception
+	 */
+	private function detailTableIdOfPage(int $pageId): int {
+		try {
+			$isDetail = $this->pageMapper->findById($pageId)->getPageType() === Page::TYPE_DETAIL;
+		} catch (DoesNotExistException) {
+			return 0;
+		}
+		return $isDetail ? ($this->tableIdOfPage($pageId) ?? -1) : 0;
+	}
+
+	/**
+	 * @throws Exception
+	 */
+	private function tableIdOfPage(int $pageId): ?int {
+		try {
+			$nodeRelId = $this->pageMapper->findById($pageId)->getNodeRelId();
+			$relation = $nodeRelId === null ? null : $this->nodeRelMapper->findById($nodeRelId);
+		} catch (DoesNotExistException) {
+			return null;
+		}
+		return $relation !== null && $relation->getNodeType() === Application::NODE_TYPE_TABLE ? $relation->getNodeId() : null;
 	}
 
 	/**

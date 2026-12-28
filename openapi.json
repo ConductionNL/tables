@@ -2113,7 +2113,8 @@
                             "text",
                             "enum",
                             "tabs",
-                            "page"
+                            "page",
+                            "column"
                         ]
                     },
                     "title": {
@@ -2151,6 +2152,12 @@
                         "type": "string"
                     },
                     "pageType": {
+                        "type": "string"
+                    },
+                    "columnType": {
+                        "type": "string"
+                    },
+                    "ofPage": {
                         "type": "string"
                     }
                 }

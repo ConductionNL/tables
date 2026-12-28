@@ -49,14 +49,27 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertFalse($form['hasSource']);
 		$this->assertSame('page', $form['settings']['formPage']['type']);
 		$this->assertSame('form', $form['settings']['formPage']['pageType']);
-		$this->assertSame(['formPage' => '42'], $this->types->sanitizeSettings('form', ['formPage' => '42']));
-		$this->assertSame(['formPage' => '7'], $this->types->sanitizeSettings('form', ['formPage' => 7]));
-		$this->assertSame(['formPage' => ''], $this->types->sanitizeSettings('form', null), 'a form widget without its page asks for one');
+		$this->assertSame(['formPage' => '42', 'linkColumn' => ''], $this->types->sanitizeSettings('form', ['formPage' => '42']));
+		$this->assertSame(['formPage' => '7', 'linkColumn' => ''], $this->types->sanitizeSettings('form', ['formPage' => 7]));
+		$this->assertSame(['formPage' => '', 'linkColumn' => ''], $this->types->sanitizeSettings('form', null), 'a form widget without its page asks for one');
 		$this->assertSame([['pageId' => 42, 'pageType' => 'form']], $this->types->pageReferences('form', ['formPage' => '42']));
 		$this->assertSame([], $this->types->pageReferences('header', ['heading' => '42']));
 		$this->assertSame(['formPage'], $this->types->pageSettingNames('form'));
 		$this->assertSame([], $this->types->pageSettingNames('header'));
 		$this->assertSame([], $this->types->pageSettingNames('removed-type'));
+	}
+
+	public function testTheFormWidgetLinksNewRowsThroughARelationColumnOfItsFormPage(): void {
+		$link = $this->types->get('form')['settings']['linkColumn'];
+		$this->assertSame(['column', 'relation', 'formPage'], [$link['type'], $link['columnType'], $link['ofPage']]);
+		$this->assertSame(['formPage' => '42', 'linkColumn' => '9'], $this->types->sanitizeSettings('form', ['formPage' => '42', 'linkColumn' => 9]));
+		$this->assertSame([['columnId' => 9, 'columnType' => 'relation', 'pageId' => 42]], $this->types->columnReferences('form', ['formPage' => '42', 'linkColumn' => '9']));
+		$this->assertSame([['columnId' => 9, 'columnType' => 'relation', 'pageId' => null]], $this->types->columnReferences('form', ['formPage' => '', 'linkColumn' => '9']));
+		$this->assertSame([], $this->types->columnReferences('form', ['formPage' => '42', 'linkColumn' => '']));
+		$this->assertSame(['linkColumn'], $this->types->columnSettingNames('form'));
+		$this->assertSame([], $this->types->columnSettingNames('header'));
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('form', ['formPage' => '42', 'linkColumn' => 'abc']);
 	}
 
 	public static function invalidFormPages(): array {

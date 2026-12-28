@@ -110,6 +110,11 @@ export default {
 			type: Array,
 			default: null,
 		},
+		// Values by column id that every new row gets; their columns are not shown as fields
+		prefill: {
+			type: Object,
+			default: () => ({}),
+		},
 	},
 	emits: ['open-row'],
 	data() {
@@ -147,7 +152,7 @@ export default {
 		steps() {
 			const byId = new Map(this.columns.map(column => [column.id, column]))
 			return (this.page.form?.steps ?? [])
-				.map(step => ({ title: step.title, columns: step.columns.map(id => byId.get(id)).filter(Boolean) }))
+				.map(step => ({ title: step.title, columns: step.columns.filter(id => !(String(id) in this.prefill)).map(id => byId.get(id)).filter(Boolean) }))
 				.filter(step => step.columns.length > 0)
 		},
 		currentStep() {
@@ -227,7 +232,7 @@ export default {
 					this.submitted = true
 					return
 				}
-				const response = await axios.post(generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows', { tableId: this.tableId }), { data: this.row })
+				const response = await axios.post(generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows', { tableId: this.tableId }), { data: { ...this.row, ...this.prefill } })
 				created = response.data.ocs.data
 			} catch (e) {
 				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'The form could not be submitted'))

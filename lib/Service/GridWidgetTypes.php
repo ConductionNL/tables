@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
@@ -148,6 +149,8 @@ class GridWidgetTypes {
 				'hasSource' => false,
 				'settings' => [
 					'formPage' => ['type' => 'page', 'title' => $this->l10n->t('Form page'), 'default' => '', 'pageType' => Page::TYPE_FORM],
+					// on a detail page, a relation column of the form's table that each new row gets the open row in
+					'linkColumn' => ['type' => 'column', 'title' => $this->l10n->t('Link to the open row'), 'default' => '', 'columnType' => Column::TYPE_RELATION, 'ofPage' => 'formPage', 'hint' => $this->l10n->t('A relation column of the form\'s table. On a detail page, each new row is linked to the row the page is open on.')],
 				],
 			],
 		];
@@ -224,7 +227,7 @@ class GridWidgetTypes {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
-			'page' => $this->sanitizePageId($label, $value, $property['required'] ?? false),
+			'page', 'column' => $this->sanitizePageId($label, $value, $property['required'] ?? false),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 		};
 	}
@@ -285,8 +288,9 @@ class GridWidgetTypes {
 	}
 
 	/**
-	 * The id of a page, as a string of digits. Whether the page belongs to the application and
-	 * has the right type is for the caller to check, see {@see self::pageReferences()}.
+	 * The id of a page or a column, as a string of digits. Whether it belongs to the application
+	 * and has the right type is for the caller to check, see {@see self::pageReferences()} and
+	 * {@see self::columnReferences()}.
 	 *
 	 * @throws BadRequestError
 	 */
@@ -343,6 +347,42 @@ class GridWidgetTypes {
 			}
 		}
 		return $references;
+	}
+
+	/**
+	 * The columns the settings of a widget name, each with the column type it must have and
+	 * the page whose table it must be a column of.
+	 *
+	 * @param array<string, TablesWidgetValue> $settings sanitized settings of a widget of this type
+	 * @return list<array{columnId: int, columnType: string, pageId: int|null}>
+	 * @throws BadRequestError
+	 */
+	public function columnReferences(string $type, array $settings): array {
+		$references = [];
+		foreach ($this->get($type)['settings'] as $name => $property) {
+			$value = $settings[$name] ?? '';
+			if ($property['type'] !== 'column' || !is_string($value) || $value === '') {
+				continue;
+			}
+			$page = $settings[$property['ofPage'] ?? ''] ?? '';
+			$references[] = ['columnId' => (int)$value, 'columnType' => $property['columnType'] ?? '', 'pageId' => is_string($page) && $page !== '' ? (int)$page : null];
+		}
+		return $references;
+	}
+
+	/**
+	 * The names of the settings of a type that name a column.
+	 *
+	 * @return list<string>
+	 */
+	public function columnSettingNames(string $type): array {
+		$names = [];
+		foreach ($this->all()[$type]['settings'] ?? [] as $name => $property) {
+			if ($property['type'] === 'column') {
+				$names[] = (string)$name;
+			}
+		}
+		return $names;
 	}
 
 	/**
