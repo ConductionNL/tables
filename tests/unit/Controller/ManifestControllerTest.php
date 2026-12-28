@@ -13,10 +13,12 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\ManifestController;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\Service\ApplicationArchiveService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\IL10N;
 use OCP\IRequest;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -25,9 +27,11 @@ use Psr\Log\LoggerInterface;
 
 class ManifestControllerTest extends TestCase {
 	private ManifestService&MockObject $service;
+	private ApplicationArchiveService&MockObject $archive;
 
 	protected function setUp(): void {
 		$this->service = $this->createMock(ManifestService::class);
+		$this->archive = $this->createMock(ApplicationArchiveService::class);
 	}
 
 	public function testExportRequiresManageOnAFixedContextNodeType(): void {
@@ -35,6 +39,29 @@ class ManifestControllerTest extends TestCase {
 
 		$this->assertCount(1, $attributes);
 		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+	}
+
+	public function testArchiveExportRequiresManageOnAFixedContextNodeType(): void {
+		$attributes = (new \ReflectionMethod(ManifestController::class, 'exportArchive'))->getAttributes(RequirePermission::class);
+
+		$this->assertCount(1, $attributes);
+		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+	}
+
+	public function testArchiveExportIsAZipDownload(): void {
+		$this->archive->expects($this->once())->method('export')->with(7, 'alice')->willReturn('PK-bytes');
+
+		$response = $this->controller('alice')->exportArchive(7);
+
+		$this->assertInstanceOf(DataDownloadResponse::class, $response);
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('PK-bytes', $response->render());
+	}
+
+	public function testAReaderGetsNoArchive(): void {
+		$this->archive->method('export')->willThrowException(new PermissionError('no'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller('reader')->exportArchive(7)->getStatus());
 	}
 
 	public function testPreviewAndImportRequireManageOnAFixedContextNodeType(): void {
@@ -83,6 +110,7 @@ class ManifestControllerTest extends TestCase {
 			$userId,
 			$this->service,
 			$this->createMock(ManifestImportService::class),
+			$this->archive,
 		);
 	}
 }

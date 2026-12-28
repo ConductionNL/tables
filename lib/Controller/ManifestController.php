@@ -14,12 +14,14 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\Service\ApplicationArchiveService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -33,6 +35,7 @@ class ManifestController extends AOCSController {
 		string $userId,
 		private readonly ManifestService $manifestService,
 		private readonly ManifestImportService $importService,
+		private readonly ApplicationArchiveService $archiveService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -61,6 +64,39 @@ class ManifestController extends AOCSController {
 	public function export(int $contextId, array $rows = []): DataResponse {
 		try {
 			return new DataResponse($this->manifestService->export($contextId, $this->userId, array_values(array_map('strval', $rows))));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (DoesNotExistException $e) {
+			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Export an application as a ZIP file with its rows
+	 *
+	 * The ZIP holds `manifest.json`, the manifest without rows, and one
+	 * `rows/<table slug>.json` per exported table with the rows the requesting person
+	 * may read, each with its uuid and its cells; relation cells name their target row
+	 * by uuid.
+	 *
+	 * @param int $contextId ID of the application
+	 *
+	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/zip', array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: the application as a ZIP file
+	 * 400: The application could not be exported
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	public function exportArchive(int $contextId): DataDownloadResponse|DataResponse {
+		try {
+			return new DataDownloadResponse($this->archiveService->export($contextId, $this->userId), 'application-' . $contextId . '.zip', 'application/zip');
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
