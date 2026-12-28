@@ -8,6 +8,7 @@
 namespace OCA\Tables\Service;
 
 use OCA\Tables\Activity\ActivityManager;
+use OCA\Tables\Constants\UsergroupType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
@@ -26,6 +27,7 @@ use OCA\Tables\Event\RowDeletedEvent;
 use OCA\Tables\Event\RowUpdatedEvent;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Model\RowDataInput;
+use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
@@ -59,6 +61,7 @@ class RowService extends SuperService {
 		private readonly ActivityManager $activityManager,
 		private readonly NotificationHelper $notificationHelper,
 		private readonly RowVisibilityService $rowVisibility,
+		private readonly RowQueryResolver $rowQueryResolver,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -139,6 +142,7 @@ class RowService extends SuperService {
 					$view->getFilterArray(),
 					$view->getSortArray(),
 					$this->resolveFilterUserId($userId, $view),
+					$viewId,
 				);
 
 				$viewColumns = $this->columnMapper->findAll($view->getColumnIds());
@@ -150,6 +154,111 @@ class RowService extends SuperService {
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage());
 			throw new InternalError($e->getMessage());
+		}
+	}
+
+	/**
+	 * Lists a page of the rows of a table or view, filtered, searched and sorted by the query.
+	 *
+	 * @return array{rows: Row2[], total: int}
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	public function findPage(RowListQuery $query, ?int $tableId, ?int $viewId, string $userId): array {
+		if ($viewId !== null) {
+			$view = $this->findViewOrFail($viewId);
+			if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)) {
+				throw new PermissionError('no read access to view id = ' . $viewId);
+			}
+			$tableId = $view->getTableId();
+			$columns = $this->findColumns($view->getColumnIds());
+			$viewFilter = $view->getFilterArray();
+			$defaultSort = $view->getSortArray();
+			$filterUserId = $this->resolveFilterUserId($userId, $view);
+		} elseif ($tableId !== null) {
+			if (!$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
+				throw new PermissionError('no read access to table id = ' . $tableId);
+			}
+			try {
+				$columns = $this->columnMapper->findAllByTable($tableId);
+				$defaultSort = $this->tableMapper->find($tableId)->getSortArray();
+			} catch (DoesNotExistException) {
+				throw new NotFoundError('Table not found.');
+			} catch (MultipleObjectsReturnedException|Exception $e) {
+				$this->logger->error($e->getMessage(), ['exception' => $e]);
+				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+			}
+			$viewFilter = [];
+			$filterUserId = $userId;
+		} else {
+			throw new InternalError('Rows are listed without a table or view.');
+		}
+
+		$criteria = $this->rowQueryResolver->resolve($query, $columns, $viewFilter, $defaultSort);
+		if ($criteria['matchesNothing']) {
+			return ['rows' => [], 'total' => 0];
+		}
+
+		$allColumnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
+		$total = $this->row2Mapper->countRows($tableId, $allColumnIds, $criteria['filter'], $filterUserId, $criteria['search'], $viewId);
+		// without columns to return, as for metadata only or a table or view without columns,
+		// the rows are read from their sleeves
+		if ($criteria['columnIds'] === []) {
+			$rows = $this->row2Mapper->findAllWithoutValues(
+				$tableId,
+				$filterUserId,
+				$query->limit,
+				$query->offset,
+				$criteria['filter'] ?: null,
+				$criteria['sort'] ?: null,
+				$criteria['search'] ?: null,
+				$viewId,
+			);
+		} else {
+			$rows = $this->row2Mapper->findAll(
+				$criteria['columnIds'],
+				$tableId,
+				$query->limit,
+				$query->offset,
+				$criteria['filter'] ?: null,
+				$criteria['sort'] ?: null,
+				$filterUserId,
+				$viewId,
+				$criteria['search'] ?: null,
+			);
+		}
+		$this->attachAliasPayloads($rows, $columns);
+		return ['rows' => $rows, 'total' => $total];
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findViewOrFail(int $viewId): View {
+		try {
+			return $this->viewMapper->find($viewId);
+		} catch (DoesNotExistException) {
+			throw new NotFoundError('View not found.');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+	}
+
+	/**
+	 * @param int[] $columnIds
+	 * @return Column[]
+	 * @throws InternalError
+	 */
+	private function findColumns(array $columnIds): array {
+		try {
+			return $this->columnMapper->findAll($columnIds);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
 	}
 
@@ -337,6 +446,14 @@ class RowService extends SuperService {
 					continue;
 				}
 
+				if (in_array($filter['operator'], ['contains', 'is-equal'], true)) {
+					$usergroupColumn = $this->findUsergroupColumnFilteredByMe($view, (int)$filter['columnId'], (string)$filter['value']);
+					if ($usergroupColumn !== null) {
+						$this->addCurrentUserToUsergroupColumn($view, $data, $usergroupColumn);
+						continue;
+					}
+				}
+
 				// Only handle simple equality filters for now
 				if (!in_array($filter['operator'], ['is-equal', 'is-not-equal'], true)) {
 					continue;
@@ -349,6 +466,44 @@ class RowService extends SuperService {
 			}
 		}
 		return $data;
+	}
+
+	/**
+	 * Returns the column of a filter rule comparing a usergroup column with @me, null otherwise.
+	 */
+	private function findUsergroupColumnFilteredByMe(View $view, int $columnId, string $filterValue): ?Column {
+		if ($filterValue !== '@me') {
+			return null;
+		}
+
+		try {
+			$column = $this->columnMapper->find($columnId);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->warning('Filter column {columnId} of view {viewId} could not be loaded', [
+				'columnId' => $columnId,
+				'viewId' => $view->getId(),
+				'exception' => $e,
+			]);
+			return null;
+		}
+
+		return $column->getType() === Column::TYPE_USERGROUP ? $column : null;
+	}
+
+	/**
+	 * Presets a usergroup column hidden from the view with the creating user,
+	 * so that a row created through a "contains @me" or "is-equal @me" view stays visible in it.
+	 */
+	private function addCurrentUserToUsergroupColumn(View $view, RowDataInput $data, Column $column): void {
+		if (!$this->userId
+			|| $data->hasColumn($column->getId())
+			|| $column->getTableId() !== $view->getTableId()
+			|| !$column->getUsergroupSelectUsers()
+		) {
+			return;
+		}
+
+		$data->add($column->getId(), [['id' => $this->userId, 'type' => UsergroupType::USER]]);
 	}
 
 	/**
@@ -693,7 +848,8 @@ class RowService extends SuperService {
 		}
 
 		$updatedRow = $this->row2Mapper->update($item, $this->userId);
-		$this->attachAliasPayload($updatedRow, $columns);
+		$aliasColumns = isset($view) ? $this->columnMapper->findAllByTable($item->getTableId()) : $columns;
+		$this->attachAliasPayload($updatedRow, $aliasColumns);
 
 		try {
 			$this->eventDispatcher->dispatchTyped(new RowUpdatedEvent($updatedRow, $previousData));

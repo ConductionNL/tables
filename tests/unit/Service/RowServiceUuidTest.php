@@ -20,9 +20,11 @@ use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
 use OCP\EventDispatcher\IEventDispatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -35,7 +37,7 @@ class RowServiceUuidTest extends TestCase {
 		$this->service = new RowService(new NullLogger(), 'alice', $this->createMock(PermissionsService::class), $this->createMock(ColumnMapper::class),
 			$this->createMock(ViewMapper::class), $this->createMock(TableMapper::class), $this->rows, $this->createMock(IEventDispatcher::class),
 			$this->createMock(ColumnsHelper::class), $this->createMock(ActivityManager::class), $this->createMock(NotificationHelper::class),
-			$this->createMock(RowVisibilityService::class));
+			$this->createMock(RowVisibilityService::class), $this->createMock(RowQueryResolver::class));
 	}
 
 	private function row(): Row2 {
@@ -47,7 +49,7 @@ class RowServiceUuidTest extends TestCase {
 		return $row;
 	}
 
-	/** @dataProvider archiveIdentities */
+	#[DataProvider('archiveIdentities')]
 	public function testArchiveIdentityGoesThroughSleeveInsertionBoundary(mixed $uuid, ?string $expected, bool $includeUuid = true): void {
 		$table = new Table();
 		$table->setId(5);
