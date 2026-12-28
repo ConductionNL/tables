@@ -346,15 +346,18 @@ export default {
 	}
 
 	&--background-success {
-		background-color: color-mix(in srgb, var(--color-success) 15%, var(--color-main-background));
+		background-color: var(--color-success);
+		color: var(--color-success-text);
 	}
 
 	&--background-warning {
-		background-color: color-mix(in srgb, var(--color-warning) 15%, var(--color-main-background));
+		background-color: var(--color-warning);
+		color: var(--color-warning-text);
 	}
 
 	&--background-error {
-		background-color: color-mix(in srgb, var(--color-error) 15%, var(--color-main-background));
+		background-color: var(--color-error);
+		color: var(--color-error-text);
 	}
 
 	&--background-background-dark {
@@ -367,15 +370,15 @@ export default {
 	}
 
 	&--border-success {
-		box-shadow: inset 0 0 0 2px var(--color-success);
+		box-shadow: inset 0 0 0 2px var(--color-element-success, var(--color-success));
 	}
 
 	&--border-warning {
-		box-shadow: inset 0 0 0 2px var(--color-warning);
+		box-shadow: inset 0 0 0 2px var(--color-element-warning, var(--color-warning));
 	}
 
 	&--border-error {
-		box-shadow: inset 0 0 0 2px var(--color-error);
+		box-shadow: inset 0 0 0 2px var(--color-element-error, var(--color-error));
 	}
 
 	&--border-background-dark {
