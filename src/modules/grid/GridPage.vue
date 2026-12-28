@@ -89,6 +89,7 @@
 		<AddWidget :show-modal="addWidgetOpen"
 			:editing-widget="widgetBeingConfigured"
 			:nodes="context.nodes"
+			:context-id="context.id"
 			:allow-tabs="targetTab === null"
 			@close="closeAddWidget"
 			@submit="onWidgetSubmit" />

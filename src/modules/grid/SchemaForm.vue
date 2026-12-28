@@ -47,6 +47,13 @@
 				:required="!!property.required"
 				:max-items="property.maxItems"
 				@update:model-value="tabs => set(name, tabs)" />
+			<ColumnPicker v-else-if="property.type === 'column' && contextId !== null"
+				:context-id="contextId"
+				:node-rel-id="nodeRelId"
+				:model-value="value(name) ?? null"
+				:label="property.title"
+				:required="!!property.required"
+				@update:model-value="column => set(name, column)" />
 		</div>
 	</div>
 </template>
@@ -54,6 +61,7 @@
 <script>
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
+import ColumnPicker from './ColumnPicker.vue'
 import TabsEditor from './TabsEditor.vue'
 
 /**
@@ -63,6 +71,7 @@ import TabsEditor from './TabsEditor.vue'
 export default {
 	name: 'SchemaForm',
 	components: {
+		ColumnPicker,
 		NcSelect,
 		NcTextArea,
 		NcTextField,
@@ -77,6 +86,15 @@ export default {
 		modelValue: {
 			type: Object,
 			required: true,
+		},
+		// The application and the widget's source, for a column setting
+		contextId: {
+			type: Number,
+			default: null,
+		},
+		nodeRelId: {
+			type: Number,
+			default: null,
 		},
 	},
 	emits: ['update:modelValue'],

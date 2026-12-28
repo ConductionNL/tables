@@ -79,7 +79,9 @@
 
 			<SchemaForm v-if="widgetType"
 				v-model="settings"
-				:properties="widgetType.settings" />
+				:properties="widgetType.settings"
+				:context-id="contextId"
+				:node-rel-id="hasSource ? nodeRelId : null" />
 
 			<p v-if="missingFields.length > 0" class="add-widget__hint" data-cy="addWidgetMissing">
 				{{ t('tables', 'Still needed: {fields}', { fields: missingFields.join(', ') }, undefined, { escape: false, sanitize: false }) }}
@@ -135,6 +137,11 @@ export default {
 		nodes: {
 			type: Object,
 			default: () => ({}),
+		},
+		// The application the widget belongs to, for the column listings of its sources
+		contextId: {
+			type: Number,
+			default: null,
 		},
 		// False for a widget in a tab: tabs go one level deep
 		allowTabs: {
