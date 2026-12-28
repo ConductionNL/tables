@@ -29,6 +29,7 @@ use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\MenuTarget;
 use OCA\Tables\Model\TableScheme;
 use OCA\Tables\Model\WidgetInput;
+use OCA\Tables\Model\WidgetStyle;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\MenuService;
@@ -148,6 +149,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$expected[1]['source'] = ['nodeRelId' => $importedRelationId];
 		$this->assertNotSame($relation->getId(), $importedRelationId);
 		$this->assertSame(json_encode($expected), json_encode($withoutIds($gridPages[0]['widgets'])));
+		$this->assertSame(['background' => 'primary', 'border' => 'success'], $gridPages[0]['widgets'][0]['style']);
 	}
 
 	public function testAStartPageExportedWithoutWidgetsIsFilledOnImportAndOneWithAnEmptyListIsNot(): void {
@@ -303,7 +305,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$page = $this->pageMapper->insert($page);
 
 		$this->widgetService->insertAll($page->getId(), [
-			new WidgetInput(null, 'header', 'Welcome', 'home', 'Where to start', 0, 0, 12, 2, ['heading' => 'Projects', 'subheading' => '', 'textAlign' => 'center', 'color' => 'success'], null),
+			new WidgetInput(null, 'header', 'Welcome', 'home', 'Where to start', 0, 0, 12, 2, ['heading' => 'Projects', 'subheading' => '', 'textAlign' => 'center', 'color' => 'success'], null, style: WidgetStyle::createFromInputArray(['background' => 'primary', 'border' => 'success'])),
 			new WidgetInput(null, 'data', null, null, null, 0, 2, 12, 5, [], $relation->getId()),
 		]);
 

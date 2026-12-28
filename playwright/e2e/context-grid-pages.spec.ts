@@ -107,6 +107,33 @@ test.describe('Grid pages of an application', () => {
 		await expect(page.locator('[data-cy="gridPageDelete"]')).toHaveCount(0)
 	})
 
+	test('A widget keeps the theme colours picked for it after a reload', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'grid style table')
+		const contextId = await createApplicationViaApi(page.request, user, 'grid style app', [table])
+		await openApplication(page, contextId)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		await pickOption(page, 'addWidgetType', 'Text')
+		await page.locator('[data-cy="widgetFieldText"] textarea').fill('Coloured note')
+		await pickOption(page, 'addWidgetStyle-background', 'Warning')
+		await pickOption(page, 'addWidgetStyle-border', 'Error')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+
+		await page.reload()
+		const widget = page.locator('[data-cy="gridWidget"]', { hasText: 'Coloured note' })
+		await expect(widget).toHaveClass(/grid-widget--background-warning/, { timeout: 30000 })
+		await expect(widget).toHaveClass(/grid-widget--border-error/)
+		const application = await getApplication(page.request, user, contextId)
+		const startPage = Object.values(application.pages as Record<string, { id: number, page_type: string }>).find(entry => entry.page_type === 'startpage')
+		const stored = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${startPage?.id}?format=json` })
+		const styles = ((await stored.json()).ocs.data.widgets as { style: unknown }[]).map(storedWidget => storedWidget.style)
+		expect(styles).toContainEqual({ background: 'warning', border: 'error' })
+	})
+
 	test('A new page holds a header and a table of the application after a reload', async ({ userPage: { page, user } }) => {
 		const inApp = await createTableViaApi(page.request, user, 'grid table in app')
 		await createTableViaApi(page.request, user, 'grid table outside app')
