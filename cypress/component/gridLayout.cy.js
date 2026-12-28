@@ -13,6 +13,7 @@ import {
 	columnsForWidth,
 	gridToWidgets,
 	isBlank,
+	isMissingSetting,
 	nextFreeRow,
 	nodeTarget,
 	orderedNodeRelIds,
@@ -135,6 +136,15 @@ describe('grid layout', () => {
 		expect(widgets.map(widget => widget.style)).to.deep.equal([{ background: 'warning', border: null }, { background: null, border: 'primary' }])
 		expect(widgetStyle({ background: '#ff0000', border: 'red' })).to.equal(null)
 		expect(widgetStyle(undefined)).to.equal(null)
+	})
+
+	it('counts a required table as missing without columns or with a column without a title', () => {
+		const setting = { type: 'table', required: true }
+
+		expect(isMissingSetting(setting, null)).to.equal(true)
+		expect(isMissingSetting(setting, { headers: [], rows: [] })).to.equal(true)
+		expect(isMissingSetting(setting, { headers: ['Day', ' \u200B'], rows: [] })).to.equal(true)
+		expect(isMissingSetting(setting, { headers: ['Day'], rows: [] })).to.equal(false)
 	})
 
 	it('keeps the table of a data widget when the widget types did not load', () => {

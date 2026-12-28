@@ -377,6 +377,10 @@ export function isMissingSetting(setting, value) {
 	if (setting.type === 'tabs') {
 		return !Array.isArray(value) || value.length === 0 || value.some(tab => isBlank(tab?.title))
 	}
+	if (setting.type === 'table') {
+		const headers = value?.headers ?? []
+		return headers.length === 0 || headers.some(header => isBlank(header))
+	}
 	return isBlank(value)
 }
 

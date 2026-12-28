@@ -59,6 +59,11 @@
 				:model-value="value(name) ?? []"
 				:label="property.title"
 				@update:model-value="filter => set(name, filter)" />
+			<TextTableEditor v-else-if="property.type === 'table'"
+				:model-value="value(name) ?? null"
+				:label="property.title"
+				:required="!!property.required"
+				@update:model-value="table => set(name, table)" />
 		</div>
 	</div>
 </template>
@@ -68,6 +73,7 @@ import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import ColumnPicker from './ColumnPicker.vue'
 import TabsEditor from './TabsEditor.vue'
+import TextTableEditor from './TextTableEditor.vue'
 import WidgetFilterEditor from './WidgetFilterEditor.vue'
 
 /**
@@ -83,6 +89,7 @@ export default {
 		NcTextField,
 		SelectOptionLabel,
 		TabsEditor,
+		TextTableEditor,
 		WidgetFilterEditor,
 	},
 	props: {
