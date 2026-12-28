@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -21,8 +22,6 @@ use OCP\IDBConnection;
  */
 class RowCellRelationMapper extends RowCellMapperSuper implements IPositionedRowCellMapper {
 	use PositionedRowCellMapperTrait;
-
-	private const DB_CHUNK_SIZE = 1_000;
 
 	protected string $table = 'tables_row_cells_relation';
 
@@ -117,7 +116,7 @@ class RowCellRelationMapper extends RowCellMapperSuper implements IPositionedRow
 			->andWhere($qb->expr()->in('value', $qb->createParameter('targets')));
 		foreach ($targetIdsByColumnId as $columnId => $targetIds) {
 			$qb->setParameter('column', $columnId, IQueryBuilder::PARAM_INT);
-			foreach (array_chunk($targetIds, self::DB_CHUNK_SIZE) as $chunk) {
+			foreach (array_chunk($targetIds, Application::MAX_IN_PARAMETERS) as $chunk) {
 				$qb->setParameter('targets', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 				$qb->executeStatement();
 			}
@@ -143,7 +142,7 @@ class RowCellRelationMapper extends RowCellMapperSuper implements IPositionedRow
 			->where($qb->expr()->in('c.column_id', $qb->createParameter('columns')))
 			->andWhere($qb->expr()->eq('s.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
 		$links = [];
-		foreach (array_chunk($columnIds, self::DB_CHUNK_SIZE) as $columnChunk) {
+		foreach (array_chunk($columnIds, Application::MAX_IN_PARAMETERS) as $columnChunk) {
 			$qb->setParameter('columns', $columnChunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$result = $qb->executeQuery();
 			while ($cell = $result->fetchAssociative()) {
@@ -173,7 +172,7 @@ class RowCellRelationMapper extends RowCellMapperSuper implements IPositionedRow
 		$qb->delete($this->tableName)
 			->where($qb->expr()->in('column_id', $qb->createParameter('columns')))
 			->andWhere($qb->expr()->in('value', $qb->createFunction($rowsOfTable->getSQL())));
-		foreach (array_chunk($columnIds, self::DB_CHUNK_SIZE) as $columnChunk) {
+		foreach (array_chunk($columnIds, Application::MAX_IN_PARAMETERS) as $columnChunk) {
 			$qb->setParameter('columns', $columnChunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$qb->executeStatement();
 		}
@@ -197,9 +196,9 @@ class RowCellRelationMapper extends RowCellMapperSuper implements IPositionedRow
 			->andWhere($qb->expr()->in($matchedField, $qb->createParameter('ids')))
 			->andWhere($qb->expr()->isNotNull('value'));
 		$links = [];
-		foreach (array_chunk($columnIds, self::DB_CHUNK_SIZE) as $columnChunk) {
+		foreach (array_chunk($columnIds, Application::MAX_IN_PARAMETERS) as $columnChunk) {
 			$qb->setParameter('columns', $columnChunk, IQueryBuilder::PARAM_INT_ARRAY);
-			foreach (array_chunk($ids, self::DB_CHUNK_SIZE) as $chunk) {
+			foreach (array_chunk($ids, Application::MAX_IN_PARAMETERS) as $chunk) {
 				$qb->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 				$result = $qb->executeQuery();
 				while ($cell = $result->fetchAssociative()) {

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2Mapper;
@@ -42,7 +43,6 @@ use Psr\Log\LoggerInterface;
 class RowDeletionPlanner {
 	public const MAX_CASCADE_DEPTH = 5;
 	public const MAX_CASCADED_ROWS = 1_000;
-	private const DB_CHUNK_SIZE = 1_000;
 
 	/** @var array<int, list<Column>> relation columns by the table that holds them */
 	private array $relationsBySourceTable = [];
@@ -403,7 +403,7 @@ class RowDeletionPlanner {
 	 */
 	private function findTableIds(array $rowIds): array {
 		$tableIdByRowId = [];
-		foreach (array_chunk(array_values(array_unique($rowIds)), self::DB_CHUNK_SIZE) as $chunk) {
+		foreach (array_chunk(array_values(array_unique($rowIds)), Application::MAX_IN_PARAMETERS) as $chunk) {
 			foreach ($this->rowSleeveMapper->findMultiple($chunk) as $sleeve) {
 				$tableIdByRowId[$sleeve->getId()] = (int)$sleeve->getTableId();
 			}
