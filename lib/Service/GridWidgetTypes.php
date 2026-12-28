@@ -324,7 +324,11 @@ class GridWidgetTypes {
 			if ($itemText === '' || mb_strlen($itemText) > TextHelper::TITLE_MAX_LENGTH) {
 				throw new BadRequestError('Widget setting ' . $itemLabel . '.label needs a label of at most ' . TextHelper::TITLE_MAX_LENGTH . ' characters.');
 			}
-			$sanitized = ['label' => $itemText, 'link' => $this->sanitizeLink($itemLabel . '.link', $item['link'] ?? null, true)];
+			$link = $item['link'] ?? null;
+			if ($link === null || $link === []) {
+				throw new BadRequestError('Widget setting ' . $itemLabel . '.link needs a target.');
+			}
+			$sanitized = ['label' => $itemText, 'link' => $this->sanitizeLinkTarget($itemLabel . '.link', $link)];
 			if ($hasIcon) {
 				$icon = is_string($item['icon'] ?? null) ? TextHelper::trim($item['icon']) : '';
 				if ($icon !== '' && !IconHelper::isValid($icon)) {
@@ -421,7 +425,7 @@ class GridWidgetTypes {
 	 * or an http(s) URL. Whether the target belongs to the application, and whether a
 	 * viewer may open it, is checked when the page is saved and when it is shown.
 	 *
-	 * @return array{kind: 'page'|'table'|'view'|'url', target: string}|array<empty, empty>
+	 * @return TablesWidgetLink|array<empty, empty>
 	 * @throws BadRequestError
 	 */
 	private function sanitizeLink(string $label, mixed $value, bool $isRequired): array {
@@ -431,6 +435,16 @@ class GridWidgetTypes {
 			}
 			return [];
 		}
+		return $this->sanitizeLinkTarget($label, $value);
+	}
+
+	/**
+	 * A link that is set: its kind and a target valid for that kind.
+	 *
+	 * @return TablesWidgetLink
+	 * @throws BadRequestError
+	 */
+	private function sanitizeLinkTarget(string $label, mixed $value): array {
 		$kind = is_array($value) ? ($value['kind'] ?? null) : null;
 		$target = is_array($value) ? ($value['target'] ?? null) : null;
 		if (!in_array($kind, self::LINK_KINDS, true) || !is_string($target) && !is_int($target)) {

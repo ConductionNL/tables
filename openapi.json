@@ -2058,6 +2058,9 @@
                     },
                     "target": {
                         "type": "string"
+                    },
+                    "targetUuid": {
+                        "type": "string"
                     }
                 }
             },

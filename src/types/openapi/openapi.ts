@@ -1845,6 +1845,7 @@ export type components = {
             /** @enum {string} */
             readonly kind: "page" | "table" | "view" | "url";
             readonly target: string;
+            readonly targetUuid?: string;
         };
         readonly WidgetLinkItem: {
             readonly label: string;

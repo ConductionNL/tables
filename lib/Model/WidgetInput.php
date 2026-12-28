@@ -19,11 +19,11 @@ use OCA\Tables\Db\Widget;
  * {@see \OCA\Tables\Service\GridWidgetTypes::resolveParents()} turns it into a position,
  * and the tab by its key (`parentTab`).
  *
- * @psalm-import-type TablesWidgetSettingValue from Widget
+ * @psalm-import-type TablesWidgetValue from \OCA\Tables\ResponseDefinitions
  */
 final class WidgetInput {
 	/**
-	 * @param array<string, TablesWidgetSettingValue> $settings
+	 * @param array<string, TablesWidgetValue> $settings
 	 */
 	public function __construct(
 		public readonly ?int $id,

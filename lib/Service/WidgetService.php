@@ -23,7 +23,6 @@ use OCP\IDBConnection;
  * Callers check permissions; {@see self::insertAll()} and {@see self::syncPage()} run
  * in their own transaction.
  *
- * @psalm-import-type TablesWidgetSettingValue from Widget
  * @psalm-import-type TablesWidget from ResponseDefinitions
  */
 class WidgetService {

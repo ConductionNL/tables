@@ -306,7 +306,7 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesWidgetTab = array{key: string, title: string}
  *
- * @psalm-type TablesWidgetLink = array{kind: 'page'|'table'|'view'|'url', target: string}
+ * @psalm-type TablesWidgetLink = array{kind: 'page'|'table'|'view'|'url', target: string, targetUuid?: string}
  *
  * @psalm-type TablesWidgetLinkItem = array{label: string, link: TablesWidgetLink, icon?: string}
  *
