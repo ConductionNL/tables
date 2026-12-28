@@ -309,7 +309,7 @@ namespace OCA\Tables;
  * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>
  *
  * @psalm-type TablesWidgetSettingSchema = array{
- *   type: 'string'|'text'|'enum'|'tabs'|'page',
+ *   type: 'string'|'text'|'enum'|'tabs'|'page'|'column',
  *   title: string,
  *   default: TablesWidgetValue,
  *   options?: list<array{value: string, label: string}>,
@@ -317,6 +317,8 @@ namespace OCA\Tables;
  *   maxItems?: int,
  *   hint?: string,
  *   pageType?: string,
+ *   columnType?: string,
+ *   ofPage?: string,
  * }
  *
  * @psalm-type TablesWidgetType = array{

@@ -860,7 +860,7 @@ class ContextService {
 		}
 		// after every page exists, so a widget can name a page imported after its own
 		foreach ($pendingWidgets as [$pageId, $widgets]) {
-			$this->importWidgets($pageId, $widgets, $nodeRelMap, $pageIdMap);
+			$this->importWidgets($pageId, $widgets, $nodeRelMap, $pageIdMap, $columnIds);
 		}
 
 		if ($startPageId === null) {
@@ -1229,14 +1229,15 @@ class ContextService {
 	 * @param list<mixed> $widgets
 	 * @param array<array-key, ContextNodeRelation> $nodeRelMap new node relations by exported id
 	 * @param array<array-key, int> $pageIdMap new page ids by exported id
+	 * @param array<int, int> $columnIds new column ids by exported id
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
-	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap, array $pageIdMap): void {
+	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap, array $pageIdMap, array $columnIds): void {
 		$inputs = [];
 		foreach ($widgets as $index => $widgetArr) {
 			try {
-				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->prepareImportedWidget($widgetArr, $pageIdMap) : $widgetArr);
+				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->prepareImportedWidget($widgetArr, $pageIdMap, $columnIds) : $widgetArr);
 			} catch (BadRequestError $e) {
 				$this->logger->warning('Skipping an imported widget: ' . $e->getMessage());
 				continue;
@@ -1309,9 +1310,10 @@ class ContextService {
 	 *
 	 * @param array<array-key, mixed> $widgetArr
 	 * @param array<array-key, int> $pageIdMap new page ids by exported id; empty where pages keep their ids unknown
+	 * @param array<int, int> $columnIds new column ids by exported id; empty where columns keep their ids unknown
 	 * @return array<array-key, mixed>
 	 */
-	private function prepareImportedWidget(array $widgetArr, array $pageIdMap = []): array {
+	private function prepareImportedWidget(array $widgetArr, array $pageIdMap = [], array $columnIds = []): array {
 		unset($widgetArr['parentIndex']);
 		if (isset($widgetArr['icon'])) {
 			$widgetArr['icon'] = $this->importedIcon($widgetArr['icon']);
@@ -1325,6 +1327,11 @@ class ContextService {
 			foreach ($this->gridWidgetTypes->pageSettingNames($widgetArr['type']) as $name) {
 				$exportedPageId = self::importedKey($widgetArr['settings'][$name] ?? null);
 				$widgetArr['settings'][$name] = $exportedPageId !== null && isset($pageIdMap[$exportedPageId]) ? (string)$pageIdMap[$exportedPageId] : '';
+			}
+			// an exported column id likewise becomes the id of the imported column, or empty
+			foreach ($this->gridWidgetTypes->columnSettingNames($widgetArr['type']) as $name) {
+				$exportedColumnId = self::importedKey($widgetArr['settings'][$name] ?? null);
+				$widgetArr['settings'][$name] = $exportedColumnId !== null && isset($columnIds[(int)$exportedColumnId]) ? (string)$columnIds[(int)$exportedColumnId] : '';
 			}
 		}
 		return $widgetArr;

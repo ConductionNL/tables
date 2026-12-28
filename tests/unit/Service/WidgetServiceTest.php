@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Widget;
@@ -21,6 +22,7 @@ use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IL10N;
 use OCP\Security\ISecureRandom;
+use Psr\Log\LoggerInterface;
 
 /**
  * Runs against the database: widgets, their settings and sources.
@@ -44,6 +46,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 			new WidgetMapper($this->connectionAdapter),
 			new ContextNodeRelationMapper($this->connectionAdapter),
 			new PageMapper($this->connectionAdapter),
+			new ColumnMapper($this->connectionAdapter, $this->createMock(LoggerInterface::class)),
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->connectionAdapter,
 		);
@@ -140,6 +143,39 @@ class WidgetServiceTest extends DatabaseTestCase {
 
 		$widgets = $this->service->findByPageIds([$this->page])[$this->page];
 		$this->assertSame([['formPage' => (string)$form]], array_map(static fn (array $widget): array => (array)$widget['settings'], $widgets));
+	}
+
+	public function testAFormWidgetLinksThroughARelationColumnOfItsFormsTableOnly(): void {
+		$tableId = (int)$this->createTestTable(['title' => 'Calls'])['id'];
+		$otherTableId = (int)$this->createTestTable(['title' => 'Elsewhere'])['id'];
+		$relation = (int)$this->createTestColumn($tableId, ['title' => 'Project', 'type' => 'relation'])['id'];
+		$text = (int)$this->createTestColumn($tableId, ['title' => 'Topic', 'type' => 'text'])['id'];
+		$foreignRelation = (int)$this->createTestColumn($otherTableId, ['title' => 'Project', 'type' => 'relation'])['id'];
+		$nodeRel = $this->insertRow('tables_contexts_rel_context_node', ['context_id' => self::CONTEXT, 'node_id' => $tableId, 'node_type' => 0, 'permissions' => 1]);
+		$form = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'form', 'slug' => 'log', 'node_rel_id' => $nodeRel]);
+		try {
+			$widget = $this->insert($this->page, 'form', null, $this->position(0, 0, 6, 8), ['formPage' => (string)$form, 'linkColumn' => (string)$relation], null);
+			$this->assertSame(['formPage' => (string)$form, 'linkColumn' => (string)$relation], $widget->getSettingsArray());
+
+			$refused = [
+				'a text column' => ['formPage' => (string)$form, 'linkColumn' => (string)$text],
+				'a column of another table' => ['formPage' => (string)$form, 'linkColumn' => (string)$foreignRelation],
+				'a column without a form page' => ['formPage' => '', 'linkColumn' => (string)$relation],
+				'a column that does not exist' => ['formPage' => (string)$form, 'linkColumn' => '999999999'],
+			];
+			foreach ($refused as $case => $settings) {
+				try {
+					$this->insert($this->page, 'form', null, $this->position(6, 0, 6, 8), $settings, null);
+					$this->fail('An insert accepted a form widget linking through ' . $case . '.');
+				} catch (\InvalidArgumentException) {
+				}
+			}
+		} finally {
+			foreach (['tables_columns' => 'table_id', 'tables_tables' => 'id'] as $table => $key) {
+				$qb = $this->connectionAdapter->getQueryBuilder();
+				$qb->delete($table)->where($qb->expr()->in($key, $qb->createNamedParameter([$tableId, $otherTableId], IQueryBuilder::PARAM_INT_ARRAY)))->executeStatement();
+			}
+		}
 	}
 
 	public function testDeletingAFormPageEmptiesTheFormWidgetsThatNameIt(): void {

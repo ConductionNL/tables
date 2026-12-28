@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\ContextNodeRelation;
@@ -82,6 +83,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			new WidgetMapper($this->connectionAdapter),
 			new ContextNodeRelationMapper($this->connectionAdapter),
 			$this->pageMapper,
+			new ColumnMapper($this->connectionAdapter, $this->createMock(LoggerInterface::class)),
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->connectionAdapter,
 		);
