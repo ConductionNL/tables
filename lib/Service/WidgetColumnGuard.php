@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\ViewMapper;
@@ -20,8 +21,9 @@ use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
 
 /**
- * Checks that every `column` setting of a widget names a column of the widget's source:
- * a column of its table, or a column its view shows.
+ * Checks that every `column` setting of a widget, and every condition of its `filter`
+ * settings, names a column of the widget's source: a column of its table, or a column
+ * its view shows. A filter condition may also name a meta column (id, creator, dates).
  */
 class WidgetColumnGuard {
 	public function __construct(
@@ -41,11 +43,20 @@ class WidgetColumnGuard {
 	public function assertColumnsOfSources(array $widgets): void {
 		$columnsBySource = [];
 		foreach ($widgets as $index => $widget) {
+			$named = [];
 			foreach ($this->types->columnSettings($widget->type) as $name) {
-				$columnId = $widget->settings[$name] ?? null;
-				if (!is_int($columnId)) {
-					continue;
+				if (is_int($widget->settings[$name] ?? null)) {
+					$named[] = [$name, $widget->settings[$name]];
 				}
+			}
+			foreach ($this->types->filterSettings($widget->type) as $name) {
+				foreach (self::filterColumnIds($widget->settings[$name] ?? null) as $columnId) {
+					if (!Column::isValidMetaTypeId($columnId)) {
+						$named[] = [$name, $columnId];
+					}
+				}
+			}
+			foreach ($named as [$name, $columnId]) {
 				if ($widget->nodeRelId === null) {
 					throw new BadRequestError('Widget ' . $index . ' names column ' . $columnId . ' in ' . $name . ' but has no source.');
 				}
@@ -55,6 +66,21 @@ class WidgetColumnGuard {
 				}
 			}
 		}
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	private static function filterColumnIds(mixed $filter): array {
+		$ids = [];
+		foreach (is_array($filter) ? $filter : [] as $group) {
+			foreach (is_array($group) ? $group : [] as $condition) {
+				if (is_array($condition) && is_int($condition['columnId'] ?? null)) {
+					$ids[] = $condition['columnId'];
+				}
+			}
+		}
+		return $ids;
 	}
 
 	/**

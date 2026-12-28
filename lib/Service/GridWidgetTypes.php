@@ -164,6 +164,22 @@ class GridWidgetTypes {
 	 * @return list<string>
 	 */
 	public function columnSettings(string $type): array {
+		return $this->settingsOfKind($type, 'column');
+	}
+
+	/**
+	 * The names of the settings of a widget type that hold a filter on its source.
+	 *
+	 * @return list<string>
+	 */
+	public function filterSettings(string $type): array {
+		return $this->settingsOfKind($type, 'filter');
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function settingsOfKind(string $type, string $kind): array {
 		try {
 			$settings = $this->get($type)['settings'];
 		} catch (BadRequestError) {
@@ -171,7 +187,7 @@ class GridWidgetTypes {
 		}
 		$names = [];
 		foreach ($settings as $name => $property) {
-			if ($property['type'] === 'column') {
+			if ($property['type'] === $kind) {
 				$names[] = (string)$name;
 			}
 		}
