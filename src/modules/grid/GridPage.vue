@@ -389,7 +389,7 @@ export default {
 		 * Updates the configured widget, or places a new one below the others on its level. A tabs
 		 * widget that loses tabs moves the widgets of those tabs onto the page.
 		 *
-		 * @param {{type: string, title: string, icon: string|null, description: string, settings: object, nodeRelId: number|null}} payload the widget from the dialog
+		 * @param {{type: string, title: string, icon: string|null, description: string, settings: object, nodeRelId: number|null, style: object|null}} payload the widget from the dialog
 		 */
 		onWidgetSubmit(payload) {
 			if (!this.canChange) {
@@ -401,7 +401,7 @@ export default {
 				const grid = {
 					...this.draftGrid,
 					widgets: this.draftGrid.widgets.map(widget => widget.key === configuredKey
-						? { ...widget, title: payload.title, icon: payload.icon, description: payload.description, settings: payload.settings, nodeRelId: payload.nodeRelId }
+						? { ...widget, title: payload.title, icon: payload.icon, description: payload.description, settings: payload.settings, nodeRelId: payload.nodeRelId, style: payload.style }
 						: widget),
 				}
 				this.draftGrid = releaseRemovedTabs(grid, configuredKey, widgetTabs(payload.settings))

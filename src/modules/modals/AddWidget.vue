@@ -54,6 +54,19 @@
 					data-cy="addWidgetDescription" />
 			</div>
 
+			<div class="row space-T add-widget__style">
+				<NcSelect v-for="part in styleParts"
+					:key="part.name"
+					:model-value="colorOption(style[part.name])"
+					class="add-widget__style-color"
+					:input-label="part.label"
+					:options="colorOptions"
+					:placeholder="t('tables', 'None')"
+					label="label"
+					:data-cy="'addWidgetStyle-' + part.name"
+					@update:model-value="option => style[part.name] = option?.id ?? null" />
+			</div>
+
 			<div v-if="hasSource" class="row space-T">
 				<NcSelect :model-value="nodeOption"
 					class="add-widget__input add-widget__input--required"
@@ -104,7 +117,7 @@ import SchemaForm from '../grid/SchemaForm.vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, defaultSettings, findWidgetType, isMissingSetting, nodeTarget, trimText } from '../grid/gridLayout.js'
+import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, defaultSettings, findWidgetType, isMissingSetting, nodeTarget, trimText, WIDGET_THEME_COLORS, widgetStyle } from '../grid/gridLayout.js'
 import { WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
 /**
@@ -159,6 +172,7 @@ export default {
 			description: '',
 			settings: {},
 			nodeRelId: null,
+			style: { background: null, border: null },
 			// False until the form is filled, so nothing typed early gets overwritten
 			ready: false,
 		}
@@ -189,6 +203,22 @@ export default {
 		},
 		hasSource() {
 			return !!this.widgetType?.hasSource
+		},
+		styleParts() {
+			return [
+				{ name: 'background', label: t('tables', 'Background') },
+				{ name: 'border', label: t('tables', 'Border') },
+			]
+		},
+		colorOptions() {
+			const labels = {
+				primary: t('tables', 'Primary'),
+				success: t('tables', 'Success'),
+				warning: t('tables', 'Warning'),
+				error: t('tables', 'Error'),
+				'background-dark': t('tables', 'Dark background'),
+			}
+			return WIDGET_THEME_COLORS.map(color => ({ id: color, label: labels[color] }))
 		},
 		nodeOptions() {
 			return applicationNodeOptions(this.nodes, this.tables, this.views)
@@ -242,10 +272,12 @@ export default {
 				this.description = this.editingWidget.description ?? ''
 				this.settings = { ...defaultSettings(this.widgetType), ...JSON.parse(JSON.stringify(this.editingWidget.settings ?? {})) }
 				this.nodeRelId = this.editingWidget.nodeRelId ?? null
+				this.style = { background: null, border: null, ...widgetStyle(this.editingWidget.style) }
 			} else {
 				this.title = ''
 				this.icon = null
 				this.description = ''
+				this.style = { background: null, border: null }
 				this.selectType(this.typeOptions[0] ?? null)
 			}
 			this.ready = true
@@ -262,6 +294,13 @@ export default {
 			this.nodeRelId = null
 		},
 		/**
+		 * @param {string|null} color a theme colour name
+		 * @return {object|null} its option in the colour pickers
+		 */
+		colorOption(color) {
+			return this.colorOptions.find(option => option.id === color) ?? null
+		},
+		/**
 		 * Hands the widget to the parent, which places it on the grid.
 		 */
 		submit() {
@@ -275,6 +314,7 @@ export default {
 				description: trimText(this.description),
 				settings: JSON.parse(JSON.stringify(this.settings)),
 				nodeRelId: this.hasSource ? this.nodeRelId : null,
+				style: widgetStyle(this.style),
 			})
 		},
 	},
@@ -287,6 +327,16 @@ export default {
 
 	.add-widget__input {
 		width: 100%;
+	}
+
+	.add-widget__style {
+		display: flex;
+		flex-wrap: wrap;
+		gap: calc(2 * var(--default-grid-baseline));
+	}
+
+	.add-widget__style-color {
+		flex: 1 1 12rem;
 	}
 
 	.add-widget__hint {
