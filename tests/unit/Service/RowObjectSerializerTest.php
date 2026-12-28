@@ -17,6 +17,7 @@ use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCP\IConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -237,9 +238,7 @@ class RowObjectSerializerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider checkboxProvider
-	 */
+	#[DataProvider('checkboxProvider')]
 	public function testCheckboxIsABoolean(mixed $stored, ?bool $expected): void {
 		$this->assertSame($expected, $this->serializer->serialize($this->row([6 => $stored]))['is_active']);
 	}
@@ -254,9 +253,7 @@ class RowObjectSerializerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider checkboxDefaultProvider
-	 */
+	#[DataProvider('checkboxDefaultProvider')]
 	public function testCheckboxWithoutAValueReadsAsItsDefault(mixed $stored, ?string $default, bool $expected): void {
 		$this->columns[6]->setSelectionDefault($default);
 		$values = $stored === null ? [] : [6 => $stored];
@@ -274,9 +271,7 @@ class RowObjectSerializerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider selectionProvider
-	 */
+	#[DataProvider('selectionProvider')]
 	public function testSingleSelectionIsTheIdOfItsOption(mixed $stored, ?int $expected): void {
 		$this->assertSame($expected, $this->serializer->serialize($this->row([9 => $stored]))['status']);
 	}
@@ -308,9 +303,7 @@ class RowObjectSerializerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider emptyArrayProvider
-	 */
+	#[DataProvider('emptyArrayProvider')]
 	public function testAnEmptyArrayColumnReadsAsAnEmptyList(mixed $stored): void {
 		$this->columns[12] = $this->column(12, Column::TYPE_ARRAY, 'text-line', 'emails');
 		$values = $stored === null ? [] : [12 => $stored];
@@ -324,9 +317,7 @@ class RowObjectSerializerTest extends TestCase {
 		$this->assertSame(['a@example.org'], $this->serializer->serialize($this->row([12 => ['a@example.org']], [12]))['emails']);
 	}
 
-	/**
-	 * @dataProvider emptyListProvider
-	 */
+	#[DataProvider('emptyListProvider')]
 	public function testAnEmptyListColumnReadsAsAnEmptyList(int $columnId, string $name, mixed $stored): void {
 		$values = $stored === null ? [] : [$columnId => $stored];
 		$this->assertSame([], $this->serializer->serialize($this->row($values))[$name]);

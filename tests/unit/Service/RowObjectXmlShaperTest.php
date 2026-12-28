@@ -14,6 +14,7 @@ use OC\AppFramework\OCS\V2Response;
 use OCA\Tables\Service\RowObjectXmlShaper;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class RowObjectXmlShaperTest extends TestCase {
@@ -139,9 +140,7 @@ class RowObjectXmlShaperTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider unsafeNames
-	 */
+	#[DataProvider('unsafeNames')]
 	public function testAnUnsafeNameFallsBackToANamedElement(int|string $name): void {
 		$shaped = $this->shaper->shapeRow($this->self() + [$name => 'Alice', 'next' => 'Bob']);
 
