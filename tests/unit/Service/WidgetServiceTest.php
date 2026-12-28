@@ -178,6 +178,35 @@ class WidgetServiceTest extends DatabaseTestCase {
 		}
 	}
 
+	public function testOnADetailPageTheLinkColumnPointsAtTheTableOfThatPage(): void {
+		$projects = (int)$this->createTestTable(['title' => 'Projects'])['id'];
+		$calls = (int)$this->createTestTable(['title' => 'Calls'])['id'];
+		$elsewhere = (int)$this->createTestTable(['title' => 'Elsewhere'])['id'];
+		$toProjects = (int)$this->createTestColumn($calls, ['title' => 'Project', 'type' => 'relation', 'custom_settings' => json_encode(['relationType' => 'table', 'targetId' => $projects])])['id'];
+		$toElsewhere = (int)$this->createTestColumn($calls, ['title' => 'Other', 'type' => 'relation', 'custom_settings' => json_encode(['relationType' => 'table', 'targetId' => $elsewhere])])['id'];
+		$callsRel = $this->insertRow('tables_contexts_rel_context_node', ['context_id' => self::CONTEXT, 'node_id' => $calls, 'node_type' => 0, 'permissions' => 1]);
+		$projectsRel = $this->insertRow('tables_contexts_rel_context_node', ['context_id' => self::CONTEXT, 'node_id' => $projects, 'node_type' => 0, 'permissions' => 1]);
+		$form = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'form', 'slug' => 'log', 'node_rel_id' => $callsRel]);
+		$detail = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'detail', 'slug' => 'project', 'node_rel_id' => $projectsRel]);
+		try {
+			$widget = $this->insert($detail, 'form', null, $this->position(0, 0, 6, 8), ['formPage' => (string)$form, 'linkColumn' => (string)$toProjects], null);
+			$this->assertSame((string)$toProjects, $widget->getSettingsArray()['linkColumn']);
+			try {
+				$this->insert($detail, 'form', null, $this->position(6, 0, 6, 8), ['formPage' => (string)$form, 'linkColumn' => (string)$toElsewhere], null);
+				$this->fail('A detail page accepted a link column that points at another table.');
+			} catch (\InvalidArgumentException $e) {
+				$this->assertStringContainsString('does not point at the table of detail page', $e->getMessage());
+			}
+			$onGrid = $this->insert($this->page, 'form', null, $this->position(0, 0, 6, 8), ['formPage' => (string)$form, 'linkColumn' => (string)$toElsewhere], null);
+			$this->assertSame((string)$toElsewhere, $onGrid->getSettingsArray()['linkColumn'], 'a grid page has no open row, so any relation column of the form is accepted');
+		} finally {
+			foreach (['tables_columns' => 'table_id', 'tables_tables' => 'id'] as $table => $key) {
+				$qb = $this->connectionAdapter->getQueryBuilder();
+				$qb->delete($table)->where($qb->expr()->in($key, $qb->createNamedParameter([$projects, $calls, $elsewhere], IQueryBuilder::PARAM_INT_ARRAY)))->executeStatement();
+			}
+		}
+	}
+
 	public function testDeletingAFormPageEmptiesTheFormWidgetsThatNameIt(): void {
 		$form = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'form', 'slug' => 'form']);
 		$keptForm = $this->insertRow('tables_contexts_page', ['context_id' => self::CONTEXT, 'page_type' => 'form', 'slug' => 'kept']);
