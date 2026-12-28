@@ -362,8 +362,8 @@ class Row2Mapper {
 			return;
 		}
 		$this->columnMapper->preloadColumns($columnIds, [...$filter, ...$search]);
-		$this->addFilterToQuery($qb, $filter, $userId);
-		$this->addFilterToQuery($qb, $search, $userId);
+		$this->addFilterToQuery($qb, $filter, $userId, null);
+		$this->addFilterToQuery($qb, $search, $userId, null);
 	}
 
 	/**
