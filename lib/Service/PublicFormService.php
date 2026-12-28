@@ -76,6 +76,42 @@ class PublicFormService {
 	}
 
 	/**
+	 * The links of a form page of an application.
+	 *
+	 * @return Share[]
+	 * @throws NotFoundError when the page is no form page of the application
+	 * @throws InternalError
+	 * @throws Exception
+	 */
+	public function links(int $contextId, int $pageId): array {
+		$this->formPage($contextId, $pageId);
+		return $this->shareService->findFormLinkShares($pageId);
+	}
+
+	/**
+	 * Deletes one link of a form page of an application.
+	 *
+	 * @throws NotFoundError when the page is no form page of the application, or the share is no link of it
+	 * @throws InternalError
+	 * @throws Exception
+	 */
+	public function deleteLink(int $contextId, int $pageId, int $shareId): void {
+		$this->formPage($contextId, $pageId);
+		$this->shareService->deleteFormLinkShare($pageId, $shareId);
+	}
+
+	/**
+	 * @throws NotFoundError when the page is no form page of the application
+	 * @throws Exception
+	 */
+	private function formPage(int $contextId, int $pageId): void {
+		$page = $this->pageService->find($contextId, $pageId);
+		if ($page['pageType'] !== Page::TYPE_FORM) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a form page');
+		}
+	}
+
+	/**
 	 * Creates the row the visitor sent. Only the columns the form lists are taken;
 	 * any other key is refused.
 	 *

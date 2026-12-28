@@ -18,6 +18,7 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\InternalError;
+use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
@@ -414,5 +415,36 @@ class ShareServiceTest extends TestCase {
 			$this->federationService,
 			$this->auditLogService,
 		);
+	}
+
+	public function testAFormLinkIsDeletedOnlyFromItsOwnPage(): void {
+		$link = new Share();
+		$link->setNodeType('page');
+		$link->setNodeId(12);
+		$this->mapper->method('find')->with(30)->willReturn($link);
+		$this->mapper->expects($this->once())->method('delete')->with($link);
+
+		$this->shareService->deleteFormLinkShare(12, 30);
+	}
+
+	public function testAFormLinkOfAnotherPageIsNotDeleted(): void {
+		$link = new Share();
+		$link->setNodeType('page');
+		$link->setNodeId(13);
+		$this->mapper->method('find')->with(30)->willReturn($link);
+		$this->mapper->expects($this->never())->method('delete');
+
+		$this->expectException(NotFoundError::class);
+		$this->shareService->deleteFormLinkShare(12, 30);
+	}
+
+	public function testATableShareIsNotDeletedAsAFormLink(): void {
+		$share = $this->createTableShare();
+		$share->setNodeId(12);
+		$this->mapper->method('find')->with(30)->willReturn($share);
+		$this->mapper->expects($this->never())->method('delete');
+
+		$this->expectException(NotFoundError::class);
+		$this->shareService->deleteFormLinkShare(12, 30);
 	}
 }

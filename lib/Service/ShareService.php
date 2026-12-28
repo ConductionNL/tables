@@ -196,6 +196,47 @@ class ShareService extends SuperService {
 	}
 
 	/**
+	 * The link shares of a form page.
+	 *
+	 * @return Share[]
+	 * @throws InternalError
+	 */
+	public function findFormLinkShares(int $pageId): array {
+		try {
+			return $this->mapper->findAllSharesForNode(PublicFormService::SHARE_NODE_TYPE, $pageId);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+	}
+
+	/**
+	 * Deletes one link share of a form page. A share of any other node is not found.
+	 *
+	 * @throws NotFoundError
+	 * @throws InternalError
+	 */
+	public function deleteFormLinkShare(int $pageId, int $shareId): void {
+		try {
+			$share = $this->mapper->find($shareId);
+		} catch (DoesNotExistException $e) {
+			throw new NotFoundError('Share ' . $shareId . ' not found');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($share->getNodeType() !== PublicFormService::SHARE_NODE_TYPE || $share->getNodeId() !== $pageId) {
+			throw new NotFoundError('Share ' . $shareId . ' is no link of page ' . $pageId);
+		}
+		try {
+			$this->mapper->delete($share);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+	}
+
+	/**
 	 * @throws InternalError
 	 * @throws PermissionError
 	 */

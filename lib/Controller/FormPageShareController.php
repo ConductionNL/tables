@@ -86,4 +86,65 @@ class FormPageShareController extends AOCSController {
 			return $this->handleError($e);
 		}
 	}
+
+	/**
+	 * [api v2] The links of a form page
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the form page
+	 * @return DataResponse<Http::STATUS_OK, list<array{id: int, url: string, hasPassword: bool, createdAt: string}>, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Links returned
+	 * 403: No permissions
+	 * 404: Not found, or the page is no form page
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{pageId}/shares', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	public function index(int $contextId, int $pageId): DataResponse {
+		try {
+			$links = array_map(fn ($share) => [
+				'id' => $share->getId(),
+				'url' => $this->urlGenerator->linkToRouteAbsolute('tables.publicSharePage.showShare', ['token' => (string)$share->getToken()]),
+				'hasPassword' => (string)$share->getPassword() !== '',
+				'createdAt' => (string)$share->getCreatedAt(),
+			], $this->publicFormService->links($contextId, $pageId));
+			return new DataResponse(array_values($links));
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Delete a link of a form page
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the form page
+	 * @param int $shareId ID of the link
+	 * @return DataResponse<Http::STATUS_OK, array{}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Link deleted
+	 * 403: No permissions
+	 * 404: Not found, the page is no form page, or the link is not one of the page
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextId}/pages/{pageId}/shares/{shareId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+', 'shareId' => '\d+'])]
+	public function destroy(int $contextId, int $pageId, int $shareId): DataResponse {
+		try {
+			$this->publicFormService->deleteLink($contextId, $pageId, $shareId);
+			return new DataResponse([]);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
 }

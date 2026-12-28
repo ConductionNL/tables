@@ -74,4 +74,42 @@ class FormPageShareControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->create(4, 12, 'a')->getStatus());
 	}
+
+	public function testTheLinksOfAFormPageAreListedWithoutTheirPassword(): void {
+		$share = new Share();
+		$share->setId(7);
+		$share->setToken('formLinkToken123');
+		$share->setPassword('hashed');
+		$share->setCreatedAt('2026-12-28 06:00:00');
+		$this->publicFormService->expects($this->once())->method('links')->with(4, 12)->willReturn([$share]);
+		$this->urlGenerator->method('linkToRouteAbsolute')
+			->with('tables.publicSharePage.showShare', ['token' => 'formLinkToken123'])
+			->willReturn('https://cloud.example/index.php/apps/tables/s/formLinkToken123');
+
+		$response = $this->controller->index(4, 12);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([[
+			'id' => 7,
+			'url' => 'https://cloud.example/index.php/apps/tables/s/formLinkToken123',
+			'hasPassword' => true,
+			'createdAt' => '2026-12-28 06:00:00',
+		]], $response->getData());
+	}
+
+	public function testALinkOfAnotherPageIsNotFound(): void {
+		$this->publicFormService->expects($this->once())->method('deleteLink')->with(4, 12, 99)
+			->willThrowException(new NotFoundError('Share 99 is no link of page 12'));
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->destroy(4, 12, 99)->getStatus());
+	}
+
+	public function testALinkIsDeleted(): void {
+		$this->publicFormService->expects($this->once())->method('deleteLink')->with(4, 12, 7);
+
+		$response = $this->controller->destroy(4, 12, 7);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([], $response->getData());
+	}
 }
