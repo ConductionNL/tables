@@ -40,7 +40,25 @@ async function createLocationWidget(request: APIRequestContext, user: TestUser, 
 	return { sites, latitude, longitude, row, contextId, url: `/index.php/apps/tables/#/application/${contextId}/page/${detail.id}/row/${row}` }
 }
 
+/**
+ * Turns the address search on or off, as an admin does with the app config.
+ *
+ * @param request A request context
+ * @param enabled Whether location widgets may look up addresses
+ */
+async function setAddressSearch(request: APIRequestContext, enabled: boolean) {
+	const response = await request.post('/ocs/v2.php/apps/provisioning_api/api/v1/config/apps/tables/addressSearchEnabled', {
+		headers: { 'OCS-APIRequest': 'true', Authorization: 'Basic ' + Buffer.from('admin:admin').toString('base64') },
+		form: { value: enabled ? '1' : '0' },
+	})
+	expect(response.ok()).toBe(true)
+}
+
 test.describe('A location widget on a detail page', () => {
+	test.afterEach(async ({ request }) => {
+		await setAddressSearch(request, false)
+	})
+
 	for (const width of [1280, 360]) {
 		test(`shows the open row's coordinates at ${width} px`, async ({ userPage: { page, user } }) => {
 			await page.setViewportSize({ width, height: 900 })
@@ -91,5 +109,33 @@ test.describe('A location widget on a detail page', () => {
 		await expect(shareePage.locator('[data-cy="locationWidgetPoint"]')).toContainText('52.37403', { timeout: 30000 })
 		await expect(shareePage.locator('[data-cy="locationWidgetEdit"]')).toHaveCount(0)
 		await shareeContext.close()
+	})
+
+	test('offers no address search while an admin has not turned it on', async ({ userPage: { page, user } }) => {
+		const { url } = await createLocationWidget(page.request, user)
+		await expect(ocsRequest(page.request, user, { method: 'GET', url: `${API}/address-search?format=json&address=Damrak` }))
+			.rejects.toThrow('404')
+
+		await page.goto(url)
+		await page.locator('[data-cy="locationWidgetEdit"]').click({ timeout: 30000 })
+		await expect(page.locator('[data-cy="locationWidgetForm"]')).toBeVisible()
+		await expect(page.locator('[data-cy="locationWidgetSearch"]')).toHaveCount(0)
+	})
+
+	test('a place found by its address fills the point', async ({ userPage: { page, user }, request }) => {
+		const { url } = await createLocationWidget(page.request, user)
+		await setAddressSearch(request, true)
+		await page.route('**/apps/tables/api/2/address-search**', route => route.fulfill({
+			json: { ocs: { meta: { status: 'ok', statuscode: 200 }, data: [{ label: 'Coolsingel 40, Rotterdam', latitude: 51.9225, longitude: 4.47917 }] } },
+		}))
+
+		await page.goto(url)
+		await page.locator('[data-cy="locationWidgetEdit"]').click({ timeout: 30000 })
+		const form = page.locator('[data-cy="locationWidgetForm"]')
+		await form.getByRole('textbox', { name: 'Address' }).fill('Coolsingel 40')
+		await page.locator('[data-cy="locationWidgetSearch"]').click()
+		await form.getByRole('button', { name: 'Coolsingel 40, Rotterdam' }).click()
+		await expect(form.getByRole('spinbutton', { name: 'Latitude' })).toHaveValue('51.9225')
+		await expect(form.getByRole('spinbutton', { name: 'Longitude' })).toHaveValue('4.47917')
 	})
 })
