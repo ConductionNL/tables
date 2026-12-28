@@ -885,6 +885,17 @@ class ShareService extends SuperService {
 		}
 	}
 
+	/**
+	 * Deletes the link shares of form pages. Runs inside the caller's transaction, so a
+	 * failure rolls the caller back instead of leaving shares of deleted pages.
+	 *
+	 * @param list<int> $pageIds
+	 * @throws Exception
+	 */
+	public function deleteAllForPages(array $pageIds): void {
+		$this->mapper->deleteByNodeIds($pageIds, PublicFormService::SHARE_NODE_TYPE);
+	}
+
 	public function deleteAllForContext(Context $context): void {
 		try {
 			$this->atomic(function () use ($context): void {

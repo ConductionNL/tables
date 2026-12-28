@@ -273,6 +273,12 @@ class ShareServiceTest extends TestCase {
 		$this->assertFalse($share->getPermissionManage());
 	}
 
+	public function testTheLinkSharesOfDeletedPagesGo(): void {
+		$this->mapper->expects($this->once())->method('deleteByNodeIds')->with([301, 302], 'page');
+
+		$this->shareService->deleteAllForPages([301, 302]);
+	}
+
 	public function testCreateThrowsWhenPublicLinksDisabledForGenericLinkShare(): void {
 		$this->shareManager->method('sharingDisabledForUser')->willReturn(false);
 		$this->shareManager->method('shareApiAllowLinks')->willReturn(false);
