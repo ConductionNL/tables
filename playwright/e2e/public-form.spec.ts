@@ -18,7 +18,7 @@ async function setPublicForms(request: APIRequestContext, enabled: boolean): Pro
 	})
 }
 
-async function createSharedForm(request: APIRequestContext, user: TestUser): Promise<{ token: string, tableId: number }> {
+async function createFormPage(request: APIRequestContext, user: TestUser): Promise<{ contextId: number, pageId: number, tableId: number }> {
 	const table = await ocsRequest(request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'public sign-ups' } })
 	const tableId = (await table.json()).id
 	const column = await ocsRequest(request, user, {
@@ -42,7 +42,11 @@ async function createSharedForm(request: APIRequestContext, user: TestUser): Pro
 			form: { steps: [{ title: 'About you', columns: [nameId] }], confirmation: 'Thanks for signing up.' },
 		},
 	})
-	const pageId = (await page.json()).ocs.data.id
+	return { contextId, pageId: (await page.json()).ocs.data.id, tableId }
+}
+
+async function createSharedForm(request: APIRequestContext, user: TestUser): Promise<{ token: string, tableId: number }> {
+	const { contextId, pageId, tableId } = await createFormPage(request, user)
 	const share = await ocsRequest(request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages/${pageId}/share?format=json`, data: {} })
 	return { token: (await share.json()).ocs.data.shareToken, tableId }
 }
@@ -83,4 +87,29 @@ test.describe('A form shared by link', () => {
 			expect(data[0].data[0].value).toBe('Ada Lovelace')
 		})
 	}
+
+	test('the owner makes the link from the form page and a visitor opens it', async ({ userPage: { page, user }, browser, baseURL }) => {
+		const { contextId, pageId } = await createFormPage(page.request, user)
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		await page.locator('[data-cy="formShareLinkCreate"]').click()
+		const url = page.locator('[data-cy="formShareLink"] input')
+		await expect(url).toHaveValue(/\/apps\/tables\/s\/[a-zA-Z0-9]{16}$/)
+
+		const visitor = await browser.newContext({ baseURL })
+		const form = await visitor.newPage()
+		await form.goto(await url.inputValue())
+		await expect(form.locator('[data-cy="Name"] input')).toBeVisible({ timeout: 30000 })
+		await visitor.close()
+	})
+
+	test('the owner is told when public forms are off', async ({ userPage: { page, user }, request }) => {
+		await setPublicForms(request, false)
+		const { contextId, pageId } = await createFormPage(page.request, user)
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		await page.locator('[data-cy="formShareLinkCreate"]').click()
+		await expect(page.locator('[data-cy="formShareLinkUnavailable"]')).toBeVisible()
+		await expect(page.locator('[data-cy="formShareLinkUrl"]')).toHaveCount(0)
+	})
 })
