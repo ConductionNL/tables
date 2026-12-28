@@ -18,9 +18,11 @@ use OCP\IAppConfig;
 use OCP\IGroup;
 use OCP\IGroupManager;
 use OCP\IUser;
+use OCP\IUserManager;
 use OCP\IUserSession;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Container\ContainerInterface;
 
 class AppPackageInstallerTest extends TestCase {
 	private const APP = 'tables_app_crm';
@@ -32,6 +34,7 @@ class AppPackageInstallerTest extends TestCase {
 	/** @var array<string, int|string> */
 	private array $config = [];
 	private AppPackageInstaller $installer;
+	private ?string $activeUser = null;
 
 	protected function setUp(): void {
 		$this->importService = $this->createMock(ManifestImportService::class);
@@ -51,7 +54,17 @@ class AppPackageInstallerTest extends TestCase {
 		$appConfig->method('deleteKey')->willReturnCallback(function (string $app, string $key): void {
 			unset($this->config[$app . '/' . $key]);
 		});
-		$this->installer = new AppPackageInstaller($this->importService, $appConfig, $this->groupManager, $this->userSession);
+		$userManager = $this->createMock(IUserManager::class);
+		$userManager->method('get')->willReturnCallback(fn (string $uid): IUser => $this->user($uid));
+		$container = $this->createMock(ContainerInterface::class);
+		$container->method('get')->with(ManifestImportService::class)->willReturnCallback(function (): ManifestImportService {
+			$this->assertNotNull($this->activeUser, 'The import service is resolved only once the owner is the active user.');
+			return $this->importService;
+		});
+		$this->userSession->method('setVolatileActiveUser')->willReturnCallback(function (?IUser $user): void {
+			$this->activeUser = $user?->getUID();
+		});
+		$this->installer = new AppPackageInstaller($container, $appConfig, $this->groupManager, $this->userSession, $userManager);
 	}
 
 	public function testInstallingFromTheCommandLineGivesTheApplicationToTheFirstAdmin(): void {
