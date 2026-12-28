@@ -471,8 +471,8 @@ class Row2Mapper {
 
 	/**
 	 * The condition that the row is inside the target view: in its table and matching its
-	 * filter. A view that does not exist, or that does not show the label column, holds no
-	 * row for the sort.
+	 * filter. A view that does not exist, that does not show the label column, or whose
+	 * filter is malformed, holds no row for the sort.
 	 *
 	 * @throws InternalError
 	 */
@@ -495,6 +495,11 @@ class Row2Mapper {
 			->from('tables_row_sleeves', 'sleeves')
 			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($view->getTableId(), IQueryBuilder::PARAM_INT)));
 		$filter = $view->getFilterArray();
+		// A malformed stored filter must never broaden access to a shared view.
+		if (!ColumnsHelper::areFilterValuesValid($filter)) {
+			$this->logger->warning('View {viewId} has an invalid filter and will return no rows', ['viewId' => $view->getId()]);
+			return $qb->expr()->isNull($rowIdColumn);
+		}
 		if ($filter !== []) {
 			$rowsInView->andWhere($this->getFilterCondition($qb, $filter, $userId));
 		}

@@ -328,6 +328,18 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		);
 	}
 
+	public function testATargetViewWithAMalformedFilterSortsEveryRowAsEmpty(): void {
+		$view = $this->views[self::TARGET_VIEW_ID];
+		$rankColumnId = $view->getFilterArray()[0][0]['columnId'];
+		// a list is only a valid value for contains-item; a malformed filter must hold no row
+		$view->setFilter(json_encode([[['columnId' => $rankColumnId, 'operator' => 'is-not-equal', 'value' => [9]]]]));
+
+		$this->assertSame(
+			['for bob', 'for alice', 'for nobody', 'for a deleted person', 'for carol', 'for the nameless'],
+			$this->listTasks('viewOwner'),
+		);
+	}
+
 	public function testWithoutALabelColumnARelationSortsByTheTargetRowId(): void {
 		$this->assertSame(
 			$this->withEmptyRows(['for alice', 'for bob', 'for carol', 'for the nameless', 'for a deleted person'], ['for nobody'], 'ASC'),
