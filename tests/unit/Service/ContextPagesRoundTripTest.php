@@ -26,6 +26,7 @@ use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\MenuTarget;
 use OCA\Tables\Model\TableScheme;
 use OCA\Tables\Model\WidgetInput;
@@ -255,6 +256,33 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertNotSame($formPageId, $importedForm['id']);
 		$formWidgets = array_values(array_filter($grid['widgets'], static fn (array $widget): bool => $widget['type'] === 'form'));
 		$this->assertSame([(string)$importedForm['id'], ''], array_map(static fn (array $widget): string => $widget['settings']['formPage'], $formWidgets));
+	}
+
+	public function testAFormPageIsImportedWithTheColumnsOfItsFormThatCameAlong(): void {
+		[$context, $relation] = $this->createContextWithGridPage();
+		$form = new Page();
+		$form->setContextId($context->getId());
+		$form->setPageType(Page::TYPE_FORM);
+		$form->setTitle('Log a call');
+		$form->setSlug('log-a-call');
+		$form->setNodeRelId($relation->getId());
+		$form->setFormConfig(FormConfig::createFromInputArray(['steps' => [['title' => 'Who', 'columns' => [11, 12]], ['title' => 'Gone', 'columns' => [13]]], 'confirmation' => 'Thanks'])->toJson());
+		$this->pageMapper->insert($form);
+		$exportedContext = $this->contextMapper->findById($context->getId(), self::OWNER);
+		$this->service->addFormsToPages([$exportedContext]);
+		$exported = json_decode(json_encode($exportedContext), true);
+		$exported['nodes'][$relation->getId()]['node_id'] = 4248;
+
+		$withColumns = $this->service->importContext($exported, self::OWNER, [4248 => 4248], [], [], [11 => 21, 12 => 22]);
+		$withoutTable = $this->service->importContext($exported, self::OWNER, [], [], [], [11 => 21, 12 => 22]);
+
+		$formOf = function (Context $imported): ?array {
+			$pages = array_filter($this->contextMapper->findById($imported->getId(), self::OWNER)->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_FORM);
+			$config = $this->pageMapper->findById((int)array_key_first($pages))->getFormConfig();
+			return $config === null ? null : json_decode($config, true);
+		};
+		$this->assertSame(['steps' => [['title' => 'Who', 'columns' => [21, 22]]], 'afterSubmit' => 'confirm', 'confirmation' => 'Thanks'], $formOf($withColumns));
+		$this->assertNull($formOf($withoutTable), 'a form page whose table did not come along has no form');
 	}
 
 	public function testAnUnknownIconIsDroppedOnImport(): void {

@@ -227,6 +227,32 @@ class PageMapper extends QBMapper {
 		}
 	}
 
+	/**
+	 * The form of each form page among `$pageIds` that has one.
+	 *
+	 * @param list<int> $pageIds
+	 * @return array<int, FormConfig> forms by page id
+	 * @throws Exception
+	 */
+	public function findFormsByPageIds(array $pageIds): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'form_config')
+			->from($this->table)
+			->where($qb->expr()->in('id', $qb->createParameter('chunk')))
+			->andWhere($qb->expr()->eq('page_type', $qb->createNamedParameter(Page::TYPE_FORM)))
+			->andWhere($qb->expr()->isNotNull('form_config'));
+		$forms = [];
+		foreach (array_chunk($pageIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('chunk', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$result = $qb->executeQuery();
+			while ($row = $result->fetch()) {
+				$forms[(int)$row['id']] = FormConfig::fromJson((string)$row['form_config']);
+			}
+			$result->closeCursor();
+		}
+		return $forms;
+	}
+
 	public function deleteByPageId(int $pageId): int {
 		$qb = $this->db->getQueryBuilder();
 
