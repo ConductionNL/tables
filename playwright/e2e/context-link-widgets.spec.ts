@@ -112,4 +112,28 @@ test.describe('Link widgets', () => {
 		await expect(list.getByRole('link', { name: 'The overview' })).toBeVisible({ timeout: 30000 })
 		await expect(list.getByRole('link', { name: 'The table' })).toHaveCount(0)
 	})
+
+	test('Quick links show their buttons and a tile opens what it links to', async ({ userPage: { page, user } }) => {
+		const app = await createApplication(page.request, user, 'tile view')
+		const saved = await savePage(page.request, user, app.contextId, app.pageId, [
+			{
+				type: 'quicklinks',
+				gridX: 0,
+				gridY: 0,
+				gridWidth: 6,
+				gridHeight: 1,
+				settings: { items: [{ label: 'Star', icon: 'star', link: { kind: 'page', target: app.targetSlug } }, { label: 'Web', icon: '', link: { kind: 'url', target: 'https://nextcloud.com' } }] },
+			},
+			{ type: 'tile', gridX: 6, gridY: 0, gridWidth: 3, gridHeight: 2, settings: { heading: 'Overview tile', text: 'Everything at a glance', icon: 'star', link: { kind: 'page', target: app.targetSlug } } },
+		])
+		expect(saved.ok()).toBe(true)
+
+		await page.goto(`/index.php/apps/tables/#/application/${app.contextId}/page/${app.pageId}`)
+		const quickLinks = page.getByRole('navigation', { name: 'Quick links' })
+		await expect(quickLinks.getByRole('link')).toHaveCount(2, { timeout: 30000 })
+		await expect(quickLinks.getByRole('link', { name: 'Web' })).toHaveAttribute('target', '_blank')
+
+		await page.getByRole('link', { name: /Overview tile/ }).click()
+		await expect(page).toHaveURL(new RegExp(`/application/${app.contextId}/page/${app.targetPageId}$`))
+	})
 })
