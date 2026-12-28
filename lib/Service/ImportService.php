@@ -28,6 +28,7 @@ use OCA\Tables\Vendor\PhpOffice\PhpSpreadsheet\Cell\Cell;
 use OCA\Tables\Vendor\PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use OCA\Tables\Vendor\PhpOffice\PhpSpreadsheet\Cell\DataType;
 use OCA\Tables\Vendor\PhpOffice\PhpSpreadsheet\IOFactory;
+use OCA\Tables\Vendor\PhpOffice\PhpSpreadsheet\RichText\RichText;
 use OCA\Tables\Vendor\PhpOffice\PhpSpreadsheet\Shared\Date;
 use OCA\Tables\Vendor\PhpOffice\PhpSpreadsheet\Worksheet\Row;
 use OCA\Tables\Vendor\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -237,7 +238,7 @@ class ImportService extends SuperService {
 			$cellIterator->setIterateOnlyExistingCells(false);
 
 			foreach ($cellIterator as $cell) {
-				$value = $cell->getValue();
+				$value = $this->getCellValue($cell);
 				// $cellIterator`s index is based on 1, not 0.
 				$colIndex = $cellIterator->getCurrentColumnIndex() - 1;
 				if (!array_key_exists($colIndex, $this->columns)) {
@@ -632,8 +633,8 @@ class ImportService extends SuperService {
 
 				if ($this->idColumnIndex !== null && $i === $this->idColumnIndex) {
 					// if this is the ID column, we need to get the ID from the cell
-					if ($cell && $cell->getValue() !== null) {
-						$rowId = $cell->getValue();
+					if ($cell && $this->getCellValue($cell) !== null) {
+						$rowId = $this->getCellValue($cell);
 					}
 					if ($rowId !== null && !is_numeric($rowId)) {
 						$this->logger->warning('ID column value is not numeric: ' . $rowId);
@@ -655,7 +656,7 @@ class ImportService extends SuperService {
 				$column = $this->columns[$i];
 
 				// if cell is empty
-				if (!$cell || $cell->getValue() === null) {
+				if (!$cell || $this->getCellValue($cell) === null) {
 					$this->logger->info('Cell is empty while fetching rows data for importing.');
 					if ($column->getMandatory()) {
 						$this->logger->warning('Mandatory column "' . $column->getTitle() . '" was not set');
@@ -666,7 +667,7 @@ class ImportService extends SuperService {
 					continue;
 				}
 
-				$value = $cell->getValue();
+				$value = $this->getCellValue($cell);
 				$hasData = $hasData || !empty($value);
 
 				if ($column->getType() === Column::TYPE_DATETIME) {
@@ -768,6 +769,14 @@ class ImportService extends SuperService {
 		}
 	}
 
+	/**
+	 * Cells stored as inline strings or rich text are read as RichText objects
+	 */
+	private function getCellValue(Cell $cell): mixed {
+		$value = $cell->getValue();
+		return $value instanceof RichText ? $value->getPlainText() : $value;
+	}
+
 	private function parseAndFormatDateTimeString(?string $value, string $format): string {
 		$dateTime = $this->valueToDateTimeImmutable($value);
 		return $dateTime?->format($format) ?: '';
@@ -798,8 +807,8 @@ class ImportService extends SuperService {
 		$this->columns = [];
 
 		foreach ($cellIterator as $cell) {
-			if ($cell && $cell->getValue() !== null && $cell->getValue() !== '') {
-				$title = $cell->getValue();
+			if ($cell && $this->getCellValue($cell) !== null && $this->getCellValue($cell) !== '') {
+				$title = $this->getCellValue($cell);
 				$titleRaw = $title;
 				$dataType = $this->parseColumnDataType($secondRowCellIterator->current());
 				$shouldImport = true;
@@ -893,7 +902,7 @@ class ImportService extends SuperService {
 
 	private function parseColumnDataType(Cell $cell): array {
 		$originDataType = $cell->getDataType();
-		$value = $cell->getValue();
+		$value = $this->getCellValue($cell);
 		$formattedValue = $cell->getFormattedValue();
 		$dataType = [
 			'type' => Column::TYPE_TEXT,
