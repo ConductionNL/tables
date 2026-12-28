@@ -134,11 +134,15 @@ export default {
 			if (!(target.columns ?? []).some(column => column.type === 'file')) {
 				return
 			}
+			if (Array.isArray(target.cells)) {
+				this.cells = target.cells
+				return
+			}
 			try {
-				const url = generateUrl('/apps/tables/api/1/rows/{rowId}', { rowId: target.rowId })
-				const row = (await axios.get(url)).data
+				const url = generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows/{rowId}', { tableId: target.tableId, rowId: target.rowId })
+				const row = (await axios.get(url)).data.ocs.data
 				if (this.target?.rowId === target.rowId) {
-					this.cells = row.data ?? []
+					this.cells = row?.data ?? []
 				}
 			} catch (e) {
 				// Without the row the files tab stays hidden

@@ -343,6 +343,8 @@ export default {
 				rowId: target.rowId,
 				title: this.detailRowTitle,
 				columns: this.getColumns(false, target.tableId),
+				// The row the page already shows, so the sidebar reads its file cells without a second request
+				cells: this.detailRow?.data ?? null,
 				context: this.activeContext,
 			})
 		},
