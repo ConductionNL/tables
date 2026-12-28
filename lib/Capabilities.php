@@ -8,6 +8,7 @@
 namespace OCA\Tables;
 
 use OCA\Tables\Helper\CircleHelper;
+use OCA\Tables\Service\AddressSearchService;
 use OCP\App\IAppManager;
 use OCP\Capabilities\ICapability;
 use OCP\IConfig;
@@ -24,6 +25,7 @@ class Capabilities implements ICapability {
 		private readonly LoggerInterface $logger,
 		private readonly IConfig $config,
 		private readonly CircleHelper $circleHelper,
+		private readonly AddressSearchService $addressSearchService,
 	) {
 	}
 
@@ -48,10 +50,11 @@ class Capabilities implements ICapability {
 					'2.0',
 					'2.1',
 				],
-				'features' => [
+				'features' => array_values(array_filter([
 					'favorite',
 					'archive',
-				],
+					$this->addressSearchService->isEnabled() ? 'address-search' : null,
+				])),
 				'isCirclesEnabled' => $this->circleHelper->isCirclesEnabled(),
 				'column_types' => [
 					'text-line',

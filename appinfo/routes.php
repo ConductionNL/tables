@@ -148,6 +148,7 @@ return [
 		['name' => 'ApiColumns#createUsergroupColumn', 'url' => '/api/2/columns/usergroup', 'verb' => 'POST'],
 		['name' => 'ApiColumns#createTagColumn', 'url' => '/api/2/columns/tag', 'verb' => 'POST'],
 
+		['name' => 'AddressSearch#search', 'url' => '/api/2/address-search', 'verb' => 'GET'],
 		['name' => 'ApiFavorite#create', 'url' => '/api/2/favorites/{nodeType}/{nodeId}', 'verb' => 'POST', 'requirements' => ['nodeType' => '(\d+)', 'nodeId' => '(\d+)']],
 		['name' => 'ApiFavorite#destroy', 'url' => '/api/2/favorites/{nodeType}/{nodeId}', 'verb' => 'DELETE', 'requirements' => ['nodeType' => '(\d+)', 'nodeId' => '(\d+)']],
 

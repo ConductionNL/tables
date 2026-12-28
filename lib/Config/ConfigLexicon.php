@@ -23,6 +23,7 @@ use OCP\Config\ValueType;
  */
 class ConfigLexicon implements ILexicon {
 	public const FEDERATION_ENABLED = 'federationEnabled';
+	public const ADDRESS_SEARCH_ENABLED = 'addressSearchEnabled';
 
 	#[\Override]
 	public function getStrictness(): Strictness {
@@ -33,6 +34,7 @@ class ConfigLexicon implements ILexicon {
 	public function getAppConfigs(): array {
 		return [
 			new Entry(self::FEDERATION_ENABLED, ValueType::BOOL, true, 'Enable or disable federated table sharing'),
+			new Entry(self::ADDRESS_SEARCH_ENABLED, ValueType::BOOL, false, 'Let location widgets look up an address; the typed address is sent to Nominatim'),
 		];
 	}
 
