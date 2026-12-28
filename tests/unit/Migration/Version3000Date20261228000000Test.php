@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Migration;
+
+use OC\DB\SchemaWrapper;
+use OC\Migration\NullOutput;
+use OCA\Tables\Migration\Version3000Date20261228000000;
+use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+
+/**
+ * The upgrade runs against the database.
+ */
+class Version3000Date20261228000000Test extends DatabaseTestCase {
+	private const OLD_APPLICATION = 991201;
+	private const BUILT_MENU = 991202;
+	private const NO_NODES = 991203;
+	private const CONTEXTS = [self::OLD_APPLICATION, self::BUILT_MENU, self::NO_NODES];
+
+	protected function tearDown(): void {
+		$pageIds = $this->ids('tables_contexts_page', 'context_id', self::CONTEXTS);
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->delete('tables_contexts_page_content')
+			->where($qb->expr()->in('page_id', $qb->createNamedParameter($pageIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->executeStatement();
+		foreach (['tables_contexts_page', 'tables_contexts_menu_item', 'tables_contexts_rel_context_node'] as $table) {
+			$qb = $this->connectionAdapter->getQueryBuilder();
+			$qb->delete($table)
+				->where($qb->expr()->in('context_id', $qb->createNamedParameter(self::CONTEXTS, IQueryBuilder::PARAM_INT_ARRAY)))
+				->executeStatement();
+		}
+		parent::tearDown();
+	}
+
+	public function testAnOldApplicationGetsItsNodesInStartPageOrderAndASecondRunChangesNothing(): void {
+		$startPage = $this->insertPage(self::OLD_APPLICATION, 'startpage');
+		$table = $this->insertRelation(self::OLD_APPLICATION, 0, 11);
+		$view = $this->insertRelation(self::OLD_APPLICATION, 1, 12);
+		$hidden = $this->insertRelation(self::OLD_APPLICATION, 0, 13);
+		$this->insertContent($startPage, $view, 0);
+		$this->insertContent($startPage, $table, 1);
+		$this->insertMenuItem(self::OLD_APPLICATION, null, $startPage);
+
+		$builtPage = $this->insertPage(self::BUILT_MENU, 'startpage');
+		$this->insertRelation(self::BUILT_MENU, 0, 21);
+		$this->insertMenuItem(self::BUILT_MENU, null, $builtPage);
+		$this->insertMenuItem(self::BUILT_MENU, 'Links', null);
+
+		$emptyPage = $this->insertPage(self::NO_NODES, 'startpage');
+		$this->insertMenuItem(self::NO_NODES, null, $emptyPage);
+
+		$migration = new Version3000Date20261228000000($this->connectionAdapter);
+		$migration->postSchemaChange(new NullOutput(), fn () => new SchemaWrapper($this->connection), []);
+
+		$expected = [
+			[self::OLD_APPLICATION, 0, $startPage, null, null],
+			[self::OLD_APPLICATION, 1, null, $view, null],
+			[self::OLD_APPLICATION, 2, null, $table, null],
+			[self::OLD_APPLICATION, 3, null, $hidden, null],
+			[self::BUILT_MENU, 0, $builtPage, null, null],
+			[self::BUILT_MENU, 0, null, null, 'Links'],
+			[self::NO_NODES, 0, $emptyPage, null, null],
+		];
+		$this->assertSame($expected, $this->menuItems());
+
+		$migration->postSchemaChange(new NullOutput(), fn () => new SchemaWrapper($this->connection), []);
+		$this->assertSame($expected, $this->menuItems());
+	}
+
+	private function insertPage(int $contextId, string $pageType): int {
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->insert('tables_contexts_page')
+			->values([
+				'context_id' => $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT),
+				'page_type' => $qb->createNamedParameter($pageType),
+			])
+			->executeStatement();
+		return $qb->getLastInsertId();
+	}
+
+	private function insertRelation(int $contextId, int $nodeType, int $nodeId): int {
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->insert('tables_contexts_rel_context_node')
+			->values([
+				'context_id' => $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT),
+				'node_type' => $qb->createNamedParameter($nodeType, IQueryBuilder::PARAM_INT),
+				'node_id' => $qb->createNamedParameter($nodeId, IQueryBuilder::PARAM_INT),
+				'permissions' => $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT),
+			])
+			->executeStatement();
+		return $qb->getLastInsertId();
+	}
+
+	private function insertContent(int $pageId, int $relationId, int $order): void {
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->insert('tables_contexts_page_content')
+			->values([
+				'page_id' => $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT),
+				'node_rel_id' => $qb->createNamedParameter($relationId, IQueryBuilder::PARAM_INT),
+				'order' => $qb->createNamedParameter($order, IQueryBuilder::PARAM_INT),
+			])
+			->executeStatement();
+	}
+
+	private function insertMenuItem(int $contextId, ?string $title, ?int $pageId): void {
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->insert('tables_contexts_menu_item')
+			->values([
+				'context_id' => $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT),
+				'title' => $qb->createNamedParameter($title),
+				'page_id' => $qb->createNamedParameter($pageId, $pageId === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
+			])
+			->executeStatement();
+	}
+
+	/**
+	 * @param list<int> $contextIds
+	 * @return list<int>
+	 */
+	private function ids(string $table, string $column, array $contextIds): array {
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->select('id')
+			->from($table)
+			->where($qb->expr()->in($column, $qb->createNamedParameter($contextIds, IQueryBuilder::PARAM_INT_ARRAY)));
+		$result = $qb->executeQuery();
+		$ids = array_map('intval', $result->fetchFirstColumn());
+		$result->closeCursor();
+		return $ids;
+	}
+
+	/**
+	 * @return list<array{int, int, ?int, ?int, ?string}> application, order, page, node relation and title of every item
+	 */
+	private function menuItems(): array {
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->select('context_id', 'order', 'page_id', 'node_rel_id', 'title')
+			->from('tables_contexts_menu_item')
+			->where($qb->expr()->in('context_id', $qb->createNamedParameter(self::CONTEXTS, IQueryBuilder::PARAM_INT_ARRAY)))
+			->orderBy('context_id')
+			->addOrderBy('order')
+			->addOrderBy('id');
+		$result = $qb->executeQuery();
+		$items = [];
+		while ($row = $result->fetchAssociative()) {
+			$items[] = [
+				(int)$row['context_id'],
+				(int)$row['order'],
+				$row['page_id'] === null ? null : (int)$row['page_id'],
+				$row['node_rel_id'] === null ? null : (int)$row['node_rel_id'],
+				$row['title'],
+			];
+		}
+		$result->closeCursor();
+		return $items;
+	}
+}
