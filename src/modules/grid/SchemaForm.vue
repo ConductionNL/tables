@@ -50,6 +50,18 @@
 				:placeholder="pageOptions(property).length === 0 ? t('tables', 'This application has no page of this kind yet') : undefined"
 				label="label"
 				@update:model-value="option => set(name, option?.value ?? '')" />
+			<NcSelect v-else-if="property.type === 'column'"
+				class="schema-form__input"
+				:model-value="columnOption(property, value(name))"
+				:input-label="property.title"
+				:required="!!property.required"
+				:options="columnOptions(property)"
+				:placeholder="columnOptions(property).length === 0 ? t('tables', 'Choose a page whose table has a column of this kind first') : undefined"
+				label="label"
+				@update:model-value="option => set(name, option?.value ?? '')" />
+			<p v-if="property.type === 'column' && property.hint" class="schema-form__hint">
+				{{ property.hint }}
+			</p>
 			<TabsEditor v-else-if="property.type === 'tabs'"
 				:model-value="value(name) ?? []"
 				:label="property.title"
@@ -63,6 +75,10 @@
 <script>
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
+import { mapState } from 'pinia'
+import { useTablesStore } from '../../store/store.js'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import TabsEditor from './TabsEditor.vue'
 
@@ -95,8 +111,64 @@ export default {
 		},
 	},
 	emits: ['update:modelValue'],
+	data() {
+		return {
+			// columns by table id, loaded when a column setting needs them
+			columnsByTable: {},
+		}
+	},
+	computed: {
+		...mapState(useTablesStore, ['activeContext']),
+	},
 	methods: {
 		t,
+		/**
+		 * @param {object} property a column property
+		 * @return {number|null} the id of the table behind the page the property names its column of
+		 */
+		columnTableId(property) {
+			const pageId = this.modelValue[property.ofPage]
+			const page = this.pages.find(candidate => String(candidate.id) === String(pageId))
+			const node = page?.node_rel_id ? this.activeContext?.nodes?.[page.node_rel_id] : null
+			return node && node.node_type === 0 ? node.node_id : null
+		},
+		/**
+		 * @param {object} property a column property
+		 * @return {Array<{value: string, label: string}>} the columns of the type it asks for
+		 */
+		columnOptions(property) {
+			const tableId = this.columnTableId(property)
+			if (tableId === null) {
+				return []
+			}
+			if (!(tableId in this.columnsByTable)) {
+				this.loadColumns(tableId)
+				return []
+			}
+			return this.columnsByTable[tableId]
+				.filter(column => !property.columnType || column.type === property.columnType)
+				.map(column => ({ value: String(column.id), label: column.title }))
+		},
+		/**
+		 * @param {object} property a column property
+		 * @param {string} value the stored column id
+		 * @return {object|null} the option of that column
+		 */
+		columnOption(property, value) {
+			return this.columnOptions(property).find(option => option.value === value) ?? null
+		},
+		/**
+		 * @param {number} tableId the table to load the columns of
+		 */
+		async loadColumns(tableId) {
+			this.columnsByTable[tableId] = []
+			try {
+				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/columns/table/{tableId}', { tableId }))
+				this.columnsByTable[tableId] = response.data.ocs.data
+			} catch (e) {
+				this.columnsByTable[tableId] = []
+			}
+		},
 		/**
 		 * @param {object} property a page property
 		 * @return {Array<{value: string, label: string}>} the pages of the type it asks for
@@ -155,6 +227,11 @@ export default {
 
 	&__input {
 		width: 100%;
+	}
+
+	&__hint {
+		color: var(--color-text-maxcontrast);
+		margin-top: var(--default-grid-baseline);
 	}
 }
 

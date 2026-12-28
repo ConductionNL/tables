@@ -8,7 +8,8 @@
 		<FormPage v-else-if="formPage"
 			:key="'form-widget-' + formPage.id"
 			:context="activeContext"
-			:page="formPage" />
+			:page="formPage"
+			:prefill="prefill" />
 		<NcEmptyContent v-else
 			:name="t('tables', 'No form chosen')"
 			:description="editable ? t('tables', 'Choose a form page of this application in the settings of this widget.') : t('tables', 'This form is not available.')" />
@@ -26,12 +27,16 @@ import { PAGE_TYPE_FORM } from '../gridLayout.js'
 /**
  * A form page of the same application, filled in on another page: each submit creates a row in
  * the table of that form, through the same route and permission check as the form page itself.
+ * With a link column, on a detail page, each new row is linked to the row the page is open on.
  */
 export default {
 	name: 'FormWidget',
 	components: {
 		FormPage,
 		NcEmptyContent,
+	},
+	inject: {
+		gridDetailRow: { default: () => () => null },
 	},
 	props: {
 		settings: {
@@ -51,6 +56,11 @@ export default {
 	},
 	computed: {
 		...mapState(useTablesStore, ['activeContext']),
+		// On a detail page, the link column of a quick log form gets the open row
+		prefill() {
+			const row = this.gridDetailRow()
+			return this.settings.linkColumn && row ? { [this.settings.linkColumn]: row.rowId } : {}
+		},
 		// The chosen page as the application lists it, only while it is a form page
 		listedPage() {
 			const page = this.activeContext?.pages?.[this.settings.formPage]
