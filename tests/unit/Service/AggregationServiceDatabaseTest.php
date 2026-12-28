@@ -118,7 +118,7 @@ class AggregationServiceDatabaseTest extends DatabaseTestCase {
 	 */
 	public function testCountSumAndAverageMatchTheRowsOfTheListing(array $filter, ?string $search): void {
 		$target = $this->target($filter, $search);
-		$rows = $this->mapper->findAll(array_keys($target->columns), $this->tableId, null, null, $target->filter ?: null, null, 'user1', $target->search ?: null);
+		$rows = $this->mapper->findAll(array_keys($target->columns), $this->tableId, null, null, $target->filter ?: null, null, 'user1', search: $target->search ?: null);
 		$amounts = array_values(array_filter(array_map(fn (Row2 $row): mixed => $this->getCellValue($row, $this->columns['amount']->getId()), $rows), static fn (mixed $amount): bool => $amount !== '' && $amount !== null));
 
 		$value = $this->service->value($target, [$this->columns['amount']]);
