@@ -17,7 +17,6 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Service\AggregationService;
-use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCA\Tables\Vendor\GraphQL\Error\UserError;
 use OCA\Tables\Vendor\GraphQL\Type\Definition\EnumType;
@@ -138,7 +137,7 @@ class SchemaBuilder {
 		usort($columns, static fn (Column $a, Column $b): int => $a->getId() <=> $b->getId());
 		$named = [];
 		foreach ($columns as $column) {
-			$name = RowObjectInputConverter::nameOf($column);
+			$name = $column->objectShapeName();
 			$ownDefault = 'column_' . $column->getId();
 			if (!$this->isValidName($name) || in_array($name, self::RESERVED_ENUM_VALUES, true) || isset(self::META_TIMES[$name]) || isset($named[$name])
 				|| ($name !== $ownDefault && TechnicalNameValidator::isDefaultName($name, 'column_'))) {
