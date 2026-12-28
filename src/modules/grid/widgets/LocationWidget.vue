@@ -22,6 +22,24 @@
 			</div>
 		</dl>
 		<form v-if="editing" class="location-widget__form" data-cy="locationWidgetForm" @submit.prevent="save">
+			<div v-if="addressSearchEnabled" class="location-widget__search">
+				<NcTextField v-model="address"
+					:label="t('tables', 'Address')"
+					:helper-text="searchMessage"
+					:error="searchFailed"
+					data-cy="locationWidgetAddress"
+					@keydown.enter.prevent="searchAddress" />
+				<NcButton :disabled="searching || address.trim() === ''" data-cy="locationWidgetSearch" @click="searchAddress">
+					{{ t('tables', 'Search address') }}
+				</NcButton>
+				<ul v-if="places.length > 0" class="location-widget__places" data-cy="locationWidgetPlaces">
+					<li v-for="(place, index) in places" :key="index">
+						<NcButton variant="tertiary" wide @click="choosePlace(place)">
+							{{ place.label || place.latitude + ', ' + place.longitude }}
+						</NcButton>
+					</li>
+				</ul>
+			</div>
 			<NcTextField v-model="draft.latitude"
 				type="number"
 				step="any"
@@ -60,6 +78,9 @@
 <script>
 import { NcButton, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
+import axios from '@nextcloud/axios'
+import { getCapabilities } from '@nextcloud/capabilities'
+import { generateOcsUrl } from '@nextcloud/router'
 import { mapActions, mapState } from 'pinia'
 import { useDataStore } from '../../../store/data.js'
 import { useTablesStore } from '../../../store/store.js'
@@ -114,6 +135,11 @@ export default {
 			editing: false,
 			saving: false,
 			draft: { latitude: '', longitude: '' },
+			address: '',
+			places: [],
+			searching: false,
+			searchMessage: '',
+			searchFailed: false,
 		}
 	},
 	computed: {
@@ -130,6 +156,10 @@ export default {
 				return true
 			}
 			return this.canUpdateData(this.getTable(tableId))
+		},
+		// An admin turns the address search on, because it sends the typed address to a third party
+		addressSearchEnabled() {
+			return (getCapabilities()?.tables?.features ?? []).includes('address-search')
 		},
 		draftInvalid() {
 			return toCoordinate(this.draft.latitude, 90) === null || toCoordinate(this.draft.longitude, 180) === null
@@ -165,11 +195,39 @@ export default {
 		t,
 		...mapActions(useDataStore, ['loadRowFromBE', 'updateRow']),
 		startEditing() {
+			this.address = ''
+			this.places = []
+			this.searchMessage = ''
+			this.searchFailed = false
 			this.draft = {
 				latitude: this.point ? String(this.point.latitude) : '',
 				longitude: this.point ? String(this.point.longitude) : '',
 			}
 			this.editing = true
+		},
+		async searchAddress() {
+			if (this.searching || this.address.trim() === '') {
+				return
+			}
+			this.searching = true
+			this.searchFailed = false
+			this.searchMessage = ''
+			try {
+				const response = await axios.get(generateOcsUrl('apps/tables/api/2/address-search'), { params: { address: this.address } })
+				this.places = response.data.ocs.data
+				if (this.places.length === 0) {
+					this.searchMessage = t('tables', 'No place found for this address')
+				}
+			} catch (e) {
+				this.places = []
+				this.searchFailed = true
+				this.searchMessage = e?.response?.data?.ocs?.data?.message ?? t('tables', 'The address search is not available')
+			}
+			this.searching = false
+		},
+		choosePlace(place) {
+			this.draft = { latitude: String(place.latitude), longitude: String(place.longitude) }
+			this.places = []
 		},
 		async save() {
 			if (this.draftInvalid || !this.target) {
@@ -237,6 +295,17 @@ export default {
 	&__form {
 		display: grid;
 		gap: calc(2 * var(--default-grid-baseline));
+	}
+
+	&__search {
+		display: grid;
+		gap: calc(2 * var(--default-grid-baseline));
+	}
+
+	&__places {
+		list-style: none;
+		margin: 0;
+		padding: 0;
 	}
 
 	&__actions {
