@@ -31,7 +31,7 @@
             2
         ],
         "active": false,
-        "last_contact": "2026-10-16T14:30:00+02:00",
+        "last_contact": "2026-10-16T14:30:00",
         "since": "2026-01-01",
         "call_at": "09:30",
         "owner": [
@@ -62,17 +62,25 @@
         "postcode": null,
         "bsn": null,
         "revenue": null,
-        "employees": null,
+        "employees": 1,
         "rating": null,
         "progress": null,
-        "status": null,
-        "sectors": [],
+        "status": 1,
+        "sectors": [
+            2
+        ],
         "active": true,
         "last_contact": null,
         "since": null,
         "call_at": null,
-        "owner": [],
+        "owner": [
+            {
+                "id": "alice",
+                "type": 0,
+                "displayName": "alice"
+            }
+        ],
         "contact": null,
-        "nickname": null
+        "nickname": "none"
     }
 ]
