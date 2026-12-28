@@ -14,6 +14,9 @@
 				{{ t('tables', 'Fill in again') }}
 			</NcButton>
 		</div>
+		<NcNoteCard v-else-if="!canSubmit" type="info" data-cy="formPageNoCreate">
+			{{ t('tables', 'You can read this application, but you may not add rows to the table of this form.') }}
+		</NcNoteCard>
 		<form v-else
 			ref="form"
 			class="form-page__form"
@@ -69,12 +72,14 @@ import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import { showError } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
-import { mapActions } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 import Check from 'vue-material-design-icons/Check.vue'
 import ColumnFormComponent from '../main/partials/ColumnFormComponent.vue'
 import rowHelper from '../../shared/components/ncTable/mixins/rowHelper.js'
 import { useDataStore } from '../../store/data.js'
-import { NODE_TYPE_TABLE } from '../../shared/constants.ts'
+import permissionsMixin from '../../shared/components/ncTable/mixins/permissionsMixin.js'
+import { useTablesStore } from '../../store/store.js'
+import { NODE_TYPE_TABLE, PERMISSION_CREATE } from '../../shared/constants.ts'
 
 export default {
 	name: 'FormPage',
@@ -85,7 +90,7 @@ export default {
 		NcEmptyContent,
 		NcNoteCard,
 	},
-	mixins: [rowHelper],
+	mixins: [rowHelper, permissionsMixin],
 	props: {
 		context: {
 			type: Object,
@@ -119,6 +124,20 @@ export default {
 		}
 	},
 	computed: {
+		...mapState(useTablesStore, ['getTable']),
+		// A form shared by link is checked by the server alone; in an application the node
+		// grants create, or the reader may create rows in the table itself
+		canSubmit() {
+			if (this.shareToken || !this.tableId) {
+				return true
+			}
+			const node = this.context.nodes?.[this.page.nodeRelId]
+			if (node && (parseInt(node.permissions) & PERMISSION_CREATE) !== 0) {
+				return true
+			}
+			const table = this.getTable(this.tableId)
+			return !!table && this.canCreateRowInElement(table)
+		},
 		// The table the form creates rows in, through the node it is bound to
 		tableId() {
 			const node = this.context.nodes?.[this.page.nodeRelId]
