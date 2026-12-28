@@ -44,6 +44,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setParentId(?int $value): void
  * @method getParentTab(): ?string
  * @method setParentTab(?string $value): void
+ * @method getStyle(): ?string
+ * @method setStyle(?string $value): void
  */
 class Widget extends Entity {
 	/** Non-ASCII text and slashes are stored as written, so limits count the text itself. */
@@ -62,6 +64,7 @@ class Widget extends Entity {
 	protected ?int $nodeRelId = null;
 	protected ?int $parentId = null;
 	protected ?string $parentTab = null;
+	protected ?string $style = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
