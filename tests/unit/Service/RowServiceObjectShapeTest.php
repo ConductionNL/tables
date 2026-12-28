@@ -43,6 +43,7 @@ use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IConfig;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -212,9 +213,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider multiSelectionThatIsNotAList
-	 */
+	#[DataProvider('multiSelectionThatIsNotAList')]
 	public function testMultiSelectionThatIsNotAListIsReported(mixed $skills): void {
 		$this->assertArrayHasKey('skills', $this->errorsOfCreating(['name' => 'Zed', 'skills' => $skills]));
 	}
@@ -401,9 +400,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider mandatoryRelation
-	 */
+	#[DataProvider('mandatoryRelation')]
 	public function testWriteBackOfADeletedMandatoryRelationTargetKeepsTheRelation(bool $mandatoryInTable, bool $mandatoryInView): void {
 		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Gone']));
 		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Ida', 'mentor' => $target->getId()]));
@@ -457,9 +454,9 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider missingCheckboxes
 	 * @param list<string> $readOnlyNames
 	 */
+	#[DataProvider('missingCheckboxes')]
 	public function testMissingCheckboxIsWrittenBackThroughAViewAsItsDefault(array $readOnlyNames, ?string $default, bool $expected): void {
 		$this->columnsByName['is_available']->setSelectionDefault($default);
 		$this->useView($readOnlyNames);
@@ -475,9 +472,9 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider missingCheckboxes
 	 * @param list<string> $readOnlyNames
 	 */
+	#[DataProvider('missingCheckboxes')]
 	public function testMissingCheckboxWrittenAsTheOppositeOfItsDefaultIsAChange(array $readOnlyNames, ?string $default, bool $expected): void {
 		$this->columnsByName['is_available']->setSelectionDefault($default);
 		$this->useView($readOnlyNames);
@@ -550,9 +547,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider checkboxesOnCreate
-	 */
+	#[DataProvider('checkboxesOnCreate')]
 	public function testACheckboxGivenOnCreateIsStoredAlsoWhenItIsTheDefault(?string $default, ?bool $given, ?string $stored): void {
 		$this->columnsByName['is_available']->setSelectionDefault($default);
 
@@ -587,9 +582,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		return $cases;
 	}
 
-	/**
-	 * @dataProvider emptyLists
-	 */
+	#[DataProvider('emptyLists')]
 	public function testAListColumnWrittenEmptyIsReadAsAnEmptyList(string $name, ?array $empty, bool $isObject, array $filled): void {
 		$input = fn (mixed $value): RowObjectInput|RowDataInput => $isObject
 			? new RowObjectInput(['name' => 'Una', $name => $value])
@@ -754,9 +747,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider staleValue
-	 */
+	#[DataProvider('staleValue')]
 	public function testAStaleValueOfAReadOnlyColumnIsWrittenBackUnchanged(string $technicalName, mixed $stored, mixed $read): void {
 		$rowId = $this->storeRow(['name' => 'Stan', $technicalName => $stored]);
 		$this->columnsByName['age']->setNumberMax(150.0);
@@ -772,9 +763,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->assertSame($storedBefore, $this->storedValue($rowId, $technicalName));
 	}
 
-	/**
-	 * @dataProvider staleValue
-	 */
+	#[DataProvider('staleValue')]
 	public function testAStaleValueOfAWritableColumnIsWrittenBackUnchanged(string $technicalName, mixed $stored): void {
 		$rowId = $this->storeRow(['name' => 'Stan', $technicalName => $stored]);
 		$this->columnsByName['age']->setNumberMax(150.0);

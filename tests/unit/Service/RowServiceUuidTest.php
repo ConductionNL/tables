@@ -27,6 +27,7 @@ use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
 use OCP\EventDispatcher\IEventDispatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -52,7 +53,7 @@ class RowServiceUuidTest extends TestCase {
 		return $row;
 	}
 
-	/** @dataProvider archiveIdentities */
+	#[DataProvider('archiveIdentities')]
 	public function testArchiveIdentityGoesThroughSleeveInsertionBoundary(mixed $uuid, ?string $expected, bool $includeUuid = true): void {
 		$table = new Table();
 		$table->setId(5);
