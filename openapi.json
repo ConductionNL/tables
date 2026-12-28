@@ -2089,7 +2089,8 @@
                             "enum",
                             "tabs",
                             "column",
-                            "filter"
+                            "filter",
+                            "table"
                         ]
                     },
                     "title": {
@@ -2140,6 +2141,30 @@
                     },
                     "title": {
                         "type": "string"
+                    }
+                }
+            },
+            "WidgetTextTable": {
+                "type": "object",
+                "required": [
+                    "headers",
+                    "rows"
+                ],
+                "properties": {
+                    "headers": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
                     }
                 }
             },
@@ -2220,6 +2245,9 @@
                                 }
                             }
                         }
+                    },
+                    {
+                        "$ref": "#/components/schemas/WidgetTextTable"
                     }
                 ]
             }

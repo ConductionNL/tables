@@ -1888,7 +1888,7 @@ export type components = {
         };
         readonly WidgetSettingSchema: {
             /** @enum {string} */
-            readonly type: "string" | "text" | "enum" | "tabs" | "column" | "filter";
+            readonly type: "string" | "text" | "enum" | "tabs" | "column" | "filter" | "table";
             readonly title: string;
             readonly default: components["schemas"]["WidgetValue"];
             readonly options?: readonly {
@@ -1903,6 +1903,10 @@ export type components = {
         readonly WidgetTab: {
             readonly key: string;
             readonly title: string;
+        };
+        readonly WidgetTextTable: {
+            readonly headers: readonly string[];
+            readonly rows: readonly (readonly string[])[];
         };
         readonly WidgetType: {
             readonly type: string;
@@ -1921,7 +1925,7 @@ export type components = {
             readonly columnId: number;
             readonly operator: string;
             readonly value: Record<string, never>;
-        }[])[]) | null;
+        }[])[] | components["schemas"]["WidgetTextTable"]) | null;
     };
     responses: never;
     parameters: never;

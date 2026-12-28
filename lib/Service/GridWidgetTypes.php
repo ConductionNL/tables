@@ -49,6 +49,11 @@ class GridWidgetTypes {
 	/** Bytes of the settings as stored JSON. */
 	public const SETTINGS_MAX_BYTES = 60000;
 
+	/** Columns, rows and characters per cell of a small table in a widget's settings. */
+	public const TEXT_TABLE_MAX_COLUMNS = 10;
+	public const TEXT_TABLE_MAX_ROWS = 50;
+	public const TEXT_TABLE_CELL_MAX_LENGTH = 500;
+
 	/** @var array<string, TablesWidgetType>|null */
 	private ?array $types = null;
 
@@ -233,6 +238,7 @@ class GridWidgetTypes {
 		return match ($property['type']) {
 			'column' => $this->sanitizeColumn($label, $value, $property['required'] ?? false),
 			'filter' => $this->sanitizeFilter($label, $value),
+			'table' => $this->sanitizeTextTable($label, $value, $property['required'] ?? false),
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
@@ -328,6 +334,58 @@ class GridWidgetTypes {
 			throw new BadRequestError('Widget setting ' . $label . ' holds an invalid condition: ' . $e->getMessage());
 		}
 		return $filter;
+	}
+
+	/**
+	 * A small table of text: a title per column and rows of one text per column.
+	 * Titles are trimmed and needed; cells may be empty.
+	 *
+	 * @return array{headers: list<string>, rows: list<list<string>>}
+	 * @throws BadRequestError
+	 */
+	private function sanitizeTextTable(string $label, mixed $value, bool $isRequired): array {
+		$value ??= ['headers' => [], 'rows' => []];
+		if (!is_array($value) || array_diff(array_keys($value), ['headers', 'rows']) !== []) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be a table of headers and rows.');
+		}
+		$headers = $value['headers'] ?? [];
+		$rows = $value['rows'] ?? [];
+		if (!is_array($headers) || !array_is_list($headers) || !is_array($rows) || !array_is_list($rows)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must have a list of headers and a list of rows.');
+		}
+		if ($isRequired && $headers === []) {
+			throw new BadRequestError('Widget setting ' . $label . ' needs at least one column.');
+		}
+		if (count($headers) > self::TEXT_TABLE_MAX_COLUMNS || count($rows) > self::TEXT_TABLE_MAX_ROWS) {
+			throw new BadRequestError('Widget setting ' . $label . ' holds at most ' . self::TEXT_TABLE_MAX_COLUMNS . ' columns and ' . self::TEXT_TABLE_MAX_ROWS . ' rows.');
+		}
+		if ($headers === [] && $rows !== []) {
+			throw new BadRequestError('Widget setting ' . $label . ' has rows but no columns.');
+		}
+		$titles = [];
+		foreach ($headers as $position => $header) {
+			$title = is_string($header) ? TextHelper::trim($header) : '';
+			if ($title === '' || mb_strlen($title) > TextHelper::TITLE_MAX_LENGTH) {
+				throw new BadRequestError('Column ' . $position . ' of widget setting ' . $label . ' needs a title of at most ' . TextHelper::TITLE_MAX_LENGTH . ' characters.');
+			}
+			$titles[] = $title;
+		}
+		$cleanRows = [];
+		foreach ($rows as $rowIndex => $row) {
+			if (!is_array($row) || !array_is_list($row) || count($row) !== count($titles)) {
+				throw new BadRequestError('Row ' . $rowIndex . ' of widget setting ' . $label . ' must hold one text per column.');
+			}
+			$cells = [];
+			foreach ($row as $cell) {
+				$cell ??= '';
+				if (!is_string($cell) || mb_strlen($cell) > self::TEXT_TABLE_CELL_MAX_LENGTH) {
+					throw new BadRequestError('Row ' . $rowIndex . ' of widget setting ' . $label . ' holds a cell that is not a text of at most ' . self::TEXT_TABLE_CELL_MAX_LENGTH . ' characters.');
+				}
+				$cells[] = $cell;
+			}
+			$cleanRows[] = $cells;
+		}
+		return ['headers' => $titles, 'rows' => $cleanRows];
 	}
 
 	/**

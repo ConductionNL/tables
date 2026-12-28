@@ -383,4 +383,50 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectException(BadRequestError::class);
 		$this->sanitizeFilter($value);
 	}
+
+	private function sanitizeTextTable(mixed $value, bool $isRequired = false): mixed {
+		$method = new \ReflectionMethod(GridWidgetTypes::class, 'sanitizeValue');
+		return $method->invoke($this->types, 'text.table', ['type' => 'table', 'title' => 'Table', 'default' => null, 'required' => $isRequired], $value);
+	}
+
+	public function testATextTableKeepsItsCellsAndTrimsItsColumnTitles(): void {
+		$this->assertSame(
+			['headers' => ['Day', 'Opening hours'], 'rows' => [['Monday', ' 9 to 17 '], ['Sunday', '']]],
+			$this->sanitizeTextTable(['headers' => [' Day ', "Opening hours\u{00A0}"], 'rows' => [['Monday', ' 9 to 17 '], ['Sunday', null]]]),
+		);
+	}
+
+	public function testAnEmptyTextTableHasNoColumnsAndNoRows(): void {
+		$this->assertSame(['headers' => [], 'rows' => []], $this->sanitizeTextTable(null));
+		$this->assertSame(['headers' => [], 'rows' => []], $this->sanitizeTextTable(['headers' => []]));
+	}
+
+	public function testARequiredTextTableNeedsAColumn(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('needs at least one column');
+		$this->sanitizeTextTable(null, true);
+	}
+
+	/** @return array<string, array{0: mixed, 1: string}> */
+	public static function invalidTextTables(): array {
+		return [
+			'not an object' => ['a|b', 'must be a table of headers and rows'],
+			'an unknown part' => [['headers' => ['A'], 'rows' => [], 'style' => 'x'], 'must be a table of headers and rows'],
+			'headers not a list' => [['headers' => ['a' => 'A'], 'rows' => []], 'a list of headers and a list of rows'],
+			'a column without a title' => [['headers' => ['A', ' '], 'rows' => []], 'Column 1 of widget setting text.table needs a title'],
+			'rows without columns' => [['headers' => [], 'rows' => [[]]], 'has rows but no columns'],
+			'a row of the wrong width' => [['headers' => ['A', 'B'], 'rows' => [['a']]], 'Row 0 of widget setting text.table must hold one text per column'],
+			'a cell that is not text' => [['headers' => ['A'], 'rows' => [[3]]], 'holds a cell that is not a text'],
+			'a cell too long' => [['headers' => ['A'], 'rows' => [[str_repeat('a', GridWidgetTypes::TEXT_TABLE_CELL_MAX_LENGTH + 1)]]], 'holds a cell that is not a text'],
+			'too many columns' => [['headers' => array_fill(0, GridWidgetTypes::TEXT_TABLE_MAX_COLUMNS + 1, 'A'), 'rows' => []], 'holds at most'],
+			'too many rows' => [['headers' => ['A'], 'rows' => array_fill(0, GridWidgetTypes::TEXT_TABLE_MAX_ROWS + 1, ['a'])], 'holds at most'],
+		];
+	}
+
+	/** @dataProvider invalidTextTables */
+	public function testAnInvalidTextTableIsRefused(mixed $value, string $message): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($message);
+		$this->sanitizeTextTable($value);
+	}
 }
