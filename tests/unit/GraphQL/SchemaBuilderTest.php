@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\GraphQL;
 
+use DateTimeZone;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Constants\AggregateOrder;
 use OCA\Tables\Db\Column;
@@ -93,6 +94,7 @@ class SchemaBuilderTest extends TestCase {
 		$this->assertSame(['amount'], $this->enumValues($schema, 'orders_NumberColumn'));
 		$this->assertSame(['amount', 'ordered', 'clock'], $this->enumValues($schema, 'orders_RangeColumn'));
 		$this->assertSame(['status', 'amount', 'ordered', 'tags', 'clock'], $this->enumValues($schema, 'orders_GroupColumn'));
+		$this->assertSame(['ordered', 'createdAt', 'updatedAt'], $this->enumValues($schema, 'orders_TimeColumn'));
 	}
 
 	public function testATableWithoutNumbersHasNoSum(): void {
@@ -170,6 +172,34 @@ class SchemaBuilderTest extends TestCase {
 		$result = GraphQL::executeQuery($this->schema(), '{ orders { distinct(column: tags) { value count } } }')->toArray();
 
 		$this->assertSame([['value' => 'x', 'count' => 3]], $result['data']['orders']['distinct']);
+	}
+
+	public function testTimeseriesUsesTheTimezoneOfTheUserOrTheOneAskedFor(): void {
+		$target = $this->target();
+		$timezone = new DateTimeZone('Europe/Amsterdam');
+		$this->aggregationService->method('resolveTarget')->willReturn($target);
+		$this->aggregationService->expects($this->once())->method('timezoneFor')->with('user1', 'Europe/Amsterdam')->willReturn($timezone);
+		$this->aggregationService->expects($this->once())
+			->method('timeseries')
+			->with($target, Column::TYPE_META_CREATED_AT, 'WEEK', $timezone, '2026-01-01', null, [$this->columns['amount']])
+			->willReturn([['start' => '2025-12-29', 'end' => '2026-01-05', 'rows' => 0, 'columns' => [12 => ['count' => 0, 'sum' => null, 'min' => null, 'max' => null]]]]);
+
+		$result = GraphQL::executeQuery($this->schema(), '{ orders { timeseries(column: createdAt, interval: WEEK, timezone: "Europe/Amsterdam", from: "2026-01-01") { start end count sum(column: amount) } } }')->toArray();
+
+		$this->assertSame([['start' => '2025-12-29', 'end' => '2026-01-05', 'count' => 0, 'sum' => null]], $result['data']['orders']['timeseries']);
+	}
+
+	public function testAFailingTimeseriesLeavesTheOtherAggregatesTheirData(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->target());
+		$this->aggregationService->method('timezoneFor')->willThrowException(new BadRequestError('Mars/Olympus is no IANA timezone.'));
+		$this->aggregationService->method('value')->willReturn(['rows' => 4, 'columns' => []]);
+
+		$result = GraphQL::executeQuery($this->schema(), '{ orders { bad: timeseries(column: createdAt, interval: DAY, timezone: "Mars/Olympus") { count } good: value { count } } }')->toArray();
+
+		$this->assertSame(['orders' => ['bad' => null, 'good' => ['count' => 4]]], $result['data']);
+		$this->assertCount(1, $result['errors']);
+		$this->assertSame('Mars/Olympus is no IANA timezone.', $result['errors'][0]['message']);
+		$this->assertSame(['orders', 'bad'], $result['errors'][0]['path']);
 	}
 
 	public function testABadRequestIsAnErrorWithItsMessageAndPath(): void {
