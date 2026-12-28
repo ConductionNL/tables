@@ -68,6 +68,7 @@ test.describe('A form shared by link', () => {
 			const form = await visitor.newPage()
 			await form.goto(`/index.php/apps/tables/s/${token}`)
 			await expect(form.locator('[data-cy="formPage"] form')).toBeVisible({ timeout: 30000 })
+			await expect(form.getByRole('heading', { level: 1, name: 'Sign up' })).toBeVisible()
 
 			await form.locator('[data-cy="formPageSubmit"]').click()
 			await expect(form.getByText('"Name" should not be empty')).toBeVisible()

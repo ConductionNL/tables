@@ -5,11 +5,18 @@
 <template>
 	<div class="public-table-element" data-cy="publicTableElement">
 		<div class="content-wrapper">
-			<FormPage v-if="publicForm"
-				:context="{ nodes: {} }"
-				:page="publicFormPage"
-				:share-token="tokenToUse"
-				:preset-columns="publicForm.columns" />
+			<div v-if="publicForm" class="public-form">
+				<h1 class="public-form__title" data-cy="publicFormTitle">
+					{{ publicForm.title }}
+				</h1>
+				<p v-if="publicForm.description" class="public-form__description">
+					{{ publicForm.description }}
+				</p>
+				<FormPage :context="{ nodes: {} }"
+					:page="publicFormPage"
+					:share-token="tokenToUse"
+					:preset-columns="publicForm.columns" />
+			</div>
 			<PublicMainWrapper v-else-if="tokenToUse" :token="tokenToUse" />
 		</div>
 	</div>
@@ -72,6 +79,27 @@ export default {
 
 	:deep(.tables-list__table) {
 		margin-top: 0;
+	}
+}
+
+.public-form {
+	max-width: 720px;
+	width: 100%;
+	margin-inline: auto;
+
+	&__title,
+	&__description {
+		padding-inline: calc(2 * var(--default-grid-baseline));
+	}
+
+	&__title {
+		margin-block: calc(var(--default-grid-baseline) * 6) calc(var(--default-grid-baseline) * 2);
+		font-size: 1.8em;
+		font-weight: bold;
+	}
+
+	&__description {
+		color: var(--color-text-maxcontrast);
 	}
 }
 
