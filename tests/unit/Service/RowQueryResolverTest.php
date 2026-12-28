@@ -476,7 +476,7 @@ class RowQueryResolverTest extends TestCase {
 			'contains on a number array' => [['scores' => ['contains' => '3']]],
 			'a number that is no number' => [['scores' => 'many']],
 			'a date that is no date' => [['days' => ['is-greater-than' => 'soon']]],
-			'a date and time with a T' => [['stamps' => '2026-01-01T10:00']],
+			'a date and time with an offset' => [['stamps' => '2026-01-01T10:00+02:00']],
 			'a time with seconds' => [['times' => '10:00:30']],
 			'an item of a date array that is no date' => [['days' => ['contains-item' => 'tomorrow']]],
 		];
