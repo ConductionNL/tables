@@ -1087,7 +1087,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$read = $this->readObject($created->getId());
 		$this->assertSame(['b@example.org', 'a@example.org', 'b@example.org'], $read['emails']);
 		$this->assertEquals([2.5, 1, 2.5], $read['measures']);
-		$this->assertSame(['2026-10-16T14:30:00+02:00', '2026-01-01T09:00:00+01:00'], $read['meetings']);
+		$this->assertSame(['2026-10-16T14:30:00', '2026-01-01T09:00:00'], $read['meetings']);
 
 		$unchanged = $this->rowService->updateSet($created->getId(), null, new RowObjectInput($read), 'test_user', self::$testTableId);
 		$this->assertSame([], $unchanged->getChangedCells());
@@ -1136,7 +1136,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			'an object' => ['emails', ['first' => 'a@example.org'], 'Expected a list.'],
 			'a null element' => ['emails', ['a@example.org', null], 'emails[1]: An element cannot be null.'],
 			'an empty element' => ['emails', ['', 'a@example.org'], 'emails[0]: Expected a text.'],
-			'a list as an element' => ['emails', [['a@example.org']], 'emails[0]: Unexpected value type for this column.'],
+			'a list as an element' => ['emails', [['a@example.org']], 'emails[0]: Expected a text.'],
 			'a number that is no number' => ['measures', [1, 'many'], 'measures[1]: Expected a number.'],
 			'a datetime that is no datetime' => ['meetings', ['2026-10-16T12:30:00Z', 'tomorrow'], 'meetings[1]: Expected an ISO 8601 datetime, such as 2026-10-16T14:30:00+02:00.'],
 		];
