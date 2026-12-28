@@ -107,6 +107,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$menuItemMapper,
 			$this->menuService,
+			$this->createMock(\OCA\Tables\Db\LinkMapper::class),
 		);
 	}
 

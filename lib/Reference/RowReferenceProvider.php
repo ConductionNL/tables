@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Reference;
+
+use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Link\RowTitle;
+use OCA\Tables\Link\TablesUrl;
+use OCA\Tables\Service\RowService;
+use OCA\Tables\Service\TableService;
+use OCP\Collaboration\Reference\IReference;
+use OCP\Collaboration\Reference\IReferenceProvider;
+use OCP\Collaboration\Reference\Reference;
+use OCP\IL10N;
+use OCP\IURLGenerator;
+use Throwable;
+
+/**
+ * A link to a row (under its table, a view or an application page) renders as the row's
+ * title and its table, for a user who may read the row. Anyone else gets no
+ * preview, so the row's content is never shown to them.
+ */
+class RowReferenceProvider implements IReferenceProvider {
+	public const RICH_OBJECT_TYPE = Application::APP_ID . '_row';
+
+	public function __construct(
+		private IURLGenerator $urlGenerator,
+		private RowService $rowService,
+		private TableService $tableService,
+		private IL10N $l10n,
+		private TablesUrl $tablesUrl,
+		private ?string $userId,
+	) {
+	}
+
+	public function matchReference(string $referenceText): bool {
+		return $this->rowIdFromLink($referenceText) !== null;
+	}
+
+	public function resolveReference(string $referenceText): ?IReference {
+		$rowId = $this->rowIdFromLink($referenceText);
+		if ($rowId === null || $this->userId === null) {
+			return null;
+		}
+		try {
+			$row = $this->rowService->find($rowId);
+			$table = $this->tableService->find((int)$row->getTableId(), true, $this->userId);
+		} catch (Throwable) {
+			return null;
+		}
+
+		$title = RowTitle::of($row) ?? $this->l10n->t('Row %s', [(string)$rowId]);
+		$tableTitle = trim(($table->getEmoji() ? $table->getEmoji() . ' ' : '') . $table->getTitle());
+
+		$reference = new Reference($referenceText);
+		$reference->setTitle($title);
+		$reference->setDescription($tableTitle);
+		$reference->setUrl($referenceText);
+		$reference->setImageUrl($this->urlGenerator->getAbsoluteURL(
+			$this->urlGenerator->imagePath(Application::APP_ID, 'app-dark.svg')
+		));
+		$reference->setRichObject(self::RICH_OBJECT_TYPE, [
+			'id' => $rowId,
+			'tableId' => (int)$row->getTableId(),
+			'title' => $title,
+			'tableTitle' => $tableTitle,
+			'link' => $referenceText,
+			'lastEditAt' => $row->getLastEditAt(),
+		]);
+		return $reference;
+	}
+
+	public function getCachePrefix(string $referenceId): string {
+		return (string)($this->rowIdFromLink($referenceId) ?? $referenceId);
+	}
+
+	/**
+	 * Per user: whether the preview shows depends on who reads it.
+	 */
+	public function getCacheKey(string $referenceId): ?string {
+		return $this->userId ?? '';
+	}
+
+	public function rowIdFromLink(string $url): ?int {
+		return $this->tablesUrl->rowId($url);
+	}
+}

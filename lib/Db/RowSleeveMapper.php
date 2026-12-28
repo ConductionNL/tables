@@ -155,6 +155,24 @@ class RowSleeveMapper extends QBMapper {
 	 * @return int Effected rows
 	 * @throws Exception
 	 */
+	/**
+	 * @return list<int> the ids of every row of a table
+	 * @throws Exception
+	 */
+	public function findIdsForTable(int $tableId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')
+			->from($this->tableName)
+			->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
+		$result = $qb->executeQuery();
+		$ids = [];
+		while (($id = $result->fetchOne()) !== false) {
+			$ids[] = (int)$id;
+		}
+		$result->closeCursor();
+		return $ids;
+	}
+
 	public function deleteAllForTable(int $tableId): int {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->tableName)
