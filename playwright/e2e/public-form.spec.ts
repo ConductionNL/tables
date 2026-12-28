@@ -97,10 +97,19 @@ test.describe('A form shared by link', () => {
 		const url = page.locator('[data-cy="formShareLink"] input')
 		await expect(url).toHaveValue(/\/apps\/tables\/s\/[a-zA-Z0-9]{16}$/)
 
+		const link = await url.inputValue()
+
 		const visitor = await browser.newContext({ baseURL })
 		const form = await visitor.newPage()
-		await form.goto(await url.inputValue())
+		await form.goto(link)
 		await expect(form.locator('[data-cy="Name"] input')).toBeVisible({ timeout: 30000 })
+
+		await page.reload()
+		await expect(page.locator('[data-cy="formShareLinkItem"]')).toHaveCount(1)
+		await page.locator('[data-cy="formShareLinkDelete"]').click()
+		await expect(page.locator('[data-cy="formShareLinkItem"]')).toHaveCount(0)
+		const gone = await form.goto(link)
+		expect(gone?.status()).toBe(404)
 		await visitor.close()
 	})
 
