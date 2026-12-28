@@ -305,7 +305,7 @@ class SearchIndexServiceTest extends DatabaseTestCase {
 		if ($criteria['matchesNothing']) {
 			return [];
 		}
-		$rows = $this->mapper->findAll(array_values($this->columnIds), $this->tableId, null, null, $criteria['filter'] ?: null, null, 'user1', $criteria['search']);
+		$rows = $this->mapper->findAll(array_values($this->columnIds), $this->tableId, null, null, $criteria['filter'] ?: null, null, 'user1', search: $criteria['search']);
 		$names = array_flip($this->rowIds);
 		$found = array_map(static fn ($row): string => $names[$row->getId()], $rows);
 		sort($found);
@@ -343,7 +343,7 @@ class SearchIndexServiceTest extends DatabaseTestCase {
 		if ($tokens === null) {
 			return [];
 		}
-		$rows = $this->mapper->findAll(array_values($this->columnIds), $this->tableId, null, null, null, null, 'user1', new RowSearch($tokens, array_values($this->columnIds)));
+		$rows = $this->mapper->findAll(array_values($this->columnIds), $this->tableId, null, null, null, null, 'user1', search: new RowSearch($tokens, array_values($this->columnIds)));
 		$names = array_flip($this->rowIds);
 		return array_map(static fn ($row): string => $names[$row->getId()], $rows);
 	}
