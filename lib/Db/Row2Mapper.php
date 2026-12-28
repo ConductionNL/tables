@@ -1096,7 +1096,7 @@ class Row2Mapper {
 	 * @throws InternalError
 	 */
 	public function findIdsInView(array $rowIds, View $view, string $userId): array {
-		return $this->findIdsAmong($rowIds, $view->getTableId(), $view->getFilterArray(), $userId);
+		return $this->findIdsAmong($rowIds, $view->getTableId(), $view->getFilterArray(), $userId, $view->getId());
 	}
 
 	/**
@@ -1112,10 +1112,11 @@ class Row2Mapper {
 
 	/**
 	 * @param int[] $rowIds
+	 * @param int|null $viewId the view the filter belongs to, to log an invalid stored filter
 	 * @return list<int>
 	 * @throws InternalError
 	 */
-	private function findIdsAmong(array $rowIds, int $tableId, array $filter, string $userId): array {
+	private function findIdsAmong(array $rowIds, int $tableId, array $filter, string $userId, ?int $viewId = null): array {
 		if ($rowIds === []) {
 			return [];
 		}
@@ -1125,12 +1126,12 @@ class Row2Mapper {
 			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->in('sleeves.id', $qb->createParameter('chunk')));
 		if ($filter) {
-			$this->addFilterToQuery($qb, $filter, $userId);
+			$this->addFilterToQuery($qb, $filter, $userId, $viewId);
 		}
 
 		$foundIds = [];
 		try {
-			foreach (array_chunk(array_values(array_unique($rowIds)), self::DB_CHUNK_SIZE) as $chunk) {
+			foreach (array_chunk(array_values(array_unique($rowIds)), Application::MAX_IN_PARAMETERS) as $chunk) {
 				$qb->setParameter('chunk', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 				$result = $qb->executeQuery();
 				$chunkIds = [];
