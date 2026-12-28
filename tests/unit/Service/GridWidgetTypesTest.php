@@ -320,4 +320,11 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectExceptionMessage('Widget setting chart.column must be the id of a column.');
 		$this->sanitizeColumn($value);
 	}
+
+	public function testTheCurrentTypesHaveNoColumnSettingsAndAnUnknownTypeHasNone(): void {
+		foreach (array_keys($this->types->all()) as $type) {
+			$this->assertSame([], $this->types->columnSettings($type));
+		}
+		$this->assertSame([], $this->types->columnSettings('no-such-type'));
+	}
 }

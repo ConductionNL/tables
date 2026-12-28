@@ -158,6 +158,26 @@ class GridWidgetTypes {
 	}
 
 	/**
+	 * The names of the settings of a widget type that hold a column of its source.
+	 *
+	 * @return list<string>
+	 */
+	public function columnSettings(string $type): array {
+		try {
+			$settings = $this->get($type)['settings'];
+		} catch (BadRequestError) {
+			return [];
+		}
+		$names = [];
+		foreach ($settings as $name => $property) {
+			if ($property['type'] === 'column') {
+				$names[] = (string)$name;
+			}
+		}
+		return $names;
+	}
+
+	/**
 	 * Checks the settings of a widget against the schema of its type and returns them
 	 * with defaults filled in and unknown settings dropped. Stored as JSON they take at
 	 * most {@see self::SETTINGS_MAX_BYTES} bytes.
