@@ -147,7 +147,7 @@ class GridWidgetTypes {
 				'defaultHeight' => 8,
 				'hasSource' => false,
 				'settings' => [
-					'formPage' => ['type' => 'page', 'title' => $this->l10n->t('Form page'), 'default' => '', 'required' => true, 'pageType' => Page::TYPE_FORM],
+					'formPage' => ['type' => 'page', 'title' => $this->l10n->t('Form page'), 'default' => '', 'pageType' => Page::TYPE_FORM],
 				],
 			],
 		];

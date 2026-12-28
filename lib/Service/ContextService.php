@@ -1245,6 +1245,12 @@ class ContextService {
 		if (is_string($widgetArr['type'] ?? null) && !($this->gridWidgetTypes->all()[$widgetArr['type']]['hasSource'] ?? true)) {
 			$widgetArr['source'] = null;
 		}
+		// an exported page id names a page of the exporting instance, so the widget asks for its page again
+		if (is_string($widgetArr['type'] ?? null) && is_array($widgetArr['settings'] ?? null)) {
+			foreach ($this->gridWidgetTypes->pageSettingNames($widgetArr['type']) as $name) {
+				$widgetArr['settings'][$name] = '';
+			}
+		}
 		return $widgetArr;
 	}
 

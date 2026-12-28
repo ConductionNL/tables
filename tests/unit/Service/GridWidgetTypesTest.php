@@ -51,6 +51,7 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame('form', $form['settings']['formPage']['pageType']);
 		$this->assertSame(['formPage' => '42'], $this->types->sanitizeSettings('form', ['formPage' => '42']));
 		$this->assertSame(['formPage' => '7'], $this->types->sanitizeSettings('form', ['formPage' => 7]));
+		$this->assertSame(['formPage' => ''], $this->types->sanitizeSettings('form', null), 'a form widget without its page asks for one');
 		$this->assertSame([['pageId' => 42, 'pageType' => 'form']], $this->types->pageReferences('form', ['formPage' => '42']));
 		$this->assertSame([], $this->types->pageReferences('header', ['heading' => '42']));
 		$this->assertSame(['formPage'], $this->types->pageSettingNames('form'));
@@ -60,8 +61,6 @@ class GridWidgetTypesTest extends TestCase {
 
 	public static function invalidFormPages(): array {
 		return [
-			'missing' => [null],
-			'empty' => [''],
 			'zero' => ['0'],
 			'negative' => [-3],
 			'not digits' => ['12a'],
