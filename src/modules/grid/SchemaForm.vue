@@ -109,6 +109,11 @@ export default {
 			type: Array,
 			default: () => [],
 		},
+		// The table of the page the widget is on, for column settings without a page of their own
+		ownTableId: {
+			type: Number,
+			default: null,
+		},
 	},
 	emits: ['update:modelValue'],
 	data() {
@@ -127,6 +132,9 @@ export default {
 		 * @return {number|null} the id of the table behind the page the property names its column of
 		 */
 		columnTableId(property) {
+			if (!property.ofPage) {
+				return this.ownTableId
+			}
 			const pageId = this.modelValue[property.ofPage]
 			const page = this.pages.find(candidate => String(candidate.id) === String(pageId))
 			const node = page?.node_rel_id ? this.activeContext?.nodes?.[page.node_rel_id] : null

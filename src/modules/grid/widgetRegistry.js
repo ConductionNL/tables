@@ -9,6 +9,7 @@ import TablesWidget from './widgets/TablesWidget.vue'
 import TabsWidget from './widgets/TabsWidget.vue'
 import RowWidget from './widgets/RowWidget.vue'
 import FormWidget from './widgets/FormWidget.vue'
+import LocationWidget from './widgets/LocationWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -17,6 +18,7 @@ export const WIDGET_TYPE_TABLES = 'tables'
 export const WIDGET_TYPE_TABS = 'tabs'
 export const WIDGET_TYPE_ROW = 'row'
 export const WIDGET_TYPE_FORM = 'form'
+export const WIDGET_TYPE_LOCATION = 'location'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -31,6 +33,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_TABS]: TabsWidget,
 	[WIDGET_TYPE_ROW]: RowWidget,
 	[WIDGET_TYPE_FORM]: FormWidget,
+	[WIDGET_TYPE_LOCATION]: LocationWidget,
 }
 
 /**

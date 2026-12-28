@@ -80,7 +80,8 @@
 			<SchemaForm v-if="widgetType"
 				v-model="settings"
 				:properties="widgetType.settings"
-				:pages="applicationPages" />
+				:pages="applicationPages"
+				:own-table-id="pageTableId" />
 
 			<p v-if="missingFields.length > 0" class="add-widget__hint" data-cy="addWidgetMissing">
 				{{ t('tables', 'Still needed: {fields}', { fields: missingFields.join(', ') }, undefined, { escape: false, sanitize: false }) }}
@@ -103,7 +104,7 @@ import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
 import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, contextPages, defaultSettings, findWidgetType, isMissingSetting, trimText } from '../grid/gridLayout.js'
-import { WIDGET_TYPE_ROW, WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
+import { WIDGET_TYPE_LOCATION, WIDGET_TYPE_ROW, WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
 /**
  * Collects the type, title, icon, description and settings of a widget; the settings form comes from the
@@ -147,6 +148,11 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+		// The table a detail page is open on, for settings that name its columns
+		pageTableId: {
+			type: Number,
+			default: null,
+		},
 	},
 	emits: ['close', 'submit'],
 	data() {
@@ -171,7 +177,7 @@ export default {
 			return this.widgetTypes
 				.filter(widgetType => getWidgetComponent(widgetType.type) !== null)
 				.filter(widgetType => this.allowTabs || widgetType.type !== WIDGET_TYPE_TABS)
-				.filter(widgetType => this.allowRow || widgetType.type !== WIDGET_TYPE_ROW)
+				.filter(widgetType => this.allowRow || (widgetType.type !== WIDGET_TYPE_ROW && widgetType.type !== WIDGET_TYPE_LOCATION))
 				.map(widgetType => ({ id: widgetType.type, label: widgetType.title }))
 		},
 		widgetType() {

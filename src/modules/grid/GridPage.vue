@@ -91,6 +91,7 @@
 			:nodes="context.nodes"
 			:allow-tabs="targetTab === null"
 			:allow-row="page.pageType === 'detail'"
+			:page-table-id="pageTableId"
 			@close="closeAddWidget"
 			@submit="onWidgetSubmit" />
 	</div>
@@ -234,6 +235,11 @@ export default {
 		}
 	},
 	computed: {
+		// The table a detail page is open on, through the node it is bound to
+		pageTableId() {
+			const node = this.page.nodeRelId ? this.context.nodes?.[this.page.nodeRelId] : null
+			return node && parseInt(node.node_type) === 0 ? parseInt(node.node_id) : null
+		},
 		...mapState(useTablesStore, ['widgetTypes', 'views']),
 		title() {
 			return pageTitle(this.page)
