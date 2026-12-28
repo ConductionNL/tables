@@ -144,4 +144,28 @@ test.describe('A form shared by link', () => {
 		const owned = await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows` })
 		expect((await owned.json())[0].data[0].value).toBe('Grace Hopper')
 	})
+
+	test('the form editor names a field that keeps a form off public links', async ({ userPage: { page, user } }) => {
+		const table = await ocsRequest(page.request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'link fields' } })
+		const tableId = (await table.json()).id
+		await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`, data: { title: 'Website', type: 'text', subtype: 'link', mandatory: false } })
+		const context = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `${API}/contexts?format=json`,
+			data: { name: 'link intake', iconName: 'equalizer', description: '', nodes: [{ id: tableId, type: 0, permissions: 15 }] },
+		})
+		const contextId = (await context.json()).ocs.data.id
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}`)
+		await page.locator('[data-cy="contextPageAdd"]').click()
+		const dialog = page.locator('[data-cy="contextPageForm"]')
+		await dialog.locator('[data-cy="contextPageTypeForm"]').click()
+		await dialog.locator('[data-cy="contextPageTable"] input').click()
+		await page.getByRole('listbox').getByRole('option').first().click()
+		await expect(dialog.locator('[data-cy="formNotPublic"]')).toHaveCount(0)
+		await dialog.locator('[data-cy="formStep0"] .vs__search').click()
+		await page.getByRole('listbox').getByRole('option').filter({ hasText: /Website/ }).click()
+		await page.keyboard.press('Escape')
+		await expect(dialog.locator('[data-cy="formNotPublic"]')).toContainText('Website')
+	})
 })

@@ -34,6 +34,9 @@
 			<NcNoteCard v-if="missingMandatory.length > 0" type="warning" data-cy="formMissingMandatory">
 				{{ t('tables', 'Add the mandatory fields to a step, or no one can submit the form: {fields}', { fields: missingMandatory.join(', ') }) }}
 			</NcNoteCard>
+			<NcNoteCard v-if="notPublic.length > 0" type="info" data-cy="formNotPublic">
+				{{ t('tables', 'A form with these fields cannot be shared by link with people without an account: {fields}', { fields: notPublic.join(', ') }) }}
+			</NcNoteCard>
 			<NcButton variant="secondary" data-cy="formStepAdd" @click="addStep">
 				<template #icon>
 					<Plus :size="20" />
@@ -63,6 +66,9 @@ import { mapActions } from 'pinia'
 import DeleteOutline from 'vue-material-design-icons/DeleteOutline.vue'
 import Plus from 'vue-material-design-icons/Plus.vue'
 import { useDataStore } from '../../store/data.js'
+import { ColumnTypes } from '../../shared/components/ncTable/mixins/columnHandler.js'
+
+const NOT_PUBLIC_TYPES = [ColumnTypes.Relation, ColumnTypes.Usergroup, ColumnTypes.TextLink]
 
 let nextKey = 0
 
@@ -111,6 +117,14 @@ export default {
 		missingMandatory() {
 			const listed = new Set(this.value.steps.flatMap(step => step.columns))
 			return this.columns.filter(column => column.id >= 0 && column.mandatory && !listed.has(column.id)).map(column => column.title)
+		},
+		// Titles of the chosen columns a visitor cannot fill: relations, links and users or groups point at data a visitor may not see
+		notPublic() {
+			const listed = new Set(this.value.steps.flatMap(step => step.columns))
+			return this.columns
+				.filter(column => listed.has(column.id))
+				.filter(column => NOT_PUBLIC_TYPES.includes(column.type))
+				.map(column => column.title)
 		},
 		options() {
 			return this.columns.filter(column => column.id >= 0).map(column => ({ id: column.id, label: column.title }))
