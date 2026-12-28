@@ -12,10 +12,10 @@ namespace OCA\Tables\JsonSchema;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\Table;
+use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\RelationTargetService;
-use OCA\Tables\Service\RowObjectInputConverter;
 use OCP\DB\Exception;
 
 /**
@@ -68,7 +68,7 @@ class TableSchemaExporter {
 	public function export(Table $table, array $columns, string $schemaUrl, array $relationTargets = [], array $children = []): array {
 		$object = $this->objectSchema($columns, $relationTargets, $children);
 		// the row's metadata, which the object shape adds to every row of the table
-		$object['properties'] = (object)[RowObjectInputConverter::SELF_KEY => self::selfProperty(), ...(array)$object['properties']];
+		$object['properties'] = (object)[RowObjectInput::SELF_KEY => self::selfProperty(), ...(array)$object['properties']];
 
 		$schema = [
 			'$schema' => self::SCHEMA_DIALECT,
@@ -123,7 +123,7 @@ class TableSchemaExporter {
 		$properties = [];
 		$required = [];
 		foreach ($columns as $column) {
-			$name = RowObjectInputConverter::nameOf($column);
+			$name = $column->objectShapeName();
 			$property = $this->property($column, $relationTargets[$column->getId()] ?? null, $children[$column->getId()] ?? null);
 			if ($column->getMandatory()) {
 				$required[] = $name;
