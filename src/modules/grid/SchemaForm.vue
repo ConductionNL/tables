@@ -54,6 +54,11 @@
 				:label="property.title"
 				:required="!!property.required"
 				@update:model-value="column => set(name, column)" />
+			<WidgetFilterEditor v-else-if="property.type === 'filter'"
+				:target="sourceTarget"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				@update:model-value="filter => set(name, filter)" />
 		</div>
 	</div>
 </template>
@@ -63,6 +68,7 @@ import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import ColumnPicker from './ColumnPicker.vue'
 import TabsEditor from './TabsEditor.vue'
+import WidgetFilterEditor from './WidgetFilterEditor.vue'
 
 /**
  * Renders the settings form of a widget from the schema of its type, so a
@@ -77,6 +83,7 @@ export default {
 		NcTextField,
 		SelectOptionLabel,
 		TabsEditor,
+		WidgetFilterEditor,
 	},
 	props: {
 		properties: {
@@ -94,6 +101,11 @@ export default {
 		},
 		nodeRelId: {
 			type: Number,
+			default: null,
+		},
+		// The widget's source as { type: 'table' | 'view', id }, for a filter setting
+		sourceTarget: {
+			type: Object,
 			default: null,
 		},
 	},

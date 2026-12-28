@@ -81,7 +81,8 @@
 				v-model="settings"
 				:properties="widgetType.settings"
 				:context-id="contextId"
-				:node-rel-id="hasSource ? nodeRelId : null" />
+				:node-rel-id="hasSource ? nodeRelId : null"
+				:source-target="hasSource && nodeRelId !== null ? nodeTarget(nodes[nodeRelId]) : null" />
 
 			<p v-if="missingFields.length > 0" class="add-widget__hint" data-cy="addWidgetMissing">
 				{{ t('tables', 'Still needed: {fields}', { fields: missingFields.join(', ') }, undefined, { escape: false, sanitize: false }) }}
@@ -103,7 +104,7 @@ import SchemaForm from '../grid/SchemaForm.vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, defaultSettings, findWidgetType, isMissingSetting, trimText } from '../grid/gridLayout.js'
+import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, defaultSettings, findWidgetType, isMissingSetting, nodeTarget, trimText } from '../grid/gridLayout.js'
 import { WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
 /**
@@ -221,6 +222,7 @@ export default {
 		},
 	},
 	methods: {
+		nodeTarget,
 		...mapActions(useTablesStore, ['loadWidgetTypes']),
 		/**
 		 * Fills the form for a new widget, or with the widget being configured. A widget being
