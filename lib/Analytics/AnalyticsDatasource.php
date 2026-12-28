@@ -252,6 +252,7 @@ class AnalyticsDatasource implements IDatasource {
 
 	private function formatValue(Column $column, mixed $value): mixed {
 		return match ($column->getType()) {
+			Column::TYPE_TAG => implode(', ', array_column(is_array($value) ? $value : [], 'name')),
 			Column::TYPE_SELECTION => $this->formatSelectionValue($column, $value),
 			Column::TYPE_RELATION => $this->formatRelationValue($column, $value),
 			Column::TYPE_TEXT => $this->formatTextValue($column, $value),

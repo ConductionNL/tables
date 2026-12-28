@@ -10,6 +10,7 @@ namespace OCA\Tables\Controller;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\RowCellTagMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -29,6 +30,7 @@ use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
+use OCP\Server;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -46,6 +48,9 @@ class PublicRowOCSController extends AOCSController {
 	) {
 		parent::__construct($request, $logger, $l, '');
 		$this->rowService->setPublicContext();
+		// tags are shown and checked as for no user, as the row service treats the request; the
+		// row mapper looks its cell mappers up in the server container, so this is the same one
+		Server::get(RowCellTagMapper::class)->setPublicContext();
 	}
 
 	/**

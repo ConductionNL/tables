@@ -200,6 +200,7 @@ class RowObjectInputConverter {
 			$column->getType() === Column::TYPE_NUMBER => $this->number($column, $value),
 			$column->getType() === Column::TYPE_RELATION => $this->relation($value),
 			$column->getType() === Column::TYPE_USERGROUP => $this->usergroups($value),
+			$column->getType() === Column::TYPE_TAG => $this->tags($value),
 			$column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === Column::SUBTYPE_SELECTION_CHECK => $this->check($value),
 			$column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === Column::SUBTYPE_MULTI => $this->selectionList($value),
 			$column->getType() === Column::TYPE_TEXT => $this->text($value),
@@ -363,6 +364,21 @@ class RowObjectInputConverter {
 			$entries[] = ['id' => $entry['id'], 'type' => $entry['type']];
 		}
 		return ['value' => $entries, 'error' => null];
+	}
+
+	/**
+	 * @return array{value: ?list<int>, error: ?string}
+	 */
+	private function tags(mixed $value): array {
+		if (!is_array($value) || !array_is_list($value)) {
+			return ['value' => null, 'error' => 'Expected a list of tag ids.'];
+		}
+		foreach ($value as $tagId) {
+			if (!is_int($tagId) || $tagId <= 0) {
+				return ['value' => null, 'error' => 'Expected a list of tag ids.'];
+			}
+		}
+		return ['value' => $value, 'error' => null];
 	}
 
 	/**
