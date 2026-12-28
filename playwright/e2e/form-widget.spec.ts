@@ -5,14 +5,15 @@
 
 import { type APIRequestContext } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
-import { ocsRequest, type TestUser } from '../support/api'
+import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
+import { login } from '../support/login'
 
 const API = '/ocs/v2.php/apps/tables/api/2'
 
 /**
  * An application with a table, a form page on it and a grid page that shows that form as a widget.
  */
-async function createFormWidget(request: APIRequestContext, user: TestUser): Promise<{ contextId: number, gridPageId: number, tableId: number }> {
+async function createFormWidget(request: APIRequestContext, user: TestUser, nodePermissions = 15): Promise<{ contextId: number, gridPageId: number, formPageId: number, tableId: number }> {
 	const table = await ocsRequest(request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'calls' } })
 	const tableId = (await table.json()).id
 	const column = await ocsRequest(request, user, {
@@ -24,7 +25,7 @@ async function createFormWidget(request: APIRequestContext, user: TestUser): Pro
 	const context = await ocsRequest(request, user, {
 		method: 'POST',
 		url: `${API}/contexts?format=json`,
-		data: { name: 'front desk', iconName: 'equalizer', description: '', nodes: [{ id: tableId, type: 0, permissions: 15 }] },
+		data: { name: 'front desk', iconName: 'equalizer', description: '', nodes: [{ id: tableId, type: 0, permissions: nodePermissions }] },
 	})
 	const { id: contextId, nodes } = (await context.json()).ocs.data
 	const formPage = await ocsRequest(request, user, {
@@ -48,7 +49,7 @@ async function createFormWidget(request: APIRequestContext, user: TestUser): Pro
 		},
 	})
 	expect(saved.status()).toBe(200)
-	return { contextId, gridPageId, tableId }
+	return { contextId, gridPageId, formPageId, tableId }
 }
 
 test.describe('A form widget on a grid page', () => {
@@ -90,5 +91,30 @@ test.describe('A form widget on a grid page', () => {
 				widgets: [{ type: 'form', title: null, gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 8, settings: { formPage: String(otherFormId) } }],
 			},
 		})).rejects.toThrow(/is not a form page of the application/)
+	})
+
+	test('a reader who may not add rows sees a notice instead of the form', async ({ userPage: { page, user }, browser, baseURL, request }) => {
+		const sharee = await createRandomUser(request)
+		const { contextId, gridPageId, formPageId } = await createFormWidget(page.request, user, 1)
+		await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: '/index.php/apps/tables/api/1/shares',
+			data: { nodeId: contextId, nodeType: 'context', receiver: sharee.userId, receiverType: 'user', permissionRead: true, displayMode: 2 },
+		})
+
+		const shareeContext = await browser.newContext({ baseURL })
+		const shareePage = await shareeContext.newPage()
+		await login(shareePage, sharee)
+
+		await shareePage.goto(`/index.php/apps/tables/#/application/${contextId}/page/${gridPageId}`)
+		const widget = shareePage.locator('[data-cy="formWidget"]')
+		await expect(widget.locator('[data-cy="formPageNoCreate"]')).toBeVisible({ timeout: 30000 })
+		await expect(widget.locator('[data-cy="formPageSubmit"]')).toHaveCount(0)
+
+		await shareePage.goto(`/index.php/apps/tables/#/application/${contextId}/page/${formPageId}`)
+		await expect(shareePage.locator('[data-cy="formPageNoCreate"]')).toBeVisible({ timeout: 30000 })
+		await expect(shareePage.locator('[data-cy="formPageSubmit"]')).toHaveCount(0)
+
+		await shareeContext.close()
 	})
 })
