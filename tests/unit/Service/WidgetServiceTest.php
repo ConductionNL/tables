@@ -158,6 +158,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 				'source' => null,
 				'parentId' => null,
 				'parentTab' => null,
+				'style' => null,
 			],
 			[
 				'id' => $data->getId(),
@@ -173,6 +174,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 				'source' => ['nodeRelId' => $this->rel(31)],
 				'parentId' => null,
 				'parentTab' => null,
+				'style' => null,
 			],
 		], json_decode(json_encode($byPage[$this->page]), true));
 	}

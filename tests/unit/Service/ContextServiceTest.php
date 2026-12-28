@@ -1454,8 +1454,10 @@ final class ContextServiceTest extends TestCase {
 		});
 		$synced = [];
 		$widgetsOf = static fn (array $widgets): array => array_map(static fn (WidgetInput $widget): array => [$widget->type, $widget->title, $widget->nodeRelId], $widgets);
-		$this->widgetService->method('syncPage')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, $widgetsOf): array {
+		$styles = [];
+		$this->widgetService->method('syncPage')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, &$styles, $widgetsOf): array {
 			$synced[$pageId] = $widgetsOf($widgets);
+			$styles[$pageId] = array_map(static fn (WidgetInput $widget): ?array => $widget->style?->jsonSerialize(), $widgets);
 			return [];
 		});
 		$this->widgetService->method('insertAll')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, $widgetsOf): array {
@@ -1469,10 +1471,10 @@ final class ContextServiceTest extends TestCase {
 		$text = static fn (?string $title): array => ['type' => 'text', 'title' => $title, 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => 'Hi']];
 
 		$this->service->importScheme(7, 'Intake', 'star', '', [], ['addTables' => [], 'modifyTables' => []], 'user-1', null, [
-			['page_type' => Page::TYPE_STARTPAGE, 'slug' => 'dashboard', 'title' => 'Home', 'icon' => 'star', 'widgets' => [$text('On the start page')]],
+			['page_type' => Page::TYPE_STARTPAGE, 'slug' => 'dashboard', 'title' => 'Home', 'icon' => 'star', 'widgets' => [['style' => ['background' => 'primary']] + $text('On the start page')]],
 			['page_type' => Page::TYPE_STARTPAGE, 'title' => 'Second start'],
 			['page_type' => Page::TYPE_GRID, 'slug' => 'overview', 'title' => 'Overview', 'icon' => 'star', 'widgets' => [
-				['id' => '12', 'icon' => 'no-such-icon'] + $text('Kept'),
+				['id' => '12', 'icon' => 'no-such-icon', 'style' => ['background' => '#123456']] + $text('Kept'),
 				['type' => 'data', 'title' => 'Without source', 'gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => null],
 				['type' => 'data', 'title' => 'Old source', 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['nodeRelId' => 5]],
 				['type' => 'data', 'title' => 'Not a resource', 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => 'table', 'targetUuid' => 'elsewhere']],
@@ -1490,7 +1492,10 @@ final class ContextServiceTest extends TestCase {
 		$this->assertSame([['text', 'Kept', null], ['data', 'Without source', null], ['data', 'Old source', null], ['data', 'Not a resource', null]], $synced[302]);
 		$this->assertSame([], $synced[400]);
 		$this->assertCount(GridWidgetTypes::MAX_WIDGETS_PER_PAGE, $synced[401]);
+		$this->assertSame([['background' => 'primary', 'border' => null]], $styles[301]);
+		$this->assertSame([null, null, null, null], $styles[302]);
 		$this->assertSame([
+			'Dropping an imported widget style: The widget background must be one of the theme colours primary, success, warning, error, background-dark.',
 			'Skipping page 1 of an imported scheme: an application has one start page',
 			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, tables, tabs',
 			'Skipping page 4 of an imported scheme: its type is not startpage or grid',
