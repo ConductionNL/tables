@@ -41,11 +41,8 @@ use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IConfig;
-<<<<<<< HEAD
 use OCP\IL10N;
-=======
 use PHPUnit\Framework\Attributes\DataProvider;
->>>>>>> feat/3128/2-format-field
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
