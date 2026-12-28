@@ -141,4 +141,31 @@ test.describe('Container widget', () => {
 		})
 		expect(nested.status()).toBe(400)
 	})
+
+	test('The border setting switches the card frame of the container, with no second frame inside it', async ({ userPage: { page, user } }) => {
+		const { contextId, pageId } = await createApplicationWithPage(page.request, user, 'container border app')
+		const saved = await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'container', title: 'Framed', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 6, settings: { border: 'line' } },
+					{ type: 'container', title: 'Open', gridX: 6, gridY: 0, gridWidth: 6, gridHeight: 6, settings: { border: 'none' } },
+				],
+			},
+		})
+		expect(saved.ok()).toBe(true)
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		const card = (title: string) => page.locator('.grid-stack-item-content', { has: page.getByRole('heading', { name: title }) })
+		await expect(card('Framed')).toBeVisible({ timeout: 30000 })
+		const borderOf = (title: string) => card(title).evaluate(element => getComputedStyle(element).borderTopColor)
+		expect(await borderOf('Framed')).not.toBe('rgba(0, 0, 0, 0)')
+		expect(await borderOf('Open')).toBe('rgba(0, 0, 0, 0)')
+		for (const title of ['Framed', 'Open']) {
+			const inner = await card(title).locator('[data-cy="containerWidget"]').evaluate(element => getComputedStyle(element).borderTopWidth)
+			expect(inner).toBe('0px')
+		}
+	})
 })

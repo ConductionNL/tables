@@ -18,7 +18,8 @@
 				:gs-h="item.gridHeight"
 				:gs-min-w="minWidth"
 				data-cy="gridItem">
-				<div class="grid-stack-item-content">
+				<div class="grid-stack-item-content"
+					:class="{ 'grid-stack-item-content--frameless': framelessIds.includes(item.widgetId) }">
 					<slot name="widget" :item="item" :narrow="isNarrow" />
 				</div>
 			</div>
@@ -68,6 +69,11 @@ export default {
 		editable: {
 			type: Boolean,
 			default: false,
+		},
+		// Layout ids of the widgets drawn without the card's frame
+		framelessIds: {
+			type: Array,
+			default: () => [],
 		},
 	},
 	emits: ['layout-change'],
@@ -263,6 +269,10 @@ export default {
 	background-color: var(--color-main-background);
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius-large);
+}
+
+.grid-stack-item-content--frameless {
+	border-color: transparent;
 }
 
 .grid-canvas--editing .grid-stack-item-content {

@@ -3,9 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<div class="container-widget"
-		:class="{ 'container-widget--border': settings.border !== 'none' }"
-		data-cy="containerWidget">
+	<div class="container-widget" data-cy="containerWidget">
 		<p v-if="isEmpty" class="container-widget__empty" data-cy="containerWidgetEmpty">
 			{{ editable ? t('tables', 'Add widgets to this container.') : t('tables', 'This container is empty.') }}
 		</p>
@@ -75,11 +73,6 @@ export default {
 	display: flex;
 	flex-direction: column;
 	height: 100%;
-
-	&--border {
-		border: 1px solid var(--color-border);
-		border-radius: var(--border-radius-large);
-	}
 
 	&__empty {
 		padding: calc(3 * var(--default-grid-baseline));
