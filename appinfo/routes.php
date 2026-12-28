@@ -160,7 +160,7 @@ return [
 		['name' => 'Context#previewSchemeChanges', 'url' => '/api/2/contexts/{contextId}/scheme/preview-changes', 'verb' => 'POST'],
 		['name' => 'Context#importScheme', 'url' => '/api/2/contexts/{contextId}/scheme/import', 'verb' => 'POST'],
 		['name' => 'Context#transfer', 'url' => '/api/2/contexts/{contextId}/transfer', 'verb' => 'PUT'],
-		['name' => 'Context#updateContentOrder', 'url' => '/api/2/contexts/{contextId}/pages/{pageId}', 'verb' => 'PUT'],
+		['name' => 'Context#updateContentOrder', 'url' => '/api/2/contexts/{contextId}/pages/{pageId}', 'verb' => 'PUT', 'requirements' => ['contextId' => '(\d+)']],
 
 		['name' => 'Format#index', 'url' => '/api/2/formats', 'verb' => 'GET'],
 		['name' => 'Format#show', 'url' => '/api/2/formats/{id}', 'verb' => 'GET', 'requirements' => ['id' => '(\d+)']],

@@ -69,6 +69,7 @@
     "ext-json": "*",
     "bamarni/composer-bin-plugin": "^1.9.1",
     "symfony/uid": "^6.4.48",
-    "jwadhams/json-logic-php": "^1.5.1"
+    "jwadhams/json-logic-php": "^1.5.1",
+    "webonyx/graphql-php": "^15.39"
   }
 }
