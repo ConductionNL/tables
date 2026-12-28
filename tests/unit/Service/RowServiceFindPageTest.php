@@ -406,7 +406,8 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 
 		$found = $this->rowService->findPage($this->query(['search' => 'user']), $tableId, null, 'test_user');
 
-		$this->assertSame(['rows' => [], 'total' => 0], $found);
+		$this->assertSame([], $found['rows']);
+		$this->assertSame(0, $found['total']);
 	}
 
 	public function testAViewWhoseColumnsAreAllGoneListsItsRowsWithTheirMetadata(): void {
