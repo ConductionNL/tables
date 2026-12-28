@@ -228,6 +228,34 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame(['open', 'closed'], array_column($importedTabs['settings']['tabs'], 'key'));
 	}
 
+	public function testAFormWidgetIsImportedNamingTheImportedFormPage(): void {
+		[$context, $relation, $gridPageId] = $this->createContextWithGridPage();
+		$form = new Page();
+		$form->setContextId($context->getId());
+		$form->setPageType(Page::TYPE_FORM);
+		$form->setTitle('Log a call');
+		$form->setSlug('log-a-call');
+		$formPageId = $this->pageMapper->insert($form)->getId();
+		$this->widgetService->insertAll($gridPageId, [
+			new WidgetInput(null, 'form', null, null, null, 0, 0, 6, 8, ['formPage' => (string)$formPageId], null),
+		]);
+		$exported = json_decode(json_encode(array_merge(
+			$this->contextMapper->findById($context->getId(), self::OWNER)->jsonSerialize(),
+			['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER))],
+		)), true);
+		$exported['nodes'][$relation->getId()]['node_id'] = 4247;
+		// A form page that did not come along
+		$exported['pages'][$gridPageId]['widgets'][] = ['type' => 'form', 'gridX' => 6, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 8, 'settings' => ['formPage' => '999999']];
+
+		$imported = $this->service->importContext($exported, self::OWNER, [4247 => 4247], []);
+
+		$pages = $this->service->getPagesWithWidgets($this->contextMapper->findById($imported->getId(), self::OWNER));
+		$importedForm = array_values(array_filter($pages, static fn (array $page): bool => $page['page_type'] === Page::TYPE_FORM))[0];
+		$grid = array_values(array_filter($pages, static fn (array $page): bool => $page['page_type'] === Page::TYPE_GRID))[0];
+		$this->assertNotSame($formPageId, $importedForm['id']);
+		$this->assertSame([(string)$importedForm['id'], ''], array_map(static fn (array $widget): string => $widget['settings']['formPage'], $grid['widgets']));
+	}
+
 	public function testAnUnknownIconIsDroppedOnImport(): void {
 		[$context, $relation, $gridPageId] = $this->createContextWithGridPage();
 		$exported = json_decode(json_encode(array_merge(

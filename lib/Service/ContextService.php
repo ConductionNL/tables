@@ -785,6 +785,8 @@ class ContextService {
 		$pages = $this->importablePages(is_array($context['pages'] ?? null) ? $context['pages'] : []);
 		$slugs = $this->importedPageSlugs($pages);
 		$startPageId = null;
+		$pageIdMap = [];
+		$pendingWidgets = [];
 		foreach ($pages as $pageKey => $pageArr) {
 			$page = new Page();
 			$page->setContextId($newContext->getId());
@@ -842,7 +844,15 @@ class ContextService {
 			if (count($widgets) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 				$this->logger->warning('Skipping ' . (count($widgets) - GridWidgetTypes::MAX_WIDGETS_PER_PAGE) . ' imported widgets: a page holds at most ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . '.');
 			}
-			$this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap);
+			$pendingWidgets[] = [$page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE)];
+			$exportedPageId = self::importedKey($pageArr['id'] ?? null);
+			if ($exportedPageId !== null) {
+				$pageIdMap[$exportedPageId] = $page->getId();
+			}
+		}
+		// after every page exists, so a widget can name a page imported after its own
+		foreach ($pendingWidgets as [$pageId, $widgets]) {
+			$this->importWidgets($pageId, $widgets, $nodeRelMap, $pageIdMap);
 		}
 
 		if ($startPageId === null) {
@@ -1156,14 +1166,15 @@ class ContextService {
 	 *
 	 * @param list<mixed> $widgets
 	 * @param array<array-key, ContextNodeRelation> $nodeRelMap new node relations by exported id
+	 * @param array<array-key, int> $pageIdMap new page ids by exported id
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
-	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap): void {
+	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap, array $pageIdMap): void {
 		$inputs = [];
 		foreach ($widgets as $index => $widgetArr) {
 			try {
-				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->prepareImportedWidget($widgetArr) : $widgetArr);
+				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->prepareImportedWidget($widgetArr, $pageIdMap) : $widgetArr);
 			} catch (BadRequestError $e) {
 				$this->logger->warning('Skipping an imported widget: ' . $e->getMessage());
 				continue;
@@ -1235,9 +1246,10 @@ class ContextService {
 	 * so is a parentIndex, as an export names the tabs widget by its id.
 	 *
 	 * @param array<array-key, mixed> $widgetArr
+	 * @param array<array-key, int> $pageIdMap new page ids by exported id; empty where pages keep their ids unknown
 	 * @return array<array-key, mixed>
 	 */
-	private function prepareImportedWidget(array $widgetArr): array {
+	private function prepareImportedWidget(array $widgetArr, array $pageIdMap = []): array {
 		unset($widgetArr['parentIndex']);
 		if (isset($widgetArr['icon'])) {
 			$widgetArr['icon'] = $this->importedIcon($widgetArr['icon']);
@@ -1245,10 +1257,12 @@ class ContextService {
 		if (is_string($widgetArr['type'] ?? null) && !($this->gridWidgetTypes->all()[$widgetArr['type']]['hasSource'] ?? true)) {
 			$widgetArr['source'] = null;
 		}
-		// an exported page id names a page of the exporting instance, so the widget asks for its page again
+		// an exported page id names a page of the exporting instance: it becomes the id of the
+		// imported page, or empty when that page did not come along, so the widget asks again
 		if (is_string($widgetArr['type'] ?? null) && is_array($widgetArr['settings'] ?? null)) {
 			foreach ($this->gridWidgetTypes->pageSettingNames($widgetArr['type']) as $name) {
-				$widgetArr['settings'][$name] = '';
+				$exportedPageId = self::importedKey($widgetArr['settings'][$name] ?? null);
+				$widgetArr['settings'][$name] = $exportedPageId !== null && isset($pageIdMap[$exportedPageId]) ? (string)$pageIdMap[$exportedPageId] : '';
 			}
 		}
 		return $widgetArr;
