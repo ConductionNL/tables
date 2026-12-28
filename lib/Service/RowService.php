@@ -713,7 +713,7 @@ class RowService extends SuperService {
 				if (!$isStrict) {
 					throw $e;
 				}
-				$errors[RowObjectInputConverter::nameOf($column)] = $e->translatedMessage ?: $e->getMessage();
+				$errors[$column->objectShapeName()] = $e->translatedMessage ?: $e->getMessage();
 				continue;
 			} catch (Exception $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
