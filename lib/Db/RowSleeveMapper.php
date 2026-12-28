@@ -7,7 +7,9 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\Entity;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\DB\Exception;
@@ -17,8 +19,6 @@ use Psr\Log\LoggerInterface;
 
 /** @template-extends QBMapper<RowSleeve> */
 class RowSleeveMapper extends QBMapper {
-	private const DB_CHUNK_SIZE = 1_000;
-
 	protected string $table = 'tables_row_sleeves';
 
 	public function __construct(
@@ -26,6 +26,15 @@ class RowSleeveMapper extends QBMapper {
 		protected LoggerInterface $logger,
 	) {
 		parent::__construct($db, $this->table, RowSleeve::class);
+	}
+
+	/**
+	 * @param RowSleeve $entity
+	 * @return RowSleeve
+	 */
+	public function insert(Entity $entity): Entity {
+		$entity->assignUuid();
+		return parent::insert($entity);
 	}
 
 	/**
@@ -41,6 +50,32 @@ class RowSleeveMapper extends QBMapper {
 		return $this->findEntity($qb);
 	}
 
+	public function findByUuid(string $uuid): RowSleeve {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->table)
+			->where($qb->expr()->eq('uuid', $qb->createNamedParameter($uuid)));
+		return $this->findEntity($qb);
+	}
+
+	/**
+	 * Keeps an archived UUID unless another row already has it, in which case
+	 * the imported row gets a new one.
+	 *
+	 * @throws Exception
+	 */
+	public function insertImported(RowSleeve $sleeve, ?string $archivedUuid): RowSleeve {
+		// Look the UUID up rather than running into the unique index, because the
+		// import runs inside a transaction that a constraint violation would cancel.
+		if ($archivedUuid !== null) {
+			try {
+				$this->findByUuid($archivedUuid);
+			} catch (DoesNotExistException) {
+				$sleeve->setUuid($archivedUuid);
+			}
+		}
+		return $this->insert($sleeve);
+	}
+
 	/**
 	 * @param int[] $ids
 	 * @return RowSleeve[]
@@ -51,6 +86,7 @@ class RowSleeveMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select(
 			$sleeveAlias . '.id',
+			$sleeveAlias . '.uuid',
 			$sleeveAlias . '.table_id',
 			$sleeveAlias . '.created_by',
 			$sleeveAlias . '.created_at',
@@ -143,7 +179,7 @@ class RowSleeveMapper extends QBMapper {
 			->groupBy('table_id');
 
 		$counts = [];
-		foreach (array_chunk($tableIds, self::DB_CHUNK_SIZE) as $chunk) {
+		foreach (array_chunk($tableIds, Application::MAX_IN_PARAMETERS) as $chunk) {
 			$qb->setParameter('tableIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			try {
 				$result = $qb->executeQuery();

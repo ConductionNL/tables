@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2023 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import { Filters } from './filter.js'
 import { MagicFields } from './magicFields.js'
 
@@ -133,7 +134,7 @@ export class AbstractTextColumn extends AbstractColumn {
 	}
 
 	default() {
-		return this.textDefault
+		return this.textDefault ?? ''
 	}
 
 }

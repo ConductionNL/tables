@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Model;
 use InvalidArgumentException;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Model\ContextNodeInputSet;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ContextNodeInputSetTest extends TestCase {
@@ -72,6 +73,18 @@ class ContextNodeInputSetTest extends TestCase {
 		], $nodeSet->jsonSerialize());
 	}
 
+	public function testCreateFromInputArrayAcceptsATableAndAViewWithTheSameId(): void {
+		$nodeSet = ContextNodeInputSet::createFromInputArray([
+			['id' => 5, 'type' => Application::NODE_TYPE_TABLE],
+			['id' => 5, 'type' => Application::NODE_TYPE_VIEW],
+		]);
+
+		$this->assertSame([
+			['id' => 5, 'type' => Application::NODE_TYPE_TABLE],
+			['id' => 5, 'type' => Application::NODE_TYPE_VIEW],
+		], $nodeSet->jsonSerialize());
+	}
+
 	public function testCreateFromInputArrayWithEmptyArray(): void {
 		$nodeSet = ContextNodeInputSet::createFromInputArray([]);
 		$this->assertSame([], $nodeSet->jsonSerialize());
@@ -87,9 +100,7 @@ class ContextNodeInputSetTest extends TestCase {
 		], $nodeSet->jsonSerialize());
 	}
 
-	/**
-	 * @dataProvider permissionsIncludingReadProvider
-	 */
+	#[DataProvider('permissionsIncludingReadProvider')]
 	public function testCreateFromInputArrayAcceptsPermissionsThatIncludeRead(int|string $permissions, int $expectedPermissions): void {
 		$nodeSet = ContextNodeInputSet::createFromInputArray([
 			['id' => 5, 'type' => 0, 'permissions' => $permissions],
@@ -110,9 +121,7 @@ class ContextNodeInputSetTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidListProvider
-	 */
+	#[DataProvider('invalidListProvider')]
 	public function testCreateFromInputArrayThrowsForAnInvalidList(array $data, string $expectedMessage): void {
 		$this->expectException(InvalidArgumentException::class);
 		$this->expectExceptionMessage($expectedMessage);
@@ -130,12 +139,12 @@ class ContextNodeInputSetTest extends TestCase {
 			'string entry' => [['not-an-array'], 'Each node must be an object'],
 			'null entry' => [[null], 'Each node must be an object'],
 			'invalid entry after a valid one' => [[$node, ['id' => 6]], 'Unexpected node type'],
+			'repeated table' => [[$node, $node], 'Each table or view must be listed only once'],
+			'repeated table as strings with other permissions' => [[$node, ['id' => '05', 'type' => '0', 'permissions' => '15']], 'Each table or view must be listed only once'],
 		];
 	}
 
-	/**
-	 * @dataProvider invalidNodeProvider
-	 */
+	#[DataProvider('invalidNodeProvider')]
 	public function testCreateFromInputArrayThrowsForAnInvalidNode(array $node, string $expectedMessage): void {
 		$this->expectException(InvalidArgumentException::class);
 		$this->expectExceptionMessage($expectedMessage);
@@ -147,6 +156,10 @@ class ContextNodeInputSetTest extends TestCase {
 			'missing id' => [['type' => 0], 'Unexpected node id'],
 			'number as slug' => [['id' => 5, 'type' => 0, 'slug' => 5], 'A node slug must be a string.'],
 			'array as slug' => [['id' => 5, 'type' => 0, 'slug' => ['clients']], 'A node slug must be a string.'],
+			'empty slug' => [['id' => 5, 'type' => 0, 'slug' => ''], 'Slug must start with a lowercase letter and contain only lowercase letters, numbers, and underscores.'],
+			'slug with upper case and a dash' => [['id' => 5, 'type' => 0, 'slug' => 'Bad-Slug'], 'Slug must start with a lowercase letter and contain only lowercase letters, numbers, and underscores.'],
+			'slug starting with a digit' => [['id' => 5, 'type' => 0, 'slug' => '1clients'], 'Slug must start with a lowercase letter and contain only lowercase letters, numbers, and underscores.'],
+			'too long slug' => [['id' => 5, 'type' => 0, 'slug' => str_repeat('a', 201)], 'Slug must not exceed 200 characters.'],
 			'word as id' => [['id' => 'abc', 'type' => 0], 'Unexpected node id'],
 			'decimal string as id' => [['id' => '5.7', 'type' => 0], 'Unexpected node id'],
 			'empty string as id' => [['id' => '', 'type' => 0], 'Unexpected node id'],

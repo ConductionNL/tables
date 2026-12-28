@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2024 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import { AbstractUsergroupColumn } from '../columnClass.js'
 import { ColumnTypes } from '../columnHandler.js'
 import { FilterIds } from '../filter.js'
@@ -41,8 +42,12 @@ export default class UsergroupColumn extends AbstractUsergroupColumn {
 		return objects
 	}
 
+	getDisplayNameString(valueObject) {
+		return this.getObjects(valueObject?.value).map(obj => obj.displayName ?? obj.id).join(', ')
+	}
+
 	isSearchStringFound(cell, searchString) {
-		return super.isSearchStringFound(this.getValueString(cell), cell, searchString)
+		return super.isSearchStringFound(this.getValueString(cell) + '\n' + this.getDisplayNameString(cell), cell, searchString)
 	}
 
 	isFilterFound(cell, filter) {

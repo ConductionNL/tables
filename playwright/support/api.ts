@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -88,6 +88,23 @@ export async function createRandomUser(request: APIRequestContext) {
 	}
 
 	throw lastError || new Error('Failed to create user after multiple attempts')
+}
+
+export async function setUserDisplayName(request: APIRequestContext, userId: string, displayName: string) {
+	const res = await request.put(`/ocs/v2.php/cloud/users/${encodeURIComponent(userId)}?format=json`, {
+		timeout: REQUEST_TIMEOUT,
+		headers: {
+			'OCS-APIRequest': 'true',
+			Authorization: 'Basic ' + Buffer.from('admin:admin').toString('base64'),
+		},
+		form: {
+			key: 'displayname',
+			value: displayName,
+		},
+	})
+	if (!res.ok()) {
+		throw new Error('Failed to set display name: ' + (await res.text()))
+	}
 }
 
 export async function ocsRequest(

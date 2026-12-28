@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2024 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import { getCurrentUser } from '@nextcloud/auth'
@@ -10,6 +11,7 @@ import { showError } from '@nextcloud/dialogs'
 import '@nextcloud/dialogs/style.css'
 import ShareTypes from './shareTypesMixin.js'
 import generalHelper from './generalHelper.js'
+import { translate as t } from '@nextcloud/l10n'
 
 export default {
 	mixins: [ShareTypes, generalHelper],

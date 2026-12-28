@@ -7,6 +7,7 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Constants\ShareReceiverType;
 use OCA\Tables\Service\ValueObject\ShareToken;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -101,7 +102,7 @@ class ShareMapper extends QBMapper {
 
 		$chunks = [];
 		// deduct extra parameters (sender, node type, receiver type)
-		foreach (array_chunk($receivers, 1000 - 3) as $receiversChunk) {
+		foreach (array_chunk($receivers, Application::MAX_IN_PARAMETERS - 3) as $receiversChunk) {
 			$qb = $this->db->getQueryBuilder();
 			$qb->select('*')
 				->from($this->table)
@@ -299,6 +300,23 @@ class ShareMapper extends QBMapper {
 			->andWhere($qb->expr()->eq('receiver', $qb->createNamedParameter($oldReceiver, IQueryBuilder::PARAM_STR)))
 			->andWhere($qb->expr()->eq('receiver_type', $qb->createNamedParameter('user', IQueryBuilder::PARAM_STR)))
 			->executeStatement();
+	}
+
+	/**
+	 * @return int[]
+	 * @throws Exception
+	 */
+	public function findContextShareIdsByReceiver(string $receiver, string $receiverType): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')
+			->from($this->table)
+			->where($qb->expr()->eq('receiver', $qb->createNamedParameter($receiver, IQueryBuilder::PARAM_STR)))
+			->andWhere($qb->expr()->eq('receiver_type', $qb->createNamedParameter($receiverType, IQueryBuilder::PARAM_STR)))
+			->andWhere($qb->expr()->eq('node_type', $qb->createNamedParameter('context', IQueryBuilder::PARAM_STR)));
+		$result = $qb->executeQuery();
+		$ids = array_map(intval(...), array_column($result->fetchAllAssociative(), 'id'));
+		$result->closeCursor();
+		return $ids;
 	}
 
 	/**

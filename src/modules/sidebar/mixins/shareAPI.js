@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2023 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import axios from '@nextcloud/axios'
 import { generateUrl, generateOcsUrl } from '@nextcloud/router'
 import '@nextcloud/dialogs/style.css'
@@ -9,6 +10,7 @@ import displayError from '../../../shared/utils/displayError.js'
 import ShareTypes from '../../../shared/mixins/shareTypesMixin.js'
 import { useTablesStore } from '../../../store/store.js'
 import { mapActions } from 'pinia'
+import { translate as t } from '@nextcloud/l10n'
 
 export default {
 	mixins: [ShareTypes],

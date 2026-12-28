@@ -9,6 +9,7 @@ namespace OCA\Tables\Db;
 
 use DateTime;
 use DateTimeImmutable;
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Constants\UsergroupType;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -31,8 +32,6 @@ use Throwable;
 class Row2Mapper {
 	use TTransactional;
 
-	private const DB_CHUNK_SIZE = 1_000;
-
 	public function __construct(
 		private ?string $userId,
 		private IDBConnection $db,
@@ -42,6 +41,10 @@ class Row2Mapper {
 		private ColumnsHelper $columnsHelper,
 		protected ColumnMapper $columnMapper,
 	) {
+	}
+
+	public function importSleeve(RowSleeve $sleeve, ?string $archivedUuid): RowSleeve {
+		return $this->rowSleeveMapper->insertImported($sleeve, $archivedUuid);
 	}
 
 	/**
@@ -125,7 +128,7 @@ class Row2Mapper {
 	 * @return int[]
 	 * @throws InternalError
 	 */
-	private function getWantedRowIds(string $userId, int $tableId, ?array $filter = null, ?array $sort = null, ?int $limit = null, ?int $offset = null): array {
+	private function getWantedRowIds(string $userId, int $tableId, ?array $filter = null, ?array $sort = null, ?int $limit = null, ?int $offset = null, ?int $viewId = null): array {
 		$qb = $this->db->getQueryBuilder();
 
 		$qb->select('sleeves.id')
@@ -133,7 +136,7 @@ class Row2Mapper {
 			->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
 
 		if ($filter) {
-			$this->addFilterToQuery($qb, $filter, $userId);
+			$this->addFilterToQuery($qb, $filter, $userId, $viewId);
 		}
 
 		$this->addSortQueryForMultipleSleeveFinder($qb, 'sleeves', $sort);
@@ -168,14 +171,15 @@ class Row2Mapper {
 	 * @param array|null $filter
 	 * @param array|null $sort
 	 * @param string|null $userId
+	 * @param int|null $viewId
 	 * @return Row2[]
 	 * @throws InternalError
 	 */
-	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null): array {
+	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null, ?int $viewId = null): array {
 		try {
 			$this->columnMapper->preloadColumns($showColumnIds, $filter, $sort);
 
-			$wantedRowIdsArray = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset);
+			$wantedRowIdsArray = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $viewId);
 
 			// Get rows without SQL sorting
 			$rows = $this->getRows($wantedRowIdsArray, $showColumnIds);
@@ -200,7 +204,7 @@ class Row2Mapper {
 		}
 
 		$allRows = [];
-		foreach (array_chunk($rowIds, self::DB_CHUNK_SIZE) as $rowIdChunk) {
+		foreach (array_chunk($rowIds, Application::MAX_IN_PARAMETERS) as $rowIdChunk) {
 			$allRows[] = $this->getRowsChunk($rowIdChunk, $columnIds);
 		}
 		return array_merge(...$allRows);
@@ -269,7 +273,16 @@ class Row2Mapper {
 	/**
 	 * @throws InternalError
 	 */
-	private function addFilterToQuery(IQueryBuilder $qb, array $filters, string $userId, ?int $rowId = null): void {
+	private function addFilterToQuery(IQueryBuilder $qb, array $filters, string $userId, ?int $viewId, ?int $rowId = null): void {
+		// A malformed stored filter must never broaden access to a shared view.
+		if (!ColumnsHelper::areFilterValuesValid($filters)) {
+			if ($viewId !== null) {
+				$this->logger->warning('View {viewId} has an invalid filter and will return no rows', ['viewId' => $viewId]);
+			}
+			$qb->andWhere('1 = 0');
+			return;
+		}
+
 		// TODO move this into service
 		$this->replacePlaceholderValues($filters, $userId);
 
@@ -428,13 +441,20 @@ class Row2Mapper {
 		// so we know if we shall include rows that have no entry in the column_TYPE tables upfront
 		$defaultValue = $this->getFormattedDefaultValue($column);
 
+		// The usergroup "is (not) equal" check reads the cells in its own subqueries
+		$isUsergroupEqualityFilter = is_array($value)
+			&& $column->getType() === Column::TYPE_USERGROUP
+			&& in_array($operator, ['is-equal', 'is-not-equal'], true);
+
 		$qb2 = $this->db->getQueryBuilder();
 		$qb2->selectAlias('sl.id', 'row_id')
-			->from('tables_row_sleeves', 'sl')
-			->leftJoin('sl', 'tables_row_cells_' . $column->getType(), 'v', $qb->expr()->andX(
+			->from('tables_row_sleeves', 'sl');
+		if (!$isUsergroupEqualityFilter) {
+			$qb2->leftJoin('sl', 'tables_row_cells_' . $column->getType(), 'v', $qb->expr()->andX(
 				$qb->expr()->eq('sl.id', 'v.row_id'),
 				$qb->expr()->eq('v.column_id', $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT)),
 			));
+		}
 		$qb2->where(
 			$qb->expr()->eq('sl.table_id', $qb->createNamedParameter($column->getTableId(), IQueryBuilder::PARAM_INT))
 		);
@@ -582,6 +602,11 @@ class Row2Mapper {
 				$filterExpression = $this->notILike($qb, 'value', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value) . '%', $paramType));
 				break;
 			case 'is-equal':
+				if ($isUsergroupEqualityFilter) {
+					$includeDefault = false;
+					$filterExpression = $this->getUsergroupIsOnlyUserExpression($qb, $column, $value[UsergroupType::USER]);
+					break;
+				}
 				$includeDefault = $defaultValue === $value;
 				if ($column->getType() === 'selection' && $column->getSubtype() === 'multi') {
 					$value = str_replace(['"', '\''], '', $value);
@@ -591,6 +616,11 @@ class Row2Mapper {
 				$filterExpression = $qb->expr()->eq('value', $qb->createNamedParameter($value, $paramType));
 				break;
 			case 'is-not-equal':
+				if ($isUsergroupEqualityFilter) {
+					$includeDefault = false;
+					$filterExpression = 'NOT (' . $this->getUsergroupIsOnlyUserExpression($qb, $column, $value[UsergroupType::USER]) . ')';
+					break;
+				}
 				$includeDefault = $defaultValue === $value;
 				if ($column->getType() === 'selection' && $column->getSubtype() === 'multi') {
 					$value = str_replace(['"', '\''], '', $value);
@@ -659,6 +689,48 @@ class Row2Mapper {
 				])),
 			),
 		);
+	}
+
+	/**
+	 * Matches a row (`sl.id`) whose usergroup cell holds the given user and nothing
+	 * else, as the client-side "is equal" filter does. A row without a stored cell
+	 * matches when the column default is that user alone.
+	 *
+	 * The subqueries are correlated with the row so they use the (column_id, row_id)
+	 * index; PostgreSQL cannot turn a NOT IN over all cells of the column into an anti-join.
+	 */
+	private function getUsergroupIsOnlyUserExpression(IQueryBuilder $qb, Column $column, string $userId): string {
+		$columnIdParameter = $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT);
+		$userIdParameter = $qb->createNamedParameter($userId);
+		$userTypeParameter = $qb->createNamedParameter(UsergroupType::USER, IQueryBuilder::PARAM_INT);
+
+		$otherEntriesQuery = $this->db->getQueryBuilder()
+			->select('ugo.row_id')
+			->from('tables_row_cells_usergroup', 'ugo')
+			->where($qb->expr()->eq('ugo.column_id', $columnIdParameter))
+			->andWhere($qb->expr()->eq('ugo.row_id', 'sl.id'))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->neq('ugo.value', $userIdParameter),
+				$qb->expr()->neq('ugo.value_type', $userTypeParameter),
+			));
+		$hasNoOtherEntry = 'NOT EXISTS (' . $otherEntriesQuery->getSQL() . ')';
+
+		$default = $column->getUsergroupDefaultArray();
+		$isDefaultOnlyUser = count($default) === 1
+			&& ($default[0]['id'] ?? null) === $userId
+			&& ($default[0]['type'] ?? null) === UsergroupType::USER;
+		if ($isDefaultOnlyUser) {
+			return $hasNoOtherEntry;
+		}
+
+		$userEntryQuery = $this->db->getQueryBuilder()
+			->select('ugu.row_id')
+			->from('tables_row_cells_usergroup', 'ugu')
+			->where($qb->expr()->eq('ugu.column_id', $columnIdParameter))
+			->andWhere($qb->expr()->eq('ugu.row_id', 'sl.id'))
+			->andWhere($qb->expr()->eq('ugu.value', $userIdParameter))
+			->andWhere($qb->expr()->eq('ugu.value_type', $userTypeParameter));
+		return 'EXISTS (' . $userEntryQuery->getSQL() . ') AND ' . $hasNoOtherEntry;
 	}
 
 	/**
@@ -732,45 +804,44 @@ class Row2Mapper {
 	private function parseEntities(IResult $result, array $sleeves): array {
 		$rows = [];
 		foreach ($sleeves as $sleeve) {
-			$rows[$sleeve->getId()] = new Row2();
-			$rows[$sleeve->getId()]->setId($sleeve->getId());
-			$rows[$sleeve->getId()]->setCreatedBy($sleeve->getCreatedBy());
-			$rows[$sleeve->getId()]->setCreatedAt($sleeve->getCreatedAt());
-			$rows[$sleeve->getId()]->setLastEditBy($sleeve->getLastEditBy());
-			$rows[$sleeve->getId()]->setLastEditAt($sleeve->getLastEditAt());
-			$rows[$sleeve->getId()]->setTableId($sleeve->getTableId());
+			$rowId = $sleeve->getId();
+			$row = new Row2();
+			$row->setId($rowId);
+			$row->setUuid($sleeve->getUuid());
+			$row->setCreatedBy($sleeve->getCreatedBy());
+			$row->setCreatedAt($sleeve->getCreatedAt());
+			$row->setLastEditBy($sleeve->getLastEditBy());
+			$row->setLastEditAt($sleeve->getLastEditAt());
+			$row->setTableId($sleeve->getTableId());
+			$rows[$rowId] = $row;
 		}
 
 		$rowValues = [];
-		$keyToColumnId = [];
-		$keyToRowId = [];
-		$cellMapperCache = [];
+		$columns = [];
+		$cellMappers = [];
 
 		while ($rowData = $result->fetchAssociative()) {
-			if (!isset($rowData['row_id'], $rows[$rowData['row_id']])) {
+			$rowId = $rowData['row_id'] ?? null;
+			if ($rowId === null || !isset($rows[$rowId])) {
 				break;
 			}
 
-			$column = $this->columnMapper->find($rowData['column_id']);
-			$columnType = $column->getType();
-			$cellMapperCache[$columnType] ??= $this->getCellMapperFromType($columnType);
-			$value = $cellMapperCache[$columnType]->formatRowData($column, $rowData);
-			$compositeKey = (string)$rowData['row_id'] . ',' . (string)$rowData['column_id'];
-			if ($cellMapperCache[$columnType]->hasMultipleValues()) {
-				if (array_key_exists($compositeKey, $rowValues)) {
-					$rowValues[$compositeKey][] = $value;
-				} else {
-					$rowValues[$compositeKey] = [$value];
-				}
+			$columnId = $rowData['column_id'];
+			$column = $columns[$columnId] ??= $this->columnMapper->find($columnId);
+			$mapper = $cellMappers[$columnId] ??= $this->getCellMapper($column);
+			$value = $mapper->formatRowData($column, $rowData);
+			if ($mapper->hasMultipleValues()) {
+				$rowValues[$rowId][$columnId][] = $value;
 			} else {
-				$rowValues[$compositeKey] = $value;
+				$rowValues[$rowId][$columnId] = $value;
 			}
-			$keyToColumnId[$compositeKey] = $rowData['column_id'];
-			$keyToRowId[$compositeKey] = $rowData['row_id'];
 		}
 
-		foreach ($rowValues as $compositeKey => $value) {
-			$rows[$keyToRowId[$compositeKey]]->addCell($keyToColumnId[$compositeKey], $value);
+		foreach ($rows as $rowId => $row) {
+			foreach ($rowValues[$rowId] ?? [] as $columnId => $value) {
+				$row->addCell($columnId, $value);
+			}
+			unset($rowValues[$rowId]);
 		}
 
 		return array_values($rows);
@@ -790,7 +861,7 @@ class Row2Mapper {
 			->setMaxResults(1);
 
 		if ($filter) {
-			$this->addFilterToQuery($qb, $filter, $userId, $rowId);
+			$this->addFilterToQuery($qb, $filter, $userId, $view->getId(), $rowId);
 		}
 
 		try {
@@ -867,10 +938,13 @@ class Row2Mapper {
 			$row->setId($rowSleeve->getId());
 		}
 
+		$row->setUuid($rowSleeve->getUuid());
+
 		// write all cells to its db-table
 		foreach ($row->getData() as $cell) {
 			$this->insertCell($rowSleeve->getId(), $cell['columnId'], $cell['value'], $rowSleeve->getLastEditAt(), $rowSleeve->getLastEditBy());
 		}
+		$this->addUsergroupDisplayNames($row, $row->getData());
 
 		return $row;
 	}
@@ -907,8 +981,36 @@ class Row2Mapper {
 		foreach ($changedCells as $cell) {
 			$this->insertOrUpdateCell($sleeve->getId(), $cell['columnId'], $cell['value']);
 		}
+		$this->addUsergroupDisplayNames($row, $changedCells);
 
 		return $row;
+	}
+
+	/**
+	 * Adds display names to the given usergroup cells of the returned row object, as find() does.
+	 * Display names are resolved from the stored ids and never written to the database.
+	 *
+	 * @param list<array{columnId: int, value: mixed}> $cells
+	 * @throws InternalError
+	 */
+	private function addUsergroupDisplayNames(Row2 $row, array $cells): void {
+		foreach ($cells as $cell) {
+			if (!is_array($cell['value'])) {
+				continue;
+			}
+			$column = $this->columnMapper->find($cell['columnId']);
+			if ($column->getType() !== Column::TYPE_USERGROUP) {
+				continue;
+			}
+			$cellMapper = $this->getCellMapper($column);
+			$row->insertOrUpdateCell([
+				'columnId' => $cell['columnId'],
+				'value' => array_map(
+					static fn (array $item): array => $cellMapper->formatRowData($column, ['value' => $item['id'], 'value_type' => $item['type']]),
+					$cell['value'],
+				),
+			]);
+		}
 	}
 
 	/**
@@ -1123,7 +1225,7 @@ class Row2Mapper {
 				->from('tables_row_sleeves', 'sleeves')
 				->where($qb->expr()->eq('table_id', $qb->createNamedParameter($view->getTableId(), IQueryBuilder::PARAM_INT)));
 
-			$this->addFilterToQuery($qb, $filter, $userId);
+			$this->addFilterToQuery($qb, $filter, $userId, $view->getId());
 
 			$result = $this->db->executeQuery($qb->getSQL(), $qb->getParameters(), $qb->getParameterTypes());
 			$count = (int)$result->fetchOne();

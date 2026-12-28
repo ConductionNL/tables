@@ -8,10 +8,12 @@
 namespace OCA\Tables\Service;
 
 use OCA\Tables\Activity\ActivityManager;
+use OCA\Tables\Constants\UsergroupType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\RowSleeve;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -29,12 +31,11 @@ use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
 use OCA\Tables\Service\ValueObject\ViewColumnInformation;
+use OCA\Tables\Vendor\Symfony\Component\Uid\UuidV7;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
-use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IDBConnection;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use Psr\Log\LoggerInterface;
@@ -58,7 +59,6 @@ class RowService extends SuperService {
 		private readonly ColumnsHelper $columnsHelper,
 		private readonly ActivityManager $activityManager,
 		private readonly NotificationHelper $notificationHelper,
-		private readonly IDBConnection $connection,
 		private readonly RowVisibilityService $rowVisibility,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
@@ -140,6 +140,7 @@ class RowService extends SuperService {
 					$view->getFilterArray(),
 					$view->getSortArray(),
 					$this->resolveFilterUserId($userId, $view),
+					$viewId,
 				);
 
 				$viewColumns = $this->columnMapper->findAll($view->getColumnIds());
@@ -193,6 +194,87 @@ class RowService extends SuperService {
 
 		$this->attachAliasPayload($row, $columns);
 		return $row;
+	}
+
+	/**
+	 * Finds a row within the table or view it is requested through.
+	 *
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	public function findInNode(int $rowId, ?int $tableId, ?int $viewId, string $userId): Row2 {
+		if ($viewId !== null) {
+			return $this->findInView($rowId, $viewId, $userId);
+		}
+		if ($tableId === null) {
+			throw new InternalError('A row is requested without a table or view.');
+		}
+		return $this->findInTable($rowId, $tableId, $userId);
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findInTable(int $rowId, int $tableId, string $userId): Row2 {
+		try {
+			$rowTableId = $this->row2Mapper->getTableIdForRow($rowId);
+		} catch (DoesNotExistException $e) {
+			throw new NotFoundError('Row not found.');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($rowTableId !== $tableId || !$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
+			throw new NotFoundError('Row not found.');
+		}
+
+		try {
+			$columns = $this->columnMapper->findAllByTable($tableId);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		$row = $this->row2Mapper->find($rowId, $columns);
+		$this->attachAliasPayload($row, $columns);
+		return $row;
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findInView(int $rowId, int $viewId, string $userId): Row2 {
+		$view = $this->findViewOrFail($viewId);
+		if (!$this->permissionsService->canReadRowsByElementId($viewId, 'view', $userId)
+			|| !$this->row2Mapper->isRowInViewPresent($rowId, $view, $userId)) {
+			throw new NotFoundError('Row not found.');
+		}
+
+		try {
+			$columns = $this->columnMapper->findAll($view->getColumnIds());
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		$row = $this->row2Mapper->find($rowId, $columns);
+		$this->attachAliasPayload($row, $columns);
+		return $this->filterRowResult($view, $row);
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 */
+	private function findViewOrFail(int $viewId): View {
+		try {
+			return $this->viewMapper->find($viewId);
+		} catch (DoesNotExistException) {
+			throw new NotFoundError('View not found.');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
 	}
 
 	/**
@@ -338,8 +420,16 @@ class RowService extends SuperService {
 					continue;
 				}
 
+				if (in_array($filter['operator'], ['contains', 'is-equal'], true)) {
+					$usergroupColumn = $this->findUsergroupColumnFilteredByMe($view, (int)$filter['columnId'], (string)$filter['value']);
+					if ($usergroupColumn !== null) {
+						$this->addCurrentUserToUsergroupColumn($view, $data, $usergroupColumn);
+						continue;
+					}
+				}
+
 				// Only handle simple equality filters for now
-				if (!in_array($filter['operator'], ['is-equal', 'is-not-equal'])) {
+				if (!in_array($filter['operator'], ['is-equal', 'is-not-equal'], true)) {
 					continue;
 				}
 
@@ -350,6 +440,44 @@ class RowService extends SuperService {
 			}
 		}
 		return $data;
+	}
+
+	/**
+	 * Returns the column of a filter rule comparing a usergroup column with @me, null otherwise.
+	 */
+	private function findUsergroupColumnFilteredByMe(View $view, int $columnId, string $filterValue): ?Column {
+		if ($filterValue !== '@me') {
+			return null;
+		}
+
+		try {
+			$column = $this->columnMapper->find($columnId);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->warning('Filter column {columnId} of view {viewId} could not be loaded', [
+				'columnId' => $columnId,
+				'viewId' => $view->getId(),
+				'exception' => $e,
+			]);
+			return null;
+		}
+
+		return $column->getType() === Column::TYPE_USERGROUP ? $column : null;
+	}
+
+	/**
+	 * Presets a usergroup column hidden from the view with the creating user,
+	 * so that a row created through a "contains @me" or "is-equal @me" view stays visible in it.
+	 */
+	private function addCurrentUserToUsergroupColumn(View $view, RowDataInput $data, Column $column): void {
+		if (!$this->userId
+			|| $data->hasColumn($column->getId())
+			|| $column->getTableId() !== $view->getTableId()
+			|| !$column->getUsergroupSelectUsers()
+		) {
+			return;
+		}
+
+		$data->add($column->getId(), [['id' => $this->userId, 'type' => UsergroupType::USER]]);
 	}
 
 	/**
@@ -694,7 +822,8 @@ class RowService extends SuperService {
 		}
 
 		$updatedRow = $this->row2Mapper->update($item, $this->userId);
-		$this->attachAliasPayload($updatedRow, $columns);
+		$aliasColumns = isset($view) ? $this->columnMapper->findAllByTable($item->getTableId()) : $columns;
+		$this->attachAliasPayload($updatedRow, $aliasColumns);
 
 		try {
 			$this->eventDispatcher->dispatchTyped(new RowUpdatedEvent($updatedRow, $previousData));
@@ -861,12 +990,13 @@ class RowService extends SuperService {
 
 	/**
 	 * @param int $tableId
+	 * @param string|null $userId
 	 * @return int
 	 *
 	 * @throws PermissionError
 	 */
-	public function getRowsCount(int $tableId): int {
-		if ($this->permissionsService->canReadRowsByElementId($tableId, 'table')) {
+	public function getRowsCount(int $tableId, ?string $userId = null): int {
+		if ($this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
 			return $this->row2Mapper->countRowsForTable($tableId);
 		} else {
 			throw new PermissionError('no read access for counting to table id = ' . $tableId);
@@ -1017,20 +1147,23 @@ class RowService extends SuperService {
 	 * @throws InternalError
 	 */
 	public function importRow(Table $table, array $row): int {
-		$qb = $this->connection->getQueryBuilder();
-		try {
-			$qb->insert('tables_row_sleeves')
-				->values([
-					'table_id' => $qb->createNamedParameter($table->getId(), IQueryBuilder::PARAM_INT),
-					'created_by' => $qb->createNamedParameter($table->getOwnership()),
-					'created_at' => $qb->createNamedParameter($row['createdAt']),
-					'last_edit_by' => $qb->createNamedParameter($table->getOwnership()),
-					'last_edit_at' => $qb->createNamedParameter($row['lastEditAt']),
-				]);
-			$qb->executeStatement();
-			$id = $this->connection->lastInsertId('*PREFIX*tables_row_sleeves');
+		$tableId = $table->getId();
+		$owner = $table->getOwnership();
+		if ($tableId === null || $owner === null) {
+			throw new \InvalidArgumentException('An imported row requires a stored destination table and owner.');
+		}
 
-			return $id;
+		$archivedUuid = $row['uuid'] ?? null;
+		$archivedUuid = is_string($archivedUuid) && UuidV7::isValid($archivedUuid) ? strtolower($archivedUuid) : null;
+
+		$sleeve = new RowSleeve();
+		$sleeve->setTableId($tableId);
+		$sleeve->setCreatedBy($owner);
+		$sleeve->setCreatedAt($row['createdAt']);
+		$sleeve->setLastEditBy($owner);
+		$sleeve->setLastEditAt($row['lastEditAt']);
+		try {
+			return $this->row2Mapper->importSleeve($sleeve, $archivedUuid)->getId();
 		} catch (\Exception $e) {
 			$this->logger->error('userMigrationImport insert error: ' . $e->getMessage());
 			throw new InternalError('userMigrationImport insert error: ' . $e->getMessage());

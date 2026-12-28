@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application;
 use OCP\AppFramework\Db\Entity;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\DB\Exception;
@@ -29,6 +30,32 @@ class ContextNavigationMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->table)
 			->where($qb->expr()->eq('share_id', $qb->createNamedParameter($shareId, IQueryBuilder::PARAM_INT)));
+		return $qb->executeStatement();
+	}
+
+	/**
+	 * @param int[] $shareIds
+	 * @throws Exception
+	 */
+	public function deleteByShareIds(array $shareIds): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete($this->table)
+			->where($qb->expr()->in('share_id', $qb->createParameter('shareIds')));
+		foreach (array_chunk($shareIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('shareIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$qb->executeStatement();
+		}
+	}
+
+	/**
+	 * Deletes the navigation settings a user made for themselves.
+	 *
+	 * @throws Exception
+	 */
+	public function deleteByUserId(string $userId): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete($this->table)
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId, IQueryBuilder::PARAM_STR)));
 		return $qb->executeStatement();
 	}
 

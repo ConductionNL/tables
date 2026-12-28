@@ -12,6 +12,7 @@ namespace OCA\Tables\Service\ValueObject;
 use InvalidArgumentException;
 use JsonSerializable;
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Validation\TechnicalNameValidator;
 
 /**
  * A table or view as it is requested for an application (context), together
@@ -62,6 +63,21 @@ class ContextNodeInput implements JsonSerializable {
 	}
 
 	/**
+	 * Identifies the table or view. The type is part of it, as a table and a view
+	 * can have the same ID.
+	 */
+	public function getNodeKey(): string {
+		return self::nodeKey($this->nodeType, $this->nodeId);
+	}
+
+	/**
+	 * Identifies a table or view by its type and ID.
+	 */
+	public static function nodeKey(int $nodeType, int $nodeId): string {
+		return sprintf('t%di%d', $nodeType, $nodeId);
+	}
+
+	/**
 	 * @return array{id: int, type: int, permissions?: int, order?: int, slug?: string}
 	 */
 	public function jsonSerialize(): array {
@@ -98,13 +114,18 @@ class ContextNodeInput implements JsonSerializable {
 	}
 
 	/**
-	 * Accepts a string; whether it is a valid, unreserved and free slug is checked where the node is added.
+	 * Accepts a technical name; whether it is unreserved and free is checked where the node is added.
 	 *
 	 * @throws InvalidArgumentException
 	 */
 	private static function toSlug(mixed $value): string {
 		if (!is_string($value)) {
 			throw new InvalidArgumentException('A node slug must be a string.');
+		}
+		if (!TechnicalNameValidator::isValid($value)) {
+			throw new InvalidArgumentException(TechnicalNameValidator::isTooLong($value)
+				? 'Slug must not exceed ' . TechnicalNameValidator::MAX_LENGTH . ' characters.'
+				: 'Slug must start with a lowercase letter and contain only lowercase letters, numbers, and underscores.');
 		}
 		return $value;
 	}
