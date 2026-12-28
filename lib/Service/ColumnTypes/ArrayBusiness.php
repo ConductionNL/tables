@@ -12,7 +12,6 @@ namespace OCA\Tables\Service\ColumnTypes;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\ColumnsHelper;
-use OCA\Tables\Service\RowObjectInputConverter;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -78,7 +77,7 @@ class ArrayBusiness extends SuperBusiness {
 		if ($value === null || $value === '') {
 			return;
 		}
-		$name = RowObjectInputConverter::nameOf($column);
+		$name = $column->objectShapeName();
 		$elements = self::listOf($value);
 		if ($elements === null) {
 			throw new BadRequestError(sprintf('%s takes a list of values.', $name));

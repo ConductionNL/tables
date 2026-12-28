@@ -67,7 +67,7 @@ class FormatValueValidator {
 		foreach (array_values($elements) as $index => $element) {
 			$failure = $this->findFailure($elementColumn, $element);
 			if ($failure !== null) {
-				$message = RowObjectInputConverter::nameOf($column) . '[' . $index . ']: ' . ($failure->translatedMessage ?: $failure->getMessage());
+				$message = $column->objectShapeName() . '[' . $index . ']: ' . ($failure->translatedMessage ?: $failure->getMessage());
 				throw new BadRequestError($message, 0, $failure, $message);
 			}
 		}

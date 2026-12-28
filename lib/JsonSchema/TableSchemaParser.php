@@ -15,8 +15,8 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\PackFormat;
 use OCA\Tables\Model\ArrayColumnSettings;
+use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\RelationTargetService;
-use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\IL10N;
 
@@ -77,7 +77,7 @@ class TableSchemaParser {
 		$technicalNames = [];
 		foreach ($properties as $name => $property) {
 			$name = (string)$name;
-			if ($name === RowObjectInputConverter::SELF_KEY) {
+			if ($name === RowObjectInput::SELF_KEY) {
 				// the row's metadata, which the object shape adds to every row; no column
 				continue;
 			}
