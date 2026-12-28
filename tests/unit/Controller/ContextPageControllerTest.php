@@ -40,6 +40,7 @@ class ContextPageControllerTest extends TestCase {
 			'alice',
 			$this->pageService,
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+			$this->createMock(\OCA\Tables\Service\WidgetSourceService::class),
 		);
 	}
 
@@ -111,5 +112,13 @@ class ContextPageControllerTest extends TestCase {
 		$this->assertSame(['header', 'text', 'data', 'tables', 'tabs'], array_column($response->getData(), 'type'));
 		$this->assertSame('{}', json_encode($response->getData()[2]['settings']), 'a type without settings has an empty object');
 		$this->assertIsArray($response->getData()[0]['settings']);
+	}
+
+	public function testTheWidgetSourceRoutesRequireManageOnTheApplication(): void {
+		foreach (['widgetSources', 'widgetSourceColumns'] as $method) {
+			$attributes = (new \ReflectionMethod(ContextPageController::class, $method))->getAttributes(\OCA\Tables\Middleware\Attribute\RequirePermission::class);
+			$this->assertCount(1, $attributes);
+			$this->assertSame(['permission' => \OCA\Tables\AppInfo\Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+		}
 	}
 }
