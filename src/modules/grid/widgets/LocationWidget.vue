@@ -8,10 +8,10 @@
 			{{ editable ? t('tables', 'Shows where the row a detail page is open on is') : t('tables', 'No row to show') }}
 		</p>
 		<NcLoadingIcon v-else-if="loading" :size="32" class="location-widget__loading" />
-		<p v-else-if="point === null" class="location-widget__empty" data-cy="locationWidgetNoPoint">
+		<p v-else-if="point === null && !editing" class="location-widget__empty" data-cy="locationWidgetNoPoint">
 			{{ t('tables', 'This row has no location') }}
 		</p>
-		<dl v-else class="location-widget__point" data-cy="locationWidgetPoint">
+		<dl v-else-if="!editing" class="location-widget__point" data-cy="locationWidgetPoint">
 			<div>
 				<dt>{{ t('tables', 'Latitude') }}</dt>
 				<dd>{{ point.latitude }}</dd>
@@ -21,14 +21,65 @@
 				<dd>{{ point.longitude }}</dd>
 			</div>
 		</dl>
+		<form v-if="editing" class="location-widget__form" data-cy="locationWidgetForm" @submit.prevent="save">
+			<NcTextField v-model="draft.latitude"
+				type="number"
+				step="any"
+				min="-90"
+				max="90"
+				:label="t('tables', 'Latitude')"
+				:error="draftInvalid"
+				data-cy="locationWidgetLatitude" />
+			<NcTextField v-model="draft.longitude"
+				type="number"
+				step="any"
+				min="-180"
+				max="180"
+				:label="t('tables', 'Longitude')"
+				:error="draftInvalid"
+				:helper-text="draftInvalid ? t('tables', 'Latitude lies between -90 and 90, longitude between -180 and 180') : ''"
+				data-cy="locationWidgetLongitude" />
+			<div class="location-widget__actions">
+				<NcButton type="submit" variant="primary" :disabled="draftInvalid || saving" data-cy="locationWidgetSave">
+					{{ t('tables', 'Save location') }}
+				</NcButton>
+				<NcButton :disabled="saving" @click="editing = false">
+					{{ t('tables', 'Cancel') }}
+				</NcButton>
+			</div>
+		</form>
+		<NcButton v-else-if="row && canUpdate"
+			class="location-widget__edit"
+			data-cy="locationWidgetEdit"
+			@click="startEditing">
+			{{ point === null ? t('tables', 'Set location') : t('tables', 'Change location') }}
+		</NcButton>
 	</div>
 </template>
 
 <script>
-import { NcLoadingIcon } from '@nextcloud/vue'
+import { NcButton, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
-import { mapActions } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 import { useDataStore } from '../../../store/data.js'
+import { useTablesStore } from '../../../store/store.js'
+import permissionsMixin from '../../../shared/components/ncTable/mixins/permissionsMixin.js'
+import { NODE_TYPE_TABLE, PERMISSION_UPDATE } from '../../../shared/constants.ts'
+
+/**
+ * A coordinate as a number, or null when it is empty or beyond the limit either way.
+ *
+ * @param {string|number} value The typed value
+ * @param {number} limit 90 for a latitude, 180 for a longitude
+ * @return {number|null}
+ */
+function toCoordinate(value, limit) {
+	if (value === '' || value === null || value === undefined) {
+		return null
+	}
+	const number = Number(value)
+	return Number.isFinite(number) && Math.abs(number) <= limit ? number : null
+}
 
 /**
  * Where the row a detail page is open on is, from two number columns of its table. Without a
@@ -37,10 +88,14 @@ import { useDataStore } from '../../../store/data.js'
 export default {
 	name: 'LocationWidget',
 	components: {
+		NcButton,
 		NcLoadingIcon,
+		NcTextField,
 	},
+	mixins: [permissionsMixin],
 	inject: {
 		gridDetailRow: { default: () => () => null },
+		gridLevel: { default: () => ({ nodes: () => ({}) }) },
 	},
 	props: {
 		settings: {
@@ -56,9 +111,29 @@ export default {
 		return {
 			loading: false,
 			row: null,
+			editing: false,
+			saving: false,
+			draft: { latitude: '', longitude: '' },
 		}
 	},
 	computed: {
+		...mapState(useTablesStore, ['getTable']),
+		// The application's node for the table grants update, or the reader may update rows in the table itself
+		canUpdate() {
+			const tableId = this.target?.tableId
+			if (!tableId) {
+				return false
+			}
+			const node = Object.values(this.gridLevel.nodes() ?? {})
+				.find(candidate => parseInt(candidate.node_type) === NODE_TYPE_TABLE && parseInt(candidate.node_id) === parseInt(tableId))
+			if (node && (parseInt(node.permissions) & PERMISSION_UPDATE) !== 0) {
+				return true
+			}
+			return this.canUpdateData(this.getTable(tableId))
+		},
+		draftInvalid() {
+			return toCoordinate(this.draft.latitude, 90) === null || toCoordinate(this.draft.longitude, 180) === null
+		},
 		target() {
 			return this.gridDetailRow()
 		},
@@ -88,7 +163,35 @@ export default {
 	},
 	methods: {
 		t,
-		...mapActions(useDataStore, ['loadRowFromBE']),
+		...mapActions(useDataStore, ['loadRowFromBE', 'updateRow']),
+		startEditing() {
+			this.draft = {
+				latitude: this.point ? String(this.point.latitude) : '',
+				longitude: this.point ? String(this.point.longitude) : '',
+			}
+			this.editing = true
+		},
+		async save() {
+			if (this.draftInvalid || !this.target) {
+				return
+			}
+			const target = this.target
+			this.saving = true
+			const saved = await this.updateRow({
+				id: target.rowId,
+				isView: false,
+				elementId: target.tableId,
+				data: [
+					{ columnId: this.settings.latitudeColumn, value: toCoordinate(this.draft.latitude, 90) },
+					{ columnId: this.settings.longitudeColumn, value: toCoordinate(this.draft.longitude, 180) },
+				],
+			})
+			this.saving = false
+			if (saved) {
+				this.editing = false
+				await this.load()
+			}
+		},
 		async load() {
 			const target = this.target
 			if (!target) {
@@ -129,6 +232,21 @@ export default {
 
 	dd {
 		margin: 0;
+	}
+
+	&__form {
+		display: grid;
+		gap: calc(2 * var(--default-grid-baseline));
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: calc(2 * var(--default-grid-baseline));
+	}
+
+	&__edit {
+		margin-top: calc(3 * var(--default-grid-baseline));
 	}
 }
 </style>
