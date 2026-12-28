@@ -112,4 +112,26 @@ test.describe('A form shared by link', () => {
 		await expect(page.locator('[data-cy="formShareLinkUnavailable"]')).toBeVisible()
 		await expect(page.locator('[data-cy="formShareLinkUrl"]')).toHaveCount(0)
 	})
+
+	test('a visitor fills and submits it with the keyboard only', async ({ userPage: { page, user }, browser, baseURL }) => {
+		const { token, tableId } = await createSharedForm(page.request, user)
+
+		const visitor = await browser.newContext({ baseURL })
+		const form = await visitor.newPage()
+		await form.goto(`/index.php/apps/tables/s/${token}`)
+		const name = form.locator('[data-cy="Name"] input')
+		await expect(name).toBeVisible({ timeout: 30000 })
+
+		for (let presses = 0; presses < 30 && !(await name.evaluate((input) => input === document.activeElement)); presses++) {
+			await form.keyboard.press('Tab')
+		}
+		await expect(name).toBeFocused()
+		await form.keyboard.type('Grace Hopper')
+		await form.keyboard.press('Enter')
+		await expect(form.locator('[data-cy="formPageConfirmation"]')).toBeVisible()
+		await visitor.close()
+
+		const owned = await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows` })
+		expect((await owned.json())[0].data[0].value).toBe('Grace Hopper')
+	})
 })
