@@ -24,6 +24,7 @@ use OCP\AppFramework\Http\DataResponse;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IL10N;
 use OCP\IRequest;
+use OCP\IURLGenerator;
 use OCP\Security\Events\ValidatePasswordPolicyEvent;
 use OCP\Security\PasswordContext;
 use Psr\Log\LoggerInterface;
@@ -37,6 +38,7 @@ class FormPageShareController extends AOCSController {
 		string $userId,
 		private readonly PublicFormService $publicFormService,
 		private readonly IEventDispatcher $eventDispatcher,
+		private readonly IURLGenerator $urlGenerator,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -47,7 +49,7 @@ class FormPageShareController extends AOCSController {
 	 * @param int $contextId ID of the application
 	 * @param int $pageId ID of the form page
 	 * @param ?string $password (Optional) A password to protect the link with
-	 * @return DataResponse<Http::STATUS_OK, array{shareToken: string}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{shareToken: string, url: string}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Link created
 	 * 400: The password does not meet the password policy, or the form lists a column a visitor may not fill
@@ -69,7 +71,11 @@ class FormPageShareController extends AOCSController {
 
 		try {
 			$share = $this->publicFormService->share($contextId, $pageId, $password);
-			return new DataResponse(['shareToken' => (string)$share->getToken()]);
+			$token = (string)$share->getToken();
+			return new DataResponse([
+				'shareToken' => $token,
+				'url' => $this->urlGenerator->linkToRouteAbsolute('tables.publicSharePage.showShare', ['token' => $token]),
+			]);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {

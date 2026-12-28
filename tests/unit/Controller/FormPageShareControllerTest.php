@@ -17,6 +17,7 @@ use OCP\AppFramework\Http;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IL10N;
 use OCP\IRequest;
+use OCP\IURLGenerator;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -24,11 +25,13 @@ use Psr\Log\LoggerInterface;
 class FormPageShareControllerTest extends TestCase {
 	private PublicFormService&MockObject $publicFormService;
 	private IEventDispatcher&MockObject $eventDispatcher;
+	private IURLGenerator&MockObject $urlGenerator;
 	private FormPageShareController $controller;
 
 	protected function setUp(): void {
 		$this->publicFormService = $this->createMock(PublicFormService::class);
 		$this->eventDispatcher = $this->createMock(IEventDispatcher::class);
+		$this->urlGenerator = $this->createMock(IURLGenerator::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$this->controller = new FormPageShareController(
@@ -38,18 +41,25 @@ class FormPageShareControllerTest extends TestCase {
 			'owner',
 			$this->publicFormService,
 			$this->eventDispatcher,
+			$this->urlGenerator,
 		);
 	}
 
-	public function testTheLinkTokenIsAnswered(): void {
+	public function testTheLinkTokenAndItsPageAreAnswered(): void {
 		$share = new Share();
 		$share->setToken('formLinkToken123');
 		$this->publicFormService->expects($this->once())->method('share')->with(4, 12, null)->willReturn($share);
+		$this->urlGenerator->expects($this->once())->method('linkToRouteAbsolute')
+			->with('tables.publicSharePage.showShare', ['token' => 'formLinkToken123'])
+			->willReturn('https://cloud.example/index.php/apps/tables/s/formLinkToken123');
 
 		$response = $this->controller->create(4, 12);
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame(['shareToken' => 'formLinkToken123'], $response->getData());
+		$this->assertSame([
+			'shareToken' => 'formLinkToken123',
+			'url' => 'https://cloud.example/index.php/apps/tables/s/formLinkToken123',
+		], $response->getData());
 	}
 
 	public function testNoFormPageOrPublicFormsOffIsNotFound(): void {

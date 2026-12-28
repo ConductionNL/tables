@@ -9905,6 +9905,7 @@ export interface operations {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: {
                                 readonly shareToken: string;
+                                readonly url: string;
                             };
                         };
                     };

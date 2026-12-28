@@ -18503,10 +18503,14 @@
                                                 "data": {
                                                     "type": "object",
                                                     "required": [
-                                                        "shareToken"
+                                                        "shareToken",
+                                                        "url"
                                                     ],
                                                     "properties": {
                                                         "shareToken": {
+                                                            "type": "string"
+                                                        },
+                                                        "url": {
                                                             "type": "string"
                                                         }
                                                     }
