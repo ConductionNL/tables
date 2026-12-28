@@ -25,6 +25,7 @@ use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
+use OCA\Tables\Service\TagService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventDispatcher;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -90,6 +91,7 @@ final class RowServiceUpdateAliasTest extends TestCase {
 			$this->createMock(RowVisibilityService::class),
 			$this->createMock(RowQueryResolver::class),
 			$this->createMock(RowObjectInputConverter::class),
+			$this->createMock(TagService::class),
 		);
 	}
 
