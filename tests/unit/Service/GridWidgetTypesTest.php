@@ -289,4 +289,35 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectExceptionMessage('Widget 1 names a tabs widget that is not in the list');
 		GridWidgetTypes::resolveParents([self::widget('tabs', null, null, 10), self::widget('text', null, 'a', null, 11)]);
 	}
+
+	private function sanitizeColumn(mixed $value, bool $isRequired = false): mixed {
+		$method = new \ReflectionMethod(GridWidgetTypes::class, 'sanitizeValue');
+		return $method->invoke($this->types, 'chart.column', ['type' => 'column', 'title' => 'Column', 'default' => null, 'required' => $isRequired], $value);
+	}
+
+	public function testAColumnSettingKeepsAColumnIdAndAcceptsItAsDigits(): void {
+		$this->assertSame(12, $this->sanitizeColumn(12));
+		$this->assertSame(12, $this->sanitizeColumn('12'));
+	}
+
+	public function testAnEmptyColumnSettingIsNullUnlessRequired(): void {
+		$this->assertNull($this->sanitizeColumn(null));
+		$this->assertNull($this->sanitizeColumn(''));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget setting chart.column needs a column.');
+		$this->sanitizeColumn(null, true);
+	}
+
+	/** @return array<string, array{0: mixed}> */
+	public static function notAColumnId(): array {
+		return ['zero' => [0], 'negative' => [-3], 'a name' => ['status'], 'a float' => [1.5], 'an object' => [['id' => 3]]];
+	}
+
+	/** @dataProvider notAColumnId */
+	public function testAColumnSettingThatIsNotAColumnIdIsRefused(mixed $value): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget setting chart.column must be the id of a column.');
+		$this->sanitizeColumn($value);
+	}
 }

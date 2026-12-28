@@ -191,8 +191,9 @@ class GridWidgetTypes {
 	 * @return TablesWidgetValue
 	 * @throws BadRequestError
 	 */
-	private function sanitizeValue(string $label, array $property, mixed $value): string|array {
+	private function sanitizeValue(string $label, array $property, mixed $value): string|int|array|null {
 		return match ($property['type']) {
+			'column' => $this->sanitizeColumn($label, $value, $property['required'] ?? false),
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
@@ -238,6 +239,28 @@ class GridWidgetTypes {
 			$tabs[] = ['key' => $key, 'title' => $title];
 		}
 		return $tabs;
+	}
+
+	/**
+	 * A column of the widget's source, by id; null when none is chosen. Whether the column
+	 * belongs to the source is checked where the source is known.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeColumn(string $label, mixed $value, bool $isRequired): ?int {
+		if ($value === null || $value === '') {
+			if ($isRequired) {
+				throw new BadRequestError('Widget setting ' . $label . ' needs a column.');
+			}
+			return null;
+		}
+		if (is_string($value) && ctype_digit($value)) {
+			$value = (int)$value;
+		}
+		if (!is_int($value) || $value <= 0) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be the id of a column.');
+		}
+		return $value;
 	}
 
 	/**

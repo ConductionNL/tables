@@ -2054,7 +2054,8 @@
                             "string",
                             "text",
                             "enum",
-                            "tabs"
+                            "tabs",
+                            "column"
                         ]
                     },
                     "title": {
@@ -2145,9 +2146,14 @@
                 }
             },
             "WidgetValue": {
+                "nullable": true,
                 "oneOf": [
                     {
                         "type": "string"
+                    },
+                    {
+                        "type": "integer",
+                        "format": "int64"
                     },
                     {
                         "type": "array",
