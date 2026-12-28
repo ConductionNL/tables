@@ -119,6 +119,12 @@ describe('AddWidget', () => {
 		})
 	})
 
+	it('saves with a checkmark button', () => {
+		mountDialog()
+
+		cy.get('[data-cy="addWidgetSubmit"] .check-icon').should('exist')
+	})
+
 	it('asks for a table or view of the application for a data widget', () => {
 		mountDialog({ editingWidget: { key: 'w2', id: 2, type: 'data', title: '', settings: {}, nodeRelId: null } })
 

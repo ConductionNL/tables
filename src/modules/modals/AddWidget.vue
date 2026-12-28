@@ -103,6 +103,9 @@
 		</div>
 		<template #actions>
 			<NcButton variant="primary" :disabled="!ready || !canSubmit" data-cy="addWidgetSubmit" @click="submit">
+				<template #icon>
+					<Check :size="20" />
+				</template>
 				{{ editingWidget ? t('tables', 'Save widget') : t('tables', 'Add widget') }}
 			</NcButton>
 		</template>
@@ -113,6 +116,7 @@
 import { NcButton, NcDialog, NcLoadingIcon, NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { mapActions, mapState } from 'pinia'
+import Check from 'vue-material-design-icons/Check.vue'
 import SchemaForm from '../grid/SchemaForm.vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
@@ -135,6 +139,7 @@ export default {
 		NcSelect,
 		NcTextArea,
 		NcTextField,
+		Check,
 		SchemaForm,
 		SelectOptionLabel,
 	},
