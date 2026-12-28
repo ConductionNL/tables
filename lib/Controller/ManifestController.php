@@ -233,4 +233,74 @@ class ManifestController extends AOCSController {
 			return $this->handleError($e);
 		}
 	}
+
+	/**
+	 * [api v2] Import an application ZIP into an application
+	 *
+	 * Reads the uploaded ZIP (form field `archive`) as written by the ZIP export, within
+	 * the size limits the admin configured, and imports it like a manifest with rows.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param bool $delete whether the import deletes what the manifest lacks
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: what the import did
+	 * 400: The upload is missing, too large, not an application ZIP or refused by the import
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	public function importArchive(int $contextId, bool $delete = false): DataResponse {
+		try {
+			$manifest = $this->archiveService->read($this->uploadedArchivePath());
+			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId, $delete));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (DoesNotExistException $e) {
+			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Import an application ZIP as a new application
+	 *
+	 * Creates an application owned by the requesting person from the uploaded ZIP (form
+	 * field `archive`), within the size limits the admin configured. A refused or failing
+	 * import leaves nothing behind.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: what the import did, with the new application's id
+	 * 400: The upload is missing, too large, not an application ZIP or refused by the import
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function importArchiveNew(): DataResponse {
+		try {
+			$manifest = $this->archiveService->read($this->uploadedArchivePath());
+			return new DataResponse($this->importService->importNew($manifest, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * @throws BadRequestError when no archive was uploaded
+	 */
+	private function uploadedArchivePath(): string {
+		$file = $this->request->getUploadedFile('archive');
+		if (!is_array($file) || !isset($file['tmp_name']) || ($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+			throw new BadRequestError('No application archive was uploaded');
+		}
+		return (string)$file['tmp_name'];
+	}
 }

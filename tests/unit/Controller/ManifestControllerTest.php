@@ -28,10 +28,14 @@ use Psr\Log\LoggerInterface;
 class ManifestControllerTest extends TestCase {
 	private ManifestService&MockObject $service;
 	private ApplicationArchiveService&MockObject $archive;
+	private ManifestImportService&MockObject $importService;
+	private IRequest&MockObject $request;
 
 	protected function setUp(): void {
 		$this->service = $this->createMock(ManifestService::class);
 		$this->archive = $this->createMock(ApplicationArchiveService::class);
+		$this->importService = $this->createMock(ManifestImportService::class);
+		$this->request = $this->createMock(IRequest::class);
 	}
 
 	public function testExportRequiresManageOnAFixedContextNodeType(): void {
@@ -62,6 +66,62 @@ class ManifestControllerTest extends TestCase {
 		$this->archive->method('export')->willThrowException(new PermissionError('no'));
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller('reader')->exportArchive(7)->getStatus());
+	}
+
+	public function testArchiveImportIntoAnApplicationRequiresManageAndIsRateLimited(): void {
+		$method = new \ReflectionMethod(ManifestController::class, 'importArchive');
+		$attributes = $method->getAttributes(RequirePermission::class);
+
+		$this->assertCount(1, $attributes);
+		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+		$this->assertCount(1, $method->getAttributes(\OCP\AppFramework\Http\Attribute\UserRateLimit::class));
+	}
+
+	public function testArchiveImportAsANewApplicationNeedsOnlyAnAccountAndIsRateLimited(): void {
+		$method = new \ReflectionMethod(ManifestController::class, 'importArchiveNew');
+
+		$this->assertSame([], $method->getAttributes(RequirePermission::class));
+		$this->assertCount(1, $method->getAttributes(\OCP\AppFramework\Http\Attribute\UserRateLimit::class));
+	}
+
+	public function testAnUploadedArchiveIsReadAndImported(): void {
+		$this->request->method('getUploadedFile')->with('archive')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
+		$this->archive->expects($this->once())->method('read')->with('/tmp/upload')->willReturn(['formatVersion' => 1]);
+		$this->importService->expects($this->once())->method('import')->with(7, ['formatVersion' => 1], 'alice', true)->willReturn(['rows' => []]);
+
+		$response = $this->controller('alice')->importArchive(7, true);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['rows' => []], $response->getData());
+	}
+
+	public function testAMissingUploadIsABadRequestAndImportsNothing(): void {
+		$this->request->method('getUploadedFile')->willReturn(null);
+		$this->importService->expects($this->never())->method('importNew');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->importArchiveNew()->getStatus());
+	}
+
+	public function testAFailedUploadIsABadRequest(): void {
+		$this->request->method('getUploadedFile')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_PARTIAL]);
+		$this->archive->expects($this->never())->method('read');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->importArchive(7)->getStatus());
+	}
+
+	public function testAReaderImportingAnArchiveGetsForbidden(): void {
+		$this->request->method('getUploadedFile')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
+		$this->archive->method('read')->willReturn(['formatVersion' => 1]);
+		$this->importService->method('import')->willThrowException(new PermissionError('no'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller('reader')->importArchive(7)->getStatus());
+	}
+
+	public function testAnArchiveRefusedByTheImportIsABadRequest(): void {
+		$this->request->method('getUploadedFile')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
+		$this->archive->method('read')->willThrowException(new \OCA\Tables\Errors\BadRequestError('too large'));
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->importArchiveNew()->getStatus());
 	}
 
 	public function testPreviewAndImportRequireManageOnAFixedContextNodeType(): void {
@@ -104,12 +164,12 @@ class ManifestControllerTest extends TestCase {
 
 	private function controller(string $userId): ManifestController {
 		return new ManifestController(
-			$this->createMock(IRequest::class),
+			$this->request,
 			$this->createMock(LoggerInterface::class),
 			$this->createMock(IL10N::class),
 			$userId,
 			$this->service,
-			$this->createMock(ManifestImportService::class),
+			$this->importService,
 			$this->archive,
 		);
 	}

@@ -159,6 +159,8 @@ return [
 		['name' => 'Context#exportScheme', 'url' => '/api/2/contexts/{contextId}/scheme/export', 'verb' => 'GET'],
 		['name' => 'Manifest#export', 'url' => '/api/2/contexts/{contextId}/manifest', 'verb' => 'GET'],
 		['name' => 'Manifest#exportArchive', 'url' => '/api/2/contexts/{contextId}/archive', 'verb' => 'GET'],
+		['name' => 'Manifest#importArchive', 'url' => '/api/2/contexts/{contextId}/archive/import', 'verb' => 'POST'],
+		['name' => 'Manifest#importArchiveNew', 'url' => '/api/2/archive/import', 'verb' => 'POST'],
 		['name' => 'Manifest#preview', 'url' => '/api/2/contexts/{contextId}/manifest/preview', 'verb' => 'POST'],
 		['name' => 'Manifest#import', 'url' => '/api/2/contexts/{contextId}/manifest/import', 'verb' => 'POST'],
 		['name' => 'Manifest#previewNew', 'url' => '/api/2/manifest/preview', 'verb' => 'POST'],
