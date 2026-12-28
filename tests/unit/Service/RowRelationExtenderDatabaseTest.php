@@ -15,6 +15,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\RowCellUsergroupMapper;
 use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
@@ -22,7 +23,6 @@ use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\ColumnsHelper;
-use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Notification\NotificationHelper;
@@ -41,7 +41,6 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
-use OCP\IConfig;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -130,9 +129,7 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			return $table;
 		});
 
-		$config = $this->createMock(IConfig::class);
-		$config->method('getSystemValueString')->willReturn('UTC');
-		$this->serializer = new RowObjectSerializer($rowSleeveMapper, new InstanceTimezone($config), $logger);
+		$this->serializer = new RowObjectSerializer($rowSleeveMapper, $this->createMock(RowCellUsergroupMapper::class), $logger);
 		$resolver = new RowQueryResolver();
 
 		$this->rowService = new RowService(
