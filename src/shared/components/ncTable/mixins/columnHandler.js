@@ -19,6 +19,7 @@ export const ColumnTypes = {
 	Datetime: 'datetime',
 	Usergroup: 'usergroup',
 	Relation: 'relation',
+	Tag: 'tag',
 }
 
 export function getColumnWidthStyle(column) {

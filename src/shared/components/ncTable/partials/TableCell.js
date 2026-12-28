@@ -18,6 +18,7 @@ import TableCellMultiSelection from './TableCellMultiSelection.vue'
 import TableCellRelation from './TableCellRelation.vue'
 import TableCellTextRich from './TableCellEditor.vue'
 import TableCellUsergroup from './TableCellUsergroup.vue'
+import TableCellTag from './TableCellTag.vue'
 
 const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.TextLine]: TableCellTextLine,
@@ -34,6 +35,7 @@ const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.DatetimeTime]: TableCellDateTime,
 	[ColumnTypes.Usergroup]: TableCellUsergroup,
 	[ColumnTypes.Relation]: TableCellRelation,
+	[ColumnTypes.Tag]: TableCellTag,
 }
 
 export function getTableCellComponent(column) {
