@@ -13,6 +13,7 @@ use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
+use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCP\IL10N;
@@ -214,6 +215,7 @@ class GridWidgetTypes {
 	private function sanitizeValue(string $label, array $property, mixed $value): string|int|array|null {
 		return match ($property['type']) {
 			'column' => $this->sanitizeColumn($label, $value, $property['required'] ?? false),
+			'filter' => $this->sanitizeFilter($label, $value),
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
@@ -281,6 +283,34 @@ class GridWidgetTypes {
 			throw new BadRequestError('Widget setting ' . $label . ' must be the id of a column.');
 		}
 		return $value;
+	}
+
+	/**
+	 * Filter groups in the syntax of the rows listing: a list of groups, each a list of
+	 * `{columnId, operator, value}` conditions; the conditions of a group all hold, and
+	 * one group is enough. Read and written by the rows listing's own filter model, so
+	 * a stored filter is one the listing accepts.
+	 *
+	 * @return list<list<array{columnId: int, operator: string, value: mixed}>>
+	 * @throws BadRequestError
+	 */
+	private function sanitizeFilter(string $label, mixed $value): array {
+		$value ??= [];
+		if (!is_array($value) || !array_is_list($value)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be a list of filter groups.');
+		}
+		foreach ($value as $group) {
+			if (!is_array($group) || !array_is_list($group) || $group === []) {
+				throw new BadRequestError('Widget setting ' . $label . ' must be a list of filter groups, each a list of conditions.');
+			}
+		}
+		try {
+			/** @var list<list<array{columnId: int, operator: string, value: mixed}>> $filter */
+			$filter = FilterSet::createFromInputArray($value)->jsonSerialize();
+		} catch (\InvalidArgumentException $e) {
+			throw new BadRequestError('Widget setting ' . $label . ' holds an invalid condition: ' . $e->getMessage());
+		}
+		return $filter;
 	}
 
 	/**

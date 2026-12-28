@@ -1880,7 +1880,7 @@ export type components = {
         };
         readonly WidgetSettingSchema: {
             /** @enum {string} */
-            readonly type: "string" | "text" | "enum" | "tabs" | "column";
+            readonly type: "string" | "text" | "enum" | "tabs" | "column" | "filter";
             readonly title: string;
             readonly default: components["schemas"]["WidgetValue"];
             readonly options?: readonly {
@@ -1908,7 +1908,12 @@ export type components = {
                 readonly [key: string]: components["schemas"]["WidgetSettingSchema"];
             };
         };
-        readonly WidgetValue: (string | number | readonly components["schemas"]["WidgetTab"][]) | null;
+        readonly WidgetValue: (string | number | readonly components["schemas"]["WidgetTab"][] | readonly (readonly {
+            /** Format: int64 */
+            readonly columnId: number;
+            readonly operator: string;
+            readonly value: Record<string, never>;
+        }[])[]) | null;
     };
     responses: never;
     parameters: never;

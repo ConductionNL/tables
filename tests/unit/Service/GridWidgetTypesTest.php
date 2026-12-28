@@ -327,4 +327,43 @@ class GridWidgetTypesTest extends TestCase {
 		}
 		$this->assertSame([], $this->types->columnSettings('no-such-type'));
 	}
+
+	private function sanitizeFilter(mixed $value): mixed {
+		$method = new \ReflectionMethod(GridWidgetTypes::class, 'sanitizeValue');
+		return $method->invoke($this->types, 'chart.filter', ['type' => 'filter', 'title' => 'Filter', 'default' => []], $value);
+	}
+
+	public function testAFilterWithEveryOperatorRoundTripsUnchanged(): void {
+		$filter = [];
+		foreach (\OCA\Tables\Constants\FilterOperator::cases() as $index => $operator) {
+			$filter[] = [['columnId' => $index + 1, 'operator' => $operator->value, 'value' => 'v' . $index]];
+		}
+
+		$stored = $this->sanitizeFilter($filter);
+
+		$this->assertSame($filter, $stored);
+		$this->assertSame($stored, \OCA\Tables\Model\FilterSet::createFromInputArray($stored)->jsonSerialize());
+	}
+
+	public function testAnEmptyFilterIsAnEmptyList(): void {
+		$this->assertSame([], $this->sanitizeFilter(null));
+		$this->assertSame([], $this->sanitizeFilter([]));
+	}
+
+	/** @return array<string, array{0: mixed}> */
+	public static function invalidFilters(): array {
+		return [
+			'not a list' => [['a' => 1]],
+			'a group that is not a list' => [[['columnId' => 1, 'operator' => 'is-equal', 'value' => 1]]],
+			'an empty group' => [[[]]],
+			'an unknown operator' => [[[['columnId' => 1, 'operator' => 'is-similar', 'value' => 1]]]],
+			'a condition without a value' => [[[['columnId' => 1, 'operator' => 'is-equal']]]],
+		];
+	}
+
+	/** @dataProvider invalidFilters */
+	public function testAnInvalidFilterIsRefused(mixed $value): void {
+		$this->expectException(BadRequestError::class);
+		$this->sanitizeFilter($value);
+	}
 }

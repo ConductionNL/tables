@@ -2055,7 +2055,8 @@
                             "text",
                             "enum",
                             "tabs",
-                            "column"
+                            "column",
+                            "filter"
                         ]
                     },
                     "title": {
@@ -2147,7 +2148,7 @@
             },
             "WidgetValue": {
                 "nullable": true,
-                "oneOf": [
+                "anyOf": [
                     {
                         "type": "string"
                     },
@@ -2159,6 +2160,32 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/WidgetTab"
+                        }
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "required": [
+                                    "columnId",
+                                    "operator",
+                                    "value"
+                                ],
+                                "properties": {
+                                    "columnId": {
+                                        "type": "integer",
+                                        "format": "int64"
+                                    },
+                                    "operator": {
+                                        "type": "string"
+                                    },
+                                    "value": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
                         }
                     }
                 ]

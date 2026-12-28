@@ -306,10 +306,10 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesWidgetTab = array{key: string, title: string}
  *
- * @psalm-type TablesWidgetValue = string|int|null|list<TablesWidgetTab>
+ * @psalm-type TablesWidgetValue = string|int|null|list<TablesWidgetTab>|list<list<array{columnId: int, operator: string, value: mixed}>>
  *
  * @psalm-type TablesWidgetSettingSchema = array{
- *   type: 'string'|'text'|'enum'|'tabs'|'column',
+ *   type: 'string'|'text'|'enum'|'tabs'|'column'|'filter',
  *   title: string,
  *   default: TablesWidgetValue,
  *   options?: list<array{value: string, label: string}>,
