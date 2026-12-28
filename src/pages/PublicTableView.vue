@@ -5,18 +5,26 @@
 <template>
 	<div class="public-table-element" data-cy="publicTableElement">
 		<div class="content-wrapper">
-			<PublicMainWrapper v-if="tokenToUse" :token="tokenToUse" />
+			<FormPage v-if="publicForm"
+				:context="{ nodes: {} }"
+				:page="publicFormPage"
+				:share-token="tokenToUse"
+				:preset-columns="publicForm.columns" />
+			<PublicMainWrapper v-else-if="tokenToUse" :token="tokenToUse" />
 		</div>
 	</div>
 </template>
 
 <script>
+import { loadState } from '@nextcloud/initial-state'
+import FormPage from '../modules/form/FormPage.vue'
 import PublicMainWrapper from '../modules/main/sections/PublicMainWrapper.vue'
 
 export default {
 	name: 'PublicTableView',
 
 	components: {
+		FormPage,
 		PublicMainWrapper,
 	},
 
@@ -27,7 +35,17 @@ export default {
 		},
 	},
 
+	data() {
+		return {
+			publicForm: loadState('tables', 'publicForm', null),
+		}
+	},
+
 	computed: {
+		// The shared form as FormPage reads a page
+		publicFormPage() {
+			return { title: this.publicForm.title, description: this.publicForm.description, form: this.publicForm.form }
+		},
 		tokenToUse() {
 			return this.token || this.$route.params.token
 		},
