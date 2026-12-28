@@ -17,6 +17,7 @@ use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
@@ -57,6 +58,7 @@ class PageService {
 		private readonly IDBConnection $dbc,
 		private readonly MenuItemMapper $menuItemMapper,
 		private readonly ColumnMapper $columnMapper,
+		private readonly ShareMapper $shareMapper,
 	) {
 	}
 
@@ -324,6 +326,7 @@ class PageService {
 			$this->menuItemMapper->deleteByPageIds([$pageId]);
 			$this->pageContentMapper->deleteByPageId($pageId);
 			$this->pageMapper->deleteByPageId($pageId);
+			$this->shareMapper->deleteByNode($pageId, PublicFormService::SHARE_NODE_TYPE);
 			return $widgets;
 		}, $this->dbc);
 
