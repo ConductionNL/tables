@@ -142,6 +142,8 @@ return [
 		['name' => 'ApiColumns#index', 'url' => '/api/2/columns/{nodeType}/{nodeId}', 'verb' => 'GET'],
 		['name' => 'ApiColumns#show', 'url' => '/api/2/columns/{id}', 'verb' => 'GET'],
 		['name' => 'ApiColumns#destroy', 'url' => '/api/2/columns/{id}', 'verb' => 'DELETE'],
+		['name' => 'ApiColumns#updateNumberColumn', 'url' => '/api/2/columns/number/{id}', 'verb' => 'PUT'],
+		['name' => 'ApiColumns#updateTextColumn', 'url' => '/api/2/columns/text/{id}', 'verb' => 'PUT'],
 		['name' => 'ApiColumns#createNumberColumn', 'url' => '/api/2/columns/number', 'verb' => 'POST'],
 		['name' => 'ApiColumns#createTextColumn', 'url' => '/api/2/columns/text', 'verb' => 'POST'],
 		['name' => 'ApiColumns#createSelectionColumn', 'url' => '/api/2/columns/selection', 'verb' => 'POST'],

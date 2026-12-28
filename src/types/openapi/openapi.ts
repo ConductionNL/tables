@@ -714,6 +714,40 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/columns/number/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        /** [api v2] Update a number column */
+        readonly put: operations["api_columns-update-number-column"];
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/columns/text/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        /** [api v2] Update a text column */
+        readonly put: operations["api_columns-update-text-column"];
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/columns/number": {
         readonly parameters: {
             readonly query?: never;
@@ -6411,6 +6445,352 @@ export interface operations {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: components["schemas"]["Column"];
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "api_columns-update-number-column": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description Column ID */
+                readonly id: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * @description Title
+                     * @default null
+                     */
+                    readonly title?: string | null;
+                    /**
+                     * @description Technical name of the column
+                     * @default null
+                     */
+                    readonly technicalName?: string | null;
+                    /**
+                     * Format: double
+                     * @description Default value for new rows
+                     * @default null
+                     */
+                    readonly numberDefault?: number | null;
+                    /**
+                     * Format: int64
+                     * @description Decimals
+                     * @default null
+                     */
+                    readonly numberDecimals?: number | null;
+                    /**
+                     * @description Prefix
+                     * @default null
+                     */
+                    readonly numberPrefix?: string | null;
+                    /**
+                     * @description Suffix
+                     * @default null
+                     */
+                    readonly numberSuffix?: string | null;
+                    /**
+                     * Format: double
+                     * @description Min
+                     * @default null
+                     */
+                    readonly numberMin?: number | null;
+                    /**
+                     * Format: double
+                     * @description Max
+                     * @default null
+                     */
+                    readonly numberMax?: number | null;
+                    /**
+                     * @description Subtype of the column
+                     * @default null
+                     * @enum {string|null}
+                     */
+                    readonly subtype?: "progress" | "stars" | null;
+                    /**
+                     * @description Description
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                    /**
+                     * @description Is mandatory
+                     * @default null
+                     */
+                    readonly mandatory?: boolean | null;
+                    /**
+                     * @description Custom settings for the column
+                     * @default {}
+                     */
+                    readonly customSettings?: {
+                        readonly [key: string]: Record<string, never>;
+                    };
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Column updated */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Column"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request data, or the column is not a number column */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "api_columns-update-text-column": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description Column ID */
+                readonly id: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * @description Title
+                     * @default null
+                     */
+                    readonly title?: string | null;
+                    /**
+                     * @description Technical name of the column
+                     * @default null
+                     */
+                    readonly technicalName?: string | null;
+                    /**
+                     * @description Default
+                     * @default null
+                     */
+                    readonly textDefault?: string | null;
+                    /**
+                     * @description Allowed regex pattern
+                     * @default null
+                     */
+                    readonly textAllowedPattern?: string | null;
+                    /**
+                     * Format: int64
+                     * @description Max raw text length
+                     * @default null
+                     */
+                    readonly textMaxLength?: number | null;
+                    /**
+                     * @description Whether the text value must be unique
+                     * @default null
+                     */
+                    readonly textUnique?: boolean | null;
+                    /**
+                     * @description Subtype of the column
+                     * @default null
+                     */
+                    readonly subtype?: string | null;
+                    /**
+                     * @description Description
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                    /**
+                     * @description Is mandatory
+                     * @default null
+                     */
+                    readonly mandatory?: boolean | null;
+                    /**
+                     * @description Custom settings for the column
+                     * @default {}
+                     */
+                    readonly customSettings?: {
+                        readonly [key: string]: Record<string, never>;
+                    };
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Column updated */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Column"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request data, or the column is not a text column */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
                         };
                     };
                 };

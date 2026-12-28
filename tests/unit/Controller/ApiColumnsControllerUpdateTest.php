@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Controller;
+
+use OCA\Tables\Controller\ApiColumnsController;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Dto\Column as ColumnDto;
+use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\ShareService;
+use OCP\AppFramework\Http;
+use OCP\IL10N;
+use OCP\IRequest;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+class ApiColumnsControllerUpdateTest extends TestCase {
+	private ColumnService&MockObject $service;
+	private ApiColumnsController $controller;
+
+	protected function setUp(): void {
+		$this->service = $this->createMock(ColumnService::class);
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnArgument(0);
+		$this->controller = new ApiColumnsController(
+			$this->createMock(IRequest::class),
+			$this->createMock(LoggerInterface::class),
+			$this->service,
+			$l10n,
+			'user1',
+			$this->createMock(ShareService::class),
+		);
+	}
+
+	private function column(int $id, string $type): Column {
+		$column = new Column();
+		$column->setId($id);
+		$column->setTableId(3);
+		$column->setType($type);
+		$column->setTitle('Amount');
+		return $column;
+	}
+
+	public function testANumberColumnIsUpdatedWithTheNumberFieldsOfTheRequest(): void {
+		$this->service->method('find')->with(7)->willReturn($this->column(7, 'number'));
+		$this->service->expects($this->once())
+			->method('update')
+			->with(7, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTitle() === 'Price'
+				&& $dto->getType() === null
+				&& $dto->getNumberMin() === 0.0
+				&& $dto->getNumberMax() === 100.0
+				&& $dto->getNumberDecimals() === 2
+				&& $dto->getNumberSuffix() === 'EUR'))
+			->willReturn($this->column(7, 'number'));
+
+		$response = $this->controller->updateNumberColumn(7, title: 'Price', numberDecimals: 2, numberSuffix: 'EUR', numberMin: 0.0, numberMax: 100.0);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(7, $response->getData()['id']);
+	}
+
+	public function testATextColumnIsUpdatedWithTheTextFieldsOfTheRequest(): void {
+		$this->service->method('find')->with(8)->willReturn($this->column(8, 'text'));
+		$this->service->expects($this->once())
+			->method('update')
+			->with(8, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTextMaxLength() === 40
+				&& $dto->getTextAllowedPattern() === '^[A-Z]+$'
+				&& $dto->getTextUnique() === true))
+			->willReturn($this->column(8, 'text'));
+
+		$response = $this->controller->updateTextColumn(8, textAllowedPattern: '^[A-Z]+$', textMaxLength: 40, textUnique: true);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testTheRouteOfAnotherTypeIsRefusedWithoutAWrite(): void {
+		$this->service->method('find')->with(8)->willReturn($this->column(8, 'text'));
+		$this->service->expects($this->never())->method('update');
+
+		$response = $this->controller->updateNumberColumn(8, title: 'Price');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	public function testAReaderWhoMayNotUpdateGets403(): void {
+		$this->service->method('find')->with(7)->willReturn($this->column(7, 'number'));
+		$this->service->method('update')->willThrowException(new PermissionError('update column id = 7 is not allowed.'));
+
+		$response = $this->controller->updateNumberColumn(7, title: 'Price');
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+	}
+}

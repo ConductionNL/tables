@@ -137,6 +137,118 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	}
 
 	/**
+	 * [api v2] Update a number column
+	 *
+	 * @param int $id Column ID
+	 * @param string|null $title Title
+	 * @param string|null $technicalName Technical name of the column
+	 * @param float|null $numberDefault Default value for new rows
+	 * @param int|null $numberDecimals Decimals
+	 * @param string|null $numberPrefix Prefix
+	 * @param string|null $numberSuffix Suffix
+	 * @param float|null $numberMin Min
+	 * @param float|null $numberMax Max
+	 * @param 'progress'|'stars'|null $subtype Subtype of the column
+	 * @param string|null $description Description
+	 * @param bool|null $mandatory Is mandatory
+	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column updated
+	 * 400: Invalid request data, or the column is not a number column
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function updateNumberColumn(int $id, ?string $title = null, ?string $technicalName = null, ?float $numberDefault = null, ?int $numberDecimals = null, ?string $numberPrefix = null, ?string $numberSuffix = null, ?float $numberMin = null, ?float $numberMax = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
+		return $this->updateOfType($id, ColumnType::NUMBER, new ColumnDto(
+			title: $title,
+			technicalName: $technicalName,
+			subtype: $subtype,
+			mandatory: $mandatory,
+			description: $description,
+			numberDefault: $numberDefault,
+			numberMin: $numberMin,
+			numberMax: $numberMax,
+			numberDecimals: $numberDecimals,
+			numberPrefix: $numberPrefix,
+			numberSuffix: $numberSuffix,
+			customSettings: json_encode($customSettings),
+		));
+	}
+
+	/**
+	 * [api v2] Update a text column
+	 *
+	 * @param int $id Column ID
+	 * @param string|null $title Title
+	 * @param string|null $technicalName Technical name of the column
+	 * @param string|null $textDefault Default
+	 * @param string|null $textAllowedPattern Allowed regex pattern
+	 * @param int|null $textMaxLength Max raw text length
+	 * @param bool|null $textUnique Whether the text value must be unique
+	 * @param string|null $subtype Subtype of the column
+	 * @param string|null $description Description
+	 * @param bool|null $mandatory Is mandatory
+	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column updated
+	 * 400: Invalid request data, or the column is not a text column
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function updateTextColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $textDefault = null, ?string $textAllowedPattern = null, ?int $textMaxLength = null, ?bool $textUnique = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
+		return $this->updateOfType($id, ColumnType::TEXT, new ColumnDto(
+			title: $title,
+			technicalName: $technicalName,
+			subtype: $subtype,
+			mandatory: $mandatory,
+			description: $description,
+			textDefault: $textDefault,
+			textAllowedPattern: $textAllowedPattern,
+			textMaxLength: $textMaxLength,
+			textUnique: $textUnique,
+			customSettings: json_encode($customSettings),
+		));
+	}
+
+	/**
+	 * Updates a column through the route of its own type; a route of another type is refused.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 */
+	private function updateOfType(int $id, ColumnType $type, ColumnDto $columnDto): DataResponse {
+		try {
+			if ($this->service->find($id)->getType() !== $type->value) {
+				throw new BadRequestError('Column ' . $id . ' is not a ' . $type->value . ' column.');
+			}
+			return new DataResponse($this->service->update($id, $this->userId, $columnDto)->jsonSerialize());
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError $e) {
+			return $this->handleError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Create new numbered column
 	 *
 	 * Specify a subtype to use any special numbered column
