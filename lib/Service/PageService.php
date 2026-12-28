@@ -202,7 +202,7 @@ class PageService {
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function assertTableNodeOfApplication(int $contextId, int $nodeRelId): int {
+	public function assertTableNodeOfApplication(int $contextId, int $nodeRelId): int {
 		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
 		$node = $nodes[$nodeRelId] ?? null;
 		if ($node === null || (int)$node['node_type'] !== Application::NODE_TYPE_TABLE) {

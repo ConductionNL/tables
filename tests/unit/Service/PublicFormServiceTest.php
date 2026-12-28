@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Tests\Unit\Service;
+
+use OCA\Tables\Db\Page;
+use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\Share;
+use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Model\FormConfig;
+use OCA\Tables\Model\RowDataInput;
+use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\PublicFormService;
+use OCA\Tables\Service\RowService;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\IAppConfig;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+
+class PublicFormServiceTest extends TestCase {
+	private PageMapper&MockObject $pageMapper;
+	private PageService&MockObject $pageService;
+	private RowService&MockObject $rowService;
+	private IAppConfig&MockObject $appConfig;
+	private PublicFormService $service;
+
+	protected function setUp(): void {
+		$this->pageMapper = $this->createMock(PageMapper::class);
+		$this->pageService = $this->createMock(PageService::class);
+		$this->rowService = $this->createMock(RowService::class);
+		$this->appConfig = $this->createMock(IAppConfig::class);
+		$this->service = new PublicFormService($this->pageMapper, $this->pageService, $this->rowService, $this->appConfig);
+	}
+
+	public function testPublicFormsAreOffUnlessTheAdminTurnsThemOn(): void {
+		$this->appConfig->expects($this->once())->method('getValueBool')
+			->with('tables', PublicFormService::CONFIG_KEY, false)
+			->willReturn(false);
+
+		$this->assertFalse($this->service->isEnabled());
+	}
+
+	public function testASubmitCreatesOneRowInTheFormsTableFromTheFormsColumns(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->with(12)->willReturn($this->formPage());
+		$this->pageService->method('assertTableNodeOfApplication')->with(4, 30)->willReturn(7);
+
+		$created = null;
+		$this->rowService->expects($this->once())->method('create')
+			->willReturnCallback(function (?int $tableId, ?int $viewId, RowDataInput $data) use (&$created): Row2 {
+				$created = [$tableId, $viewId, iterator_to_array($data)];
+				return new Row2();
+			});
+
+		$this->service->submit($this->share('page', true), ['5' => 'Ann', '9' => 'Question']);
+
+		$this->assertSame([7, null, [['columnId' => 5, 'value' => 'Ann'], ['columnId' => 9, 'value' => 'Question']]], $created);
+	}
+
+	public function testAColumnTheFormDoesNotListIsRefused(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->pageService->method('assertTableNodeOfApplication')->willReturn(7);
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->submit($this->share('page', true), ['5' => 'Ann', '6' => 'not on the form']);
+	}
+
+	public function testTurnedOffPublicFormsAreNotFound(): void {
+		$this->enable(false);
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->submit($this->share('page', true), ['5' => 'Ann']);
+	}
+
+	public function testATableShareIsNotAPublicForm(): void {
+		$this->enable(true);
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->submit($this->share('table', true), ['5' => 'Ann']);
+	}
+
+	public function testALinkWithoutCreatePermissionCannotSubmit(): void {
+		$this->enable(true);
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(PermissionError::class);
+		$this->service->submit($this->share('page', false), ['5' => 'Ann']);
+	}
+
+	public function testAGonePageIsNotFound(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willThrowException(new DoesNotExistException('gone'));
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->submit($this->share('page', true), ['5' => 'Ann']);
+	}
+
+	public function testAPageThatIsNoFormIsNotFound(): void {
+		$this->enable(true);
+		$page = $this->formPage();
+		$page->setPageType(Page::TYPE_DETAIL);
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->submit($this->share('page', true), ['5' => 'Ann']);
+	}
+
+	private function enable(bool $enabled): void {
+		$this->appConfig->method('getValueBool')->willReturn($enabled);
+	}
+
+	private function share(string $nodeType, bool $canCreate): Share {
+		$share = new Share();
+		$share->setNodeType($nodeType);
+		$share->setNodeId(12);
+		$share->setPermissionCreate($canCreate);
+		return $share;
+	}
+
+	private function formPage(): Page {
+		$page = new Page();
+		$page->setContextId(4);
+		$page->setPageType(Page::TYPE_FORM);
+		$page->setNodeRelId(30);
+		$page->setFormConfig(FormConfig::createFromInputArray(['steps' => [['columns' => [5]], ['columns' => [9]]]])->toJson());
+		return $page;
+	}
+}
