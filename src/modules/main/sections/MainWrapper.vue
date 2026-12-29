@@ -30,26 +30,18 @@
 				@download-filtered-csv="downloadFilteredCSV"
 				@toggle-share="toggleShare"
 				@show-integration="showIntegration" />
-			<nav v-if="serverPaged && pages > 1"
+			<div v-if="serverPaged && pages > 1"
 				data-cy="tableServerPager"
-				class="server-pager"
-				:aria-label="t('tables', 'Pages of rows')">
-				<NcButton type="tertiary"
-					:disabled="page <= 1 || pageLoading"
-					:aria-label="t('tables', 'Previous page')"
-					@click="loadPage(page - 1)">
-					{{ t('tables', 'Previous') }}
-				</NcButton>
+				class="server-pager">
+				<NcPagination :page="page"
+					:page-size="pageSize"
+					:total-items="total"
+					:aria-label="t('tables', 'Pages of rows')"
+					@update:page="goToPage" />
 				<span aria-live="polite">
 					{{ n('tables', 'Page {page} of {pages}, {total} row', 'Page {page} of {pages}, {total} rows', total, { page, pages, total }) }}
 				</span>
-				<NcButton type="tertiary"
-					:disabled="page >= pages || pageLoading"
-					:aria-label="t('tables', 'Next page')"
-					@click="loadPage(page + 1)">
-					{{ t('tables', 'Next') }}
-				</NcButton>
-			</nav>
+			</div>
 		</div>
 	</div>
 </template>
@@ -67,7 +59,7 @@ import { useDataStore } from '../../../store/data.js'
 import { computed } from 'vue'
 import { showError } from '@nextcloud/dialogs'
 import { presetViewSetting } from '../../../shared/utils/viewSetting.js'
-import { NcButton } from '@nextcloud/vue'
+import NcPagination from '../../../shared/components/ncVue/NcPagination.vue'
 import { pagesOnServer, rowsPagingThreshold } from '../../../shared/utils/rowsPaging.js'
 import { DEFAULT_PAGE_SIZE } from '../../../shared/api/rowsListing.js'
 
@@ -77,7 +69,7 @@ export default {
 	components: {
 		CustomView,
 		CustomTable,
-		NcButton,
+		NcPagination,
 	},
 
 	mixins: [permissionsMixin, exportTableMixin],
@@ -125,6 +117,10 @@ export default {
 	},
 
 	computed: {
+		// Rows per page of the server pager
+		pageSize() {
+			return DEFAULT_PAGE_SIZE
+		},
 		...mapState(useTablesStore, ['activeRowId']),
 		// What the server sorts, searches and filters a page by
 		pageQueryKey() {
@@ -280,7 +276,7 @@ export default {
 				tableId: !this.isView ? this.element.id : null,
 				request: {
 					page,
-					limit: DEFAULT_PAGE_SIZE,
+					limit: this.pageSize,
 					sorting: this.viewSetting?.sorting ?? null,
 					search: this.viewSetting?.searchString ?? '',
 					filters: this.viewSetting?.filter ?? [],
@@ -294,6 +290,16 @@ export default {
 				this.page = result.page
 				this.pages = Math.max(result.pages, 1)
 				this.total = result.total
+			}
+		},
+		/**
+		 * Shows another page of rows, unless one is still being read.
+		 *
+		 * @param {number} page the page to show, starting at 1
+		 */
+		goToPage(page) {
+			if (!this.pageLoading) {
+				this.loadPage(page)
 			}
 		},
 		openActiveRow() {

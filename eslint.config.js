@@ -11,6 +11,20 @@ export default [
 	},
 	...recommendedJavascript,
 	{
+		// copies of unreleased @nextcloud/vue components keep their TypeScript script blocks
+		name: 'tables/nc-vue-copies',
+		files: ['src/shared/components/ncVue/**/*.vue'],
+		languageOptions: {
+			parserOptions: {
+				parser: '@typescript-eslint/parser',
+			},
+		},
+		rules: {
+			'jsdoc/require-param-type': 'off',
+			'jsdoc/require-returns-type': 'off',
+		},
+	},
+	{
 		name: 'tables/rules',
 		files: ['**/*.{js,mjs,ts,vue}'],
 		rules: {
