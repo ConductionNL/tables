@@ -12,7 +12,11 @@
 			<section>
 				<h3>{{ t('tables', 'From an application file') }}</h3>
 				<p>{{ t('tables', 'Choose a .tablesapp file that was downloaded from Tables. You see what it will create before anything is imported.') }}</p>
-				<input ref="file"
+				<p v-if="initialFile">
+					{{ initialFile.name }}
+				</p>
+				<input v-else
+					ref="file"
 					type="file"
 					:accept="accept"
 					:aria-label="t('tables', 'Application file')"
@@ -80,6 +84,8 @@ export default {
 	components: { NcDialog, NcButton, NcLoadingIcon, NcNoteCard },
 	props: {
 		showModal: { type: Boolean, default: false },
+		/** An application file to preview right away, such as one opened from Files. */
+		initialFile: { type: [File, Blob], default: null },
 	},
 	emits: ['close', 'imported'],
 	data() {
@@ -101,10 +107,17 @@ export default {
 		},
 	},
 	watch: {
-		showModal(open) {
-			if (open) {
+		showModal: {
+			immediate: true,
+			handler(open) {
+				if (!open) {
+					return
+				}
 				this.loadTemplates()
-			}
+				if (this.initialFile) {
+					this.previewFile(this.initialFile)
+				}
+			},
 		},
 	},
 	methods: {
@@ -122,7 +135,10 @@ export default {
 			}
 		},
 		async onFileChosen(event) {
-			this.file = event.target.files?.[0] ?? null
+			await this.previewFile(event.target.files?.[0] ?? null)
+		},
+		async previewFile(file) {
+			this.file = file
 			this.preview = null
 			this.error = null
 			if (!this.file) {

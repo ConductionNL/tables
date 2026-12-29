@@ -17,3 +17,12 @@ pages.json
 rows/case-types.json
 rows/cases.json
 ```
+
+## Found in Files
+
+| File | What it shows |
+| --- | --- |
+| `files-action-1280.png`, `files-action-360.png` | `case.tablesapp` in admin's Files. Files knows its type (`application/vnd.nextcloud.tables.app+zip`, from the repair step) and the file's menu offers "Import as an application in Tables". |
+| `files-action-preview-1280.png`, `files-action-preview-360.png` | That action opens the import dialog with the file already read: the preview shows what it creates before the person confirms. |
+
+Files shows the generic icon for the type: the server maps an icon per type only from its own list, which an app cannot extend through a public call.
