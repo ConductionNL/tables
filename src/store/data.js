@@ -29,6 +29,8 @@ const viewCountRefreshTimers = new Map()
  * so the late answer is not stored.
  */
 const rowPageRequests = new Map()
+// Schema reads in flight, by source key
+const schemaRequests = new Map()
 
 /**
  * The cache key of a row source: its collection and id, then the query with its keys sorted.
@@ -64,6 +66,10 @@ export const useDataStore = defineStore('data', {
 		rowPages: {},
 		rowItems: {},
 		rowLinks: {},
+		// Columns of a table or view, by source key
+		schemas: {},
+		// Sources registered under a name, kept across clearState
+		types: {},
 		columns: {},
 		publicToken: null,
 		relations: {},
@@ -104,6 +110,8 @@ export const useDataStore = defineStore('data', {
 			this.rowItems = {}
 			this.rowLinks = {}
 			rowPageRequests.clear()
+			this.schemas = {}
+			schemaRequests.clear()
 			this.publicToken = null
 			this.relations = {}
 			this.relationsLoading = {}
@@ -230,6 +238,7 @@ export const useDataStore = defineStore('data', {
 				return false
 			}
 
+			this.dropSchemas()
 			if (stateId) {
 				this.columns[stateId].push(parseCol(res.data))
 				this.loading[stateId] = false
@@ -249,6 +258,7 @@ export const useDataStore = defineStore('data', {
 				return false
 			}
 
+			this.dropSchemas()
 			const stateId = genStateKey(isView, elementId)
 			if (stateId && this.columns[stateId]) {
 				const col = parseCol(res.data)
@@ -266,6 +276,7 @@ export const useDataStore = defineStore('data', {
 				return false
 			}
 
+			this.dropSchemas()
 			const stateId = genStateKey(isView, elementId)
 			if (stateId && this.columns[stateId]) {
 				const filteredColumns = this.columns[stateId].filter(c => c.id !== id)
@@ -362,6 +373,71 @@ export const useDataStore = defineStore('data', {
 			} finally {
 				this.loading[stateId] = false
 			}
+		},
+
+		/**
+		 * Registers a table or view under a name, so consumers ask for the name instead of the ids.
+		 *
+		 * @param {string} name The name consumers use
+		 * @param {object} source The source
+		 * @param {boolean} source.isView Whether the source is a view
+		 * @param {number} source.elementId The id of the table or view
+		 */
+		registerType(name, { isView, elementId }) {
+			this.types[name] = { isView: !!isView, elementId }
+		},
+
+		/**
+		 * The columns of a table or view, from the cache when they were read before.
+		 * Two calls while the read runs share it.
+		 *
+		 * @param {object} params The source, by registered name or by ids
+		 * @param {string} [params.type] A name given to registerType
+		 * @param {boolean} [params.isView] Whether the source is a view
+		 * @param {number} [params.elementId] The id of the table or view
+		 * @param {boolean} [params.force] Read from the server even when the columns are cached
+		 * @return {Promise<Array|null>} The parsed columns, or null on an error or an unknown name
+		 */
+		async fetchSchema({ type = null, isView = false, elementId = null, force = false }) {
+			const source = type !== null ? this.types[type] : { isView: !!isView, elementId }
+			if (!source || source.elementId === null || source.elementId === undefined) {
+				return null
+			}
+			const key = (source.isView ? 'views' : 'tables') + '/' + source.elementId
+			if (!force && this.schemas[key]) {
+				return this.schemas[key]
+			}
+			if (!force && schemaRequests.has(key)) {
+				return schemaRequests.get(key)
+			}
+			const request = axios.get(generateOcsUrl('/apps/tables/api/2/columns/' + (source.isView ? 'view' : 'table') + '/' + source.elementId))
+				.then(res => {
+					const columns = (res.data.ocs.data ?? []).map(col => parseCol(col))
+					if (schemaRequests.get(key) === request) {
+						this.schemas[key] = columns
+					}
+					return columns
+				})
+				.catch(e => {
+					displayError(e, t('tables', 'Could not load columns.'))
+					return null
+				})
+				.finally(() => {
+					if (schemaRequests.get(key) === request) {
+						schemaRequests.delete(key)
+					}
+				})
+			schemaRequests.set(key, request)
+			return request
+		},
+
+		/**
+		 * Drops every cached schema, also those still being read. A column change can reach
+		 * the views of its table, and a view's table is not always known here.
+		 */
+		dropSchemas() {
+			this.schemas = {}
+			schemaRequests.clear()
 		},
 
 		/**
