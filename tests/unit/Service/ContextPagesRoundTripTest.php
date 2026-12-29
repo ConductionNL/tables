@@ -358,6 +358,14 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$task->setTitle('Task');
 		$task->setNodeRelId($relationIds[4181]);
 		$this->pageMapper->insert($task);
+		$cases = new Page();
+		$cases->setContextId($source->getId());
+		$cases->setPageType(Page::TYPE_LIST);
+		$cases->setSlug('cases');
+		$cases->setTitle('Cases');
+		$cases->setNodeRelId($relationIds[4182]);
+		$cases->setListSettingsList(['columns' => [41], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true]);
+		$this->pageMapper->insert($cases);
 
 		$tableService = $this->createMock(TableService::class);
 		$tableService->method('find')->willReturnCallback(static fn (int $id): Table => self::withUuid(new Table(), $id, sprintf('00000001-0000-4000-8000-%012d', $id)));
@@ -373,6 +381,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$scheme = $this->withServices([TableService::class => $tableService, ViewService::class => $viewService], fn (): array => json_decode(json_encode($this->service->getScheme($source->getId(), self::OWNER)), true));
 		$exportedTask = array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'task'))[0];
 		$this->assertSame([Page::TYPE_DETAIL, 'table', '00000001-0000-4000-8000-000000004181'], [$exportedTask['page_type'], $exportedTask['targetType'], $exportedTask['targetUuid']]);
+		$exportedCases = array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'cases'))[0];
+		$this->assertSame([Page::TYPE_LIST, 'view', '00000002-0000-4000-8000-000000004182'], [$exportedCases['page_type'], $exportedCases['targetType'], $exportedCases['targetUuid']]);
 		$this->assertSame(['targetType' => 'view', 'targetUuid' => '00000002-0000-4000-8000-000000004182'], array_diff_key(array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))[0]['widgets'][2]['source'], ['nodeRelId' => true]));
 		// the columns of the tables are not under test here
 		$scheme['tables'] = [['uuid' => '00000001-0000-4000-8000-000000004181', 'views' => [['uuid' => '00000002-0000-4000-8000-000000004182']]]];
@@ -400,7 +410,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 
 		$this->assertSame([], $preview['pages']['skipped']);
 		$this->assertSame(
-			[['update', Page::TYPE_STARTPAGE, 1, 0], ['add', Page::TYPE_GRID, 5, 2], ['add', Page::TYPE_GRID, 0, 0], ['add', Page::TYPE_DETAIL, 0, 0]],
+			[['update', Page::TYPE_STARTPAGE, 1, 0], ['add', Page::TYPE_GRID, 5, 2], ['add', Page::TYPE_GRID, 0, 0], ['add', Page::TYPE_DETAIL, 0, 0], ['add', Page::TYPE_LIST, 0, 0]],
 			array_map(static fn (array $page): array => [$page['action'], $page['pageType'], $page['widgetCount'], $page['unlinkedWidgetCount']], $preview['pages']['summary']),
 		);
 		$this->assertSame([], $preview['menu']['skipped']);
@@ -419,6 +429,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			array_map(static fn (array $widget): array => [$widget['type'], $widget['source']['nodeRelId'] ?? null], $byTitle['Overview']['widgets']),
 		);
 		$this->assertSame([Page::TYPE_DETAIL, 'task', $targetRelationIds[5181]], [$byTitle['Task']['page_type'], $byTitle['Task']['slug'], $byTitle['Task']['node_rel_id']]);
+		$this->assertSame([Page::TYPE_LIST, 'cases', $targetRelationIds[5182], null], [$byTitle['Cases']['page_type'], $byTitle['Cases']['slug'], $byTitle['Cases']['node_rel_id'], $this->pageMapper->findById($byTitle['Cases']['id'])->getListSettings()]);
 		$notesId = $byTitle['Notes']['id'];
 		$this->assertSame('page_' . $notesId, $byTitle['Notes']['slug']);
 		$this->assertSame([['pageId' => $notesId]], array_column(array_values(array_filter($this->menuService->findAll($targetId, self::OWNER)['menu'], static fn (array $item): bool => $item['title'] === 'Notes')), 'target'));

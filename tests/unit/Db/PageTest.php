@@ -75,6 +75,26 @@ class PageTest extends DatabaseTestCase {
 		$this->assertSame($settings, $this->load($page->getId())->jsonSerialize()['listSettings']);
 	}
 
+	public function testOnlyListPagesWithSettingsAreFoundForAColumnCleanup(): void {
+		$settings = ['columns' => [7], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true];
+		$withSettings = $this->insertNamed(self::CONTEXT, 'cases');
+		$withSettings->setPageType(Page::TYPE_LIST);
+		$withSettings->setListSettingsList($settings);
+		$this->mapper->update($withSettings);
+		$withoutSettings = $this->insertNamed(self::CONTEXT, 'all_cases');
+		$withoutSettings->setPageType(Page::TYPE_LIST);
+		$this->mapper->update($withoutSettings);
+		$gridWithSettings = $this->insertNamed(self::OTHER_CONTEXT, 'grid');
+		$gridWithSettings->setListSettingsList($settings);
+		$this->mapper->update($gridWithSettings);
+
+		$found = array_map(static fn (Page $page): int => $page->getId(), $this->mapper->findListPagesWithSettings());
+
+		$this->assertContains($withSettings->getId(), $found);
+		$this->assertNotContains($withoutSettings->getId(), $found);
+		$this->assertNotContains($gridWithSettings->getId(), $found);
+	}
+
 	public function testADetailPageKeepsItsTableUntilTheNodeIsCleared(): void {
 		$page = new Page();
 		$page->setContextId(self::CONTEXT);
