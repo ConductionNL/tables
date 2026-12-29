@@ -42,8 +42,8 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'start', 'color' => 'primary'], $this->types->sanitizeSettings('header', ['heading' => 'Welcome']));
 		$this->assertSame([], $this->types->sanitizeSettings('tables', null));
 		$this->assertSame(['text' => ''], $this->types->sanitizeSettings('text', null));
-		$this->assertSame(['pageSize' => '25'], $this->types->sanitizeSettings('data', ['pageSize' => '25']));
-		$this->assertSame(['pageSize' => '50'], $this->types->sanitizeSettings('data', null));
+		$this->assertSame(['pageSize' => '25', 'titleField' => ''], $this->types->sanitizeSettings('data', ['pageSize' => '25']));
+		$this->assertSame(['pageSize' => '50', 'titleField' => ''], $this->types->sanitizeSettings('data', null));
 	}
 
 	public function testTheListWidgetsReadARowsSourceWithTheirOwnSettings(): void {
@@ -205,6 +205,13 @@ class GridWidgetTypesTest extends TestCase {
 		);
 	}
 
+	public function testAFieldSettingKeepsAColumnIdAsText(): void {
+		$this->assertSame(['pageSize' => '50', 'titleField' => '12'], $this->types->sanitizeSettings('data', ['pageSize' => '50', 'titleField' => '12']));
+		$this->assertSame(['pageSize' => '50', 'titleField' => '12'], $this->types->sanitizeSettings('data', ['titleField' => 12]));
+		$this->assertSame(['pageSize' => '50', 'titleField' => ''], $this->types->sanitizeSettings('data', ['titleField' => null]));
+		$this->assertSame('field', $this->types->get('data')['settings']['titleField']['type']);
+	}
+
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);
@@ -257,6 +264,10 @@ class GridWidgetTypesTest extends TestCase {
 			'map of an unknown geometry' => ['map', ['geometry' => 'wkt', 'geojsonField' => 'area'], 'map.geometry must be one of'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
+			'field not a column id' => ['data', ['titleField' => 'Name'], 'data.titleField must be the id of a column'],
+			'field zero' => ['data', ['titleField' => '0'], 'data.titleField must be the id of a column'],
+			'field negative' => ['data', ['titleField' => -3], 'data.titleField must be the id of a column'],
+			'field too long' => ['data', ['titleField' => str_repeat('9', 21)], 'data.titleField must be the id of a column'],
 		];
 	}
 
@@ -300,7 +311,7 @@ class GridWidgetTypesTest extends TestCase {
 			'gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => ['unknown' => 1], 'source' => ['nodeRelId' => 7],
 		]);
 
-		$this->assertSame([31, 'data', 'Tasks', 'star', 'Open', 0, 2, 12, 5, ['pageSize' => '50'], 7], [
+		$this->assertSame([31, 'data', 'Tasks', 'star', 'Open', 0, 2, 12, 5, ['pageSize' => '50', 'titleField' => ''], 7], [
 			$widget->id, $widget->type, $widget->title, $widget->icon, $widget->description,
 			$widget->gridX, $widget->gridY, $widget->gridWidth, $widget->gridHeight, $widget->settings, $widget->nodeRelId,
 		]);

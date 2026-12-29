@@ -77,6 +77,7 @@ class GridWidgetTypes {
 	public const MAP_MAX_POINTS = 500;
 	public const MAP_GEOMETRY_POINTS = 'points';
 	public const MAP_GEOMETRY_GEOJSON = 'geojson';
+	private const FIELD_MAX_LENGTH = 20;
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -163,6 +164,7 @@ class GridWidgetTypes {
 						['value' => '50', 'label' => '50'],
 						['value' => '100', 'label' => '100'],
 					]],
+					'titleField' => ['type' => 'field', 'title' => $this->l10n->t('Name rows by'), 'default' => '', 'hint' => $this->l10n->t('The column that names a card. Leave empty to use the setting of the table or view.')],
 				],
 			],
 			self::TYPE_OBJECT_TABLE => [
@@ -676,6 +678,7 @@ class GridWidgetTypes {
 			'file' => $this->sanitizeFileId($label, $value, $property['required'] ?? false),
 			'url' => $this->sanitizeUrl($label, $value),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
+			'field' => $this->sanitizeField($label, $value),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 			'column' => $this->sanitizeColumn($label, $value, $property['required'] ?? false),
 			'number' => $this->sanitizeNumber($label, $value, $property['required'] ?? false),
@@ -1057,6 +1060,24 @@ class GridWidgetTypes {
 		}
 		if ($isRequired && $value === '') {
 			throw new BadRequestError('Widget setting ' . $label . ' is required.');
+		}
+		return $value;
+	}
+
+	/**
+	 * A column of the widget's source by its id, as text, or empty for none. Whether the
+	 * column belongs to the source is not checked: a column that leaves the source names
+	 * no row and the view's own setting applies, as for a card source.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeField(string $label, mixed $value): string {
+		$value ??= '';
+		if (is_int($value) && $value > 0) {
+			return (string)$value;
+		}
+		if (!is_string($value) || ($value !== '' && (strlen($value) > self::FIELD_MAX_LENGTH || preg_match('/^[1-9][0-9]*$/', $value) !== 1))) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be the id of a column.');
 		}
 		return $value;
 	}

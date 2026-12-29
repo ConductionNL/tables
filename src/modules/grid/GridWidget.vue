@@ -185,6 +185,7 @@ export default {
 					editable: this.editable,
 					showTitle: !this.sourceTitle,
 					pageSize: Number(this.widget.settings?.pageSize) || undefined,
+					settings: this.widget.settings ?? {},
 				}
 			}
 			if ([WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_MAP, WIDGET_TYPE_RELATED_ROWS].includes(this.widget.type)) {

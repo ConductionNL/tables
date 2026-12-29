@@ -2816,7 +2816,7 @@ export type components = {
         };
         readonly WidgetSettingSchema: {
             /** @enum {string} */
-            readonly type: "string" | "text" | "enum" | "url" | "tabs" | "file" | "column" | "number" | "filter" | "stats" | "link" | "links" | "icon";
+            readonly type: "string" | "text" | "enum" | "url" | "field" | "tabs" | "file" | "column" | "number" | "filter" | "stats" | "link" | "links" | "icon";
             readonly title: string;
             readonly default: components["schemas"]["WidgetValue"];
             readonly options?: readonly {
