@@ -151,9 +151,37 @@ class FormatValueValidatorCheckTest extends TestCase {
 		});
 
 		$this->assertSame(
-			['columnsCount' => 2, 'failingValuesCount' => 2],
+			['columnsCount' => 2, 'failingValuesCount' => 2, 'failingValuesCapped' => false],
 			$this->validator->previewFormatChange($changedFormat),
 		);
+	}
+
+	public function testPreviewCountsExactlyBelowTheCap(): void {
+		$this->givenColumnsWithFailingValues([600, FormatValueValidator::PREVIEW_FAILING_VALUES_CAP - 601]);
+
+		$this->assertSame(
+			['columnsCount' => 2, 'failingValuesCount' => FormatValueValidator::PREVIEW_FAILING_VALUES_CAP - 1, 'failingValuesCapped' => false],
+			$this->validator->previewFormatChange($this->changedEmailFormat()),
+		);
+	}
+
+	public function testPreviewAtTheCapReportsTheCapAsCapped(): void {
+		$this->givenColumnsWithFailingValues([FormatValueValidator::PREVIEW_FAILING_VALUES_CAP]);
+
+		$this->assertSame(
+			['columnsCount' => 1, 'failingValuesCount' => FormatValueValidator::PREVIEW_FAILING_VALUES_CAP, 'failingValuesCapped' => true],
+			$this->validator->previewFormatChange($this->changedEmailFormat()),
+		);
+	}
+
+	public function testPreviewStopsReadingValuesOnceTheCapIsReached(): void {
+		$read = $this->givenColumnsWithFailingValues([600, 600, 600]);
+
+		$this->assertSame(
+			['columnsCount' => 3, 'failingValuesCount' => FormatValueValidator::PREVIEW_FAILING_VALUES_CAP, 'failingValuesCapped' => true],
+			$this->validator->previewFormatChange($this->changedEmailFormat()),
+		);
+		$this->assertSame([600, FormatValueValidator::PREVIEW_FAILING_VALUES_CAP - 600, 0], $read->getArrayCopy());
 	}
 
 	public function testRefusesAPatternThatCannotBeCompiled(): void {
@@ -166,6 +194,40 @@ class FormatValueValidatorCheckTest extends TestCase {
 		$this->validator->assertPatternIsUsable('^[a-z]+$');
 
 		$this->addToAssertionCount(1);
+	}
+
+	/**
+	 * Columns using the email format, each with the given number of failing values.
+	 *
+	 * @param list<int> $failingValuesPerColumn
+	 * @return \ArrayObject<int, int> how many values of each column were read
+	 */
+	private function givenColumnsWithFailingValues(array $failingValuesPerColumn): \ArrayObject {
+		$columns = [];
+		foreach (array_keys($failingValuesPerColumn) as $index) {
+			$column = $this->column(Column::TYPE_TEXT, 'email');
+			$column->setId($index + 1);
+			$columns[] = $column;
+		}
+		$read = new \ArrayObject(array_fill(0, count($columns), 0));
+		$this->columnMapper->method('findAllUsingFormat')->with(Column::TYPE_TEXT, 'email')->willReturn($columns);
+		$this->row2Mapper->method('findStoredValues')->willReturnCallback(static function (Column $column) use ($failingValuesPerColumn, $read): \Generator {
+			$index = $column->getId() - 1;
+			for ($i = 0; $i < $failingValuesPerColumn[$index]; $i++) {
+				$read[$index]++;
+				yield 'not an address';
+			}
+		});
+		return $read;
+	}
+
+	private function changedEmailFormat(): Format {
+		$changedFormat = new Format();
+		$changedFormat->setTechnicalName('email');
+		$changedFormat->setLabel('Email address');
+		$changedFormat->setType(Column::TYPE_TEXT);
+		$changedFormat->setRule(json_encode(self::EMAIL_RULE, JSON_THROW_ON_ERROR));
+		return $changedFormat;
 	}
 
 	/**
