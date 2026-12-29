@@ -226,7 +226,7 @@ class ContextPageController extends AOCSController {
 	 * @param string|null $description New description, empty to remove it
 	 * @param list<TablesWidgetInput>|null $widgets All widgets of the page
 	 * @param int|null $version The version of the page the widgets were edited from, needed with widgets
-	 * @param int|null $nodeRelId Node relation ID of the table in this application a detail page shows rows of; only for detail pages
+	 * @param int|null $nodeRelId Node relation ID of the table a detail page shows rows of, or of the table or view a list page lists; only for detail and list pages. A list page bound again loses its list settings
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page updated

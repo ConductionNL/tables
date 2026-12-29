@@ -9061,7 +9061,7 @@ export interface operations {
                     readonly version?: number | null;
                     /**
                      * Format: int64
-                     * @description Node relation ID of the table in this application a detail page shows rows of; only for detail pages
+                     * @description Node relation ID of the table a detail page shows rows of, or of the table or view a list page lists; only for detail and list pages. A list page bound again loses its list settings
                      * @default null
                      */
                     readonly nodeRelId?: number | null;
