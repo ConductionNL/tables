@@ -13,16 +13,20 @@ use OC\DB\SchemaWrapper;
 use OC\Migration\NullOutput;
 use OCA\Tables\Migration\Version2500Date20261109010000;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
+use OCA\Tables\Tests\Unit\Database\PreRenameApplicationTables;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 
 /**
  * Filling the start pages of existing applications, against the database.
  */
 class Version2500Date20261109010000Test extends DatabaseTestCase {
+	use PreRenameApplicationTables;
+
 	private Version2500Date20261109010000 $migration;
 
 	protected function setUp(): void {
 		parent::setUp();
+		$this->useTableNamesBeforeTheRename();
 		// the step fills every empty start page it finds; rolling back keeps the instance as it was
 		$this->connectionAdapter->beginTransaction();
 		$this->migration = new Version2500Date20261109010000($this->connectionAdapter);
@@ -30,6 +34,7 @@ class Version2500Date20261109010000Test extends DatabaseTestCase {
 
 	protected function tearDown(): void {
 		$this->connectionAdapter->rollBack();
+		$this->restoreRenamedTables();
 		parent::tearDown();
 	}
 

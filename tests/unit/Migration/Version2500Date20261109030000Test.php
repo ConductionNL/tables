@@ -13,15 +13,23 @@ use OC\DB\SchemaWrapper;
 use OC\Migration\NullOutput;
 use OCA\Tables\Migration\Version2500Date20261109030000;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
+use OCA\Tables\Tests\Unit\Database\PreRenameApplicationTables;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 
 /**
  * The upgrade part runs against the database.
  */
 class Version2500Date20261109030000Test extends DatabaseTestCase {
+	use PreRenameApplicationTables;
+
 	private const CONTEXT = 990501;
 	private const OTHER_CONTEXT = 990502;
 	private const CONTEXT_WITH_MENU = 990503;
+
+	protected function setUp(): void {
+		parent::setUp();
+		$this->useTableNamesBeforeTheRename();
+	}
 
 	protected function tearDown(): void {
 		$contextIds = [self::CONTEXT, self::OTHER_CONTEXT, self::CONTEXT_WITH_MENU];
@@ -31,6 +39,7 @@ class Version2500Date20261109030000Test extends DatabaseTestCase {
 				->where($qb->expr()->in('context_id', $qb->createNamedParameter($contextIds, IQueryBuilder::PARAM_INT_ARRAY)))
 				->executeStatement();
 		}
+		$this->restoreRenamedTables();
 		parent::tearDown();
 	}
 

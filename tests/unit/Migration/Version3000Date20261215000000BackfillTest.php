@@ -15,6 +15,7 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Migration\Version3000Date20261215000000;
 use OCA\Tables\Migration\Version3000Date20261215000001;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
+use OCA\Tables\Tests\Unit\Database\PreRenameApplicationTables;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 
 /**
@@ -24,6 +25,8 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
  * again afterwards, which only works once every row has a slug.
  */
 class Version3000Date20261215000000BackfillTest extends DatabaseTestCase {
+	use PreRenameApplicationTables;
+
 	private const SLUG_TABLES = ['tables_contexts_context', 'tables_contexts_rel_context_node'];
 
 	private Version3000Date20261215000000 $migration;
@@ -32,6 +35,7 @@ class Version3000Date20261215000000BackfillTest extends DatabaseTestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		$this->useTableNamesBeforeTheRename();
 		$this->migration = new Version3000Date20261215000000($this->connectionAdapter);
 		$schema = $this->schema();
 		foreach (self::SLUG_TABLES as $tableName) {
@@ -50,6 +54,7 @@ class Version3000Date20261215000000BackfillTest extends DatabaseTestCase {
 			}
 		}
 		$this->restoreNotNull();
+		$this->restoreRenamedTables();
 		parent::tearDown();
 	}
 

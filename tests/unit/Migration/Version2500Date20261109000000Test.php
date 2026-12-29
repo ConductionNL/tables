@@ -13,6 +13,7 @@ use OC\DB\SchemaWrapper;
 use OC\Migration\NullOutput;
 use OCA\Tables\Migration\Version2500Date20261109000000;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
+use OCA\Tables\Tests\Unit\Database\PreRenameApplicationTables;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -20,6 +21,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * The upgrade parts run against the database.
  */
 class Version2500Date20261109000000Test extends DatabaseTestCase {
+	use PreRenameApplicationTables;
+
 	private const CONTEXT = 990401;
 	private const OTHER_CONTEXT = 990402;
 
@@ -27,6 +30,7 @@ class Version2500Date20261109000000Test extends DatabaseTestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		$this->useTableNamesBeforeTheRename();
 		$this->migration = new Version2500Date20261109000000($this->connectionAdapter);
 	}
 
@@ -35,6 +39,7 @@ class Version2500Date20261109000000Test extends DatabaseTestCase {
 		$qb->delete('tables_contexts_page')
 			->where($qb->expr()->in('context_id', $qb->createNamedParameter([self::CONTEXT, self::OTHER_CONTEXT], IQueryBuilder::PARAM_INT_ARRAY)))
 			->executeStatement();
+		$this->restoreRenamedTables();
 		parent::tearDown();
 	}
 
