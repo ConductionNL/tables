@@ -79,7 +79,7 @@ import { useTablesStore } from '../../store/store.js'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetTarget } from './gridLayout.js'
-import { WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_DATA, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
+import { WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_CONTAINER, WIDGET_TYPE_DATA, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
 
 /**
  * The card around one widget: its optional title, icon and description, its edit actions and the
@@ -193,7 +193,7 @@ export default {
 			if (this.widget.type === WIDGET_TYPE_TABLES) {
 				return { nodes: this.nodes, content: this.startPageContent }
 			}
-			if (this.widget.type === WIDGET_TYPE_TABS) {
+			if (this.widget.type === WIDGET_TYPE_TABS || this.widget.type === WIDGET_TYPE_CONTAINER) {
 				return { widget: this.widget, editable: this.editable }
 			}
 			return { settings: this.widget.settings, editable: this.editable }
