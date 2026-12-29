@@ -517,6 +517,25 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame([], $this->widgetService->findByPageIds([$gridPageId])[$gridPageId][0]['actions']);
 	}
 
+	public function testASchemeExportCarriesThePageActionsOfEachPage(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		[$context, , $gridPageId] = $this->createContextWithGridPage();
+		$this->insertGridPage($context->getId(), 'reports', 'Reports');
+		$actions = [['id' => 'home', 'label' => 'Home', 'icon' => null, 'kind' => 'open_page', 'settings' => ['page' => 'reports']]];
+		$page = $this->pageMapper->findById($gridPageId);
+		$page->setActionsList($actions);
+		$this->pageMapper->update($page);
+		$tableService = $this->createMock(TableService::class);
+		$tableService->method('find')->willReturnCallback(static fn (int $id): Table => self::withUuid(new Table(), $id, sprintf('00000001-0000-4000-8000-%012d', $id)));
+		$tableService->method('getScheme')->willReturn($this->createMock(TableScheme::class));
+
+		$scheme = $this->withServices([TableService::class => $tableService], fn (): array => json_decode(json_encode($this->service->getScheme($context->getId(), self::OWNER)), true));
+
+		$bySlug = array_column($scheme['pages'], null, 'slug');
+		$this->assertSame($actions, $bySlug['overview']['actions']);
+		$this->assertArrayNotHasKey('actions', $bySlug['reports'], 'a page without actions carries none');
+	}
+
 	public function testANewPageOfASchemeGetsItsOpenPageActionsPointedAtTheImportedSlugs(): void {
 		$this->permissionsService->method('canManageContext')->willReturn(true);
 		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);

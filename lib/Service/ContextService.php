@@ -1449,10 +1449,26 @@ class ContextService {
 			$context->getIcon(),
 			$context->getDescription(),
 			array_values($nodes),
-			self::exportPages($this->getPagesWithWidgets($context), $nodes),
+			self::exportPages($this->withPageActions($this->getPagesWithWidgets($context), $contextId), $nodes),
 			array_values($tables),
 			$this->menuService->export($context),
 		);
+	}
+
+	/**
+	 * Adds the actions of each page that has any, which the page rows of a context do not carry.
+	 *
+	 * @param array<int, array<string, mixed>> $pages the pages with their widgets
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function withPageActions(array $pages, int $contextId): array {
+		foreach ($this->pageMapper->findByContextId($contextId) as $page) {
+			$actions = $page->getActionsList();
+			if ($actions !== null && isset($pages[$page->getId()])) {
+				$pages[$page->getId()]['actions'] = $actions;
+			}
+		}
+		return $pages;
 	}
 
 	/**
