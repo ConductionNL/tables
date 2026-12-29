@@ -18,19 +18,44 @@
 				:placeholder="t('tables', 'All columns of the table or view')"
 				label="label"
 				data-cy="listSettingsColumns" />
-			<NcSelect v-model="sortColumn"
-				:input-label="t('tables', 'Sort by')"
-				:options="columnOptions"
-				:placeholder="t('tables', 'As the table or view sorts')"
-				label="label"
-				data-cy="listSettingsSort" />
-			<NcRadioGroup v-if="sortColumn"
-				v-model="sortMode"
-				:label="t('tables', 'Order')"
-				data-cy="listSettingsSortMode">
-				<NcRadioGroupButton :label="t('tables', 'Ascending')" value="ASC" />
-				<NcRadioGroupButton :label="t('tables', 'Descending')" value="DESC" />
-			</NcRadioGroup>
+			<div v-for="(rule, index) in sortRules"
+				:key="index"
+				class="list-settings__sort-rule"
+				:data-cy="'listSettingsSortRule' + index">
+				<div class="list-settings__sort-column">
+					<NcSelect v-model="rule.column"
+						:input-label="index === 0 ? t('tables', 'Sort by') : t('tables', 'Then by')"
+						:options="sortOptions(index)"
+						:placeholder="index === 0 ? t('tables', 'As the table or view sorts') : t('tables', 'Pick a column')"
+						label="label"
+						:data-cy="index === 0 ? 'listSettingsSort' : 'listSettingsSort' + index" />
+					<NcButton v-if="index > 0"
+						variant="tertiary"
+						:aria-label="t('tables', 'Remove this sort rule')"
+						:data-cy="'listSettingsSortRemove' + index"
+						@click="removeSortRule(index)">
+						<template #icon>
+							<Close :size="20" />
+						</template>
+					</NcButton>
+				</div>
+				<NcRadioGroup v-if="rule.column"
+					v-model="rule.mode"
+					:label="t('tables', 'Order')"
+					:data-cy="index === 0 ? 'listSettingsSortMode' : 'listSettingsSortMode' + index">
+					<NcRadioGroupButton :label="t('tables', 'Ascending')" value="ASC" />
+					<NcRadioGroupButton :label="t('tables', 'Descending')" value="DESC" />
+				</NcRadioGroup>
+			</div>
+			<NcButton v-if="canAddSortRule"
+				variant="tertiary"
+				data-cy="listSettingsSortAdd"
+				@click="addSortRule">
+				<template #icon>
+					<Plus :size="20" />
+				</template>
+				{{ t('tables', 'Add a sort rule') }}
+			</NcButton>
 			<NcSelect v-model="quickFilters"
 				:input-label="t('tables', 'Quick filters')"
 				:options="columnOptions"
@@ -58,6 +83,11 @@
 
 <script>
 import { NcButton, NcCheckboxRadioSwitch, NcDialog, NcRadioGroup, NcRadioGroupButton, NcSelect } from '@nextcloud/vue'
+import Close from 'vue-material-design-icons/Close.vue'
+import Plus from 'vue-material-design-icons/Plus.vue'
+
+// The most sort rules a list page keeps, as the API accepts them
+const MAX_SORT_RULES = 3
 
 /**
  * Asks which columns a list page shows, how it sorts, which columns it offers as quick
@@ -67,12 +97,14 @@ import { NcButton, NcCheckboxRadioSwitch, NcDialog, NcRadioGroup, NcRadioGroupBu
 export default {
 	name: 'ListSettingsDialog',
 	components: {
+		Close,
 		NcButton,
 		NcCheckboxRadioSwitch,
 		NcDialog,
 		NcRadioGroup,
 		NcRadioGroupButton,
 		NcSelect,
+		Plus,
 	},
 	props: {
 		showModal: {
@@ -99,8 +131,8 @@ export default {
 	data() {
 		return {
 			shown: [],
-			sortColumn: null,
-			sortMode: 'ASC',
+			// The sort rules as [{column, mode}], with the column as a select option; always one row
+			sortRules: [{ column: null, mode: 'ASC' }],
 			quickFilters: [],
 			opensDetail: true,
 		}
@@ -109,6 +141,11 @@ export default {
 		columnOptions() {
 			return this.columns.map(column => ({ id: column.id, label: column.title || '#' + column.id }))
 		},
+		// Another rule can follow once every rule names a column and a column is left over
+		canAddSortRule() {
+			return this.sortRules.length < Math.min(MAX_SORT_RULES, this.columnOptions.length)
+				&& this.sortRules.every(rule => rule.column !== null)
+		},
 	},
 	watch: {
 		showModal(open) {
@@ -116,9 +153,11 @@ export default {
 				const settings = this.listSettings
 				const optionsOf = ids => (ids ?? []).map(id => this.columnOptions.find(option => option.id === id)).filter(Boolean)
 				this.shown = optionsOf(settings?.columns)
-				const sort = settings?.sort?.[0] ?? null
-				this.sortColumn = sort ? (optionsOf([sort.columnId])[0] ?? null) : null
-				this.sortMode = sort?.mode ?? 'ASC'
+				const rules = (settings?.sort ?? [])
+					.map(rule => ({ column: optionsOf([rule.columnId])[0] ?? null, mode: rule.mode ?? 'ASC' }))
+					.filter(rule => rule.column !== null)
+					.slice(0, MAX_SORT_RULES)
+				this.sortRules = rules.length > 0 ? rules : [{ column: null, mode: 'ASC' }]
 				this.quickFilters = optionsOf(settings?.quickFilters)
 				this.opensDetail = settings?.opensDetail ?? true
 			}
@@ -131,10 +170,25 @@ export default {
 			}
 			this.$emit('submit', {
 				columns: this.shown.map(option => option.id),
-				sort: this.sortColumn ? [{ columnId: this.sortColumn.id, mode: this.sortMode }] : [],
+				sort: this.sortRules
+					.filter(rule => rule.column !== null)
+					.map(rule => ({ columnId: rule.column.id, mode: rule.mode })),
 				quickFilters: this.quickFilters.map(option => option.id),
 				opensDetail: this.opensDetail,
 			})
+		},
+		// Columns a rule may sort by: those no other rule uses
+		sortOptions(index) {
+			const taken = this.sortRules.filter((rule, i) => i !== index && rule.column !== null).map(rule => rule.column.id)
+			return this.columnOptions.filter(option => !taken.includes(option.id))
+		},
+		addSortRule() {
+			if (this.canAddSortRule) {
+				this.sortRules.push({ column: null, mode: 'ASC' })
+			}
+		},
+		removeSortRule(index) {
+			this.sortRules.splice(index, 1)
 		},
 		reset() {
 			if (!this.pending) {
@@ -150,5 +204,21 @@ export default {
 	display: flex;
 	flex-direction: column;
 	gap: calc(2 * var(--default-grid-baseline));
+
+	&__sort-rule {
+		display: flex;
+		flex-direction: column;
+		gap: var(--default-grid-baseline);
+	}
+
+	&__sort-column {
+		display: flex;
+		align-items: flex-end;
+		gap: var(--default-grid-baseline);
+
+		> :first-child {
+			flex: 1 1 auto;
+		}
+	}
 }
 </style>

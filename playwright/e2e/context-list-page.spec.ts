@@ -146,4 +146,47 @@ test.describe('List pages of an application', () => {
 			expect((await stored.json()).ocs.data.listSettings.quickFilters).toEqual([columnId])
 		})
 	}
+
+	for (const width of [1280, 360]) {
+		test(`The dialog keeps and edits more than one sort rule at ${width} px`, async ({ userPage: { page, user } }) => {
+			await page.setViewportSize({ width, height: 900 })
+			const { contextId, nodeRelId, columnId, tableId } = await createApplicationWithTable(page.request, user, `list sort rules ${width}`)
+			const status = await ocsRequest(page.request, user, {
+				method: 'POST',
+				url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
+				data: { title: 'Status', type: 'text', subtype: 'line', mandatory: false },
+			})
+			const statusId = (await status.json()).id
+			const created = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/list-pages?format=json`, data: { title: 'Open cases', nodeRelId } })
+			const pageId = (await created.json()).ocs.data.id
+			await ocsRequest(page.request, user, {
+				method: 'PUT',
+				url: `${API}/contexts/${contextId}/pages/${pageId}/list?format=json`,
+				data: { listSettings: { sort: [{ columnId: statusId, mode: 'DESC' }, { columnId, mode: 'ASC' }] } },
+			})
+
+			await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+			await expect(page.locator('[data-cy="listPage"]').getByText('Printer is jammed')).toBeVisible({ timeout: 30000 })
+			await page.locator('[data-cy="listPageActions"] button').first().click()
+			await page.locator('[data-cy="listPageConfigure"]').click()
+			const dialog = page.locator('[data-cy="listSettingsDialog"]')
+			await expect(dialog.locator('[data-cy="listSettingsSortRule0"]')).toContainText('Status')
+			await expect(dialog.locator('[data-cy="listSettingsSortRule1"]')).toContainText('Name')
+			await expect(dialog.locator('[data-cy="listSettingsSortAdd"]')).toBeHidden()
+			await page.waitForTimeout(500)
+			await page.screenshot({ path: `screenshots/proto-3456/sort-rules-${width}.png` })
+
+			await dialog.locator('[data-cy="listSettingsSortRemove1"]').click()
+			await expect(dialog.locator('[data-cy="listSettingsSortRule1"]')).toHaveCount(0)
+			await dialog.locator('[data-cy="listSettingsSortAdd"]').click()
+			await dialog.locator('[data-cy="listSettingsSort1"] input').click()
+			await expect(page.getByRole('option')).toHaveCount(1)
+			await page.getByRole('option').first().click()
+			await dialog.locator('[data-cy="listSettingsSubmit"]').click()
+			await expect(dialog).toBeHidden()
+
+			const saved = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${pageId}?format=json` })
+			expect((await saved.json()).ocs.data.listSettings.sort).toEqual([{ columnId: statusId, mode: 'DESC' }, { columnId, mode: 'ASC' }])
+		})
+	}
 })
