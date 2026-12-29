@@ -1,0 +1,55 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": {
+      "id": 6,
+      "uuid": "01a2c26c-cfe8-7fad-a00c-78be9b9406db",
+      "tableId": 1,
+      "createdBy": "admin",
+      "createdAt": "2026-12-29 15:30:40",
+      "lastEditBy": "admin",
+      "lastEditAt": "2026-12-29 15:34:01",
+      "data": [
+        {
+          "columnId": 1,
+          "value": "Intranet move"
+        },
+        {
+          "columnId": 3,
+          "value": "Q2"
+        },
+        {
+          "columnId": 4,
+          "value": 10
+        },
+        {
+          "columnId": 7,
+          "value": 6000
+        }
+      ],
+      "dataByAlias": {
+        "task": {
+          "columnId": 1,
+          "value": "Intranet move"
+        },
+        "column_3": {
+          "columnId": 3,
+          "value": "Q2"
+        },
+        "column_4": {
+          "columnId": 4,
+          "value": 10
+        },
+        "budget": {
+          "columnId": 7,
+          "value": 6000
+        }
+      },
+      "lock": null
+    }
+  }
+}
