@@ -11,6 +11,9 @@ namespace OCA\Tables\Tests\Unit\Middleware;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\ContextPageController;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Middleware\PermissionMiddleware;
@@ -20,6 +23,7 @@ use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\IControllerMethodReflector;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -30,6 +34,7 @@ use Psr\Log\LoggerInterface;
 
 class PermissionMiddlewareTest extends TestCase {
 	private PermissionsService&MockObject $permissionsService;
+	private ColumnMapper&MockObject $columnMapper;
 	private PermissionMiddleware $middleware;
 	private Controller $controller;
 	/** @var array<string, mixed> */
@@ -40,10 +45,15 @@ class PermissionMiddlewareTest extends TestCase {
 		$request = $this->createMock(IRequest::class);
 		$request->method('getParam')->willReturnCallback(fn (string $key, mixed $default = null): mixed => $this->params[$key] ?? $default);
 		$this->permissionsService = $this->createMock(PermissionsService::class);
-		$this->middleware = new PermissionMiddleware($this->createMock(IControllerMethodReflector::class), $this->permissionsService, $request, 'alice', $this->createMock(ContextService::class));
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
+		$this->middleware = new PermissionMiddleware($this->createMock(IControllerMethodReflector::class), $this->permissionsService, $request, 'alice', $this->createMock(ContextService::class), $this->columnMapper);
 		$this->controller = new class('tables', $request) extends Controller {
 			#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 			public function changeApplication(): void {
+			}
+
+			#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+			public function deleteColumn(): void {
 			}
 		};
 	}
@@ -94,6 +104,8 @@ class PermissionMiddlewareTest extends TestCase {
 			'alice',
 			$pageService,
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+			$this->createMock(\OCA\Tables\Service\PermissionsService::class),
+			$this->createMock(\OCA\Tables\Service\PageSidebarService::class),
 			$this->createMock(PageFilterService::class),
 		);
 
@@ -114,6 +126,8 @@ class PermissionMiddlewareTest extends TestCase {
 			'alice',
 			$this->createMock(PageService::class),
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+			$this->createMock(\OCA\Tables\Service\PermissionsService::class),
+			$this->createMock(\OCA\Tables\Service\PageSidebarService::class),
 			$pageFilterService,
 		);
 
@@ -124,5 +138,39 @@ class PermissionMiddlewareTest extends TestCase {
 			$response = $this->middleware->afterException($controller, 'updateFilter', $e);
 			$this->assertSame(404, $response->getStatus());
 		}
+	}
+
+	public function testAColumnIsCheckedAsItsTable(): void {
+		$this->params = ['id' => '9', 'nodeType' => 'view', 'nodeId' => '1'];
+		$column = new Column();
+		$column->setTableId(5);
+		$this->columnMapper->method('find')->with(9)->willReturn($column);
+		$this->permissionsService->method('canAccessNodeById')->with(Application::NODE_TYPE_TABLE, 5, 'alice')->willReturn(true);
+		$this->permissionsService->expects($this->atLeastOnce())->method('canManageNodeById')->willReturnCallback(
+			fn (int $type, int $id): bool => [$type, $id] === [Application::NODE_TYPE_TABLE, 5] ? true : $this->fail('checked node ' . $type . '/' . $id)
+		);
+
+		$this->middleware->beforeController($this->controller, 'deleteColumn');
+	}
+
+	public function testAReaderOfTheTableMayNotDeleteItsColumn(): void {
+		$this->params = ['id' => '9'];
+		$column = new Column();
+		$column->setTableId(5);
+		$this->columnMapper->method('find')->willReturn($column);
+		$this->permissionsService->method('canAccessNodeById')->willReturn(true);
+		$this->permissionsService->method('canManageNodeById')->willReturn(false);
+
+		$this->expectException(PermissionError::class);
+		$this->middleware->beforeController($this->controller, 'deleteColumn');
+	}
+
+	public function testAMissingColumnIsNotFound(): void {
+		$this->params = ['id' => '9'];
+		$this->columnMapper->method('find')->willThrowException(new DoesNotExistException('none'));
+		$this->permissionsService->expects($this->never())->method('canAccessNodeById');
+
+		$this->expectException(NotFoundError::class);
+		$this->middleware->beforeController($this->controller, 'deleteColumn');
 	}
 }

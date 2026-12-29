@@ -21,6 +21,7 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -714,6 +715,26 @@ class ColumnService extends SuperService {
 	}
 
 	/**
+	 * Refuses when a relation column labels its rows with this column, so deleting it would leave that relation without labels.
+	 *
+	 * @throws ConflictError
+	 * @throws InternalError
+	 */
+	public function assertNotARelationLabel(int $id): void {
+		try {
+			$relations = $this->mapper->findRelationsLabelledBy($id);
+		} catch (\OCP\DB\Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($relations === []) {
+			return;
+		}
+		$names = array_map(static fn (Column $relation): string => '"' . $relation->getTitle() . '" (column ' . $relation->getId() . ', table ' . $relation->getTableId() . ')', $relations);
+		throw new ConflictError('Column ' . $id . ' labels the rows of the relation column ' . implode(', ', $names) . '. Choose another label column there first.');
+	}
+
+	/**
 	 * @param int $id
 	 * @param bool $skipRowCleanup
 	 * @param null|string $userId
@@ -739,13 +760,8 @@ class ColumnService extends SuperService {
 			throw new PermissionError('delete column id = ' . $id . ' is not allowed.');
 		}
 
+		$table = null;
 		if (!$skipRowCleanup) {
-			try {
-				$this->rowService->deleteColumnDataFromRows($item);
-			} catch (InternalError $e) {
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
 			try {
 				$table = $this->tableMapper->find($item->getTableId());
 			} catch (DoesNotExistException|MultipleObjectsReturnedException|\OCP\DB\Exception $e) {
@@ -754,12 +770,22 @@ class ColumnService extends SuperService {
 			}
 		}
 
+		// the cells, the column and its place in views go together or not at all
 		try {
-			$this->atomic(function () use ($item, $id): void {
+			$this->atomic(function () use ($item, $id, $table): void {
+				if ($table !== null) {
+					$this->rowService->deleteColumnDataFromRows($item);
+				}
 				$this->mapper->delete($item);
+				if ($table !== null) {
+					$this->viewService->deleteColumnDataFromViews($id, $table);
+				}
 				$this->deleteColumnFromPageSidebars($item->getId());
 				$this->pageMapper->removeColumnFromForms($id);
 			}, $this->db);
+		} catch (InternalError $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		} catch (\OCP\DB\Exception|\JsonException $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
@@ -778,8 +804,7 @@ class ColumnService extends SuperService {
 			author: $userId ?? $this->userId,
 		);
 
-		if (!$skipRowCleanup) {
-			$this->viewService->deleteColumnDataFromViews($id, $table);
+		if ($table !== null) {
 			$this->auditLogService->log(Operation::ColumnDeleted, 'Column with ID: %s of table with ID: %s was deleted', [
 				'columnId' => $id,
 				'tableId' => $item->getTableId(),
