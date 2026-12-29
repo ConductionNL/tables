@@ -1,0 +1,165 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+import axios from '@nextcloud/axios'
+import { emit } from '@nextcloud/event-bus'
+import { generateUrl } from '@nextcloud/router'
+import { useTablesStore } from '../../../store/store.js'
+import { parseCol } from '../../../shared/components/ncTable/mixins/columnParser.js'
+
+/**
+ * @param {{type: string, id: number}} target the table or view
+ * @return {Promise<Array>} the columns of the table or view the viewer may read
+ */
+export async function fetchColumns(target) {
+	const collection = target.type === 'view' ? 'views' : 'tables'
+	const response = await axios.get(generateUrl('/apps/tables/api/1/' + collection + '/' + target.id + '/columns'))
+	return response.data
+}
+
+/**
+ * The columns a list widget shows: those named in its settings, in that order, or the first
+ * few when it names none. A name the viewer cannot read is left out.
+ *
+ * @param {Array} columns the columns of the source
+ * @param {string} names technical names or column ids, separated by commas
+ * @param {number} fallback how many columns to show without names
+ * @return {Array} the columns to show
+ */
+export function chosenColumns(columns, names, fallback) {
+	const wanted = String(names ?? '').split(',').map(name => name.trim()).filter(Boolean)
+	if (wanted.length === 0) {
+		return columns.slice(0, fallback)
+	}
+	return wanted
+		.map(name => columns.find(column => column.technicalName === name || String(column.id) === name))
+		.filter(Boolean)
+}
+
+/**
+ * The sort after a click on a column heading: ascending first, then descending, then the
+ * column's own sort is dropped.
+ *
+ * @param {string} sort the listing's sort, a field with a minus in front for descending
+ * @param {{id: number, technicalName: string}} column the column clicked
+ * @return {string} the new sort
+ */
+export function nextSort(sort, column) {
+	const field = column.technicalName || String(column.id)
+	if (sort === field) {
+		return '-' + field
+	}
+	if (sort === '-' + field) {
+		return ''
+	}
+	return field
+}
+
+/**
+ * The text of a cell as the list shows it.
+ *
+ * @param {{data: Array<{columnId: number, value: (string|number|boolean|Array|object|null)}>}} row a row of the listing
+ * @param {object} column the column
+ * @return {string} the text
+ */
+export function cellText(row, column) {
+	const value = (row.data ?? []).find(cell => cell.columnId === column.id)?.value
+	if (value === null || value === undefined) {
+		return ''
+	}
+	const label = item => {
+		if (item && typeof item === 'object') {
+			return item.label ?? item.title ?? item.displayName ?? item.id ?? ''
+		}
+		const option = (column.selectionOptions ?? []).find(candidate => String(candidate.id) === String(item))
+		return option ? option.label : String(item)
+	}
+	if (column.type === 'selection' && column.subtype === 'check') {
+		return value === 'true' || value === true ? '✓' : ''
+	}
+	if (Array.isArray(value)) {
+		return value.map(label).join(', ')
+	}
+	if (column.type === 'text' && column.subtype === 'link' && typeof value === 'string' && value.startsWith('{')) {
+		try {
+			const link = JSON.parse(value)
+			return link.title ?? link.value ?? value
+		} catch (e) {
+			return value
+		}
+	}
+	return label(value)
+}
+
+/**
+ * Where a row of a list widget opens: the row on the current page of the application, which
+ * shows it in the row modal. A detail page for the table, when there is one, takes its place.
+ *
+ * @param {{params: object}} route the current route
+ * @param {number} rowId the row
+ * @param {{id: number}|null} detailPage the detail page bound to the row's table
+ * @return {object} the route to push
+ */
+export function openRowLocation(route, rowId, detailPage = null) {
+	const contextId = route.params.contextId
+	const pageId = detailPage?.id ?? route.params.pageId
+	if (pageId === undefined) {
+		return { name: 'contextRow', params: { contextId, rowId } }
+	}
+	return { name: 'contextPageRow', params: { contextId, pageId, rowId } }
+}
+
+/**
+ * The title, subtitle and image of a card for a row, from the columns its settings name. The
+ * title falls back to the first column. The image is the address in a link column, kept only
+ * when it is an http(s) or a relative address.
+ *
+ * @param {object} row a row of the listing
+ * @param {Array} columns the columns of the source
+ * @param {{titleField: string, subtitleField: string, imageField: string}} settings the widget's settings
+ * @return {{title: string, subtitle: string, image: string}} the card
+ */
+export function cardOf(row, columns, settings) {
+	const named = name => chosenColumns(columns, name, 0)[0] ?? null
+	const titleColumn = named(settings.titleField) ?? columns[0] ?? null
+	const subtitleColumn = named(settings.subtitleField)
+	const imageColumn = named(settings.imageField)
+	const image = imageColumn ? cellText(row, imageColumn) : ''
+	const rawImage = imageColumn ? (row.data ?? []).find(cell => cell.columnId === imageColumn.id)?.value : null
+	let address = typeof rawImage === 'string' && rawImage.startsWith('{') ? '' : image
+	if (typeof rawImage === 'string' && rawImage.startsWith('{')) {
+		try {
+			address = JSON.parse(rawImage).value ?? ''
+		} catch (e) {
+			address = ''
+		}
+	}
+	return {
+		title: titleColumn ? cellText(row, titleColumn) : '#' + row.id,
+		subtitle: subtitleColumn ? cellText(row, subtitleColumn) : '',
+		image: /^(https?:\/\/|\/)/.test(address) ? address : '',
+	}
+}
+
+/**
+ * Opens a row of a list widget: at the row's address on the page, in the row modal the table
+ * views use. A detail page for the table takes its place once there is one.
+ *
+ * @param {object} router the router
+ * @param {object} route the current route
+ * @param {{type: string, id: number}} target the table or view
+ * @param {object} row the row of the listing
+ * @param {Array} columns the columns of the source
+ */
+export function openRow(router, route, target, row, columns) {
+	router.push(openRowLocation(route, row.id)).catch(() => {})
+	const store = useTablesStore()
+	const isView = target.type === 'view'
+	emit('tables:row:edit', {
+		row,
+		columns: columns.map(parseCol),
+		isView,
+		element: isView ? store.getView(target.id) : store.getTable(target.id),
+	})
+}
