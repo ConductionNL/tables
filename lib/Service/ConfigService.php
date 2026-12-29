@@ -162,4 +162,13 @@ class ConfigService {
 		return $this->isFederationEnabled()
 			&& $this->appConfig->getValueBool('files_sharing', 'incoming_server2server_share_enabled', true);
 	}
+
+	/**
+	 * Number of rows above which the table view pages on the server; 0 turns paging off.
+	 *
+	 * @return int<0, max>
+	 */
+	public function getRowsPagingThreshold(): int {
+		return max(0, $this->appConfig->getValueInt('tables', ConfigLexicon::ROWS_PAGING_THRESHOLD, ConfigLexicon::ROWS_PAGING_THRESHOLD_DEFAULT));
+	}
 }

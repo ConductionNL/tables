@@ -23,6 +23,8 @@ use OCP\Config\ValueType;
  */
 class ConfigLexicon implements ILexicon {
 	public const FEDERATION_ENABLED = 'federationEnabled';
+	public const ROWS_PAGING_THRESHOLD = 'rowsPagingThreshold';
+	public const ROWS_PAGING_THRESHOLD_DEFAULT = 2000;
 
 	#[\Override]
 	public function getStrictness(): Strictness {
@@ -33,6 +35,7 @@ class ConfigLexicon implements ILexicon {
 	public function getAppConfigs(): array {
 		return [
 			new Entry(self::FEDERATION_ENABLED, ValueType::BOOL, true, 'Enable or disable federated table sharing'),
+			new Entry(self::ROWS_PAGING_THRESHOLD, ValueType::INT, self::ROWS_PAGING_THRESHOLD_DEFAULT, 'Number of rows above which the table view reads one page at a time from the server; 0 always loads every row'),
 		];
 	}
 
