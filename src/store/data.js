@@ -513,6 +513,46 @@ export const useDataStore = defineStore('data', {
 		},
 
 		/**
+		 * Reads the rows that the relation cells of some rows point at, through the row cache.
+		 * A row read before, or brought by a page, costs no request.
+		 *
+		 * @param {object} params The rows and their columns
+		 * @param {Array} params.rows Rows in the cells shape ({ id, data: [{ columnId, value }] })
+		 * @param {Array} params.columns The columns of those rows, as fetchSchema answers them
+		 * @return {Promise<object>} By relation column id, then by referenced row id, the row or null
+		 */
+		async resolveReferences({ rows, columns }) {
+			const targets = {}
+			for (const column of columns ?? []) {
+				const settings = column.customSettings ?? {}
+				if (column.type === 'relation' && settings.targetId && ['table', 'view'].includes(settings.relationType)) {
+					targets[column.id] = { isView: settings.relationType === 'view', elementId: Number(settings.targetId) }
+				}
+			}
+			const resolved = {}
+			const reads = []
+			for (const row of rows ?? []) {
+				for (const cell of row.data ?? []) {
+					const target = targets[cell.columnId]
+					const rowId = Number(cell.value)
+					if (!target || cell.value === null || cell.value === '' || !Number.isInteger(rowId)) {
+						continue
+					}
+					resolved[cell.columnId] = resolved[cell.columnId] ?? {}
+					if (rowId in resolved[cell.columnId]) {
+						continue
+					}
+					resolved[cell.columnId][rowId] = null
+					reads.push(this.fetchRowItem({ ...target, rowId }).then(found => {
+						resolved[cell.columnId][rowId] = found
+					}))
+				}
+			}
+			await Promise.all(reads)
+			return resolved
+		},
+
+		/**
 		 * Drops the cached pages of a table and of every view on it, also those still being read.
 		 * A page of a view whose table is not known is dropped as well.
 		 *

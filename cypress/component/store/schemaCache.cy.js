@@ -85,3 +85,55 @@ describe('schema cache of the data store', () => {
 		})
 	})
 })
+
+describe('references of the data store', () => {
+	const TARGET_TABLE_ID = 12
+	const relation = { id: 7, title: 'Client', type: 'relation', subtype: '', tableId: TABLE_ID, mandatory: false, customSettings: { relationType: 'table', targetId: TARGET_TABLE_ID, labelColumn: 1 } }
+	const text = column(1, 'Name')
+	const row = (id, clientId) => ({ id, tableId: TABLE_ID, data: [{ columnId: 1, value: 'Row ' + id }, { columnId: 7, value: clientId }] })
+	const target = id => ({ id, tableId: TARGET_TABLE_ID, data: [{ columnId: 20, value: 'Client ' + id }] })
+	let store
+
+	before(() => {
+		window.t = translate
+	})
+
+	beforeEach(() => {
+		setActivePinia(createPinia())
+		store = useDataStore()
+	})
+
+	it('reads each referenced row once and leaves other columns alone', () => {
+		cy.intercept('GET', `**/apps/tables/api/2/tables/${TARGET_TABLE_ID}/rows/31`, ocs(target(31))).as('client31')
+		cy.intercept('GET', `**/apps/tables/api/2/tables/${TARGET_TABLE_ID}/rows/32`, ocs(target(32))).as('client32')
+
+		cy.wrap(null).then(() => store.resolveReferences({ rows: [row(1, 31), row(2, 31), row(3, 32), row(4, null)], columns: [text, relation] }))
+			.then(resolved => {
+				expect(Object.keys(resolved)).to.deep.equal(['7'])
+				expect(resolved[7][31].data[0].value).to.equal('Client 31')
+				expect(resolved[7][32].id).to.equal(32)
+			})
+		cy.get('@client31.all').should('have.length', 1)
+		cy.get('@client32.all').should('have.length', 1)
+	})
+
+	it('answers a row the cache holds without a request', () => {
+		cy.intercept('GET', `**/apps/tables/api/2/tables/${TARGET_TABLE_ID}/rows/31`, ocs(target(31))).as('client31')
+
+		cy.wrap(null).then(() => {
+			store.rowItems[31] = target(31)
+			return store.resolveReferences({ rows: [row(1, 31)], columns: [relation] })
+		}).then(resolved => expect(resolved[7][31].id).to.equal(31))
+		cy.wait(100)
+		cy.get('@client31.all').should('have.length', 0)
+	})
+
+	it('reads a reference to a view through the view', () => {
+		const viewRelation = { ...relation, customSettings: { relationType: 'view', targetId: VIEW_ID, labelColumn: 1 } }
+		cy.intercept('GET', `**/apps/tables/api/2/views/${VIEW_ID}/rows/31`, ocs(target(31))).as('viaView')
+
+		cy.wrap(null).then(() => store.resolveReferences({ rows: [row(1, 31)], columns: [viewRelation] }))
+			.then(resolved => expect(resolved[7][31].id).to.equal(31))
+		cy.get('@viaView.all').should('have.length', 1)
+	})
+})
