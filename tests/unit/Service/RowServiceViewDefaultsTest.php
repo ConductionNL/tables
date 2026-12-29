@@ -20,6 +20,7 @@ use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
@@ -73,6 +74,7 @@ final class RowServiceViewDefaultsTest extends TestCase {
 			$this->createMock(\OCA\Tables\Service\RowObjectInputConverter::class),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
+			$this->createMock(FormatValueValidator::class),
 		);
 	}
 
