@@ -53,8 +53,6 @@ class Row2Mapper {
 	}
 
 	/**
-	 * Deletes the row, its cells and the relation cells of other rows that point at it.
-	 *
 	 * @param Row2 $row
 	 * @return Row2
 	 * @throws Exception
@@ -65,7 +63,6 @@ class Row2Mapper {
 			foreach ($this->columnsHelper->columns as $columnType) {
 				$this->getCellMapperFromType($columnType)->deleteAllForRow($row->getId());
 			}
-			$this->getRelationCellMapper()->deleteAllPointingToRow($row->getId());
 			$this->rowSleeveMapper->deleteById($row->getId());
 			$this->db->commit();
 		} catch (Throwable $e) {
@@ -75,6 +72,59 @@ class Row2Mapper {
 		}
 
 		return $row;
+	}
+
+	/**
+	 * Removes the rows and the links other rows hold to them in one transaction.
+	 *
+	 * @param array<int, Row2> $rows
+	 * @param array<int, list<int>> $targetIdsByColumnId the deleted rows, by the relation column that may point at them
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	public function deleteRowsAndLinks(array $rows, array $targetIdsByColumnId): void {
+		$this->atomic(function () use ($rows, $targetIdsByColumnId): void {
+			foreach ($rows as $row) {
+				$this->delete($row);
+			}
+			$this->deleteRelationLinks($targetIdsByColumnId);
+		}, $this->db);
+	}
+
+	/**
+	 * Removes all rows of a table, the rows of other tables a delete cascades to, and the links
+	 * other rows hold to either, in one transaction.
+	 *
+	 * @param Column[] $columns the columns of the table
+	 * @param array<int, Row2> $cascadedRows
+	 * @param array<int, list<int>> $targetIdsByColumnId the cascaded rows, by the relation column that may point at them
+	 * @param list<int> $columnIdsLinkingToTable the relation columns of other tables that point at the table
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	public function deleteTableRowsAndLinks(int $tableId, array $columns, array $cascadedRows, array $targetIdsByColumnId, array $columnIdsLinkingToTable): void {
+		$this->atomic(function () use ($tableId, $columns, $cascadedRows, $targetIdsByColumnId, $columnIdsLinkingToTable): void {
+			foreach ($cascadedRows as $row) {
+				$this->delete($row);
+			}
+			$this->deleteRelationLinks($targetIdsByColumnId);
+			$this->getRelationCellMapper()->deleteLinksToTable($columnIdsLinkingToTable, $tableId);
+			foreach ($columns as $column) {
+				$this->deleteDataForColumn($column);
+			}
+			$this->rowSleeveMapper->deleteAllForTable($tableId);
+		}, $this->db);
+	}
+
+	/**
+	 * Removes the links that relation columns hold to deleted rows.
+	 *
+	 * @param array<int, list<int>> $targetIdsByColumnId the deleted rows, by the relation column that may point at them
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	public function deleteRelationLinks(array $targetIdsByColumnId): void {
+		$this->getRelationCellMapper()->deleteLinksToRows($targetIdsByColumnId);
 	}
 
 	/**
@@ -1786,9 +1836,6 @@ class Row2Mapper {
 	}
 
 	/**
-	 * Deletes the rows of the table, their cells and the relation cells of other rows that
-	 * point at them.
-	 *
 	 * @param int $tableId
 	 * @param Column[] $columns
 	 * @return void
@@ -1800,11 +1847,6 @@ class Row2Mapper {
 			} catch (InternalError $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 			}
-		}
-		try {
-			$this->getRelationCellMapper()->deleteAllPointingToTable($tableId);
-		} catch (InternalError|Exception $e) {
-			$this->logger->error($e->getMessage(), ['exception' => $e]);
 		}
 		try {
 			$this->rowSleeveMapper->deleteAllForTable($tableId);
