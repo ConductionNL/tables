@@ -106,6 +106,11 @@ export default {
 			type: Array,
 			default: () => [],
 		},
+		// Column ids a list page shows; the other columns are hidden. Empty shows them all
+		shownColumns: {
+			type: Array,
+			default: () => [],
+		},
 	},
 	setup() {
 		const store = useDataStore()
@@ -164,6 +169,9 @@ export default {
 	watch: {
 		targetKey() {
 			this.load()
+		},
+		columns() {
+			this.hideUnlistedColumns()
 		},
 		// A view saved from inside the widget, for example with a new filter, shows its new rows
 		viewQueryKey(key) {
@@ -266,6 +274,17 @@ export default {
 			}
 			this.seededFor = this.targetKey
 			this.viewSetting = this.sort.length > 0 ? { presetSorting: [...this.sort] } : presetViewSetting(this.element)
+			this.hideUnlistedColumns()
+		},
+		/**
+		 * Hides the columns a list page does not show, once the columns are loaded.
+		 */
+		hideUnlistedColumns() {
+			if (this.shownColumns.length === 0 || this.columns.length === 0) {
+				return
+			}
+			const hiddenColumns = this.columns.map(column => column.id).filter(id => !this.shownColumns.includes(id))
+			this.viewSetting = { ...this.viewSetting, hiddenColumns }
 		},
 		/**
 		 * Asks the app to open the create column dialog for the shown table or view.

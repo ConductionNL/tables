@@ -38,7 +38,8 @@
 		<DataWidget :key="sortKey"
 			:target="target"
 			:show-title="false"
-			:sort="page.listSettings?.sort ?? []" />
+			:sort="page.listSettings?.sort ?? []"
+			:shown-columns="page.listSettings?.columns ?? []" />
 		<ListSettingsDialog :show-modal="showSettings"
 			:list-settings="page.listSettings"
 			:columns="columns"
@@ -115,9 +116,9 @@ export default {
 		target() {
 			return nodeTarget(this.context.nodes?.[this.page.nodeRelId])
 		},
-		// A changed sort seeds the data widget again
+		// Changed list settings seed the data widget again
 		sortKey() {
-			return JSON.stringify(this.page.listSettings?.sort ?? [])
+			return JSON.stringify([this.page.listSettings?.sort ?? [], this.page.listSettings?.columns ?? []])
 		},
 		// The columns of the table or view, once the data widget loaded them
 		columns() {

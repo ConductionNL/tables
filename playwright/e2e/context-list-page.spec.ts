@@ -100,4 +100,23 @@ test.describe('List pages of an application', () => {
 			await expect(page.locator('[data-cy="listPage"] tbody tr').first()).toContainText('Toner is empty', { timeout: 30000 })
 		})
 	}
+
+	test('A list page shows only the columns it lists', async ({ userPage: { page, user } }) => {
+		const { contextId, nodeRelId, columnId, tableId } = await createApplicationWithTable(page.request, user, 'list columns')
+		await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
+			data: { title: 'Status', type: 'text', subtype: 'line', mandatory: false },
+		})
+		const created = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/list-pages?format=json`, data: { title: 'Names only', nodeRelId } })
+		const pageId = (await created.json()).ocs.data.id
+		const saved = await ocsRequest(page.request, user, { method: 'PUT', url: `${API}/contexts/${contextId}/pages/${pageId}/list?format=json`, data: { listSettings: { columns: [columnId] } } })
+		expect(saved.status()).toBe(200)
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		const list = page.locator('[data-cy="listPage"]')
+		await expect(list.getByText('Printer is jammed')).toBeVisible({ timeout: 30000 })
+		await expect(list.locator('thead')).toContainText('Name')
+		await expect(list.locator('thead')).not.toContainText('Status')
+	})
 })
