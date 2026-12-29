@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\ColumnsHelper;
+use OCA\Tables\RowAudit\RowAuditScope;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
 use OCA\Tables\Service\ImportService;
@@ -119,6 +120,7 @@ final class ImportServiceUpsertRowTest extends TestCase {
 			$this->createMock(IFilenameValidator::class),
 			$appDataFactory,
 			$this->createMock(AuditLogServiceInterface::class),
+			new RowAuditScope(),
 		);
 	}
 }

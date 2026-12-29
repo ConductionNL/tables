@@ -26,7 +26,7 @@ Share your tables and views with users and groups within your cloud.
 Have a good time and manage whatever you want.
 
 ]]></description>
-	<version>3.0.0-dev.12</version>
+	<version>3.0.0-dev.13</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Nextcloud GmbH and Nextcloud contributors</author>
 	<namespace>Tables</namespace>
@@ -60,6 +60,7 @@ Have a good time and manage whatever you want.
 			<step>OCA\Tables\Migration\DbRowSleeveSequence</step>
 			<step>OCA\Tables\Migration\FixApplicationNodesWithoutPermissions</step>
 			<step>OCA\Tables\Migration\RemoveDeletedGroupsFromVisibility</step>
+			<step>OCA\Tables\Migration\RemoveRowAuditEntriesWithoutTable</step>
 		</post-migration>
 	</repair-steps>
 	<commands>
