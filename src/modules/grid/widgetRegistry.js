@@ -24,6 +24,8 @@ import QuickLinksWidget from './widgets/QuickLinksWidget.vue'
 import TileWidget from './widgets/TileWidget.vue'
 import MenuWidget from './widgets/MenuWidget.vue'
 import RowWidget from './widgets/RowWidget.vue'
+import MapWidget from './widgets/MapWidget.vue'
+import RelatedRowsWidget from './widgets/RelatedRowsWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -47,6 +49,8 @@ export const WIDGET_TYPE_QUICKLINKS = 'quicklinks'
 export const WIDGET_TYPE_TILE = 'tile'
 export const WIDGET_TYPE_MENU = 'menu'
 export const WIDGET_TYPE_ROW = 'row'
+export const WIDGET_TYPE_MAP = 'map'
+export const WIDGET_TYPE_RELATED_ROWS = 'relatedrows'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -75,6 +79,8 @@ const widgetComponents = {
 	[WIDGET_TYPE_TILE]: TileWidget,
 	[WIDGET_TYPE_MENU]: MenuWidget,
 	[WIDGET_TYPE_ROW]: RowWidget,
+	[WIDGET_TYPE_MAP]: MapWidget,
+	[WIDGET_TYPE_RELATED_ROWS]: RelatedRowsWidget,
 }
 
 /**

@@ -174,6 +174,37 @@ class GridWidgetTypesTest extends TestCase {
 		$this->types->sanitizeSettings('row', ['part' => 'history']);
 	}
 
+	public function testTheMapWidgetNamesItsCoordinateColumns(): void {
+		$map = $this->types->get('map');
+		$this->assertTrue($map['hasSource']);
+		$this->assertSame(['geometry', 'latitudeField', 'longitudeField', 'geojsonField', 'titleField'], array_keys($map['settings']));
+		$this->assertSame(
+			['geometry' => 'points', 'latitudeField' => 'lat', 'longitudeField' => 'lng', 'geojsonField' => '', 'titleField' => ''],
+			$this->types->sanitizeSettings('map', ['latitudeField' => 'lat', 'longitudeField' => 'lng', 'zoom' => 3]),
+		);
+	}
+
+	public function testTheRelatedRowsWidgetNamesItsRelationColumn(): void {
+		$related = $this->types->get('relatedrows');
+		$this->assertTrue($related['hasSource']);
+		$this->assertSame(['in', 'out', 'both'], array_column($related['settings']['direction']['options'], 'value'));
+		$this->assertSame(
+			['relationField' => 'customer', 'direction' => 'in', 'titleField' => ''],
+			$this->types->sanitizeSettings('relatedrows', ['relationField' => 'customer']),
+		);
+		$this->assertSame(
+			['relationField' => 'customer', 'direction' => 'out', 'titleField' => ''],
+			$this->types->sanitizeSettings('relatedrows', ['relationField' => 'customer', 'direction' => 'out']),
+		);
+	}
+
+	public function testAGeojsonMapNeedsOnlyItsJsonColumn(): void {
+		$this->assertSame(
+			['geometry' => 'geojson', 'latitudeField' => '', 'longitudeField' => '', 'geojsonField' => 'area', 'titleField' => 'name'],
+			$this->types->sanitizeSettings('map', ['geometry' => 'geojson', 'geojsonField' => 'area', 'titleField' => 'name']),
+		);
+	}
+
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);
@@ -215,6 +246,11 @@ class GridWidgetTypesTest extends TestCase {
 			'a divider style unknown' => ['divider', ['style' => 'double'], 'divider.style must be one of'],
 			'a divider line style unknown' => ['divider', ['lineStyle' => 'wavy'], 'divider.lineStyle must be one of'],
 			'a divider heading that is not text' => ['divider', ['heading' => ['x']], 'divider.heading must be a string'],
+			'related rows without a relation column' => ['relatedrows', [], 'relatedrows.relationField is required'],
+			'related rows in an unknown direction' => ['relatedrows', ['relationField' => 'customer', 'direction' => 'sideways'], 'relatedrows.direction must be one of'],
+			'map without a longitude column' => ['map', ['latitudeField' => 'lat'], 'map.longitudeField is required'],
+			'geojson map without its column' => ['map', ['geometry' => 'geojson', 'latitudeField' => 'lat', 'longitudeField' => 'lng'], 'map.geojsonField is required'],
+			'map of an unknown geometry' => ['map', ['geometry' => 'wkt', 'geojsonField' => 'area'], 'map.geometry must be one of'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
 		];

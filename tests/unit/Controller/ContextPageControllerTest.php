@@ -180,8 +180,8 @@ class ContextPageControllerTest extends TestCase {
 	public function testWidgetTypesListsEveryType(): void {
 		$response = $this->controller->widgetTypes();
 
-		$this->assertSame(['header', 'text', 'data', 'objecttable', 'cardgrid', 'tables', 'banner', 'label', 'divider', 'row', 'tabs', 'container', 'image', 'video', 'stages', 'stat', 'delta', 'gauge', 'statsblock', 'link', 'links', 'quicklinks', 'tile', 'menu'], array_column($response->getData(), 'type'));
-		$this->assertSame('{}', json_encode($response->getData()[5]['settings']), 'a type without settings has an empty object');
+		$this->assertSame(['header', 'text', 'data', 'objecttable', 'cardgrid', 'map', 'relatedrows', 'tables', 'banner', 'label', 'divider', 'row', 'tabs', 'container', 'image', 'video', 'stages', 'stat', 'delta', 'gauge', 'statsblock', 'link', 'links', 'quicklinks', 'tile', 'menu'], array_column($response->getData(), 'type'));
+		$this->assertSame('{}', json_encode($response->getData()[7]['settings']), 'a type without settings has an empty object');
 		$this->assertSame('50', $response->getData()[2]['settings']['pageSize']['default']);
 		$this->assertIsArray($response->getData()[0]['settings']);
 	}
