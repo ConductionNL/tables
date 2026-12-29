@@ -17,11 +17,13 @@ use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\FormatImportConflictError;
 use OCA\Tables\Errors\SchemaImportConflictError;
+use OCA\Tables\Formats\FormatLabelTranslator;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\JsonSchema\TableSchemaExporter;
 use OCA\Tables\JsonSchema\TableSchemaParser;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatPackService;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
@@ -31,6 +33,7 @@ use OCA\Tables\Service\TableService;
 use OCA\Tables\Tests\Unit\JsonSchema\SchemaFixtures;
 use OCA\Tables\Validation\ColumnDtoValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IDBConnection;
 use OCP\IGroupManager;
 use OCP\IL10N;
@@ -759,6 +762,93 @@ class TableSchemaServiceTest extends TestCase {
 
 		$this->assertSame(['add' => [], 'modify' => [], 'remove' => []], $changes['columns']);
 		$this->assertSame([], $changes['brokenColumns']);
+	}
+
+	public function testSomeoneElsesPreviewOfAConflictingFormatCountsNoValues(): void {
+		$this->isAdmin = false;
+		$validator = $this->createMock(FormatValueValidator::class);
+		$validator->expects($this->never())->method('previewFormatChange');
+		$this->useFormatPackServiceWithConflictingPostcode($validator);
+
+		$changes = $this->service->previewChanges(7, self::export(), 'alice');
+
+		$formats = array_column($changes['formats'], null, 'technicalName');
+		$this->assertSame('conflict', $formats['nl.postcode']['status']);
+		$this->assertNull($formats['nl.postcode']['columnsCount']);
+		$this->assertNull($formats['nl.postcode']['failingValuesCount']);
+	}
+
+	public function testSomeoneElsesImportOfAConflictingFormatCountsNoValues(): void {
+		$this->isAdmin = false;
+		$validator = $this->createMock(FormatValueValidator::class);
+		$validator->expects($this->never())->method('previewFormatChange');
+		$this->useFormatPackServiceWithConflictingPostcode($validator);
+
+		$result = $this->service->importAsNewTable(self::export(), ['nl.postcode' => 'replace'], 'alice');
+
+		$this->assertSame(['nl.postcode'], $result['formats']['kept']);
+	}
+
+	public function testAnAdministratorsPreviewCountsTheValuesAConflictingFormatFails(): void {
+		$validator = $this->createMock(FormatValueValidator::class);
+		$validator->expects($this->once())->method('previewFormatChange')
+			->willReturn(['columnsCount' => 3, 'failingValuesCount' => 12, 'failingValuesCapped' => false]);
+		$this->useFormatPackServiceWithConflictingPostcode($validator);
+
+		$changes = $this->service->previewChanges(7, self::export(), 'admin');
+
+		$formats = array_column($changes['formats'], null, 'technicalName');
+		$this->assertSame(3, $formats['nl.postcode']['columnsCount']);
+		$this->assertSame(12, $formats['nl.postcode']['failingValuesCount']);
+	}
+
+	public function testAnAdministratorsImportCountsValuesOnlyForTheConflictsToChooseFor(): void {
+		$validator = $this->createMock(FormatValueValidator::class);
+		$validator->expects($this->once())->method('previewFormatChange')
+			->willReturn(['columnsCount' => 3, 'failingValuesCount' => 12, 'failingValuesCapped' => false]);
+		$this->useFormatPackServiceWithConflictingPostcode($validator);
+
+		try {
+			$this->service->importAsNewTable(self::export(), [], 'admin');
+			$this->fail('The import replaced or kept a conflicting format without a choice.');
+		} catch (FormatImportConflictError $e) {
+			$this->assertSame([['nl.postcode', 12]], array_map(static fn (array $item): array => [$item['technicalName'], $item['failingValuesCount']], $e->conflicts));
+		}
+		$this->service->importAsNewTable(self::export(), ['nl.postcode' => 'keep'], 'admin');
+	}
+
+	/**
+	 * A real FormatPackService, with nl.postcode installed from another source with another rule.
+	 */
+	private function useFormatPackServiceWithConflictingPostcode(FormatValueValidator&MockObject $validator): void {
+		$postcode = new Format();
+		$postcode->setTechnicalName('nl.postcode');
+		$postcode->setLabel('Postal code (NL)');
+		$postcode->setType('text');
+		$postcode->setRule('{"match":[{"var":"value"},"^[0-9]{4}[A-Z]{2}$"]}');
+		$postcode->setSource('pack:nl');
+		$postcode->setVersion('1.0.0');
+		$postcode->setEnabled(true);
+		$formatMapper = $this->createMock(FormatMapper::class);
+		$formatMapper->method('findAll')->willReturn([$postcode]);
+		$columnMapper = $this->createMock(ColumnMapper::class);
+		$columnMapper->expects($this->never())->method('findAllUsingFormat');
+		$db = $this->createMock(IDBConnection::class);
+		$this->formatPackService = $this->getMockBuilder(FormatPackService::class)
+			->setConstructorArgs([
+				$this->createMock(FormatPackReader::class),
+				$formatMapper,
+				$columnMapper,
+				$validator,
+				new FormatLabelTranslator($this->l10n),
+				$this->createMock(ITimeFactory::class),
+				$db,
+				$this->l10n,
+				$this->createMock(FailingValuesCounter::class),
+			])
+			->onlyMethods([])
+			->getMock();
+		$this->service = $this->createService();
 	}
 
 	/**
