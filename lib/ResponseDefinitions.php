@@ -450,6 +450,17 @@ namespace OCA\Tables;
  *   columnIds: list<int>,
  * }
  *
+ * @psalm-type TablesFormStep = array{
+ *   title: ?string,
+ *   columns: list<int>,
+ * }
+ *
+ * @psalm-type TablesFormConfig = array{
+ *   steps: list<TablesFormStep>,
+ *   afterSubmit: string,
+ *   confirmation: ?string,
+ * }
+ *
  * @psalm-type TablesPage = array{
  *   id: int,
  *   contextId: int,
@@ -461,6 +472,7 @@ namespace OCA\Tables;
  *   version: int,
  *   nodeRelId: ?int,
  *   sidebar: list<TablesSidebarTab>,
+ *   form: ?TablesFormConfig,
  *   widgets: list<TablesWidget>,
  *   groups?: list<string>|null,
  * }

@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Db;
 
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -58,7 +59,50 @@ class PageTest extends DatabaseTestCase {
 			'description' => 'Open tasks by team',
 			'version' => 0,
 			'nodeRelId' => null,
+			'form' => null,
 		], $this->load($page->getId())->jsonSerialize());
+	}
+
+	public function testAFormPageKeepsItsStepsAndLosesItsTableWhenTheNodeIsCleared(): void {
+		$form = FormConfig::createFromInputArray(['steps' => [['title' => 'You', 'columns' => [7, 3]], ['columns' => [9]]], 'confirmation' => 'Thanks']);
+		$page = new Page();
+		$page->setContextId(self::CONTEXT);
+		$page->setPageType(Page::TYPE_FORM);
+		$page->setSlug('request');
+		$page->setTitle('Request');
+		$page->setNodeRelId(43);
+		$page->setFormConfig($form->toJson());
+		$page = $this->mapper->insert($page);
+
+		$this->assertSame($form->jsonSerialize(), $this->load($page->getId())->jsonSerialize()['form']);
+		$this->assertFalse($this->mapper->hasDetailPageForNodeRel(self::CONTEXT, 43));
+
+		$this->mapper->clearNodeRelIds([43]);
+
+		$this->assertNull($this->load($page->getId())->getNodeRelId());
+		$this->assertSame($form->jsonSerialize(), $this->load($page->getId())->jsonSerialize()['form']);
+	}
+
+	public function testADeletedColumnLeavesTheFormsThatListIt(): void {
+		$both = $this->insertForm('both', ['steps' => [['title' => 'One', 'columns' => [31, 3151]], ['title' => 'Two', 'columns' => [7]]]]);
+		$only = $this->insertForm('only', ['steps' => [['columns' => [7]]]]);
+		$other = $this->insertForm('other', ['steps' => [['columns' => [3151]]]]);
+
+		$this->mapper->removeColumnFromForms(7);
+
+		$this->assertSame([['title' => 'One', 'columns' => [31, 3151]]], $this->load($both)->jsonSerialize()['form']['steps']);
+		$this->assertNull($this->load($only)->getFormConfig());
+		$this->assertSame([['title' => null, 'columns' => [3151]]], $this->load($other)->jsonSerialize()['form']['steps']);
+	}
+
+	private function insertForm(string $slug, array $form): int {
+		$page = new Page();
+		$page->setContextId(self::CONTEXT);
+		$page->setPageType(Page::TYPE_FORM);
+		$page->setSlug($slug);
+		$page->setTitle(ucfirst($slug));
+		$page->setFormConfig(FormConfig::createFromInputArray($form)->toJson());
+		return $this->mapper->insert($page)->getId();
 	}
 
 	public function testADetailPageKeepsItsTableUntilTheNodeIsCleared(): void {

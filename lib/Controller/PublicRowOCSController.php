@@ -11,6 +11,7 @@ namespace OCA\Tables\Controller;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowCellTagMapper;
+use OCA\Tables\Db\Share;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -77,7 +78,7 @@ class PublicRowOCSController extends AOCSController {
 	public function getRows(string $token, ?int $limit, ?int $offset): DataResponse {
 		try {
 			$shareToken = new ShareToken($token);
-			$share = $this->shareService->findByToken($shareToken);
+			$share = $this->rowShare($shareToken);
 
 			if (!$share->getPermissionRead()) {
 				return $this->handlePermissionError(new PermissionError('No read permission on this share'));
@@ -127,7 +128,7 @@ class PublicRowOCSController extends AOCSController {
 	public function createRow(string $token, mixed $data): DataResponse {
 		try {
 			$shareToken = new ShareToken($token);
-			$share = $this->shareService->findByToken($shareToken);
+			$share = $this->rowShare($shareToken);
 			$this->row2Mapper->setUserId('public-' . $token);
 
 			if (!$share->getPermissionCreate()) {
@@ -189,7 +190,7 @@ class PublicRowOCSController extends AOCSController {
 	public function updateRow(string $token, int $rowId, mixed $data): DataResponse {
 		try {
 			$shareToken = new ShareToken($token);
-			$share = $this->shareService->findByToken($shareToken);
+			$share = $this->rowShare($shareToken);
 			$this->row2Mapper->setUserId('public-' . $token);
 
 			if (!$share->getPermissionUpdate()) {
@@ -245,7 +246,7 @@ class PublicRowOCSController extends AOCSController {
 	public function deleteRow(string $token, int $rowId): DataResponse {
 		try {
 			$shareToken = new ShareToken($token);
-			$share = $this->shareService->findByToken($shareToken);
+			$share = $this->rowShare($shareToken);
 			$this->row2Mapper->setUserId('public-' . $token);
 
 			if (!$share->getPermissionDelete()) {
@@ -268,5 +269,19 @@ class PublicRowOCSController extends AOCSController {
 		} catch (InternalError|\Exception $e) {
 			return $this->handleError($e);
 		}
+	}
+
+	/**
+	 * The link share of a table or view behind a token. A share of a form page only
+	 * allows submitting through its own route, so these row routes do not find it.
+	 *
+	 * @throws NotFoundError
+	 */
+	private function rowShare(ShareToken $token): Share {
+		$share = $this->shareService->findByToken($token);
+		if (!in_array($share->getNodeType(), ['table', 'view'], true)) {
+			throw new NotFoundError('No table or view shared by this link');
+		}
+		return $share;
 	}
 }

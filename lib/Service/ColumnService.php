@@ -755,9 +755,10 @@ class ColumnService extends SuperService {
 		}
 
 		try {
-			$this->atomic(function () use ($item): void {
+			$this->atomic(function () use ($item, $id): void {
 				$this->mapper->delete($item);
 				$this->deleteColumnFromPageSidebars($item->getId());
+				$this->pageMapper->removeColumnFromForms($id);
 			}, $this->db);
 		} catch (\OCP\DB\Exception|\JsonException $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);

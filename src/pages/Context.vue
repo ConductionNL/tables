@@ -72,6 +72,16 @@
 					:page="activePage"
 					:can-edit="canManage" />
 				<ErrorMessage v-else-if="activePage && detailRowMissing" :message="t('tables', 'This row could not be found')" />
+				<div v-else-if="activePage && activePage.pageType === pageTypeForm">
+					<FormShareLink v-if="canManage"
+						:key="'share-' + activePage.id"
+						:context-id="activeContextId"
+						:page-id="activePage.id" />
+					<FormPage :key="'form-' + activePage.id"
+						:context="activeContext"
+						:page="activePage"
+						@open-row="openCreatedRow" />
+				</div>
 				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
@@ -116,8 +126,10 @@ import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
+import FormPage from '../modules/form/FormPage.vue'
+import FormShareLink from '../modules/form/FormShareLink.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { contextPages, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle, PAGE_TYPE_SETTINGS } from '../modules/grid/gridLayout.js'
+import { PAGE_TYPE_FORM, PAGE_TYPE_SETTINGS, contextPages, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
 import { useDataStore } from '../store/data.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
@@ -137,6 +149,8 @@ export default {
 		ErrorMessage,
 		ContextPageBar,
 		GridPage,
+		FormPage,
+		FormShareLink,
 		SettingsPage,
 		ContextPageForm,
 	},
@@ -146,6 +160,7 @@ export default {
 	data() {
 		return {
 			PAGE_TYPE_SETTINGS,
+			pageTypeForm: PAGE_TYPE_FORM,
 			loading: true,
 			icon: null,
 			context: null,
@@ -417,6 +432,23 @@ export default {
 		 *
 		 * @param {object} page a page of the application
 		 */
+		/**
+		 * Opens a row a form page created: on the detail page of its table in this
+		 * application, else on its table.
+		 *
+		 * @param {{tableId: number, rowId: number}} created the table and id of the new row
+		 */
+		openCreatedRow({ tableId, rowId }) {
+			const nodes = this.activeContext?.nodes ?? {}
+			const detailPage = contextPages(this.activeContext).find(page => isDetailPage(page)
+				&& parseInt(nodes[page.nodeRelId]?.node_type) === NODE_TYPE_TABLE
+				&& parseInt(nodes[page.nodeRelId]?.node_id) === tableId)
+			if (detailPage) {
+				this.$router.push({ name: 'contextPageRow', params: { contextId: this.activeContextId, pageId: detailPage.id, rowId } })
+			} else {
+				this.$router.push({ path: '/table/' + tableId + '/row/' + rowId })
+			}
+		},
 		openPage(page) {
 			if (isStartPage(page)) {
 				this.$router.push({ name: 'context', params: { contextId: this.activeContextId } })

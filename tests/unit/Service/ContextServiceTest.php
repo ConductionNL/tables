@@ -58,6 +58,7 @@ final class ContextServiceTest extends TestCase {
 	private MockObject $dbConnection;
 	private MockObject $menuItemMapper;
 	private MockObject $menuService;
+	private ShareService&MockObject $shareService;
 	private MockObject $permissionsService;
 	private MockObject $tableMapper;
 	private MockObject $viewMapper;
@@ -89,7 +90,7 @@ final class ContextServiceTest extends TestCase {
 		$this->widgetService = $this->createMock(WidgetService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
-		$shareService = $this->createMock(ShareService::class);
+		$this->shareService = $this->createMock(ShareService::class);
 		$navigationManager = $this->createMock(INavigationManager::class);
 		$urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
@@ -107,7 +108,7 @@ final class ContextServiceTest extends TestCase {
 			$this->userManager,
 			$this->auditLogService,
 			$this->dbConnection,
-			$shareService,
+			$this->shareService,
 			false,
 			$navigationManager,
 			$urlGenerator,
@@ -723,6 +724,17 @@ final class ContextServiceTest extends TestCase {
 		$this->pageMapper->expects($this->never())->method('findGroupsByContextId');
 
 		$this->assertSame([1, 2], array_keys($this->service->findById(7, 'alice')->getPages()));
+	}
+
+	public function testDeletingAnApplicationDeletesTheLinkSharesOfItsPages(): void {
+		$context = new Context();
+		$context->id = 7;
+		$this->contextMapper->method('findById')->willReturn($context);
+		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([301, 302]);
+
+		$this->shareService->expects($this->once())->method('deleteAllForPages')->with([301, 302]);
+
+		$this->service->delete(7, 'user-1');
 	}
 
 	public function testDeletingAnApplicationRemovesItsMenuLastBeforeTheApplication(): void {

@@ -10,6 +10,7 @@ namespace OCA\Tables\Db;
 
 use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Helper\PageSidebar;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\Entity;
 
@@ -34,6 +35,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setNodeRelId(?int $value): void
  * @method getSidebar(): ?string
  * @method setSidebar(?string $value): void
+ * @method getFormConfig(): ?string
+ * @method setFormConfig(?string $value): void
  */
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
@@ -41,6 +44,7 @@ class Page extends Entity implements \JsonSerializable {
 	/** A page that shows the settings of its application as a form; at most one per application */
 	public const TYPE_SETTINGS = 'settings';
 	public const TYPE_DETAIL = 'detail';
+	public const TYPE_FORM = 'form';
 	public const START_PAGE_SLUG = 'dashboard';
 	public const DEFAULT_SLUG_PREFIX = 'page_';
 
@@ -52,9 +56,11 @@ class Page extends Entity implements \JsonSerializable {
 	protected ?string $description = null;
 	protected ?int $version = null;
 	protected ?string $visibleGroups = null;
-	/** The table node of the application a detail page shows one row of; null on other pages and once that node is gone */
+	/** The table node of the application a detail or form page shows one row of; null on other pages and once that node is gone */
 	protected ?int $nodeRelId = null;
 	protected ?string $sidebar = null;
+	/** The steps and columns of a form page as JSON text; null on other pages */
+	protected ?string $formConfig = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -113,6 +119,7 @@ class Page extends Entity implements \JsonSerializable {
 			'version' => (int)$this->getVersion(),
 			'nodeRelId' => $this->getNodeRelId(),
 			'sidebar' => PageSidebar::effective($this->getSidebarList()),
+			'form' => $this->getFormConfig() === null ? null : FormConfig::fromJson($this->getFormConfig())->jsonSerialize(),
 		];
 	}
 }

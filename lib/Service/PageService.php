@@ -10,11 +10,14 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
@@ -23,6 +26,7 @@ use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -60,6 +64,8 @@ class PageService {
 		private readonly PermissionsService $permissions,
 		private readonly UserHelper $userHelper,
 		private readonly IGroupManager $groupManager,
+		private readonly ColumnMapper $columnMapper,
+		private readonly ShareMapper $shareMapper,
 	) {
 	}
 
@@ -267,15 +273,68 @@ class PageService {
 	}
 
 	/**
+	 * Adds a form page to an application: a page that creates a row of the table behind
+	 * `$nodeRelId`, a table node of this application, from the columns `$form` lists. The
+	 * row itself is created through the row routes of that table, which check the right to
+	 * create rows there.
+	 *
+	 * @return TablesPage
+	 * @throws BadRequestError when the node is not a table of this application, or the form lists a column of another table
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function createFormPage(int $contextId, string $title, int $nodeRelId, FormConfig $form, ?string $slug, ?string $icon, ?string $description): array {
+		$page = new Page();
+		$page->setContextId($contextId);
+		$page->setPageType(Page::TYPE_FORM);
+		$page->setTitle($this->validateTitle($title, Page::TYPE_FORM));
+		$page->setIcon(IconHelper::optional($icon, 'a page'));
+		$page->setDescription(TextHelper::description($description, 'a page'));
+		$page->setNodeRelId($nodeRelId);
+		$page->setFormConfig($form->toJson());
+		if ($slug !== null) {
+			$page->setSlug($this->validateSlug($slug));
+		}
+
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $nodeRelId, $form, $page): Page {
+			$this->lockApplication($contextId);
+			$tableId = $this->assertTableNodeOfApplication($contextId, $nodeRelId);
+			$this->assertColumnsOfTable($form, $tableId);
+			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
+		}, $this->dbc), $slug);
+
+		return $this->response($page, []);
+	}
+
+	/**
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function assertTableNodeOfApplication(int $contextId, int $nodeRelId): void {
+	private function assertColumnsOfTable(FormConfig $form, int $tableId): void {
+		$columns = $this->columnMapper->findAllByTable($tableId);
+		$tableColumnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
+		$foreign = array_diff($form->getColumnIds(), $tableColumnIds);
+		if ($foreign !== []) {
+			throw new BadRequestError('The form lists columns that are not columns of its table: ' . implode(', ', $foreign) . '.');
+		}
+		$missing = array_filter($columns, static fn (Column $column): bool => (bool)$column->getMandatory() && !in_array($column->getId(), $form->getColumnIds(), true));
+		if ($missing !== []) {
+			throw new BadRequestError('The form leaves out mandatory columns, so it could never be submitted: ' . implode(', ', array_map(static fn (Column $column): string => $column->getTitle(), $missing)) . '.');
+		}
+	}
+
+	/**
+	 * @return int the id of the table behind the node
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	public function assertTableNodeOfApplication(int $contextId, int $nodeRelId): int {
 		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
 		$node = $nodes[$nodeRelId] ?? null;
 		if ($node === null || (int)$node['node_type'] !== Application::NODE_TYPE_TABLE) {
 			throw new BadRequestError('Node relation ' . $nodeRelId . ' is not a table of application ' . $contextId . '.');
 		}
+		return (int)$node['node_id'];
 	}
 
 	/**
@@ -296,10 +355,20 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?int $nodeRelId = null): array {
+	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?int $nodeRelId = null, ?FormConfig $form = null): array {
 		$page = $this->getPage($contextId, $pageId);
-		if ($nodeRelId !== null && $page->getPageType() !== Page::TYPE_DETAIL) {
-			throw new BadRequestError('Only a detail page is bound to a table.');
+		$isForm = $page->getPageType() === Page::TYPE_FORM;
+		if ($nodeRelId !== null && $page->getPageType() !== Page::TYPE_DETAIL && !$isForm) {
+			throw new BadRequestError('Only a detail or form page is bound to a table.');
+		}
+		if ($form !== null && !$isForm) {
+			throw new BadRequestError('Only a form page has a form.');
+		}
+		if ($isForm && $widgets !== null) {
+			throw new BadRequestError('A form page has no widgets.');
+		}
+		if ($isForm && $nodeRelId !== null && $nodeRelId !== $page->getNodeRelId() && $form === null) {
+			throw new BadRequestError('Binding a form page to another table needs a form with columns of that table.');
 		}
 		$page->resetUpdatedFields();
 		if ($title !== null) {
@@ -326,9 +395,20 @@ class PageService {
 			$inputs = $this->readWidgets($widgets, $contextId, $page->getPageType());
 		}
 
-		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $nodeRelId): ?array {
+		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $nodeRelId, $form, $isForm): ?array {
 			$this->lockApplication($contextId);
-			if ($nodeRelId !== null && $nodeRelId !== $page->getNodeRelId()) {
+			if ($isForm && ($form !== null || $nodeRelId !== null)) {
+				$boundNodeRelId = $nodeRelId ?? $page->getNodeRelId();
+				if ($boundNodeRelId === null) {
+					throw new BadRequestError('A form page whose table was taken out needs a table again before its form changes.');
+				}
+				$tableId = $this->assertTableNodeOfApplication($contextId, $boundNodeRelId);
+				if ($form !== null) {
+					$this->assertColumnsOfTable($form, $tableId);
+					$page->setFormConfig($form->toJson());
+				}
+				$page->setNodeRelId($boundNodeRelId);
+			} elseif ($nodeRelId !== null && $nodeRelId !== $page->getNodeRelId()) {
 				$this->assertTableNodeOfApplication($contextId, $nodeRelId);
 				if ($this->pageMapper->hasDetailPageForNodeRel($contextId, $nodeRelId)) {
 					throw new BadRequestError('This table already has a detail page in the application.');
@@ -377,6 +457,7 @@ class PageService {
 			if ($slug !== null) {
 				$this->widgetService->removeLinksTo($this->pageMapper->getPageIdsForContext($contextId), 'page', $slug);
 			}
+			$this->shareMapper->deleteByNode($pageId, PublicFormService::SHARE_NODE_TYPE);
 			return $widgets;
 		}, $this->dbc);
 
@@ -396,8 +477,8 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_SETTINGS, Page::TYPE_DETAIL], true)) {
-			throw new NotFoundError('Page ' . $pageId . ' is not a grid, settings, start or detail page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_SETTINGS, Page::TYPE_DETAIL, Page::TYPE_FORM], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a grid, settings, start, detail or form page');
 		}
 		return $page;
 	}
