@@ -227,6 +227,42 @@ class ColumnMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/**
+	 * The columns that have this format, in every table.
+	 *
+	 * @return Column[]
+	 * @throws Exception
+	 */
+	public function findAllUsingFormat(string $type, string $technicalName): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('type', $qb->createNamedParameter($type)))
+			->andWhere($qb->expr()->eq('format', $qb->createNamedParameter($technicalName)));
+
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * How many columns have this format, in every table.
+	 *
+	 * @throws Exception
+	 */
+	public function countUsingFormat(string $type, string $technicalName): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->func()->count('id', 'columns_count'))
+			->from($this->table)
+			->where($qb->expr()->eq('type', $qb->createNamedParameter($type)))
+			->andWhere($qb->expr()->eq('format', $qb->createNamedParameter($technicalName)));
+
+		$result = $qb->executeQuery();
+		try {
+			return (int)$result->fetchOne();
+		} finally {
+			$result->closeCursor();
+		}
+	}
+
 	public function findByUuid(string $uuid): ?Column {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')

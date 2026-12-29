@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -28,6 +29,7 @@ class FormatValueValidatorCheckTest extends TestCase {
 	private const EMAIL_RULE = ['match' => [['var' => 'value'], '^[^@\s]+@[^@\s]+$']];
 
 	private Row2Mapper&MockObject $row2Mapper;
+	private ColumnMapper&MockObject $columnMapper;
 	private LoggerInterface&MockObject $logger;
 	/** @var array<string, Format> */
 	private array $formats = [];
@@ -39,11 +41,12 @@ class FormatValueValidatorCheckTest extends TestCase {
 			fn (string $technicalName, string $columnType): ?Format => ($this->formats[$technicalName] ?? null)?->getType() === $columnType ? $this->formats[$technicalName] : null,
 		);
 		$this->row2Mapper = $this->createMock(Row2Mapper::class);
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
-		$this->validator = new FormatValueValidator($formatService, new FormatRuleEvaluator(), $this->row2Mapper, $l10n, $this->logger);
+		$this->validator = new FormatValueValidator($formatService, new FormatRuleEvaluator(), $this->row2Mapper, $this->columnMapper, $l10n, $this->logger);
 		$this->givenFormat('email', Column::TYPE_TEXT, self::EMAIL_RULE, 'jane@example.org');
 	}
 
@@ -131,6 +134,55 @@ class FormatValueValidatorCheckTest extends TestCase {
 		$this->assertNull($this->validator->countFailingValues($this->column(Column::TYPE_TEXT, null)));
 	}
 
+	public function testPreviewCountsTheValuesOfEveryColumnThatWouldFailTheChangedFormat(): void {
+		$changedFormat = new Format();
+		$changedFormat->setTechnicalName('email');
+		$changedFormat->setLabel('Email address');
+		$changedFormat->setType(Column::TYPE_TEXT);
+		$changedFormat->setRule(json_encode(['match' => [['var' => 'value'], '@example\\.org$']], JSON_THROW_ON_ERROR));
+		$withPattern = $this->column(Column::TYPE_TEXT, 'email', '^z');
+		$withoutPattern = $this->column(Column::TYPE_TEXT, 'email');
+		$this->columnMapper->method('findAllUsingFormat')->with(Column::TYPE_TEXT, 'email')->willReturn([$withPattern, $withoutPattern]);
+		$this->row2Mapper->method('findStoredValues')->willReturnCallback(static function (Column $column) use ($withPattern): \Generator {
+			yield 'zed@example.org';
+			yield 'yara@example.org';
+			yield $column === $withPattern ? 'zed@example.com' : null;
+		});
+
+		$this->assertSame(
+			['columnsCount' => 2, 'failingValuesCount' => 2, 'failingValuesCapped' => false],
+			$this->validator->previewFormatChange($changedFormat),
+		);
+	}
+
+	public function testPreviewCountsExactlyBelowTheCap(): void {
+		$this->givenColumnsWithFailingValues([600, FormatValueValidator::PREVIEW_FAILING_VALUES_CAP - 601]);
+
+		$this->assertSame(
+			['columnsCount' => 2, 'failingValuesCount' => FormatValueValidator::PREVIEW_FAILING_VALUES_CAP - 1, 'failingValuesCapped' => false],
+			$this->validator->previewFormatChange($this->changedEmailFormat()),
+		);
+	}
+
+	public function testPreviewAtTheCapReportsTheCapAsCapped(): void {
+		$this->givenColumnsWithFailingValues([FormatValueValidator::PREVIEW_FAILING_VALUES_CAP]);
+
+		$this->assertSame(
+			['columnsCount' => 1, 'failingValuesCount' => FormatValueValidator::PREVIEW_FAILING_VALUES_CAP, 'failingValuesCapped' => true],
+			$this->validator->previewFormatChange($this->changedEmailFormat()),
+		);
+	}
+
+	public function testPreviewStopsReadingValuesOnceTheCapIsReached(): void {
+		$read = $this->givenColumnsWithFailingValues([600, 600, 600]);
+
+		$this->assertSame(
+			['columnsCount' => 3, 'failingValuesCount' => FormatValueValidator::PREVIEW_FAILING_VALUES_CAP, 'failingValuesCapped' => true],
+			$this->validator->previewFormatChange($this->changedEmailFormat()),
+		);
+		$this->assertSame([600, FormatValueValidator::PREVIEW_FAILING_VALUES_CAP - 600, 0], $read->getArrayCopy());
+	}
+
 	public function testRefusesAPatternThatCannotBeCompiled(): void {
 		$this->expectException(BadRequestError::class);
 
@@ -141,6 +193,40 @@ class FormatValueValidatorCheckTest extends TestCase {
 		$this->validator->assertPatternIsUsable('^[a-z]+$');
 
 		$this->addToAssertionCount(1);
+	}
+
+	/**
+	 * Columns using the email format, each with the given number of failing values.
+	 *
+	 * @param list<int> $failingValuesPerColumn
+	 * @return \ArrayObject<int, int> how many values of each column were read
+	 */
+	private function givenColumnsWithFailingValues(array $failingValuesPerColumn): \ArrayObject {
+		$columns = [];
+		foreach (array_keys($failingValuesPerColumn) as $index) {
+			$column = $this->column(Column::TYPE_TEXT, 'email');
+			$column->setId($index + 1);
+			$columns[] = $column;
+		}
+		$read = new \ArrayObject(array_fill(0, count($columns), 0));
+		$this->columnMapper->method('findAllUsingFormat')->with(Column::TYPE_TEXT, 'email')->willReturn($columns);
+		$this->row2Mapper->method('findStoredValues')->willReturnCallback(static function (Column $column) use ($failingValuesPerColumn, $read): \Generator {
+			$index = $column->getId() - 1;
+			for ($i = 0; $i < $failingValuesPerColumn[$index]; $i++) {
+				$read[$index]++;
+				yield 'not an address';
+			}
+		});
+		return $read;
+	}
+
+	private function changedEmailFormat(): Format {
+		$changedFormat = new Format();
+		$changedFormat->setTechnicalName('email');
+		$changedFormat->setLabel('Email address');
+		$changedFormat->setType(Column::TYPE_TEXT);
+		$changedFormat->setRule(json_encode(self::EMAIL_RULE, JSON_THROW_ON_ERROR));
+		return $changedFormat;
 	}
 
 	/**
