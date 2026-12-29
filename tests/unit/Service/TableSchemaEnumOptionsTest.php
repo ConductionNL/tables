@@ -9,17 +9,19 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use OC\AppFramework\DependencyInjection\DIContainer;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\RowService;
+use OCA\Tables\Service\Support\AuditLogServiceInterface;
+use OCA\Tables\Service\Support\DefaultAuditLogService;
 use OCA\Tables\Service\TableSchemaService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
 use OCP\IUserManager;
-use OCP\IUserSession;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
@@ -31,19 +33,19 @@ use Psr\Container\ContainerInterface;
 class TableSchemaEnumOptionsTest extends TestCase {
 	private const USER = 'admin';
 
-	private ContainerInterface $container;
+	private DIContainer $container;
 	private TableSchemaService $schemaService;
 	private RowService $rowService;
 	private ?int $tableId = null;
 
 	protected function setUp(): void {
-		$user = Server::get(IUserManager::class)->get(self::USER);
-		if ($user === null) {
+		if (!Server::get(IUserManager::class)->userExists(self::USER)) {
 			$this->markTestSkipped('The instance has no user ' . self::USER . '.');
 		}
-		Server::get(IUserSession::class)->setUser($user);
-		// services built for this user, as in a request of theirs
-		$this->container = (new Application())->getContainer();
+		// services built for this user, as in a request of theirs, apart from the shared app container
+		$this->container = new DIContainer(Application::APP_ID);
+		$this->container->registerParameter('userId', self::USER);
+		$this->container->registerService(AuditLogServiceInterface::class, static fn (ContainerInterface $c) => $c->get(DefaultAuditLogService::class));
 		$this->schemaService = $this->container->get(TableSchemaService::class);
 		$this->rowService = $this->container->get(RowService::class);
 	}
@@ -52,7 +54,6 @@ class TableSchemaEnumOptionsTest extends TestCase {
 		if ($this->tableId !== null) {
 			$this->container->get(TableService::class)->delete($this->tableId, self::USER);
 		}
-		Server::get(IUserSession::class)->setUser(null);
 	}
 
 	public function testAReorderedAndExtendedEnumKeepsTheLabelsOfStoredValuesAndFilters(): void {
