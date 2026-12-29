@@ -3,20 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { reactive } from 'vue'
+import { defaultSettings } from '../../modules/grid/gridLayout.js'
 
-/**
- * The default settings of a widget type, as `GET /api/2/widget-types` describes them.
- *
- * @param {object|undefined} widgetType One entry of the widget types listing
- * @return {object} Each setting key with its default, null when it has none
- */
-export function defaultSettings(widgetType) {
-	const settings = {}
-	for (const [key, setting] of Object.entries(widgetType?.settings ?? {})) {
-		settings[key] = setting.default ?? null
-	}
-	return settings
-}
+// One rule for the defaults of a widget type, shared with the widget dialog: each default is a copy
+export { defaultSettings }
 
 /**
  * The state of the add and edit widget dialog.
@@ -47,7 +37,8 @@ export function useWidgetForm(widgetTypes) {
 		},
 
 		/**
-		 * Fills the form from a stored widget, keeping only the settings its type knows.
+		 * Fills the form from a stored widget, keeping only the settings its type knows; each is a copy,
+		 * so editing the form never changes the stored widget before it is saved.
 		 *
 		 * @param {{type: string, title?: string, source?: object|null, settings?: object}} widget The widget being edited
 		 */
@@ -57,7 +48,7 @@ export function useWidgetForm(widgetTypes) {
 			form.source = widget.source ?? null
 			for (const key of Object.keys(form.settings)) {
 				if (widget.settings && Object.hasOwn(widget.settings, key)) {
-					form.settings[key] = widget.settings[key]
+					form.settings[key] = JSON.parse(JSON.stringify(widget.settings[key] ?? null))
 				}
 			}
 		},
