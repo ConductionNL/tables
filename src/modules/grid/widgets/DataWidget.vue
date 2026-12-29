@@ -48,28 +48,25 @@
 				@toggle-share="openSidebar('tables:sidebar:sharing', 'sharing')"
 				@show-integration="openSidebar('tables:sidebar:integration', 'integration')"
 				@update:view-setting="setting => viewSetting = setting" />
-			<nav v-if="pages > 1 || total > rows.length"
+			<div v-if="pages > 1 || total > rows.length"
 				class="data-widget__pager"
-				:aria-label="t('tables', 'Pages of rows')"
 				data-cy="dataWidgetPager">
-				<PaginationBlock :rows="pageRows"
-					:element-id="targetId"
-					:is-view="isView"
-					:server-total="total"
-					:server-page="page"
-					:server-page-size="pageSize"
+				<NcPagination :page="page"
+					:page-size="pageSize"
+					:total-items="total"
+					:aria-label="t('tables', 'Pages of rows')"
 					@update:page="goToPage" />
 				<span class="data-widget__pager-text" aria-live="polite">
 					{{ n('tables', 'Page {page} of {pages}, {total} row', 'Page {page} of {pages}, {total} rows', total, { page, pages: Math.max(pages, 1), total }) }}
 				</span>
-			</nav>
+			</div>
 		</template>
 	</div>
 </template>
 
 <script>
 import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
-import PaginationBlock from '../../../shared/components/ncTable/sections/PaginationBlock.vue'
+import NcPagination from '../../../shared/components/ncVue/NcPagination.vue'
 import TableOff from 'vue-material-design-icons/TableOff.vue'
 import { mapActions, mapState, storeToRefs } from 'pinia'
 import { emit } from '@nextcloud/event-bus'
@@ -90,7 +87,7 @@ import { DEFAULT_PAGE_SIZE, fetchRowsPage } from '../../../shared/api/rowsListin
 export default {
 	name: 'DataWidget',
 	components: {
-		PaginationBlock,
+		NcPagination,
 		NcEmptyContent,
 		NcLoadingIcon,
 		TableOff,

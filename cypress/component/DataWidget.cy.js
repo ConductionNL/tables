@@ -94,4 +94,26 @@ describe('DataWidget', () => {
 		})
 		cy.get('.data-widget__loading').should('not.exist')
 	})
+
+	it('pages through the rows listing with one pager', () => {
+		const pageOf = page => ({ ocs: { data: { results: [{ id: page, data: [] }], total: 120, page, pages: 3, limit: 50 } } })
+		mountWidget({ id: 40, title: 'Tasks', sort: [] })
+		cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', req => {
+			req.reply(pageOf(Number(new URL(req.url).searchParams.get('page') ?? 1)))
+		}).as('rowsPage')
+		cy.get('@wrapper').then(wrapper => wrapper.vm.loadPage(1))
+		cy.wait('@rowsPage')
+
+		cy.get('[data-cy="dataWidgetPager"]').should('have.length', 1).as('pager')
+		cy.get('@pager').should('contain.text', 'Page 1 of 3, 120 rows')
+		cy.get('@pager').find('nav').should('have.length', 1)
+		cy.get('@pager').find('button[aria-label="Previous page"]').should('be.disabled')
+		cy.get('@pager').find('button[aria-label="Page 3"]').should('exist')
+
+		cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows?page=2*', pageOf(2)).as('secondPage')
+		cy.get('@pager').find('button[aria-label="Next page"]').click()
+		cy.wait('@secondPage')
+		cy.get('@pager').should('contain.text', 'Page 2 of 3, 120 rows')
+		cy.get('@pager').find('button[aria-current="page"]').should('have.attr', 'aria-label', 'Page 2')
+	})
 })
