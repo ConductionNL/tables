@@ -416,6 +416,27 @@ class RowQueryResolverTest extends TestCase {
 		]), $criteria['search']);
 	}
 
+	public function testAJsonColumnCannotBeSorted(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('settings holds JSON values, which cannot be sorted on.');
+
+		$this->resolve(['sort' => 'settings'], columns: [$this->column(9, 'settings', Column::TYPE_JSON)]);
+	}
+
+	public function testAJsonColumnCannotBeFiltered(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('settings does not support the is-equal operator.');
+
+		$this->resolve(['filter' => ['settings' => '{}']], columns: [$this->column(9, 'settings', Column::TYPE_JSON)]);
+	}
+
+	public function testASearchDoesNotLookIntoJsonCells(): void {
+		$criteria = $this->resolve(['search' => 'anything'], [], [], [$this->column(9, 'settings', Column::TYPE_JSON)]);
+
+		$this->assertNull($criteria['search']);
+		$this->assertTrue($criteria['matchesNothing']);
+	}
+
 	public function testASearchNoColumnCanMatchMatchesNothing(): void {
 		$criteria = $this->resolve(['search' => 'anything'], [], [], [$this->columns[1]]);
 
