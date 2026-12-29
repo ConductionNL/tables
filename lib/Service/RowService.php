@@ -147,6 +147,7 @@ class RowService extends SuperService {
 					$view->getFilterArray(),
 					$view->getSortArray(),
 					$this->resolveFilterUserId($userId, $view),
+					null,
 					$viewId,
 				);
 
