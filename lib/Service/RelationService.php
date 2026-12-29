@@ -181,6 +181,7 @@ class RelationService {
 					$view->getFilterArray(),
 					$view->getSortArray(),
 					$this->userId,
+					null,
 					$view->getId()
 				);
 			} else {
