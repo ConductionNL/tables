@@ -39,6 +39,7 @@ class ColumnsHelper {
 		Column::TYPE_RELATION,
 		Column::TYPE_TAG,
 		Column::TYPE_JSON,
+		Column::TYPE_FILE,
 	];
 
 	/**

@@ -22,6 +22,7 @@ import TableCellUsergroup from './TableCellUsergroup.vue'
 import TableCellTag from './TableCellTag.vue'
 import TableCellJson from './TableCellJson.vue'
 import TableCellCalendarItem from './TableCellCalendarItem.vue'
+import TableCellFile from './TableCellFile.vue'
 
 const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.TextLine]: TableCellTextLine,
@@ -42,6 +43,7 @@ const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.Relation]: TableCellRelation,
 	[ColumnTypes.Tag]: TableCellTag,
 	[ColumnTypes.Json]: TableCellJson,
+	[ColumnTypes.File]: TableCellFile,
 }
 
 export function getTableCellComponent(column) {
