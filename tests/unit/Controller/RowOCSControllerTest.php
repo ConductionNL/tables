@@ -21,6 +21,7 @@ use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
+use OCA\Tables\Service\ContactService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowLockService;
 use OCA\Tables\Service\RowObjectSerializer;
@@ -46,6 +47,7 @@ class RowOCSControllerTest extends TestCase {
 	private FederationService&MockObject $federationService;
 	private RowObjectSerializer&MockObject $rowObjectSerializer;
 	private RowLockService&MockObject $rowLockService;
+	private ContactService&MockObject $contactService;
 	private RowOCSController $controller;
 	private ?string $responseFormat = 'json';
 
@@ -55,6 +57,8 @@ class RowOCSControllerTest extends TestCase {
 		$this->federationService = $this->createMock(FederationService::class);
 		$this->rowObjectSerializer = $this->createMock(RowObjectSerializer::class);
 		$this->rowLockService = $this->createMock(RowLockService::class);
+		$this->contactService = $this->createMock(ContactService::class);
+		$this->contactService->method('resolveCells')->willReturnArgument(0);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$request = $this->createMock(IRequest::class);
@@ -73,6 +77,7 @@ class RowOCSControllerTest extends TestCase {
 			new RowQueryResolver(),
 			new RowRelationExtender($this->rowService, $this->rowObjectSerializer),
 			$this->rowLockService,
+			$this->contactService,
 		);
 	}
 

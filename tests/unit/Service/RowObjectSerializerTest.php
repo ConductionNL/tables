@@ -28,6 +28,8 @@ class RowObjectSerializerTest extends TestCase {
 	private LoggerInterface&MockObject $logger;
 	private InstanceTimezone $instanceTimezone;
 	private RowObjectSerializer $serializer;
+	private \OCA\Tables\Service\ContactService&MockObject $contacts;
+	private \OCP\IUserSession&MockObject $userSession;
 	/** @var array<int, Column> */
 	private array $columns = [];
 
@@ -51,7 +53,9 @@ class RowObjectSerializerTest extends TestCase {
 		];
 		$this->rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
-		$this->serializer = new RowObjectSerializer($this->rowSleeveMapper, $this->instanceTimezone, $this->logger);
+		$this->contacts = $this->createMock(\OCA\Tables\Service\ContactService::class);
+		$this->userSession = $this->createMock(\OCP\IUserSession::class);
+		$this->serializer = new RowObjectSerializer($this->rowSleeveMapper, $this->instanceTimezone, $this->logger, $this->contacts, $this->userSession);
 	}
 
 	private function column(int $id, string $type, string $subtype, string $technicalName): Column {
@@ -109,6 +113,19 @@ class RowObjectSerializerTest extends TestCase {
 		$this->assertSame(['@self', 'name', 'meeting', 'birthday', 'website', 'project', 'is_active', 'age', 'starts_at', 'status', 'labels', 'tags'], array_keys($object));
 		$this->assertSame('Alice', $object['name']);
 		$this->assertNull($object['age']);
+	}
+
+	public function testAContactCellReadsAsTheContactTheReaderSees(): void {
+		$this->columns[12] = $this->column(12, Column::TYPE_TEXT, Column::SUBTYPE_TEXT_CONTACT, 'applicant');
+		$user = $this->createMock(\OCP\IUser::class);
+		$user->method('getUID')->willReturn('alice');
+		$this->userSession->method('getUser')->willReturn($user);
+		$contact = ['uid' => 'c-1', 'available' => true, 'displayName' => 'Jan Jansen', 'organisation' => null, 'email' => null];
+		$this->contacts->expects($this->once())->method('find')->with('alice', 'c-1')->willReturn($contact);
+
+		$object = $this->serializer->serialize($this->row([12 => 'c-1'], [12]));
+
+		$this->assertSame($contact, $object['applicant']);
 	}
 
 	public function testOnlyTheColumnsTheRowIsReadWithArePresent(): void {

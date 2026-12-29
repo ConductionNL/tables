@@ -12,6 +12,7 @@ export const ColumnTypes = {
 	Number: 'number',
 	SelectionCheck: 'selection-check',
 	TextLink: 'text-link',
+	TextContact: 'text-contact',
 	NumberStars: 'number-stars',
 	NumberProgress: 'number-progress',
 	DatetimeDate: 'datetime-date',

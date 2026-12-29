@@ -1,0 +1,159 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<template>
+	<RowFormWrapper :title="column.title" :mandatory="isMandatory(column)" :description="column.description" :loading="loading">
+		<NcSelect v-model="selected"
+			class="contact-select"
+			:options="options"
+			:clearable="true"
+			:filterable="false"
+			label="displayName"
+			track-by="uid"
+			:loading="loading"
+			:disabled="column.viewColumnInformation?.readonly"
+			:placeholder="t('tables', 'Search your contacts')"
+			:aria-label-combobox="t('tables', 'Contact')"
+			@search="onSearch">
+			<template #option="item">
+				<span class="contact-option">
+					<span class="contact-option__title">{{ item.displayName || t('tables', 'No name') }}</span>
+					<span class="contact-option__meta">{{ meta(item) }}</span>
+				</span>
+			</template>
+			<template #selected-option="item">
+				<span class="contact-option contact-option--inline">
+					<span class="contact-option__title">{{ item.available === false ? t('tables', 'Unavailable') : (item.displayName || t('tables', 'No name')) }}</span>
+					<span class="contact-option__meta">{{ meta(item) }}</span>
+				</span>
+			</template>
+			<template #no-options>
+				{{ t('tables', 'No contacts found') }}
+			</template>
+		</NcSelect>
+	</RowFormWrapper>
+</template>
+
+<script>
+import { NcSelect } from '@nextcloud/vue'
+import { translate as t } from '@nextcloud/l10n'
+import debounce from 'debounce'
+import RowFormWrapper from './RowFormWrapper.vue'
+import rowHelper from '../../../../components/ncTable/mixins/rowHelper.js'
+import displayError from '../../../../utils/displayError.js'
+import { contactDetails, fetchContact, searchContacts } from '../../../../utils/contacts.js'
+
+export default {
+	name: 'TextContactForm',
+
+	components: {
+		NcSelect,
+		RowFormWrapper,
+	},
+
+	mixins: [rowHelper],
+
+	props: {
+		column: {
+			type: Object,
+			default: null,
+		},
+		value: {
+			type: String,
+			default: null,
+		},
+	},
+
+	emits: ['update:value'],
+
+	data() {
+		return {
+			options: [],
+			current: null,
+			loading: false,
+		}
+	},
+
+	computed: {
+		selected: {
+			get() {
+				return this.current
+			},
+			set(item) {
+				this.current = item ?? null
+				this.$emit('update:value', item?.uid ?? '')
+			},
+		},
+	},
+
+	watch: {
+		value: {
+			immediate: true,
+			async handler(uid) {
+				if (!uid) {
+					this.current = null
+					return
+				}
+				if (this.current?.uid !== uid) {
+					this.current = await fetchContact(uid)
+				}
+			},
+		},
+	},
+
+	created() {
+		this.debouncedSearch = debounce(this.search, 300)
+	},
+
+	methods: {
+		t,
+		meta(item) {
+			return contactDetails(item)
+		},
+		onSearch(term) {
+			this.loading = true
+			this.debouncedSearch(term)
+		},
+		async search(term) {
+			try {
+				this.options = await searchContacts(term)
+			} catch (e) {
+				displayError(e, t('tables', 'Could not search your contacts.'))
+			} finally {
+				this.loading = false
+			}
+		},
+	},
+}
+</script>
+
+<style lang="scss" scoped>
+.contact-select {
+	width: 100%;
+}
+
+.contact-option {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.contact-option__title,
+.contact-option__meta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.contact-option--inline {
+	flex-direction: row;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.contact-option__meta {
+	color: var(--color-text-maxcontrast);
+	font-size: var(--font-size-small, 13px);
+}
+</style>
