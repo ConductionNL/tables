@@ -11591,6 +11591,22 @@ export interface operations {
                     };
                 };
             };
+            /** @description With shape "object", the row was changed after the updatedAt given in @self */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Internal error */
             readonly 500: {
                 headers: {
