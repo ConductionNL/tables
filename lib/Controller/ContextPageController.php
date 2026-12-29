@@ -13,9 +13,11 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\GridWidgetTypes;
+use OCA\Tables\Service\PageListService;
 use OCA\Tables\Service\PageService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -31,6 +33,7 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesPage from ResponseDefinitions
  * @psalm-import-type TablesWidgetType from ResponseDefinitions
  * @psalm-import-type TablesWidgetInput from ResponseDefinitions
+ * @psalm-import-type TablesPageList from ResponseDefinitions
  */
 class ContextPageController extends AOCSController {
 	public function __construct(
@@ -40,6 +43,7 @@ class ContextPageController extends AOCSController {
 		string $userId,
 		private readonly PageService $pageService,
 		private readonly GridWidgetTypes $gridWidgetTypes,
+		private readonly PageListService $pageListService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -242,6 +246,42 @@ class ContextPageController extends AOCSController {
 			return $this->handleBadRequestError($e);
 		} catch (ConflictError $e) {
 			return $this->handleConflictError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Set the list settings of a list page
+	 *
+	 * The settings choose the columns the list shows, up to three sort rules, the columns
+	 * offered as quick filters and whether a row opens its detail page. Every column must
+	 * be one the page's table or view shows. Null or an empty object returns the page to
+	 * the list of its table or view.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the list page
+	 * @param TablesPageList|null $listSettings The list settings, or null for the list of the table or view
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: List settings saved
+	 * 400: Not a list page, or invalid settings
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/list', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	public function updateListSettings(int $contextId, int $pageId, ?array $listSettings = null): DataResponse {
+		try {
+			return new DataResponse($this->pageListService->setListSettings($contextId, $pageId, $listSettings, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (Exception $e) {

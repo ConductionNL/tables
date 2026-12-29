@@ -13,7 +13,9 @@ use OCA\Tables\Controller\ContextPageController;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\GridWidgetTypes;
+use OCA\Tables\Service\PageListService;
 use OCA\Tables\Service\PageService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
@@ -27,10 +29,12 @@ use Psr\Log\LoggerInterface;
 class ContextPageControllerTest extends TestCase {
 	private ContextPageController $controller;
 	private PageService&MockObject $pageService;
+	private PageListService&MockObject $pageListService;
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->pageService = $this->createMock(PageService::class);
+		$this->pageListService = $this->createMock(PageListService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$this->controller = new ContextPageController(
@@ -40,6 +44,7 @@ class ContextPageControllerTest extends TestCase {
 			'alice',
 			$this->pageService,
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+			$this->pageListService,
 		);
 	}
 
@@ -104,6 +109,39 @@ class ContextPageControllerTest extends TestCase {
 		$this->pageService->method('update')->willThrowException(new BadRequestError('Widget 0 needs a type.'));
 
 		$this->assertSame('Widget 0 needs a type.', $this->controller->update(7, 2, null, null, null, null, [[]])->getData()['message']);
+	}
+
+	public function testTheListRouteSavesTheSettingsAsTheUser(): void {
+		$settings = ['columns' => [3, 5], 'sort' => [['columnId' => 5, 'mode' => 'DESC']]];
+		$page = ['id' => 2, 'contextId' => 7, 'pageType' => 'list', 'listSettings' => $settings + ['quickFilters' => [], 'opensDetail' => true], 'widgets' => []];
+		$this->pageListService->expects($this->once())->method('setListSettings')->with(7, 2, $settings, 'alice')->willReturn($page);
+
+		$response = $this->controller->updateListSettings(7, 2, $settings);
+
+		$this->assertSame([Http::STATUS_OK, $page], [$response->getStatus(), $response->getData()]);
+	}
+
+	/**
+	 * @return array<string, array{0: \Exception, 1: int}>
+	 */
+	public static function listErrors(): array {
+		return [
+			'invalid settings' => [new BadRequestError('Sort rule 0 sorts ASC or DESC.'), Http::STATUS_BAD_REQUEST],
+			'a reader' => [new PermissionError('PermissionError: can not change the list of page 2'), Http::STATUS_FORBIDDEN],
+			'another application' => [new NotFoundError('Page 2 does not belong to application 7'), Http::STATUS_NOT_FOUND],
+		];
+	}
+
+	/**
+	 * @dataProvider listErrors
+	 */
+	public function testTheListRouteAnswersAnErrorWithItsStatus(\Exception $error, int $status): void {
+		$this->pageListService->method('setListSettings')->willThrowException($error);
+
+		$response = $this->controller->updateListSettings(7, 2, ['opensDetail' => 'yes']);
+
+		$this->assertSame($status, $response->getStatus());
+		$this->assertArrayHasKey('message', $response->getData());
 	}
 
 	public function testWidgetTypesListsEveryType(): void {
