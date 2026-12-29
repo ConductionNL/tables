@@ -15,6 +15,12 @@
 				</p>
 			</div>
 			<NcActions v-if="canEdit" :aria-label="t('tables', 'Page actions')" data-cy="listPageActions">
+				<NcActionButton :close-after-click="true" :disabled="target === null" data-cy="listPageConfigure" @click="showSettings = true">
+					<template #icon>
+						<FormatListChecks :size="20" />
+					</template>
+					{{ t('tables', 'Configure the list') }}
+				</NcActionButton>
 				<NcActionButton :close-after-click="true" data-cy="listPageEditDetails" @click="$emit('edit-details', page)">
 					<template #icon>
 						<TextBoxEditOutline :size="20" />
@@ -30,17 +36,26 @@
 			</NcActions>
 		</div>
 		<DataWidget :target="target" :show-title="false" />
+		<ListSettingsDialog :show-modal="showSettings"
+			:list-settings="page.listSettings"
+			:columns="columns"
+			:pending="saving"
+			@close="showSettings = false"
+			@submit="saveSettings" />
 	</div>
 </template>
 
 <script>
 import { NcActionButton, NcActions } from '@nextcloud/vue'
-import { mapState } from 'pinia'
+import { mapActions, mapState } from 'pinia'
 import { computed } from 'vue'
+import FormatListChecks from 'vue-material-design-icons/FormatListChecks.vue'
 import TextBoxEditOutline from 'vue-material-design-icons/TextBoxEditOutline.vue'
 import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
+import { useDataStore } from '../../store/data.js'
 import { useTablesStore } from '../../store/store.js'
+import ListSettingsDialog from '../modals/ListSettingsDialog.vue'
 import DataWidget from './widgets/DataWidget.vue'
 import { detailPageForTable, nodeTarget, pageTitle } from './gridLayout.js'
 
@@ -52,6 +67,8 @@ export default {
 	name: 'ListPage',
 	components: {
 		DataWidget,
+		FormatListChecks,
+		ListSettingsDialog,
 		NamedIcon,
 		NcActionButton,
 		NcActions,
@@ -81,16 +98,37 @@ export default {
 			default: false,
 		},
 	},
-	emits: ['edit-details', 'delete'],
+	emits: ['edit-details', 'delete', 'saved'],
+	data() {
+		return {
+			showSettings: false,
+			saving: false,
+		}
+	},
 	computed: {
 		...mapState(useTablesStore, ['views']),
+		...mapState(useDataStore, ['getColumns']),
 		// The table or view the page lists; null when it left the application
 		target() {
 			return nodeTarget(this.context.nodes?.[this.page.nodeRelId])
 		},
+		// The columns of the table or view, once the data widget loaded them
+		columns() {
+			return this.target ? this.getColumns(this.target.type === 'view', this.target.id) : []
+		},
 	},
 	methods: {
 		pageTitle,
+		...mapActions(useTablesStore, ['saveListSettings']),
+		async saveSettings(listSettings) {
+			this.saving = true
+			const page = await this.saveListSettings({ contextId: this.context.id, pageId: this.page.id, listSettings })
+			this.saving = false
+			if (page) {
+				this.showSettings = false
+				this.$emit('saved', page)
+			}
+		},
 		rowLink({ isView, elementId, rowId }) {
 			const tableId = isView ? this.views.find(view => view.id === elementId)?.tableId : elementId
 			const detailPage = tableId ? detailPageForTable(this.context, tableId) : null

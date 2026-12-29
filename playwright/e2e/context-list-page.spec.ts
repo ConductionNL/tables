@@ -67,4 +67,33 @@ test.describe('List pages of an application', () => {
 			expect((await saved.json()).ocs.data.listSettings).toEqual({ columns: [columnId], sort: [{ columnId, mode: 'DESC' }], quickFilters: [], opensDetail: true })
 		})
 	}
+
+	for (const width of [1280, 360]) {
+		test(`The list of a list page is configured in its dialog at ${width} px`, async ({ userPage: { page, user } }) => {
+			await page.setViewportSize({ width, height: 900 })
+			const { contextId, nodeRelId, columnId } = await createApplicationWithTable(page.request, user, `list config ${width}`)
+			const created = await ocsRequest(page.request, user, {
+				method: 'POST',
+				url: `${API}/contexts/${contextId}/list-pages?format=json`,
+				data: { title: 'Open cases', nodeRelId },
+			})
+			const pageId = (await created.json()).ocs.data.id
+
+			await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+			await expect(page.locator('[data-cy="listPage"]').getByText('Printer is jammed')).toBeVisible({ timeout: 30000 })
+			await page.locator('[data-cy="listPageActions"] button').first().click()
+			await page.locator('[data-cy="listPageConfigure"]').click()
+			const dialog = page.locator('[data-cy="listSettingsDialog"]')
+			await dialog.locator('[data-cy="listSettingsSort"] input').click()
+			await page.getByRole('option').first().click()
+			await dialog.getByRole('radio', { name: 'Descending' }).check({ force: true })
+			await expect(dialog.getByRole('radio', { name: 'Descending' })).toBeChecked()
+			await page.screenshot({ path: `screenshots/proto-3456/configure-list-${width}.png` })
+			await dialog.locator('[data-cy="listSettingsSubmit"]').click()
+			await expect(dialog).toBeHidden()
+
+			const saved = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${pageId}?format=json` })
+			expect((await saved.json()).ocs.data.listSettings).toEqual({ columns: [], sort: [{ columnId, mode: 'DESC' }], quickFilters: [], opensDetail: true })
+		})
+	}
 })

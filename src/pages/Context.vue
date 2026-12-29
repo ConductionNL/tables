@@ -57,7 +57,8 @@
 					:page="activePage"
 					:can-edit="canManage"
 					@edit-details="openPageForm"
-					@delete="deletePage" />
+					@delete="deletePage"
+					@saved="page => activePage = page" />
 				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"

@@ -23,3 +23,5 @@ reader   403 "User reader cannot manage context 108"   (the reader still reads t
 DELETE /index.php/apps/tables/api/1/columns/2   then GET the page:
 {"listSettings":{"columns":[1],"sort":[],"quickFilters":[],"opensDetail":true}}
 ```
+
+- `configure-list-1280.png` / `configure-list-360.png`: "Configure the list" from the page's action menu, with "Name" picked under "Sort by" and "Descending" just chosen. The shot catches the order buttons mid colour transition, so both look half selected; the spec checks the radio is checked and that the saved settings say `DESC`.
