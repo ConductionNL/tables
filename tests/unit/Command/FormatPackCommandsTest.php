@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Command;
 
 use OCA\Tables\Command\ImportFormatPack;
 use OCA\Tables\Command\RemoveFormatPack;
+use OCA\Tables\Errors\FormatImportConflictError;
 use OCA\Tables\Errors\FormatInUseError;
 use OCA\Tables\Formats\FormatPack;
 use OCA\Tables\Formats\FormatPackReader;
@@ -48,6 +49,22 @@ class FormatPackCommandsTest extends TestCase {
 
 		$this->assertSame(0, $tester->execute(['pack' => $argument]));
 		$this->assertStringContainsString('Created: nl.bsn', $tester->getDisplay());
+	}
+
+	public function testAConflictWithACappedCountSaysThereMayBeMore(): void {
+		$reader = $this->createMock(FormatPackReader::class);
+		$reader->method('readShipped')->willReturn(new FormatPack('nl', 'Netherlands', '1.0.0', []));
+		$service = $this->createMock(FormatPackService::class);
+		$service->method('import')->willThrowException(new FormatImportConflictError([[
+			'technicalName' => 'nl.bsn', 'label' => 'BSN', 'status' => 'conflict', 'version' => '1.0.0',
+			'installedVersion' => '1.0.0', 'installedSource' => 'custom', 'columnsCount' => 2,
+			'failingValuesCount' => 1000, 'failingValuesCapped' => true,
+		]]));
+
+		$tester = new CommandTester(new ImportFormatPack($service, $reader));
+
+		$this->assertSame(1, $tester->execute(['pack' => 'nl']));
+		$this->assertStringContainsString('2 columns use it, at least 1000 stored values would fail', $tester->getDisplay());
 	}
 
 	public function testForcedRemovalReportsAFailureOfItsSecondAttempt(): void {

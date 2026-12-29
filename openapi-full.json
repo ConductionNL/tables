@@ -571,7 +571,8 @@
                     "installedVersion",
                     "installedSource",
                     "columnsCount",
-                    "failingValuesCount"
+                    "failingValuesCount",
+                    "failingValuesCapped"
                 ],
                 "properties": {
                     "technicalName": {
@@ -604,11 +605,16 @@
                     },
                     "columnsCount": {
                         "type": "integer",
-                        "format": "int64"
+                        "format": "int64",
+                        "nullable": true
                     },
                     "failingValuesCount": {
                         "type": "integer",
-                        "format": "int64"
+                        "format": "int64",
+                        "nullable": true
+                    },
+                    "failingValuesCapped": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -10178,7 +10184,7 @@
             "post": {
                 "operationId": "table_schema-preview-changes",
                 "summary": "[api v2] Preview importing a JSON Schema into a table",
-                "description": "Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.",
+                "description": "Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name. Only for an administrator, whose import can change formats, does each format say how many columns use it and how many stored values would fail the changed definition (up to 1000); for anyone else columnsCount and failingValuesCount are null.",
                 "tags": [
                     "table_schema"
                 ],
@@ -24938,7 +24944,7 @@
             "get": {
                 "operationId": "format_pack-preview",
                 "summary": "[api v2] Preview importing a format pack",
-                "description": "This endpoint requires admin access",
+                "description": "For each format that would change, failingValuesCount counts the stored values that would fail, up to 1000; failingValuesCapped then says that there may be more.\nThis endpoint requires admin access",
                 "tags": [
                     "format_pack"
                 ],
@@ -25645,7 +25651,7 @@
             "post": {
                 "operationId": "format-preview-update",
                 "summary": "[api v2] Preview a change to a format",
-                "description": "Shows how many columns use the format and how many of their stored values would fail the changed definition or the column's allowed pattern, without storing it. Stored values stay readable after the change, but writes of failing values are refused.\nThis endpoint requires admin access",
+                "description": "Shows how many columns use the format and how many of their stored values would fail the changed definition or the column's allowed pattern, without storing it. Counting stops at 1000 failing values; failingValuesCapped then says that there may be more. Stored values stay readable after the change, but writes of failing values are refused.\nThis endpoint requires admin access",
                 "tags": [
                     "format"
                 ],
@@ -25743,7 +25749,8 @@
                                                     "type": "object",
                                                     "required": [
                                                         "columnsCount",
-                                                        "failingValuesCount"
+                                                        "failingValuesCount",
+                                                        "failingValuesCapped"
                                                     ],
                                                     "properties": {
                                                         "columnsCount": {
@@ -25753,6 +25760,9 @@
                                                         "failingValuesCount": {
                                                             "type": "integer",
                                                             "format": "int64"
+                                                        },
+                                                        "failingValuesCapped": {
+                                                            "type": "boolean"
                                                         }
                                                     }
                                                 }

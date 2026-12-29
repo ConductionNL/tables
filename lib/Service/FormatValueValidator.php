@@ -28,6 +28,9 @@ use Psr\Log\LoggerInterface;
  * here, so they behave as before.
  */
 class FormatValueValidator {
+	/** The preview of a format change stops counting at this many failing values. */
+	public const PREVIEW_FAILING_VALUES_CAP = 1000;
+
 	public function __construct(
 		private readonly FormatService $formatService,
 		private readonly FormatRuleEvaluator $evaluator,
@@ -98,9 +101,11 @@ class FormatValueValidator {
 	/**
 	 * What a changed definition, not yet stored, would mean for the columns that use the format:
 	 * how many stored values would then fail, counting each column's allowed pattern as a write
-	 * does, also when the format is disabled now.
+	 * does, also when the format is disabled now. Counting stops at
+	 * {@see self::PREVIEW_FAILING_VALUES_CAP} failing values; failingValuesCapped then says that
+	 * there may be more.
 	 *
-	 * @return array{columnsCount: int, failingValuesCount: int}
+	 * @return array{columnsCount: int, failingValuesCount: int, failingValuesCapped: bool}
 	 * @throws Exception
 	 * @throws InternalError
 	 */
@@ -108,9 +113,16 @@ class FormatValueValidator {
 		$columns = $this->columnMapper->findAllUsingFormat($changedFormat->getType(), $changedFormat->getTechnicalName());
 		$failingValuesCount = 0;
 		foreach ($columns as $column) {
-			$failingValuesCount += $this->countFailingValuesAgainst($column, $changedFormat);
+			$failingValuesCount += $this->countFailingValuesAgainst($column, $changedFormat, self::PREVIEW_FAILING_VALUES_CAP - $failingValuesCount);
+			if ($failingValuesCount >= self::PREVIEW_FAILING_VALUES_CAP) {
+				break;
+			}
 		}
-		return ['columnsCount' => count($columns), 'failingValuesCount' => $failingValuesCount];
+		return [
+			'columnsCount' => count($columns),
+			'failingValuesCount' => $failingValuesCount,
+			'failingValuesCapped' => $failingValuesCount >= self::PREVIEW_FAILING_VALUES_CAP,
+		];
 	}
 
 	/**
@@ -126,15 +138,19 @@ class FormatValueValidator {
 	}
 
 	/**
+	 * @param int|null $limit stop reading values once this many have failed
 	 * @throws Exception
 	 * @throws InternalError
 	 */
-	private function countFailingValuesAgainst(Column $column, Format $format): int {
+	private function countFailingValuesAgainst(Column $column, Format $format, ?int $limit = null): int {
 		$checkedColumn = $column->isArrayColumn() ? $column->getElementColumn() : $column;
 		$count = 0;
 		foreach ($this->row2Mapper->findStoredValues($column) as $value) {
 			if ($this->findFailureAgainst($checkedColumn, $format, $value) !== null) {
 				$count++;
+				if ($count === $limit) {
+					break;
+				}
 			}
 		}
 		return $count;

@@ -661,7 +661,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a JSON Schema into a table
-         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name.
+         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name. Only for an administrator, whose import can change formats, does each format say how many columns use it and how many stored values would fail the changed definition (up to 1000); for anyone else columnsCount and failingValuesCount are null.
          */
         readonly post: operations["table_schema-preview-changes"];
         readonly delete?: never;
@@ -1549,9 +1549,10 @@ export type components = {
             readonly installedVersion: string | null;
             readonly installedSource: string | null;
             /** Format: int64 */
-            readonly columnsCount: number;
+            readonly columnsCount: number | null;
             /** Format: int64 */
-            readonly failingValuesCount: number;
+            readonly failingValuesCount: number | null;
+            readonly failingValuesCapped: boolean;
         };
         readonly ImportState: {
             /** Format: int64 */
