@@ -569,9 +569,10 @@ test.describe('Grid pages of an application', () => {
 		await expect(page).toHaveURL(new RegExp(`/page/${pageId}$`))
 		await expect(page.locator('[data-cy="gridPageTitle"]')).toHaveText('Away')
 
+		// The tables widget reads its rows one page at a time through the api/2 rows listing
 		const rowRequests: string[] = []
 		page.on('request', request => {
-			if (request.method() === 'GET' && new RegExp(`/row/table/${table}(\\?|$)`).test(request.url())) {
+			if (request.method() === 'GET' && new RegExp(`/api/2/tables/${table}/rows(\\?|$)`).test(request.url())) {
 				rowRequests.push(request.url())
 			}
 		})
