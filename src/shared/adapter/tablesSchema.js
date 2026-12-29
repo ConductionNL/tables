@@ -118,18 +118,38 @@ export async function getSchema(source) {
 }
 
 /**
- * The display name of a row: the value of the first one-line text column, else the row id.
+ * The column that names a row: the view's card title source, else the second column, else the first.
+ * The card layout and every link to a row use this rule, so a row has one name everywhere.
+ *
+ * @param {Array<object>} columns The columns of the source, in their order
+ * @param {{cardTitleSource?: number|null}|null} viewSettings The view settings, if any
+ * @return {object|null} The title column, or null when there are no columns
+ */
+export function titleColumn(columns, viewSettings = null) {
+	const preferredColumnId = viewSettings?.cardTitleSource ?? null
+	// Without a configured source the second column is the better guess: the first one
+	// commonly holds the image a card shows as its background.
+	return columns.find(column => column.id === preferredColumnId) ?? columns[1] ?? columns[0] ?? null
+}
+
+/**
+ * The display name of a row: the value of its title column (see titleColumn), else the row id.
  *
  * @param {{id: number, data: Array<{columnId: number, value: string|number|boolean|object|null}>}} row A row in the cells shape
  * @param {Array<object>} columns The columns of its source, in their order
+ * @param {{cardTitleSource?: number|null}|null} viewSettings The view settings, if any
  * @return {string} The display name
  */
-export function objectName(row, columns) {
-	const titleColumn = columns.find(column => column.type === 'text' && (column.subtype ?? 'line') === 'line')
-	if (titleColumn) {
-		const value = row.data?.find(cell => cell.columnId === titleColumn.id)?.value
+export function objectName(row, columns, viewSettings = null) {
+	const column = titleColumn(columns, viewSettings)
+	const cell = column ? row.data?.find(candidate => candidate.columnId === column.id) : undefined
+	if (cell && cell.value !== null && cell.value !== undefined) {
+		const value = typeof column.getValueString === 'function' ? column.getValueString(cell) : cell.value
 		if (typeof value === 'string' && value.trim() !== '') {
 			return value.trim()
+		}
+		if (typeof value === 'number') {
+			return String(value)
 		}
 	}
 	return String(row.id)
