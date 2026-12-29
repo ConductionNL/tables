@@ -34,6 +34,7 @@ final class RowListQuery {
 		public readonly ?string $search,
 		public readonly ?array $fields,
 		public readonly array $filters,
+		public readonly RowExtension $extend = new RowExtension(),
 	) {
 	}
 
@@ -56,6 +57,7 @@ final class RowListQuery {
 		?string $search,
 		?string $fields,
 		mixed $filter,
+		?string $extend = null,
 	): self {
 		if ($page !== null && $offset !== null) {
 			throw new InvalidArgumentException('Use either page or offset, not both.');
@@ -79,6 +81,7 @@ final class RowListQuery {
 			$trimmedSearch === '' ? null : $trimmedSearch,
 			$fields === null ? null : self::parseList('fields', $fields),
 			$filter === null ? [] : self::parseFilters($filter),
+			RowExtension::createFromRequest($extend),
 		);
 	}
 

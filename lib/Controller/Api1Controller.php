@@ -134,6 +134,9 @@ class Api1Controller extends ApiController {
 	/**
 	 * returns table scheme
 	 *
+	 * The target of a relation column is not in its customSettings by id but as
+	 * customSettings.relationTarget, a reference by uuid (see the scheme export of api v2).
+	 *
 	 * @param int $tableId Table ID
 	 * @return JSONResponse<Http::STATUS_OK, TablesTable, array{'Content-Disposition': string, 'Content-Type': string}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *

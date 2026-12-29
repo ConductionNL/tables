@@ -8,7 +8,6 @@
 namespace OCA\Tables\Model;
 
 use JsonSerializable;
-use OCA\Tables\Db\Column;
 use OCA\Tables\Db\View;
 
 class TableScheme implements JsonSerializable {
@@ -16,7 +15,7 @@ class TableScheme implements JsonSerializable {
 	public function __construct(
 		protected ?string $title,
 		protected ?string $emoji,
-		/** @var Column[]|null */
+		/** @var list<array<string, mixed>>|null columns as the API returns them */
 		protected ?array $columns,
 		/** @var View[]|null */
 		protected ?array $views,

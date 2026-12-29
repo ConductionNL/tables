@@ -15,6 +15,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Formats\FormatPackReader;
 use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\JsonSchema\TableSchemaParser;
+use OCA\Tables\Service\RelationTargetService;
 use OCP\IL10N;
 use PHPUnit\Framework\TestCase;
 
@@ -37,11 +38,15 @@ class TableSchemaParserTest extends TestCase {
 		$this->assertCount(count(SchemaFixtures::columns()), $parsed->columns);
 
 		$this->assertSame('Customers', $parsed->title);
+		$this->assertSame('0192a6e4-0000-7000-8000-000000000007', $parsed->uuid);
 		$this->assertSame('🏢', $parsed->emoji);
 		$imported = array_column($parsed->columns, null, 'technicalName');
 		foreach (SchemaFixtures::columns() as $original) {
 			$column = $imported[$original->getTechnicalName()];
 			$expected = self::importedShapeOf($original);
+			if ($original->getType() === Column::TYPE_RELATION) {
+				$expected['customSettings']['relationTarget'] = SchemaFixtures::relationTargets()[$original->getId()];
+			}
 			$actual = array_intersect_key($column, $expected);
 			ksort($expected);
 			ksort($actual);
@@ -64,14 +69,42 @@ class TableSchemaParserTest extends TestCase {
 		$this->assertSame([false, true, true], [$imported['owner']['usergroupMultipleItems'], $imported['owner']['usergroupSelectUsers'], $imported['owner']['showUserStatus']]);
 	}
 
+	public function testARelationNeverTakesTheIdsOfAnotherInstance(): void {
+		$parsed = $this->parser->parse(['type' => 'object', 'properties' => [
+			'contact' => [
+				'type' => 'string',
+				'x-tables-type' => 'relation',
+				'x-tables-custom-settings' => ['relationType' => 'table', 'targetId' => 3, 'labelColumn' => 12, 'targetSetBy' => 'bob', 'width' => 200],
+			],
+		]]);
+
+		$this->assertSame(['width' => 200], $parsed->columns[0]['customSettings'], 'no target stated, so an import keeps the one a column has');
+	}
+
+	public function testARelationTargetIsReadAsAReference(): void {
+		$parsed = $this->parser->parse(['type' => 'object', 'properties' => [
+			'company' => ['type' => 'string', 'x-tables-type' => 'relation', 'x-tables-relation-target' => ['type' => 'view', 'uuid' => 'u1', 'application' => 'crm', 'labelColumn' => ['technicalName' => 'name', 'uuid' => 5]]],
+		]]);
+
+		$this->assertSame(['type' => 'view', 'uuid' => 'u1', 'labelColumn' => ['technicalName' => 'name']], $parsed->columns[0]['customSettings']['relationTarget'], 'slugs only count in pairs');
+	}
+
+	public function testAnInvalidRelationTargetIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The property contact has an x-tables-relation-target that is not a reference to a table or view.');
+
+		$this->parser->parse(['type' => 'object', 'properties' => [
+			'contact' => ['type' => 'string', 'x-tables-type' => 'relation', 'x-tables-relation-target' => ['type' => 'row', 'uuid' => 'x']],
+		]]);
+	}
+
 	/**
 	 * What an import has to restore of a column, as ColumnService::importColumn() takes it.
 	 *
 	 * @return array<string, mixed>
 	 */
 	private static function importedShapeOf(Column $column): array {
-		$customSettings = $column->getCustomSettingsArray();
-		unset($customSettings[Column::RELATION_TARGET_SET_BY]);
+		$customSettings = RelationTargetService::withoutTarget($column->getCustomSettingsArray());
 		$shape = [
 			'uuid' => $column->getUuid(),
 			'title' => $column->getTitle(),

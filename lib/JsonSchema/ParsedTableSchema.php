@@ -12,8 +12,8 @@ namespace OCA\Tables\JsonSchema;
 use OCA\Tables\Formats\PackFormat;
 
 /**
- * A JSON Schema read as a table: its columns in the shape ColumnService::importColumn() takes, and
- * the format definitions the schema carries for them.
+ * A JSON Schema read as a table: its columns in the shape ColumnService::importColumn() takes, the
+ * format definitions the schema carries for them, and the uuid of the table it was exported from.
  */
 final class ParsedTableSchema {
 	/**
@@ -26,6 +26,7 @@ final class ParsedTableSchema {
 		public readonly ?string $emoji,
 		public readonly array $columns,
 		public readonly array $formatDefinitions,
+		public readonly ?string $uuid = null,
 	) {
 	}
 }
