@@ -185,6 +185,8 @@ export default {
 
 <style lang="scss" scoped>
 .stages-widget {
+	height: 100%;
+	overflow: auto;
 	padding: var(--default-grid-baseline);
 
 	&__stages {
