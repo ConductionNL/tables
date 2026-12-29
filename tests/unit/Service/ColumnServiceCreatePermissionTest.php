@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
@@ -24,6 +25,7 @@ use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\ViewService;
 use OCA\Tables\Validation\ColumnDtoValidator;
 use OCP\BackgroundJob\IJobList;
+use OCP\IDBConnection;
 use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -59,6 +61,8 @@ final class ColumnServiceCreatePermissionTest extends TestCase {
 			$this->createMock(ColumnDtoValidator::class),
 			$this->createMock(AuditLogServiceInterface::class),
 			$this->createMock(IJobList::class),
+			$this->createMock(PageMapper::class),
+			$this->createMock(IDBConnection::class),
 		);
 	}
 

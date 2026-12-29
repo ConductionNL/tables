@@ -145,6 +145,15 @@ namespace OCA\Tables;
  * 	changes: list<TablesRowAuditChange>,
  * }
  *
+ * @psalm-type TablesRowRelationGroup = array{
+ *   columnId: int,
+ *   columnTitle: string,
+ *   tableId: int,
+ *   tableTitle: string,
+ *   total: int,
+ *   rows: list<array{tableId: int, rowId: int, title: string}>,
+ * }
+ *
  * @psalm-type TablesRowAuditPage = array{
  * 	results: list<TablesRowAuditEntry>,
  * 	total: int,
@@ -435,6 +444,12 @@ namespace OCA\Tables;
  *   preferences: array<string, mixed>,
  * }
  *
+ * @psalm-type TablesSidebarTab = array{
+ *   tab: string,
+ *   visible: bool,
+ *   columnIds: list<int>,
+ * }
+ *
  * @psalm-type TablesPage = array{
  *   id: int,
  *   contextId: int,
@@ -445,6 +460,7 @@ namespace OCA\Tables;
  *   description: ?string,
  *   version: int,
  *   nodeRelId: ?int,
+ *   sidebar: list<TablesSidebarTab>,
  *   widgets: list<TablesWidget>,
  *   groups?: list<string>|null,
  * }

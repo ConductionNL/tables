@@ -161,6 +161,18 @@ class PageMapper extends QBMapper {
 		$qb->executeStatement();
 	}
 
+	/**
+	 * @return list<Page> the pages that store a sidebar setting
+	 * @throws Exception
+	 */
+	public function findWithSidebar(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->isNotNull('sidebar'));
+		return array_values($this->findEntities($qb));
+	}
+
 	public function deleteByPageId(int $pageId): int {
 		$qb = $this->db->getQueryBuilder();
 

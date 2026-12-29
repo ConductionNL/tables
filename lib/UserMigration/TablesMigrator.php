@@ -253,7 +253,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 			$views = json_decode($importSource->getFileContents(self::FILE_VIEWS), true, self::JSON_DEPTH, self::JSON_OPTIONS);
 			$viewIdMap = $this->importViews($views, $tableIdMap, $columnIdMap, $userId);
 			$uuids = ['table' => self::newIdsByUuid($tables, $tableIdMap), 'view' => self::newIdsByUuid($views, $viewIdMap)];
-			$contextIdMap = $this->importContexts($contexts, $userId, $importSource->getOriginalUid(), $tableIdMap, $viewIdMap, $uuids, $output);
+			$contextIdMap = $this->importContexts($contexts, $userId, $importSource->getOriginalUid(), $tableIdMap, $viewIdMap, $uuids, $columnIdMap, $output);
 			$this->importShares($importSource, $tableIdMap, $contextIdMap, $userId);
 
 			$this->importRowCells(
@@ -554,17 +554,18 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 	 * @param array<int, int> $tableIdMap new table ids by exported id
 	 * @param array<int, int> $viewIdMap new view ids by exported id
 	 * @param array{table: array<string, list<int>>, view: array<string, list<int>>} $uuids new table and view ids by exported uuid
+	 * @param array<int, int> $columnIdMap new column ids by exported id
 	 *
 	 * @return array<int, int> new application ids by exported id
 	 */
-	private function importContexts(array $contexts, string $userId, string $originalUid, array $tableIdMap, array $viewIdMap, array $uuids, OutputInterface $output): array {
+	private function importContexts(array $contexts, string $userId, string $originalUid, array $tableIdMap, array $viewIdMap, array $uuids, array $columnIdMap, OutputInterface $output): array {
 		$contextIdMap = [];
 		foreach ($contexts as $context) {
 			if (($context['owner'] ?? null) !== $originalUid || ($context['ownerType'] ?? null) !== Application::OWNER_TYPE_USER) {
 				$output->writeln('Skipping application ' . ($context['id'] ?? '?') . ': the exported user did not own it.');
 				continue;
 			}
-			$contextIdMap[$context['id']] = $this->contextService->importContext($context, $userId, $tableIdMap, $viewIdMap, $uuids)->getId();
+			$contextIdMap[$context['id']] = $this->contextService->importContext($context, $userId, $tableIdMap, $viewIdMap, $uuids, $columnIdMap)->getId();
 		}
 		return $contextIdMap;
 	}

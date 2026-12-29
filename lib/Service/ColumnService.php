@@ -15,6 +15,7 @@ use OCA\Tables\BackgroundJob\ReindexColumnJob;
 use OCA\Tables\Constants\ColumnType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -23,6 +24,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\SelectionOptions;
 use OCA\Tables\Notification\NotificationHelper;
@@ -35,7 +37,9 @@ use OCA\Tables\Validation\ColumnDtoValidator;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
+use OCP\AppFramework\Db\TTransactional;
 use OCP\BackgroundJob\IJobList;
+use OCP\IDBConnection;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
 
@@ -43,6 +47,8 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesColumn from ResponseDefinitions
  */
 class ColumnService extends SuperService {
+	use TTransactional;
+
 	/** @var array<int, int[]> Per-request cache of sorted column-id order, keyed by tableId. */
 	private array $columnOrderCache = [];
 
@@ -61,6 +67,8 @@ class ColumnService extends SuperService {
 		private readonly ColumnDtoValidator $columnDtoValidator,
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly IJobList $jobList,
+		private readonly PageMapper $pageMapper,
+		private readonly IDBConnection $db,
 		private readonly JsonSchemaCheck $jsonSchemaCheck = new JsonSchemaCheck(),
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
@@ -686,6 +694,26 @@ class ColumnService extends SuperService {
 	}
 
 	/**
+	 * Takes a deleted column out of the sidebar tabs of every detail page that reads it.
+	 *
+	 * @throws \OCP\DB\Exception
+	 * @throws \JsonException
+	 */
+	private function deleteColumnFromPageSidebars(int $columnId): void {
+		foreach ($this->pageMapper->findWithSidebar() as $page) {
+			$tabs = $page->getSidebarList();
+			if ($tabs === null) {
+				continue;
+			}
+			$left = PageSidebar::withoutColumn($tabs, $columnId);
+			if ($left !== $tabs) {
+				$page->setSidebarList($left);
+				$this->pageMapper->update($page);
+			}
+		}
+	}
+
+	/**
 	 * @param int $id
 	 * @param bool $skipRowCleanup
 	 * @param null|string $userId
@@ -727,8 +755,11 @@ class ColumnService extends SuperService {
 		}
 
 		try {
-			$this->mapper->delete($item);
-		} catch (\OCP\DB\Exception $e) {
+			$this->atomic(function () use ($item): void {
+				$this->mapper->delete($item);
+				$this->deleteColumnFromPageSidebars($item->getId());
+			}, $this->db);
+		} catch (\OCP\DB\Exception|\JsonException $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}

@@ -43,8 +43,24 @@
 							</template>
 							{{ t('tables', 'Activity') }}
 						</NcButton>
+						<NcButton v-if="canManage"
+							variant="secondary"
+							data-cy="detailPageSidebarEditor"
+							@click="sidebarEditorOpen = true">
+							<template #icon>
+								<DockRight :size="20" />
+							</template>
+							{{ t('tables', 'Sidebar') }}
+						</NcButton>
 					</template>
 				</NcBreadcrumbs>
+				<DetailSidebarEditor v-if="sidebarEditorOpen && activePage"
+					:context-id="activeContextId"
+					:page-id="activePage.id"
+					:sidebar="activePage.sidebar ?? null"
+					:columns="detailRowOfPage ? getColumns(false, detailRowOfPage.tableId) : []"
+					@saved="activePage = { ...activePage, sidebar: $event }"
+					@close="sidebarEditorOpen = false" />
 				<DetailRowLock v-if="activePage && detailRow && !detailRowMissing && detailRowOfPage"
 					:table-id="detailRowOfPage.tableId"
 					:row-id="detailRowOfPage.rowId"
@@ -90,6 +106,8 @@ import { NcBreadcrumb, NcBreadcrumbs, NcButton, NcIconSvgWrapper } from '@nextcl
 import LightningBoltOutline from 'vue-material-design-icons/LightningBoltOutline.vue'
 import { CLOSE_ROW_ACTIVITY, OPEN_ROW_ACTIVITY } from '../modules/detail/DetailRowSidebar.vue'
 import DetailRowLock from '../modules/detail/DetailRowLock.vue'
+import DetailSidebarEditor from '../modules/detail/DetailSidebarEditor.vue'
+import DockRight from 'vue-material-design-icons/DockRight.vue'
 import { emit } from '@nextcloud/event-bus'
 import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import svgHelper from '../shared/components/ncIconPicker/mixins/svgHelper.js'
@@ -113,6 +131,8 @@ export default {
 		NcButton,
 		LightningBoltOutline,
 		DetailRowLock,
+		DetailSidebarEditor,
+		DockRight,
 		NcIconSvgWrapper,
 		ErrorMessage,
 		ContextPageBar,
@@ -137,6 +157,7 @@ export default {
 			activePage: null,
 			pageLoading: false,
 			pageFormOpen: false,
+			sidebarEditorOpen: false,
 			pageFormPending: false,
 			pagePanelId: 'context-page-panel',
 			pageBeingEdited: null,
@@ -351,6 +372,8 @@ export default {
 				rowId: target.rowId,
 				title: this.detailRowTitle,
 				columns: this.getColumns(false, target.tableId),
+				context: this.activeContext,
+				sidebar: this.activePage?.sidebar ?? null,
 			})
 		},
 		async loadDetailRow() {

@@ -1456,6 +1456,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/sidebar": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        /**
+         * [api v2] Set the sidebar tabs of a detail page
+         * @description Tabs that are not listed follow in the default order. An empty list restores the default sidebar.
+         */
+        readonly put: operations["context_page-update-sidebar"];
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/widget-types": {
         readonly parameters: {
             readonly query?: never;
@@ -1783,6 +1803,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/relations": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * [api v2] List the rows a row relates to and the rows that relate to it
+         * @description Grouped per relation column. Rows the user may not read are left out, also from the totals. Incoming groups list at most 50 rows each; `total` counts them all.
+         */
+        readonly get: operations["row_relations-index"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/{nodeCollection}/{nodeId}/share": {
         readonly parameters: {
             readonly query?: never;
@@ -2060,6 +2100,7 @@ export type components = {
             readonly version: number;
             /** Format: int64 */
             readonly nodeRelId: number | null;
+            readonly sidebar: readonly components["schemas"]["SidebarTab"][];
             readonly widgets: readonly components["schemas"]["Widget"][];
             readonly groups?: readonly string[] | null;
         };
@@ -2234,6 +2275,23 @@ export type components = {
             /** Format: int64 */
             readonly pages: number;
         };
+        readonly RowRelationGroup: {
+            /** Format: int64 */
+            readonly columnId: number;
+            readonly columnTitle: string;
+            /** Format: int64 */
+            readonly tableId: number;
+            readonly tableTitle: string;
+            /** Format: int64 */
+            readonly total: number;
+            readonly rows: readonly {
+                /** Format: int64 */
+                readonly tableId: number;
+                /** Format: int64 */
+                readonly rowId: number;
+                readonly title: string;
+            }[];
+        };
         readonly RowRelationTarget: {
             readonly "@self": components["schemas"]["RowSelf"];
         } & {
@@ -2283,6 +2341,11 @@ export type components = {
             readonly password: string | null;
             readonly createdAt: string;
             readonly lastEditAt: string;
+        };
+        readonly SidebarTab: {
+            readonly tab: string;
+            readonly visible: boolean;
+            readonly columnIds: readonly number[];
         };
         readonly Table: {
             /** Format: int64 */
@@ -11979,6 +12042,130 @@ export interface operations {
             };
         };
     };
+    readonly "context_page-update-sidebar": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description ID of the application */
+                readonly contextId: number;
+                /** @description ID of the detail page */
+                readonly pageId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * @description The tabs in the order the sidebar shows them; `columnIds` names the file or relation columns of the page's table a tab reads
+                     * @default []
+                     */
+                    readonly tabs?: readonly {
+                        readonly tab: string;
+                        readonly visible?: boolean;
+                        readonly columnIds?: readonly number[];
+                    }[];
+                };
+            };
+        };
+        readonly responses: {
+            /** @description The sidebar as the page shows it now */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: readonly components["schemas"]["SidebarTab"][];
+                        };
+                    };
+                };
+            };
+            /** @description A tab or column does not fit the page */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
     readonly "context_page-widget-types": {
         readonly parameters: {
             readonly query?: never;
@@ -14896,6 +15083,106 @@ export interface operations {
                             readonly data: {
                                 readonly message: string;
                                 readonly lock: components["schemas"]["RowLock"];
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Internal error */
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "row_relations-index": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description Whether the row is read through a table or a view */
+                readonly nodeCollection: "tables" | "views";
+                /** @description The identifier of the table or view */
+                readonly nodeId: number;
+                /** @description The identifier of the row */
+                readonly rowId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Relations returned */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly outgoing: readonly components["schemas"]["RowRelationGroup"][];
+                                readonly incoming: readonly components["schemas"]["RowRelationGroup"][];
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
                             };
                         };
                     };

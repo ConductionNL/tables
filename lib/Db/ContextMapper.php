@@ -13,6 +13,7 @@ use OCA\Tables\Constants\ShareReceiverType;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
+use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Helper\UserHelper;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\DB\Exception;
@@ -146,6 +147,9 @@ class ContextMapper extends QBMapper {
 			// The table a detail page is bound to; null on every other page
 			$boundNodeRelId = $item['page_node_rel_id'] ?? null;
 			$carry[$item['page_id']]['node_rel_id'] = $boundNodeRelId === null ? null : (int)$boundNodeRelId;
+			if (($item['page_type'] ?? null) === Page::TYPE_DETAIL) {
+				$carry[$item['page_id']]['sidebar'] = PageSidebar::decode($item['page_sidebar'] ?? null);
+			}
 			if ($item['node_rel_id'] !== null && $item['content_id'] !== null) {
 				$carry[$item['page_id']]['content'][$item['content_id']] = [
 					'order' => (int)$item['order'],
@@ -407,7 +411,7 @@ class ContextMapper extends QBMapper {
 			return $rows;
 		}
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description', 'node_rel_id')
+		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description', 'node_rel_id', 'sidebar')
 			->from('tables_contexts_page')
 			->where($qb->expr()->in('context_id', $qb->createParameter('contextIds')))
 			->andWhere($qb->expr()->neq('page_type', $qb->createNamedParameter(Page::TYPE_STARTPAGE)))
@@ -428,6 +432,7 @@ class ContextMapper extends QBMapper {
 					'page_icon' => $page['icon'],
 					'page_description' => $page['description'],
 					'page_node_rel_id' => $page['node_rel_id'],
+					'page_sidebar' => $page['sidebar'],
 				];
 			}
 			$result->closeCursor();

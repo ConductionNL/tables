@@ -31,6 +31,8 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Helper\IconHelper;
+use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
@@ -1089,11 +1091,12 @@ class ContextService {
 	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
 	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids ids of the tables and views this import created, by kind and exported uuid
+	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
 	 * @return Context the imported application
 	 *
 	 * @throws \Exception
 	 */
-	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = []): Context {
+	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = [], array $columnIds = []): Context {
 		$nodes = [];
 		foreach (is_array($context['nodes'] ?? null) ? $context['nodes'] : [] as $nodeArr) {
 			$node = is_array($nodeArr) ? self::importedNode($nodeArr, $tableIds, $viewIds) : null;
@@ -1108,7 +1111,7 @@ class ContextService {
 			$nodes[] = $node;
 		}
 
-		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids, $tableIds, $viewIds), $this->dbc);
+		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids, $tableIds, $viewIds, $columnIds), $this->dbc);
 	}
 
 	/**
@@ -1119,9 +1122,10 @@ class ContextService {
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids
 	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
 	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
+	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
 	 * @throws Exception
 	 */
-	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids, array $tableIds = [], array $viewIds = []): Context {
+	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids, array $tableIds = [], array $viewIds = [], array $columnIds = []): Context {
 		$newContext = new Context();
 		$newContext->setName($context['name'] ?? '');
 		$newContext->setIcon($context['iconName'] ?? '');
@@ -1168,6 +1172,7 @@ class ContextService {
 				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
 				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
 				$page->setNodeRelId($bound !== null && $bound->getNodeType() === Application::NODE_TYPE_TABLE ? $bound->getId() : null);
+				$page->setSidebarList(PageSidebar::forImport($pageArr['sidebar'] ?? null, $columnIds));
 			}
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
@@ -2223,11 +2228,12 @@ class ContextService {
 	 *
 	 * @param Context $context the application, loaded after its nodes were imported
 	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, binding: ?array{0: int, 1: ?int}, slug: ?string, title: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, ...}> $pages
+	 * @param array<int, int> $columnIdMap imported column ids by the id the scheme names them with
 	 * @return list<int> ids of the pages, in the order of `$pages`
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
-	private function importSchemePages(Context $context, array $pages): array {
+	private function importSchemePages(Context $context, array $pages, array $columnIdMap = []): array {
 		$relIds = [];
 		foreach ($context->getNodes() ?? [] as $relId => $node) {
 			$relIds[sprintf('t%di%d', $node['node_type'], $node['node_id'])] = (int)$relId;
@@ -2256,6 +2262,7 @@ class ContextService {
 				if ($resolved['pageType'] === Page::TYPE_DETAIL && $boundRelId !== ($current['node_rel_id'] ?? null)) {
 					$page->setNodeRelId($boundRelId);
 				}
+				$this->importSchemeSidebar($page, $context, $resolved, $boundRelId, $columnIdMap);
 				if ($page->getUpdatedFields() !== []) {
 					$this->pageMapper->update($page);
 				}
@@ -2268,6 +2275,7 @@ class ContextService {
 				$page->setTitle($resolved['title']);
 				$page->setIcon($resolved['icon']);
 				$page->setDescription($resolved['description']);
+				$this->importSchemeSidebar($page, $context, $resolved, $boundRelId, $columnIdMap);
 				if ($resolved['slug'] === null) {
 					$page = $this->pageMapper->insertWithDefaultName($page);
 				} else {
@@ -2285,6 +2293,65 @@ class ContextService {
 			$pageIds[] = $pageId;
 		}
 		return $pageIds;
+	}
+
+	/**
+	 * The columns of an imported scheme: the id a scheme names a column with, mapped to the
+	 * id of the column with the same uuid in the tables the import added or changed.
+	 *
+	 * @param list<array<string, mixed>> $tableSchemes the tables of the scheme that were imported
+	 * @param list<int> $tableIds the ids of those tables here
+	 * @return array<int, int> imported column ids by exported id
+	 * @throws Exception
+	 */
+	private function importedColumnIds(array $tableSchemes, array $tableIds): array {
+		$exported = [];
+		foreach ($tableSchemes as $tableScheme) {
+			foreach (is_array($tableScheme['columns'] ?? null) ? $tableScheme['columns'] : [] as $column) {
+				if (is_array($column) && is_int($column['id'] ?? null) && is_string($column['uuid'] ?? null)) {
+					$exported[$column['id']] = $column['uuid'];
+				}
+			}
+		}
+		if ($exported === [] || $tableIds === []) {
+			return [];
+		}
+		$byUuid = [];
+		foreach (\OCP\Server::get(ColumnMapper::class)->findAllByTableIds($tableIds) as $column) {
+			$byUuid[(string)$column->getUuid()] = $column->getId();
+		}
+		$map = [];
+		foreach ($exported as $exportedId => $uuid) {
+			if (isset($byUuid[$uuid])) {
+				$map[$exportedId] = $byUuid[$uuid];
+			}
+		}
+		return $map;
+	}
+
+	/**
+	 * Sets the sidebar a detail page of a scheme carries. A column of a table the import added
+	 * or changed is found by its uuid, a column of a table that stayed keeps its id, and a
+	 * column that is not in the page's table leaves its tab. A page the scheme gives no
+	 * sidebar keeps its own.
+	 *
+	 * @param array{pageType: string, entry?: array<string, mixed>, ...} $resolved the page as resolved from the scheme
+	 * @param array<int, int> $columnIdMap imported column ids by exported id
+	 * @throws Exception
+	 */
+	private function importSchemeSidebar(Page $page, Context $context, array $resolved, ?int $boundRelId, array $columnIdMap): void {
+		if ($resolved['pageType'] !== Page::TYPE_DETAIL || !array_key_exists('sidebar', $resolved['entry'] ?? [])) {
+			return;
+		}
+		$node = $boundRelId !== null ? ($context->getNodes()[$boundRelId] ?? null) : null;
+		$tableColumns = [];
+		if ($node !== null && $node['node_type'] === Application::NODE_TYPE_TABLE) {
+			foreach (\OCP\Server::get(ColumnMapper::class)->findAllByTable((int)$node['node_id']) as $column) {
+				$tableColumns[$column->getId()] = $column->getId();
+			}
+		}
+		$map = array_filter($columnIdMap, static fn (int $id): bool => isset($tableColumns[$id])) + $tableColumns;
+		$page->setSidebarList(PageSidebar::forImport($resolved['entry']['sidebar'], $map));
 	}
 
 	/**
@@ -2395,6 +2462,10 @@ class ContextService {
 		foreach ($tablesToModify as [$table, $tableScheme]) {
 			$tableService->updateTableStructure($table->getId(), $tableScheme['columns'], $tableScheme['views'], $tableScheme['columnOrder'], $tableScheme['sort'], $userId);
 		}
+		$columnIdMap = $this->importedColumnIds(
+			[...$tables['addTables'], ...array_map(static fn (array $modify): array => $modify[1], $tablesToModify)],
+			[...array_values($addedIds['table']), ...array_map(static fn (array $modify): int => $modify[0]->getId(), $tablesToModify)],
+		);
 
 		$resolvedNodes = [];
 		$nodeIds = [];
@@ -2425,7 +2496,7 @@ class ContextService {
 			foreach ($skipped as $skip) {
 				$this->logger->warning('Skipping ' . ($skip['widgetIndex'] === null ? '' : 'widget ' . $skip['widgetIndex'] . ' of ') . 'page ' . $skip['pageIndex'] . ' of an imported scheme: ' . $skip['reason']);
 			}
-			$importedPageIds = $this->importSchemePages($withNodes, $schemePages);
+			$importedPageIds = $this->importSchemePages($withNodes, $schemePages, $columnIdMap);
 			foreach ($schemePages as $position => $schemePage) {
 				if ($schemePage['exportedSlug'] !== null) {
 					$schemePageIds[$schemePage['exportedSlug']] = $importedPageIds[$position];
