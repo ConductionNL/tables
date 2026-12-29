@@ -14,6 +14,8 @@ const sortByName = [{ columnId: 1, mode: 'ASC' }]
  * @param {object} table the table in the store
  */
 function mountWidget(table) {
+	// The widget reads its rows one page at a time through the api/2 rows listing
+	cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', { ocs: { data: { results: [], total: 0, page: 1, pages: 0, limit: 25 } } }).as('tablePage')
 	cy.mount(DataWidget, { props: { target: null } }).then(({ wrapper }) => {
 		const tablesStore = useTablesStore()
 		const dataStore = useDataStore()
@@ -46,6 +48,22 @@ describe('DataWidget', () => {
 		})
 	})
 
+	it('keeps the viewer\'s sorting when loading the table again fails', () => {
+		mountWidget({ id: 40, title: 'Tasks', sort: sortByName })
+
+		cy.get('@wrapper').should(wrapper => {
+			expect(wrapper.vm.viewSetting).to.deep.equal({ presetSorting: sortByName })
+		})
+		cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', { statusCode: 500, body: {} })
+		cy.get('@wrapper').then(wrapper => {
+			wrapper.vm.viewSetting = { ...wrapper.vm.viewSetting, searchString: 'open' }
+			return wrapper.vm.load()
+		})
+		cy.get('@wrapper').should(wrapper => {
+			expect(wrapper.vm.loadFailed).to.equal(true)
+			expect(wrapper.vm.viewSetting).to.deep.equal({ presetSorting: sortByName, searchString: 'open' })
+		})
+	})
 	it('takes over a new saved sorting and keeps the search', () => {
 		mountWidget({ id: 40, title: 'Tasks', sort: [] })
 
@@ -59,7 +77,7 @@ describe('DataWidget', () => {
 		})
 	})
 
-	it('shows the rows the store has while it loads them again', () => {
+	it('shows the page it has while it loads it again', () => {
 		mountWidget({ id: 40, title: 'Tasks', sort: [] })
 		cy.then(() => {
 			useDataStore().loadColumnsFromBE = cy.stub().returns(new Promise(() => {}))
@@ -69,9 +87,8 @@ describe('DataWidget', () => {
 			wrapper.vm.load()
 		})
 		cy.get('.data-widget__loading').should('exist')
-		cy.then(() => {
-			useDataStore().rows = { 40: [] }
-		})
+		cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', { ocs: { data: { results: [{ id: 7, data: [] }], total: 1, page: 1, pages: 1, limit: 25 } } })
+		cy.get('@wrapper').then(wrapper => wrapper.vm.loadPage(1))
 		cy.get('@wrapper').then(wrapper => {
 			wrapper.vm.load()
 		})

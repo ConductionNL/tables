@@ -214,7 +214,8 @@ export default {
 			this.seedViewSetting()
 		},
 		'element.sort'(sort, previous) {
-			if (this.seededFor !== this.targetKey || JSON.stringify(sort ?? []) === JSON.stringify(previous ?? [])) {
+			// A table that failed to load has no element; what the viewer did stays until it loads again
+			if (!this.element || this.seededFor !== this.targetKey || JSON.stringify(sort ?? []) === JSON.stringify(previous ?? [])) {
 				return
 			}
 			const { presetSorting, ...viewSetting } = this.viewSetting
