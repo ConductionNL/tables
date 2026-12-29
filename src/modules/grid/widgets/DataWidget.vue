@@ -78,7 +78,7 @@ import { useTablesStore } from '../../../store/store.js'
 import { useDataStore } from '../../../store/data.js'
 import exportTableMixin from '../../../shared/components/ncTable/mixins/exportTableMixin.js'
 import { presetViewSetting } from '../../../shared/utils/viewSetting.js'
-import { DEFAULT_PAGE_SIZE, fetchRowsPage } from '../../../shared/api/rowsListing.js'
+import { DEFAULT_PAGE_SIZE, rowsListingParams } from '../../../shared/api/rowsListing.js'
 
 /**
  * Shows the rows of one table or view of the application on a grid page, with the
@@ -244,7 +244,7 @@ export default {
 	},
 	methods: {
 		...mapActions(useTablesStore, ['loadContextTable', 'loadContextView', 'setActiveTableId', 'setActiveViewId', 'validateExportAccess']),
-		...mapActions(useDataStore, ['loadColumnsFromBE', 'loadRelationsFromBE']),
+		...mapActions(useDataStore, ['fetchRowPage', 'loadColumnsFromBE', 'loadRelationsFromBE']),
 		/**
 		 * Loads the table or view with its columns, rows and relations.
 		 *
@@ -267,7 +267,7 @@ export default {
 					if (view) {
 						await Promise.all([
 							this.loadColumnsFromBE({ view }),
-							this.loadPage(1),
+							this.loadPage(1, force),
 							this.loadRelationsFromBE({ viewId: view.id, force }),
 						])
 					}
@@ -275,7 +275,7 @@ export default {
 					await this.loadContextTable({ id: this.targetId })
 					await Promise.all([
 						this.loadColumnsFromBE({ view: null, tableId: this.targetId }),
-						this.loadPage(1),
+						this.loadPage(1, force),
 						this.loadRelationsFromBE({ tableId: this.targetId, force }),
 					])
 				}
@@ -294,11 +294,12 @@ export default {
 			}
 		},
 		/**
-		 * Reads one page of rows through the api/2 rows listing, sorted, searched and filtered on the server.
+		 * Reads one page of rows through the store's cache of the api/2 rows listing, sorted, searched and filtered on the server.
 		 *
 		 * @param {number} page the page to read, starting at 1
+		 * @param {boolean} force read from the server even when the store has the page
 		 */
-		async loadPage(page) {
+		async loadPage(page, force = false) {
 			if (!this.target) {
 				return
 			}
@@ -306,25 +307,29 @@ export default {
 			const request = ++this.pageRequest
 			this.pageLoading = true
 			try {
-				const result = await fetchRowsPage(this.target, {
-					page,
-					limit: this.pageSize,
-					sorting: this.viewSetting?.sorting ?? null,
-					search: this.viewSetting?.searchString ?? '',
-					filters: this.viewSetting?.filter ?? [],
+				const result = await this.fetchRowPage({
+					isView: this.isView,
+					elementId: this.targetId,
+					query: rowsListingParams({
+						page,
+						limit: this.pageSize,
+						sorting: this.viewSetting?.sorting ?? null,
+						search: this.viewSetting?.searchString ?? '',
+						filters: this.viewSetting?.filter ?? [],
+					}),
+					force,
 				})
 				if (request !== this.pageRequest || target !== this.targetKey) {
 					return
 				}
-				this.pageRows = result.rows
-				this.page = result.page
-				this.pages = result.pages
-				this.total = result.total
-			} catch (e) {
-				if (request === this.pageRequest) {
-					showError(t('tables', 'Could not load the rows'))
-					throw e
+				if (result === null) {
+					// The store already reported the error
+					throw new Error('The rows could not be read')
 				}
+				this.pageRows = result.results ?? []
+				this.page = result.page ?? page
+				this.pages = result.pages ?? 0
+				this.total = result.total ?? 0
 			} finally {
 				if (request === this.pageRequest) {
 					this.pageLoading = false

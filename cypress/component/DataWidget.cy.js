@@ -24,6 +24,9 @@ function mountWidget(table) {
 		dataStore.loadColumnsFromBE = cy.stub().resolves()
 		dataStore.loadRowsFromBE = cy.stub().resolves()
 		dataStore.loadRelationsFromBE = cy.stub().resolves()
+		// The shared store would answer a page cached by an earlier case
+		dataStore.rowPages = {}
+		dataStore.rowItems = {}
 		cy.wrap(wrapper).as('wrapper')
 		return wrapper.setProps({ target: { type: 'table', id: 40 } })
 	})
@@ -57,7 +60,7 @@ describe('DataWidget', () => {
 		cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', { statusCode: 500, body: {} })
 		cy.get('@wrapper').then(wrapper => {
 			wrapper.vm.viewSetting = { ...wrapper.vm.viewSetting, searchString: 'open' }
-			return wrapper.vm.load()
+			return wrapper.vm.load(true)
 		})
 		cy.get('@wrapper').should(wrapper => {
 			expect(wrapper.vm.loadFailed).to.equal(true)
@@ -101,7 +104,7 @@ describe('DataWidget', () => {
 		cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', req => {
 			req.reply(pageOf(Number(new URL(req.url).searchParams.get('page') ?? 1)))
 		}).as('rowsPage')
-		cy.get('@wrapper').then(wrapper => wrapper.vm.loadPage(1))
+		cy.get('@wrapper').then(wrapper => wrapper.vm.loadPage(1, true))
 		cy.wait('@rowsPage')
 
 		cy.get('[data-cy="dataWidgetPager"]').should('have.length', 1).as('pager')
@@ -115,5 +118,15 @@ describe('DataWidget', () => {
 		cy.wait('@secondPage')
 		cy.get('@pager').should('contain.text', 'Page 2 of 3, 120 rows')
 		cy.get('@pager').find('button[aria-current="page"]').should('have.attr', 'aria-label', 'Page 2')
+	})
+
+	it('answers a page it has read from the store, and reads it again when forced', () => {
+		mountWidget({ id: 40, title: 'Tasks', sort: [] })
+		cy.get('@tablePage.all').should('have.length', 1)
+
+		cy.get('@wrapper').then(wrapper => wrapper.vm.loadPage(1))
+		cy.get('@tablePage.all').should('have.length', 1)
+		cy.get('@wrapper').then(wrapper => wrapper.vm.loadPage(1, true))
+		cy.get('@tablePage.all').should('have.length', 2)
 	})
 })
