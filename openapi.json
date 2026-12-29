@@ -2370,6 +2370,7 @@
                             "string",
                             "text",
                             "enum",
+                            "url",
                             "tabs",
                             "file",
                             "column"

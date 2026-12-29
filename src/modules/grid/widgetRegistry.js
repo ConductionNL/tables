@@ -14,6 +14,9 @@ import ContainerWidget from './widgets/ContainerWidget.vue'
 import ImageWidget from './widgets/ImageWidget.vue'
 import VideoWidget from './widgets/VideoWidget.vue'
 import StagesWidget from './widgets/StagesWidget.vue'
+import DividerWidget from './widgets/DividerWidget.vue'
+import LabelWidget from './widgets/LabelWidget.vue'
+import BannerWidget from './widgets/BannerWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -26,6 +29,9 @@ export const WIDGET_TYPE_CONTAINER = 'container'
 export const WIDGET_TYPE_IMAGE = 'image'
 export const WIDGET_TYPE_VIDEO = 'video'
 export const WIDGET_TYPE_STAGES = 'stages'
+export const WIDGET_TYPE_DIVIDER = 'divider'
+export const WIDGET_TYPE_LABEL = 'label'
+export const WIDGET_TYPE_BANNER = 'banner'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -44,6 +50,9 @@ const widgetComponents = {
 	[WIDGET_TYPE_IMAGE]: ImageWidget,
 	[WIDGET_TYPE_VIDEO]: VideoWidget,
 	[WIDGET_TYPE_STAGES]: StagesWidget,
+	[WIDGET_TYPE_DIVIDER]: DividerWidget,
+	[WIDGET_TYPE_LABEL]: LabelWidget,
+	[WIDGET_TYPE_BANNER]: BannerWidget,
 }
 
 /**
