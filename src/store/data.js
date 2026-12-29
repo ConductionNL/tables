@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { rowsListingParams } from '../shared/api/rowsListing.js'
 import axios from '@nextcloud/axios'
 import { defineStore } from 'pinia'
 import { generateUrl, generateOcsUrl } from '@nextcloud/router'
@@ -29,6 +30,8 @@ const viewCountRefreshTimers = new Map()
  * so the late answer is not stored.
  */
 const rowPageRequests = new Map()
+// Schema reads in flight, by source key
+const schemaRequests = new Map()
 
 /**
  * The cache key of a row source: its collection and id, then the query with its keys sorted.
@@ -64,6 +67,10 @@ export const useDataStore = defineStore('data', {
 		rowPages: {},
 		rowItems: {},
 		rowLinks: {},
+		// Columns of a table or view, by source key
+		schemas: {},
+		// Sources registered under a name, kept across clearState
+		types: {},
 		columns: {},
 		publicToken: null,
 		relations: {},
@@ -104,6 +111,8 @@ export const useDataStore = defineStore('data', {
 			this.rowItems = {}
 			this.rowLinks = {}
 			rowPageRequests.clear()
+			this.schemas = {}
+			schemaRequests.clear()
 			this.publicToken = null
 			this.relations = {}
 			this.relationsLoading = {}
@@ -230,6 +239,7 @@ export const useDataStore = defineStore('data', {
 				return false
 			}
 
+			this.dropSchemas()
 			if (stateId) {
 				this.columns[stateId].push(parseCol(res.data))
 				this.loading[stateId] = false
@@ -249,6 +259,7 @@ export const useDataStore = defineStore('data', {
 				return false
 			}
 
+			this.dropSchemas()
 			const stateId = genStateKey(isView, elementId)
 			if (stateId && this.columns[stateId]) {
 				const col = parseCol(res.data)
@@ -266,6 +277,7 @@ export const useDataStore = defineStore('data', {
 				return false
 			}
 
+			this.dropSchemas()
 			const stateId = genStateKey(isView, elementId)
 			if (stateId && this.columns[stateId]) {
 				const filteredColumns = this.columns[stateId].filter(c => c.id !== id)
@@ -329,6 +341,104 @@ export const useDataStore = defineStore('data', {
 				viewCountRefreshTimers.delete(tableId)
 				useTablesStore().refreshViewsRowsCount({ tableId })
 			}, VIEW_COUNT_REFRESH_DELAY))
+		},
+
+		/**
+		 * One page of rows for the server-paged table view, read through the row page cache.
+		 *
+		 * @param {object} params The source and page
+		 * @param {number} params.tableId The id of the table, when no view is open
+		 * @param {number} params.viewId The id of the view, if one is open
+		 * @param {object} params.request See rowsListingParams
+		 * @param {boolean} params.force Read from the server even when the page is cached
+		 * @return {Promise<object|null>} The page ({ rows, total, page, pages, limit }) or null on an error
+		 */
+		async loadRowsPageFromBE({ tableId, viewId, request, force = false }) {
+			const isView = !!(viewId)
+			const stateId = genStateKey(isView, viewId ?? tableId)
+			this.loading[stateId] = true
+			try {
+				const query = rowsListingParams(request)
+				const page = await this.fetchRowPage({ isView, elementId: viewId ?? tableId, query, force })
+				if (page === null) {
+					return null
+				}
+				this.rows[stateId] = page.results ?? []
+				return {
+					rows: this.rows[stateId],
+					total: page.total ?? 0,
+					page: page.page ?? 1,
+					pages: page.pages ?? 0,
+					limit: page.limit ?? query.limit,
+				}
+			} finally {
+				this.loading[stateId] = false
+			}
+		},
+
+		/**
+		 * Registers a table or view under a name, so consumers ask for the name instead of the ids.
+		 *
+		 * @param {string} name The name consumers use
+		 * @param {object} source The source
+		 * @param {boolean} source.isView Whether the source is a view
+		 * @param {number} source.elementId The id of the table or view
+		 */
+		registerType(name, { isView, elementId }) {
+			this.types[name] = { isView: !!isView, elementId }
+		},
+
+		/**
+		 * The columns of a table or view, from the cache when they were read before.
+		 * Two calls while the read runs share it.
+		 *
+		 * @param {object} params The source, by registered name or by ids
+		 * @param {string} [params.type] A name given to registerType
+		 * @param {boolean} [params.isView] Whether the source is a view
+		 * @param {number} [params.elementId] The id of the table or view
+		 * @param {boolean} [params.force] Read from the server even when the columns are cached
+		 * @return {Promise<Array|null>} The parsed columns, or null on an error or an unknown name
+		 */
+		async fetchSchema({ type = null, isView = false, elementId = null, force = false }) {
+			const source = type !== null ? this.types[type] : { isView: !!isView, elementId }
+			if (!source || source.elementId === null || source.elementId === undefined) {
+				return null
+			}
+			const key = (source.isView ? 'views' : 'tables') + '/' + source.elementId
+			if (!force && this.schemas[key]) {
+				return this.schemas[key]
+			}
+			if (!force && schemaRequests.has(key)) {
+				return schemaRequests.get(key)
+			}
+			const request = axios.get(generateOcsUrl('/apps/tables/api/2/columns/' + (source.isView ? 'view' : 'table') + '/' + source.elementId))
+				.then(res => {
+					const columns = (res.data.ocs.data ?? []).map(col => parseCol(col))
+					if (schemaRequests.get(key) === request) {
+						this.schemas[key] = columns
+					}
+					return columns
+				})
+				.catch(e => {
+					displayError(e, t('tables', 'Could not load columns.'))
+					return null
+				})
+				.finally(() => {
+					if (schemaRequests.get(key) === request) {
+						schemaRequests.delete(key)
+					}
+				})
+			schemaRequests.set(key, request)
+			return request
+		},
+
+		/**
+		 * Drops every cached schema, also those still being read. A column change can reach
+		 * the views of its table, and a view's table is not always known here.
+		 */
+		dropSchemas() {
+			this.schemas = {}
+			schemaRequests.clear()
 		},
 
 		/**
@@ -401,6 +511,46 @@ export const useDataStore = defineStore('data', {
 				displayError(e, t('tables', 'Could not load row.'))
 				return null
 			}
+		},
+
+		/**
+		 * Reads the rows that the relation cells of some rows point at, through the row cache.
+		 * A row read before, or brought by a page, costs no request.
+		 *
+		 * @param {object} params The rows and their columns
+		 * @param {Array} params.rows Rows in the cells shape ({ id, data: [{ columnId, value }] })
+		 * @param {Array} params.columns The columns of those rows, as fetchSchema answers them
+		 * @return {Promise<object>} By relation column id, then by referenced row id, the row or null
+		 */
+		async resolveReferences({ rows, columns }) {
+			const targets = {}
+			for (const column of columns ?? []) {
+				const settings = column.customSettings ?? {}
+				if (column.type === 'relation' && settings.targetId && ['table', 'view'].includes(settings.relationType)) {
+					targets[column.id] = { isView: settings.relationType === 'view', elementId: Number(settings.targetId) }
+				}
+			}
+			const resolved = {}
+			const reads = []
+			for (const row of rows ?? []) {
+				for (const cell of row.data ?? []) {
+					const target = targets[cell.columnId]
+					const rowId = Number(cell.value)
+					if (!target || cell.value === null || cell.value === '' || !Number.isInteger(rowId)) {
+						continue
+					}
+					resolved[cell.columnId] = resolved[cell.columnId] ?? {}
+					if (rowId in resolved[cell.columnId]) {
+						continue
+					}
+					resolved[cell.columnId][rowId] = null
+					reads.push(this.fetchRowItem({ ...target, rowId }).then(found => {
+						resolved[cell.columnId][rowId] = found
+					}))
+				}
+			}
+			await Promise.all(reads)
+			return resolved
 		},
 
 		/**

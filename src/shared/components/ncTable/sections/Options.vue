@@ -60,7 +60,12 @@
 
 			<div v-if="selectedRows.length > 0" class="selected-rows-option">
 				<div style="padding: 10px; color: var(--color-text-maxcontrast);">
-					{{ n('tables', '%n selected row', '%n selected rows', selectedRows.length, {}) }}
+					<template v-if="config.showPagination === false">
+						{{ n('tables', '%n selected row on this page', '%n selected rows on this page', selectedRows.length, {}) }}
+					</template>
+					<template v-else>
+						{{ n('tables', '%n selected row', '%n selected rows', selectedRows.length, {}) }}
+					</template>
 				</div>
 				<NcActions type="secondary" :force-name="true" :inline="showFullOptions ? 2 : 0">
 					<NcActionButton close-after-click data-cy="exportSelectedBtn" @click="exportSelected">
