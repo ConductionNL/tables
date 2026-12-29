@@ -66,7 +66,7 @@
 					<template #actions>
 						<NcActionButton :aria-label="t('tables', 'Create application')" icon="icon-add" data-cy="createContextIcon"
 							@click.prevent="createContext" />
-						<NcActionButton :aria-label="t('tables', 'Import an application')" icon="icon-upload" data-cy="importApplicationFileIcon"
+						<NcActionButton :aria-label="t('tables', 'Import an application')" icon="icon-upload" data-cy="importApplicationFileIcon" :close-after-click="true"
 							@click.prevent="importApplicationFile">
 							{{ t('tables', 'Import an application') }}
 						</NcActionButton>

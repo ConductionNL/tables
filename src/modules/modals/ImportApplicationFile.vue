@@ -182,6 +182,10 @@ export default {
 	flex-direction: column;
 	gap: calc(var(--default-grid-baseline) * 4);
 
+	input[type='file'] {
+		max-width: 100%;
+	}
+
 	&__templates li {
 		display: flex;
 		align-items: center;
@@ -189,6 +193,10 @@ export default {
 		gap: calc(var(--default-grid-baseline) * 2);
 		padding-block: calc(var(--default-grid-baseline) * 2);
 		border-bottom: 1px solid var(--color-border);
+
+		button {
+			flex-shrink: 0;
+		}
 	}
 }
 </style>
