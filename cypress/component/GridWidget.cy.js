@@ -31,6 +31,9 @@ function stubData() {
 	cy.intercept('GET', '**/apps/tables/api/1/views/50/columns', columns).as('viewColumns')
 	cy.intercept('GET', '**/apps/tables/row/view/50', rows).as('viewRows')
 	cy.intercept('GET', '**/apps/tables/api/1/views/50/relations', {})
+	// The widget reads its rows one page at a time through the api/2 rows listing
+	cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', { ocs: { data: { results: rows, total: rows.length, page: 1, pages: 1, limit: 25 } } }).as('tablePage')
+	cy.intercept('GET', '**/apps/tables/api/2/views/50/rows*', { ocs: { data: { results: rows, total: rows.length, page: 1, pages: 1, limit: 25 } } }).as('viewPage')
 	cy.then(() => {
 		const store = useTablesStore()
 		store.tables = [{ ...table }]
@@ -137,7 +140,7 @@ describe('GridWidget', () => {
 		cy.get('@wrapper').then(wrapper => wrapper.setProps({ editable: false }))
 		cy.get('[data-cy="gridWidget"] table').should('contain.text', 'Write the plan')
 		cy.get('@tableColumns.all').should('have.length', 1)
-		cy.get('@tableRows.all').should('have.length', 1)
+		cy.get('@tablePage.all').should('have.length', 1)
 	})
 
 	it('starts a view in its saved sorting, reloads it when the view changes and starts over on another target', () => {
@@ -153,7 +156,7 @@ describe('GridWidget', () => {
 			const store = useTablesStore()
 			store.views = store.views.map(item => item.id === 50 ? { ...item, filter: [[{ columnId: 1, operator: 'contains', value: 'plan' }]] } : item)
 		})
-		cy.get('@viewRows.all').should('have.length', 2)
+		cy.get('@viewPage.all').should('have.length', 2)
 		cy.get('@viewColumns.all').should('have.length', 2)
 
 		cy.get('@wrapper').then(wrapper => wrapper.setProps({ widget: { ...wrapper.props('widget'), nodeRelId: 4 } }))
