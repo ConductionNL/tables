@@ -146,8 +146,9 @@ class TableSchemaService {
 		[$title, $description] = $this->titleAndDescription($table, $schema, $parsed);
 		$this->assertUsableTitle($title);
 		$changes = $this->columnChanges($table, $parsed, $userId);
-		$formats = $this->formatPackService->previewDefinitions($parsed->formatDefinitions, Format::SOURCE_CUSTOM);
 		$isAdmin = $this->groupManager->isAdmin($userId);
+		// counting reads values in tables the caller may not see, and only an administrator's import changes formats
+		$formats = $this->formatPackService->previewDefinitions($parsed->formatDefinitions, Format::SOURCE_CUSTOM, $isAdmin);
 		$plan = $this->formatPlan($parsed, $formats, [], $isAdmin);
 
 		return [
@@ -321,7 +322,8 @@ class TableSchemaService {
 	/**
 	 * The resolutions for the format definitions of the schema, and the definitions to install.
 	 * Only administrators install formats: for anyone else a missing format stays missing and
-	 * an installed one is kept. Also what the import says about the formats.
+	 * an installed one is kept. Also what the import says about the formats. Stored values are
+	 * only counted for the conflicts an administrator still has to choose for.
 	 *
 	 * @param array<string, string> $resolutions
 	 * @return array{0: array<string, string>, 1: list<string>, 2: array<string, PackFormat>} the resolutions, the warnings and the definitions to install
@@ -330,14 +332,20 @@ class TableSchemaService {
 	 * @throws InternalError
 	 */
 	private function resolveFormats(ParsedTableSchema $parsed, array $resolutions, string $userId): array {
+		$isAdmin = $this->groupManager->isAdmin($userId);
 		try {
-			$items = $this->formatPackService->previewDefinitions($parsed->formatDefinitions, Format::SOURCE_CUSTOM);
+			$items = $this->formatPackService->previewDefinitions($parsed->formatDefinitions, Format::SOURCE_CUSTOM, false);
+			$plan = $this->formatPlan($parsed, $items, $resolutions, $isAdmin);
+			if ($plan['unresolved'] !== []) {
+				// only an administrator has unresolved formats, and sees what replacing them does
+				$unresolvedNames = array_column($plan['unresolved'], 'technicalName');
+				throw new FormatImportConflictError($this->formatPackService->previewDefinitions(
+					array_intersect_key($parsed->formatDefinitions, array_flip($unresolvedNames)),
+					Format::SOURCE_CUSTOM,
+				));
+			}
 		} catch (Exception $e) {
 			throw new InternalError($e->getMessage(), 0, $e);
-		}
-		$plan = $this->formatPlan($parsed, $items, $resolutions, $this->groupManager->isAdmin($userId));
-		if ($plan['unresolved'] !== []) {
-			throw new FormatImportConflictError($plan['unresolved']);
 		}
 		return [$plan['resolutions'], $plan['warnings'], $plan['definitions']];
 	}
