@@ -112,19 +112,25 @@ class FormatPackService {
 	 * What installing the definitions with the source would do to each of them. A definition is
 	 * an update when the installed format has the same source and an older version.
 	 *
+	 * Counting the impact reads the stored values of every column that uses a changing format,
+	 * in every table. Without it, columnsCount and failingValuesCount are null.
+	 *
 	 * @param array<string, PackFormat> $definitions
+	 * @param bool $countImpact whether to count the columns and the stored values a change affects
 	 * @return list<TablesFormatPackItem>
 	 * @throws Exception
 	 * @throws InternalError
 	 */
-	public function previewDefinitions(array $definitions, string $source): array {
+	public function previewDefinitions(array $definitions, string $source, bool $countImpact = true): array {
 		$installedFormats = $this->installedFormatsByName();
 		$items = [];
 		foreach ($definitions as $packFormat) {
 			$installed = $installedFormats[$packFormat->technicalName] ?? null;
 			$status = $this->statusOf($source, $packFormat, $installed);
-			$impact = ['columnsCount' => 0, 'failingValuesCount' => 0];
-			if ($installed !== null && $installed->getType() === $packFormat->type && in_array($status, [self::STATUS_UPDATE, self::STATUS_CONFLICT], true)) {
+			$impact = $countImpact
+				? ['columnsCount' => 0, 'failingValuesCount' => 0, 'failingValuesCapped' => false]
+				: ['columnsCount' => null, 'failingValuesCount' => null, 'failingValuesCapped' => false];
+			if ($countImpact && $installed !== null && $installed->getType() === $packFormat->type && in_array($status, [self::STATUS_UPDATE, self::STATUS_CONFLICT], true)) {
 				$impact = $this->formatValueValidator->previewFormatChange($this->replacementOf($installed, $packFormat, $source));
 			}
 			$items[] = [
@@ -136,6 +142,7 @@ class FormatPackService {
 				'installedSource' => $installed?->getSource(),
 				'columnsCount' => $impact['columnsCount'],
 				'failingValuesCount' => $impact['failingValuesCount'],
+				'failingValuesCapped' => $impact['failingValuesCapped'],
 			];
 		}
 		return $items;
@@ -177,13 +184,11 @@ class FormatPackService {
 				throw $this->badRequest($this->l->t('The resolution for %1$s has to be keep or replace.', [(string)$technicalName]));
 			}
 		}
-		$preview = $this->previewDefinitions($definitions, $source);
-		$unresolved = array_values(array_filter(
-			$preview,
-			static fn (array $item): bool => in_array($item['status'], [self::STATUS_UPDATE, self::STATUS_CONFLICT], true) && !isset($resolutions[$item['technicalName']]),
-		));
-		if ($unresolved !== []) {
-			throw new FormatImportConflictError($unresolved);
+		$isUnresolved = static fn (array $item): bool => in_array($item['status'], [self::STATUS_UPDATE, self::STATUS_CONFLICT], true) && !isset($resolutions[$item['technicalName']]);
+		$preview = $this->previewDefinitions($definitions, $source, false);
+		$unresolvedNames = array_column(array_filter($preview, $isUnresolved), 'technicalName');
+		if ($unresolvedNames !== []) {
+			throw new FormatImportConflictError($this->previewDefinitions(array_intersect_key($definitions, array_flip($unresolvedNames)), $source));
 		}
 
 		$installedFormats = $this->installedFormatsByName();

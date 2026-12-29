@@ -57,7 +57,7 @@ class FormatPackServiceTest extends TestCase {
 		);
 		$columnMapper->expects($this->never())->method('findAllUsingFormat');
 		$validator = $this->createMock(FormatValueValidator::class);
-		$validator->method('previewFormatChange')->willReturn(['columnsCount' => 2, 'failingValuesCount' => 5]);
+		$validator->method('previewFormatChange')->willReturn(['columnsCount' => 2, 'failingValuesCount' => FormatValueValidator::PREVIEW_FAILING_VALUES_CAP, 'failingValuesCapped' => true]);
 		$timeFactory = $this->createMock(ITimeFactory::class);
 		$timeFactory->method('getDateTime')->willReturnCallback(static fn (): DateTime => new DateTime('2026-10-21 10:00:00'));
 
@@ -109,8 +109,10 @@ class FormatPackServiceTest extends TestCase {
 		$items = array_column($this->service->preview(self::pack()), null, 'technicalName');
 
 		$this->assertSame(2, $items['xx.newer']['columnsCount']);
-		$this->assertSame(5, $items['xx.newer']['failingValuesCount']);
+		$this->assertSame(FormatValueValidator::PREVIEW_FAILING_VALUES_CAP, $items['xx.newer']['failingValuesCount']);
+		$this->assertTrue($items['xx.newer']['failingValuesCapped']);
 		$this->assertSame(0, $items['xx.new']['columnsCount']);
+		$this->assertFalse($items['xx.new']['failingValuesCapped']);
 	}
 
 	public function testCreatesTheFormatsOfThePackWithItsSource(): void {

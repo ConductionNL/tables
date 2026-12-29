@@ -54,6 +54,7 @@ class FormatPackControllerTest extends TestCase {
 		$conflict = [
 			'technicalName' => 'nl.bsn', 'label' => 'BSN', 'status' => 'conflict', 'version' => '1.0.0',
 			'installedVersion' => '1.0.0', 'installedSource' => 'custom', 'columnsCount' => 2, 'failingValuesCount' => 1,
+			'failingValuesCapped' => false,
 		];
 		$this->packService->method('import')->willThrowException(new FormatImportConflictError([$conflict]));
 
