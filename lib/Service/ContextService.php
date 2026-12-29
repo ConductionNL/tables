@@ -1063,7 +1063,7 @@ class ContextService {
 	 * Inserts an exported application with its node relations, pages, page contents and menu,
 	 * or a menu that opens its start page when it brings no item of one.
 	 *
-	 * @param list<array{oldRelId: int|string|null, nodeType: int, nodeId: int, permissions: int}> $nodes
+	 * @param list<array{oldRelId: int|string|null, nodeType: int, nodeId: int, permissions: int, slug: ?string}> $nodes
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids
 	 * @throws Exception
 	 */
@@ -1072,53 +1072,21 @@ class ContextService {
 		$newContext->setName($context['name'] ?? '');
 		$newContext->setIcon($context['iconName'] ?? '');
 		$newContext->setDescription($context['description'] ?? '');
-<<<<<<< HEAD
 		$newContext->setOwnerId($ownerId);
 		$newContext->setOwnerType(Application::OWNER_TYPE_USER);
-		$this->contextMapper->insert($newContext);
-=======
-		$newContext->setOwnerId($table->getOwnership() ?? '');
-		$newContext->setOwnerType($context['ownerType'] ?? 0);
 		$this->insertContext($newContext, $this->importableApplicationSlug($context['slug'] ?? null));
->>>>>>> origin/feat/3094/1-technical-names
 
 		$nodeRelMap = [];
-<<<<<<< HEAD
 		$relIdsByNode = [];
+		$takenNodeSlugs = [];
+		$requestedSlugs = self::requestedSlugs($nodes);
 		foreach ($nodes as $node) {
-			$contextNodeRel = $this->addNodeToContext($newContext, $node['nodeId'], $node['nodeType'], $node['permissions']);
+			$slug = self::availableNodeSlug($node['slug'], $takenNodeSlugs);
+			$contextNodeRel = $this->addNodeToContext($newContext, $node['nodeId'], $node['nodeType'], $node['permissions'], $slug, $requestedSlugs, $takenNodeSlugs);
+			$takenNodeSlugs[(string)$contextNodeRel->getSlug()] = true;
 			$relIdsByNode[$node['nodeType']][$node['nodeId']] = $contextNodeRel->getId();
 			if ($node['oldRelId'] !== null) {
 				$nodeRelMap[$node['oldRelId']] = $contextNodeRel;
-=======
-		// the relations of the table being imported, the only node a widget source can keep
-		$sourceRelMap = [];
-		if (!empty($context['nodes'])) {
-			$takenNodeSlugs = [];
-			$requestedSlugs = self::requestedSlugs($context['nodes']);
-			foreach ($context['nodes'] as $nodeArr) {
-				$nodeType = (int)($nodeArr['node_type'] ?? $nodeArr['nodeType'] ?? 0);
-				$slug = self::availableNodeSlug($nodeArr['slug'] ?? null, $takenNodeSlugs)
-					?? self::uniqueSlug(self::defaultNodeSlug($nodeType, $table->getId()), $takenNodeSlugs + $requestedSlugs);
-				$takenNodeSlugs[$slug] = true;
-
-				$contextNodeRel = new ContextNodeRelation();
-				$contextNodeRel->setContextId($newContext->getId());
-				$contextNodeRel->setNodeId($table->getId());
-				$contextNodeRel->setNodeType($nodeType);
-				$contextNodeRel->setPermissions($nodeArr['permissions'] ?? 0);
-				$contextNodeRel->setSlug($slug);
-				$contextNodeRel = $this->contextNodeRelMapper->insert($contextNodeRel);
-				$oldRelId = self::importedKey($nodeArr['id'] ?? null);
-				if ($oldRelId === null) {
-					continue;
-				}
-				$nodeRelMap[$oldRelId] = $contextNodeRel;
-				$oldNodeId = $nodeArr['node_id'] ?? $nodeArr['nodeId'] ?? null;
-				if (is_numeric($nodeType) && (int)$nodeType === Application::NODE_TYPE_TABLE && is_numeric($oldNodeId) && (int)$oldNodeId === $tableOldId) {
-					$sourceRelMap[$oldRelId] = $contextNodeRel;
-				}
->>>>>>> origin/feat/3094/1-technical-names
 			}
 		}
 
@@ -1254,7 +1222,7 @@ class ContextService {
 	 * @param array<array-key, mixed> $nodeArr
 	 * @param array<int, int> $tableIds new table ids by exported id
 	 * @param array<int, int> $viewIds new view ids by exported id
-	 * @return array{oldRelId: int|string|null, nodeType: int, nodeId: int}|null
+	 * @return array{oldRelId: int|string|null, nodeType: int, nodeId: int, slug: ?string}|null
 	 */
 	private static function importedNode(array $nodeArr, array $tableIds, array $viewIds): ?array {
 		$nodeType = $nodeArr['node_type'] ?? $nodeArr['nodeType'] ?? null;
@@ -1274,6 +1242,7 @@ class ContextService {
 			'oldRelId' => self::importedKey($nodeArr['id'] ?? null),
 			'nodeType' => $nodeType,
 			'nodeId' => $nodeId,
+			'slug' => is_string($nodeArr['slug'] ?? null) ? $nodeArr['slug'] : null,
 		];
 	}
 
@@ -2235,7 +2204,6 @@ class ContextService {
 		}
 
 		$resolvedNodes = [];
-<<<<<<< HEAD
 		$nodeIds = [];
 		foreach ($schemeNodes['resolved'] as $node) {
 			$id = $node['id'] ?? $addedIds[$node['kind']][$node['uuid']];
@@ -2243,12 +2211,13 @@ class ContextService {
 			$resolvedNodes[] = [
 				'id' => $id,
 				'type' => $node['type'],
-			] + ($node['permissions'] === null ? [] : ['permissions' => $node['permissions']]);
+			] + ($node['permissions'] === null ? [] : ['permissions' => $node['permissions']])
+				+ (is_string($nodes[$node['index']]['slug'] ?? null) ? ['slug' => $nodes[$node['index']]['slug']] : []);
 		}
 
-		// the application stays locked by update() until the caller's transaction ends, so
+		// the application stays locked by updateAndLog() until the caller's transaction ends, so
 		// the pages are written in order with a delete of the application
-		$context = $this->update($contextId, $userId, $name, $iconName, $description, $resolvedNodes);
+		$context = $this->updateAndLog($contextId, $userId, $name, $iconName, $description, $resolvedNodes, null, true);
 		if ($pages === null && $menu === null) {
 			return ['context' => $context, 'menuSkipped' => []];
 		}
@@ -2282,27 +2251,6 @@ class ContextService {
 		}
 
 		return ['context' => $pages !== null ? $this->contextMapper->findById($contextId, $userId) : $context, 'menuSkipped' => $menuSkipped];
-=======
-		foreach ($nodes as $node) {
-			if ($node['node_type'] === Application::NODE_TYPE_TABLE) {
-				$nodeId = $this->tableMapper->findByUuid($node['node_uuid'])->getId();
-			} elseif ($node['node_type'] === Application::NODE_TYPE_VIEW) {
-				$nodeId = $this->viewMapper->findByUuid($node['node_uuid'])->getId();
-			} else {
-				continue;
-			}
-			$resolvedNode = [
-				'id' => $nodeId,
-				'type' => $node['node_type'],
-				'permissions' => $node['permissions'],
-			];
-			if (is_string($node['slug'] ?? null)) {
-				$resolvedNode['slug'] = $node['slug'];
-			}
-			$resolvedNodes[] = $resolvedNode;
-		}
-
-		return $this->updateAndLog($contextId, $userId, $name, $iconName, $description, $resolvedNodes, null, true);
 	}
 
 	/**
@@ -2339,6 +2287,5 @@ class ContextService {
 			$importableNodes[] = $node;
 		}
 		return $importableNodes;
->>>>>>> origin/feat/3094/1-technical-names
 	}
 }
