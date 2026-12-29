@@ -911,7 +911,7 @@ export type paths = {
         };
         /**
          * [api v2] Export an application as a manifest
-         * @description The manifest names tables and pages by slug and columns and views by technical name, carries its format version and validates against the manifest JSON Schema. It holds only the tables and views the requesting person may read.
+         * @description The manifest names tables and pages by slug and columns and views by technical name, carries its format version and validates against the manifest JSON Schema. It holds only the tables and views the requesting person may read. The rows of the tables named in `rows` go along under `rows`, keyed by row uuid, with relation cells naming their target row by uuid; only rows the requesting person may read.
          */
         readonly get: operations["manifest-export"];
         readonly put?: never;
@@ -8222,7 +8222,10 @@ export interface operations {
     };
     readonly "manifest-export": {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                /** @description slugs of the application's tables whose rows go along */
+                readonly "rows[]"?: readonly string[];
+            };
             readonly header: {
                 /** @description Required to be true for the API request to pass */
                 readonly "OCS-APIRequest": boolean;
@@ -8246,6 +8249,22 @@ export interface operations {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: {
                                 readonly [key: string]: Record<string, never>;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Rows were asked for a table the manifest does not carry */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
                             };
                         };
                     };

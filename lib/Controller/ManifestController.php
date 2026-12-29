@@ -42,21 +42,27 @@ class ManifestController extends AOCSController {
 	 *
 	 * The manifest names tables and pages by slug and columns and views by technical
 	 * name, carries its format version and validates against the manifest JSON Schema.
-	 * It holds only the tables and views the requesting person may read.
+	 * It holds only the tables and views the requesting person may read. The rows of the
+	 * tables named in `rows` go along under `rows`, keyed by row uuid, with relation cells
+	 * naming their target row by uuid; only rows the requesting person may read.
 	 *
 	 * @param int $contextId ID of the application
+	 * @param list<string> $rows slugs of the application's tables whose rows go along
 	 *
-	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: the manifest of the application
+	 * 400: Rows were asked for a table the manifest does not carry
 	 * 403: No permissions
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function export(int $contextId): DataResponse {
+	public function export(int $contextId, array $rows = []): DataResponse {
 		try {
-			return new DataResponse($this->manifestService->export($contextId, $this->userId));
+			return new DataResponse($this->manifestService->export($contextId, $this->userId, array_values(array_map('strval', $rows))));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (DoesNotExistException $e) {

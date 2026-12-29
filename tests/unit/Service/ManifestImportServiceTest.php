@@ -30,6 +30,9 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class ManifestImportServiceTest extends TestCase {
+	private \OCA\Tables\Service\RowService&MockObject $rowService;
+	private \OCA\Tables\Db\RowSleeveMapper&MockObject $rowSleeveMapper;
+	private \OCA\Tables\Service\PermissionsService&MockObject $permissionsService;
 	private const FIXTURE = __DIR__ . '/../res/manifest/example-application.json';
 
 	private ManifestService&MockObject $manifestService;
@@ -57,7 +60,11 @@ class ManifestImportServiceTest extends TestCase {
 		$this->viewService = $this->createMock(ViewService::class);
 		$this->pageService = $this->createMock(PageService::class);
 		$this->menuService = $this->createMock(MenuService::class);
-		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
+		$this->rowService = $this->createMock(\OCA\Tables\Service\RowService::class);
+		$this->rowSleeveMapper = $this->createMock(\OCA\Tables\Db\RowSleeveMapper::class);
+		$this->permissionsService = $this->createMock(\OCA\Tables\Service\PermissionsService::class);
+		$this->permissionsService->method('canCreateRowsById')->willReturnCallback(static fn (int $type, int $id, string $userId): bool => $userId !== 'reader');
+		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService);
 	}
 
 	public function testImportingTheSameManifestKeepsEverything(): void {
@@ -116,7 +123,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willThrowException(new PermissionError('no'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService);
 		$this->tableService->expects($this->never())->method('create');
 
 		foreach (['preview', 'import'] as $method) {
@@ -382,7 +389,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->with(9, 'alice')->willThrowException(new \RuntimeException('boom'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService);
 		$this->contextService->expects($this->once())->method('delete')->with(9, 'alice');
 
 		$this->expectException(\RuntimeException::class);
@@ -414,7 +421,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willReturn(['manifest' => $current, 'ids' => self::IDS]);
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService);
 		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
 
 		$this->assertSame([['table' => 'projects', 'column' => 'open_link', 'target' => 'projects/open_projects']], $service->preview(1, $incoming, 'alice', true)['breaks']);
@@ -433,6 +440,67 @@ class ManifestImportServiceTest extends TestCase {
 		$service->import(1, $incoming, 'alice', true);
 
 		$this->assertSame([['page' => 'home'], ['table' => 'projects']], array_column($menu, 'target'));
+	}
+
+	public function testRowsMissingByUuidAreInsertedWithTheirUuidAndKnownRowsAreLeftAlone(): void {
+		$incoming = $this->example;
+		$known = '01890a5d-ac96-774b-bcce-b302099a8001';
+		$first = '01890a5d-ac96-774b-bcce-b302099a8002';
+		$second = '01890a5d-ac96-774b-bcce-b302099a8003';
+		$gone = '01890a5d-ac96-774b-bcce-b302099a8009';
+		$incoming['tables'][0]['columns'][] = ['technicalName' => 'follows', 'title' => 'Follows', 'type' => 'relation', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => [], 'relation' => ['type' => 'table', 'target' => ['table' => 'projects'], 'labelColumn' => 'name']];
+		$incoming['rows'] = ['projects' => [
+			['uuid' => $known, 'cells' => ['name' => 'Changed elsewhere']],
+			['uuid' => $second, 'cells' => ['name' => 'Gemini', 'follows' => $first, 'client' => $gone]],
+			['uuid' => $first, 'cells' => ['name' => 'Apollo', 'budget' => 12.5, 'follows' => $known]],
+		]];
+		$this->columnService->method('create')->willReturn((new \OCA\Tables\Db\Column()));
+		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(function (string $uuid) use ($known) {
+			if ($uuid !== $known) {
+				throw new \OCP\AppFramework\Db\DoesNotExistException('none');
+			}
+			$sleeve = new \OCA\Tables\Db\RowSleeve();
+			$sleeve->setId(50);
+			return $sleeve;
+		});
+		$inserted = [];
+		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(function (\OCA\Tables\Db\RowSleeve $sleeve, ?string $uuid) use (&$inserted) {
+			$inserted[] = [$sleeve->getTableId(), $sleeve->getCreatedBy(), $uuid];
+			$sleeve->setId(60 + count($inserted));
+			return $sleeve;
+		});
+		$this->rowService->expects($this->never())->method('create');
+		$updates = [];
+		$this->rowService->method('updateSet')->willReturnCallback(function (int $id, ?int $viewId, \OCA\Tables\Model\RowObjectInput $input, string $userId, ?int $tableId) use (&$updates) {
+			$updates[$id] = [$input->values, $tableId];
+			return new \OCA\Tables\Db\Row2();
+		});
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame([[100, 'alice', $second], [100, 'alice', $first]], $inserted);
+		$this->assertSame([61 => [['name' => 'Gemini', 'follows' => 62], 100], 62 => [['name' => 'Apollo', 'budget' => 12.5, 'follows' => 50], 100]], $updates);
+		$this->assertSame(['inserted' => 2, 'kept' => 1, 'unresolved' => [['table' => 'projects', 'row' => $second, 'column' => 'client', 'target' => $gone]]], $result['rows']);
+	}
+
+	public function testAReaderCannotImportRows(): void {
+		$incoming = $this->example;
+		$incoming['rows'] = ['projects' => [['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'x']]]];
+		$this->rowSleeveMapper->expects($this->never())->method('insertImported');
+		$this->db->expects($this->once())->method('rollBack');
+
+		$this->expectException(\OCA\Tables\Errors\PermissionError::class);
+		$this->service->import(1, $incoming, 'reader');
+	}
+
+	public function testRowsForATableTheManifestDoesNotCarryAreABadRequest(): void {
+		$incoming = $this->example;
+		$incoming['rows'] = ['clients-contacts' => [['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => []]]];
+		$this->rowService->expects($this->never())->method('create');
+		$this->db->expects($this->once())->method('rollBack');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->import(1, $incoming, 'alice');
 	}
 
 	public function testAReorderedMenuPlansAPositionChange(): void {
