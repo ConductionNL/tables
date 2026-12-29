@@ -5,6 +5,9 @@ name: app upgrade mysql
 on:
   pull_request:
     branches: main
+  push:
+    branches:
+      - ci/proto-3464-upgrade-run-no-migration
 
 permissions:
   contents: read
