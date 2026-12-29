@@ -105,6 +105,15 @@ describe('AddWidget', () => {
 		})
 	})
 
+	it('sends only the settings the type of a configured widget knows', () => {
+		mountDialog({ editingWidget: { key: 'w1', id: 1, type: 'header', title: 'Hi', settings: { heading: 'Old', retired: 'x' }, nodeRelId: null } })
+
+		cy.get('[data-cy="addWidgetSubmit"]').click()
+		cy.get('@wrapper').then(wrapper => {
+			expect(wrapper.emitted('submit')[0][0].settings).to.deep.equal({ heading: 'Old', textAlign: 'start' })
+		})
+	})
+
 	it('asks for a table or view of the application for a data widget', () => {
 		mountDialog({ editingWidget: { key: 'w2', id: 2, type: 'data', title: '', settings: {}, nodeRelId: null } })
 

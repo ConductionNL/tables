@@ -11,11 +11,13 @@ export { defaultSettings }
 /**
  * The state of the add and edit widget dialog.
  *
- * @param {Array<object>} widgetTypes The widget types listing
+ * @param {Array<object>|function(): Array<object>} widgetTypes The widget types listing, or a getter
+ *   for a listing that loads later, such as the one in the store
  * @return {object} The reactive form with setType, prefill and toWidget
  */
 export function useWidgetForm(widgetTypes) {
-	const typeOf = type => widgetTypes.find(entry => entry.type === type)
+	const listing = () => (typeof widgetTypes === 'function' ? widgetTypes() : widgetTypes) ?? []
+	const typeOf = type => listing().find(entry => entry.type === type)
 
 	const form = reactive({
 		type: null,
@@ -54,12 +56,12 @@ export function useWidgetForm(widgetTypes) {
 		},
 
 		/**
-		 * The widget as the page routes take it.
+		 * The widget as the page routes take it, as a copy the form no longer touches.
 		 *
 		 * @return {{type: string, title: string, source: object|null, settings: object}} The widget
 		 */
 		toWidget() {
-			return { type: form.type, title: form.title, source: form.source, settings: { ...form.settings } }
+			return { type: form.type, title: form.title, source: form.source, settings: JSON.parse(JSON.stringify(form.settings)) }
 		},
 	})
 	return form
