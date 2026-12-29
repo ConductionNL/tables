@@ -1,0 +1,14 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": {
+      "rowId": 4,
+      "userId": "editor",
+      "expiresAt": "2026-12-29T15:38:38+00:00"
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "failure",
+      "statuscode": 423,
+      "message": ""
+    },
+    "data": {
+      "message": "The row is locked by admin.",
+      "lock": {
+        "rowId": 6,
+        "userId": "admin",
+        "expiresAt": "2026-12-29T15:35:55+00:00"
+      }
+    }
+  }
+}

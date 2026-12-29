@@ -1,0 +1,38 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": {
+      "id": 4,
+      "uuid": "01a2c266-a317-76ec-b927-bcef5c8110e2",
+      "tableId": 1,
+      "createdBy": "admin",
+      "createdAt": "2026-12-29 15:23:56",
+      "lastEditBy": "admin",
+      "lastEditAt": "2026-12-29 15:23:56",
+      "data": [
+        {
+          "columnId": 1,
+          "value": "Add more actions"
+        },
+        {
+          "columnId": 2,
+          "value": "I guess we need more actions in here..."
+        }
+      ],
+      "dataByAlias": {
+        "task": {
+          "columnId": 1,
+          "value": "Add more actions"
+        },
+        "column_2": {
+          "columnId": 2,
+          "value": "I guess we need more actions in here..."
+        }
+      }
+    }
+  }
+}

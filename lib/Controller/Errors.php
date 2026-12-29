@@ -13,6 +13,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
 
@@ -21,6 +22,9 @@ trait Errors {
 	protected function handleError(Closure $callback): DataResponse {
 		try {
 			return new DataResponse($callback());
+		} catch (RowLockedError $e) {
+			$this->logger->info('A locked row was encountered: ' . $e->getMessage(), ['exception' => $e]);
+			return new DataResponse(['message' => $e->getMessage(), 'lock' => $e->lock->jsonSerialize()], Http::STATUS_LOCKED);
 		} catch (BadRequestError $e) {
 			$this->logger->warning('An bad request was encountered: ' . $e->getMessage(), ['exception' => $e]);
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);

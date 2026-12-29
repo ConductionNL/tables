@@ -142,6 +142,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			new RowObjectInputConverter($instanceTimezone, $this->serializer),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(SearchIndexService::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 		);
 	}
 

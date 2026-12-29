@@ -59,7 +59,8 @@ class RowServiceTagFilterTest extends TestCase {
 		$this->service = new RowService(new NullLogger(), 'alice', $permissions, $columnMapper,
 			$this->createMock(ViewMapper::class), $tableMapper, $this->rows, $this->createMock(IEventDispatcher::class),
 			$this->createMock(ColumnsHelper::class), $this->createMock(ActivityManager::class), $this->createMock(NotificationHelper::class),
-			$this->createMock(RowVisibilityService::class), new RowQueryResolver(), $this->createMock(RowObjectInputConverter::class), $this->tagService, $this->createMock(\OCA\Tables\Service\SearchIndexService::class));
+			$this->createMock(RowVisibilityService::class), new RowQueryResolver(), $this->createMock(RowObjectInputConverter::class), $this->tagService, $this->createMock(\OCA\Tables\Service\SearchIndexService::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class), );
 	}
 
 	public function testARequestCannotFilterByATagTheUserCannotSee(): void {
