@@ -9,7 +9,7 @@
 			class="schema-form__field"
 			:class="{ 'schema-form__field--required': property.required }"
 			:data-cy="fieldDataCy(name)">
-			<NcTextField v-if="property.type === 'string' || property.type === 'url'"
+			<NcTextField v-if="property.type === 'string' || property.type === 'url' || property.type === 'icon'"
 				class="schema-form__input"
 				:type="property.type === 'url' ? 'url' : 'text'"
 				:model-value="value(name)"
@@ -84,6 +84,18 @@
 				:fields="statFields"
 				:max-items="property.maxItems"
 				@update:model-value="stats => set(name, stats)" />
+			<LinkEditor v-else-if="property.type === 'link'"
+				:model-value="value(name)"
+				:label="property.title"
+				:required="!!property.required"
+				@update:model-value="link => set(name, link)" />
+			<LinkItemsEditor v-else-if="property.type === 'links'"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				:required="!!property.required"
+				:max-items="property.maxItems"
+				:with-icon="!!property.withIcon"
+				@update:model-value="items => set(name, items)" />
 		</div>
 	</div>
 </template>
@@ -92,6 +104,8 @@
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
+import LinkEditor from './LinkEditor.vue'
+import LinkItemsEditor from './LinkItemsEditor.vue'
 import TabsEditor from './TabsEditor.vue'
 import FileField from './FileField.vue'
 import ListEditor from './ListEditor.vue'
@@ -107,6 +121,8 @@ export default {
 	name: 'SchemaForm',
 	components: {
 		FileField,
+		LinkEditor,
+		LinkItemsEditor,
 		NcSelect,
 		NcTextArea,
 		NcTextField,

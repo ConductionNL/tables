@@ -2441,9 +2441,20 @@ export type components = {
             readonly parentId?: number;
             readonly parentTab?: string;
         };
+        readonly WidgetLink: {
+            /** @enum {string} */
+            readonly kind: "page" | "table" | "view" | "url";
+            readonly target: string;
+            readonly targetUuid?: string;
+        };
+        readonly WidgetLinkItem: {
+            readonly label: string;
+            readonly link: components["schemas"]["WidgetLink"];
+            readonly icon?: string;
+        };
         readonly WidgetSettingSchema: {
             /** @enum {string} */
-            readonly type: "string" | "text" | "enum" | "url" | "tabs" | "file" | "column" | "number" | "filter" | "stats";
+            readonly type: "string" | "text" | "enum" | "url" | "tabs" | "file" | "column" | "number" | "filter" | "stats" | "link" | "links" | "icon";
             readonly title: string;
             readonly default: components["schemas"]["WidgetValue"];
             readonly options?: readonly {
@@ -2453,6 +2464,7 @@ export type components = {
             readonly required?: boolean;
             /** Format: int64 */
             readonly maxItems?: number;
+            readonly withIcon?: boolean;
             readonly hint?: string;
             readonly mimeTypes?: readonly string[];
             readonly columnType?: string;
@@ -2478,7 +2490,7 @@ export type components = {
                 readonly [key: string]: components["schemas"]["WidgetSettingSchema"];
             };
         };
-        readonly WidgetValue: (string | number | readonly components["schemas"]["WidgetTab"][] | readonly components["schemas"]["WidgetFilter"][] | readonly components["schemas"]["WidgetStat"][]) | null;
+        readonly WidgetValue: (string | number | readonly components["schemas"]["WidgetTab"][] | readonly components["schemas"]["WidgetFilter"][] | readonly components["schemas"]["WidgetStat"][] | components["schemas"]["WidgetLink"] | readonly components["schemas"]["WidgetLinkItem"][]) | null;
     };
     responses: never;
     parameters: never;
