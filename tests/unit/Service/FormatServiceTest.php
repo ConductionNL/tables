@@ -16,6 +16,7 @@ use OCA\Tables\Db\FormatMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\FormatInUseError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Formats\FormatLabelTranslator;
 use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatService;
@@ -71,7 +72,7 @@ class FormatServiceTest extends TestCase {
 			$this->recounted[] = [$type, $technicalName];
 		});
 
-		$this->service = new FormatService($this->mapper, $columnMapper, new FormatRuleEvaluator(), $timeFactory, $l10n, $failingValuesCounter);
+		$this->service = new FormatService($this->mapper, $columnMapper, new FormatRuleEvaluator(), new FormatLabelTranslator($l10n), $timeFactory, $l10n, $failingValuesCounter);
 	}
 
 	public function testFindsAnEnabledFormatForItsType(): void {
@@ -181,6 +182,18 @@ class FormatServiceTest extends TestCase {
 		$this->assertFalse($format->isEnabled());
 		$this->assertSame('2.0.0', $format->getVersion());
 		$this->assertSame('other_admin', $format->getUpdatedBy());
+	}
+
+	public function testAChangedPackFormatBecomesTheAdministratorsOwn(): void {
+		$this->assertSame(Format::SOURCE_CUSTOM, $this->service->update(4, 'KvK number', null, null, null, null, 'admin')->getSource());
+	}
+
+	public function testSendingTheSameDefinitionKeepsAPackFormatInThePack(): void {
+		$this->assertSame('pack:nl', $this->service->update(4, 'Label of nl.kvk', ['match' => [['var' => 'value'], '@']], null, true, '1.0.0', 'admin')->getSource());
+	}
+
+	public function testEnablingAPackFormatKeepsItInThePack(): void {
+		$this->assertSame('pack:nl', $this->service->update(4, null, null, null, false, null, 'admin')->getSource());
 	}
 
 	public function testOnlyEnablesOrDisablesAFormatShippedWithTables(): void {
