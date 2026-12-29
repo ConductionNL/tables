@@ -68,6 +68,23 @@
 			"description": "Reserved for links between rows that travel as data, by row uuid on both ends. Always empty in format version 1.",
 			"type": "array",
 			"items": { "type": "object" }
+		},
+		"rows": {
+			"description": "Rows that ship with the application, by table slug. Only present when the export was asked for them. A row is keyed by its uuid; its cells by column technical name in the object shape of the rows API, empty cells left out, and a relation cell names its target row by uuid.",
+			"type": "object",
+			"propertyNames": { "$ref": "#/$defs/slug" },
+			"additionalProperties": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"required": ["uuid", "cells"],
+					"additionalProperties": false,
+					"properties": {
+						"uuid": { "type": "string", "minLength": 1 },
+						"cells": { "type": "object" }
+					}
+				}
+			}
 		}
 	},
 	"$defs": {

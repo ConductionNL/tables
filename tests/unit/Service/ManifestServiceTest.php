@@ -28,6 +28,9 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class ManifestServiceTest extends TestCase {
+	private \OCA\Tables\Service\RowService&\PHPUnit\Framework\MockObject\MockObject $rowService;
+	private \OCA\Tables\Service\RowObjectSerializer&\PHPUnit\Framework\MockObject\MockObject $rowSerializer;
+	private \OCA\Tables\Db\RowSleeveMapper&\PHPUnit\Framework\MockObject\MockObject $rowSleeveMapper;
 	private const OWNER = 'alice';
 	private const FIXTURE = __DIR__ . '/../res/manifest/example-application.json';
 
@@ -120,6 +123,9 @@ class ManifestServiceTest extends TestCase {
 		]);
 
 		$this->menuService = $this->createMock(MenuService::class);
+		$this->rowService = $this->createMock(\OCA\Tables\Service\RowService::class);
+		$this->rowSerializer = $this->createMock(\OCA\Tables\Service\RowObjectSerializer::class);
+		$this->rowSleeveMapper = $this->createMock(\OCA\Tables\Db\RowSleeveMapper::class);
 		$this->menuService->method('export')->willReturn([
 			['parent' => null, 'title' => 'Start', 'displayTitle' => 'Start', 'icon' => null, 'description' => null, 'target' => ['page' => 'home']],
 			['parent' => null, 'title' => null, 'displayTitle' => 'Projects', 'icon' => null, 'description' => null, 'target' => ['table' => 'uuid-t-100']],
@@ -128,7 +134,39 @@ class ManifestServiceTest extends TestCase {
 			['parent' => null, 'title' => 'Secret', 'displayTitle' => 'Secret', 'icon' => null, 'description' => null, 'target' => ['table' => 'uuid-t-102']],
 		]);
 
-		$this->service = new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $this->permissions, $this->contextService, $this->menuService, new ManifestValidator());
+		$this->service = new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $this->permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper);
+	}
+
+	public function testWithoutRowsTheManifestHasNone(): void {
+		$this->rowService->expects($this->never())->method('findAllByTable');
+
+		$this->assertArrayNotHasKey('rows', $this->service->export(1, self::OWNER));
+	}
+
+	public function testRowsOfAChosenTableGoAlongByUuidWithRelationsByRowUuid(): void {
+		$columns = $this->columns[100];
+		$row = new \OCA\Tables\Db\Row2();
+		$row->setId(1);
+		$row->setUuid('01890a5d-ac96-774b-bcce-b302099a8001');
+		$row->setColumnsByAlias(['name' => $columns[0], 'client' => $columns[1], 'budget' => $columns[2]]);
+		$row->setDataByAlias(['name' => ['value' => 'Apollo'], 'client' => ['value' => 7], 'budget' => ['value' => null]]);
+		$this->rowService->expects($this->once())->method('findAllByTable')->with(100, self::OWNER)->willReturn([$row]);
+		$this->rowSerializer->method('serializeAll')->willReturn([['@self' => ['id' => 1], 'name' => 'Apollo', 'client' => 7, 'budget' => null]]);
+		$target = new \OCA\Tables\Db\RowSleeve();
+		$target->setId(7);
+		$target->setUuid('01890a5d-ac96-774b-bcce-b302099a8057');
+		$this->rowSleeveMapper->expects($this->once())->method('findMultiple')->with([7])->willReturn([$target]);
+
+		$manifest = $this->service->export(1, self::OWNER, ['projects']);
+
+		$this->assertSame(['projects' => [['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'Apollo', 'client' => '01890a5d-ac96-774b-bcce-b302099a8057']]]], $manifest['rows']);
+	}
+
+	public function testRowsOfATableOutsideTheManifestAreRefused(): void {
+		$this->rowService->expects($this->never())->method('findAllByTable');
+
+		$this->expectException(\OCA\Tables\Errors\BadRequestError::class);
+		$this->service->export(1, self::OWNER, ['clients-contacts']);
 	}
 
 	public function testExportMatchesTheExampleFixture(): void {
@@ -191,7 +229,7 @@ class ManifestServiceTest extends TestCase {
 	public function testAUserWhoMayNotManageCannotExport(): void {
 		$permissions = $this->createMock(PermissionsService::class);
 		$permissions->method('canManageContext')->willReturn(false);
-		$service = new ManifestService($this->contextMapper, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions, $this->contextService, $this->menuService, new ManifestValidator());
+		$service = new ManifestService($this->contextMapper, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper);
 
 		$this->expectException(PermissionError::class);
 		$service->export(1, 'reader');
