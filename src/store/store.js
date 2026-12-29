@@ -563,17 +563,21 @@ export const useTablesStore = defineStore('store', {
 		},
 
 		/**
-		 * Adds a grid or detail page and loads the application again, so its page bar shows it.
+		 * Adds a grid, detail or list page and loads the application again, so its page bar shows it.
 		 *
 		 * @param {object} params parameters
 		 * @param {number} params.contextId id of the application
 		 * @param {object} params.data title, icon, slug, description and pageType of the page;
-		 *                             a detail page also names its table by nodeRelId
+		 *                             a detail or list page also names its table or view by nodeRelId
 		 * @return {Promise<object|null>} the new page, or null when it could not be added
 		 */
 		async createContextPage({ contextId, data }) {
 			const { pageType, ...fields } = data
-			const path = pageType === 'detail' ? '/apps/tables/api/2/contexts/{contextId}/detail-pages' : '/apps/tables/api/2/contexts/{contextId}/pages'
+			const paths = {
+				detail: '/apps/tables/api/2/contexts/{contextId}/detail-pages',
+				list: '/apps/tables/api/2/contexts/{contextId}/list-pages',
+			}
+			const path = paths[pageType] ?? '/apps/tables/api/2/contexts/{contextId}/pages'
 			let page
 			try {
 				page = (await axios.post(generateOcsUrl(path, { contextId }), fields)).data.ocs.data
@@ -612,6 +616,24 @@ export const useTablesStore = defineStore('store', {
 				await this.reloadContextQuietly(contextId)
 			}
 			return page
+		},
+
+		/**
+		 * Saves the columns, sort, quick filters and row behaviour of a list page.
+		 *
+		 * @param {object} params parameters
+		 * @param {number} params.contextId id of the application
+		 * @param {number} params.pageId id of the list page
+		 * @param {object|null} params.listSettings the settings, or null for the list of its table or view
+		 * @return {Promise<object|null>} the page, or null when it could not be saved
+		 */
+		async saveListSettings({ contextId, pageId, listSettings }) {
+			try {
+				return (await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/list', { contextId, pageId }), { listSettings })).data.ocs.data
+			} catch (e) {
+				displayError(e, t('tables', 'Could not save the list.'))
+				return null
+			}
 		},
 
 		/**

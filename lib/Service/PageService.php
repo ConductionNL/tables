@@ -143,6 +143,66 @@ class PageService {
 	}
 
 	/**
+	 * A page that lists the rows of one table or view of the application.
+	 *
+	 * @return array<string, mixed> the page with its (no) widgets
+	 * @throws BadRequestError when the node is not a table or view of the application
+	 * @throws Exception
+	 */
+	public function createListPage(int $contextId, string $title, int $nodeRelId, ?string $slug, ?string $icon, ?string $description): array {
+		$page = new Page();
+		$page->setContextId($contextId);
+		$page->setPageType(Page::TYPE_LIST);
+		$page->setTitle($this->validateTitle($title, Page::TYPE_LIST));
+		$page->setIcon(IconHelper::optional($icon, 'a page'));
+		$page->setDescription(TextHelper::description($description, 'a page'));
+		$page->setNodeRelId($nodeRelId);
+		if ($slug !== null) {
+			$page->setSlug($this->validateSlug($slug));
+		}
+
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $nodeRelId, $page): Page {
+			$this->lockApplication($contextId);
+			$this->assertTableOrViewNodeOfApplication($contextId, $nodeRelId);
+			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
+		}, $this->dbc), $slug);
+
+		return $this->response($page, []);
+	}
+
+	/**
+	 * Binds a detail page to another table, or a list page to another table or view. The
+	 * list settings of a list page name columns of its old node, so they are dropped.
+	 *
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function bindToNode(Page $page, int $contextId, int $nodeRelId): void {
+		if ($page->getPageType() === Page::TYPE_LIST) {
+			$this->assertTableOrViewNodeOfApplication($contextId, $nodeRelId);
+			$page->setListSettingsList(null);
+		} else {
+			$this->assertTableNodeOfApplication($contextId, $nodeRelId);
+			if ($this->pageMapper->hasDetailPageForNodeRel($contextId, $nodeRelId)) {
+				throw new BadRequestError('This table already has a detail page in the application.');
+			}
+		}
+		$page->setNodeRelId($nodeRelId);
+	}
+
+	/**
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function assertTableOrViewNodeOfApplication(int $contextId, int $nodeRelId): void {
+		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+		$type = isset($nodes[$nodeRelId]) ? (int)$nodes[$nodeRelId]['node_type'] : null;
+		if ($type !== Application::NODE_TYPE_TABLE && $type !== Application::NODE_TYPE_VIEW) {
+			throw new BadRequestError('Node relation ' . $nodeRelId . ' is not a table or view of application ' . $contextId . '.');
+		}
+	}
+
+	/**
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
@@ -174,8 +234,8 @@ class PageService {
 	 */
 	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?int $nodeRelId = null): array {
 		$page = $this->getPage($contextId, $pageId);
-		if ($nodeRelId !== null && $page->getPageType() !== Page::TYPE_DETAIL) {
-			throw new BadRequestError('Only a detail page is bound to a table.');
+		if ($nodeRelId !== null && !in_array($page->getPageType(), [Page::TYPE_DETAIL, Page::TYPE_LIST], true)) {
+			throw new BadRequestError('Only a detail or list page is bound to a table.');
 		}
 		$page->resetUpdatedFields();
 		if ($title !== null) {
@@ -202,11 +262,7 @@ class PageService {
 		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $nodeRelId): ?array {
 			$this->lockApplication($contextId);
 			if ($nodeRelId !== null && $nodeRelId !== $page->getNodeRelId()) {
-				$this->assertTableNodeOfApplication($contextId, $nodeRelId);
-				if ($this->pageMapper->hasDetailPageForNodeRel($contextId, $nodeRelId)) {
-					throw new BadRequestError('This table already has a detail page in the application.');
-				}
-				$page->setNodeRelId($nodeRelId);
+				$this->bindToNode($page, $contextId, $nodeRelId);
 			}
 			if (!$this->pageMapper->raiseVersion($pageId, $version)) {
 				$this->getPage($page->getContextId(), $pageId);
@@ -265,8 +321,8 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_DETAIL], true)) {
-			throw new NotFoundError('Page ' . $pageId . ' is not a grid, start or detail page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_DETAIL, Page::TYPE_LIST], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a grid, start, detail or list page');
 		}
 		return $page;
 	}

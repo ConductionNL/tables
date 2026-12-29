@@ -179,6 +179,31 @@ class PageServiceTest extends TestCase {
 		]);
 	}
 
+	public function testCreateListPageBindsItToATableOrViewAndRefusesAnyOtherNode(): void {
+		$context = new Context();
+		$context->id = 7;
+		$context->setNodes([
+			self::NODE_REL => ['id' => self::NODE_REL, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
+			21 => ['id' => 21, 'node_id' => 5, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
+		]);
+		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper->method('findById')->willReturn($context);
+		$contextMapper->method('lock')->willReturn(true);
+		$this->pageMapper->expects($this->exactly(2))->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 30 + $page->getNodeRelId();
+			return $page;
+		});
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class));
+
+		foreach ([self::NODE_REL, 21] as $nodeRelId) {
+			$page = $service->createListPage(7, 'Cases', $nodeRelId, null, null, null);
+			$this->assertSame([Page::TYPE_LIST, 'Cases', $nodeRelId], [$page['pageType'], $page['title'], $page['nodeRelId']]);
+		}
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('is not a table or view of application 7');
+		$service->createListPage(7, 'Cases', 99, null, null, null);
+	}
+
 	public function testCreateDetailPageRefusesANodeThatIsNotATableOfTheApplication(): void {
 		$context = new Context();
 		$context->id = 7;
@@ -221,6 +246,17 @@ class PageServiceTest extends TestCase {
 		$this->assertSame([Page::TYPE_DETAIL, self::NODE_REL], [$page['pageType'], $page['nodeRelId']]);
 	}
 
+	public function testAListPageIsFoundWithItsNodeAndListSettings(): void {
+		$this->pages[12] = $this->page(12, Page::TYPE_LIST, 'cases', 'Cases');
+		$this->pages[12]->setNodeRelId(self::NODE_REL);
+		$this->pages[12]->setListSettingsList(['columns' => [5], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true]);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+
+		$page = $this->service->find(7, 12);
+
+		$this->assertSame([Page::TYPE_LIST, self::NODE_REL, [5]], [$page['pageType'], $page['nodeRelId'], $page['listSettings']['columns']]);
+	}
+
 	public function testADetailPageIsBoundAgainThroughUpdateAndOtherPagesAreRefused(): void {
 		$this->pages[11] = $this->page(11, Page::TYPE_DETAIL, 'case', 'Case');
 		$this->pageMapper->method('raiseVersion')->willReturn(true);
@@ -235,8 +271,29 @@ class PageServiceTest extends TestCase {
 		$this->assertSame(self::NODE_REL, $this->service->update(7, 11, null, null, null, null, null, null, self::NODE_REL)['nodeRelId']);
 
 		$this->expectException(BadRequestError::class);
-		$this->expectExceptionMessage('Only a detail page is bound to a table.');
+		$this->expectExceptionMessage('Only a detail or list page is bound to a table.');
 		$this->service->update(7, self::GRID_PAGE, null, null, null, null, null, null, self::NODE_REL);
+	}
+
+	public function testAListPageIsBoundAgainAndLosesTheSettingsOfItsOldNode(): void {
+		$listPage = $this->page(12, Page::TYPE_LIST, 'cases', 'Cases');
+		$listPage->setNodeRelId(99);
+		$listPage->setListSettingsList(['columns' => [5], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true]);
+		$listPage->resetUpdatedFields();
+		$this->pages[12] = $listPage;
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findVersion')->willReturn(5);
+		$this->pageMapper->expects($this->never())->method('hasDetailPageForNodeRel');
+		$this->pageMapper->expects($this->once())->method('update')->willReturnArgument(0);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+
+		$page = $this->service->update(7, 12, null, null, null, null, null, null, self::NODE_REL);
+
+		$this->assertSame([self::NODE_REL, null], [$page['nodeRelId'], $page['listSettings']]);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('is not a table or view of application 7');
+		$this->service->update(7, 12, null, null, null, null, null, null, 77);
 	}
 
 	public function testCreateInAnApplicationThatIsGoneIsNotFound(): void {

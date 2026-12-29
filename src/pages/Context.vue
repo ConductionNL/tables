@@ -51,6 +51,14 @@
 					:can-update="canUpdateDetailRow"
 					:can-manage="canManageDetailTable" />
 				<ErrorMessage v-if="activePage && detailRowMissing" :message="t('tables', 'This row could not be found')" />
+				<ListPage v-else-if="activePage && isListPage(activePage)"
+					:key="activePage.id"
+					:context="activeContext"
+					:page="activePage"
+					:can-edit="canManage"
+					@edit-details="openPageForm"
+					@delete="deletePage"
+					@saved="page => activePage = page" />
 				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
@@ -92,8 +100,9 @@ import { useTablesStore } from '../store/store.js'
 import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
+import ListPage from '../modules/grid/ListPage.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { contextPages, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
+import { contextPages, detailRowTarget, isDetailPage, isListPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
 import { useDataStore } from '../store/data.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
@@ -111,6 +120,7 @@ export default {
 		ErrorMessage,
 		ContextPageBar,
 		GridPage,
+		ListPage,
 		ContextPageForm,
 	},
 
@@ -230,6 +240,7 @@ export default {
 
 	methods: {
 		pageTabId,
+		isListPage,
 		pageTitle,
 		...mapActions(useDataStore, ['loadRowFromBE', 'loadColumnsFromBE']),
 		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'deleteContextPage']),

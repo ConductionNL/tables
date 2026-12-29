@@ -13,9 +13,11 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\GridWidgetTypes;
+use OCA\Tables\Service\PageListService;
 use OCA\Tables\Service\PageService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -31,6 +33,7 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesPage from ResponseDefinitions
  * @psalm-import-type TablesWidgetType from ResponseDefinitions
  * @psalm-import-type TablesWidgetInput from ResponseDefinitions
+ * @psalm-import-type TablesPageList from ResponseDefinitions
  */
 class ContextPageController extends AOCSController {
 	public function __construct(
@@ -40,6 +43,7 @@ class ContextPageController extends AOCSController {
 		string $userId,
 		private readonly PageService $pageService,
 		private readonly GridWidgetTypes $gridWidgetTypes,
+		private readonly PageListService $pageListService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -157,6 +161,41 @@ class ContextPageController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Add a list page to an application
+	 *
+	 * A list page lists the rows of one table or view of the application, with list
+	 * settings of its own, so one view can look different on two pages.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param string $title Title of the page
+	 * @param int $nodeRelId Node relation ID of the table or view in this application whose rows the page lists
+	 * @param string|null $slug Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
+	 * @param string|null $icon Name of the icon shown with the title
+	 * @param string|null $description Description of the page
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Page created
+	 * 400: Invalid title, icon or description, an invalid or taken slug, or a node that is not a table or view of the application
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/list-pages', requirements: ['contextId' => '\d+'])]
+	public function createListPage(int $contextId, string $title, int $nodeRelId, ?string $slug = null, ?string $icon = null, ?string $description = null): DataResponse {
+		try {
+			return new DataResponse($this->pageService->createListPage($contextId, $title, $nodeRelId, $slug, $icon, $description));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Change a page or its widgets
 	 *
 	 * Fields left out keep their value; an empty icon or description removes it. A given
@@ -187,7 +226,7 @@ class ContextPageController extends AOCSController {
 	 * @param string|null $description New description, empty to remove it
 	 * @param list<TablesWidgetInput>|null $widgets All widgets of the page
 	 * @param int|null $version The version of the page the widgets were edited from, needed with widgets
-	 * @param int|null $nodeRelId Node relation ID of the table in this application a detail page shows rows of; only for detail pages
+	 * @param int|null $nodeRelId Node relation ID of the table a detail page shows rows of, or of the table or view a list page lists; only for detail and list pages. A list page bound again loses its list settings
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page updated
@@ -207,6 +246,42 @@ class ContextPageController extends AOCSController {
 			return $this->handleBadRequestError($e);
 		} catch (ConflictError $e) {
 			return $this->handleConflictError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Set the list settings of a list page
+	 *
+	 * The settings choose the columns the list shows, up to three sort rules, the columns
+	 * offered as quick filters and whether a row opens its detail page. Every column must
+	 * be one the page's table or view shows. Null or an empty object returns the page to
+	 * the list of its table or view.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the list page
+	 * @param TablesPageList|null $listSettings The list settings, or null for the list of the table or view
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: List settings saved
+	 * 400: Not a list page, or invalid settings
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 60, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/list', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	public function updateListSettings(int $contextId, int $pageId, ?array $listSettings = null): DataResponse {
+		try {
+			return new DataResponse($this->pageListService->setListSettings($contextId, $pageId, $listSettings, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (Exception $e) {

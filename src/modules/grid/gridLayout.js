@@ -16,6 +16,9 @@ export const PAGE_TYPE_START = 'startpage'
 /** A page that shows one row of the table it is bound to. */
 export const PAGE_TYPE_DETAIL = 'detail'
 
+/** A page that lists the rows of the table or view it is bound to. */
+export const PAGE_TYPE_LIST = 'list'
+
 /** Names of this form are kept for the names the server gives pages itself. */
 export const PAGE_SLUG_RESERVED = /^page_\d+$/
 
@@ -451,8 +454,8 @@ export function mergeLayout(layout, levelItems) {
 }
 
 /**
- * The pages of an application in the order of its page bar: the start page, then the grid
- * pages in the order they were added.
+ * The pages of an application in the order of its page bar: the start page, then the grid,
+ * detail and list pages in the order they were added.
  *
  * @param {object} context an application as the API returns it
  * @return {Array} its pages
@@ -461,7 +464,7 @@ export function contextPages(context) {
 	const pages = Object.values(context?.pages ?? {})
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
-		...pages.filter(page => page.page_type === PAGE_TYPE_GRID || page.page_type === PAGE_TYPE_DETAIL).sort((a, b) => a.id - b.id),
+		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_DETAIL, PAGE_TYPE_LIST].includes(page.page_type)).sort((a, b) => a.id - b.id),
 	]
 }
 
@@ -479,6 +482,14 @@ export function isStartPage(page) {
  */
 export function isDetailPage(page) {
 	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_DETAIL
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it lists the rows of the table or view it is bound to
+ */
+export function isListPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_LIST
 }
 
 /**
