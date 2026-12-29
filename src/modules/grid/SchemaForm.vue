@@ -47,6 +47,11 @@
 				:required="!!property.required"
 				:max-items="property.maxItems"
 				@update:model-value="tabs => set(name, tabs)" />
+			<FileField v-else-if="property.type === 'file'"
+				:model-value="value(name) ?? ''"
+				:label="property.title + (property.required ? ' *' : '')"
+				:mime-types="property.mimeTypes ?? []"
+				@update:model-value="fileId => set(name, fileId)" />
 		</div>
 	</div>
 </template>
@@ -55,6 +60,7 @@
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import TabsEditor from './TabsEditor.vue'
+import FileField from './FileField.vue'
 
 /**
  * Renders the settings form of a widget from the schema of its type, so a
@@ -63,6 +69,7 @@ import TabsEditor from './TabsEditor.vue'
 export default {
 	name: 'SchemaForm',
 	components: {
+		FileField,
 		NcSelect,
 		NcTextArea,
 		NcTextField,

@@ -2144,7 +2144,8 @@
                             "string",
                             "text",
                             "enum",
-                            "tabs"
+                            "tabs",
+                            "file"
                         ]
                     },
                     "title": {
@@ -2180,6 +2181,12 @@
                     },
                     "hint": {
                         "type": "string"
+                    },
+                    "mimeTypes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },

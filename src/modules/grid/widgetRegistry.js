@@ -10,6 +10,8 @@ import TabsWidget from './widgets/TabsWidget.vue'
 import ObjectTableWidget from './widgets/ObjectTableWidget.vue'
 import CardGridWidget from './widgets/CardGridWidget.vue'
 import ContainerWidget from './widgets/ContainerWidget.vue'
+import ImageWidget from './widgets/ImageWidget.vue'
+import VideoWidget from './widgets/VideoWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -19,6 +21,8 @@ export const WIDGET_TYPE_TABS = 'tabs'
 export const WIDGET_TYPE_OBJECT_TABLE = 'objecttable'
 export const WIDGET_TYPE_CARD_GRID = 'cardgrid'
 export const WIDGET_TYPE_CONTAINER = 'container'
+export const WIDGET_TYPE_IMAGE = 'image'
+export const WIDGET_TYPE_VIDEO = 'video'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -34,6 +38,8 @@ const widgetComponents = {
 	[WIDGET_TYPE_OBJECT_TABLE]: ObjectTableWidget,
 	[WIDGET_TYPE_CARD_GRID]: CardGridWidget,
 	[WIDGET_TYPE_CONTAINER]: ContainerWidget,
+	[WIDGET_TYPE_IMAGE]: ImageWidget,
+	[WIDGET_TYPE_VIDEO]: VideoWidget,
 }
 
 /**
