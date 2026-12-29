@@ -4,10 +4,12 @@
  */
 
 import TableRow from '../../src/shared/components/ncTable/partials/TableRow.vue'
+import { ColumnTypes } from '../../src/shared/components/ncTable/mixins/columnHandler.js'
+import TextLineColumn from '../../src/shared/components/ncTable/mixins/columnsTypes/textLine.js'
 
 const columns = [
-	{ id: 1, title: 'Name', type: 'text', subtype: 'line' },
-	{ id: 2, title: 'Notes', type: 'text', subtype: 'line' },
+	new TextLineColumn({ id: 1, title: 'Name', type: ColumnTypes.TextLine }),
+	new TextLineColumn({ id: 2, title: 'Notes', type: ColumnTypes.TextLine }),
 ]
 const row = { id: 7, data: [{ columnId: 1, value: 'Ada' }, { columnId: 2, value: 'Note' }] }
 
