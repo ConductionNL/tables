@@ -19,9 +19,9 @@ test.describe('Server-side paging in the table view', () => {
 		await request.delete(THRESHOLD_URL, { headers: ADMIN })
 	})
 
-	test('A table above the threshold reads one page at a time with one pager and searches on the server', async ({ userPage: { page, user } }) => {
+	test('A table above the threshold reads one page at a time with one pager and searches on the server', async ({ userPage: { page, user }, request }) => {
 		test.slow()
-		await setThreshold(page.request, 50)
+		await setThreshold(request, 50)
 		const table = (await (await ocsRequest(page.request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'paged table' } })).json()).id
 		const columnId = (await (await ocsRequest(page.request, user, {
 			method: 'POST',
@@ -59,8 +59,8 @@ test.describe('Server-side paging in the table view', () => {
 		await expect(rows).toHaveCount(10)
 	})
 
-	test('A table at or below the threshold loads every row as before', async ({ userPage: { page, user } }) => {
-		await setThreshold(page.request, 50)
+	test('A table at or below the threshold loads every row as before', async ({ userPage: { page, user }, request }) => {
+		await setThreshold(request, 50)
 		const table = (await (await ocsRequest(page.request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'small table' } })).json()).id
 		let listingCalled = false
 		page.on('request', r => {
