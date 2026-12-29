@@ -1,0 +1,64 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
+
+/**
+ * Turns the filter setting of a widget into the filter parameter of the rows listing.
+ *
+ * @param {Array<{field: string, operator: string, value: string}>} filters the widget's filters
+ * @return {object} filter[field][operator]=value
+ */
+export function filterParam(filters) {
+	const param = {}
+	for (const filter of filters ?? []) {
+		param[filter.field] = { ...(param[filter.field] ?? {}), [filter.operator || 'is-equal']: filter.value }
+	}
+	return param
+}
+
+/**
+ * One number over the rows of a table or view the viewer may read.
+ *
+ * @param {{type: string, id: number}} target the table or view
+ * @param {{aggregate: string, field: string, filter: Array}} settings what to compute
+ * @param {Array} extraFilters filters added to the widget's own, as for a period
+ * @return {Promise<number|null>} the value
+ */
+export async function fetchAggregate(target, settings, extraFilters = []) {
+	const collection = target.type === 'view' ? 'views' : 'tables'
+	const params = { aggregate: settings.aggregate || 'count' }
+	if (settings.field) {
+		params.field = settings.field
+	}
+	const filter = filterParam([...(settings.filter ?? []), ...extraFilters])
+	if (Object.keys(filter).length > 0) {
+		params.filter = filter
+	}
+	const response = await axios.get(generateOcsUrl('/apps/tables/api/2/' + collection + '/' + target.id + '/aggregate'), { params })
+	return response.data.ocs.data.value
+}
+
+/**
+ * The start of the current and of the earlier period, and the end of the current one, as dates.
+ *
+ * @param {string} period week, month or quarter
+ * @param {Date} now today
+ * @return {{previousStart: string, currentStart: string, nextStart: string}} YYYY-MM-DD dates
+ */
+export function periodBounds(period, now = new Date()) {
+	const date = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10)
+	const y = now.getUTCFullYear()
+	const m = now.getUTCMonth()
+	if (period === 'week') {
+		// weeks start on Monday
+		const day = (now.getUTCDay() + 6) % 7
+		const d = now.getUTCDate() - day
+		return { previousStart: date(y, m, d - 7), currentStart: date(y, m, d), nextStart: date(y, m, d + 7) }
+	}
+	const length = period === 'quarter' ? 3 : 1
+	const start = m - (m % length)
+	return { previousStart: date(y, start - length, 1), currentStart: date(y, start, 1), nextStart: date(y, start + length, 1) }
+}

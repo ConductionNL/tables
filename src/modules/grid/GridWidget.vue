@@ -79,7 +79,7 @@ import { useTablesStore } from '../../store/store.js'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetTarget } from './gridLayout.js'
-import { WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_CONTAINER, WIDGET_TYPE_DATA, WIDGET_TYPE_LABEL, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_STAGES, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
+import { WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_CONTAINER, WIDGET_TYPE_DATA, WIDGET_TYPE_LABEL, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_STAGES, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, AGGREGATE_WIDGET_TYPES, getWidgetComponent } from './widgetRegistry.js'
 
 /**
  * The card around one widget: its optional title, icon and description, its edit actions and the
@@ -202,6 +202,9 @@ export default {
 			// The title shows the icon when there is one, so the label does not repeat it
 			if (this.widget.type === WIDGET_TYPE_LABEL) {
 				return { settings: this.widget.settings, editable: this.editable, icon: this.hasHeading ? null : this.widget.icon }
+			}
+			if (AGGREGATE_WIDGET_TYPES.includes(this.widget.type)) {
+				return { type: this.widget.type, target: widgetTarget(this.widget, this.nodes), settings: this.widget.settings }
 			}
 			return { settings: this.widget.settings, editable: this.editable }
 		},

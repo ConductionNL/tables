@@ -62,6 +62,28 @@
 				:label="property.title + (property.required ? ' *' : '')"
 				:mime-types="property.mimeTypes ?? []"
 				@update:model-value="fileId => set(name, fileId)" />
+			<NcTextField v-else-if="property.type === 'number'"
+				class="schema-form__input"
+				type="number"
+				:model-value="value(name) === null || value(name) === undefined ? '' : String(value(name))"
+				:label="property.title"
+				:required="!!property.required"
+				:helper-text="property.hint"
+				@update:model-value="text => set(name, text === '' ? null : Number(text))" />
+			<ListEditor v-else-if="property.type === 'filter'"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				:add-label="t('tables', 'Add filter')"
+				:fields="filterFields"
+				:max-items="property.maxItems"
+				@update:model-value="filters => set(name, filters)" />
+			<ListEditor v-else-if="property.type === 'stats'"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				:add-label="t('tables', 'Add number')"
+				:fields="statFields"
+				:max-items="property.maxItems"
+				@update:model-value="stats => set(name, stats)" />
 		</div>
 	</div>
 </template>
@@ -72,6 +94,10 @@ import { translate as t } from '@nextcloud/l10n'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import TabsEditor from './TabsEditor.vue'
 import FileField from './FileField.vue'
+import ListEditor from './ListEditor.vue'
+
+// The operators of the rows listing a widget filter can use
+const FILTER_OPERATORS = ['is-equal', 'is-not-equal', 'contains', 'begins-with', 'ends-with', 'is-greater-than', 'is-greater-than-or-equal', 'is-lower-than', 'is-lower-than-or-equal', 'is-empty']
 
 /**
  * Renders the settings form of a widget from the schema of its type, so a
@@ -84,6 +110,7 @@ export default {
 		NcSelect,
 		NcTextArea,
 		NcTextField,
+		ListEditor,
 		SelectOptionLabel,
 		TabsEditor,
 	},
@@ -103,6 +130,26 @@ export default {
 		},
 	},
 	emits: ['update:modelValue'],
+	computed: {
+		filterFields() {
+			return [
+				{ key: 'field', label: t('tables', 'Column') },
+				{ key: 'operator', label: t('tables', 'Operator'), options: FILTER_OPERATORS.map(value => ({ value, label: value })) },
+				{ key: 'value', label: t('tables', 'Value') },
+			]
+		},
+		// the calculations come from the stat widget schema, so they stay one list
+		statFields() {
+			return [
+				{ key: 'label', label: t('tables', 'Label') },
+				{ key: 'aggregate', label: t('tables', 'Calculation'), options: this.calculations },
+				{ key: 'field', label: t('tables', 'Column') },
+			]
+		},
+		calculations() {
+			return this.properties.stats?.options ?? [{ value: 'count', label: t('tables', 'Number of rows') }]
+		},
+	},
 	methods: {
 		t,
 		/**

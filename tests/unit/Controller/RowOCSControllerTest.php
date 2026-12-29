@@ -23,6 +23,7 @@ use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\CalendarItemService;
 use OCA\Tables\Service\ContactService;
+use OCA\Tables\Service\AggregateService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowAuditService;
 use OCA\Tables\Service\RowLockService;
@@ -87,6 +88,7 @@ class RowOCSControllerTest extends TestCase {
 			$this->contactService,
 			$this->rowAuditService,
 			$this->calendarItemService,
+			new AggregateService($this->rowService),
 		);
 	}
 
@@ -308,6 +310,36 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowService->expects($this->never())->method('findPage');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('views', 5)->getStatus());
+	}
+
+	public function testAggregateCountsTheRowsOfAView(): void {
+		$this->rowService->expects($this->once())->method('findPage')
+			->with($this->anything(), null, 5, 'user1')
+			->willReturn(['rows' => [], 'total' => 7, 'extendColumnIds' => []]);
+
+		$response = $this->controller->aggregate('views', 5);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 7, 'rows' => 7], $response->getData());
+	}
+
+	public function testAggregateIsForbiddenWithoutReadAccess(): void {
+		$this->rowService->method('findPage')->willThrowException(new PermissionError('no read access to table id = 3'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->aggregate('tables', 3)->getStatus());
+	}
+
+	public function testAggregateRejectsAnUnknownAggregate(): void {
+		$this->rowService->expects($this->never())->method('findPage');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->aggregate('tables', 3, 'median', 'price')->getStatus());
+	}
+
+	public function testAggregateIsNotSupportedOnAFederatedTable(): void {
+		$this->federationService->method('isNodeFederated')->with(3, 'table')->willReturn(true);
+		$this->rowService->expects($this->never())->method('findPage');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->aggregate('tables', 3)->getStatus());
 	}
 
 	public function testGetRowFindsTheRowWithinTheTable(): void {

@@ -17,6 +17,7 @@ import StagesWidget from './widgets/StagesWidget.vue'
 import DividerWidget from './widgets/DividerWidget.vue'
 import LabelWidget from './widgets/LabelWidget.vue'
 import BannerWidget from './widgets/BannerWidget.vue'
+import StatWidget from './widgets/StatWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -32,6 +33,8 @@ export const WIDGET_TYPE_STAGES = 'stages'
 export const WIDGET_TYPE_DIVIDER = 'divider'
 export const WIDGET_TYPE_LABEL = 'label'
 export const WIDGET_TYPE_BANNER = 'banner'
+// Widgets that show one or more numbers over the rows of their table or view
+export const AGGREGATE_WIDGET_TYPES = ['stat', 'delta', 'gauge', 'statsblock']
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -53,6 +56,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_DIVIDER]: DividerWidget,
 	[WIDGET_TYPE_LABEL]: LabelWidget,
 	[WIDGET_TYPE_BANNER]: BannerWidget,
+	...Object.fromEntries(AGGREGATE_WIDGET_TYPES.map(type => [type, StatWidget])),
 }
 
 /**
