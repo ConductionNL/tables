@@ -156,4 +156,42 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
 		$this->assertStringContainsString('Customer', $response->getData()['message']);
 	}
+
+	public function testAFieldTheRequestLeavesOutKeepsItsStoredValue(): void {
+		$stored = $this->column(7, 'number');
+		$stored->setDescription('Price incl. VAT');
+		$stored->setNumberDecimals(2);
+		$stored->setNumberSuffix('EUR');
+		$stored->setNumberMin(0.0);
+		$stored->setCustomSettings('{"width":120}');
+		$this->service->method('find')->with(7)->willReturn($stored);
+		$this->service->expects($this->once())
+			->method('update')
+			->with(7, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTitle() === 'Price 2'
+				&& $dto->getDescription() === 'Price incl. VAT'
+				&& $dto->getNumberDecimals() === 2
+				&& $dto->getNumberSuffix() === 'EUR'
+				&& $dto->getNumberMin() === 0.0
+				&& $dto->getCustomSettings() === '{"width":120}'))
+			->willReturn($stored);
+
+		$response = $this->controller->updateNumberColumn(7, title: 'Price 2');
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testASentFieldReplacesTheStoredValue(): void {
+		$stored = $this->column(8, 'text');
+		$stored->setTextMaxLength(40);
+		$stored->setCustomSettings('{"width":120}');
+		$this->service->method('find')->with(8)->willReturn($stored);
+		$this->service->expects($this->once())
+			->method('update')
+			->with(8, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTitle() === 'Amount'
+				&& $dto->getTextMaxLength() === 80
+				&& $dto->getCustomSettings() === '{"width":200}'))
+			->willReturn($stored);
+
+		$this->controller->updateTextColumn(8, textMaxLength: 80, customSettings: ['width' => 200]);
+	}
 }

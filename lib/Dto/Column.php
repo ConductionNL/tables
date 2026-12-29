@@ -7,6 +7,8 @@
 
 namespace OCA\Tables\Dto;
 
+use OCA\Tables\Db\Column as ColumnEntity;
+
 class Column {
 	public function __construct(
 		private readonly ?string $title = null,
@@ -192,5 +194,47 @@ class Column {
 
 	public function getCustomSettings(): ?string {
 		return $this->customSettings;
+	}
+
+	/**
+	 * This update with every field it leaves out taken from the stored column,
+	 * so an update only changes what was sent. An empty custom settings object
+	 * counts as left out. Selection options are left to the service, which keeps them when neither is sent.
+	 */
+	public function keepingUnsentFrom(ColumnEntity $column): self {
+		$customSettings = $this->customSettings;
+		if ($customSettings === null || $customSettings === '[]' || $customSettings === '{}') {
+			$customSettings = $column->getCustomSettings();
+		}
+
+		return new self(
+			title: $this->title ?? $column->getTitle(),
+			technicalName: $this->technicalName ?? $column->getTechnicalName(),
+			type: $this->type,
+			subtype: $this->subtype ?? $column->getSubtype(),
+			mandatory: $this->mandatory ?? $column->getMandatory(),
+			description: $this->description ?? $column->getDescription(),
+			textDefault: $this->textDefault ?? $column->getTextDefault(),
+			textAllowedPattern: $this->textAllowedPattern ?? $column->getTextAllowedPattern(),
+			textMaxLength: $this->textMaxLength ?? $column->getTextMaxLength(),
+			textUnique: $this->textUnique ?? $column->getTextUnique(),
+			numberDefault: $this->numberDefault ?? $column->getNumberDefault(),
+			numberMin: $this->numberMin ?? $column->getNumberMin(),
+			numberMax: $this->numberMax ?? $column->getNumberMax(),
+			numberDecimals: $this->numberDecimals ?? $column->getNumberDecimals(),
+			numberPrefix: $this->numberPrefix ?? $column->getNumberPrefix(),
+			numberSuffix: $this->numberSuffix ?? $column->getNumberSuffix(),
+			selectionOptions: $this->selectionOptions,
+			selectionDefault: $this->selectionDefault,
+			datetimeDefault: $this->datetimeDefault ?? $column->getDatetimeDefault(),
+			usergroupDefault: $this->usergroupDefault ?? $column->getUsergroupDefault(),
+			usergroupMultipleItems: $this->usergroupMultipleItems ?? $column->getUsergroupMultipleItems(),
+			usergroupSelectUsers: $this->usergroupSelectUsers ?? $column->getUsergroupSelectUsers(),
+			usergroupSelectGroups: $this->usergroupSelectGroups ?? $column->getUsergroupSelectGroups(),
+			usergroupSelectTeams: $this->usergroupSelectTeams ?? $column->getUsergroupSelectTeams(),
+			showUserStatus: $this->showUserStatus ?? $column->getShowUserStatus(),
+			customSettings: $customSettings,
+			uuid: $this->uuid,
+		);
 	}
 }

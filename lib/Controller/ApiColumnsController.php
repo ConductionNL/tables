@@ -381,6 +381,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 
 	/**
 	 * Updates a column through the route of its own type; a route of another type is refused.
+	 * A field the request leaves out keeps its stored value.
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
 	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
@@ -388,10 +389,11 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 */
 	private function updateOfType(int $id, ColumnType $type, ColumnDto $columnDto): DataResponse {
 		try {
-			if ($this->service->find($id)->getType() !== $type->value) {
+			$column = $this->service->find($id);
+			if ($column->getType() !== $type->value) {
 				throw new BadRequestError('Column ' . $id . ' is not a ' . $type->value . ' column.');
 			}
-			return new DataResponse($this->service->update($id, $this->userId, $columnDto)->jsonSerialize());
+			return new DataResponse($this->service->update($id, $this->userId, $columnDto->keepingUnsentFrom($column))->jsonSerialize());
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
