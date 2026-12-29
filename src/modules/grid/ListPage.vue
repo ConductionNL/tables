@@ -35,7 +35,10 @@
 				</NcActionButton>
 			</NcActions>
 		</div>
-		<DataWidget :target="target" :show-title="false" />
+		<DataWidget :key="sortKey"
+			:target="target"
+			:show-title="false"
+			:sort="page.listSettings?.sort ?? []" />
 		<ListSettingsDialog :show-modal="showSettings"
 			:list-settings="page.listSettings"
 			:columns="columns"
@@ -111,6 +114,10 @@ export default {
 		// The table or view the page lists; null when it left the application
 		target() {
 			return nodeTarget(this.context.nodes?.[this.page.nodeRelId])
+		},
+		// A changed sort seeds the data widget again
+		sortKey() {
+			return JSON.stringify(this.page.listSettings?.sort ?? [])
 		},
 		// The columns of the table or view, once the data widget loaded them
 		columns() {

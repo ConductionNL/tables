@@ -100,6 +100,12 @@ export default {
 			type: Boolean,
 			default: true,
 		},
+		// Sort rules of a list page, as [{columnId, mode}], used in place of the sort of the
+		// table or view; empty keeps that sort
+		sort: {
+			type: Array,
+			default: () => [],
+		},
 	},
 	setup() {
 		const store = useDataStore()
@@ -172,7 +178,7 @@ export default {
 			this.seedViewSetting()
 		},
 		'element.sort'(sort, previous) {
-			if (this.seededFor !== this.targetKey || JSON.stringify(sort ?? []) === JSON.stringify(previous ?? [])) {
+			if (this.seededFor !== this.targetKey || this.sort.length > 0 || JSON.stringify(sort ?? []) === JSON.stringify(previous ?? [])) {
 				return
 			}
 			const { presetSorting, ...viewSetting } = this.viewSetting
@@ -259,7 +265,7 @@ export default {
 				return
 			}
 			this.seededFor = this.targetKey
-			this.viewSetting = presetViewSetting(this.element)
+			this.viewSetting = this.sort.length > 0 ? { presetSorting: [...this.sort] } : presetViewSetting(this.element)
 		},
 		/**
 		 * Asks the app to open the create column dialog for the shown table or view.

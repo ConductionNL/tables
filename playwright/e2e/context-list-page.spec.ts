@@ -9,7 +9,7 @@ import { ocsRequest, type TestUser } from '../support/api'
 
 const API = '/ocs/v2.php/apps/tables/api/2'
 
-async function createApplicationWithTable(request: APIRequestContext, user: TestUser, title: string): Promise<{ contextId: number, nodeRelId: number, columnId: number }> {
+async function createApplicationWithTable(request: APIRequestContext, user: TestUser, title: string): Promise<{ contextId: number, nodeRelId: number, columnId: number, tableId: number }> {
 	const table = await ocsRequest(request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title } })
 	const tableId = (await table.json()).id
 	const column = await ocsRequest(request, user, {
@@ -28,7 +28,7 @@ async function createApplicationWithTable(request: APIRequestContext, user: Test
 		data: { name: title + ' app', iconName: 'equalizer', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
 	})
 	const context = (await res.json()).ocs.data
-	return { contextId: context.id, nodeRelId: context.nodes[0].id, columnId: (await column.json()).id }
+	return { contextId: context.id, nodeRelId: context.nodes[0].id, columnId: (await column.json()).id, tableId }
 }
 
 test.describe('List pages of an application', () => {
@@ -71,7 +71,8 @@ test.describe('List pages of an application', () => {
 	for (const width of [1280, 360]) {
 		test(`The list of a list page is configured in its dialog at ${width} px`, async ({ userPage: { page, user } }) => {
 			await page.setViewportSize({ width, height: 900 })
-			const { contextId, nodeRelId, columnId } = await createApplicationWithTable(page.request, user, `list config ${width}`)
+			const { contextId, nodeRelId, columnId, tableId } = await createApplicationWithTable(page.request, user, `list config ${width}`)
+			await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows`, data: { data: { [columnId]: 'Toner is empty' } } })
 			const created = await ocsRequest(page.request, user, {
 				method: 'POST',
 				url: `${API}/contexts/${contextId}/list-pages?format=json`,
@@ -94,6 +95,9 @@ test.describe('List pages of an application', () => {
 
 			const saved = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${pageId}?format=json` })
 			expect((await saved.json()).ocs.data.listSettings).toEqual({ columns: [], sort: [{ columnId, mode: 'DESC' }], quickFilters: [], opensDetail: true })
+			await expect(page.locator('[data-cy="listPage"] tbody tr').first()).toContainText('Toner is empty')
+			await page.reload()
+			await expect(page.locator('[data-cy="listPage"] tbody tr').first()).toContainText('Toner is empty', { timeout: 30000 })
 		})
 	}
 })
