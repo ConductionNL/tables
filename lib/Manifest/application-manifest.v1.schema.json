@@ -1,0 +1,240 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://apps.nextcloud.com/schemas/tables/application-manifest.v1.schema.json",
+	"title": "Nextcloud Tables application manifest, format version 1",
+	"description": "An application of Nextcloud Tables: its tables, pages, widgets and menu. Tables and pages are named by slug, columns and views by technical name; database ids never appear.",
+	"type": "object",
+	"required": ["format", "formatVersion", "application", "tables", "dependencies", "nodes", "pages", "menu", "links"],
+	"additionalProperties": false,
+	"properties": {
+		"format": { "const": "nextcloud-tables-application" },
+		"formatVersion": { "const": 1 },
+		"application": {
+			"type": "object",
+			"required": ["slug", "name", "icon", "description"],
+			"additionalProperties": false,
+			"properties": {
+				"slug": { "$ref": "#/$defs/slug" },
+				"name": { "type": "string", "maxLength": 200 },
+				"icon": { "type": ["string", "null"] },
+				"description": { "type": "string" }
+			}
+		},
+		"tables": { "type": "array", "items": { "$ref": "#/$defs/table" } },
+		"dependencies": {
+			"description": "Tables the application uses that the exporter does not own. An importer must already have them.",
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["slug", "title"],
+				"additionalProperties": false,
+				"properties": {
+					"slug": { "$ref": "#/$defs/slug" },
+					"title": { "type": "string" }
+				}
+			}
+		},
+		"nodes": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["type", "table", "permissions"],
+				"additionalProperties": false,
+				"properties": {
+					"type": { "enum": ["table", "view"] },
+					"table": { "$ref": "#/$defs/slug" },
+					"view": { "$ref": "#/$defs/technicalName" },
+					"permissions": { "type": "integer", "minimum": 0 }
+				}
+			}
+		},
+		"pages": { "type": "array", "items": { "$ref": "#/$defs/page" } },
+		"menu": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["parent", "title", "icon", "description", "target"],
+				"additionalProperties": false,
+				"properties": {
+					"parent": { "description": "Position of the parent item in this list.", "type": ["integer", "null"], "minimum": 0 },
+					"title": { "type": ["string", "null"] },
+					"icon": { "type": ["string", "null"] },
+					"description": { "type": ["string", "null"] },
+					"target": { "$ref": "#/$defs/menuTarget" }
+				}
+			}
+		},
+		"links": {
+			"description": "Reserved for links between rows that travel as data, by row uuid on both ends. Always empty in format version 1.",
+			"type": "array",
+			"items": { "type": "object" }
+		}
+	},
+	"$defs": {
+		"slug": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64 },
+		"technicalName": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64 },
+		"columnRef": {
+			"description": "A column by technical name, or a meta column as meta:<negative id>.",
+			"type": "string",
+			"pattern": "^([a-z][a-z0-9_]*|meta:-[0-9]+)$"
+		},
+		"table": {
+			"type": "object",
+			"required": ["slug", "title", "emoji", "description", "columns", "views"],
+			"additionalProperties": false,
+			"properties": {
+				"slug": { "$ref": "#/$defs/slug" },
+				"title": { "type": "string" },
+				"emoji": { "type": ["string", "null"] },
+				"description": { "type": "string" },
+				"columns": { "type": "array", "items": { "$ref": "#/$defs/column" } },
+				"views": { "type": "array", "items": { "$ref": "#/$defs/view" } }
+			}
+		},
+		"column": {
+			"type": "object",
+			"required": ["technicalName", "title", "type", "subtype", "mandatory", "description", "settings"],
+			"additionalProperties": false,
+			"properties": {
+				"technicalName": { "$ref": "#/$defs/technicalName" },
+				"title": { "type": "string" },
+				"type": { "enum": ["text", "number", "selection", "datetime", "usergroup", "relation", "tag"] },
+				"subtype": { "type": "string" },
+				"mandatory": { "type": "boolean" },
+				"description": { "type": "string" },
+				"settings": { "type": "object" },
+				"relation": {
+					"type": "object",
+					"required": ["type", "target", "labelColumn"],
+					"additionalProperties": false,
+					"properties": {
+						"type": { "enum": ["table", "view"] },
+						"target": {
+							"description": "Null when the target is not part of this manifest.",
+							"oneOf": [
+								{ "type": "null" },
+								{
+									"type": "object",
+									"required": ["table"],
+									"additionalProperties": false,
+									"properties": {
+										"table": { "$ref": "#/$defs/slug" },
+										"view": { "$ref": "#/$defs/technicalName" }
+									}
+								}
+							]
+						},
+						"labelColumn": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/technicalName" }] }
+					}
+				}
+			}
+		},
+		"view": {
+			"type": "object",
+			"required": ["technicalName", "title", "emoji", "description", "columns", "filter", "sort"],
+			"additionalProperties": false,
+			"properties": {
+				"technicalName": { "$ref": "#/$defs/technicalName" },
+				"title": { "type": "string" },
+				"emoji": { "type": ["string", "null"] },
+				"description": { "type": "string" },
+				"columns": { "type": "array", "items": { "$ref": "#/$defs/columnRef" } },
+				"filter": {
+					"description": "Groups of rules; a row matches when it matches every rule of one group.",
+					"type": "array",
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"required": ["column", "operator"],
+							"properties": {
+								"column": { "$ref": "#/$defs/columnRef" },
+								"operator": { "type": "string" }
+							}
+						}
+					}
+				},
+				"sort": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": ["column", "mode"],
+						"additionalProperties": false,
+						"properties": {
+							"column": { "$ref": "#/$defs/columnRef" },
+							"mode": { "enum": ["ASC", "DESC"] }
+						}
+					}
+				}
+			}
+		},
+		"page": {
+			"type": "object",
+			"required": ["slug", "type", "title", "icon", "description", "widgets"],
+			"additionalProperties": false,
+			"properties": {
+				"slug": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "maxLength": 200 },
+				"type": { "type": "string" },
+				"title": { "type": ["string", "null"] },
+				"icon": { "type": ["string", "null"] },
+				"description": { "type": ["string", "null"] },
+				"widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } }
+			}
+		},
+		"widget": {
+			"type": "object",
+			"required": ["type", "title", "icon", "description", "layout", "settings", "source"],
+			"additionalProperties": false,
+			"properties": {
+				"type": { "type": "string" },
+				"title": { "type": ["string", "null"] },
+				"icon": { "type": ["string", "null"] },
+				"description": { "type": ["string", "null"] },
+				"layout": {
+					"type": "object",
+					"required": ["x", "y", "width", "height"],
+					"additionalProperties": false,
+					"properties": {
+						"x": { "type": ["integer", "null"], "minimum": 0 },
+						"y": { "type": ["integer", "null"], "minimum": 0 },
+						"width": { "type": ["integer", "null"], "minimum": 1 },
+						"height": { "type": ["integer", "null"], "minimum": 1 }
+					}
+				},
+				"settings": { "type": "object" },
+				"source": {
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "object",
+							"required": ["table"],
+							"additionalProperties": false,
+							"properties": {
+								"table": { "$ref": "#/$defs/slug" },
+								"view": { "$ref": "#/$defs/technicalName" }
+							}
+						}
+					]
+				},
+				"parent": {
+					"description": "The tabs widget this widget sits in, by its position in the page's widget list.",
+					"type": "object",
+					"required": ["widget", "tab"],
+					"additionalProperties": false,
+					"properties": {
+						"widget": { "type": ["integer", "null"], "minimum": 0 },
+						"tab": { "type": ["string", "integer", "null"] }
+					}
+				}
+			}
+		},
+		"menuTarget": {
+			"oneOf": [
+				{ "type": "object", "required": ["page"], "additionalProperties": false, "properties": { "page": { "type": "string" } } },
+				{ "type": "object", "required": ["table"], "additionalProperties": false, "properties": { "table": { "$ref": "#/$defs/slug" } } },
+				{ "type": "object", "required": ["table", "view"], "additionalProperties": false, "properties": { "table": { "$ref": "#/$defs/slug" }, "view": { "$ref": "#/$defs/technicalName" } } },
+				{ "type": "object", "required": ["url"], "additionalProperties": false, "properties": { "url": { "type": "string" } } }
+			]
+		}
+	}
+}

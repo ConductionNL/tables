@@ -1,0 +1,210 @@
+{
+    "format": "nextcloud-tables-application",
+    "formatVersion": 1,
+    "application": {
+        "slug": "projects-crm",
+        "name": "Projects CRM",
+        "icon": "folder",
+        "description": "Tracks projects and clients"
+    },
+    "tables": [
+        {
+            "slug": "projects",
+            "title": "Projects",
+            "emoji": null,
+            "description": "",
+            "columns": [
+                {
+                    "technicalName": "name",
+                    "title": "Name",
+                    "type": "text",
+                    "subtype": "line",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {
+                        "textMaxLength": 120
+                    }
+                },
+                {
+                    "technicalName": "client",
+                    "title": "Client",
+                    "type": "relation",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {},
+                    "relation": {
+                        "type": "table",
+                        "target": {
+                            "table": "clients-contacts"
+                        },
+                        "labelColumn": "company"
+                    }
+                },
+                {
+                    "technicalName": "budget",
+                    "title": "Budget",
+                    "type": "number",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {
+                        "numberDecimals": 2,
+                        "numberPrefix": "EUR "
+                    }
+                }
+            ],
+            "views": [
+                {
+                    "technicalName": "open_projects",
+                    "title": "Open projects",
+                    "emoji": null,
+                    "description": "",
+                    "columns": [
+                        "name",
+                        "budget",
+                        "meta:-1"
+                    ],
+                    "filter": [
+                        [
+                            {
+                                "column": "budget",
+                                "operator": "is-greater-than",
+                                "value": 10
+                            }
+                        ]
+                    ],
+                    "sort": [
+                        {
+                            "column": "budget",
+                            "mode": "DESC"
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "slug": "clients-contacts",
+            "title": "Clients & contacts"
+        }
+    ],
+    "nodes": [
+        {
+            "type": "table",
+            "table": "projects",
+            "permissions": 31
+        },
+        {
+            "type": "view",
+            "table": "projects",
+            "view": "open_projects",
+            "permissions": 1
+        },
+        {
+            "type": "table",
+            "table": "clients-contacts",
+            "permissions": 1
+        }
+    ],
+    "pages": [
+        {
+            "slug": "home",
+            "type": "grid",
+            "title": "Home",
+            "icon": "home",
+            "description": null,
+            "widgets": [
+                {
+                    "type": "tabs",
+                    "title": "Overview",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 6
+                    },
+                    "settings": {
+                        "tabs": [
+                            "Open",
+                            "All"
+                        ]
+                    },
+                    "source": null
+                },
+                {
+                    "type": "data",
+                    "title": "Open",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 4
+                    },
+                    "settings": {},
+                    "source": {
+                        "table": "projects",
+                        "view": "open_projects"
+                    },
+                    "parent": {
+                        "widget": 0,
+                        "tab": "Open"
+                    }
+                }
+            ]
+        },
+        {
+            "slug": "client_report",
+            "type": "grid",
+            "title": "Client report",
+            "icon": null,
+            "description": null,
+            "widgets": []
+        }
+    ],
+    "menu": [
+        {
+            "parent": null,
+            "title": "Start",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "home"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "projects"
+            }
+        },
+        {
+            "parent": 1,
+            "title": "Open",
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "projects",
+                "view": "open_projects"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "client_report"
+            }
+        }
+    ],
+    "links": []
+}
