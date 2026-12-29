@@ -123,7 +123,7 @@ class FormatPackService {
 		foreach ($definitions as $packFormat) {
 			$installed = $installedFormats[$packFormat->technicalName] ?? null;
 			$status = $this->statusOf($source, $packFormat, $installed);
-			$impact = ['columnsCount' => 0, 'failingValuesCount' => 0];
+			$impact = ['columnsCount' => 0, 'failingValuesCount' => 0, 'failingValuesCapped' => false];
 			if ($installed !== null && $installed->getType() === $packFormat->type && in_array($status, [self::STATUS_UPDATE, self::STATUS_CONFLICT], true)) {
 				$impact = $this->formatValueValidator->previewFormatChange($this->replacementOf($installed, $packFormat, $source));
 			}
@@ -136,6 +136,7 @@ class FormatPackService {
 				'installedSource' => $installed?->getSource(),
 				'columnsCount' => $impact['columnsCount'],
 				'failingValuesCount' => $impact['failingValuesCount'],
+				'failingValuesCapped' => $impact['failingValuesCapped'],
 			];
 		}
 		return $items;
