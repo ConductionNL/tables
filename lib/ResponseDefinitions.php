@@ -358,10 +358,10 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesWidgetTab = array{key: string, title: string}
  *
- * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>
+ * @psalm-type TablesWidgetValue = string|int|null|list<TablesWidgetTab>
  *
  * @psalm-type TablesWidgetSettingSchema = array{
- *   type: 'string'|'text'|'enum'|'tabs'|'file',
+ *   type: 'string'|'text'|'enum'|'tabs'|'file'|'column',
  *   title: string,
  *   default: TablesWidgetValue,
  *   options?: list<array{value: string, label: string}>,
@@ -369,6 +369,7 @@ namespace OCA\Tables;
  *   maxItems?: int,
  *   hint?: string,
  *   mimeTypes?: list<string>,
+ *   columnType?: string,
  * }
  *
  * @psalm-type TablesWidgetType = array{

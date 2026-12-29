@@ -40,6 +40,7 @@ class GridWidgetTypes {
 	public const PARENT_TYPES = [self::TYPE_TABS, self::TYPE_CONTAINER];
 	public const TYPE_IMAGE = 'image';
 	public const TYPE_VIDEO = 'video';
+	public const TYPE_STAGES = 'stages';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -53,6 +54,7 @@ class GridWidgetTypes {
 	public const VIDEO_MIME_TYPES = ['video/mp4', 'video/webm'];
 	/** A Files node id: digits only, no leading zero. */
 	private const FILE_ID_PATTERN = '/^[1-9][0-9]{0,18}\z/';
+	public const STAGES_HEIGHT = 2;
 	public const GRID_MAX_HEIGHT = 100;
 	public const GRID_MAX_Y = 10000;
 	public const MAX_WIDGETS_PER_PAGE = 100;
@@ -210,6 +212,21 @@ class GridWidgetTypes {
 					'description' => ['type' => 'string', 'title' => $this->l10n->t('Description'), 'default' => '', 'hint' => $this->l10n->t('Say what the video shows for people who cannot watch it')],
 				],
 			],
+			self::TYPE_STAGES => [
+				'type' => self::TYPE_STAGES,
+				'title' => $this->l10n->t('Stages'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => self::STAGES_HEIGHT,
+				'hasSource' => true,
+				'settings' => [
+					// the options of this selection column, in their order, are the stages
+					'column' => ['type' => 'column', 'title' => $this->l10n->t('Stage column'), 'default' => null, 'required' => true, 'columnType' => 'selection'],
+					'order' => ['type' => 'enum', 'title' => $this->l10n->t('Order of the stages'), 'default' => 'options', 'options' => [
+						['value' => 'options', 'label' => $this->l10n->t('As the options of the column')],
+						['value' => 'reversed', 'label' => $this->l10n->t('Reversed')],
+					]],
+				],
+			],
 		];
 	}
 
@@ -293,12 +310,13 @@ class GridWidgetTypes {
 	 * @return TablesWidgetValue
 	 * @throws BadRequestError
 	 */
-	private function sanitizeValue(string $label, array $property, mixed $value): string|array {
+	private function sanitizeValue(string $label, array $property, mixed $value): string|int|array|null {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'file' => $this->sanitizeFileId($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
+			'column' => $this->sanitizeColumn($label, $value, $property['required'] ?? false),
 		};
 	}
 
@@ -341,6 +359,25 @@ class GridWidgetTypes {
 			$tabs[] = ['key' => $key, 'title' => $title];
 		}
 		return $tabs;
+	}
+
+	/**
+	 * The id of a column of the widget's source. Whether the column exists and has the
+	 * expected type is checked when the widget renders: a removed column shows an empty state.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeColumn(string $label, mixed $value, bool $isRequired): ?int {
+		if ($value === null || $value === '') {
+			if ($isRequired) {
+				throw new BadRequestError('Widget setting ' . $label . ' is required.');
+			}
+			return null;
+		}
+		if (!is_int($value) || $value < 1) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be the id of a column.');
+		}
+		return $value;
 	}
 
 	/**

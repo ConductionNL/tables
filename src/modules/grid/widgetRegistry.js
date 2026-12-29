@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import HeaderWidget from './widgets/HeaderWidget.vue'
 import TextWidget from './widgets/TextWidget.vue'
 import DataWidget from './widgets/DataWidget.vue'
@@ -12,6 +13,7 @@ import CardGridWidget from './widgets/CardGridWidget.vue'
 import ContainerWidget from './widgets/ContainerWidget.vue'
 import ImageWidget from './widgets/ImageWidget.vue'
 import VideoWidget from './widgets/VideoWidget.vue'
+import StagesWidget from './widgets/StagesWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -23,6 +25,7 @@ export const WIDGET_TYPE_CARD_GRID = 'cardgrid'
 export const WIDGET_TYPE_CONTAINER = 'container'
 export const WIDGET_TYPE_IMAGE = 'image'
 export const WIDGET_TYPE_VIDEO = 'video'
+export const WIDGET_TYPE_STAGES = 'stages'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -40,6 +43,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_CONTAINER]: ContainerWidget,
 	[WIDGET_TYPE_IMAGE]: ImageWidget,
 	[WIDGET_TYPE_VIDEO]: VideoWidget,
+	[WIDGET_TYPE_STAGES]: StagesWidget,
 }
 
 /**

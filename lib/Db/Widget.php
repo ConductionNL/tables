@@ -17,7 +17,7 @@ use OCP\AppFramework\Db\Entity;
  * on the grid, its settings, stored as one JSON object, and for a data widget the node
  * relation of the table or view it shows.
  *
- * @psalm-type TablesWidgetSettingValue = string|list<array{key: string, title: string}>
+ * @psalm-type TablesWidgetSettingValue = string|int|null|list<array{key: string, title: string}>
  *
  * @method getPageId(): int
  * @method setPageId(int $value): void

@@ -2371,7 +2371,8 @@
                             "text",
                             "enum",
                             "tabs",
-                            "file"
+                            "file",
+                            "column"
                         ]
                     },
                     "title": {
@@ -2413,6 +2414,9 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "columnType": {
+                        "type": "string"
                     }
                 }
             },
@@ -2468,9 +2472,14 @@
                 }
             },
             "WidgetValue": {
+                "nullable": true,
                 "oneOf": [
                     {
                         "type": "string"
+                    },
+                    {
+                        "type": "integer",
+                        "format": "int64"
                     },
                     {
                         "type": "array",

@@ -79,7 +79,8 @@
 
 			<SchemaForm v-if="widgetType"
 				v-model="settings"
-				:properties="widgetType.settings" />
+				:properties="widgetType.settings"
+				:columns="sourceColumns" />
 
 			<div class="row space-T">
 				<GroupsField v-model="groups"
@@ -109,7 +110,8 @@ import GroupsField from '../../shared/components/ncGroupsField/GroupsField.vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, defaultSettings, findWidgetType, isMissingSetting, trimText } from '../grid/gridLayout.js'
+import { useDataStore } from '../../store/data.js'
+import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, defaultSettings, findWidgetType, isMissingSetting, nodeTarget, trimText } from '../grid/gridLayout.js'
 import { WIDGET_TYPE_CONTAINER, WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
 /**
@@ -161,6 +163,8 @@ export default {
 			settings: {},
 			nodeRelId: null,
 			groups: [],
+			// The columns of the picked source, for settings that name a column
+			sourceColumns: [],
 			// False until the form is filled, so nothing typed early gets overwritten
 			ready: false,
 		}
@@ -198,6 +202,17 @@ export default {
 		nodeOption() {
 			return this.nodeOptions.find(option => option.id === this.nodeRelId) ?? null
 		},
+		// Only a type with a column setting needs the columns of its source
+		needsColumns() {
+			return this.hasSource && Object.values(this.widgetType?.settings ?? {}).some(setting => setting.type === 'column')
+		},
+		sourceTarget() {
+			const node = Object.values(this.nodes ?? {}).find(node => parseInt(node.id) === this.nodeRelId)
+			return node ? nodeTarget(node) : null
+		},
+		sourceColumnsKey() {
+			return this.needsColumns && this.sourceTarget ? this.sourceTarget.type + ':' + this.sourceTarget.id : null
+		},
 		// The labels of the required fields that are still empty, by the same rule as the server
 		missingFields() {
 			if (!this.widgetType) {
@@ -216,6 +231,17 @@ export default {
 		},
 	},
 	watch: {
+		async sourceColumnsKey(key) {
+			this.sourceColumns = []
+			if (key === null) {
+				return
+			}
+			const { type, id } = this.sourceTarget
+			const columns = await this.getColumnsFromBE(type === 'view' ? { tableId: null, viewId: id } : { tableId: id, viewId: null })
+			if (key === this.sourceColumnsKey) {
+				this.sourceColumns = columns ?? []
+			}
+		},
 		showModal(open) {
 			if (open) {
 				this.ready = false
@@ -225,6 +251,7 @@ export default {
 	},
 	methods: {
 		...mapActions(useTablesStore, ['loadWidgetTypes']),
+		...mapActions(useDataStore, ['getColumnsFromBE']),
 		/**
 		 * Fills the form for a new widget, or with the widget being configured. A widget being
 		 * configured keeps its type also when this frontend has no renderer for it yet; a widget of
