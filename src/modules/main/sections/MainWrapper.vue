@@ -81,6 +81,13 @@ export default {
 
 	mixins: [permissionsMixin, exportTableMixin],
 
+	// Above the row threshold the table shows the page it is given and this wrapper renders the one pager
+	provide() {
+		return {
+			serverPaging: computed(() => this.serverPaged),
+		}
+	},
+
 	props: {
 		element: {
 			type: Object,
@@ -90,13 +97,6 @@ export default {
 			type: Boolean,
 			default: false,
 		},
-	},
-
-	// Above the row threshold the table shows the page it is given and this wrapper renders the one pager
-	provide() {
-		return {
-			serverPaging: computed(() => this.serverPaged),
-		}
 	},
 
 	emits: ['update:layout'],
