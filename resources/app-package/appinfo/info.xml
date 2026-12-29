@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<!--
+  - SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>{{id}}</id>
+	<name>{{name}}</name>
+	<summary>{{summary}}</summary>
+	<description>{{description}}</description>
+	<version>{{version}}</version>
+	<licence>AGPL-3.0-or-later</licence>
+	<author>{{author}}</author>
+	<namespace>{{namespace}}</namespace>
+	<category>tools</category>
+	<bugs>https://github.com/nextcloud/tables/issues</bugs>
+	<dependencies>
+		<nextcloud min-version="{{nextcloudMin}}" max-version="{{nextcloudMax}}"/>
+	</dependencies>
+	<repair-steps>
+		<install>
+			<step>OCA\{{namespace}}\Migration\ImportManifest</step>
+		</install>
+		<post-migration>
+			<step>OCA\{{namespace}}\Migration\ImportManifest</step>
+		</post-migration>
+	</repair-steps>
+</info>

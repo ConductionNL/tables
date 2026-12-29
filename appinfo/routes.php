@@ -168,6 +168,7 @@ return [
 		['name' => 'AppTemplate#createApplication', 'url' => '/api/2/templates/{templateId}/applications', 'verb' => 'POST'],
 		['name' => 'Manifest#previewNew', 'url' => '/api/2/manifest/preview', 'verb' => 'POST'],
 		['name' => 'Manifest#importNew', 'url' => '/api/2/manifest/import', 'verb' => 'POST'],
+		['name' => 'AppPackage#generate', 'url' => '/api/2/contexts/{contextId}/app-package', 'verb' => 'GET', 'requirements' => ['contextId' => '(\d+)']],
 		['name' => 'Context#previewSchemeChanges', 'url' => '/api/2/contexts/{contextId}/scheme/preview-changes', 'verb' => 'POST'],
 		['name' => 'Context#importScheme', 'url' => '/api/2/contexts/{contextId}/scheme/import', 'verb' => 'POST'],
 		['name' => 'Context#transfer', 'url' => '/api/2/contexts/{contextId}/transfer', 'verb' => 'PUT'],
