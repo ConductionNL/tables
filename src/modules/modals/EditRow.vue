@@ -149,6 +149,8 @@ export default {
 			localLoading: false,
 			allowedProtocols: ALLOWED_PROTOCOLS,
 			activeTabId: 'edit',
+			// True when opening the editor added the row to the route, so closing it goes back
+			pushedRowRoute: false,
 		}
 	},
 	computed: {
@@ -176,6 +178,7 @@ export default {
 					this.$router.replace(basePath + '/row/' + newRow.id)
 				} else {
 					this.$router.push(this.$route.path + '/row/' + newRow.id)
+					this.pushedRowRoute = true
 				}
 				this.setActiveRowId(null)
 				this.loadValues()
@@ -212,8 +215,11 @@ export default {
 			}
 		},
 		actionCancel() {
-			// Remove the row path from URL if it exists
-			if (this.$router && this.$route.path.includes('/row/')) {
+			// Remove the row path from URL if it exists. An application page's row route that the
+			// editor did not add itself, such as a detail page, is the page the user is on: stay there.
+			const ownRowRoute = this.pushedRowRoute || this.$route?.name !== 'contextPageRow'
+			this.pushedRowRoute = false
+			if (this.$router && this.$route.path.includes('/row/') && ownRowRoute) {
 				this.$router.back()
 			}
 			this.reset()

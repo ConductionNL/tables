@@ -25,7 +25,7 @@
 			:element="editRow?.element"
 			:show-modal="editRow !== null"
 			:out-transition="true"
-			@close="editRow = null" />
+			@close="closeEditRow" />
 		<DeleteRows v-if="rowsToDelete" :rows-to-delete="rowsToDelete?.rows" :is-view="rowsToDelete?.isView" :element-id="rowsToDelete?.elementId" @cancel="rowsToDelete = null" />
 
 		<ViewSettings
@@ -60,6 +60,7 @@
 
 <script>
 
+import { emit } from '@nextcloud/event-bus'
 import { useEventBusSubscriptions } from '../../shared/composables/useEventBusSubscriptions.js'
 import CreateRow from './CreateRow.vue'
 import ImportScheme from './ImportScheme.vue'
@@ -182,6 +183,12 @@ export default {
 
 	},
 	methods: {
+		// Tells listeners such as a detail page's lock that editing the row has ended
+		closeEditRow() {
+			const rowId = this.editRow?.row?.id ?? null
+			this.editRow = null
+			emit('tables:row:edit:closed', { rowId })
+		},
 		onSaveNewColumn(event) {
 			if (this.createColumnInfo?.onSave) {
 				this.createColumnInfo.onSave(event)

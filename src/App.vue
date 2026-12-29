@@ -12,6 +12,7 @@
 			<router-view v-else-if="!isLoadingSomething" />
 		</NcAppContent>
 		<Sidebar v-if="!isPublicShare" />
+		<DetailRowSidebar v-if="!isPublicShare" />
 	</NcContent>
 </template>
 
@@ -21,6 +22,7 @@ import Navigation from './modules/navigation/sections/Navigation.vue'
 import PublicTableView from './pages/PublicTableView.vue'
 import { mapState, mapActions } from 'pinia'
 import Sidebar from './modules/sidebar/sections/Sidebar.vue'
+import DetailRowSidebar from './modules/detail/DetailRowSidebar.vue'
 import { useResizeObserver } from '@vueuse/core'
 import { loadState } from '@nextcloud/initial-state'
 import { useTablesStore } from './store/store.js'
@@ -31,6 +33,7 @@ export default {
 	components: {
 		PublicTableView,
 		Sidebar,
+		DetailRowSidebar,
 		NcContent,
 		NcAppContent,
 		Navigation,
