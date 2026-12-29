@@ -166,6 +166,26 @@ class ManifestControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller('alice')->export(7)->getStatus());
 	}
 
+	public function testAnArchivePreviewReadsTheUploadAndCountsTheRowsWithoutImporting(): void {
+		$this->request->method('getUploadedFile')->with('archive')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
+		$manifest = ['formatVersion' => 1, 'tables' => [['slug' => 'cases']], 'rows' => ['cases' => [['uuid' => 'a'], ['uuid' => 'b']]]];
+		$this->archive->expects($this->once())->method('read')->with('/tmp/upload')->willReturn($manifest);
+		$this->archive->expects($this->never())->method('import');
+		$this->importService->expects($this->once())->method('previewNew')->with($manifest)->willReturn(['tables' => [['slug' => 'cases', 'action' => 'create']]]);
+		$this->importService->expects($this->never())->method('importNew');
+
+		$response = $this->controller('alice')->previewArchiveNew();
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['tables' => [['slug' => 'cases', 'action' => 'create']], 'rowCounts' => ['cases' => 2]], $response->getData());
+	}
+
+	public function testAnArchivePreviewWithoutAnUploadIsABadRequest(): void {
+		$this->request->method('getUploadedFile')->willReturn(null);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->previewArchiveNew()->getStatus());
+	}
+
 	private function controller(string $userId): ManifestController {
 		return new ManifestController(
 			$this->request,

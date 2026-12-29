@@ -304,6 +304,32 @@ class ManifestController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Preview importing an application file as a new application
+	 *
+	 * Reads the uploaded application file (form field `archive`) within the admin's size
+	 * limits and answers what importing it as a new application would create, plus the
+	 * number of rows each table brings. Nothing is written.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: what an import would create
+	 * 400: The upload is missing, too large, not an application file or does not match the manifest schema
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function previewArchiveNew(): DataResponse {
+		try {
+			$manifest = $this->archiveService->read($this->uploadedArchivePath());
+			$rows = array_map(static fn (mixed $tableRows): int => is_array($tableRows) ? count($tableRows) : 0, (array)($manifest['rows'] ?? []));
+			return new DataResponse($this->importService->previewNew($manifest) + ['rowCounts' => $rows]);
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * @throws BadRequestError when no archive was uploaded
 	 */
 	private function uploadedArchivePath(): string {

@@ -162,6 +162,7 @@ return [
 		['name' => 'Manifest#exportArchive', 'url' => '/api/2/contexts/{contextId}/archive', 'verb' => 'GET'],
 		['name' => 'Manifest#importArchive', 'url' => '/api/2/contexts/{contextId}/archive/import', 'verb' => 'POST'],
 		['name' => 'Manifest#importArchiveNew', 'url' => '/api/2/archive/import', 'verb' => 'POST'],
+		['name' => 'Manifest#previewArchiveNew', 'url' => '/api/2/archive/preview', 'verb' => 'POST'],
 		['name' => 'ApplicationTemplate#index', 'url' => '/api/2/application-templates', 'verb' => 'GET'],
 		['name' => 'ApplicationTemplate#create', 'url' => '/api/2/application-templates/{slug}', 'verb' => 'POST'],
 		['name' => 'Manifest#preview', 'url' => '/api/2/contexts/{contextId}/manifest/preview', 'verb' => 'POST'],
