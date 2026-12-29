@@ -557,7 +557,7 @@ test.describe('Grid pages of an application', () => {
 		await expect(tablesWidget.getByRole('heading', { name: 'grid before missing table' })).toHaveCount(0)
 	})
 
-	test('Going back to the start page loads each of its tables once, without a spinner', async ({ userPage: { page, user } }) => {
+	test('Going back to the start page shows its tables from the row store, without a spinner', async ({ userPage: { page, user } }) => {
 		const table = await createTableViaApi(page.request, user, 'grid back home table')
 		const contextId = await createApplicationViaApi(page.request, user, 'grid back home app', [table])
 		const pageId = await createPageViaApi(page.request, user, contextId, 'Away')
@@ -569,7 +569,7 @@ test.describe('Grid pages of an application', () => {
 		await expect(page).toHaveURL(new RegExp(`/page/${pageId}$`))
 		await expect(page.locator('[data-cy="gridPageTitle"]')).toHaveText('Away')
 
-		// The tables widget reads its rows one page at a time through the api/2 rows listing
+		// The widget read this page on the first visit; the row store answers it again without a call
 		const rowRequests: string[] = []
 		page.on('request', request => {
 			if (request.method() === 'GET' && new RegExp(`/api/2/tables/${table}/rows(\\?|$)`).test(request.url())) {
@@ -580,7 +580,7 @@ test.describe('Grid pages of an application', () => {
 		await expect(tablesWidget.getByRole('heading', { name: 'grid back home table' })).toBeVisible()
 		await expect(tablesWidget.locator('.data-widget__loading')).toHaveCount(0)
 		await page.waitForTimeout(1000)
-		expect(rowRequests).toHaveLength(1)
+		expect(rowRequests).toHaveLength(0)
 	})
 
 	test('The tables widget on the start page follows the order of the application', async ({ userPage: { page, user } }) => {
