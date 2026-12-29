@@ -216,8 +216,8 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->method('update')->willReturnArgument(0);
 
 		$this->service->importScheme(7, 'CRM', 'icon', '', [
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-5', 'permissions' => Application::PERMISSION_READ],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ, 'slug' => 'table_99'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000005', 'permissions' => Application::PERMISSION_READ],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000006', 'permissions' => Application::PERMISSION_READ, 'slug' => 'table_99'],
 		], ['addTables' => [], 'modifyTables' => []], 'alice');
 
 		$this->assertSame([6 => 'table_6'], $insertedSlugs);
@@ -465,10 +465,10 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->expects($this->once())->method('update')->willReturnArgument(0);
 
 		$this->service->importScheme(7, 'CRM', 'icon', '', [
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-5', 'permissions' => Application::PERMISSION_READ, 'slug' => 'renamed'],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ, 'slug' => 'clients'],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-8', 'permissions' => Application::PERMISSION_READ, 'slug' => 'customers'],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-9', 'permissions' => Application::PERMISSION_READ, 'slug' => 'Not A Slug'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000005', 'permissions' => Application::PERMISSION_READ, 'slug' => 'renamed'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000006', 'permissions' => Application::PERMISSION_READ, 'slug' => 'clients'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000008', 'permissions' => Application::PERMISSION_READ, 'slug' => 'customers'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000009', 'permissions' => Application::PERMISSION_READ, 'slug' => 'Not A Slug'],
 		], ['addTables' => [], 'modifyTables' => []], 'alice');
 
 		$this->assertSame([6 => 'clients', 8 => 'table_8', 9 => 'table_9'], $insertedSlugs);
@@ -490,9 +490,9 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->method('update')->willReturnArgument(0);
 
 		$this->service->importScheme(7, 'CRM', 'icon', '', [
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-5', 'permissions' => Application::PERMISSION_READ],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ, 'slug' => 'customers'],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-8', 'permissions' => Application::PERMISSION_READ, 'slug' => 'orders'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000005', 'permissions' => Application::PERMISSION_READ],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000006', 'permissions' => Application::PERMISSION_READ, 'slug' => 'customers'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000008', 'permissions' => Application::PERMISSION_READ, 'slug' => 'orders'],
 		], ['addTables' => [], 'modifyTables' => []], 'alice');
 
 		$this->assertSame([6 => 'table_6', 8 => 'table_8'], $insertedSlugs);
@@ -514,8 +514,8 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->method('update')->willReturnArgument(0);
 
 		$this->service->importScheme(7, 'CRM', 'icon', '', [
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ, 'slug' => 'customers'],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-8', 'permissions' => Application::PERMISSION_READ, 'slug' => 'orders'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000006', 'permissions' => Application::PERMISSION_READ, 'slug' => 'customers'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000008', 'permissions' => Application::PERMISSION_READ, 'slug' => 'orders'],
 		], ['addTables' => [], 'modifyTables' => []], 'alice');
 
 		$this->assertSame([6 => 'table_6', 8 => 'orders'], $insertedSlugs);
@@ -537,8 +537,8 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->method('update')->willReturnArgument(0);
 
 		$this->service->importScheme(7, 'CRM', 'icon', '', [
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-5', 'permissions' => Application::PERMISSION_READ],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ, 'slug' => 'invoices'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000005', 'permissions' => Application::PERMISSION_READ],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000006', 'permissions' => Application::PERMISSION_READ, 'slug' => 'invoices'],
 		], ['addTables' => [], 'modifyTables' => []], 'alice');
 
 		$this->assertSame([6 => 'table_6'], $insertedSlugs);
@@ -592,7 +592,7 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->method('update')->willReturnArgument(0);
 
 		$this->service->importScheme(7, 'CRM', 'icon', '', [
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ, 'slug' => 'customers'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000006', 'permissions' => Application::PERMISSION_READ, 'slug' => 'customers'],
 		], ['addTables' => [], 'modifyTables' => []], 'alice');
 
 		$this->assertSame([6 => 'customers'], $insertedSlugs);
@@ -757,9 +757,9 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->method('update')->willReturnArgument(0);
 
 		$this->service->importScheme(7, 'CRM', 'icon', '', [
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-5', 'permissions' => Application::PERMISSION_READ],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ, 'slug' => 'Not A Slug'],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ | Application::PERMISSION_MANAGE, 'slug' => 'clients'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000005', 'permissions' => Application::PERMISSION_READ],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000006', 'permissions' => Application::PERMISSION_READ, 'slug' => 'Not A Slug'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000006', 'permissions' => Application::PERMISSION_READ | Application::PERMISSION_MANAGE, 'slug' => 'clients'],
 		], ['addTables' => [], 'modifyTables' => []], 'alice');
 
 		$this->assertSame([['clients', Application::PERMISSION_READ | Application::PERMISSION_MANAGE]], $inserted);
@@ -777,10 +777,10 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->method('update')->willReturnArgument(0);
 
 		$this->service->importScheme(7, 'CRM', 'icon', '', [
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-5', 'permissions' => Application::PERMISSION_READ],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-7', 'permissions' => Application::PERMISSION_READ],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000005', 'permissions' => Application::PERMISSION_READ],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000006', 'permissions' => Application::PERMISSION_READ],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000007', 'permissions' => Application::PERMISSION_READ],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => '0195f1a0-0000-7000-8000-000000000006', 'permissions' => Application::PERMISSION_READ],
 		], ['addTables' => [], 'modifyTables' => []], 'alice');
 
 		$this->assertSame([7, 6], $insertedNodeIds);
@@ -932,11 +932,13 @@ final class ContextServiceSlugTest extends TestCase {
 	 */
 	private function prepareSchemeImport(array $takenNodeSlugs = [], ?Context $context = null): void {
 		$this->givenApplication($context ?? $this->contextWithTables(7, [5 => 'customers']), $takenNodeSlugs);
-		$this->tableMapper->method('findByUuid')->willReturnCallback(static function (string $uuid): Table {
+		$this->tableMapper->method('findAllByUuids')->willReturnCallback(static fn (array $uuids): array => array_map(static function (string $uuid): Table {
 			$table = new Table();
-			$table->setId((int)substr($uuid, 5));
+			$table->setId((int)substr($uuid, -12));
+			$table->setUuid($uuid);
 			return $table;
-		});
+		}, $uuids));
+		$this->permissionsService->method('canManageTable')->willReturn(true);
 		$this->contextNodeRelMapper->method('findById')->willReturnCallback(fn (int $id): ContextNodeRelation => $this->relation($id));
 		$this->contextNodeRelMapper->method('delete')->willReturnArgument(0);
 		$this->permissionsService->method('canManageNodeById')->willReturn(true);

@@ -205,8 +205,8 @@ class ContextService {
 	 * @throws DoesNotExistException
 	 * @throws PermissionError|MultipleObjectsReturnedException|BadRequestError
 	 */
-	public function update(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug = null): Context {
-		return $this->updateAndLog($contextId, $userId, $name, $iconName, $description, $nodes, $slug, false);
+	public function update(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug = null, bool $slugsFromScheme = false): Context {
+		return $this->updateAndLog($contextId, $userId, $name, $iconName, $description, $nodes, $slug, $slugsFromScheme);
 	}
 
 	/**
@@ -2215,9 +2215,9 @@ class ContextService {
 				+ (is_string($nodes[$node['index']]['slug'] ?? null) ? ['slug' => $nodes[$node['index']]['slug']] : []);
 		}
 
-		// the application stays locked by updateAndLog() until the caller's transaction ends, so
+		// the application stays locked by update() until the caller's transaction ends, so
 		// the pages are written in order with a delete of the application
-		$context = $this->updateAndLog($contextId, $userId, $name, $iconName, $description, $resolvedNodes, null, true);
+		$context = $this->update($contextId, $userId, $name, $iconName, $description, $resolvedNodes, null, true);
 		if ($pages === null && $menu === null) {
 			return ['context' => $context, 'menuSkipped' => []];
 		}
