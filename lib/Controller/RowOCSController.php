@@ -527,7 +527,10 @@ class RowOCSController extends AOCSController {
 		} catch (InternalError|\Exception $e) {
 			return $this->handleError($e);
 		}
-		return $this->updateRow($this->nodeCollection($nodeType), $nodeId, $rowId, $data);
+		// the cells shape has no updatedAt to conflict with
+		/** @var DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}> $response */
+		$response = $this->updateRow($this->nodeCollection($nodeType), $nodeId, $rowId, $data);
+		return $response;
 	}
 
 	/**
