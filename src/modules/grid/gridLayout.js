@@ -16,6 +16,9 @@ export const PAGE_TYPE_START = 'startpage'
 /** A page that shows one row of the table it is bound to. */
 export const PAGE_TYPE_DETAIL = 'detail'
 
+/** A page that lists the rows of the table or view it is bound to. */
+export const PAGE_TYPE_LIST = 'list'
+
 /** Names of this form are kept for the names the server gives pages itself. */
 export const PAGE_SLUG_RESERVED = /^page_\d+$/
 
@@ -479,6 +482,14 @@ export function isStartPage(page) {
  */
 export function isDetailPage(page) {
 	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_DETAIL
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it lists the rows of the table or view it is bound to
+ */
+export function isListPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_LIST
 }
 
 /**
