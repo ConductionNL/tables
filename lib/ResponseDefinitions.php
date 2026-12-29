@@ -472,8 +472,9 @@ namespace OCA\Tables;
  *     version: string,
  *     installedVersion: ?string,
  *     installedSource: ?string,
- *     columnsCount: int,
- *     failingValuesCount: int,
+ *     columnsCount: ?int,
+ *     failingValuesCount: ?int,
+ *     failingValuesCapped: bool,
  * }
  * @psalm-type TablesFormatPackImport = array{
  *     created: list<string>,

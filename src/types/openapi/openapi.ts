@@ -669,7 +669,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a JSON Schema into a table
-         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name. A relation delete behaviour the schema does not state is no change.
+         * @description Shows the columns that would be added, changed and removed, the format definitions that would be installed or conflict, the columns that would be broken and the relations whose target would not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by technical name. A relation delete behaviour the schema does not state is no change. Only for an administrator, whose import can change formats, does each format say how many columns use it and how many stored values would fail the changed definition (up to 1000); for anyone else columnsCount and failingValuesCount are null.
          *     A nested object or list of objects matched to a relation column applies to the child table the column points at: childTables.change shows what changes there, the same way. One matched to a relation to a table that is not its child table is refused. A new one creates a child table: childTables.create lists them and relations the relations to them. Changing a child table needs manage permission on it; without it the preview is refused.
          */
         readonly post: operations["table_schema-preview-changes"];
@@ -1570,9 +1570,10 @@ export type components = {
             readonly installedVersion: string | null;
             readonly installedSource: string | null;
             /** Format: int64 */
-            readonly columnsCount: number;
+            readonly columnsCount: number | null;
             /** Format: int64 */
-            readonly failingValuesCount: number;
+            readonly failingValuesCount: number | null;
+            readonly failingValuesCapped: boolean;
         };
         readonly ImportState: {
             /** Format: int64 */

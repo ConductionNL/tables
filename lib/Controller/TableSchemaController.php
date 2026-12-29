@@ -164,7 +164,10 @@ class TableSchemaController extends AOCSController {
 	 * Shows the columns that would be added, changed and removed, the format definitions that would
 	 * be installed or conflict, the columns that would be broken and the relations whose target would
 	 * not resolve, without changing anything. Columns are matched by x-tables-uuid and otherwise by
-	 * technical name. A relation delete behaviour the schema does not state is no change.
+	 * technical name. A relation delete behaviour the schema does not state is no change. Only for
+	 * an administrator, whose import can change formats, does each format say how many columns use
+	 * it and how many stored values would fail the changed definition (up to 1000); for anyone else
+	 * columnsCount and failingValuesCount are null.
 	 *
 	 * A nested object or list of objects matched to a relation column applies to the child table
 	 * the column points at: childTables.change shows what changes there, the same way. One matched

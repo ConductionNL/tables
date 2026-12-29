@@ -65,6 +65,9 @@ class FormatPackController extends AOCSController {
 	/**
 	 * [api v2] Preview importing a format pack
 	 *
+	 * For each format that would change, failingValuesCount counts the stored values that would
+	 * fail, up to 1000; failingValuesCapped then says that there may be more.
+	 *
 	 * @param string $name Name of the pack, such as nl
 	 * @return DataResponse<Http::STATUS_OK, list<TablesFormatPackItem>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
