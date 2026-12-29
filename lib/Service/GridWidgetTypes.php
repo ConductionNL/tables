@@ -38,8 +38,10 @@ class GridWidgetTypes {
 	public const TYPE_DELTA = 'delta';
 	public const TYPE_GAUGE = 'gauge';
 	public const TYPE_STATS_BLOCK = 'statsblock';
+	public const TYPE_CHART = 'chart';
+	public const TYPE_STACKED_BAR = 'stackedbar';
 	/** Types that show one or more numbers over the rows of their source. */
-	public const AGGREGATE_TYPES = [self::TYPE_STAT, self::TYPE_DELTA, self::TYPE_GAUGE, self::TYPE_STATS_BLOCK];
+	public const AGGREGATE_TYPES = [self::TYPE_STAT, self::TYPE_DELTA, self::TYPE_GAUGE, self::TYPE_STATS_BLOCK, self::TYPE_CHART, self::TYPE_STACKED_BAR];
 	public const MAX_FILTERS = 10;
 	public const MAX_STATS = 6;
 
@@ -174,6 +176,34 @@ class GridWidgetTypes {
 					'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
 				],
 			],
+			self::TYPE_CHART => [
+				'type' => self::TYPE_CHART,
+				'title' => $this->l10n->t('Chart'),
+				'defaultWidth' => 6,
+				'defaultHeight' => 5,
+				'hasSource' => true,
+				'settings' => [
+					'chartType' => ['type' => 'enum', 'title' => $this->l10n->t('Chart type'), 'default' => 'bar', 'options' => [
+						['value' => 'bar', 'label' => $this->l10n->t('Bar')],
+						['value' => 'line', 'label' => $this->l10n->t('Line')],
+						['value' => 'pie', 'label' => $this->l10n->t('Pie')],
+					]],
+					'groupBy' => ['type' => 'string', 'title' => $this->l10n->t('Group by'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name or id of a column, or createdAt or updatedAt')],
+					'bucket' => $this->bucketSetting(),
+				] + $this->aggregateSettings(),
+			],
+			self::TYPE_STACKED_BAR => [
+				'type' => self::TYPE_STACKED_BAR,
+				'title' => $this->l10n->t('Stacked bar'),
+				'defaultWidth' => 6,
+				'defaultHeight' => 5,
+				'hasSource' => true,
+				'settings' => [
+					'groupBy' => ['type' => 'string', 'title' => $this->l10n->t('Bars'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name or id of the column with one bar per value')],
+					'stackBy' => ['type' => 'string', 'title' => $this->l10n->t('Stacks'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name or id of the column with one part of each bar per value')],
+					'bucket' => $this->bucketSetting(),
+				] + $this->aggregateSettings(),
+			],
 		];
 	}
 
@@ -188,6 +218,21 @@ class GridWidgetTypes {
 			'field' => ['type' => 'string', 'title' => $this->l10n->t('Column'), 'default' => '', 'hint' => $this->l10n->t('Technical name or id of a number column, not needed to count rows')],
 			'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
 		];
+	}
+
+	/**
+	 * Puts the dates of the first grouping column in buckets, for a timeseries.
+	 *
+	 * @return TablesWidgetSettingSchema
+	 */
+	private function bucketSetting(): array {
+		return ['type' => 'enum', 'title' => $this->l10n->t('Dates per'), 'default' => 'none', 'options' => [
+			['value' => 'none', 'label' => $this->l10n->t('Each value')],
+			['value' => 'day', 'label' => $this->l10n->t('Day')],
+			['value' => 'week', 'label' => $this->l10n->t('Week')],
+			['value' => 'month', 'label' => $this->l10n->t('Month')],
+			['value' => 'year', 'label' => $this->l10n->t('Year')],
+		]];
 	}
 
 	/**

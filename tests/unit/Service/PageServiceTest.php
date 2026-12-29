@@ -416,7 +416,7 @@ class PageServiceTest extends TestCase {
 	public static function invalidWidgets(): array {
 		return [
 			'not an object' => [['x'], 'Widget 0 must be an object'],
-			'unknown type' => [[self::widget(['type' => 'chart'])], 'Unknown widget type'],
+			'unknown type' => [[self::widget(['type' => 'radar'])], 'Unknown widget type'],
 			'source of another application' => [[self::widget(['type' => 'data', 'settings' => [], 'source' => ['nodeRelId' => 99]])], 'The source of widget 0'],
 			'the same id twice' => [[self::widget(['id' => 31]), self::widget(['id' => 31])], 'Widget 1 has the id of another widget'],
 			'too many' => [array_fill(0, 101, self::widget()), 'A page holds at most 100 widgets'],

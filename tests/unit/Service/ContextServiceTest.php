@@ -831,7 +831,7 @@ final class ContextServiceTest extends TestCase {
 					['type' => 'data', 'title' => null, 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 6, 'gridHeight' => 5, 'settings' => [], 'source' => ['nodeRelId' => 999]],
 					['type' => 'text', 'title' => null, 'gridX' => 6, 'gridY' => 7, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => 'Hi'], 'source' => ['nodeRelId' => 101]],
 					['type' => 'header', 'title' => null, 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 12, 'gridHeight' => 2, 'settings' => ['heading' => ''], 'source' => null],
-					['type' => 'chart', 'title' => null, 'gridX' => 0, 'gridY' => 9, 'gridWidth' => 12, 'gridHeight' => 2, 'settings' => [], 'source' => null],
+					['type' => 'radar', 'title' => null, 'gridX' => 0, 'gridY' => 9, 'gridWidth' => 12, 'gridHeight' => 2, 'settings' => [], 'source' => null],
 					['type' => 'text', 'title' => null, 'gridX' => 8, 'gridY' => 11, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => [], 'source' => null],
 					['type' => 'text', 'title' => '  Notes ', 'gridX' => 6, 'gridY' => 11, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => [], 'source' => null],
 				],
@@ -1476,7 +1476,7 @@ final class ContextServiceTest extends TestCase {
 				['type' => 'data', 'title' => 'Without source', 'gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => null],
 				['type' => 'data', 'title' => 'Old source', 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['nodeRelId' => 5]],
 				['type' => 'data', 'title' => 'Not a resource', 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => 'table', 'targetUuid' => 'elsewhere']],
-				['type' => 'chart', 'title' => 'Unknown type', 'gridX' => 0, 'gridY' => 12, 'gridWidth' => 12, 'gridHeight' => 5],
+				['type' => 'radar', 'title' => 'Unknown type', 'gridX' => 0, 'gridY' => 12, 'gridWidth' => 12, 'gridHeight' => 5],
 			]],
 			['page_type' => Page::TYPE_GRID, 'slug' => 'overview', 'title' => '   '],
 			['page_type' => 'list'],
@@ -1492,7 +1492,7 @@ final class ContextServiceTest extends TestCase {
 		$this->assertCount(GridWidgetTypes::MAX_WIDGETS_PER_PAGE, $synced[401]);
 		$this->assertSame([
 			'Skipping page 1 of an imported scheme: an application has one start page',
-			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, tables, tabs, stat, delta, gauge, statsblock',
+			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "radar", expected one of: header, text, data, tables, tabs, stat, delta, gauge, statsblock, chart, stackedbar',
 			'Skipping page 4 of an imported scheme: its type is not startpage or grid',
 			'Skipping page 5 of an imported scheme: 50 widgets past the limit of 100 widgets of a page',
 		], $warnings);
