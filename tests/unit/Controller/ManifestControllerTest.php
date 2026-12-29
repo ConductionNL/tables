@@ -13,6 +13,7 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\ManifestController;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
@@ -34,6 +35,23 @@ class ManifestControllerTest extends TestCase {
 
 		$this->assertCount(1, $attributes);
 		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+	}
+
+	public function testPreviewAndImportRequireManageOnAFixedContextNodeType(): void {
+		foreach (['preview', 'import'] as $method) {
+			$attributes = (new \ReflectionMethod(ManifestController::class, $method))->getAttributes(RequirePermission::class);
+
+			$this->assertCount(1, $attributes);
+			$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+		}
+	}
+
+	public function testImportingAsANewApplicationNeedsOnlyAnAccountAndIsRateLimited(): void {
+		foreach (['previewNew', 'importNew'] as $method) {
+			$this->assertSame([], (new \ReflectionMethod(ManifestController::class, $method))->getAttributes(RequirePermission::class));
+		}
+		$limit = (new \ReflectionMethod(ManifestController::class, 'importNew'))->getAttributes(\OCP\AppFramework\Http\Attribute\UserRateLimit::class);
+		$this->assertCount(1, $limit);
 	}
 
 	public function testExportReturnsTheManifest(): void {
@@ -64,6 +82,7 @@ class ManifestControllerTest extends TestCase {
 			$this->createMock(IL10N::class),
 			$userId,
 			$this->service,
+			$this->createMock(ManifestImportService::class),
 		);
 	}
 }

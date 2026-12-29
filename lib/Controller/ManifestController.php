@@ -10,13 +10,16 @@ declare(strict_types=1);
 namespace OCA\Tables\Controller;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -29,6 +32,7 @@ class ManifestController extends AOCSController {
 		IL10N $n,
 		string $userId,
 		private readonly ManifestService $manifestService,
+		private readonly ManifestImportService $importService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -57,6 +61,132 @@ class ManifestController extends AOCSController {
 			return $this->handlePermissionError($e);
 		} catch (DoesNotExistException $e) {
 			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Preview importing a manifest into an application
+	 *
+	 * A dry run: nothing is written. Lists per table, column, view, page and menu item
+	 * whether an import would `create`, `change` or `keep` it, matched by slug (columns
+	 * and views by technical name). An item on the instance but not in the manifest is
+	 * `absent`; an item that cannot be applied, such as a column whose type differs, is
+	 * `refuse` with a reason. `relations` lists relation columns whose target table is
+	 * neither in the manifest nor in the application. With `delete`, `absent` items would be
+	 * deleted and `breaks` lists the relation columns that would lose their target.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param bool $delete whether the import would delete what the manifest lacks
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: what an import would do
+	 * 400: The manifest does not match the manifest schema
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	public function preview(int $contextId, array $manifest, bool $delete = false): DataResponse {
+		try {
+			return new DataResponse($this->importService->preview($contextId, $manifest, $this->userId, $delete));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (DoesNotExistException $e) {
+			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Import a manifest into an application
+	 *
+	 * Creates the tables, columns, views and pages that are missing and updates the ones that
+	 * changed, matched by slug and technical name, in one transaction. The menu takes the
+	 * manifest's items in its order, followed by the items the manifest does not have.
+	 * Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables,
+	 * columns, views, pages and menu items the manifest lacks are deleted in the same
+	 * transaction, with what depends on them. A manifest the preview refuses an item of is
+	 * not applied.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param bool $delete whether to delete what the manifest lacks
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: the applied plan and the id of every table of the manifest by slug
+	 * 400: The manifest is invalid or the import refuses an item
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	public function import(int $contextId, array $manifest, bool $delete = false): DataResponse {
+		try {
+			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId, $delete));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (DoesNotExistException $e) {
+			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Preview importing a manifest as a new application
+	 *
+	 * A dry run: nothing is written. Every table, column, view, page and menu item is
+	 * `create`; the start page is `change`, since a new application already has one, or
+	 * `refuse` when the manifest gives it another slug. `relations` lists relation columns
+	 * whose target is not in the manifest.
+	 *
+	 * @param array<string, mixed> $manifest the manifest to import
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: what an import would do
+	 * 400: The manifest does not match the manifest schema
+	 */
+	#[NoAdminRequired]
+	public function previewNew(array $manifest): DataResponse {
+		try {
+			return new DataResponse($this->importService->previewNew($manifest));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Import a manifest as a new application
+	 *
+	 * Creates an application owned by the requesting person, named after the manifest's
+	 * application, and imports the manifest into it in one go. A manifest the preview
+	 * refuses an item of creates nothing.
+	 *
+	 * @param array<string, mixed> $manifest the manifest to import
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: the id of the new application, the applied plan and the id of every table by slug
+	 * 400: The manifest is invalid or the import refuses an item
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function importNew(array $manifest): DataResponse {
+		try {
+			return new DataResponse($this->importService->importNew($manifest, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
 		} catch (\Throwable $e) {
 			return $this->handleError($e);
 		}
