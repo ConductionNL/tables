@@ -48,8 +48,8 @@ class ApplicationArchiveServiceTest extends TestCase {
 		}
 	}
 
-	public function testTheZipHoldsTheManifestWithoutRowsAndOneRowsFilePerTable(): void {
-		$structure = ['formatVersion' => 1, 'tables' => [['slug' => 'projects'], ['slug' => 'tasks']]];
+	public function testTheZipSplitsTheManifestAndHoldsOneRowsFilePerTable(): void {
+		$structure = ['formatVersion' => 1, 'tables' => [['slug' => 'projects'], ['slug' => 'tasks']], 'pages' => [['slug' => 'home']], 'menu' => [['page' => 'home']]];
 		$rows = [
 			'projects' => [['uuid' => 'p-1', 'cells' => ['name' => 'Alpha']]],
 			'tasks' => [['uuid' => 't-1', 'cells' => ['project' => 'p-1']], ['uuid' => 't-2', 'cells' => []]],
@@ -61,8 +61,10 @@ class ApplicationArchiveServiceTest extends TestCase {
 
 		$entries = $this->unzip($this->service()->export(7, 'alice'));
 
-		$this->assertSame(['manifest.json', 'rows/projects.json', 'rows/tasks.json'], array_keys($entries));
-		$this->assertSame($structure, json_decode($entries['manifest.json'], true));
+		$this->assertSame(['application.json', 'tables/projects.json', 'tables/tasks.json', 'pages.json', 'rows/projects.json', 'rows/tasks.json'], array_keys($entries));
+		$this->assertSame(['formatVersion' => 1, 'tables' => ['projects', 'tasks']], json_decode($entries['application.json'], true));
+		$this->assertSame(['slug' => 'tasks'], json_decode($entries['tables/tasks.json'], true));
+		$this->assertSame(['pages' => [['slug' => 'home']], 'menu' => [['page' => 'home']]], json_decode($entries['pages.json'], true));
 		$this->assertSame($rows['projects'], json_decode($entries['rows/projects.json'], true));
 		$this->assertSame($rows['tasks'], json_decode($entries['rows/tasks.json'], true));
 		$this->assertSame([], $this->leftoverTemporaryFiles());
@@ -77,14 +79,14 @@ class ApplicationArchiveServiceTest extends TestCase {
 		$this->assertSame([], json_decode($entries['rows/empty.json'], true));
 	}
 
-	public function testAnApplicationWithoutOwnTablesIsExportedOnceWithOnlyTheManifest(): void {
+	public function testAnApplicationWithoutOwnTablesIsExportedOnceWithoutTableFiles(): void {
 		$structure = ['formatVersion' => 1, 'tables' => [], 'dependencies' => [['slug' => 'shared', 'title' => 'Shared']]];
 		$this->manifestService->expects($this->once())->method('export')->with(7, 'alice')->willReturn($structure);
 
 		$entries = $this->unzip($this->service()->export(7, 'alice'));
 
-		$this->assertSame(['manifest.json'], array_keys($entries));
-		$this->assertSame($structure, json_decode($entries['manifest.json'], true));
+		$this->assertSame(['application.json', 'pages.json'], array_keys($entries));
+		$this->assertSame(['formatVersion' => 1, 'dependencies' => [['slug' => 'shared', 'title' => 'Shared']], 'tables' => []], json_decode($entries['application.json'], true));
 	}
 
 	public function testAUserWhoMayNotManageGetsNoZip(): void {
@@ -96,7 +98,7 @@ class ApplicationArchiveServiceTest extends TestCase {
 	}
 
 	public function testReadingTheExportGivesBackTheManifestWithItsRows(): void {
-		$structure = ['formatVersion' => 1, 'tables' => [['slug' => 'projects']]];
+		$structure = ['formatVersion' => 1, 'tables' => [['slug' => 'projects']], 'pages' => [], 'menu' => []];
 		$rows = ['projects' => [['uuid' => 'p-1', 'cells' => ['name' => 'Alpha']]]];
 		$this->manifestService->method('export')->willReturnCallback(static fn (int $contextId, string $userId, array $rowsOf = []): array => $rowsOf === [] ? $structure : $structure + ['rows' => $rows]);
 
@@ -115,7 +117,10 @@ class ApplicationArchiveServiceTest extends TestCase {
 	public static function refusedArchives(): array {
 		$manifest = ['manifest.json' => '{"formatVersion":1}'];
 		return [
-			'no manifest' => [['rows/x.json' => '[]'], [], 'has no manifest.json'],
+			'no manifest' => [['rows/x.json' => '[]'], [], 'has no application.json'],
+			'table files without application.json' => [['tables/x.json' => '{"slug":"x"}'], [], 'has no application.json'],
+			'a listed table without its file' => [['application.json' => '{"formatVersion":1,"tables":["x"]}'], [], 'no table file for: x'],
+			'a table file that is not listed' => [['application.json' => '{"formatVersion":1,"tables":[]}', 'tables/x.json' => '{"slug":"x"}'], [], 'does not list: x'],
 			'an unexpected file' => [$manifest + ['../evil.php' => '<?php'], [], 'unexpected file'],
 			'a rows file outside rows/' => [$manifest + ['x.json' => '[]'], [], 'unexpected file'],
 			'invalid JSON' => [['manifest.json' => '{'], [], 'not valid JSON'],

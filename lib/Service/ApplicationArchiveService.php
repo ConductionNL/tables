@@ -75,7 +75,7 @@ class ApplicationArchiveService {
 			$rowsByTable[$slug] = $this->packFileCells($rows, $fileColumns[$slug] ?? [], $userId, $files);
 		}
 
-		$entries = [self::MANIFEST_PATH => self::encode($manifest)];
+		$entries = array_map(self::encode(...), ApplicationArchiveLayout::split($manifest));
 		foreach ($tableSlugs as $slug) {
 			$entries[self::ROWS_DIRECTORY . $slug . '.json'] = self::encode(array_values($rowsByTable[$slug] ?? []));
 		}
@@ -261,6 +261,9 @@ class ApplicationArchiveService {
 		$maxUnpacked = $this->limit(self::CONFIG_MAX_UNPACKED_BYTES, self::DEFAULT_MAX_UNPACKED_BYTES);
 		$unpacked = 0;
 		$manifest = null;
+		$metadata = null;
+		$pages = null;
+		$tables = [];
 		$rows = [];
 		$files = [];
 		for ($index = 0; $index < $zip->numFiles; $index++) {
@@ -280,6 +283,22 @@ class ApplicationArchiveService {
 				$manifest = $this->decode($zip, $index, $name);
 				continue;
 			}
+			if ($name === ApplicationArchiveLayout::METADATA_PATH) {
+				$metadata = $this->decode($zip, $index, $name);
+				continue;
+			}
+			if ($name === ApplicationArchiveLayout::PAGES_PATH) {
+				$pages = $this->decode($zip, $index, $name);
+				continue;
+			}
+			$tableSlug = ApplicationArchiveLayout::tableFileSlug($name);
+			if ($tableSlug !== null) {
+				$tables[$tableSlug] = $this->decode($zip, $index, $name);
+				continue;
+			}
+			if (ApplicationArchiveLayout::isAttachment($name)) {
+				continue;
+			}
 			if (self::isFilePath($name)) {
 				$contents = $zip->getFromIndex($index);
 				if ($contents === false) {
@@ -294,8 +313,13 @@ class ApplicationArchiveService {
 			}
 			$rows[$slug] = array_values($this->decode($zip, $index, $name));
 		}
+		if ($metadata !== null) {
+			$manifest = ApplicationArchiveLayout::join($metadata, $tables, $pages);
+		} elseif ($tables !== [] || $pages !== null) {
+			throw new BadRequestError('The application archive has no ' . ApplicationArchiveLayout::METADATA_PATH);
+		}
 		if ($manifest === null) {
-			throw new BadRequestError('The application archive has no ' . self::MANIFEST_PATH);
+			throw new BadRequestError('The application archive has no ' . ApplicationArchiveLayout::METADATA_PATH);
 		}
 		unset($manifest['rows']);
 		if ($rows !== []) {

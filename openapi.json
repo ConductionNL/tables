@@ -15192,7 +15192,7 @@
                     "200": {
                         "description": "the application as a ZIP file",
                         "content": {
-                            "application/zip": {
+                            "application/vnd.nextcloud.tables.app+zip": {
                                 "schema": {
                                     "type": "string",
                                     "format": "binary"

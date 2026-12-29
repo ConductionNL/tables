@@ -52,7 +52,7 @@ class ManifestControllerTest extends TestCase {
 		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
 	}
 
-	public function testArchiveExportIsAZipDownload(): void {
+	public function testArchiveExportIsAnApplicationFileDownload(): void {
 		$this->archive->expects($this->once())->method('export')->with(7, 'alice')->willReturn('PK-bytes');
 
 		$response = $this->controller('alice')->exportArchive(7);
@@ -60,6 +60,9 @@ class ManifestControllerTest extends TestCase {
 		$this->assertInstanceOf(DataDownloadResponse::class, $response);
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame('PK-bytes', $response->render());
+		$headers = (new \ReflectionProperty(\OCP\AppFramework\Http\Response::class, 'headers'))->getValue($response);
+		$this->assertSame('application/vnd.nextcloud.tables.app+zip', $headers['Content-Type']);
+		$this->assertStringEndsWith('filename=application-7.tablesapp', $headers['Content-Disposition']);
 	}
 
 	public function testAReaderGetsNoArchive(): void {

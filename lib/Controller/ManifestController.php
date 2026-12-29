@@ -14,6 +14,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\Service\ApplicationArchiveLayout;
 use OCA\Tables\Service\ApplicationArchiveService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
@@ -85,9 +86,9 @@ class ManifestController extends AOCSController {
 	 *
 	 * @param int $contextId ID of the application
 	 *
-	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/zip', array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/vnd.nextcloud.tables.app+zip', array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
-	 * 200: the application as a ZIP file
+	 * 200: the application as an application file (a ZIP)
 	 * 400: The application could not be exported
 	 * 403: No permissions
 	 * 404: Not found
@@ -96,7 +97,7 @@ class ManifestController extends AOCSController {
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function exportArchive(int $contextId): DataDownloadResponse|DataResponse {
 		try {
-			return new DataDownloadResponse($this->archiveService->export($contextId, $this->userId), 'application-' . $contextId . '.zip', 'application/zip');
+			return new DataDownloadResponse($this->archiveService->export($contextId, $this->userId), 'application-' . $contextId . '.' . ApplicationArchiveLayout::EXTENSION, ApplicationArchiveLayout::MIME_TYPE);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
