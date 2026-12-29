@@ -11,19 +11,26 @@ namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\TableSchemaController;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\JsonSchema\TableSchemaExporter;
+use OCA\Tables\JsonSchema\TableSchemaParser;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\FormatPackService;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\TableSchemaService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Tests\Unit\JsonSchema\SchemaFixtures;
+use OCA\Tables\Validation\ColumnDtoValidator;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\IDBConnection;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IURLGenerator;
@@ -53,7 +60,21 @@ class TableSchemaControllerTest extends TestCase {
 			$this->createMock(LoggerInterface::class),
 			$this->createMock(IL10N::class),
 			'alice',
-			new TableSchemaService($this->tableService, $this->columnService, new TableSchemaExporter($formatService), $urlGenerator),
+			new TableSchemaService(
+				$this->tableService,
+				$this->columnService,
+				$this->createMock(ColumnMapper::class),
+				$formatService,
+				$this->createMock(FormatPackService::class),
+				new TableSchemaExporter($formatService),
+				$this->createMock(TableSchemaParser::class),
+				$this->createMock(IGroupManager::class),
+				new ColumnDtoValidator(),
+				$this->createMock(FormatValueValidator::class),
+				$this->createMock(IDBConnection::class),
+				$urlGenerator,
+				$this->createMock(IL10N::class),
+			),
 		);
 	}
 
