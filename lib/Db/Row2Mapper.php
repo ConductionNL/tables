@@ -15,6 +15,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\TTransactional;
@@ -42,6 +43,8 @@ class Row2Mapper {
 		private RowSleeveMapper $rowSleeveMapper,
 		private ColumnsHelper $columnsHelper,
 		protected ColumnMapper $columnMapper,
+		private ViewMapper $viewMapper,
+		private PermissionsService $permissionsService,
 	) {
 	}
 
@@ -176,7 +179,7 @@ class Row2Mapper {
 			$this->addFilterToQuery($qb, $search, $userId, null);
 		}
 
-		$this->addSortQueryForMultipleSleeveFinder($qb, 'sleeves', $sort);
+		$this->addSortQueryForMultipleSleeveFinder($qb, 'sleeves', $sort, $userId);
 		// Tie-breaker: without a total order the database may return rows in a
 		// different order for every LIMIT/OFFSET, so pages overlap and skip rows.
 		$qb->addOrderBy('sleeves.id', 'ASC');
@@ -355,18 +358,23 @@ class Row2Mapper {
 			$qb->andWhere('1 = 0');
 			return;
 		}
+		if (count($filters) > 0) {
+			$qb->andWhere($this->getFilterCondition($qb, $filters, $userId, $rowId));
+		}
+	}
 
+	/**
+	 * The condition on `sleeves.id` that a filter of OR groups puts on a query, with its
+	 * placeholders resolved for the user and its parameters created on $qb.
+	 *
+	 * @throws InternalError
+	 */
+	private function getFilterCondition(IQueryBuilder $qb, array $filters, string $userId, ?int $rowId = null): ICompositeExpression {
 		// TODO move this into service
 		$this->replacePlaceholderValues($filters, $userId);
 
-		if (count($filters) > 0) {
-			$rowIdParameter = $rowId !== null ? $qb->createNamedParameter($rowId, IQueryBuilder::PARAM_INT) : null;
-			$qb->andWhere(
-				$qb->expr()->orX(
-					...$this->getFilterGroups($qb, $filters, $rowIdParameter)
-				)
-			);
-		}
+		$rowIdParameter = $rowId !== null ? $qb->createNamedParameter($rowId, IQueryBuilder::PARAM_INT) : null;
+		return $qb->expr()->orX(...$this->getFilterGroups($qb, $filters, $rowIdParameter));
 	}
 
 	/**
@@ -375,7 +383,7 @@ class Row2Mapper {
 	 *
 	 * @throws InternalError
 	 */
-	private function addSortQueryForMultipleSleeveFinder(IQueryBuilder $qb, string $sleevesAlias, ?array $sort): void {
+	private function addSortQueryForMultipleSleeveFinder(IQueryBuilder $qb, string $sleevesAlias, ?array $sort, string $userId): void {
 		if ($sort === null) {
 			return;
 		}
@@ -391,8 +399,8 @@ class Row2Mapper {
 				$this->logger->debug('No column found to build filter with for id ' . $sortData['columnId']);
 				continue;
 			}
-			// the elements of an array cell give no single value to sort by
-			if ($column !== null && $column->isArrayColumn()) {
+			// the elements of an array cell and the targets of a relation with several give no single value to sort by
+			if ($column !== null && $column->holdsList()) {
 				continue;
 			}
 
@@ -406,7 +414,10 @@ class Row2Mapper {
 						$qb->expr()->eq($alias . '.column_id', $qb->createNamedParameter($sortData['columnId']))
 					)
 				);
-				$qb->addOrderBy($qb->func()->max($alias . '.value'), $sortData['mode']);
+				$sortValue = $column->getType() === Column::TYPE_RELATION
+					? $this->joinRelationLabel($qb, $alias, $column, $userId)
+					: $alias . '.value';
+				$qb->addOrderBy($qb->func()->max($sortValue), $sortData['mode']);
 			} elseif (Column::isValidMetaTypeId($sortData['columnId'])) {
 				$fieldName = match ($sortData['columnId']) {
 					Column::TYPE_META_ID => 'id',
@@ -432,6 +443,91 @@ class Row2Mapper {
 			}
 			$i++;
 		}
+	}
+
+	/**
+	 * Joins the cell of the label column of the target row to the joined relation cell, and
+	 * returns the value to sort by: the label as its column stores it, so a relation sorts
+	 * as its target table sorts on the label column (selections by option id, usergroups by
+	 * the highest user, group or team id). A row without a target, or whose target no longer
+	 * exists or has no label, sorts as an empty cell. Without a label column, or when the
+	 * labels of the target may not be read, it is the target row id: the labels are read
+	 * with the same permission as RelationService shows them, as the user who set the
+	 * target or else as the requesting user.
+	 *
+	 * For a target view only the labels of rows inside the view count, by its filter with
+	 * the placeholders resolved for the user, and only when the view shows the label column:
+	 * a target outside the view sorts as an empty cell, so the order reveals nothing about
+	 * the rows the view hides.
+	 *
+	 * @throws InternalError
+	 */
+	private function joinRelationLabel(IQueryBuilder $qb, string $relationAlias, Column $relationColumn, string $userId): string {
+		$settings = $relationColumn->getCustomSettingsArray();
+		$labelColumnId = $settings[Column::RELATION_LABEL_COLUMN] ?? null;
+		try {
+			$labelColumn = is_numeric($labelColumnId) ? $this->columnMapper->find((int)$labelColumnId) : null;
+		} catch (DoesNotExistException) {
+			$labelColumn = null;
+		}
+		if ($labelColumn === null) {
+			return $relationAlias . '.value';
+		}
+		$relationType = (string)($settings[Column::RELATION_TYPE] ?? '');
+		$targetId = $settings[Column::RELATION_TARGET_ID] ?? null;
+		$targetSetBy = (string)($settings[Column::RELATION_TARGET_SET_BY] ?? '');
+		if (!is_numeric($targetId)
+			|| !$this->permissionsService->canReadRelationTarget($relationType, (int)$targetId, $targetSetBy !== '' ? $targetSetBy : $userId)) {
+			return $relationAlias . '.value';
+		}
+
+		$labelAlias = $relationAlias . '_label';
+		$joinConditions = [
+			$qb->expr()->eq($relationAlias . '.value', $labelAlias . '.row_id'),
+			$qb->expr()->eq($labelAlias . '.column_id', $qb->createNamedParameter($labelColumn->getId(), IQueryBuilder::PARAM_INT)),
+		];
+		if ($relationType === Column::RELATION_TYPE_VIEW) {
+			$joinConditions[] = $this->getTargetViewCondition($qb, $labelAlias . '.row_id', $targetId, $labelColumn, $userId);
+		}
+		$qb->leftJoin($relationAlias, 'tables_row_cells_' . $labelColumn->getType(), $labelAlias, $qb->expr()->andX(...$joinConditions));
+		return $labelAlias . '.value';
+	}
+
+	/**
+	 * The condition that the row is inside the target view: in its table and matching its
+	 * filter. A view that does not exist, that does not show the label column, or whose
+	 * filter is malformed, holds no row for the sort.
+	 *
+	 * @throws InternalError
+	 */
+	private function getTargetViewCondition(IQueryBuilder $qb, string $rowIdColumn, mixed $viewId, Column $labelColumn, string $userId): string {
+		try {
+			$view = is_numeric($viewId) ? $this->viewMapper->find((int)$viewId) : null;
+		} catch (DoesNotExistException) {
+			$view = null;
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($view === null || !in_array($labelColumn->getId(), $view->getColumnIds(), true)) {
+			// row ids are never null, so no label cell joins
+			return $qb->expr()->isNull($rowIdColumn);
+		}
+
+		$rowsInView = $this->db->getQueryBuilder();
+		$rowsInView->select('sleeves.id')
+			->from('tables_row_sleeves', 'sleeves')
+			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($view->getTableId(), IQueryBuilder::PARAM_INT)));
+		$filter = $view->getFilterArray();
+		// A malformed stored filter must never broaden access to a shared view.
+		if (!ColumnsHelper::areFilterValuesValid($filter)) {
+			$this->logger->warning('View {viewId} has an invalid filter and will return no rows', ['viewId' => $view->getId()]);
+			return $qb->expr()->isNull($rowIdColumn);
+		}
+		if ($filter !== []) {
+			$rowsInView->andWhere($this->getFilterCondition($qb, $filter, $userId));
+		}
+		return $qb->expr()->in($rowIdColumn, $qb->createFunction($rowsInView->getSQL()));
 	}
 
 	/**
@@ -512,7 +608,7 @@ class Row2Mapper {
 	 * @throws InternalError
 	 */
 	private function getFilterExpression(IQueryBuilder $qb, Column $column, string $operator, string|array $value, ?IParameter $rowIdParameter = null, bool $literal = false): IQueryBuilder {
-		if ($column->isArrayColumn()) {
+		if ($column->holdsList()) {
 			return $this->getArrayFilterExpression($qb, $column, $operator, $value, $rowIdParameter);
 		}
 		$paramType = $this->getColumnDbParamType($column);
@@ -826,7 +922,9 @@ class Row2Mapper {
 	/**
 	 * The rows whose array cell matches: a row matches when any of its elements does, and for
 	 * does-not-contain and is-not-equal when none of its elements contains or equals the
-	 * value. is-empty matches rows without elements, is-not-empty rows with at least one.
+	 * value. is-empty matches rows without elements, is-not-empty rows with at least one. A
+	 * relation with several targets contains a row id when it is one of its targets, and a
+	 * stored does-not-contain or is-not-equal on it matches no row.
 	 *
 	 * @throws InternalError
 	 */
@@ -843,11 +941,18 @@ class Row2Mapper {
 		}
 
 		$isNegated = in_array($operator, ['does-not-contain', 'is-not-equal', 'is-empty'], true);
+		if ($column->isMultiRelation() && $isNegated && $operator !== 'is-empty') {
+			return $matchingRows->andWhere('1 = 0');
+		}
 		$elementOperator = match ($operator) {
 			'does-not-contain' => 'contains',
 			'is-not-equal' => 'is-equal',
 			default => $operator,
 		};
+		// a target is a row id, which a relation contains when it is one of its targets
+		if ($column->isMultiRelation() && $elementOperator === 'contains') {
+			$elementOperator = 'is-equal';
+		}
 		if (!in_array($elementOperator, ['is-empty', 'is-not-empty'], true)) {
 			$matchingRows->andWhere($this->getElementFilterExpression($qb, $elementOperator, $value, $paramType));
 		}
@@ -1156,9 +1261,11 @@ class Row2Mapper {
 			$columnId = $rowData['column_id'];
 			$column = $columns[$columnId] ??= $this->columnMapper->find($columnId);
 			$mapper = $cellMappers[$columnId] ??= $this->getCellMapper($column);
-			if ($column->isArrayColumn()) {
+			if ($column->holdsList()) {
 				$elementColumns[$columnId] ??= $column->getElementColumn();
-				$rowValues[$rowId][$columnId][] = $mapper->formatRowData($elementColumns[$columnId], $rowData);
+				$element = $mapper->formatRowData($elementColumns[$columnId], $rowData);
+				// the targets of a relation are row ids
+				$rowValues[$rowId][$columnId][] = $column->isMultiRelation() ? (int)$element : $element;
 				$elementPositions[$rowId][$columnId][] = (int)$rowData['position'];
 			} elseif ($mapper->hasMultipleValues()) {
 				$rowValues[$rowId][$columnId][] = $mapper->formatRowData($column, $rowData);
@@ -1167,7 +1274,7 @@ class Row2Mapper {
 			}
 		}
 
-		// the elements of an array cell are read in their order
+		// the elements of an array cell, and the targets of a relation, are read in their order
 		foreach ($elementPositions as $rowId => $positionsByColumn) {
 			foreach ($positionsByColumn as $columnId => $positions) {
 				array_multisort($positions, SORT_NUMERIC, $rowValues[$rowId][$columnId]);
@@ -1222,6 +1329,80 @@ class Row2Mapper {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
+	}
+
+	/**
+	 * The ids among the given ones of the rows in the view: in its table and matching its
+	 * filter, as isRowInViewPresent() decides for one row.
+	 *
+	 * @param int[] $rowIds
+	 * @return list<int>
+	 * @throws InternalError
+	 */
+	public function findIdsInView(array $rowIds, View $view, string $userId): array {
+		return $this->findIdsAmong($rowIds, $view->getTableId(), $view->getFilterArray(), $userId, $view->getId());
+	}
+
+	/**
+	 * The ids among the given ones of the rows in the table.
+	 *
+	 * @param int[] $rowIds
+	 * @return list<int>
+	 * @throws InternalError
+	 */
+	public function findIdsInTable(array $rowIds, int $tableId): array {
+		return $this->findIdsAmong($rowIds, $tableId, [], '');
+	}
+
+	/**
+	 * @param int[] $rowIds
+	 * @param int|null $viewId the view the filter belongs to, to log an invalid stored filter
+	 * @return list<int>
+	 * @throws InternalError
+	 */
+	private function findIdsAmong(array $rowIds, int $tableId, array $filter, string $userId, ?int $viewId = null): array {
+		if ($rowIds === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('sleeves.id')
+			->from('tables_row_sleeves', 'sleeves')
+			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->in('sleeves.id', $qb->createParameter('chunk')));
+		if ($filter) {
+			$this->addFilterToQuery($qb, $filter, $userId, $viewId);
+		}
+
+		$foundIds = [];
+		try {
+			foreach (array_chunk(array_values(array_unique($rowIds)), Application::MAX_IN_PARAMETERS) as $chunk) {
+				$qb->setParameter('chunk', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+				$result = $qb->executeQuery();
+				$chunkIds = [];
+				while (($rowId = $result->fetchOne()) !== false) {
+					$chunkIds[] = (int)$rowId;
+				}
+				$result->closeCursor();
+				$foundIds[] = $chunkIds;
+			}
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		return array_merge(...$foundIds);
+	}
+
+	/**
+	 * The rows with the given ids, with the cells of the given columns, in no particular order.
+	 *
+	 * @param int[] $rowIds
+	 * @param int[] $columnIds
+	 * @return Row2[]
+	 * @throws InternalError
+	 */
+	public function findByIds(array $rowIds, array $columnIds): array {
+		$this->columnMapper->preloadColumns($columnIds);
+		return $this->getRows($rowIds, $columnIds);
 	}
 
 	/**
@@ -1435,7 +1616,7 @@ class Row2Mapper {
 
 		// insert new cell
 		$cellMapper = $this->getCellMapper($column);
-		if ($column->isArrayColumn()) {
+		if ($column->holdsList()) {
 			$this->insertElements($cellMapper, $column, $rowId, $value, $lastEditAt, $lastEditBy);
 			return;
 		}
@@ -1468,7 +1649,8 @@ class Row2Mapper {
 	}
 
 	/**
-	 * Inserts the elements of an array cell, with their positions.
+	 * Inserts the elements of an array cell, or the targets of a relation with several, with
+	 * their positions.
 	 *
 	 * @throws InternalError
 	 */
@@ -1510,9 +1692,9 @@ class Row2Mapper {
 		$column = $this->columnMapper->find($columnId);
 		$cellMapper = $this->getCellMapper($column);
 		try {
-			if ($column->isArrayColumn() || $cellMapper->hasMultipleValues()) {
+			if ($column->holdsList() || $cellMapper->hasMultipleValues()) {
 				$this->atomic(function () use ($cellMapper, $rowId, $columnId, $value): void {
-					// Cells with several values, such as usergroups and arrays, are a row per value:
+					// Cells with several values, such as usergroups, arrays and relations with several targets, are a row per value:
 					// we need to delete all previous cells for this row and column, otherwise we get duplicates
 					$cellMapper->deleteAllForColumnAndRow($columnId, $rowId);
 					$this->insertCell($rowId, $columnId, $value);
@@ -1563,7 +1745,7 @@ class Row2Mapper {
 	 */
 	public function findStoredValues(Column $column): \Generator {
 		$cellMapper = $this->getCellMapper($column);
-		$valueColumn = $column->isArrayColumn() ? $column->getElementColumn() : $column;
+		$valueColumn = $column->holdsList() ? $column->getElementColumn() : $column;
 		foreach ($cellMapper->findRawValuesForColumn($column->getId()) as $cell) {
 			yield $cellMapper->formatRowData($valueColumn, $cell);
 		}
