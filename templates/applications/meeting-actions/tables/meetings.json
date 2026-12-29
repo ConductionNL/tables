@@ -1,0 +1,27 @@
+{
+    "slug": "meetings",
+    "title": "Meetings",
+    "emoji": "🗓️",
+    "description": "One row per meeting.",
+    "columns": [
+        {
+            "technicalName": "subject",
+            "title": "Subject",
+            "type": "text",
+            "subtype": "line",
+            "mandatory": true,
+            "description": "",
+            "settings": {}
+        },
+        {
+            "technicalName": "date",
+            "title": "Date",
+            "type": "datetime",
+            "subtype": "date",
+            "mandatory": true,
+            "description": "",
+            "settings": {}
+        }
+    ],
+    "views": []
+}

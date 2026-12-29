@@ -36,6 +36,13 @@
 				</template>
 				{{ t('tables', 'Export scheme') }}
 			</NcActionButton>
+			<NcActionButton v-if="ownsContext(context)" :close-after-click="true" data-cy="navigationContextDownloadFileBtn"
+				@click="downloadApplicationFile">
+				<template #icon>
+					<TrayArrowDown :size="20" />
+				</template>
+				{{ t('tables', 'Download application file') }}
+			</NcActionButton>
 			<NcActionButton v-if="ownsContext(context)" :close-after-click="true" @click="transferContext">
 				<template #icon>
 					<FileSwapOutline :size="20" />
@@ -161,6 +168,21 @@ export default {
 				document.body.removeChild(link)
 			} catch (error) {
 				console.error('Error exporting context scheme:', error)
+			}
+		},
+		async downloadApplicationFile() {
+			try {
+				const response = await axios.get(generateOcsUrl('apps/tables/api/2/contexts/' + this.context.id + '/archive'), { responseType: 'blob' })
+				const url = window.URL.createObjectURL(response.data)
+				const link = document.createElement('a')
+				link.href = url
+				link.setAttribute('download', `${this.context.name}.tablesapp`)
+				document.body.appendChild(link)
+				link.click()
+				document.body.removeChild(link)
+				window.URL.revokeObjectURL(url)
+			} catch (error) {
+				console.error('Error downloading the application file:', error)
 			}
 		},
 		async transferContext() {

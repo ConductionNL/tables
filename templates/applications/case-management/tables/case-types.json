@@ -1,0 +1,30 @@
+{
+    "slug": "case-types",
+    "title": "Case types",
+    "emoji": "🗂️",
+    "description": "The kinds of case you handle and how many days each may take.",
+    "columns": [
+        {
+            "technicalName": "name",
+            "title": "Name",
+            "type": "text",
+            "subtype": "line",
+            "mandatory": true,
+            "description": "",
+            "settings": {}
+        },
+        {
+            "technicalName": "days",
+            "title": "Days allowed",
+            "type": "number",
+            "subtype": "",
+            "mandatory": false,
+            "description": "",
+            "settings": {
+                "numberDecimals": 0,
+                "numberMin": 0
+            }
+        }
+    ],
+    "views": []
+}

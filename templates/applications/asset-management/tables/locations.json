@@ -1,0 +1,27 @@
+{
+    "slug": "locations",
+    "title": "Locations",
+    "emoji": "📍",
+    "description": "Buildings and rooms.",
+    "columns": [
+        {
+            "technicalName": "name",
+            "title": "Name",
+            "type": "text",
+            "subtype": "line",
+            "mandatory": true,
+            "description": "",
+            "settings": {}
+        },
+        {
+            "technicalName": "address",
+            "title": "Address",
+            "type": "text",
+            "subtype": "line",
+            "mandatory": false,
+            "description": "",
+            "settings": {}
+        }
+    ],
+    "views": []
+}

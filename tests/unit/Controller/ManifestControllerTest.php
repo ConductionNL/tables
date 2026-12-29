@@ -14,10 +14,12 @@ use OCA\Tables\Controller\ManifestController;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Service\BuildiqManifestConverter;
+use OCA\Tables\Service\ApplicationArchiveService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\IL10N;
 use OCP\IRequest;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -26,11 +28,15 @@ use Psr\Log\LoggerInterface;
 
 class ManifestControllerTest extends TestCase {
 	private ManifestService&MockObject $service;
+	private ApplicationArchiveService&MockObject $archive;
 	private ManifestImportService&MockObject $importService;
+	private IRequest&MockObject $request;
 
 	protected function setUp(): void {
 		$this->service = $this->createMock(ManifestService::class);
+		$this->archive = $this->createMock(ApplicationArchiveService::class);
 		$this->importService = $this->createMock(ManifestImportService::class);
+		$this->request = $this->createMock(IRequest::class);
 	}
 
 	public function testExportRequiresManageOnAFixedContextNodeType(): void {
@@ -63,6 +69,89 @@ class ManifestControllerTest extends TestCase {
 		$this->importService->expects($this->never())->method('importNew');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->importNew([], 'airtable')->getStatus());
+	}
+
+	public function testArchiveExportRequiresManageOnAFixedContextNodeType(): void {
+		$attributes = (new \ReflectionMethod(ManifestController::class, 'exportArchive'))->getAttributes(RequirePermission::class);
+
+		$this->assertCount(1, $attributes);
+		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+	}
+
+	public function testArchiveExportIsAnApplicationFileDownload(): void {
+		$this->archive->expects($this->once())->method('export')->with(7, 'alice')->willReturn('PK-bytes');
+
+		$response = $this->controller('alice')->exportArchive(7);
+
+		$this->assertInstanceOf(DataDownloadResponse::class, $response);
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('PK-bytes', $response->render());
+		$headers = (new \ReflectionProperty(\OCP\AppFramework\Http\Response::class, 'headers'))->getValue($response);
+		$this->assertSame('application/vnd.nextcloud.tables.app+zip', $headers['Content-Type']);
+		$this->assertStringEndsWith('filename=application-7.tablesapp', $headers['Content-Disposition']);
+	}
+
+	public function testAReaderGetsNoArchive(): void {
+		$this->archive->method('export')->willThrowException(new PermissionError('no'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller('reader')->exportArchive(7)->getStatus());
+	}
+
+	public function testArchiveImportIntoAnApplicationRequiresManageAndIsRateLimited(): void {
+		$method = new \ReflectionMethod(ManifestController::class, 'importArchive');
+		$attributes = $method->getAttributes(RequirePermission::class);
+
+		$this->assertCount(1, $attributes);
+		$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+		$this->assertCount(1, $method->getAttributes(\OCP\AppFramework\Http\Attribute\UserRateLimit::class));
+	}
+
+	public function testArchiveImportAsANewApplicationNeedsOnlyAnAccountAndIsRateLimited(): void {
+		$method = new \ReflectionMethod(ManifestController::class, 'importArchiveNew');
+
+		$this->assertSame([], $method->getAttributes(RequirePermission::class));
+		$this->assertCount(1, $method->getAttributes(\OCP\AppFramework\Http\Attribute\UserRateLimit::class));
+	}
+
+	public function testAnUploadedArchiveIsReadAndImported(): void {
+		$this->request->method('getUploadedFile')->with('archive')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
+		$this->archive->expects($this->once())->method('import')->with('/tmp/upload', 'alice')
+			->willReturnCallback(static fn (string $path, string $userId, callable $import): mixed => $import(['formatVersion' => 1]));
+		$this->importService->expects($this->once())->method('import')->with(7, ['formatVersion' => 1], 'alice', true)->willReturn(['rows' => []]);
+
+		$response = $this->controller('alice')->importArchive(7, true);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['rows' => []], $response->getData());
+	}
+
+	public function testAMissingUploadIsABadRequestAndImportsNothing(): void {
+		$this->request->method('getUploadedFile')->willReturn(null);
+		$this->importService->expects($this->never())->method('importNew');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->importArchiveNew()->getStatus());
+	}
+
+	public function testAFailedUploadIsABadRequest(): void {
+		$this->request->method('getUploadedFile')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_PARTIAL]);
+		$this->archive->expects($this->never())->method('import');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->importArchive(7)->getStatus());
+	}
+
+	public function testAReaderImportingAnArchiveGetsForbidden(): void {
+		$this->request->method('getUploadedFile')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
+		$this->archive->method('import')->willReturnCallback(static fn (string $path, string $userId, callable $import): mixed => $import(['formatVersion' => 1]));
+		$this->importService->method('import')->willThrowException(new PermissionError('no'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller('reader')->importArchive(7)->getStatus());
+	}
+
+	public function testAnArchiveRefusedByTheImportIsABadRequest(): void {
+		$this->request->method('getUploadedFile')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
+		$this->archive->method('import')->willThrowException(new \OCA\Tables\Errors\BadRequestError('too large'));
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->importArchiveNew()->getStatus());
 	}
 
 	public function testPreviewAndImportRequireManageOnAFixedContextNodeType(): void {
@@ -103,15 +192,36 @@ class ManifestControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller('alice')->export(7)->getStatus());
 	}
 
+	public function testAnArchivePreviewReadsTheUploadAndCountsTheRowsWithoutImporting(): void {
+		$this->request->method('getUploadedFile')->with('archive')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
+		$manifest = ['formatVersion' => 1, 'tables' => [['slug' => 'cases']], 'rows' => ['cases' => [['uuid' => 'a'], ['uuid' => 'b']]]];
+		$this->archive->expects($this->once())->method('read')->with('/tmp/upload')->willReturn($manifest);
+		$this->archive->expects($this->never())->method('import');
+		$this->importService->expects($this->once())->method('previewNew')->with($manifest)->willReturn(['tables' => [['slug' => 'cases', 'action' => 'create']]]);
+		$this->importService->expects($this->never())->method('importNew');
+
+		$response = $this->controller('alice')->previewArchiveNew();
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['tables' => [['slug' => 'cases', 'action' => 'create']], 'rowCounts' => ['cases' => 2]], $response->getData());
+	}
+
+	public function testAnArchivePreviewWithoutAnUploadIsABadRequest(): void {
+		$this->request->method('getUploadedFile')->willReturn(null);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->previewArchiveNew()->getStatus());
+	}
+
 	private function controller(string $userId): ManifestController {
 		return new ManifestController(
-			$this->createMock(IRequest::class),
+			$this->request,
 			$this->createMock(LoggerInterface::class),
 			$this->createMock(IL10N::class),
 			$userId,
 			$this->service,
 			$this->importService,
 			new BuildiqManifestConverter(),
+			$this->archive,
 		);
 	}
 }

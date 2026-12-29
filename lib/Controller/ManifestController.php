@@ -15,12 +15,15 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Service\BuildiqManifestConverter;
+use OCA\Tables\Service\ApplicationArchiveLayout;
+use OCA\Tables\Service\ApplicationArchiveService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -35,6 +38,7 @@ class ManifestController extends AOCSController {
 		private readonly ManifestService $manifestService,
 		private readonly ManifestImportService $importService,
 		private readonly BuildiqManifestConverter $buildiqConverter,
+		private readonly ApplicationArchiveService $archiveService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -63,6 +67,39 @@ class ManifestController extends AOCSController {
 	public function export(int $contextId, array $rows = []): DataResponse {
 		try {
 			return new DataResponse($this->manifestService->export($contextId, $this->userId, array_values(array_map('strval', $rows))));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (DoesNotExistException $e) {
+			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Export an application as a ZIP file with its rows
+	 *
+	 * The ZIP holds `manifest.json`, the manifest without rows, and one
+	 * `rows/<table slug>.json` per exported table with the rows the requesting person
+	 * may read, each with its uuid and its cells; relation cells name their target row
+	 * by uuid.
+	 *
+	 * @param int $contextId ID of the application
+	 *
+	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/vnd.nextcloud.tables.app+zip', array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: the application as an application file (a ZIP)
+	 * 400: The application could not be exported
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	public function exportArchive(int $contextId): DataDownloadResponse|DataResponse {
+		try {
+			return new DataDownloadResponse($this->archiveService->export($contextId, $this->userId), 'application-' . $contextId . '.' . ApplicationArchiveLayout::EXTENSION, ApplicationArchiveLayout::MIME_TYPE);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -220,5 +257,110 @@ class ManifestController extends AOCSController {
 		}
 		$converted = $this->buildiqConverter->convert($manifest);
 		return ['manifest' => $converted['manifest'], 'dropped' => ['dropped' => $converted['dropped']]];
+	}
+
+	/**
+	 * [api v2] Import an application ZIP into an application
+	 *
+	 * Reads the uploaded ZIP (form field `archive`) as written by the ZIP export, within
+	 * the size limits the admin configured, and imports it like a manifest with rows. Its
+	 * files go into a new folder named after the application in the requesting person's
+	 * home, and file cells point at them; a failed import removes that folder.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param bool $delete whether the import deletes what the manifest lacks
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: what the import did
+	 * 400: The upload is missing, too large, not an application ZIP or refused by the import
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	public function importArchive(int $contextId, bool $delete = false): DataResponse {
+		try {
+			return new DataResponse($this->archiveService->import(
+				$this->uploadedArchivePath(),
+				$this->userId,
+				fn (array $manifest): array => $this->importService->import($contextId, $manifest, $this->userId, $delete),
+			));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (DoesNotExistException $e) {
+			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Import an application ZIP as a new application
+	 *
+	 * Creates an application owned by the requesting person from the uploaded ZIP (form
+	 * field `archive`), within the size limits the admin configured. Its files go into a
+	 * new folder named after the application in that person's home. A refused or failing
+	 * import leaves nothing behind.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: what the import did, with the new application's id
+	 * 400: The upload is missing, too large, not an application ZIP or refused by the import
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function importArchiveNew(): DataResponse {
+		try {
+			return new DataResponse($this->archiveService->import(
+				$this->uploadedArchivePath(),
+				$this->userId,
+				fn (array $manifest): array => $this->importService->importNew($manifest, $this->userId),
+			));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Preview importing an application file as a new application
+	 *
+	 * Reads the uploaded application file (form field `archive`) within the admin's size
+	 * limits and answers what importing it as a new application would create, plus the
+	 * number of rows each table brings. Nothing is written.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 *
+	 * 200: what an import would create
+	 * 400: The upload is missing, too large, not an application file or does not match the manifest schema
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	public function previewArchiveNew(): DataResponse {
+		try {
+			$manifest = $this->archiveService->read($this->uploadedArchivePath());
+			$rows = array_map(static fn (mixed $tableRows): int => is_array($tableRows) ? count($tableRows) : 0, (array)($manifest['rows'] ?? []));
+			return new DataResponse($this->importService->previewNew($manifest) + ['rowCounts' => $rows]);
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * @throws BadRequestError when no archive was uploaded
+	 */
+	private function uploadedArchivePath(): string {
+		$file = $this->request->getUploadedFile('archive');
+		if (!is_array($file) || !isset($file['tmp_name']) || ($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+			throw new BadRequestError('No application archive was uploaded');
+		}
+		return (string)$file['tmp_name'];
 	}
 }
