@@ -74,6 +74,9 @@ Have a good time and manage whatever you want.
 		<command>OCA\Tables\Command\CleanLegacy</command>
 		<command>OCA\Tables\Command\TransferLegacyRows</command>
 	</commands>
+	<settings>
+		<admin>OCA\Tables\Settings\Admin</admin>
+	</settings>
 	<activity>
 		<settings>
 			<setting>OCA\Tables\Activity\SettingChanges</setting>
