@@ -454,8 +454,8 @@ export function mergeLayout(layout, levelItems) {
 }
 
 /**
- * The pages of an application in the order of its page bar: the start page, then the grid
- * pages in the order they were added.
+ * The pages of an application in the order of its page bar: the start page, then the grid,
+ * detail and list pages in the order they were added.
  *
  * @param {object} context an application as the API returns it
  * @return {Array} its pages
@@ -464,7 +464,7 @@ export function contextPages(context) {
 	const pages = Object.values(context?.pages ?? {})
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
-		...pages.filter(page => page.page_type === PAGE_TYPE_GRID || page.page_type === PAGE_TYPE_DETAIL).sort((a, b) => a.id - b.id),
+		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_DETAIL, PAGE_TYPE_LIST].includes(page.page_type)).sort((a, b) => a.id - b.id),
 	]
 }
 
