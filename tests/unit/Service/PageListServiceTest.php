@@ -176,4 +176,43 @@ class PageListServiceTest extends TestCase {
 		$this->assertSame(['columns' => [5], 'sort' => [], 'quickFilters' => [], 'opensDetail' => false], $naming->getListSettingsList());
 		$this->assertSame([5], $other->getListSettingsList()['columns']);
 	}
+
+	public function testTheRepairDropsColumnsThePageNoLongerShows(): void {
+		$stale = $this->storedPage(self::TABLE_REL, ['columns' => [5, 9], 'sort' => [['columnId' => 9, 'mode' => 'DESC'], ['columnId' => 5, 'mode' => 'ASC']], 'quickFilters' => [9, 6], 'opensDetail' => false]);
+		$current = $this->storedPage(self::TABLE_REL, ['columns' => [5], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true]);
+		$this->pageMapper->method('findListPagesWithSettings')->willReturn([$stale, $current]);
+		$this->pageMapper->expects($this->once())->method('update')->with($stale);
+
+		$this->assertSame(1, $this->service->repairStoredSettings());
+		$this->assertSame(['columns' => [5], 'sort' => [['columnId' => 5, 'mode' => 'ASC']], 'quickFilters' => [6], 'opensDetail' => false], $stale->getListSettingsList());
+	}
+
+	public function testTheRepairClearsSettingsThatCannotBeRead(): void {
+		$broken = new Page();
+		$broken->setNodeRelId(self::TABLE_REL);
+		$broken->setListSettings('{"columns":"all"}');
+		$this->pageMapper->method('findListPagesWithSettings')->willReturn([$broken]);
+		$this->pageMapper->expects($this->once())->method('update')->with($broken);
+
+		$this->assertSame(1, $this->service->repairStoredSettings());
+		$this->assertNull($broken->getListSettings());
+	}
+
+	public function testTheRepairLeavesAPageWhoseNodeLeftTheApplication(): void {
+		$orphan = $this->storedPage(99, ['columns' => [5, 9], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true]);
+		$this->pageMapper->method('findListPagesWithSettings')->willReturn([$orphan]);
+		$this->pageMapper->expects($this->never())->method('update');
+
+		$this->assertSame(0, $this->service->repairStoredSettings());
+		$this->assertSame([5, 9], $orphan->getListSettingsList()['columns']);
+	}
+
+	private function storedPage(int $nodeRelId, array $settings): Page {
+		$page = new Page();
+		$page->setContextId(self::CONTEXT);
+		$page->setPageType(Page::TYPE_LIST);
+		$page->setNodeRelId($nodeRelId);
+		$page->setListSettingsList($settings);
+		return $page;
+	}
 }

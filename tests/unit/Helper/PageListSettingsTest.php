@@ -75,4 +75,14 @@ class PageListSettingsTest extends TestCase {
 		$this->assertNull(PageListSettings::decode('{not json'));
 		$this->assertNull(PageListSettings::decode('{"opensDetail":"yes"}'));
 	}
+
+	public function testOnlyTheGivenColumnsStayInEveryPart(): void {
+		$settings = ['columns' => [1, 2, 3], 'sort' => [['columnId' => 3, 'mode' => 'DESC'], ['columnId' => 1, 'mode' => 'ASC']], 'quickFilters' => [3, 2], 'opensDetail' => false];
+
+		$this->assertSame(
+			['columns' => [1, 2], 'sort' => [['columnId' => 1, 'mode' => 'ASC']], 'quickFilters' => [2], 'opensDetail' => false],
+			PageListSettings::onlyColumns($settings, [1, 2]),
+		);
+		$this->assertSame($settings, PageListSettings::onlyColumns($settings, [1, 2, 3]));
+	}
 }

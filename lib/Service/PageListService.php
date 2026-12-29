@@ -94,6 +94,43 @@ class PageListService {
 	}
 
 	/**
+	 * Rewrites the stored list settings of every list page so they name only columns its
+	 * table or view still shows, and clears settings that can no longer be read. A page
+	 * whose table or view left the application is left as it is.
+	 *
+	 * @return int the number of pages rewritten
+	 * @throws Exception
+	 */
+	public function repairStoredSettings(): int {
+		$repaired = 0;
+		foreach ($this->pageMapper->findListPagesWithSettings() as $page) {
+			$settings = $page->getListSettingsList();
+			if ($settings === null) {
+				$page->setListSettingsList(null);
+				$this->pageMapper->update($page);
+				$repaired++;
+				continue;
+			}
+			$nodeRelId = $page->getNodeRelId();
+			if ($nodeRelId === null) {
+				continue;
+			}
+			try {
+				$columnIds = $this->shownColumnIds((int)$page->getContextId(), (int)$nodeRelId);
+			} catch (BadRequestError|DoesNotExistException|MultipleObjectsReturnedException) {
+				continue;
+			}
+			$trimmed = PageListSettings::onlyColumns($settings, $columnIds);
+			if ($trimmed !== $settings) {
+				$page->setListSettingsList($trimmed);
+				$this->pageMapper->update($page);
+				$repaired++;
+			}
+		}
+		return $repaired;
+	}
+
+	/**
 	 * @throws NotFoundError
 	 * @throws BadRequestError
 	 * @throws Exception

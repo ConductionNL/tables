@@ -76,6 +76,23 @@ final class PageListSettings {
 	}
 
 	/**
+	 * Keeps only the given columns in the columns, sort and quick filters of the settings.
+	 *
+	 * @param array{columns: list<int>, sort: list<array{columnId: int, mode: string}>, quickFilters: list<int>, opensDetail: bool} $settings
+	 * @param list<int> $columnIds
+	 * @return array{columns: list<int>, sort: list<array{columnId: int, mode: string}>, quickFilters: list<int>, opensDetail: bool}
+	 */
+	public static function onlyColumns(array $settings, array $columnIds): array {
+		$keep = static fn (int $id): bool => in_array($id, $columnIds, true);
+		return [
+			'columns' => array_values(array_filter($settings['columns'], $keep)),
+			'sort' => array_values(array_filter($settings['sort'], static fn (array $rule): bool => $keep($rule['columnId']))),
+			'quickFilters' => array_values(array_filter($settings['quickFilters'], $keep)),
+			'opensDetail' => $settings['opensDetail'],
+		];
+	}
+
+	/**
 	 * @param TablesPageList|null $settings
 	 * @throws \JsonException
 	 */
