@@ -13,8 +13,12 @@ use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
 
@@ -60,6 +64,7 @@ class WidgetService {
 				'source' => $widget->getNodeRelId() !== null ? ['nodeRelId' => $widget->getNodeRelId()] : null,
 				'parentId' => $widget->getParentId(),
 				'parentTab' => $widget->getParentTab(),
+				'groups' => $widget->getGroupsList(),
 			];
 		}
 		return $byPage;
@@ -219,5 +224,79 @@ class WidgetService {
 		$widget->setGridHeight($input->gridHeight);
 		$widget->setSettingsArray($input->settings);
 		$widget->setNodeRelId($input->nodeRelId);
+	}
+
+	/**
+	 * Limits a widget of a page to groups, or with null shows it to everyone again.
+	 *
+	 * @param list<string>|null $groups
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function setGroups(int $pageId, int $widgetId, ?array $groups): void {
+		try {
+			$widget = $this->widgetMapper->findById($widgetId);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
+			throw new NotFoundError('Widget ' . $widgetId . ' does not exist', 0, $e);
+		}
+		if ($widget->getPageId() !== $pageId) {
+			throw new NotFoundError('Widget ' . $widgetId . ' does not exist');
+		}
+		$widget->resetUpdatedFields();
+		$widget->setGroupsList($groups);
+		$this->widgetMapper->update($widget);
+	}
+
+	/**
+	 * Takes a deleted group out of every widget limited to it; the caller holds the
+	 * transaction.
+	 *
+	 * @throws Exception
+	 */
+	public function removeGroup(string $groupId): void {
+		foreach ($this->widgetMapper->findLimitedToGroup($groupId) as $widget) {
+			$groups = $widget->getGroupsList();
+			if ($groups === null || !in_array($groupId, $groups, true)) {
+				continue;
+			}
+			$widget->resetUpdatedFields();
+			$widget->setGroupsList(GroupVisibility::without($groups, $groupId));
+			$this->widgetMapper->update($widget);
+		}
+	}
+
+	/**
+	 * The widgets a member who does not manage the application may see: without groups or
+	 * with one of the member's groups, and not inside a widget the member may not see.
+	 * The groups are left out of the result.
+	 *
+	 * @param list<TablesWidget> $widgets
+	 * @param array<array-key, string> $userGroupIds
+	 * @return list<TablesWidget>
+	 */
+	public static function forMember(array $widgets, array $userGroupIds): array {
+		$hidden = [];
+		foreach ($widgets as $widget) {
+			if (!GroupVisibility::allows($widget['groups'] ?? null, $userGroupIds)) {
+				$hidden[$widget['id']] = true;
+			}
+		}
+		// a container may come after its children in grid order, so hide in two passes
+		do {
+			$before = count($hidden);
+			foreach ($widgets as $widget) {
+				if ($widget['parentId'] !== null && isset($hidden[$widget['parentId']])) {
+					$hidden[$widget['id']] = true;
+				}
+			}
+		} while (count($hidden) !== $before);
+		$visible = [];
+		foreach ($widgets as $widget) {
+			if (!isset($hidden[$widget['id']])) {
+				unset($widget['groups']);
+				$visible[] = $widget;
+			}
+		}
+		return $visible;
 	}
 }

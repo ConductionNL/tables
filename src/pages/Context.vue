@@ -159,7 +159,7 @@ export default {
 
 	methods: {
 		pageTabId,
-		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'deleteContextPage']),
+		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'setContextPageGroups', 'deleteContextPage']),
 		contextSignature() {
 			const ctx = this.activeContext
 			return ctx ? `${ctx.id}:${Object.keys(ctx.nodes || {}).sort().join(',')}` : null
@@ -300,8 +300,9 @@ export default {
 		 * Adds a grid page and opens it, or saves the details of the page being edited.
 		 *
 		 * @param {{title: string, icon: string, slug?: string, description: string}} data the page fields
+		 * @param {string[]|undefined} groups the groups that see the page, when they changed
 		 */
-		async submitPageForm(data) {
+		async submitPageForm(data, groups) {
 			const editing = this.pageBeingEdited
 			this.pageFormPending = true
 			let page
@@ -309,6 +310,9 @@ export default {
 				page = editing
 					? await this.updateContextPage({ contextId: this.activeContextId, pageId: editing.id, data })
 					: await this.createContextPage({ contextId: this.activeContextId, data })
+				if (page && editing && groups !== undefined) {
+					page = await this.setContextPageGroups({ contextId: this.activeContextId, pageId: editing.id, groups })
+				}
 			} finally {
 				this.pageFormPending = false
 			}

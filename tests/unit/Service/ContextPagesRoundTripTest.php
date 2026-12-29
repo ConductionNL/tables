@@ -41,6 +41,7 @@ use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\INavigationManager;
 use OCP\IURLGenerator;
@@ -86,7 +87,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->tableMapper = $this->createMock(TableMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$menuItemMapper = new MenuItemMapper($this->connectionAdapter);
-		$this->menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n);
+		$this->menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
 		$this->service = new ContextService(
 			$this->contextMapper,
 			$this->nodeRelMapper,

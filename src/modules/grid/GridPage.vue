@@ -9,6 +9,7 @@
 				<h2 class="grid-page__title" data-cy="gridPageTitle">
 					<NamedIcon v-if="page.icon" :name="page.icon" :size="20" />
 					{{ title }}
+					<LimitedMarker :groups="page.groups ?? []" />
 				</h2>
 				<p v-if="page.description" class="grid-page__description">
 					{{ page.description }}
@@ -109,9 +110,10 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { mapActions, mapState } from 'pinia'
 import GridLevel from './GridLevel.vue'
 import AddWidget from '../modals/AddWidget.vue'
+import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
-import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
+import { GRID_COLUMNS, GRID_MIN_WIDTH, changedWidgetGroups, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
 import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
 
 /**
@@ -121,6 +123,7 @@ import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
 export default {
 	name: 'GridPage',
 	components: {
+		LimitedMarker,
 		NcActionButton,
 		NcActions,
 		NcButton,
@@ -265,7 +268,7 @@ export default {
 		window.removeEventListener('beforeunload', this.warnBeforeUnload)
 	},
 	methods: {
-		...mapActions(useTablesStore, ['updateContextPage', 'loadWidgetTypes']),
+		...mapActions(useTablesStore, ['updateContextPage', 'setContextWidgetGroups', 'loadWidgetTypes']),
 		/**
 		 * Lets the browser warn before the tab closes or reloads with unsaved changes.
 		 *
@@ -400,7 +403,7 @@ export default {
 				const grid = {
 					...this.draftGrid,
 					widgets: this.draftGrid.widgets.map(widget => widget.key === configuredKey
-						? { ...widget, title: payload.title, icon: payload.icon, description: payload.description, settings: payload.settings, nodeRelId: payload.nodeRelId }
+						? { ...widget, title: payload.title, icon: payload.icon, description: payload.description, settings: payload.settings, nodeRelId: payload.nodeRelId, groups: payload.groups }
 						: widget),
 				}
 				this.draftGrid = releaseRemovedTabs(grid, configuredKey, widgetTabs(payload.settings))
@@ -478,12 +481,21 @@ export default {
 			const sent = this.draftGrid
 			// Which types carry a source comes from the server
 			await this.loadWidgetTypes()
-			const page = await this.updateContextPage({
+			let page = await this.updateContextPage({
 				contextId: this.context.id,
 				pageId: this.page.id,
 				// the version this edit started from, so a save by someone else in between is not undone
 				data: { widgets: gridToWidgets(sent, this.widgetTypes), version: this.page.version },
 			})
+			// The groups of a widget have their own route; only saved widgets have them
+			if (page) {
+				const saved = new Set((page.widgets ?? []).map(widget => widget.id))
+				for (const widget of changedWidgetGroups(this.page, sent)) {
+					if (saved.has(widget.id)) {
+						page = (await this.setContextWidgetGroups({ contextId: this.context.id, pageId: this.page.id, widgetId: widget.id, groups: widget.groups })) ?? page
+					}
+				}
+			}
 			this.saving = false
 			// A failed save is already reported by the store
 			if (page) {

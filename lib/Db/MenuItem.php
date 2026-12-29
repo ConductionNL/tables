@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Helper\GroupVisibility;
 use OCP\AppFramework\Db\Entity;
 
 /**
@@ -35,6 +36,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setNodeRelId(?int $nodeRelId): void
  * @method getUrl(): ?string
  * @method setUrl(?string $url): void
+ * @method getVisibleGroups(): ?string
+ * @method setVisibleGroups(?string $visibleGroups): void
  */
 class MenuItem extends Entity {
 	public const MAX_ITEMS_PER_APPLICATION = 200;
@@ -49,6 +52,7 @@ class MenuItem extends Entity {
 	protected ?int $pageId = null;
 	protected ?int $nodeRelId = null;
 	protected ?string $url = null;
+	protected ?string $visibleGroups = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -68,6 +72,22 @@ class MenuItem extends Entity {
 		$item->setOrder(0);
 		$item->setPageId($startPageId);
 		return $item;
+	}
+
+	/**
+	 * The groups that see the item, or null for everyone.
+	 *
+	 * @return list<string>|null
+	 */
+	public function getGroupsList(): ?array {
+		return GroupVisibility::decode($this->visibleGroups);
+	}
+
+	/**
+	 * @param list<string>|null $groups
+	 */
+	public function setGroupsList(?array $groups): void {
+		$this->setVisibleGroups(GroupVisibility::encode($groups));
 	}
 
 	public function isGroup(): bool {
