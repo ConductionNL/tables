@@ -60,6 +60,7 @@ class ColumnService extends SuperService {
 		private readonly ColumnDtoValidator $columnDtoValidator,
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly IJobList $jobList,
+		private readonly PageListService $pageListService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -702,6 +703,7 @@ class ColumnService extends SuperService {
 
 		try {
 			$this->mapper->delete($item);
+			$this->pageListService->removeColumn($id);
 		} catch (\OCP\DB\Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());

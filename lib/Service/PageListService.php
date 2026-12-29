@@ -74,6 +74,26 @@ class PageListService {
 	}
 
 	/**
+	 * Takes a deleted column out of the columns, sort and quick filters of every list page
+	 * that names it.
+	 *
+	 * @throws Exception
+	 */
+	public function removeColumn(int $columnId): void {
+		foreach ($this->pageMapper->findListPagesWithSettings() as $page) {
+			$settings = $page->getListSettingsList();
+			if ($settings === null) {
+				continue;
+			}
+			$trimmed = PageListSettings::withoutColumn($settings, $columnId);
+			if ($trimmed !== $settings) {
+				$page->setListSettingsList($trimmed);
+				$this->pageMapper->update($page);
+			}
+		}
+	}
+
+	/**
 	 * @throws NotFoundError
 	 * @throws BadRequestError
 	 * @throws Exception

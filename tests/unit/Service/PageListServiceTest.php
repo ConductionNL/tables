@@ -162,4 +162,18 @@ class PageListServiceTest extends TestCase {
 		$this->expectExceptionMessage('no longer in the application');
 		$this->service->setListSettings(self::CONTEXT, self::PAGE, ['columns' => [5]], 'alice');
 	}
+
+	public function testADeletedColumnIsTakenOutOfEveryListPageThatNamesIt(): void {
+		$naming = new Page();
+		$naming->setListSettingsList(['columns' => [5, 6], 'sort' => [['columnId' => 6, 'mode' => 'ASC']], 'quickFilters' => [6], 'opensDetail' => false]);
+		$other = new Page();
+		$other->setListSettingsList(['columns' => [5], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true]);
+		$this->pageMapper->method('findListPagesWithSettings')->willReturn([$naming, $other]);
+		$this->pageMapper->expects($this->once())->method('update')->with($naming);
+
+		$this->service->removeColumn(6);
+
+		$this->assertSame(['columns' => [5], 'sort' => [], 'quickFilters' => [], 'opensDetail' => false], $naming->getListSettingsList());
+		$this->assertSame([5], $other->getListSettingsList()['columns']);
+	}
 }

@@ -18,6 +18,7 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\PageListService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
@@ -32,6 +33,7 @@ use Psr\Log\LoggerInterface;
 final class ColumnServiceAuditLogTest extends TestCase {
 	private ColumnMapper&MockObject $mapper;
 	private AuditLogServiceInterface&MockObject $auditLogService;
+	private PageListService&MockObject $pageListService;
 	private ColumnService $service;
 
 	protected function setUp(): void {
@@ -43,6 +45,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 		$tableMapper->method('find')->willReturn(new Table());
 		$this->mapper = $this->createMock(ColumnMapper::class);
 		$this->auditLogService = $this->createMock(AuditLogServiceInterface::class);
+		$this->pageListService = $this->createMock(PageListService::class);
 
 		$this->service = new ColumnService(
 			$permissionsService,
@@ -59,6 +62,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			$this->createMock(ColumnDtoValidator::class),
 			$this->auditLogService,
 			$this->createMock(IJobList::class),
+			$this->pageListService,
 		);
 
 		$column = new Column();
@@ -85,5 +89,11 @@ final class ColumnServiceAuditLogTest extends TestCase {
 		$this->auditLogService->expects($this->never())->method('log');
 
 		$this->service->delete(9, true, 'alice');
+	}
+
+	public function testDeleteTakesTheColumnOutOfListPages(): void {
+		$this->pageListService->expects($this->once())->method('removeColumn')->with(9);
+
+		$this->service->delete(9, false, 'alice');
 	}
 }
