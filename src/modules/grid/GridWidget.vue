@@ -176,7 +176,7 @@ export default {
 		// A data widget shows a table or view of the application, the others their own settings
 		componentProps() {
 			if (this.widget.type === WIDGET_TYPE_DATA) {
-				return { target: widgetTarget(this.widget, this.nodes), editable: this.editable, showTitle: !this.sourceTitle }
+				return { target: widgetTarget(this.widget, this.nodes), editable: this.editable, showTitle: !this.sourceTitle, settings: this.widget.settings ?? {} }
 			}
 			if (this.widget.type === WIDGET_TYPE_TABLES) {
 				return { nodes: this.nodes, content: this.startPageContent }

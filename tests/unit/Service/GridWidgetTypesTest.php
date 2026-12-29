@@ -41,7 +41,14 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'start', 'color' => 'primary'], $this->types->sanitizeSettings('header', ['heading' => 'Welcome']));
 		$this->assertSame([], $this->types->sanitizeSettings('tables', null));
 		$this->assertSame(['text' => ''], $this->types->sanitizeSettings('text', null));
-		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
+		$this->assertSame(['titleField' => ''], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
+	}
+
+	public function testAFieldSettingKeepsAColumnIdAsText(): void {
+		$this->assertSame(['titleField' => '12'], $this->types->sanitizeSettings('data', ['titleField' => '12']));
+		$this->assertSame(['titleField' => '12'], $this->types->sanitizeSettings('data', ['titleField' => 12]));
+		$this->assertSame(['titleField' => ''], $this->types->sanitizeSettings('data', ['titleField' => null]));
+		$this->assertSame('field', $this->types->get('data')['settings']['titleField']['type']);
 	}
 
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
@@ -73,6 +80,10 @@ class GridWidgetTypesTest extends TestCase {
 			'alignment unknown' => ['header', ['heading' => 'A', 'textAlign' => 'left'], 'header.textAlign must be one of'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
+			'field not a column id' => ['data', ['titleField' => 'Name'], 'data.titleField must be the id of a column'],
+			'field zero' => ['data', ['titleField' => '0'], 'data.titleField must be the id of a column'],
+			'field negative' => ['data', ['titleField' => -3], 'data.titleField must be the id of a column'],
+			'field too long' => ['data', ['titleField' => str_repeat('9', 21)], 'data.titleField must be the id of a column'],
 		];
 	}
 
@@ -120,7 +131,7 @@ class GridWidgetTypesTest extends TestCase {
 			'gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => ['unknown' => 1], 'source' => ['nodeRelId' => 7],
 		]);
 
-		$this->assertSame([31, 'data', 'Tasks', 'star', 'Open', 0, 2, 12, 5, [], 7], [
+		$this->assertSame([31, 'data', 'Tasks', 'star', 'Open', 0, 2, 12, 5, ['titleField' => ''], 7], [
 			$widget->id, $widget->type, $widget->title, $widget->icon, $widget->description,
 			$widget->gridX, $widget->gridY, $widget->gridWidth, $widget->gridHeight, $widget->settings, $widget->nodeRelId,
 		]);
