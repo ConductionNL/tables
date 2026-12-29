@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detail page sketch</title><link rel="stylesheet" href="mock.css"></head>
+<body>
+<div class="header">Tables · Customer care</div>
+<div class="shell">
+	<nav class="nav"><a href="#">Home</a><a class="active" href="#">Cases</a><a href="#">Customers</a><a href="#">New case</a></nav>
+	<main class="content">
+		<div class="crumbs">Cases › /apps/tables/application/4/row/128</div>
+		<div class="bar">
+			<button class="btn icon focus" aria-label="Back to Cases"><span class="order">1</span>←</button>
+			<h1>Broken heating at Dorpsstraat 12</h1>
+			<span class="chip">In progress</span>
+			<button class="btn"><span class="order">2</span>Share</button>
+			<button class="btn icon" aria-label="More actions"><span class="order">3</span>⋯</button>
+			<button class="btn icon" aria-label="Open sidebar"><span class="order">4</span>☰</button>
+		</div>
+		<div class="grid">
+			<section class="widget w8" aria-label="Case">
+				<div class="field"><label>Customer</label><div class="value"><span class="order">5</span>A. de Vries</div></div>
+				<div class="field"><label>Reported</label><div class="value">16 December 2026</div></div>
+				<div class="field"><label>Priority</label><div class="value editing">High ▾ <span class="muted">(editing in place, Enter or the checkmark saves)</span> ✓</div></div>
+				<div class="field"><label>Description</label><div class="value">The radiator in the living room stays cold since Monday.</div></div>
+			</section>
+			<section class="widget w4" aria-label="Next step">
+				<h2>Next step</h2>
+				<p>Plan a visit with the installer</p><button class="btn"><span class="order">6</span>Mark done</button>
+			</section>
+			<section class="widget w12" aria-label="Visits">
+				<h2>Visits</h2>
+				<table><thead><tr><th>Date</th><th>Installer</th><th>Result</th></tr></thead>
+				<tbody><tr><td>17 Dec</td><td>J. Smit</td><td>Part ordered</td></tr><tr><td>19 Dec</td><td>J. Smit</td><td>Planned</td></tr></tbody></table>
+				<div class="muted">NcTable copy · NcPagination copy when more than one page</div>
+			</section>
+		</div>
+	</main>
+	<aside class="sidebar" aria-label="Details">
+		<div class="sb-head"><h2>Broken heating at Dorpsstraat 12</h2><div class="muted">NcAppSidebar · same title once, not repeated in a tab</div></div>
+		<div class="tabs" role="tablist"><span class="active"><span class="order">7</span>Files</span><span>Relations</span><span>Linked</span><span>Activity</span></div>
+		<div class="sb-body">
+			<div class="item"><div class="ico">PDF</div><div>Quote installer.pdf<div class="muted">17 Dec · J. Smit</div></div></div>
+			<div class="item"><div class="ico">IMG</div><div>radiator.jpg<div class="muted">16 Dec · A. de Vries</div></div></div>
+			<div class="muted" style="margin-top:12px">Linked tab: mails, Deck cards, files and rows of other tables (#3468). A link the reader cannot open shows its captured summary only, without a URL:</div>
+			<div class="item"><div class="ico">✉</div><div>Mail: "Visit Thursday" <div class="muted">captured 17 Dec · you have no access to this mailbox</div></div></div>
+		</div>
+	</aside>
+</div>
+</body></html>
