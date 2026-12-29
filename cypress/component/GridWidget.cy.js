@@ -9,6 +9,7 @@ import GridWidget from '../../src/modules/grid/GridWidget.vue'
 import DataWidget from '../../src/modules/grid/widgets/DataWidget.vue'
 import TableWrapper from '../../src/modules/main/sections/TableWrapper.vue'
 import { useTablesStore } from '../../src/store/store.js'
+import { useDataStore } from '../../src/store/data.js'
 
 const nodes = {
 	4: { id: 4, node_type: 0, node_id: 40, permissions: 1 },
@@ -38,6 +39,10 @@ function stubData() {
 		const store = useTablesStore()
 		store.tables = [{ ...table }]
 		store.views = [{ ...view }]
+		// The shared store would answer a page cached by an earlier case
+		const dataStore = useDataStore()
+		dataStore.rowPages = {}
+		dataStore.rowItems = {}
 	})
 }
 
