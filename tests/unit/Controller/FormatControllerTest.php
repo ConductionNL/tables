@@ -93,12 +93,12 @@ class FormatControllerTest extends TestCase {
 		$formatService = $this->createMock(FormatService::class);
 		$formatService->expects($this->once())->method('previewUpdate')->with(5, null, ['match' => [['var' => 'value'], '^a']], null, null)->willReturn($changedFormat);
 		$formatValueValidator = $this->createMock(FormatValueValidator::class);
-		$formatValueValidator->method('previewFormatChange')->with($changedFormat)->willReturn(['columnsCount' => 2, 'failingValuesCount' => 7]);
+		$formatValueValidator->method('previewFormatChange')->with($changedFormat)->willReturn(['columnsCount' => 2, 'failingValuesCount' => 7, 'failingValuesCapped' => false]);
 
 		$response = $this->createController($formatService, true, $formatValueValidator)->previewUpdate(5, null, ['match' => [['var' => 'value'], '^a']]);
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame(['columnsCount' => 2, 'failingValuesCount' => 7], $response->getData());
+		$this->assertSame(['columnsCount' => 2, 'failingValuesCount' => 7, 'failingValuesCapped' => false], $response->getData());
 	}
 
 	public function testPreviewOfARefusedChangeIsABadRequest(): void {
