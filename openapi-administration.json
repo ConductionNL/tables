@@ -264,11 +264,13 @@
                     },
                     "columnsCount": {
                         "type": "integer",
-                        "format": "int64"
+                        "format": "int64",
+                        "nullable": true
                     },
                     "failingValuesCount": {
                         "type": "integer",
-                        "format": "int64"
+                        "format": "int64",
+                        "nullable": true
                     },
                     "failingValuesCapped": {
                         "type": "boolean"
