@@ -28,7 +28,12 @@
 			<div :id="pagePanelId"
 				role="tabpanel"
 				:aria-labelledby="selectedPageId !== null ? pageTabId(selectedPageId) : undefined">
-				<GridPage v-if="activePage"
+				<SettingsPage v-if="activePage && activePage.pageType === PAGE_TYPE_SETTINGS"
+					:key="'settings-' + activePage.id"
+					:context="activeContext"
+					:page="activePage"
+					:can-edit="canManage" />
+				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
 					:context="activeContext"
@@ -64,8 +69,9 @@ import { useTablesStore } from '../store/store.js'
 import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
+import SettingsPage from '../modules/settings/SettingsPage.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
+import { contextPages, isStartPage, pageTabId, pageTitle, PAGE_TYPE_SETTINGS } from '../modules/grid/gridLayout.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
 import { getDialogBuilder } from '@nextcloud/dialogs'
@@ -77,6 +83,7 @@ export default {
 		ErrorMessage,
 		ContextPageBar,
 		GridPage,
+		SettingsPage,
 		ContextPageForm,
 	},
 
@@ -84,6 +91,7 @@ export default {
 
 	data() {
 		return {
+			PAGE_TYPE_SETTINGS,
 			loading: true,
 			icon: null,
 			context: null,
