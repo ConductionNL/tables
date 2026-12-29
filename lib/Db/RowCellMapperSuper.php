@@ -21,6 +21,7 @@ use OCP\IDBConnection;
  * @template TOutgoing Type the API is using
  */
 class RowCellMapperSuper extends QBMapper {
+	public const RAW_VALUES_CHUNK_SIZE = 1000;
 
 	public function __construct(IDBConnection $db, string $table, string $class) {
 		parent::__construct($db, $table, $class);
@@ -64,23 +65,40 @@ class RowCellMapperSuper extends QBMapper {
 	}
 
 	/**
+	 * Reads the cells in chunks, so a caller that stops early does not read the rest.
+	 *
 	 * @return \Generator<int, array<string, mixed>> the value of each cell of the column
 	 * @throws Exception
 	 */
 	public function findRawValuesForColumn(int $columnId): \Generator {
-		$qb = $this->db->getQueryBuilder();
-		$qb->select('value')
-			->from($this->tableName)
-			->where($qb->expr()->eq('column_id', $qb->createNamedParameter($columnId, IQueryBuilder::PARAM_INT)));
+		$lastRowId = 0;
+		$lastId = 0;
+		do {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('id', 'row_id', 'value')
+				->from($this->tableName)
+				->where($qb->expr()->eq('column_id', $qb->createNamedParameter($columnId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qb->expr()->gte('row_id', $qb->createNamedParameter($lastRowId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qb->expr()->orX(
+					$qb->expr()->gt('row_id', $qb->createNamedParameter($lastRowId, IQueryBuilder::PARAM_INT)),
+					$qb->expr()->gt('id', $qb->createNamedParameter($lastId, IQueryBuilder::PARAM_INT)),
+				))
+				->orderBy('row_id')
+				->addOrderBy('id')
+				->setMaxResults(self::RAW_VALUES_CHUNK_SIZE);
 
-		$result = $qb->executeQuery();
-		try {
-			while ($cell = $result->fetchAssociative()) {
+			$result = $qb->executeQuery();
+			try {
+				$cells = $result->fetchAllAssociative();
+			} finally {
+				$result->closeCursor();
+			}
+			foreach ($cells as $cell) {
+				$lastRowId = (int)$cell['row_id'];
+				$lastId = (int)$cell['id'];
 				yield $cell;
 			}
-		} finally {
-			$result->closeCursor();
-		}
+		} while (count($cells) === self::RAW_VALUES_CHUNK_SIZE);
 	}
 
 	/**

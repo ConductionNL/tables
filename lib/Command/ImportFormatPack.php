@@ -50,13 +50,14 @@ class ImportFormatPack extends Command {
 			$output->writeln('<error>These formats would change. Choose with --keep, --replace, --keep-all or --replace-all:</error>');
 			foreach ($e->conflicts as $conflict) {
 				$output->writeln(sprintf(
-					'  %s (%s): installed %s from %s, pack has %s; %d columns use it, %d stored values would fail',
+					'  %s (%s): installed %s from %s, pack has %s; %d columns use it, %s%d stored values would fail',
 					$conflict['technicalName'],
 					$conflict['status'],
 					(string)$conflict['installedVersion'],
 					(string)$conflict['installedSource'],
 					$conflict['version'],
 					$conflict['columnsCount'],
+					$conflict['failingValuesCapped'] ? 'at least ' : '',
 					$conflict['failingValuesCount'],
 				));
 			}

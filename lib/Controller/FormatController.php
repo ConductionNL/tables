@@ -147,15 +147,16 @@ class FormatController extends AOCSController {
 	 * [api v2] Preview a change to a format
 	 *
 	 * Shows how many columns use the format and how many of their stored values would fail the
-	 * changed definition or the column's allowed pattern, without storing it. Stored values stay
-	 * readable after the change, but writes of failing values are refused.
+	 * changed definition or the column's allowed pattern, without storing it. Counting stops at
+	 * 1000 failing values; failingValuesCapped then says that there may be more. Stored values
+	 * stay readable after the change, but writes of failing values are refused.
 	 *
 	 * @param int $id ID of the format
 	 * @param string|null $label Name shown to people
 	 * @param array<string, mixed>|null $rule JSON Logic rule a value has to satisfy
 	 * @param string|null $example Value that satisfies the rule
 	 * @param string|null $version Version of the definition
-	 * @return DataResponse<Http::STATUS_OK, array{columnsCount: int, failingValuesCount: int}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{columnsCount: int, failingValuesCount: int, failingValuesCapped: bool}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Effect of the change returned
 	 * 400: Invalid definition, or a change to a format shipped with Tables
