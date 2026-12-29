@@ -17,7 +17,7 @@ use Attribute;
 #[Attribute(Attribute::TARGET_METHOD)]
 class RequirePermission {
 	/**
-	 * @param int|'context'|null $type a fixed node type, which the request cannot change
+	 * @param int|'context'|'column'|null $type a fixed node type, which the request cannot change; a column is checked as its table
 	 */
 	public function __construct(
 		protected int $permission,
@@ -40,7 +40,7 @@ class RequirePermission {
 	}
 
 	/**
-	 * @return int|'context'|null
+	 * @return int|'context'|'column'|null
 	 */
 	public function getType(): int|string|null {
 		return $this->type;

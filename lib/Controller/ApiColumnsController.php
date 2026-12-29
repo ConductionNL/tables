@@ -12,6 +12,7 @@ use OCA\Tables\Constants\ColumnType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -97,6 +98,304 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	public function show(int $id): DataResponse {
 		try {
 			return new DataResponse($this->service->find($id)->jsonSerialize());
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError $e) {
+			return $this->handleError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Delete a column
+	 *
+	 * Removes the column's cells, its place in views and the column itself in one
+	 * transaction.
+	 *
+	 * @param int $id Column ID
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column deleted
+	 * 403: No permissions
+	 * 404: Not found
+	 * 409: A relation column labels its rows with this column
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function destroy(int $id): DataResponse {
+		try {
+			$this->service->assertNotARelationLabel($id);
+			return new DataResponse($this->service->delete($id, false, $this->userId)->jsonSerialize());
+		} catch (ConflictError $e) {
+			return $this->handleConflictError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError $e) {
+			return $this->handleError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Update a number column
+	 *
+	 * @param int $id Column ID
+	 * @param string|null $title Title
+	 * @param string|null $technicalName Technical name of the column
+	 * @param float|null $numberDefault Default value for new rows
+	 * @param int|null $numberDecimals Decimals
+	 * @param string|null $numberPrefix Prefix
+	 * @param string|null $numberSuffix Suffix
+	 * @param float|null $numberMin Min
+	 * @param float|null $numberMax Max
+	 * @param 'progress'|'stars'|null $subtype Subtype of the column
+	 * @param string|null $description Description
+	 * @param bool|null $mandatory Is mandatory
+	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column updated
+	 * 400: Invalid request data, or the column is not a number column
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function updateNumberColumn(int $id, ?string $title = null, ?string $technicalName = null, ?float $numberDefault = null, ?int $numberDecimals = null, ?string $numberPrefix = null, ?string $numberSuffix = null, ?float $numberMin = null, ?float $numberMax = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
+		return $this->updateOfType($id, ColumnType::NUMBER, new ColumnDto(
+			title: $title,
+			technicalName: $technicalName,
+			subtype: $subtype,
+			mandatory: $mandatory,
+			description: $description,
+			numberDefault: $numberDefault,
+			numberMin: $numberMin,
+			numberMax: $numberMax,
+			numberDecimals: $numberDecimals,
+			numberPrefix: $numberPrefix,
+			numberSuffix: $numberSuffix,
+			customSettings: json_encode($customSettings),
+		));
+	}
+
+	/**
+	 * [api v2] Update a text column
+	 *
+	 * @param int $id Column ID
+	 * @param string|null $title Title
+	 * @param string|null $technicalName Technical name of the column
+	 * @param string|null $textDefault Default
+	 * @param string|null $textAllowedPattern Allowed regex pattern
+	 * @param int|null $textMaxLength Max raw text length
+	 * @param bool|null $textUnique Whether the text value must be unique
+	 * @param string|null $subtype Subtype of the column
+	 * @param string|null $description Description
+	 * @param bool|null $mandatory Is mandatory
+	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column updated
+	 * 400: Invalid request data, or the column is not a text column
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function updateTextColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $textDefault = null, ?string $textAllowedPattern = null, ?int $textMaxLength = null, ?bool $textUnique = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
+		return $this->updateOfType($id, ColumnType::TEXT, new ColumnDto(
+			title: $title,
+			technicalName: $technicalName,
+			subtype: $subtype,
+			mandatory: $mandatory,
+			description: $description,
+			textDefault: $textDefault,
+			textAllowedPattern: $textAllowedPattern,
+			textMaxLength: $textMaxLength,
+			textUnique: $textUnique,
+			customSettings: json_encode($customSettings),
+		));
+	}
+
+	/**
+	 * [api v2] Update a selection column
+	 *
+	 * @param int $id Column ID
+	 * @param string|null $title Title
+	 * @param string|null $technicalName Technical name of the column
+	 * @param string|null $selectionOptions Json array{id: int, label: string} with options that can be selected, eg [{"id": 1, "label": "first"},{"id": 2, "label": "second"}]
+	 * @param string|null $selectionDefault Json int|list<int> for default selected option(s), eg 5 or ["1", "8"]
+	 * @param string|null $subtype Subtype of the column
+	 * @param string|null $description Description
+	 * @param bool|null $mandatory Is mandatory
+	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column updated
+	 * 400: Invalid request data, or the column is not a selection column
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function updateSelectionColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $selectionOptions = null, ?string $selectionDefault = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
+		return $this->updateOfType($id, ColumnType::SELECTION, new ColumnDto(
+			title: $title,
+			technicalName: $technicalName,
+			subtype: $subtype,
+			mandatory: $mandatory,
+			description: $description,
+			selectionOptions: $selectionOptions,
+			selectionDefault: $selectionDefault,
+			customSettings: json_encode($customSettings),
+		));
+	}
+
+	/**
+	 * [api v2] Update a datetime column
+	 *
+	 * @param int $id Column ID
+	 * @param string|null $title Title
+	 * @param string|null $technicalName Technical name of the column
+	 * @param 'today'|'now'|null $datetimeDefault For a subtype 'date' you can set 'today'. For a main type or subtype 'time' you can set to 'now'.
+	 * @param string|null $subtype Subtype of the column
+	 * @param string|null $description Description
+	 * @param bool|null $mandatory Is mandatory
+	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column updated
+	 * 400: Invalid request data, or the column is not a datetime column
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function updateDatetimeColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $datetimeDefault = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
+		return $this->updateOfType($id, ColumnType::DATETIME, new ColumnDto(
+			title: $title,
+			technicalName: $technicalName,
+			subtype: $subtype,
+			mandatory: $mandatory,
+			description: $description,
+			datetimeDefault: $datetimeDefault,
+			customSettings: json_encode($customSettings),
+		));
+	}
+
+	/**
+	 * [api v2] Update a usergroup column
+	 *
+	 * @param int $id Column ID
+	 * @param string|null $title Title
+	 * @param string|null $technicalName Technical name of the column
+	 * @param string|null $usergroupDefault Json array{id: string, type: int}, eg [{"id": "admin", "type": 0}, {"id": "user1", "type": 0}]
+	 * @param bool|null $usergroupMultipleItems Whether you can select multiple users or/and groups
+	 * @param bool|null $usergroupSelectUsers Whether you can select users
+	 * @param bool|null $usergroupSelectGroups Whether you can select groups
+	 * @param bool|null $usergroupSelectTeams Whether you can select teams
+	 * @param bool|null $showUserStatus Whether to show the user's status
+	 * @param string|null $description Description
+	 * @param bool|null $mandatory Is mandatory
+	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column updated
+	 * 400: Invalid request data, or the column is not a usergroup column
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function updateUsergroupColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $usergroupDefault = null, ?bool $usergroupMultipleItems = null, ?bool $usergroupSelectUsers = null, ?bool $usergroupSelectGroups = null, ?bool $usergroupSelectTeams = null, ?bool $showUserStatus = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
+		return $this->updateOfType($id, ColumnType::PEOPLE, new ColumnDto(
+			title: $title,
+			technicalName: $technicalName,
+			mandatory: $mandatory,
+			description: $description,
+			usergroupDefault: $usergroupDefault,
+			usergroupMultipleItems: $usergroupMultipleItems,
+			usergroupSelectUsers: $usergroupSelectUsers,
+			usergroupSelectGroups: $usergroupSelectGroups,
+			usergroupSelectTeams: $usergroupSelectTeams,
+			showUserStatus: $showUserStatus,
+			customSettings: json_encode($customSettings),
+		));
+	}
+
+	/**
+	 * [api v2] Update a tag column
+	 *
+	 * @param int $id Column ID
+	 * @param string|null $title Title
+	 * @param string|null $technicalName Technical name of the column
+	 * @param string|null $description Description
+	 * @param bool|null $mandatory Is mandatory
+	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column updated
+	 * 400: Invalid request data, or the column is not a tag column
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function updateTagColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
+		return $this->updateOfType($id, ColumnType::TAG, new ColumnDto(
+			title: $title,
+			technicalName: $technicalName,
+			mandatory: $mandatory,
+			description: $description,
+			customSettings: json_encode($customSettings),
+		));
+	}
+
+	/**
+	 * Updates a column through the route of its own type; a route of another type is refused.
+	 * A field the request leaves out keeps its stored value.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 */
+	private function updateOfType(int $id, ColumnType $type, ColumnDto $columnDto): DataResponse {
+		try {
+			$column = $this->service->find($id);
+			if ($column->getType() !== $type->value) {
+				throw new BadRequestError('Column ' . $id . ' is not a ' . $type->value . ' column.');
+			}
+			return new DataResponse($this->service->update($id, $this->userId, $columnDto->keepingUnsentFrom($column))->jsonSerialize());
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (InternalError $e) {
