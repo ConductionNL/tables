@@ -17,6 +17,11 @@ async function createApplicationWithTable(request: APIRequestContext, user: Test
 		url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
 		data: { title: 'Name', type: 'text', subtype: 'line', mandatory: false },
 	})
+	await ocsRequest(request, user, {
+		method: 'POST',
+		url: `/index.php/apps/tables/api/1/tables/${tableId}/rows`,
+		data: { data: { [(await column.json()).id]: 'Printer is jammed' } },
+	})
 	const res = await ocsRequest(request, user, {
 		method: 'POST',
 		url: `${API}/contexts?format=json`,
@@ -46,6 +51,9 @@ test.describe('List pages of an application', () => {
 
 			await expect(page).toHaveURL(/\/application\/\d+\/page\/\d+$/)
 			await expect(page.locator('[data-cy="contextPageBar"]').getByText('Open cases')).toBeVisible()
+			await expect(page.locator('[data-cy="listPageTitle"]')).toHaveText('Open cases')
+			await expect(page.locator('[data-cy="listPage"]').getByText('Printer is jammed')).toBeVisible()
+			await page.screenshot({ path: `screenshots/proto-3456/list-page-${width}.png` })
 			const pageId = Number(page.url().match(/\/page\/(\d+)$/)?.[1])
 			const created = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${pageId}?format=json` })
 			expect((await created.json()).ocs.data).toMatchObject({ pageType: 'list', nodeRelId, listSettings: null })

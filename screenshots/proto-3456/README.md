@@ -5,7 +5,10 @@ Taken by `playwright/e2e/context-list-page.spec.ts` on Nextcloud 35.
 - `add-list-page-1280.png`: the "Add page" dialog at 1280 px with "List of rows" chosen, a table picked in "Table or view" and the title filled in.
 - `add-list-page-360.png`: the same dialog at 360 px; the three page types wrap and every field stays in the width.
 
-The list itself is not drawn yet: a list page opens as an empty grid page until the list view is built.
+- `list-page-1280.png`: the new list page open, with its tab in the page bar and the row of its table under the page title.
+- `list-page-360.png`: the same at 360 px. The pager row of the data widget is wider than the screen and clips at the left; that is the existing data widget's layout, also on grid pages.
+
+The list does not apply its own columns, sort and quick filters yet: it shows the table or view as it is.
 
 API checks of the list settings route, run against the same instance:
 
