@@ -88,6 +88,7 @@ class ContextService {
 		private MenuService $menuService,
 		private ContextSettingsService $contextSettingsService,
 		private ContextPreferencesService $contextPreferencesService,
+		private PageFilterService $pageFilterService,
 	) {
 	}
 
@@ -568,6 +569,7 @@ class ContextService {
 			$pageIds = $this->pageMapper->getPageIdsForContext($context->getId());
 			$this->widgetService->deleteByPageIds($pageIds);
 			$this->shareService->deleteAllForPages($pageIds);
+			$this->pageFilterService->deleteForPages($pageIds);
 			foreach ($pageIds as $pageId) {
 				$this->pageContentMapper->deleteByPageId($pageId);
 				$this->pageMapper->deleteByPageId($pageId);

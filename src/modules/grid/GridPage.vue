@@ -160,6 +160,7 @@ export default {
 				move: this.moveWidget,
 				addToTab: this.openAddWidgetInTab,
 			},
+			pageFilter: this.pageFilterState,
 		}
 	},
 	props: {
@@ -234,6 +235,8 @@ export default {
 			widgetBeingConfigured: null,
 			// The tab a new widget goes into, as {parentKey, tab}; null for the page itself
 			targetTab: null,
+			// The filter the viewer picked with a page filter widget, kept per user and page
+			pageFilterState: { contextId: this.context.id, pageId: this.page.id, filters: [] },
 		}
 	},
 	computed: {

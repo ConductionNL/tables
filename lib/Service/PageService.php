@@ -66,6 +66,7 @@ class PageService {
 		private readonly IGroupManager $groupManager,
 		private readonly ColumnMapper $columnMapper,
 		private readonly ShareMapper $shareMapper,
+		private readonly PageFilterService $pageFilterService,
 	) {
 	}
 
@@ -458,6 +459,7 @@ class PageService {
 				$this->widgetService->removeLinksTo($this->pageMapper->getPageIdsForContext($contextId), 'page', $slug);
 			}
 			$this->shareMapper->deleteByNode($pageId, PublicFormService::SHARE_NODE_TYPE);
+			$this->pageFilterService->deleteForPages([$pageId]);
 			return $widgets;
 		}, $this->dbc);
 

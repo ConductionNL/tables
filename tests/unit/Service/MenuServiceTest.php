@@ -38,6 +38,7 @@ use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\ContextSettingsService;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\MenuService;
+use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\ShareService;
@@ -143,8 +144,9 @@ class MenuServiceTest extends DatabaseTestCase {
 			$this->menuService,
 			$this->createMock(ContextSettingsService::class),
 			$this->createMock(ContextPreferencesService::class),
+			$this->createMock(PageFilterService::class),
 		);
-		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class));
+		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class));
 	}
 
 	protected function tearDown(): void {

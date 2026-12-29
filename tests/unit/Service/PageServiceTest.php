@@ -26,6 +26,7 @@ use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
+use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\WidgetService;
@@ -40,6 +41,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class PageServiceTest extends TestCase {
+	private PageFilterService&MockObject $pageFilterService;
 	private const START_PAGE = 1;
 	private const GRID_PAGE = 2;
 	private const NODE_REL = 20;
@@ -94,6 +96,7 @@ class PageServiceTest extends TestCase {
 			$this->createMock(IGroupManager::class),
 			$this->columnMapper,
 			$this->shareMapper,
+			$this->pageFilterService = $this->createMock(PageFilterService::class),
 		);
 	}
 
@@ -251,7 +254,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper->method('findById')->willReturn($context);
 		$contextMapper->method('lock')->willReturn(true);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class));
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class));
 
 		foreach (['a view' => 21, 'a node of another application' => 99] as $case => $nodeRelId) {
 			try {
@@ -388,7 +391,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper->method('lock')->willReturn(false);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class));
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class));
 
 		$this->expectException(NotFoundError::class);
 		$service->createGridPage(7, 'Planning', null, null, null);
@@ -416,7 +419,7 @@ class PageServiceTest extends TestCase {
 		$this->widgetService->expects($this->never())->method($this->anything());
 		$menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$menuItemMapper->expects($this->never())->method($this->anything());
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class));
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class));
 
 		$this->expectException(NotFoundError::class);
 		$this->expectExceptionMessage('Application 7 does not exist');
@@ -672,7 +675,7 @@ class PageServiceTest extends TestCase {
 	public static function invalidWidgets(): array {
 		return [
 			'not an object' => [['x'], 'Widget 0 must be an object'],
-			'unknown type' => [[self::widget(['type' => 'chart'])], 'Unknown widget type'],
+			'unknown type' => [[self::widget(['type' => 'radar'])], 'Unknown widget type'],
 			'row widget on a grid page' => [[self::widget(['type' => 'row', 'settings' => ['part' => 'fields']])], 'only fits on a detail page'],
 			'source of another application' => [[self::widget(['type' => 'data', 'settings' => [], 'source' => ['nodeRelId' => 99]])], 'The source of widget 0'],
 			'the same id twice' => [[self::widget(['id' => 31]), self::widget(['id' => 31])], 'Widget 1 has the id of another widget'],
@@ -708,6 +711,7 @@ class PageServiceTest extends TestCase {
 		$this->widgetService->method('findByPageIds')->willReturn([self::GRID_PAGE => [['id' => 31]]]);
 		$this->widgetService->expects($this->once())->method('deleteByPageIds')->with([self::GRID_PAGE]);
 		$this->pageMapper->expects($this->once())->method('deleteByPageId')->with(self::GRID_PAGE);
+		$this->pageFilterService->expects($this->once())->method('deleteForPages')->with([self::GRID_PAGE]);
 
 		$this->assertSame([['id' => 31]], $this->service->delete(7, self::GRID_PAGE)['widgets']);
 	}

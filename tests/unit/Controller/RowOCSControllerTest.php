@@ -24,6 +24,7 @@ use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\CalendarItemService;
 use OCA\Tables\Service\ContactService;
 use OCA\Tables\Service\AggregateService;
+use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowAuditService;
 use OCA\Tables\Service\RowLockService;
@@ -91,7 +92,7 @@ class RowOCSControllerTest extends TestCase {
 			$this->contactService,
 			$this->rowAuditService,
 			$this->calendarItemService,
-			new AggregateService($this->rowService),
+			new AggregateService($this->rowService, $this->createMock(ColumnService::class), new RowQueryResolver(), $this->createMock(\OCP\IUserManager::class)),
 			$this->relationCellService,
 		);
 	}

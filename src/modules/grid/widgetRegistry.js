@@ -26,6 +26,8 @@ import MenuWidget from './widgets/MenuWidget.vue'
 import RowWidget from './widgets/RowWidget.vue'
 import MapWidget from './widgets/MapWidget.vue'
 import RelatedRowsWidget from './widgets/RelatedRowsWidget.vue'
+import ChartWidget from './widgets/ChartWidget.vue'
+import PageFilterWidget from './widgets/PageFilterWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -42,7 +44,9 @@ export const WIDGET_TYPE_DIVIDER = 'divider'
 export const WIDGET_TYPE_LABEL = 'label'
 export const WIDGET_TYPE_BANNER = 'banner'
 // Widgets that show one or more numbers over the rows of their table or view
-export const AGGREGATE_WIDGET_TYPES = ['stat', 'delta', 'gauge', 'statsblock']
+export const STAT_WIDGET_TYPES = ['stat', 'delta', 'gauge', 'statsblock']
+export const CHART_WIDGET_TYPES = ['chart', 'stackedbar']
+export const AGGREGATE_WIDGET_TYPES = [...STAT_WIDGET_TYPES, ...CHART_WIDGET_TYPES]
 export const WIDGET_TYPE_LINK = 'link'
 export const WIDGET_TYPE_LINKS = 'links'
 export const WIDGET_TYPE_QUICKLINKS = 'quicklinks'
@@ -72,7 +76,9 @@ const widgetComponents = {
 	[WIDGET_TYPE_DIVIDER]: DividerWidget,
 	[WIDGET_TYPE_LABEL]: LabelWidget,
 	[WIDGET_TYPE_BANNER]: BannerWidget,
-	...Object.fromEntries(AGGREGATE_WIDGET_TYPES.map(type => [type, StatWidget])),
+	...Object.fromEntries(STAT_WIDGET_TYPES.map(type => [type, StatWidget])),
+	...Object.fromEntries(CHART_WIDGET_TYPES.map(type => [type, ChartWidget])),
+	pagefilter: PageFilterWidget,
 	[WIDGET_TYPE_LINK]: LinkWidget,
 	[WIDGET_TYPE_LINKS]: LinksWidget,
 	[WIDGET_TYPE_QUICKLINKS]: QuickLinksWidget,

@@ -59,6 +59,7 @@ final class ContextServiceTest extends TestCase {
 	private MockObject $menuItemMapper;
 	private MockObject $menuService;
 	private ShareService&MockObject $shareService;
+	private MockObject $pageFilterService;
 	private MockObject $permissionsService;
 	private MockObject $tableMapper;
 	private MockObject $viewMapper;
@@ -97,6 +98,7 @@ final class ContextServiceTest extends TestCase {
 		$this->menuService = $this->createMock(MenuService::class);
 		$this->contextSettingsService = $this->createMock(ContextSettingsService::class);
 		$this->contextPreferencesService = $this->createMock(ContextPreferencesService::class);
+		$this->pageFilterService = $this->createMock(PageFilterService::class);
 
 		$this->serviceArguments = [
 			$this->contextMapper,
@@ -120,6 +122,7 @@ final class ContextServiceTest extends TestCase {
 			$this->menuService,
 			$this->contextSettingsService,
 			$this->contextPreferencesService,
+			$this->pageFilterService,
 		];
 		$this->service = new ContextService(...$this->serviceArguments);
 	}
@@ -737,6 +740,17 @@ final class ContextServiceTest extends TestCase {
 		$this->service->delete(7, 'user-1');
 	}
 
+	public function testDeleteForgetsThePageFiltersOfEveryPage(): void {
+		$context = new Context();
+		$context->id = 7;
+		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
+		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([301, 302]);
+
+		$this->pageFilterService->expects($this->once())->method('deleteForPages')->with([301, 302]);
+
+		$this->service->delete(7, 'user-1');
+	}
+
 	public function testDeletingAnApplicationRemovesItsMenuLastBeforeTheApplication(): void {
 		$context = new Context();
 		$context->id = 7;
@@ -920,7 +934,7 @@ final class ContextServiceTest extends TestCase {
 					['type' => 'data', 'title' => null, 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 6, 'gridHeight' => 5, 'settings' => [], 'source' => ['nodeRelId' => 999]],
 					['type' => 'text', 'title' => null, 'gridX' => 6, 'gridY' => 7, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => 'Hi'], 'source' => ['nodeRelId' => 101]],
 					['type' => 'header', 'title' => null, 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 12, 'gridHeight' => 2, 'settings' => ['heading' => ''], 'source' => null],
-					['type' => 'chart', 'title' => null, 'gridX' => 0, 'gridY' => 9, 'gridWidth' => 12, 'gridHeight' => 2, 'settings' => [], 'source' => null],
+					['type' => 'radar', 'title' => null, 'gridX' => 0, 'gridY' => 9, 'gridWidth' => 12, 'gridHeight' => 2, 'settings' => [], 'source' => null],
 					['type' => 'text', 'title' => null, 'gridX' => 8, 'gridY' => 11, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => [], 'source' => null],
 					['type' => 'text', 'title' => '  Notes ', 'gridX' => 6, 'gridY' => 11, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => [], 'source' => null],
 				],
@@ -1649,7 +1663,7 @@ final class ContextServiceTest extends TestCase {
 				['type' => 'data', 'title' => 'Without source', 'gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => null],
 				['type' => 'data', 'title' => 'Old source', 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['nodeRelId' => 5]],
 				['type' => 'data', 'title' => 'Not a resource', 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => 'table', 'targetUuid' => 'elsewhere']],
-				['type' => 'chart', 'title' => 'Unknown type', 'gridX' => 0, 'gridY' => 12, 'gridWidth' => 12, 'gridHeight' => 5],
+				['type' => 'radar', 'title' => 'Unknown type', 'gridX' => 0, 'gridY' => 12, 'gridWidth' => 12, 'gridHeight' => 5],
 			]],
 			['page_type' => Page::TYPE_GRID, 'slug' => 'overview', 'title' => '   '],
 			['page_type' => 'list'],
@@ -1665,7 +1679,7 @@ final class ContextServiceTest extends TestCase {
 		$this->assertCount(GridWidgetTypes::MAX_WIDGETS_PER_PAGE, $synced[401]);
 		$this->assertSame([
 			'Skipping page 1 of an imported scheme: an application has one start page',
-			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, objecttable, cardgrid, map, relatedrows, tables, banner, label, divider, row, tabs, container, image, video, stages, stat, delta, gauge, statsblock, link, links, quicklinks, tile, menu',
+			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "radar", expected one of: header, text, data, objecttable, cardgrid, map, relatedrows, tables, banner, label, divider, row, tabs, container, image, video, stages, stat, delta, gauge, statsblock, chart, stackedbar, pagefilter, link, links, quicklinks, tile, menu',
 			'Skipping page 4 of an imported scheme: its type is not startpage, grid or detail',
 			'Skipping page 5 of an imported scheme: 50 widgets past the limit of 100 widgets of a page',
 		], $warnings);
