@@ -33,11 +33,13 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_STAGES = 'stages';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
 	public const DATA_HEIGHT = 5;
 	public const TABLES_HEIGHT = 8;
+	public const STAGES_HEIGHT = 2;
 	public const GRID_MAX_HEIGHT = 100;
 	public const GRID_MAX_Y = 10000;
 	public const MAX_WIDGETS_PER_PAGE = 100;
@@ -121,6 +123,17 @@ class GridWidgetTypes {
 					'tabs' => ['type' => 'tabs', 'title' => $this->l10n->t('Tabs'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_TABS],
 				],
 			],
+			self::TYPE_STAGES => [
+				'type' => self::TYPE_STAGES,
+				'title' => $this->l10n->t('Stages'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => self::STAGES_HEIGHT,
+				'hasSource' => true,
+				'settings' => [
+					// the options of this selection column, in their order, are the stages
+					'column' => ['type' => 'column', 'title' => $this->l10n->t('Stage column'), 'default' => null, 'required' => true, 'columnType' => 'selection'],
+				],
+			],
 		];
 	}
 
@@ -191,11 +204,12 @@ class GridWidgetTypes {
 	 * @return TablesWidgetValue
 	 * @throws BadRequestError
 	 */
-	private function sanitizeValue(string $label, array $property, mixed $value): string|array {
+	private function sanitizeValue(string $label, array $property, mixed $value): string|int|array|null {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
+			'column' => $this->sanitizeColumn($label, $value, $property['required'] ?? false),
 		};
 	}
 
@@ -238,6 +252,25 @@ class GridWidgetTypes {
 			$tabs[] = ['key' => $key, 'title' => $title];
 		}
 		return $tabs;
+	}
+
+	/**
+	 * The id of a column of the widget's source. Whether the column exists and has the
+	 * expected type is checked when the widget renders: a removed column shows an empty state.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeColumn(string $label, mixed $value, bool $isRequired): ?int {
+		if ($value === null || $value === '') {
+			if ($isRequired) {
+				throw new BadRequestError('Widget setting ' . $label . ' is required.');
+			}
+			return null;
+		}
+		if (!is_int($value) || $value < 1) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be the id of a column.');
+		}
+		return $value;
 	}
 
 	/**
