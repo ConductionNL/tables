@@ -48,6 +48,21 @@ export const TITLE_MAX_LENGTH = 200
 /** Longest description of a widget, as TextHelper::DESCRIPTION_MAX_LENGTH on the server. */
 export const DESCRIPTION_MAX_LENGTH = 2000
 
+/** The theme colours a widget's background and border may take, as the server accepts them. */
+export const WIDGET_THEME_COLORS = ['primary', 'success', 'warning', 'error', 'background-dark']
+
+/**
+ * A widget style as the API takes it: the theme colours set, or null when none is.
+ *
+ * @param {{background?: string|null, border?: string|null}|null|undefined} style the style
+ * @return {{background: string|null, border: string|null}|null} the style to save
+ */
+export function widgetStyle(style) {
+	const background = WIDGET_THEME_COLORS.includes(style?.background) ? style.background : null
+	const border = WIDGET_THEME_COLORS.includes(style?.border) ? style.border : null
+	return background === null && border === null ? null : { background, border }
+}
+
 /** Blanks at either end of a text, the ones TextHelper::trim() removes on the server. */
 const EDGE_BLANKS = /^[\s\p{Z}\u0085\u200B\uFEFF]+|[\s\p{Z}\u0085\u200B\uFEFF]+$/gu
 
@@ -209,6 +224,7 @@ export function pageToGrid(page) {
 			parentTab: widget.parentTab ?? null,
 			// Only managers get the groups
 			groups: widget.groups ?? [],
+			style: widgetStyle(widget.style),
 		})),
 		layout: widgets.map(widget => ({
 			widgetId: 'w' + widget.id,
@@ -338,6 +354,7 @@ export function gridToWidgets(grid) {
 			gridHeight,
 			settings: copy(widget.settings ?? {}),
 			source: widget.nodeRelId ? { nodeRelId: widget.nodeRelId } : null,
+			style: widgetStyle(widget.style),
 		}
 		if (widget.id) {
 			saved.id = widget.id
@@ -390,6 +407,10 @@ export function isMissingSetting(setting, value) {
 	}
 	if (setting.type === 'column') {
 		return !Number.isInteger(value) || value < 1
+	}
+	if (setting.type === 'table') {
+		const headers = value?.headers ?? []
+		return headers.length === 0 || headers.some(header => isBlank(header))
 	}
 	return isBlank(value)
 }

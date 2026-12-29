@@ -30,6 +30,7 @@ use OCA\Tables\Model\MenuTarget;
 use OCA\Tables\Model\TableScheme;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\ContextPreferencesService;
+use OCA\Tables\Model\WidgetStyle;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\ContextSettingsService;
 use OCA\Tables\Service\GridWidgetTypes;
@@ -87,6 +88,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			new WidgetMapper($this->connectionAdapter),
 			new ContextNodeRelationMapper($this->connectionAdapter),
 			$this->connectionAdapter,
+			$this->createMock(\OCA\Tables\Service\WidgetColumnGuard::class),
 		);
 		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$this->tableMapper = $this->createMock(TableMapper::class);
@@ -162,6 +164,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame(['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']], 'pageFilter' => 'follow'], $expected[2]['settings']);
 		$this->assertNotSame($relation->getId(), $importedRelationId);
 		$this->assertSame(json_encode($expected), json_encode($withoutIds($gridPages[0]['widgets'])));
+		$this->assertSame(['background' => 'primary', 'border' => 'success'], $gridPages[0]['widgets'][0]['style']);
 	}
 
 	public function testAnExportedDetailPageIsImportedBoundToItsTable(): void {
@@ -371,7 +374,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$page = $this->pageMapper->insert($page);
 
 		$this->widgetService->insertAll($page->getId(), [
-			new WidgetInput(null, 'header', 'Welcome', 'home', 'Where to start', 0, 0, 12, 2, ['heading' => 'Projects', 'subheading' => '', 'textAlign' => 'center', 'color' => 'success'], null),
+			new WidgetInput(null, 'header', 'Welcome', 'home', 'Where to start', 0, 0, 12, 2, ['heading' => 'Projects', 'subheading' => '', 'textAlign' => 'center', 'color' => 'success'], null, style: WidgetStyle::createFromInputArray(['background' => 'primary', 'border' => 'success'])),
 			new WidgetInput(null, 'data', null, null, null, 0, 2, 12, 5, ['pageSize' => '50'], $relation->getId()),
 			new WidgetInput(null, 'stat', 'Open', null, null, 0, 7, 3, 2, ['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']], 'pageFilter' => 'follow'], $relation->getId()),
 		]);

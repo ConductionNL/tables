@@ -114,6 +114,15 @@ describe('GridWidget', () => {
 		cy.get('.grid-widget__header--floating button[aria-label="Actions for text"]').should('be.visible')
 	})
 
+	it('draws a widget style as theme colour classes and ignores free colours', () => {
+		mountWidget({ key: 'w3', id: 3, type: 'text', title: '', settings: { text: 'First' }, nodeRelId: null, style: { background: 'success', border: 'primary' } }, false)
+		cy.get('[data-cy="gridWidget"]').should('have.class', 'grid-widget--background-success').and('have.class', 'grid-widget--border-primary')
+		cy.get('[data-cy="gridWidget"]').should('not.have.css', 'background-color', 'rgba(0, 0, 0, 0)')
+
+		mountWidget({ key: 'w4', id: 4, type: 'text', title: '', settings: { text: 'First' }, nodeRelId: null, style: { background: 'red; position: fixed', border: null } }, false)
+		cy.get('[data-cy="gridWidget"]').invoke('attr', 'class').should('not.contain', 'grid-widget--background')
+	})
+
 	it('is a region labelled by its heading only when it has a title', () => {
 		mountWidget({ key: 'w2', id: 2, type: 'text', title: '', settings: { text: 'First' }, nodeRelId: null }, false)
 		cy.get('div[data-cy="gridWidget"]').should('not.have.attr', 'aria-label')

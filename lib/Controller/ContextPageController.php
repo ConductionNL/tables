@@ -23,6 +23,8 @@ use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\PageSidebarService;
+use OCA\Tables\Service\WidgetSourceService;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -52,6 +54,7 @@ class ContextPageController extends AOCSController {
 		private readonly PermissionsService $permissionsService,
 		private readonly PageSidebarService $pageSidebarService,
 		private readonly PageFilterService $pageFilterService,
+		private readonly WidgetSourceService $widgetSourceService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -520,5 +523,60 @@ class ContextPageController extends AOCSController {
 		}
 		return ctype_digit($link['target'])
 			&& $this->permissionsService->canReadRowsByElementId((int)$link['target'], $link['kind'], $this->userId);
+	}
+
+	/**
+	 * [api v2] List the tables and views a widget of the application may show
+	 *
+	 * Only the tables and views of the application the requesting person may read.
+	 *
+	 * @param int $contextId ID of the application
+	 * @return DataResponse<Http::STATUS_OK, list<array{nodeRelId: int, type: 'table'|'view', id: int, title: string}>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: Sources returned
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/widget-sources', requirements: ['contextId' => '\d+'])]
+	public function widgetSources(int $contextId): DataResponse {
+		try {
+			return new DataResponse($this->widgetSourceService->listSources($contextId, $this->userId));
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (DoesNotExistException $e) {
+			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] List the columns of one widget source
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $nodeRelId the source, as listed by the widget sources
+	 * @return DataResponse<Http::STATUS_OK, list<array{id: int, title: string, type: string, subtype: string}>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: Columns returned, in the order the source shows them
+	 * 403: No permissions
+	 * 404: Not found, also when the source is not a readable table or view of the application
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/widget-sources/{nodeRelId}/columns', requirements: ['contextId' => '\d+', 'nodeRelId' => '\d+'])]
+	public function widgetSourceColumns(int $contextId, int $nodeRelId): DataResponse {
+		try {
+			return new DataResponse($this->widgetSourceService->listFields($contextId, $nodeRelId, $this->userId));
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (DoesNotExistException $e) {
+			return $this->handleNotFoundError(new NotFoundError($e->getMessage()));
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
 	}
 }

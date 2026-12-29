@@ -5,6 +5,7 @@
 <template>
 	<component :is="hasHeading ? 'section' : 'div'"
 		class="grid-widget"
+		:class="styleClasses"
 		:aria-labelledby="hasHeading ? headingId : undefined"
 		data-cy="gridWidget">
 		<header v-if="hasHeading || editable"
@@ -78,7 +79,7 @@ import { mapActions, mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
-import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetTarget } from './gridLayout.js'
+import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetStyle, widgetTarget } from './gridLayout.js'
 import { AGGREGATE_WIDGET_TYPES, WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_CONTAINER, WIDGET_TYPE_DATA, WIDGET_TYPE_LABEL, WIDGET_TYPE_MAP, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_RELATED_ROWS, WIDGET_TYPE_STAGES, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
 
 /**
@@ -167,6 +168,13 @@ export default {
 			}
 			const target = widgetTarget(this.widget, this.nodes)
 			return target ? targetTitle(target, this.tables, this.views) : ''
+		},
+		// Theme colours only, so the server-checked style never reaches the page as free CSS
+		styleClasses() {
+			const style = widgetStyle(this.widget.style)
+			return style === null
+				? []
+				: [style.background && 'grid-widget--background-' + style.background, style.border && 'grid-widget--border-' + style.border].filter(Boolean)
 		},
 		headingId() {
 			return 'grid-widget-title-' + this.widget.key
@@ -353,6 +361,51 @@ export default {
 	&__unknown {
 		padding: calc(3 * var(--default-grid-baseline));
 		color: var(--color-text-maxcontrast);
+	}
+
+	&--background-primary {
+		background-color: var(--color-primary-element-light);
+		color: var(--color-primary-element-light-text);
+	}
+
+	&--background-success {
+		background-color: var(--color-success);
+		color: var(--color-success-text);
+	}
+
+	&--background-warning {
+		background-color: var(--color-warning);
+		color: var(--color-warning-text);
+	}
+
+	&--background-error {
+		background-color: var(--color-error);
+		color: var(--color-error-text);
+	}
+
+	&--background-background-dark {
+		background-color: var(--color-background-dark);
+	}
+
+	// Drawn inside the card, so a border does not change the widget's size
+	&--border-primary {
+		box-shadow: inset 0 0 0 2px var(--color-primary-element);
+	}
+
+	&--border-success {
+		box-shadow: inset 0 0 0 2px var(--color-element-success, var(--color-success));
+	}
+
+	&--border-warning {
+		box-shadow: inset 0 0 0 2px var(--color-element-warning, var(--color-warning));
+	}
+
+	&--border-error {
+		box-shadow: inset 0 0 0 2px var(--color-element-error, var(--color-error));
+	}
+
+	&--border-background-dark {
+		box-shadow: inset 0 0 0 2px var(--color-background-darker);
 	}
 }
 </style>

@@ -54,6 +54,19 @@
 					data-cy="addWidgetDescription" />
 			</div>
 
+			<div class="row space-T add-widget__style">
+				<NcSelect v-for="part in styleParts"
+					:key="part.name"
+					:model-value="colorOption(style[part.name])"
+					class="add-widget__style-color"
+					:input-label="part.label"
+					:options="colorOptions"
+					:placeholder="t('tables', 'None')"
+					label="label"
+					:data-cy="'addWidgetStyle-' + part.name"
+					@update:model-value="option => style[part.name] = option?.id ?? null" />
+			</div>
+
 			<div v-if="hasSource" class="row space-T">
 				<NcSelect :model-value="nodeOption"
 					class="add-widget__input add-widget__input--required"
@@ -96,6 +109,9 @@
 		</div>
 		<template #actions>
 			<NcButton variant="primary" :disabled="!ready || !canSubmit" data-cy="addWidgetSubmit" @click="submit">
+				<template #icon>
+					<Check :size="20" />
+				</template>
 				{{ editingWidget ? t('tables', 'Save widget') : t('tables', 'Add widget') }}
 			</NcButton>
 		</template>
@@ -106,13 +122,14 @@
 import { NcButton, NcDialog, NcLoadingIcon, NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { mapActions, mapState } from 'pinia'
+import Check from 'vue-material-design-icons/Check.vue'
 import SchemaForm from '../grid/SchemaForm.vue'
 import GroupsField from '../../shared/components/ncGroupsField/GroupsField.vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
 import { useDataStore } from '../../store/data.js'
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, findWidgetType, isMissingSetting, nodeTarget, trimText, widgetTarget } from '../grid/gridLayout.js'
+import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, WIDGET_THEME_COLORS, applicationNodeOptions, findWidgetType, isMissingSetting, nodeTarget, trimText, widgetStyle, widgetTarget } from '../grid/gridLayout.js'
 import { useWidgetForm } from '../../shared/adapter/useWidgetForm.js'
 import { WIDGET_TYPE_CONTAINER, WIDGET_TYPE_ROW, WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
@@ -132,6 +149,7 @@ export default {
 		NcSelect,
 		NcTextArea,
 		NcTextField,
+		Check,
 		SchemaForm,
 		SelectOptionLabel,
 	},
@@ -148,6 +166,11 @@ export default {
 		nodes: {
 			type: Object,
 			default: () => ({}),
+		},
+		// The application the widget belongs to, for the column listings of its sources
+		contextId: {
+			type: Number,
+			default: null,
 		},
 		// False for a widget in a tab: tabs go one level deep
 		allowTabs: {
@@ -173,6 +196,7 @@ export default {
 			groups: [],
 			// The columns of the picked source, for settings that name a column
 			sourceColumns: [],
+			style: { background: null, border: null },
 			// False until the form is filled, so nothing typed early gets overwritten
 			ready: false,
 		}
@@ -204,6 +228,22 @@ export default {
 		},
 		hasSource() {
 			return !!this.widgetType?.hasSource
+		},
+		styleParts() {
+			return [
+				{ name: 'background', label: t('tables', 'Background') },
+				{ name: 'border', label: t('tables', 'Border') },
+			]
+		},
+		colorOptions() {
+			const labels = {
+				primary: t('tables', 'Primary'),
+				success: t('tables', 'Success'),
+				warning: t('tables', 'Warning'),
+				error: t('tables', 'Error'),
+				'background-dark': t('tables', 'Dark background'),
+			}
+			return WIDGET_THEME_COLORS.map(color => ({ id: color, label: labels[color] }))
 		},
 		nodeOptions() {
 			return applicationNodeOptions(this.nodes, this.tables, this.views)
@@ -263,6 +303,7 @@ export default {
 		},
 	},
 	methods: {
+		nodeTarget,
 		...mapActions(useTablesStore, ['loadWidgetTypes']),
 		...mapActions(useDataStore, ['getColumnsFromBE']),
 		/**
@@ -284,11 +325,13 @@ export default {
 				this.form.prefill(this.editingWidget)
 				this.nodeRelId = this.editingWidget.nodeRelId ?? null
 				this.groups = [...(this.editingWidget.groups ?? [])]
+				this.style = { background: null, border: null, ...widgetStyle(this.editingWidget.style) }
 			} else {
 				this.groups = []
 				this.title = ''
 				this.icon = null
 				this.description = ''
+				this.style = { background: null, border: null }
 				this.selectType(this.typeOptions[0] ?? null)
 			}
 			this.ready = true
@@ -305,6 +348,13 @@ export default {
 			this.nodeRelId = null
 		},
 		/**
+		 * @param {string|null} color a theme colour name
+		 * @return {object|null} its option in the colour pickers
+		 */
+		colorOption(color) {
+			return this.colorOptions.find(option => option.id === color) ?? null
+		},
+		/**
 		 * Hands the widget to the parent, which places it on the grid.
 		 */
 		submit() {
@@ -319,6 +369,7 @@ export default {
 				settings: this.form.toWidget().settings,
 				nodeRelId: this.hasSource ? this.nodeRelId : null,
 				groups: [...this.groups],
+				style: widgetStyle(this.style),
 			})
 		},
 	},
@@ -331,6 +382,16 @@ export default {
 
 	.add-widget__input {
 		width: 100%;
+	}
+
+	.add-widget__style {
+		display: flex;
+		flex-wrap: wrap;
+		gap: calc(2 * var(--default-grid-baseline));
+	}
+
+	.add-widget__style-color {
+		flex: 1 1 12rem;
 	}
 
 	.add-widget__hint {

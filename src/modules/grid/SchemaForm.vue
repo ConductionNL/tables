@@ -107,6 +107,16 @@
 				:max-items="property.maxItems"
 				:with-icon="!!property.withIcon"
 				@update:model-value="items => set(name, items)" />
+			<WidgetFilterEditor v-else-if="property.type === 'filterGroups'"
+				:target="source"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				@update:model-value="filter => set(name, filter)" />
+			<TextTableEditor v-else-if="property.type === 'table'"
+				:model-value="value(name) ?? null"
+				:label="property.title"
+				:required="!!property.required"
+				@update:model-value="table => set(name, table)" />
 		</div>
 	</div>
 </template>
@@ -121,6 +131,8 @@ import LinkItemsEditor from './LinkItemsEditor.vue'
 import TabsEditor from './TabsEditor.vue'
 import FileField from './FileField.vue'
 import ListEditor from './ListEditor.vue'
+import TextTableEditor from './TextTableEditor.vue'
+import WidgetFilterEditor from './WidgetFilterEditor.vue'
 
 // The operators of the rows listing a widget filter can use
 const FILTER_OPERATORS = ['is-equal', 'is-not-equal', 'contains', 'begins-with', 'ends-with', 'is-greater-than', 'is-greater-than-or-equal', 'is-lower-than', 'is-lower-than-or-equal', 'is-empty']
@@ -141,6 +153,8 @@ export default {
 		ListEditor,
 		SelectOptionLabel,
 		TabsEditor,
+		TextTableEditor,
+		WidgetFilterEditor,
 	},
 	props: {
 		properties: {

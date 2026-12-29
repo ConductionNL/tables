@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Db;
 
 use OCA\Tables\Helper\GroupVisibility;
+use OCA\Tables\Model\WidgetStyle;
 use OCP\AppFramework\Db\Entity;
 
 /**
@@ -47,6 +48,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setParentTab(?string $value): void
  * @method getVisibleGroups(): ?string
  * @method setVisibleGroups(?string $value): void
+ * @method getStyle(): ?string
+ * @method setStyle(?string $value): void
  */
 class Widget extends Entity {
 	/** Non-ASCII text and slashes are stored as written, so limits count the text itself. */
@@ -66,6 +69,7 @@ class Widget extends Entity {
 	protected ?int $parentId = null;
 	protected ?string $parentTab = null;
 	protected ?string $visibleGroups = null;
+	protected ?string $style = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -127,5 +131,15 @@ class Widget extends Entity {
 	 */
 	public function setGroupsList(?array $groups): void {
 		$this->setVisibleGroups(GroupVisibility::encode($groups));
+	}
+
+	/**
+	 * The style for a response: the theme colours, or null when the widget has none.
+	 *
+	 * @return ?array{background: ?string, border: ?string}
+	 */
+	public function getStyleForResponse(): ?array {
+		$style = WidgetStyle::fromStored($this->getStyle());
+		return $style->isEmpty() ? null : $style->jsonSerialize();
 	}
 }

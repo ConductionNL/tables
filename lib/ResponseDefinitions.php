@@ -375,10 +375,14 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesWidgetLinkItem = array{label: string, link: TablesWidgetLink, icon?: string}
  *
- * @psalm-type TablesWidgetValue = string|int|float|null|list<TablesWidgetTab>|list<TablesWidgetFilter>|list<TablesWidgetStat>|TablesWidgetLink|list<TablesWidgetLinkItem>
+ * @psalm-type TablesWidgetFilterCondition = array{columnId: int, operator: string, value: mixed}
+ *
+ * @psalm-type TablesWidgetTextTable = array{headers: list<string>, rows: list<list<string>>}
+ *
+ * @psalm-type TablesWidgetValue = string|int|float|null|list<TablesWidgetTab>|list<TablesWidgetFilter>|list<list<TablesWidgetFilterCondition>>|list<TablesWidgetStat>|TablesWidgetLink|list<TablesWidgetLinkItem>|TablesWidgetTextTable
  *
  * @psalm-type TablesWidgetSettingSchema = array{
- *   type: 'string'|'text'|'enum'|'url'|'field'|'tabs'|'file'|'column'|'number'|'filter'|'stats'|'link'|'links'|'icon',
+ *   type: 'string'|'text'|'enum'|'url'|'field'|'tabs'|'file'|'column'|'number'|'filter'|'filterGroups'|'stats'|'link'|'links'|'icon'|'table',
  *   title: string,
  *   default: TablesWidgetValue,
  *   options?: list<array{value: string, label: string}>,
@@ -414,6 +418,7 @@ namespace OCA\Tables;
  *   parentIndex?: int,
  *   parentId?: int,
  *   parentTab?: string,
+ *   style?: ?array{background?: ?string, border?: ?string},
  * }
  *
  * @psalm-type TablesWidget = array{
@@ -430,6 +435,7 @@ namespace OCA\Tables;
  *   source: ?array{nodeRelId: int},
  *   parentId: ?int,
  *   parentTab: ?string,
+ *   style: ?array{background: ?string, border: ?string},
  *   groups?: list<string>|null,
  * }
  *

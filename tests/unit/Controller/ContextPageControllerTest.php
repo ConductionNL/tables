@@ -52,6 +52,7 @@ class ContextPageControllerTest extends TestCase {
 			$this->permissionsService,
 			$this->pageSidebarService,
 			$this->createMock(PageFilterService::class),
+			$this->createMock(\OCA\Tables\Service\WidgetSourceService::class),
 		);
 	}
 
@@ -209,5 +210,13 @@ class ContextPageControllerTest extends TestCase {
 		$this->pageSidebarService->method('save')->willThrowException(new BadRequestError('no'));
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateSidebar(7, 31, [['tab' => 'mails']])->getStatus());
+	}
+
+	public function testTheWidgetSourceRoutesRequireManageOnTheApplication(): void {
+		foreach (['widgetSources', 'widgetSourceColumns'] as $method) {
+			$attributes = (new \ReflectionMethod(ContextPageController::class, $method))->getAttributes(\OCA\Tables\Middleware\Attribute\RequirePermission::class);
+			$this->assertCount(1, $attributes);
+			$this->assertSame(['permission' => \OCA\Tables\AppInfo\Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+		}
 	}
 }

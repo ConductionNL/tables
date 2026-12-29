@@ -14,7 +14,9 @@ use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
+use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\WidgetInput;
+use OCA\Tables\Model\WidgetStyle;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\IL10N;
@@ -102,6 +104,11 @@ class GridWidgetTypes {
 	/** Bytes of the settings as stored JSON. */
 	public const SETTINGS_MAX_BYTES = 60000;
 	public const URL_MAX_LENGTH = 2000;
+
+	/** Columns, rows and characters per cell of a small table in a widget's settings. */
+	public const TEXT_TABLE_MAX_COLUMNS = 10;
+	public const TEXT_TABLE_MAX_ROWS = 50;
+	public const TEXT_TABLE_CELL_MAX_LENGTH = 500;
 
 	/** @var array<string, TablesWidgetType>|null */
 	private ?array $types = null;
@@ -615,6 +622,42 @@ class GridWidgetTypes {
 	}
 
 	/**
+	 * The names of the settings of a widget type that hold a column of its source.
+	 *
+	 * @return list<string>
+	 */
+	public function columnSettings(string $type): array {
+		return $this->settingsOfKind($type, 'column');
+	}
+
+	/**
+	 * The names of the settings of a widget type that hold filter groups on its source.
+	 *
+	 * @return list<string>
+	 */
+	public function filterSettings(string $type): array {
+		return $this->settingsOfKind($type, 'filterGroups');
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function settingsOfKind(string $type, string $kind): array {
+		try {
+			$settings = $this->get($type)['settings'];
+		} catch (BadRequestError) {
+			return [];
+		}
+		$names = [];
+		foreach ($settings as $name => $property) {
+			if ($property['type'] === $kind) {
+				$names[] = (string)$name;
+			}
+		}
+		return $names;
+	}
+
+	/**
 	 * Checks the settings of a widget against the schema of its type and returns them
 	 * with defaults filled in and unknown settings dropped. Stored as JSON they take at
 	 * most {@see self::SETTINGS_MAX_BYTES} bytes.
@@ -674,6 +717,8 @@ class GridWidgetTypes {
 	 */
 	private function sanitizeValue(string $label, array $property, mixed $value): string|int|float|array|null {
 		return match ($property['type']) {
+			'filterGroups' => $this->sanitizeFilterGroups($label, $value),
+			'table' => $this->sanitizeTextTable($label, $value, $property['required'] ?? false),
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'file' => $this->sanitizeFileId($label, $value, $property['required'] ?? false),
 			'url' => $this->sanitizeUrl($label, $value),
@@ -1012,8 +1057,8 @@ class GridWidgetTypes {
 	}
 
 	/**
-	 * The id of a column of the widget's source. Whether the column exists and has the
-	 * expected type is checked when the widget renders: a removed column shows an empty state.
+	 * A column of the widget's source, by id; null when none is chosen. Whether the column
+	 * belongs to the source is checked where the source is known.
 	 *
 	 * @throws BadRequestError
 	 */
@@ -1028,6 +1073,86 @@ class GridWidgetTypes {
 			throw new BadRequestError('Widget setting ' . $label . ' must be the id of a column.');
 		}
 		return $value;
+	}
+
+	/**
+	 * Filter groups in the syntax of the rows listing: a list of groups, each a list of
+	 * `{columnId, operator, value}` conditions; the conditions of a group all hold, and
+	 * one group is enough. Read and written by the rows listing's own filter model, so
+	 * a stored filter is one the listing accepts.
+	 *
+	 * @return list<list<array{columnId: int, operator: string, value: mixed}>>
+	 * @throws BadRequestError
+	 */
+	private function sanitizeFilterGroups(string $label, mixed $value): array {
+		$value ??= [];
+		if (!is_array($value) || !array_is_list($value)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be a list of filter groups.');
+		}
+		foreach ($value as $group) {
+			if (!is_array($group) || !array_is_list($group) || $group === []) {
+				throw new BadRequestError('Widget setting ' . $label . ' must be a list of filter groups, each a list of conditions.');
+			}
+		}
+		try {
+			/** @var list<list<array{columnId: int, operator: string, value: mixed}>> $filter */
+			$filter = FilterSet::createFromInputArray($value)->jsonSerialize();
+		} catch (\InvalidArgumentException $e) {
+			throw new BadRequestError('Widget setting ' . $label . ' holds an invalid condition: ' . $e->getMessage());
+		}
+		return $filter;
+	}
+
+	/**
+	 * A small table of text: a title per column and rows of one text per column.
+	 * Titles are trimmed and needed; cells may be empty.
+	 *
+	 * @return array{headers: list<string>, rows: list<list<string>>}
+	 * @throws BadRequestError
+	 */
+	private function sanitizeTextTable(string $label, mixed $value, bool $isRequired): array {
+		$value ??= ['headers' => [], 'rows' => []];
+		if (!is_array($value) || array_diff(array_keys($value), ['headers', 'rows']) !== []) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be a table of headers and rows.');
+		}
+		$headers = $value['headers'] ?? [];
+		$rows = $value['rows'] ?? [];
+		if (!is_array($headers) || !array_is_list($headers) || !is_array($rows) || !array_is_list($rows)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must have a list of headers and a list of rows.');
+		}
+		if ($isRequired && $headers === []) {
+			throw new BadRequestError('Widget setting ' . $label . ' needs at least one column.');
+		}
+		if (count($headers) > self::TEXT_TABLE_MAX_COLUMNS || count($rows) > self::TEXT_TABLE_MAX_ROWS) {
+			throw new BadRequestError('Widget setting ' . $label . ' holds at most ' . self::TEXT_TABLE_MAX_COLUMNS . ' columns and ' . self::TEXT_TABLE_MAX_ROWS . ' rows.');
+		}
+		if ($headers === [] && $rows !== []) {
+			throw new BadRequestError('Widget setting ' . $label . ' has rows but no columns.');
+		}
+		$titles = [];
+		foreach ($headers as $position => $header) {
+			$title = is_string($header) ? TextHelper::trim($header) : '';
+			if ($title === '' || mb_strlen($title) > TextHelper::TITLE_MAX_LENGTH) {
+				throw new BadRequestError('Column ' . $position . ' of widget setting ' . $label . ' needs a title of at most ' . TextHelper::TITLE_MAX_LENGTH . ' characters.');
+			}
+			$titles[] = $title;
+		}
+		$cleanRows = [];
+		foreach ($rows as $rowIndex => $row) {
+			if (!is_array($row) || !array_is_list($row) || count($row) !== count($titles)) {
+				throw new BadRequestError('Row ' . $rowIndex . ' of widget setting ' . $label . ' must hold one text per column.');
+			}
+			$cells = [];
+			foreach ($row as $cell) {
+				$cell ??= '';
+				if (!is_string($cell) || mb_strlen($cell) > self::TEXT_TABLE_CELL_MAX_LENGTH) {
+					throw new BadRequestError('Row ' . $rowIndex . ' of widget setting ' . $label . ' holds a cell that is not a text of at most ' . self::TEXT_TABLE_CELL_MAX_LENGTH . ' characters.');
+				}
+				$cells[] = $cell;
+			}
+			$cleanRows[] = $cells;
+		}
+		return ['headers' => $titles, 'rows' => $cleanRows];
 	}
 
 	/**
@@ -1162,6 +1287,11 @@ class GridWidgetTypes {
 		}
 		$position = $this->validatePosition($index, $widget);
 		$settings = $this->sanitizeSettings($type, $widget['settings'] ?? null);
+		try {
+			$style = WidgetStyle::createFromInputArray($widget['style'] ?? null);
+		} catch (\InvalidArgumentException $e) {
+			throw new BadRequestError('Widget ' . $index . ': ' . $e->getMessage());
+		}
 
 		return new WidgetInput(
 			$id,
@@ -1178,6 +1308,7 @@ class GridWidgetTypes {
 			$parentIndex,
 			$parentTab,
 			$parentId,
+			$style->isEmpty() ? null : $style,
 		);
 	}
 
