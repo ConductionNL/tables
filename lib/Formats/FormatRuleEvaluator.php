@@ -21,12 +21,14 @@ use Throwable;
  * sequences of Unicode code points and an integer equals the same float. Both evaluators run the
  * vectors in tests/formats/format-vectors.json. The log operation is refused.
  *
- * This evaluator is authoritative; the one in the browser only gives early feedback. The two
- * agree on what the vectors cover and nothing more. Elsewhere they can differ: in patterns, .
- * matches \r and U+2028 here but not in JavaScript, \s matches only ASCII whitespace here, and
- * syntax such as \A, POSIX classes and inline flags works only here; and the library operations
- * ==, in, %, /, cat, max and var with a dotted path into a string follow PHP's rules here and
- * JavaScript's there. Rules other than the shipped ones have to stay within what the vectors cover.
+ * This evaluator is authoritative; the one in the browser only gives early feedback. Patterns
+ * mean the same in both: assertValidRule() and assertPortablePattern() refuse a pattern that
+ * PortablePatternCheck finds JavaScript cannot run the same way, such as \A, POSIX classes and
+ * inline flags, and matching rewrites a pattern with PortablePatternCheck::toPcre(), so that ., \s
+ * and the other constructs PCRE reads differently match what they match in JavaScript. The library
+ * operations ==, in, %, /, cat, max and var with a dotted path into a string differ: they
+ * follow PHP's rules here and JavaScript's there. Rules other than the shipped ones have to stay
+ * within what the vectors cover for those.
  */
 class FormatRuleEvaluator {
 	private const PATTERN_DELIMITER = "\x01";
@@ -93,6 +95,19 @@ class FormatRuleEvaluator {
 	}
 
 	/**
+	 * A pattern has to mean the same in the browser and on the server, and compile in both.
+	 *
+	 * @throws FormatRuleError
+	 */
+	public function assertPortablePattern(string $pattern, string $flags = ''): void {
+		$incompatibility = PortablePatternCheck::findIncompatibility($pattern, $flags);
+		if ($incompatibility !== null) {
+			throw new FormatRuleError('The pattern ' . $pattern . ' uses ' . $incompatibility . ', which browsers cannot run the same way.');
+		}
+		self::matchPattern('', $pattern, $flags);
+	}
+
+	/**
 	 * @throws FormatRuleError
 	 */
 	private function assertValidLogic(mixed $logic): void {
@@ -111,7 +126,7 @@ class FormatRuleEvaluator {
 		}
 		$arguments = is_array($logic[$operation]) && !JsonLogic::is_logic($logic[$operation]) ? $logic[$operation] : [$logic[$operation]];
 		if ($operation === 'match' && isset($arguments[1]) && is_string($arguments[1])) {
-			self::matchPattern('', $arguments[1], is_string($arguments[2] ?? null) ? $arguments[2] : '');
+			$this->assertPortablePattern($arguments[1], is_string($arguments[2] ?? null) ? $arguments[2] : '');
 		}
 		foreach ($arguments as $argument) {
 			$this->assertValidLogic($argument);
@@ -136,8 +151,9 @@ class FormatRuleEvaluator {
 	}
 
 	/**
-	 * Whether a string value matches an unanchored pattern. $ only matches at the very end, as in
-	 * JavaScript, unless the m flag is given. Values that are not strings never match.
+	 * Whether a string value matches an unanchored pattern, the way JavaScript matches it: a
+	 * portable pattern is rewritten by PortablePatternCheck::toPcre() first. $ only matches at the
+	 * very end unless the m flag is given. Values that are not strings never match.
 	 *
 	 * @throws FormatRuleError
 	 */
@@ -152,11 +168,12 @@ class FormatRuleEvaluator {
 			return false;
 		}
 
+		[$pcrePattern, $pcreFlags] = PortablePatternCheck::toPcre($pattern, $flags) ?? [$pattern, $flags];
 		$previousBacktrackLimit = ini_get('pcre.backtrack_limit');
 		$backtrackLimit = $previousBacktrackLimit === false ? self::PATTERN_BACKTRACK_LIMIT : min((int)$previousBacktrackLimit, self::PATTERN_BACKTRACK_LIMIT);
 		ini_set('pcre.backtrack_limit', (string)$backtrackLimit);
 		try {
-			$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pattern . self::PATTERN_DELIMITER . 'D' . $flags, $value);
+			$result = @preg_match(self::PATTERN_DELIMITER . '(*UTF)' . $pcrePattern . self::PATTERN_DELIMITER . 'D' . $pcreFlags, $value);
 		} finally {
 			if ($previousBacktrackLimit !== false) {
 				ini_set('pcre.backtrack_limit', $previousBacktrackLimit);
