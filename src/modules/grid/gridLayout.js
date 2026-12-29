@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -359,6 +359,9 @@ export function newTabKey(tabs = []) {
 export function isMissingSetting(setting, value) {
 	if (setting.type === 'tabs') {
 		return !Array.isArray(value) || value.length === 0 || value.some(tab => isBlank(tab?.title))
+	}
+	if (setting.type === 'column') {
+		return !Number.isInteger(value) || value < 1
 	}
 	return isBlank(value)
 }
