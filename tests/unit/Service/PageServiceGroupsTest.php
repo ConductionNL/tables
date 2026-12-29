@@ -9,16 +9,19 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Service\GridWidgetTypes;
+use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\WidgetService;
@@ -72,6 +75,9 @@ class PageServiceGroupsTest extends TestCase {
 			$this->permissions,
 			$this->userHelper,
 			$this->groupManager,
+			$this->createMock(ColumnMapper::class),
+			$this->createMock(ShareMapper::class),
+			$this->createMock(PageFilterService::class),
 		);
 	}
 
