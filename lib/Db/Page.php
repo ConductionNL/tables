@@ -29,12 +29,15 @@ use OCP\AppFramework\Db\Entity;
  * @method setVersion(int $value): void
  * @method getVisibleGroups(): ?string
  * @method setVisibleGroups(?string $value): void
+ * @method getNodeRelId(): ?int
+ * @method setNodeRelId(?int $value): void
  */
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
 	public const TYPE_GRID = 'grid';
 	/** A page that shows the settings of its application as a form; at most one per application */
 	public const TYPE_SETTINGS = 'settings';
+	public const TYPE_DETAIL = 'detail';
 	public const START_PAGE_SLUG = 'dashboard';
 	public const DEFAULT_SLUG_PREFIX = 'page_';
 
@@ -46,11 +49,14 @@ class Page extends Entity implements \JsonSerializable {
 	protected ?string $description = null;
 	protected ?int $version = null;
 	protected ?string $visibleGroups = null;
+	/** The table node of the application a detail page shows one row of; null on other pages and once that node is gone */
+	protected ?int $nodeRelId = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
 		$this->addType('contextId', 'integer');
 		$this->addType('version', 'integer');
+		$this->addType('nodeRelId', 'integer');
 	}
 
 	/**
@@ -86,6 +92,7 @@ class Page extends Entity implements \JsonSerializable {
 			'icon' => $this->getIcon(),
 			'description' => $this->getDescription(),
 			'version' => (int)$this->getVersion(),
+			'nodeRelId' => $this->getNodeRelId(),
 		];
 	}
 }

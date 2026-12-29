@@ -99,6 +99,9 @@ export default {
 		// The widget pages through the rows listing itself, so the table shows the page it gets
 		serverPaging: true,
 	},
+	inject: {
+		gridDetailRow: { default: () => () => null },
+	},
 	props: {
 		// The table or view to show, as {type: 'table'|'view', id}; null when the widget has none,
 		// also when its table or view left the application
@@ -174,7 +177,11 @@ export default {
 			return this.getColumns(this.isView, this.targetId) ?? []
 		},
 		rows() {
-			return this.pageRows
+			const detailRow = this.gridDetailRow()
+			if (this.isView || !detailRow || detailRow.tableId !== this.targetId) {
+				return this.pageRows
+			}
+			return this.pageRows.filter(row => row.id === detailRow.rowId)
 		},
 		// What the server sorts, searches and filters the page by; the view's own filter and sort are its base
 		pageQueryKey() {

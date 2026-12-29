@@ -79,6 +79,7 @@ class ContextMapperTest extends DatabaseTestCase {
 			'title' => 'Overview',
 			'icon' => 'star',
 			'description' => 'Open work at a glance',
+			'node_rel_id' => null,
 		], $pages[$gridPage->getId()]);
 		$this->assertNull($pages[$startPage->getId()]['title']);
 		$this->assertSame('dashboard', $pages[$startPage->getId()]['slug']);
@@ -101,6 +102,21 @@ class ContextMapperTest extends DatabaseTestCase {
 
 		$this->assertSame($slug, $found->getSlug());
 		$this->assertSame([$first->getId() => 'table_11', $second->getId() => 'table_12'], array_map(static fn (array $node): string => $node['slug'], $found->getNodes()));
+	}
+
+	public function testDetailPageNamesTheTableItIsBoundTo(): void {
+		$context = $this->createContext();
+		$table = $this->addNode($context, 13);
+		$this->addPage($context, Page::TYPE_STARTPAGE, 'dashboard', null, null, null);
+		$detailPage = $this->addPage($context, Page::TYPE_DETAIL, 'ticket', 'Ticket', null, null);
+		$detailPage->setNodeRelId($table->getId());
+		$this->pageMapper->update($detailPage);
+
+		$pages = $this->mapper->findById($context->getId(), self::OWNER)->getPages();
+
+		$this->assertSame(Page::TYPE_DETAIL, $pages[$detailPage->getId()]['page_type']);
+		$this->assertSame($table->getId(), $pages[$detailPage->getId()]['node_rel_id']);
+		$this->assertSame([], $pages[$detailPage->getId()]['content']);
 	}
 
 	public function testOnlyTheStartPageIsLoadedWhenTheOtherPagesAreNotAsked(): void {

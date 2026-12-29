@@ -112,7 +112,7 @@ import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
 import { useDataStore } from '../../store/data.js'
 import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, defaultSettings, findWidgetType, isMissingSetting, nodeTarget, trimText } from '../grid/gridLayout.js'
-import { WIDGET_TYPE_CONTAINER, WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
+import { WIDGET_TYPE_CONTAINER, WIDGET_TYPE_ROW, WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
 /**
  * Collects the type, title, icon, description and settings of a widget; the settings form comes from the
@@ -152,6 +152,11 @@ export default {
 			type: Boolean,
 			default: true,
 		},
+		// True on a detail page, the only page that has an open row to show
+		allowRow: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['close', 'submit'],
 	data() {
@@ -176,6 +181,7 @@ export default {
 			return this.widgetTypes
 				.filter(widgetType => getWidgetComponent(widgetType.type) !== null)
 				.filter(widgetType => this.allowTabs || (widgetType.type !== WIDGET_TYPE_TABS && widgetType.type !== WIDGET_TYPE_CONTAINER))
+				.filter(widgetType => this.allowRow || widgetType.type !== WIDGET_TYPE_ROW)
 				.map(widgetType => ({ id: widgetType.type, label: widgetType.title }))
 		},
 		widgetType() {

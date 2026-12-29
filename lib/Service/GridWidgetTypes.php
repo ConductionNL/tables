@@ -68,6 +68,7 @@ class GridWidgetTypes {
 	public const MAX_QUICKLINKS = 12;
 	public const TILE_HEIGHT = 3;
 	public const MAX_LINK_ITEMS = 50;
+	public const TYPE_ROW = 'row';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -248,6 +249,20 @@ class GridWidgetTypes {
 						['value' => 'dotted', 'label' => $this->l10n->t('Dotted')],
 					]],
 					'heading' => ['type' => 'string', 'title' => $this->l10n->t('Heading'), 'default' => '', 'hint' => $this->l10n->t('Shown in the middle of the line with a heading')],
+				],
+			],
+			// the row a detail page is open on; only a detail page holds it
+			self::TYPE_ROW => [
+				'type' => self::TYPE_ROW,
+				'title' => $this->l10n->t('Open row'),
+				'defaultWidth' => 6,
+				'defaultHeight' => self::DATA_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'part' => ['type' => 'enum', 'title' => $this->l10n->t('Shows'), 'default' => 'fields', 'options' => [
+						['value' => 'fields', 'label' => $this->l10n->t('Fields')],
+						['value' => 'metadata', 'label' => $this->l10n->t('Metadata')],
+					]],
 				],
 			],
 			self::TYPE_TABS => [

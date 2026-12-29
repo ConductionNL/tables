@@ -444,6 +444,7 @@ namespace OCA\Tables;
  *   icon: ?string,
  *   description: ?string,
  *   version: int,
+ *   nodeRelId: ?int,
  *   widgets: list<TablesWidget>,
  *   groups?: list<string>|null,
  * }

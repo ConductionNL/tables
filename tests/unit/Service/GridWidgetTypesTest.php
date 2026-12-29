@@ -166,6 +166,14 @@ class GridWidgetTypesTest extends TestCase {
 		);
 	}
 
+	public function testTheRowWidgetShowsFieldsUnlessMetadataIsChosen(): void {
+		$this->assertFalse($this->types->get('row')['hasSource']);
+		$this->assertSame(['part' => 'fields'], $this->types->sanitizeSettings('row', null));
+		$this->assertSame(['part' => 'metadata'], $this->types->sanitizeSettings('row', ['part' => 'metadata']));
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('row', ['part' => 'history']);
+	}
+
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);
