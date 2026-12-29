@@ -458,6 +458,9 @@ class TableSchemaService {
 			if ($incoming['type'] !== $column->getType()) {
 				throw new BadRequestError($this->l->t('The property %1$s would change the column %2$s from %3$s to %4$s, which an import cannot do.', [(string)$incoming['technicalName'], $column->getTitle(), $column->getType(), (string)$incoming['type']]));
 			}
+			if ($incoming['selectionOptionsFromEnum'] === true) {
+				$incoming = self::withExistingOptionIds($incoming, $column);
+			}
 			if (!$this->hasUsablePattern($incoming)) {
 				$warnings[] = $this->l->t('The allowed pattern of the property %1$s cannot be used, so the column %2$s keeps its own.', [(string)$incoming['technicalName'], $column->getTitle()]);
 				$incoming['textAllowedPattern'] = $currentParsed[$index]['textAllowedPattern'];
@@ -475,6 +478,45 @@ class TableSchemaService {
 		}
 		$remove = array_values(array_filter($current, static fn (Column $column, int $index): bool => !isset($matched[$index]), ARRAY_FILTER_USE_BOTH));
 		return ['add' => $add, 'modify' => $modify, 'remove' => $remove, 'warnings' => $warnings];
+	}
+
+	/**
+	 * Options read from an enum, numbered by position, with the ids of the column's options with
+	 * the same label instead, so stored values and filters keep their meaning. A new label gets an
+	 * id above the highest the column has; the ids of options the enum no longer has are not
+	 * given to another label.
+	 *
+	 * @param array<string, mixed> $incoming
+	 * @return array<string, mixed>
+	 */
+	private static function withExistingOptionIds(array $incoming, Column $column): array {
+		$existing = $column->getSelectionOptionsArray() ?? [];
+		$nextId = max([0, ...array_map(static fn (array $option): int => (int)$option['id'], $existing)]) + 1;
+		$idsByLabel = [];
+		foreach ($existing as $option) {
+			$idsByLabel[(string)$option['label']] ??= (int)$option['id'];
+		}
+
+		$newIds = [];
+		$options = [];
+		/** @var list<array{id: int, label: string}> $incomingOptions */
+		$incomingOptions = $incoming['selectionOptions'] ?? [];
+		foreach ($incomingOptions as $option) {
+			$id = $idsByLabel[$option['label']] ?? $nextId++;
+			unset($idsByLabel[$option['label']]);
+			$newIds[$option['id']] = $id;
+			$options[] = ['id' => $id, 'label' => $option['label']];
+		}
+		$incoming['selectionOptions'] = $options;
+
+		$default = $incoming['selectionDefault'] ?? null;
+		if (is_string($default) && $default !== '') {
+			$defaultIds = json_decode($default, true);
+			$incoming['selectionDefault'] = is_array($defaultIds)
+				? json_encode(array_map(static fn (mixed $id): int => $newIds[(int)$id], $defaultIds))
+				: (string)$newIds[(int)$default];
+		}
+		return $incoming;
 	}
 
 	/**

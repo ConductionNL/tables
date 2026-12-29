@@ -301,7 +301,8 @@ class TableSchemaParser {
 
 	/**
 	 * Option ids and labels come from x-tables-options; otherwise every enum value becomes an
-	 * option with that value as its label.
+	 * option with that value as its label and its position as id, and selectionOptionsFromEnum
+	 * says so.
 	 *
 	 * @param array<string, mixed> $column
 	 * @param array<array-key, mixed> $property
@@ -321,6 +322,7 @@ class TableSchemaParser {
 			? $this->options($property)
 			: array_map(static fn (array $option): array => ['id' => $option['id'], 'label' => $option['label']], $declaredOptions);
 		$column['selectionOptions'] = $options;
+		$column['selectionOptionsFromEnum'] = $declaredOptions === null;
 		$idOf = function (mixed $value) use ($name, $options, $declaredOptions): int {
 			foreach ($options as $option) {
 				if ($declaredOptions !== null ? $option['id'] === $value : is_scalar($value) && $option['label'] === (string)$value) {
@@ -525,6 +527,7 @@ class TableSchemaParser {
 			'textMaxLength' => null,
 			'textUnique' => false,
 			'selectionOptions' => [],
+			'selectionOptionsFromEnum' => false,
 			'selectionDefault' => null,
 			'datetimeDefault' => '',
 			'usergroupDefault' => [],
