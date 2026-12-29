@@ -167,9 +167,11 @@ class GridWidgetTypes {
 				'defaultHeight' => 5,
 				'hasSource' => true,
 				'settings' => [
-					'relationField' => ['type' => 'string', 'title' => $this->l10n->t('Relation column'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name of the relation column of the source that points at the open row')],
+					'relationField' => ['type' => 'string', 'title' => $this->l10n->t('Relation column'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('Technical name of the relation column: of the source for rows that point here, of the open row\'s table for rows it points at')],
 					'direction' => ['type' => 'enum', 'title' => $this->l10n->t('Direction'), 'default' => 'in', 'options' => [
 						['value' => 'in', 'label' => $this->l10n->t('Rows that point at this row')],
+						['value' => 'out', 'label' => $this->l10n->t('Rows this row points at')],
+						['value' => 'both', 'label' => $this->l10n->t('Both directions')],
 					]],
 					'titleField' => ['type' => 'string', 'title' => $this->l10n->t('Title column'), 'default' => '', 'hint' => $this->l10n->t('Technical name. Empty uses the first column.')],
 				],

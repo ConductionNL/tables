@@ -238,6 +238,32 @@ export function relationColumnOf(columns, relationField) {
 }
 
 /**
+ * @param {number} rowId the row
+ * @return {Promise<{id: number, tableId: number, data: Array}>} the row, when the viewer may read it
+ */
+export async function fetchRow(rowId) {
+	const response = await axios.get(generateUrl('/apps/tables/api/1/rows/' + rowId))
+	return response.data
+}
+
+/**
+ * The ids of the rows a relation cell points at. A cell holds one row id, a row object with
+ * an id, or a list of either.
+ *
+ * @param {{data: Array<{columnId: number, value: (number|string|object|Array|null)}>}} row the row that holds the cell
+ * @param {{id: number}} column the relation column
+ * @return {Array<number>} the row ids, without duplicates
+ */
+export function relationTargetsOf(row, column) {
+	const value = (row.data ?? []).find(cell => cell.columnId === column.id)?.value
+	const values = Array.isArray(value) ? value : [value]
+	const ids = values
+		.map(item => Number(item && typeof item === 'object' ? item.id : item))
+		.filter(id => Number.isInteger(id) && id > 0)
+	return [...new Set(ids)]
+}
+
+/**
  * Point the relation cell of a row at another row, or clear it. The write goes to the table
  * that holds the relation column, which needs the right to update its rows.
  *

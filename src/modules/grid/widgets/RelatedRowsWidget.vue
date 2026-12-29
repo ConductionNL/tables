@@ -8,7 +8,7 @@
 		<NcEmptyContent v-else-if="unavailable" :name="t('tables', 'These rows are not available to you')" />
 		<template v-else>
 			<p class="related-rows-widget__count" data-cy="relatedRowsCount">
-				{{ n('tables', '{count} related row', '{count} related rows', total, { count: total }) }}
+				{{ n('tables', '{count} related row', '{count} related rows', count, { count }) }}
 			</p>
 			<NcSelect v-if="canEdit"
 				v-model="choice"
@@ -42,7 +42,7 @@
 					</template>
 				</NcListItem>
 			</ul>
-			<div v-if="pages > 1" class="related-rows-widget__pager">
+			<div v-if="listsIncoming && pages > 1" class="related-rows-widget__pager">
 				<NcButton :disabled="page <= 1" :aria-label="t('tables', 'Previous page')" @click="load(page - 1)">
 					‹
 				</NcButton>
@@ -64,14 +64,16 @@ import debounce from 'debounce'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
 import permissionsMixin from '../../../shared/components/ncTable/mixins/permissionsMixin.js'
 import { useTablesStore } from '../../../store/store.js'
-import { cardOf, fetchColumns, openRow, relatedFilter, relationColumnOf, writeRelation } from './listWidget.js'
+import { cardOf, fetchColumns, fetchRow, openRow, relatedFilter, relationColumnOf, relationTargetsOf, writeRelation } from './listWidget.js'
 
 const PAGE_SIZE = 20
 const PICKER_SIZE = 20
 
 /**
- * The rows of the source that point at the open row through a relation column, read from the
- * rows listing, so only rows the viewer may read are listed and counted.
+ * The rows of the source related to the open row. `in`: the rows whose relation column points
+ * at the open row, read from the rows listing, so only rows the viewer may read are listed and
+ * counted. `out`: the rows the open row's own relation column points at, each read on its own,
+ * so a row the viewer may not read is left out. `both`: the two together, read only.
  */
 export default {
 	name: 'RelatedRowsWidget',
@@ -91,11 +93,14 @@ export default {
 		return {
 			columns: [],
 			rows: [],
+			outRows: [],
+			openRelationColumn: null,
 			total: 0,
 			page: 1,
 			pages: 0,
 			unavailable: false,
 			request: 0,
+			outRequest: 0,
 			choice: null,
 			candidates: [],
 			searching: false,
@@ -107,8 +112,25 @@ export default {
 		rowId() {
 			return Number(this.$route.params.rowId) || null
 		},
+		direction() {
+			return this.settings.direction ?? 'in'
+		},
+		listsIncoming() {
+			return this.direction === 'in' || this.direction === 'both'
+		},
+		listsOutgoing() {
+			return this.direction === 'out' || this.direction === 'both'
+		},
+		shownRows() {
+			const incoming = this.listsIncoming ? this.rows : []
+			const listed = new Set(incoming.map(row => row.id))
+			return [...incoming, ...this.outRows.filter(row => !listed.has(row.id))]
+		},
 		items() {
-			return this.rows.map(row => this.itemOf(row))
+			return this.shownRows.map(row => this.itemOf(row))
+		},
+		count() {
+			return (this.listsIncoming ? this.total : 0) + this.shownRows.length - (this.listsIncoming ? this.rows.length : 0)
 		},
 		relationColumn() {
 			return relationColumnOf(this.columns, this.settings.relationField)
@@ -118,11 +140,22 @@ export default {
 		 * table that holds the relation column. The server checks it again on every write.
 		 */
 		canEdit() {
-			if (!this.relationColumn || this.refused || (this.settings.direction ?? 'in') !== 'in') {
+			const column = this.editedColumn
+			if (!column || this.refused) {
 				return false
 			}
-			const table = useTablesStore().getTable(this.relationColumn.tableId)
+			const table = useTablesStore().getTable(column.tableId)
 			return table ? this.canUpdateData(table) : false
+		},
+		/**
+		 * The relation column a write changes: the source's for `in`, the open row's for `out`.
+		 * Both directions at once are read only, because a picked row could go either way.
+		 */
+		editedColumn() {
+			if (this.direction === 'in') {
+				return this.relationColumn
+			}
+			return this.direction === 'out' ? this.openRelationColumn : null
 		},
 	},
 	watch: {
@@ -151,7 +184,37 @@ export default {
 				this.unavailable = true
 				return
 			}
-			await this.load(1)
+			await Promise.all([
+				this.listsIncoming ? this.load(1) : Promise.resolve(),
+				this.loadOutgoing(),
+			])
+		},
+		async loadOutgoing() {
+			const request = ++this.outRequest
+			if (!this.listsOutgoing) {
+				this.outRows = []
+				this.openRelationColumn = null
+				return
+			}
+			try {
+				const openRow = await fetchRow(this.rowId)
+				const column = relationColumnOf(await fetchColumns({ type: 'table', id: openRow.tableId }), this.settings.relationField)
+				const targets = column ? relationTargetsOf(openRow, column) : []
+				const results = await Promise.allSettled(targets.map(id => fetchRow(id)))
+				if (request !== this.outRequest) {
+					return
+				}
+				this.openRelationColumn = column
+				this.outRows = results
+					.filter(result => result.status === 'fulfilled')
+					.map(result => result.value)
+					.filter(row => this.target.type !== 'table' || row.tableId === this.target.id)
+			} catch (e) {
+				if (request === this.outRequest) {
+					this.openRelationColumn = null
+					this.outRows = []
+				}
+			}
 		},
 		async load(page) {
 			const request = ++this.request
@@ -183,7 +246,7 @@ export default {
 			this.searching = true
 			try {
 				const result = await fetchRowsPage(this.target, { page: 1, limit: PICKER_SIZE, search: text })
-				const listed = new Set(this.rows.map(row => row.id))
+				const listed = new Set(this.shownRows.map(row => row.id))
 				this.candidates = result.rows
 					.filter(row => !listed.has(row.id))
 					.map(row => this.itemOf(row))
@@ -197,17 +260,22 @@ export default {
 			if (!item) {
 				return
 			}
-			await this.write(item.row, this.rowId, t('tables', 'Could not add the relation'))
+			const failure = t('tables', 'Could not add the relation')
+			if (this.direction === 'out') {
+				await this.write(this.rowId, item.row.id, failure)
+			} else {
+				await this.write(item.row.id, this.rowId, failure)
+			}
 			this.choice = null
 		},
 		async remove(row) {
-			await this.write(row, null, t('tables', 'Could not remove the relation'))
+			await this.write(this.direction === 'out' ? this.rowId : row.id, null, t('tables', 'Could not remove the relation'))
 		},
-		async write(row, targetRowId, failure) {
+		async write(rowId, targetRowId, failure) {
 			this.writing = true
 			try {
-				await writeRelation(this.relationColumn, row.id, targetRowId)
-				await this.load(this.page)
+				await writeRelation(this.editedColumn, rowId, targetRowId)
+				await (this.direction === 'out' ? this.loadOutgoing() : this.load(this.page))
 			} catch (e) {
 				if (e?.response?.status === 403) {
 					this.refused = true

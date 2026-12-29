@@ -76,10 +76,14 @@ class GridWidgetTypesTest extends TestCase {
 	public function testTheRelatedRowsWidgetNamesItsRelationColumn(): void {
 		$related = $this->types->get('relatedrows');
 		$this->assertTrue($related['hasSource']);
-		$this->assertSame(['in'], array_column($related['settings']['direction']['options'], 'value'));
+		$this->assertSame(['in', 'out', 'both'], array_column($related['settings']['direction']['options'], 'value'));
 		$this->assertSame(
 			['relationField' => 'customer', 'direction' => 'in', 'titleField' => ''],
 			$this->types->sanitizeSettings('relatedrows', ['relationField' => 'customer']),
+		);
+		$this->assertSame(
+			['relationField' => 'customer', 'direction' => 'out', 'titleField' => ''],
+			$this->types->sanitizeSettings('relatedrows', ['relationField' => 'customer', 'direction' => 'out']),
 		);
 	}
 
@@ -122,7 +126,7 @@ class GridWidgetTypesTest extends TestCase {
 			'object table page size of a data widget' => ['objecttable', ['pageSize' => '100'], 'objecttable.pageSize must be one of'],
 			'card title not a string' => ['cardgrid', ['titleField' => ['title']], 'cardgrid.titleField must be a string'],
 			'related rows without a relation column' => ['relatedrows', [], 'relatedrows.relationField is required'],
-			'related rows in a direction not built' => ['relatedrows', ['relationField' => 'customer', 'direction' => 'out'], 'relatedrows.direction must be one of'],
+			'related rows in an unknown direction' => ['relatedrows', ['relationField' => 'customer', 'direction' => 'sideways'], 'relatedrows.direction must be one of'],
 			'map without a longitude column' => ['map', ['latitudeField' => 'lat'], 'map.longitudeField is required'],
 			'geojson map without its column' => ['map', ['geometry' => 'geojson', 'latitudeField' => 'lat', 'longitudeField' => 'lng'], 'map.geojsonField is required'],
 			'map of an unknown geometry' => ['map', ['geometry' => 'wkt', 'geojsonField' => 'area'], 'map.geometry must be one of'],
