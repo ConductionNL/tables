@@ -32,7 +32,7 @@
 
 					<!-- type specific parameter -------------------------------- -->
 
-					<div v-if="column.type === 'text' && !['link', 'contact'].includes(column.subtype)" class="row no-padding-on-mobile space-L">
+					<div v-if="column.type === 'text' && !['link', 'contact', 'calendar'].includes(column.subtype)" class="row no-padding-on-mobile space-L">
 						<div class="col-4 typeSelections space-B space-T space-L">
 							<NcCheckboxRadioSwitch v-model="column.subtype" value="line" name="textTypeSelection" type="radio">
 								{{ t('tables', 'Text line') }}
@@ -112,6 +112,7 @@ import NumberProgressForm from '../../shared/components/ncTable/partials/columnT
 import TextLineForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLineForm.vue'
 import TextLinkForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLinkForm.vue'
 import TextContactForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextContactForm.vue'
+import TextCalendarForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextCalendarForm.vue'
 import TextLongForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLongForm.vue'
 import SelectionCheckForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/SelectionCheckForm.vue'
 import MainForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/MainForm.vue'
@@ -149,6 +150,7 @@ export default {
 		TextLineForm,
 		TextLinkForm,
 		TextContactForm,
+		TextCalendarForm,
 		TextLongForm,
 		TextRichForm,
 		MainForm,
@@ -233,6 +235,7 @@ export default {
 				{ id: 'text', label: t('tables', 'Text') },
 				{ id: 'text-link', label: t('tables', 'Link') },
 				{ id: 'text-contact', label: t('tables', 'Contact') },
+				{ id: 'text-calendar', label: t('tables', 'Calendar item') },
 
 				{ id: 'number', label: t('tables', 'Number') },
 				{ id: 'number-stars', label: t('tables', 'Stars rating') },
@@ -340,6 +343,8 @@ export default {
 				this.titleMissingError = false
 				showInfo(t('tables', 'You need to select a type for the new column.'))
 				this.typeMissingError = true
+			} else if (this.combinedType === ColumnTypes.TextCalendar && this.column.customSettings?.calendarKinds?.length === 0) {
+				showError(t('tables', 'Cannot create new column. Select at least one kind of calendar item.'))
 			} else if (this.column.type === ColumnTypes.Relation && !this.column.customSettings?.relationType) {
 				showInfo(t('tables', 'Please select a relation type.'))
 			} else if (this.column.type === ColumnTypes.Relation && !this.column.customSettings?.targetId) {
@@ -393,6 +398,8 @@ export default {
 				data.textMaxLength = this.column.textMaxLength
 			} else if (this.combinedType === ColumnTypes.TextRich) {
 				data.textDefault = this.column.textDefault
+			} else if (this.combinedType === ColumnTypes.TextCalendar) {
+				data.customSettings.calendarKinds = this.column.customSettings?.calendarKinds ?? ['event', 'task']
 			} else if (this.combinedType === ColumnTypes.TextLink) {
 				data.textAllowedPattern = this.column.textAllowedPattern
 				data.customSettings.showPreview = !!this.column.customSettings?.showPreview

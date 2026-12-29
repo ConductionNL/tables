@@ -153,6 +153,16 @@ namespace OCA\Tables;
  * 	pages: int,
  * }
  *
+ * @psalm-type TablesCalendarItem = array{
+ * 	uid: string,
+ * 	available: bool,
+ * 	type: 'event'|'task'|null,
+ * 	title: ?string,
+ * 	start: ?string,
+ * 	end: ?string,
+ * 	calendar: ?string,
+ * }
+ *
  * @psalm-type TablesRowSelf = array{
  * 	id: int,
  * 	uuid: ?string,
@@ -177,7 +187,7 @@ namespace OCA\Tables;
  * 	displayName: string,
  * }
  *
- * @psalm-type TablesRowObjectValue = string|int|float|bool|list<int>|TablesRowLink|list<TablesRowUsergroup>|TablesContact
+ * @psalm-type TablesRowObjectValue = string|int|float|bool|list<int>|TablesRowLink|list<TablesRowUsergroup>|TablesContact|TablesCalendarItem
  *
  * @psalm-type TablesRowRelationTarget = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|null>
  *

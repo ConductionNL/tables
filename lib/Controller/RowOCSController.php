@@ -24,6 +24,7 @@ use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\RowShape;
 use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Service\CalendarItemService;
 use OCA\Tables\Service\ContactService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowAuditService;
@@ -72,6 +73,7 @@ class RowOCSController extends AOCSController {
 		private readonly RowLockService $rowLockService,
 		private readonly ContactService $contactService,
 		private readonly RowAuditService $rowAuditService,
+		private readonly CalendarItemService $calendarItemService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -544,7 +546,11 @@ class RowOCSController extends AOCSController {
 			: $targets;
 		return array_values(array_map(
 			fn (Row2 $row): array => $this->rowRelationExtender->extendCells(
-				$this->contactService->resolveCells($row->jsonSerialize(), $this->contactColumnIds($row), $this->userId),
+				$this->calendarItemService->resolveCells(
+					$this->contactService->resolveCells($row->jsonSerialize(), $this->contactColumnIds($row), $this->userId),
+					$this->calendarColumnIds($row),
+					$this->userId,
+				),
 				$cellTargets,
 			),
 			$rows,
@@ -623,6 +629,19 @@ class RowOCSController extends AOCSController {
 		$columnIds = [];
 		foreach ($row->getColumnsByAlias() as $column) {
 			if ($column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_CONTACT) {
+				$columnIds[] = $column->getId();
+			}
+		}
+		return $columnIds;
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	private function calendarColumnIds(Row2 $row): array {
+		$columnIds = [];
+		foreach ($row->getColumnsByAlias() as $column) {
+			if ($column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_CALENDAR) {
 				$columnIds[] = $column->getId();
 			}
 		}

@@ -50,6 +50,7 @@ class RowObjectSerializer {
 		private readonly InstanceTimezone $instanceTimezone,
 		private readonly LoggerInterface $logger,
 		private readonly ContactService $contacts,
+		private readonly CalendarItemService $calendarItems,
 		private readonly IUserSession $userSession,
 	) {
 	}
@@ -148,6 +149,7 @@ class RowObjectSerializer {
 			$this->isPlainDatetime($column) => $this->isoDatetime((string)$value, $this->instanceTimezone->get()) ?? $value,
 			$column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK => $this->link($value),
 			$column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_CONTACT => $this->contacts->find($this->userSession->getUser()?->getUID() ?? '', (string)$value),
+			$column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_CALENDAR => $this->calendarItems->find($this->userSession->getUser()?->getUID() ?? '', (string)$value),
 			$column->getType() === Column::TYPE_RELATION => $this->relation((int)$value, $relationTargets),
 			$column->getType() === Column::TYPE_TAG => RowCellTag::idsOf($value) ?? [],
 			$column->getType() === Column::TYPE_SELECTION && ($column->getSubtype() ?? '') === '' => $this->selection($value),

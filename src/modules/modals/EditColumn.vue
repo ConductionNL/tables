@@ -61,6 +61,7 @@ import NumberProgressForm from '../../shared/components/ncTable/partials/columnT
 import TextLineForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLineForm.vue'
 import TextLinkForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLinkForm.vue'
 import TextContactForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextContactForm.vue'
+import TextCalendarForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextCalendarForm.vue'
 import TextLongForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLongForm.vue'
 import TextRichForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextRichForm.vue'
 import MainForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/MainForm.vue'
@@ -100,6 +101,7 @@ export default {
 		TextRichForm,
 		TextLinkForm,
 		TextContactForm,
+		TextCalendarForm,
 		MainForm,
 		SelectionForm,
 		SelectionMultiForm,

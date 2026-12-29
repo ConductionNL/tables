@@ -21,6 +21,7 @@ use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
+use OCA\Tables\Service\CalendarItemService;
 use OCA\Tables\Service\ContactService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\RowAuditService;
@@ -50,6 +51,7 @@ class RowOCSControllerTest extends TestCase {
 	private RowLockService&MockObject $rowLockService;
 	private ContactService&MockObject $contactService;
 	private RowAuditService&MockObject $rowAuditService;
+	private CalendarItemService&MockObject $calendarItemService;
 	private RowOCSController $controller;
 	private ?string $responseFormat = 'json';
 
@@ -62,6 +64,8 @@ class RowOCSControllerTest extends TestCase {
 		$this->contactService = $this->createMock(ContactService::class);
 		$this->contactService->method('resolveCells')->willReturnArgument(0);
 		$this->rowAuditService = $this->createMock(RowAuditService::class);
+		$this->calendarItemService = $this->createMock(CalendarItemService::class);
+		$this->calendarItemService->method('resolveCells')->willReturnArgument(0);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$request = $this->createMock(IRequest::class);
@@ -82,6 +86,7 @@ class RowOCSControllerTest extends TestCase {
 			$this->rowLockService,
 			$this->contactService,
 			$this->rowAuditService,
+			$this->calendarItemService,
 		);
 	}
 
