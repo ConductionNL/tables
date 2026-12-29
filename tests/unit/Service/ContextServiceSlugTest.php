@@ -79,6 +79,7 @@ final class ContextServiceSlugTest extends TestCase {
 			$this->createMock(WidgetService::class),
 			$this->createMock(GridWidgetTypes::class),
 			$this->createMock(MenuItemMapper::class),
+			$this->createMock(MenuService::class),
 		);
 	}
 
@@ -190,14 +191,14 @@ final class ContextServiceSlugTest extends TestCase {
 				return $relation;
 			});
 
-		$context = $this->service->importContext($this->table(5), [
+		$context = $this->service->importContext([
 			'name' => 'CRM',
 			'slug' => 'application_3',
 			'nodes' => [
 				['id' => 1, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'slug' => 'table_3'],
 				['id' => 2, 'node_id' => 4, 'node_type' => Application::NODE_TYPE_TABLE, 'slug' => 'view_4'],
 			],
-		], 3);
+		], 'alice', [3 => 5, 4 => 5], []);
 
 		$this->assertSame('application_7', $context->getSlug());
 		$this->assertSame(['table_5', 'table_5_2'], $insertedSlugs);
@@ -437,7 +438,7 @@ final class ContextServiceSlugTest extends TestCase {
 	}
 
 	public function testSchemeCarriesTheSlug(): void {
-		$scheme = new ContextScheme('CRM', 'icon', '', [], [], [], 'crm');
+		$scheme = new ContextScheme('CRM', 'icon', '', [], [], [], [], 'crm');
 
 		$this->assertSame('crm', $scheme->jsonSerialize()['slug']);
 	}
@@ -608,7 +609,7 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->dbc->expects($this->once())->method('rollBack');
 
 		$this->expectException(Exception::class);
-		$this->service->importContext($this->table(5), ['name' => 'CRM', 'nodes' => [['id' => 1, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE]]], 3);
+		$this->service->importContext(['name' => 'CRM', 'nodes' => [['id' => 1, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE]]], 'alice', [3 => 5, 4 => 5], []);
 	}
 
 	public function testCreateWithoutASlugGivesTheApplicationItsDefaultSlug(): void {
@@ -655,7 +656,7 @@ final class ContextServiceSlugTest extends TestCase {
 				return $relation;
 			});
 
-		$context = $this->service->importContext($this->table(5), [
+		$context = $this->service->importContext([
 			'name' => 'CRM',
 			'slug' => 'sales',
 			'nodes' => [
@@ -663,13 +664,14 @@ final class ContextServiceSlugTest extends TestCase {
 				['id' => 2, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'slug' => 'clients'],
 				['id' => 3, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'slug' => 'Not A Slug'],
 			],
-		], 3);
+		], 'alice', [3 => 5, 4 => 5], []);
 
 		$this->assertSame('sales', $context->getSlug());
 		$this->assertSame(['clients', 'table_5', 'table_5_2'], $insertedSlugs);
 	}
 
 	public function testImportedContextTakesTheLowestFreeSuffixWhenAnotherApplicationUsesItsSlug(): void {
+		$this->contextNodeRelMapper->method('insert')->willReturnArgument(0);
 		$this->givePagesIds();
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->setId(7);
@@ -678,7 +680,7 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->method('findSlugsWithBase')->with('crm')->willReturn(['crm' => true, 'crm_2' => true]);
 		$this->contextMapper->expects($this->never())->method('update');
 
-		$context = $this->service->importContext($this->table(5), ['name' => 'CRM', 'slug' => 'crm', 'nodes' => [['id' => 1, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE]]], 3);
+		$context = $this->service->importContext(['name' => 'CRM', 'slug' => 'crm', 'nodes' => [['id' => 1, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE]]], 'alice', [3 => 5, 4 => 5], []);
 
 		$this->assertSame('crm_3', $context->getSlug());
 	}
@@ -687,6 +689,7 @@ final class ContextServiceSlugTest extends TestCase {
 	 * @dataProvider slugsWithoutAFreeSuffixedForm
 	 */
 	public function testImportedContextFallsBackToTheDefaultWhenNoSuffixedFormOfItsSlugIsUsable(string $slug): void {
+		$this->contextNodeRelMapper->method('insert')->willReturnArgument(0);
 		$this->givePagesIds();
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->setId(7);
@@ -695,7 +698,7 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->contextMapper->method('findSlugsWithBase')->willReturnCallback(static fn (string $base): array => $base === $slug ? [$slug => true] : []);
 		$this->contextMapper->method('update')->willReturnArgument(0);
 
-		$context = $this->service->importContext($this->table(5), ['name' => 'CRM', 'slug' => $slug, 'nodes' => [['id' => 1, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE]]], 3);
+		$context = $this->service->importContext(['name' => 'CRM', 'slug' => $slug, 'nodes' => [['id' => 1, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE]]], 'alice', [3 => 5, 4 => 5], []);
 
 		$this->assertSame('application_7', $context->getSlug());
 	}
@@ -756,10 +759,10 @@ final class ContextServiceSlugTest extends TestCase {
 		$this->service->importScheme(7, 'CRM', 'icon', '', [
 			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-5', 'permissions' => Application::PERMISSION_READ],
 			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ, 'slug' => 'Not A Slug'],
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_MANAGE, 'slug' => 'clients'],
+			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'uuid-6', 'permissions' => Application::PERMISSION_READ | Application::PERMISSION_MANAGE, 'slug' => 'clients'],
 		], ['addTables' => [], 'modifyTables' => []], 'alice');
 
-		$this->assertSame([['clients', Application::PERMISSION_MANAGE]], $inserted);
+		$this->assertSame([['clients', Application::PERMISSION_READ | Application::PERMISSION_MANAGE]], $inserted);
 	}
 
 	public function testSchemeImportPlacesANodeListedTwiceAtItsLastEntry(): void {
@@ -887,7 +890,7 @@ final class ContextServiceSlugTest extends TestCase {
 				return $relation;
 			});
 
-		$this->service->importContext($this->table(5), [
+		$this->service->importContext([
 			'name' => 'CRM',
 			'slug' => 'crm',
 			'nodes' => [
@@ -895,7 +898,7 @@ final class ContextServiceSlugTest extends TestCase {
 				['id' => 2, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE],
 				['id' => 3, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'slug' => 'table_5_2'],
 			],
-		], 3);
+		], 'alice', [3 => 5, 4 => 5], []);
 
 		$this->assertSame(['table_5', 'table_5_3', 'table_5_2'], $insertedSlugs);
 	}
