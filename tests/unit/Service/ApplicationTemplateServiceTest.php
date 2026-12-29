@@ -58,6 +58,39 @@ class ApplicationTemplateServiceTest extends TestCase {
 		$this->assertSame(['case-types', 'cases'], array_column($manifest['tables'], 'slug'));
 	}
 
+	/**
+	 * @dataProvider shippedSlugs
+	 */
+	public function testEveryShippedRowHasAUuidV7(string $slug): void {
+		$this->addToAssertionCount(1);
+		foreach ((new ApplicationTemplateService())->manifest($slug)['rows'] ?? [] as $rows) {
+			foreach ($rows as $row) {
+				$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $row['uuid']);
+			}
+		}
+	}
+
+	public function testEveryCreateGivesTheRowsNewUuidsAndCellsFollowThem(): void {
+		$this->temporary = sys_get_temp_dir() . '/tables-templates-' . bin2hex(random_bytes(4));
+		mkdir($this->temporary . '/linked/tables', 0777, true);
+		mkdir($this->temporary . '/linked/rows');
+		file_put_contents($this->temporary . '/linked/application.json', '{"application":{"name":"Linked"},"tables":["a","b"]}');
+		file_put_contents($this->temporary . '/linked/tables/a.json', '{"slug":"a"}');
+		file_put_contents($this->temporary . '/linked/tables/b.json', '{"slug":"b"}');
+		file_put_contents($this->temporary . '/linked/rows/a.json', '[{"uuid":"old-a","cells":{"name":"A"}}]');
+		file_put_contents($this->temporary . '/linked/rows/b.json', '[{"uuid":"old-b","cells":{"link":"old-a","note":"old-x"}}]');
+		$service = new ApplicationTemplateService($this->temporary);
+
+		$first = $service->manifest('linked')['rows'];
+		$second = $service->manifest('linked')['rows'];
+
+		$this->assertNotSame('old-a', $first['a'][0]['uuid']);
+		$this->assertNotSame($first['a'][0]['uuid'], $second['a'][0]['uuid']);
+		$this->assertSame($first['a'][0]['uuid'], $first['b'][0]['cells']['link']);
+		$this->assertSame('old-x', $first['b'][0]['cells']['note']);
+		$this->assertSame('A', $first['a'][0]['cells']['name']);
+	}
+
 	public function testATemplateWithoutRowsHasNoRowsKey(): void {
 		$this->assertArrayNotHasKey('rows', (new ApplicationTemplateService())->manifest('meeting-actions'));
 	}

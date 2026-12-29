@@ -11,13 +11,16 @@ namespace OCA\Tables\Service;
 
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 
 /**
  * The example applications that ship with the app. Each one is a folder under
  * `templates/applications/<slug>/` in the application file layout, unpacked:
  * `application.json`, `tables/<slug>.json`, `pages.json` and optional
  * `rows/<slug>.json`. A template becomes a manifest with rows that the manifest
- * import creates as a new application.
+ * import creates as a new application. Its rows get new uuids every time, with cells
+ * that name another row's uuid following along, so creating a template twice gives
+ * two applications with their own rows.
  */
 class ApplicationTemplateService {
 	private readonly string $directory;
@@ -81,9 +84,40 @@ class ApplicationTemplateService {
 			$rows[basename($path, '.json')] = array_values(self::decode($path));
 		}
 		if ($rows !== []) {
-			$manifest['rows'] = $rows;
+			$manifest['rows'] = self::withNewUuids($rows);
 		}
 		return $manifest;
+	}
+
+	/**
+	 * @param array<string, list<mixed>> $rowsByTable
+	 * @return array<string, list<mixed>>
+	 */
+	private static function withNewUuids(array $rowsByTable): array {
+		$new = [];
+		foreach ($rowsByTable as $rows) {
+			foreach ($rows as $row) {
+				if (is_array($row) && is_string($row['uuid'] ?? null)) {
+					$new[$row['uuid']] = Uuid::v7()->toRfc4122();
+				}
+			}
+		}
+		foreach ($rowsByTable as $slug => $rows) {
+			foreach ($rows as $index => $row) {
+				if (!is_array($row)) {
+					continue;
+				}
+				if (is_string($row['uuid'] ?? null)) {
+					$rowsByTable[$slug][$index]['uuid'] = $new[$row['uuid']];
+				}
+				foreach ((array)($row['cells'] ?? []) as $column => $value) {
+					if (is_string($value) && isset($new[$value])) {
+						$rowsByTable[$slug][$index]['cells'][$column] = $new[$value];
+					}
+				}
+			}
+		}
+		return $rowsByTable;
 	}
 
 	private static function isSlug(string $slug): bool {
