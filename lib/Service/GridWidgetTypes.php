@@ -132,6 +132,10 @@ class GridWidgetTypes {
 				'settings' => [
 					// the options of this selection column, in their order, are the stages
 					'column' => ['type' => 'column', 'title' => $this->l10n->t('Stage column'), 'default' => null, 'required' => true, 'columnType' => 'selection'],
+					'order' => ['type' => 'enum', 'title' => $this->l10n->t('Order of the stages'), 'default' => 'options', 'options' => [
+						['value' => 'options', 'label' => $this->l10n->t('As the options of the column')],
+						['value' => 'reversed', 'label' => $this->l10n->t('Reversed')],
+					]],
 				],
 			],
 		];

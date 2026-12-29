@@ -50,7 +50,8 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertTrue($type['hasSource']);
 		$this->assertSame('column', $type['settings']['column']['type']);
 		$this->assertSame('selection', $type['settings']['column']['columnType']);
-		$this->assertSame(['column' => 7], $this->types->sanitizeSettings('stages', ['column' => 7, 'order' => 'asc']));
+		$this->assertSame(['column' => 7, 'order' => 'options'], $this->types->sanitizeSettings('stages', ['column' => 7, 'pageSize' => 10]));
+		$this->assertSame(['column' => 7, 'order' => 'reversed'], $this->types->sanitizeSettings('stages', ['column' => 7, 'order' => 'reversed']));
 	}
 
 	public static function invalidStageColumns(): array {
