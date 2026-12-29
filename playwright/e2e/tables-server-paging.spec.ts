@@ -53,14 +53,22 @@ test.describe('Server-side paging in the table view', () => {
 		await expect(rows).toHaveCount(5)
 		await expect(pager).toContainText('Page 2 of 2, 55 rows')
 
-		// With the keyboard only: the focus stays in the pager on the page it moved to
-		const backToFirst = page.waitForResponse(r => /\/rows\?/.test(r.url()) && r.url().includes('page=1'))
+		// With the keyboard only: the focus stays in the pager on the page it moved to.
+		// Page 1 was read already, so the row store answers it without a request.
+		let pageRequested = false
+		const watchPages = (r: { url(): string }) => {
+			if (/\/rows\?/.test(r.url())) {
+				pageRequested = true
+			}
+		}
+		page.on('request', watchPages)
 		await pager.getByRole('button', { name: 'Page 1' }).focus()
 		await page.keyboard.press('Enter')
-		expect((await backToFirst).ok()).toBe(true)
 		await expect(rows).toHaveCount(50)
 		await expect(pager.getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
 		await expect(pager.getByRole('button', { name: 'Page 1' })).toBeFocused()
+		page.off('request', watchPages)
+		expect(pageRequested).toBe(false)
 
 		const searched = page.waitForResponse(r => /\/rows\?/.test(r.url()) && r.url().includes('search=Paged+row+1'))
 		await page.getByLabel('Search', { exact: true }).first().fill('Paged row 1')
