@@ -31,6 +31,7 @@
 				@toggle-share="toggleShare"
 				@show-integration="showIntegration" />
 			<nav v-if="serverPaged && pages > 1"
+				data-cy="tableServerPager"
 				class="server-pager"
 				:aria-label="t('tables', 'Pages of rows')">
 				<NcButton type="tertiary"
