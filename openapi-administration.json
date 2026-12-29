@@ -230,7 +230,8 @@
                     "installedVersion",
                     "installedSource",
                     "columnsCount",
-                    "failingValuesCount"
+                    "failingValuesCount",
+                    "failingValuesCapped"
                 ],
                 "properties": {
                     "technicalName": {
@@ -268,6 +269,9 @@
                     "failingValuesCount": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "failingValuesCapped": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -499,7 +503,7 @@
             "get": {
                 "operationId": "format_pack-preview",
                 "summary": "[api v2] Preview importing a format pack",
-                "description": "This endpoint requires admin access",
+                "description": "For each format that would change, failingValuesCount counts the stored values that would fail, up to 1000; failingValuesCapped then says that there may be more.\nThis endpoint requires admin access",
                 "tags": [
                     "format_pack"
                 ],
