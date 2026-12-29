@@ -15,6 +15,7 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Listener\UserDeletedListener;
+use OCA\Tables\Service\AppTemplateService;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\TableService;
 use OCP\DB\Exception;
@@ -32,6 +33,7 @@ final class UserDeletedListenerTest extends TestCase {
 	private ContextService&MockObject $contextService;
 	private ContextMapper&MockObject $contextMapper;
 	private LoggerInterface&MockObject $logger;
+	private AppTemplateService&MockObject $templateService;
 	private UserDeletedListener $listener;
 
 	protected function setUp(): void {
@@ -40,6 +42,7 @@ final class UserDeletedListenerTest extends TestCase {
 		$this->contextService = $this->createMock(ContextService::class);
 		$this->contextMapper = $this->createMock(ContextMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->templateService = $this->createMock(AppTemplateService::class);
 
 		$this->listener = new UserDeletedListener(
 			$this->tableService,
@@ -47,6 +50,7 @@ final class UserDeletedListenerTest extends TestCase {
 			$this->contextService,
 			$this->contextMapper,
 			$this->logger,
+			$this->templateService,
 		);
 	}
 
@@ -61,6 +65,7 @@ final class UserDeletedListenerTest extends TestCase {
 				return new Context();
 			});
 		$this->tableService->expects($this->once())->method('delete')->with(7, 'alice');
+		$this->templateService->expects($this->once())->method('deleteForUser')->with('alice');
 		$this->logger->expects($this->never())->method('error');
 
 		$this->listener->handle($this->event('alice'));
