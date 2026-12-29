@@ -380,6 +380,17 @@ namespace OCA\Tables;
  *   groups?: list<string>|null,
  * }
  *
+ * @psalm-type TablesContextSettings = array{
+ *   contextId: int,
+ *   schema: array<string, mixed>,
+ *   values: array<string, mixed>,
+ * }
+ *
+ * @psalm-type TablesContextPreferences = array{
+ *   contextId: int,
+ *   preferences: array<string, mixed>,
+ * }
+ *
  * @psalm-type TablesPage = array{
  *   id: int,
  *   contextId: int,
