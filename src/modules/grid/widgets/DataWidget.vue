@@ -52,34 +52,24 @@
 				class="data-widget__pager"
 				:aria-label="t('tables', 'Pages of rows')"
 				data-cy="dataWidgetPager">
-				<NcButton type="tertiary"
-					:disabled="page <= 1 || pageLoading"
-					:aria-label="t('tables', 'Previous page')"
-					@click="goToPage(page - 1)">
-					<template #icon>
-						<ChevronLeft :size="20" />
-					</template>
-				</NcButton>
+				<PaginationBlock :rows="pageRows"
+					:element-id="targetId"
+					:is-view="isView"
+					:server-total="total"
+					:server-page="page"
+					:server-page-size="pageSize"
+					@update:page="goToPage" />
 				<span class="data-widget__pager-text" aria-live="polite">
 					{{ n('tables', 'Page {page} of {pages}, {total} row', 'Page {page} of {pages}, {total} rows', total, { page, pages: Math.max(pages, 1), total }) }}
 				</span>
-				<NcButton type="tertiary"
-					:disabled="page >= pages || pageLoading"
-					:aria-label="t('tables', 'Next page')"
-					@click="goToPage(page + 1)">
-					<template #icon>
-						<ChevronRight :size="20" />
-					</template>
-				</NcButton>
 			</nav>
 		</template>
 	</div>
 </template>
 
 <script>
-import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
-import ChevronLeft from 'vue-material-design-icons/ChevronLeft.vue'
-import ChevronRight from 'vue-material-design-icons/ChevronRight.vue'
+import { NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import PaginationBlock from '../../../shared/components/ncTable/sections/PaginationBlock.vue'
 import TableOff from 'vue-material-design-icons/TableOff.vue'
 import { mapActions, mapState, storeToRefs } from 'pinia'
 import { emit } from '@nextcloud/event-bus'
@@ -100,9 +90,7 @@ import { DEFAULT_PAGE_SIZE, fetchRowsPage } from '../../../shared/api/rowsListin
 export default {
 	name: 'DataWidget',
 	components: {
-		NcButton,
-		ChevronLeft,
-		ChevronRight,
+		PaginationBlock,
 		NcEmptyContent,
 		NcLoadingIcon,
 		TableOff,

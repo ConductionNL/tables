@@ -705,11 +705,11 @@ test.describe('Grid pages of an application', () => {
 		const pager = widget.locator('[data-cy="dataWidgetPager"]')
 		await expect(pager).toHaveCount(1)
 		await expect(pager).toContainText('Page 1 of 3, 21 rows')
-		await expect(pager.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+		await expect(pager.getByRole('button', { name: 'Go to previous page' })).toBeDisabled()
 		const firstRowOfPageOne = (await rows.first().innerText()).trim()
 
 		const secondPage = page.waitForResponse(r => /\/rows\?/.test(r.url()) && r.url().includes('page=2'))
-		await pager.getByRole('button', { name: 'Next page' }).click()
+		await pager.getByRole('button', { name: 'Go to next page' }).click()
 		expect((await secondPage).ok()).toBe(true)
 		await expect(pager).toContainText('Page 2 of 3, 21 rows')
 		await expect(rows).toHaveCount(10)

@@ -25,7 +25,7 @@
 					:max="totalPages" />
 				<span class="page-of">/ {{ totalPages }}</span>
 			</div>
-			<div class="page-number">
+			<div v-if="!serverPaged" class="page-number">
 				<NcSelect v-model="rowsPerPage"
 					:options="[25, 50, 75, 100, 125, 150, 175, 200]"
 					:clearable="false"
@@ -81,7 +81,24 @@ export default {
 			type: Boolean,
 			default: true,
 		},
+		// Server paging: the number of rows the server holds, null when the rows are all here
+		serverTotal: {
+			type: Number,
+			default: null,
+		},
+		// Server paging: the page the server returned, starting at 1
+		serverPage: {
+			type: Number,
+			default: 1,
+		},
+		// Server paging: rows per server page; the widget's setting, so no size picker is shown
+		serverPageSize: {
+			type: Number,
+			default: 50,
+		},
 	},
+
+	emits: ['update:page'],
 
 	data() {
 		return {
@@ -92,7 +109,13 @@ export default {
 	},
 
 	computed: {
+		serverPaged() {
+			return this.serverTotal !== null
+		},
 		totalPages() {
+			if (this.serverPaged) {
+				return Math.max(1, Math.ceil(this.serverTotal / Math.max(1, this.serverPageSize)))
+			}
 			return Math.max(1, Math.ceil(this.rows.length / this.rowsPerPage))
 		},
 	},
@@ -109,6 +132,14 @@ export default {
 		rows() {
 			this.validatePageInput()
 		},
+		serverPage: {
+			immediate: true,
+			handler(page) {
+				if (this.serverPaged && page) {
+					this.pageNumber = page
+				}
+			},
+		},
 	},
 
 	mounted() {
@@ -122,6 +153,15 @@ export default {
 	methods: {
 		t,
 		emitPaginationChanged() {
+			// Under server paging the owner reads the page; other controls of the table do not follow it
+			if (this.serverPaged) {
+				if (this.pageNumber !== this.serverPage) {
+					// The page the user asked for
+					this.$emit('update:page', this.pageNumber)
+				}
+				return
+			}
+
 			// A value that was just adopted is not echoed back, so two controls of the same
 			// table cannot keep answering each other.
 			if (this.lastSyncedPagination?.pageNumber === this.pageNumber
@@ -139,7 +179,7 @@ export default {
 		},
 		// Keeps several pagination controls of the same table in sync.
 		adoptPagination(payload) {
-			if (!isSamePaginationTarget(this, payload)) {
+			if (this.serverPaged || !isSamePaginationTarget(this, payload)) {
 				return
 			}
 
