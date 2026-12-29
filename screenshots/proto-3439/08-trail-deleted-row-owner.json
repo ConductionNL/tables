@@ -1,0 +1,76 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": {
+      "results": [
+        {
+          "id": 4,
+          "tableId": 1,
+          "rowId": 6,
+          "action": "delete",
+          "userId": "admin",
+          "createdAt": "2026-12-29T15:36:27+00:00",
+          "changes": []
+        },
+        {
+          "id": 3,
+          "tableId": 1,
+          "rowId": 6,
+          "action": "update",
+          "userId": "editor",
+          "createdAt": "2026-12-29T15:36:14+00:00",
+          "changes": [
+            {
+              "columnId": 4,
+              "old": 10,
+              "new": 25
+            },
+            {
+              "columnId": 7,
+              "old": 7000,
+              "new": 7500
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "tableId": 1,
+          "rowId": 6,
+          "action": "update",
+          "userId": "editor",
+          "createdAt": "2026-12-29T15:36:13+00:00",
+          "changes": [
+            {
+              "columnId": 7,
+              "old": 6000,
+              "new": 7000
+            }
+          ]
+        },
+        {
+          "id": 1,
+          "tableId": 1,
+          "rowId": 6,
+          "action": "update",
+          "userId": "admin",
+          "createdAt": "2026-12-29T15:36:13+00:00",
+          "changes": [
+            {
+              "columnId": 1,
+              "old": "Intranet move",
+              "new": "Intranet move to Nextcloud"
+            }
+          ]
+        }
+      ],
+      "total": 4,
+      "limit": 25,
+      "page": 1,
+      "pages": 1
+    }
+  }
+}
