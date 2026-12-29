@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\View;
 use OCA\Tables\Dto\Column as ColumnDto;
@@ -17,7 +17,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
@@ -39,7 +39,7 @@ class ManifestImportServiceTest extends TestCase {
 	private ManifestImportService $service;
 	private TableService&MockObject $tableService;
 	private ColumnService&MockObject $columnService;
-	private ContextService&MockObject $contextService;
+	private ApplicationService&MockObject $contextService;
 	private IDBConnection&MockObject $db;
 	private ViewService&MockObject $viewService;
 	private PageService&MockObject $pageService;
@@ -55,7 +55,7 @@ class ManifestImportServiceTest extends TestCase {
 		$this->manifestService->method('exportWithIds')->willReturn(['manifest' => $this->example, 'ids' => self::IDS]);
 		$this->tableService = $this->createMock(TableService::class);
 		$this->columnService = $this->createMock(ColumnService::class);
-		$this->contextService = $this->createMock(ContextService::class);
+		$this->contextService = $this->createMock(ApplicationService::class);
 		$this->db = $this->createMock(IDBConnection::class);
 		$this->viewService = $this->createMock(ViewService::class);
 		$this->pageService = $this->createMock(PageService::class);
@@ -155,7 +155,7 @@ class ManifestImportServiceTest extends TestCase {
 		$this->db->expects($this->never())->method('rollBack');
 		$this->tableService->expects($this->once())->method('create')->with('Invoices', 'custom', null, '', 'alice')->willReturn($created);
 		$this->tableService->expects($this->once())->method('update')->with(100, 'All projects', null, '', null, 'alice');
-		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 300, Application::NODE_TYPE_TABLE, 15, 100, 'alice');
+		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 300, AppInfo::NODE_TYPE_TABLE, 15, 100, 'alice');
 		$this->columnService->expects($this->once())->method('update')->with(1000, 'alice', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTitle() === 'Project name' && $dto->getTechnicalName() === 'name'));
 		$createdColumns = [];
 		$this->columnService->expects($this->exactly(2))->method('create')->willReturnCallback(function (?string $userId, ?int $tableId, ?int $viewId, ColumnDto $dto) use (&$createdColumns) {
@@ -193,15 +193,15 @@ class ManifestImportServiceTest extends TestCase {
 			['type' => 'data', 'title' => 'Open', 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 6, 'height' => 4], 'settings' => [], 'source' => ['table' => 'projects', 'view' => 'open_projects'], 'parent' => ['widget' => 0, 'tab' => 'Open']],
 			['type' => 'data', 'title' => 'Clients', 'icon' => null, 'description' => null, 'layout' => ['x' => 6, 'y' => 0, 'width' => 6, 'height' => 4], 'settings' => [], 'source' => ['table' => 'clients-contacts']],
 		]];
-		$context = new \OCA\Tables\Db\Context();
+		$context = new \OCA\Tables\Db\Application();
 		$context->setNodes([
-			50 => ['node_type' => Application::NODE_TYPE_TABLE, 'node_id' => 100],
-			51 => ['node_type' => Application::NODE_TYPE_VIEW, 'node_id' => 200],
+			50 => ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_id' => 100],
+			51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200],
 		]);
 		$this->contextService->method('findById')->with(1, 'alice')->willReturn($context);
-		$relation = new \OCA\Tables\Db\ContextNodeRelation();
+		$relation = new \OCA\Tables\Db\ApplicationNodeRelation();
 		$relation->setId(52);
-		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 101, Application::NODE_TYPE_TABLE, 1, 100, 'alice')->willReturn([$relation, null]);
+		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 101, AppInfo::NODE_TYPE_TABLE, 1, 100, 'alice')->willReturn([$relation, null]);
 		$this->pageService->expects($this->once())->method('createGridPage')->with(1, 'Board', 'board', null, 'Weekly')->willReturn(['id' => 12, 'version' => 1]);
 		$this->pageService->expects($this->never())->method('find');
 		$saved = null;
@@ -224,7 +224,7 @@ class ManifestImportServiceTest extends TestCase {
 	public function testImportUpdatesAChangedPageInPlace(): void {
 		$incoming = $this->example;
 		$incoming['pages'][1]['title'] = 'Clients';
-		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
 		$this->pageService->expects($this->never())->method('createGridPage');
 		$this->pageService->expects($this->once())->method('find')->with(1, 11)->willReturn(['id' => 11, 'version' => 4]);
 		$this->pageService->expects($this->once())->method('update')->with(1, 11, 'Clients', null, '', '', [], 4)->willReturn([]);
@@ -236,7 +236,7 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming = $this->example;
 		$incoming['pages'][0]['slug'] = 'welcome';
 		$incoming['menu'][0]['target'] = ['page' => 'welcome'];
-		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
 		$incoming['pages'][0]['type'] = 'startpage';
 		$this->db->expects($this->once())->method('rollBack');
 
@@ -270,10 +270,10 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming = $this->example;
 		$incoming['menu'][0]['title'] = 'Home';
 		array_splice($incoming['menu'], 3, 1);
-		$context = new \OCA\Tables\Db\Context();
+		$context = new \OCA\Tables\Db\Application();
 		$context->setNodes([
-			50 => ['node_type' => Application::NODE_TYPE_TABLE, 'node_id' => 100],
-			51 => ['node_type' => Application::NODE_TYPE_VIEW, 'node_id' => 200],
+			50 => ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_id' => 100],
+			51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200],
 		]);
 		$this->contextService->method('findById')->with(1, 'alice')->willReturn($context);
 		$received = null;
@@ -383,9 +383,9 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming = $this->example;
 		$incoming['tables'][0]['columns'] = array_values(array_filter($incoming['tables'][0]['columns'], static fn (array $column): bool => $column['type'] !== 'relation'));
 		$incoming['dependencies'] = [];
-		$context = new \OCA\Tables\Db\Context();
+		$context = new \OCA\Tables\Db\Application();
 		$context->setId(9);
-		$this->contextService->expects($this->once())->method('create')->with('Projects CRM', 'folder', 'Tracks projects and clients', [], 'alice', Application::OWNER_TYPE_USER)->willReturn($context);
+		$this->contextService->expects($this->once())->method('create')->with('Projects CRM', 'folder', 'Tracks projects and clients', [], 'alice', AppInfo::OWNER_TYPE_USER)->willReturn($context);
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->with(9, 'alice')->willThrowException(new \RuntimeException('boom'));
@@ -399,7 +399,7 @@ class ManifestImportServiceTest extends TestCase {
 	public function testWithoutTheDeleteOptionNothingIsDeleted(): void {
 		$incoming = $this->example;
 		array_pop($incoming['pages']);
-		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
 		$this->pageService->expects($this->never())->method('delete');
 		$this->tableService->expects($this->never())->method('delete');
 
@@ -422,7 +422,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willReturn(['manifest' => $current, 'ids' => self::IDS]);
 		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService);
-		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
 
 		$this->assertSame([['table' => 'projects', 'column' => 'open_link', 'target' => 'projects/open_projects']], $service->preview(1, $incoming, 'alice', true)['breaks']);
 
@@ -540,7 +540,7 @@ class ManifestImportServiceTest extends TestCase {
 	public function testAReorderedMenuIsSavedInTheManifestsOrder(): void {
 		$incoming = $this->example;
 		$incoming['menu'] = [$incoming['menu'][0], $incoming['menu'][3], $incoming['menu'][1], ['parent' => 2] + $incoming['menu'][2]];
-		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
 		$received = null;
 		$this->menuService->expects($this->once())->method('import')->willReturnCallback(function ($ctx, array $exported) use (&$received) {
 			$received = $exported;
@@ -554,7 +554,7 @@ class ManifestImportServiceTest extends TestCase {
 	}
 
 	public function testAnUnchangedMenuIsNotSaved(): void {
-		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
 		$this->menuService->expects($this->never())->method('import');
 
 		$result = $this->service->import(1, $this->example, 'alice');
@@ -566,7 +566,7 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming = $this->example;
 		$incoming['pages'][] = ['slug' => 'board', 'type' => 'grid', 'title' => 'Board', 'icon' => null, 'description' => null, 'widgets' => []];
 		$incoming['menu'][] = ['parent' => null, 'title' => 'Board', 'icon' => null, 'description' => null, 'target' => ['page' => 'board']];
-		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
 		$this->pageService->method('createGridPage')->willReturn(['id' => 12, 'version' => 1]);
 		$pageId = null;
 		$this->menuService->expects($this->once())->method('import')->willReturnCallback(function ($ctx, array $exported, \Closure $nodeRelIdOf, \Closure $pageIdOf) use (&$pageId) {

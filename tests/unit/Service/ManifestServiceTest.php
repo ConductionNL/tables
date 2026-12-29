@@ -9,17 +9,17 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\PermissionError;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
 use OCA\Tables\Service\MenuService;
@@ -34,12 +34,12 @@ class ManifestServiceTest extends TestCase {
 	private const OWNER = 'alice';
 	private const FIXTURE = __DIR__ . '/../res/manifest/example-application.json';
 
-	private ContextMapper&MockObject $contextMapper;
+	private ApplicationMapper&MockObject $contextMapper;
 	private PermissionsService&MockObject $permissions;
-	private ContextService&MockObject $contextService;
+	private ApplicationService&MockObject $contextService;
 	private MenuService&MockObject $menuService;
 	private ManifestService $service;
-	private Context $context;
+	private Application $context;
 
 	/** @var array<int, Table> */
 	private array $tables = [];
@@ -75,17 +75,17 @@ class ManifestServiceTest extends TestCase {
 		];
 		$this->unreadableTables = [102 => true];
 
-		$this->context = new Context();
+		$this->context = new Application();
 		$this->context->setId(1);
 		$this->context->setName('Projects CRM');
 		$this->context->setIcon('folder');
 		$this->context->setDescription('Tracks projects and clients');
 		$this->context->setOwnerId(self::OWNER);
 		$this->context->setNodes([
-			10 => ['id' => 10, 'node_id' => 100, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 31],
-			11 => ['id' => 11, 'node_id' => 200, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
-			12 => ['id' => 12, 'node_id' => 101, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
-			13 => ['id' => 13, 'node_id' => 102, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
+			10 => ['id' => 10, 'node_id' => 100, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 31],
+			11 => ['id' => 11, 'node_id' => 200, 'node_type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1],
+			12 => ['id' => 12, 'node_id' => 101, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
+			13 => ['id' => 13, 'node_id' => 102, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
 		]);
 
 		$this->context->setPages([
@@ -93,7 +93,7 @@ class ManifestServiceTest extends TestCase {
 			6 => ['id' => 6, 'page_type' => 'grid', 'slug' => 'page_6', 'title' => 'Client report', 'icon' => null, 'description' => null, 'content' => []],
 		]);
 
-		$this->contextMapper = $this->createMock(ContextMapper::class);
+		$this->contextMapper = $this->createMock(ApplicationMapper::class);
 		$this->contextMapper->method('findById')->willReturn($this->context);
 
 		$tableMapper = $this->createMock(TableMapper::class);
@@ -109,7 +109,7 @@ class ManifestServiceTest extends TestCase {
 		$this->permissions->method('canReadTable')->willReturnCallback(fn (Table $t): bool => !isset($this->unreadableTables[$t->getId()]));
 		$this->permissions->method('canReadColumnsByViewId')->willReturnCallback(static fn (int $viewId): bool => $viewId !== 201);
 
-		$this->contextService = $this->createMock(ContextService::class);
+		$this->contextService = $this->createMock(ApplicationService::class);
 		$this->contextService->method('getPagesWithWidgets')->willReturn([
 			5 => [
 				'id' => 5, 'page_type' => 'grid', 'slug' => 'home', 'title' => 'Home', 'icon' => 'home', 'description' => null,

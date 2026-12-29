@@ -18,7 +18,7 @@ use OCP\AppFramework\Db\Entity;
  * @method getDisplayMode(): int
  * @method setDisplayMode(int $value): void
  */
-class ContextNavigation extends Entity implements \JsonSerializable {
+class ApplicationNavigation extends Entity implements \JsonSerializable {
 	protected ?int $shareId = null;
 	protected ?string $userId = null;
 	protected ?int $displayMode = null;

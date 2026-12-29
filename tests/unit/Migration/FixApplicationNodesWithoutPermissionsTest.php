@@ -67,7 +67,7 @@ class FixApplicationNodesWithoutPermissionsTest extends DatabaseTestCase {
 	private function permissions(int $contextId): array {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->select('id', 'permissions')
-			->from('tables_contexts_rel_context_node')
+			->from('tables_applications_rel_application_node')
 			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
 			->orderBy('id');
 		$result = $qb->executeQuery();

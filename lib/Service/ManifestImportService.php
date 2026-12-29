@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\RowSleeve;
@@ -50,7 +50,7 @@ class ManifestImportService {
 		private ManifestValidator $validator,
 		private TableService $tableService,
 		private ColumnService $columnService,
-		private ContextService $contextService,
+		private ApplicationService $contextService,
 		private IDBConnection $db,
 		private ViewService $viewService,
 		private PageService $pageService,
@@ -127,7 +127,7 @@ class ManifestImportService {
 			throw new BadRequestError('Relation targets are missing: ' . implode(', ', array_column($plan['relations'], 'target')));
 		}
 		$application = $manifest['application'];
-		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, Application::OWNER_TYPE_USER);
+		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, AppInfo::OWNER_TYPE_USER);
 		try {
 			return ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
 		} catch (\Throwable $e) {
@@ -191,7 +191,7 @@ class ManifestImportService {
 				if ($action === self::CREATE) {
 					$created = $this->tableService->create($table['title'], 'custom', $table['emoji'], $table['description'], $userId);
 					$tableIds[$table['slug']] = $created->getId();
-					$this->contextService->addNodeToContextAndStartpage($contextId, $created->getId(), Application::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? Application::PERMISSION_READ, 100, $userId);
+					$this->contextService->addNodeToContextAndStartpage($contextId, $created->getId(), AppInfo::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? AppInfo::PERMISSION_READ, 100, $userId);
 				} elseif ($action === self::CHANGE && $planBySlug[$table['slug']]['changed'] !== []) {
 					$this->tableService->update($tableIds[$table['slug']], $table['title'], $table['emoji'], $table['description'], null, $userId);
 				}
@@ -386,7 +386,7 @@ class ManifestImportService {
 			if (!isset($relationColumns[$slug], $tableIds[$slug])) {
 				throw new BadRequestError('The manifest has rows for ' . $slug . ', which is not one of its tables.');
 			}
-			if (!$this->permissionsService->canCreateRowsById(Application::NODE_TYPE_TABLE, $tableIds[$slug], $userId)) {
+			if (!$this->permissionsService->canCreateRowsById(AppInfo::NODE_TYPE_TABLE, $tableIds[$slug], $userId)) {
 				throw new PermissionError('User may not create rows in ' . $slug);
 			}
 			foreach ($tableRows as $row) {
@@ -575,14 +575,14 @@ class ManifestImportService {
 		return function (array $source) use (&$relIds, $permissions, $tableIds, $viewIds, $contextId, $userId): int {
 			$view = $source['view'] ?? null;
 			[$type, $nodeId] = $view === null
-				? [Application::NODE_TYPE_TABLE, $tableIds[$source['table']] ?? null]
-				: [Application::NODE_TYPE_VIEW, $viewIds[$source['table']][$view] ?? null];
+				? [AppInfo::NODE_TYPE_TABLE, $tableIds[$source['table']] ?? null]
+				: [AppInfo::NODE_TYPE_VIEW, $viewIds[$source['table']][$view] ?? null];
 			if ($nodeId === null) {
 				throw new BadRequestError('A widget shows ' . $source['table'] . ($view === null ? '' : '/' . $view) . ', which is not in the manifest.');
 			}
 			$key = $type . ':' . $nodeId;
 			if (!isset($relIds[$key])) {
-				[$relation] = $this->contextService->addNodeToContextAndStartpage($contextId, $nodeId, $type, $permissions[$source['table'] . '/' . ($view ?? '')] ?? Application::PERMISSION_READ, 100, $userId);
+				[$relation] = $this->contextService->addNodeToContextAndStartpage($contextId, $nodeId, $type, $permissions[$source['table'] . '/' . ($view ?? '')] ?? AppInfo::PERMISSION_READ, 100, $userId);
 				$relIds[$key] = $relation->getId();
 			}
 			return $relIds[$key];

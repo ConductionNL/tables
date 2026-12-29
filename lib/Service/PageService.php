@@ -9,10 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
@@ -54,7 +54,7 @@ class PageService {
 	private const CHANGED_IN_BETWEEN = 'The page was changed by another save in the meantime. Load it again and retry.';
 
 	public function __construct(
-		private readonly ContextMapper $contextMapper,
+		private readonly ApplicationMapper $contextMapper,
 		private readonly PageMapper $pageMapper,
 		private readonly PageContentMapper $pageContentMapper,
 		private readonly WidgetService $widgetService,
@@ -332,7 +332,7 @@ class PageService {
 	public function assertTableNodeOfApplication(int $contextId, int $nodeRelId): int {
 		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
 		$node = $nodes[$nodeRelId] ?? null;
-		if ($node === null || (int)$node['node_type'] !== Application::NODE_TYPE_TABLE) {
+		if ($node === null || (int)$node['node_type'] !== AppInfo::NODE_TYPE_TABLE) {
 			throw new BadRequestError('Node relation ' . $nodeRelId . ' is not a table of application ' . $contextId . '.');
 		}
 		return (int)$node['node_id'];
@@ -557,8 +557,8 @@ class PageService {
 		foreach (GridWidgetTypes::linksOf($settings) as $link) {
 			$isPart = match ($link['kind']) {
 				'page' => $this->hasPage($contextId, $link['target']),
-				'table' => $this->hasNode($nodes, Application::NODE_TYPE_TABLE, (int)$link['target']),
-				'view' => $this->hasNode($nodes, Application::NODE_TYPE_VIEW, (int)$link['target']),
+				'table' => $this->hasNode($nodes, AppInfo::NODE_TYPE_TABLE, (int)$link['target']),
+				'view' => $this->hasNode($nodes, AppInfo::NODE_TYPE_VIEW, (int)$link['target']),
 				default => true,
 			};
 			if (!$isPart) {

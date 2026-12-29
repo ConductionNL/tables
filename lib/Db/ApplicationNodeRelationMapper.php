@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
@@ -16,12 +16,12 @@ use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
-/** @template-extends QBMapper<ContextNodeRelation> */
-class ContextNodeRelationMapper extends QBMapper {
-	protected string $table = 'tables_contexts_rel_context_node';
+/** @template-extends QBMapper<ApplicationNodeRelation> */
+class ApplicationNodeRelationMapper extends QBMapper {
+	protected string $table = 'tables_applications_rel_application_node';
 
 	public function __construct(IDBConnection $db) {
-		parent::__construct($db, $this->table, ContextNodeRelation::class);
+		parent::__construct($db, $this->table, ApplicationNodeRelation::class);
 	}
 
 	public function deleteAllByContextId(int $contextId): void {
@@ -78,7 +78,7 @@ class ContextNodeRelationMapper extends QBMapper {
 	 * @throws DoesNotExistException
 	 * @throws Exception
 	 */
-	public function findById(int $nodeRelId): ContextNodeRelation {
+	public function findById(int $nodeRelId): ApplicationNodeRelation {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->tableName)
@@ -122,14 +122,14 @@ class ContextNodeRelationMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('r.id')
 			->from($this->table, 'r')
-			->innerJoin('r', 'tables_contexts_page', 'p', $qb->expr()->eq('p.context_id', 'r.context_id'))
+			->innerJoin('r', 'tables_applications_page', 'p', $qb->expr()->eq('p.context_id', 'r.context_id'))
 			->where($qb->expr()->eq('p.id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->in('r.id', $qb->createParameter('ids')))
 			->orderBy('r.id');
 		$this->lockRows($qb);
 
 		$ids = [];
-		foreach (array_chunk($nodeRelIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+		foreach (array_chunk($nodeRelIds, AppInfo::MAX_IN_PARAMETERS) as $chunk) {
 			$qb->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$result = $qb->executeQuery();
 			while ($row = $result->fetchAssociative()) {
@@ -158,7 +158,7 @@ class ContextNodeRelationMapper extends QBMapper {
 			->where($qb->expr()->in('id', $qb->createParameter('ids')))
 			->orderBy('id');
 		$this->lockRows($qb);
-		foreach (array_chunk($nodeRelIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+		foreach (array_chunk($nodeRelIds, AppInfo::MAX_IN_PARAMETERS) as $chunk) {
 			$qb->setParameter('ids', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$qb->executeQuery()->closeCursor();
 		}

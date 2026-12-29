@@ -7,7 +7,7 @@
 
 namespace OCA\Tables\Controller;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Constants\ColumnType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Dto\Column as ColumnDto;
@@ -64,7 +64,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_READ)]
+	#[RequirePermission(permission: AppInfo::PERMISSION_READ)]
 	public function index(int $nodeId, string $nodeType): DataResponse {
 		try {
 			$columns = $this->getColumnsFromTableOrView($nodeType, $nodeId);
@@ -125,7 +125,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 	public function destroy(int $id): DataResponse {
 		try {
 			$this->service->assertNotARelationLabel($id);
@@ -169,7 +169,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 	public function updateNumberColumn(int $id, ?string $title = null, ?string $technicalName = null, ?float $numberDefault = null, ?int $numberDecimals = null, ?string $numberPrefix = null, ?string $numberSuffix = null, ?float $numberMin = null, ?float $numberMax = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
 		return $this->updateOfType($id, ColumnType::NUMBER, new ColumnDto(
 			title: $title,
@@ -213,7 +213,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 	public function updateTextColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $textDefault = null, ?string $textAllowedPattern = null, ?int $textMaxLength = null, ?bool $textUnique = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
 		return $this->updateOfType($id, ColumnType::TEXT, new ColumnDto(
 			title: $title,
@@ -253,7 +253,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 	public function updateSelectionColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $selectionOptions = null, ?string $selectionDefault = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
 		return $this->updateOfType($id, ColumnType::SELECTION, new ColumnDto(
 			title: $title,
@@ -290,7 +290,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 	public function updateDatetimeColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $datetimeDefault = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
 		return $this->updateOfType($id, ColumnType::DATETIME, new ColumnDto(
 			title: $title,
@@ -330,7 +330,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 	public function updateUsergroupColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $usergroupDefault = null, ?bool $usergroupMultipleItems = null, ?bool $usergroupSelectUsers = null, ?bool $usergroupSelectGroups = null, ?bool $usergroupSelectTeams = null, ?bool $showUserStatus = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
 		return $this->updateOfType($id, ColumnType::PEOPLE, new ColumnDto(
 			title: $title,
@@ -368,7 +368,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 	public function updateTagColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
 		return $this->updateOfType($id, ColumnType::TAG, new ColumnDto(
 			title: $title,
@@ -444,7 +444,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @throws BadRequestError
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
 	public function createNumberColumn(int $baseNodeId, string $title, ?string $technicalName, ?float $numberDefault, ?int $numberDecimals, ?string $numberPrefix, ?string $numberSuffix, ?float $numberMin, ?float $numberMax, ?string $subtype = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
 		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
 		$viewId = $baseNodeType === 'view' ? $baseNodeId : null;
@@ -514,7 +514,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @throws BadRequestError
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
 	public function createTextColumn(int $baseNodeId, string $title, ?string $technicalName, ?string $textDefault, ?string $textAllowedPattern, ?int $textMaxLength, ?bool $textUnique = false, ?string $subtype = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
 		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
 		$viewId = $baseNodeType === 'view' ? $baseNodeId : null;
@@ -584,7 +584,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @throws BadRequestError
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
 	public function createSelectionColumn(int $baseNodeId, string $title, ?string $technicalName, string $selectionOptions, ?string $selectionDefault, ?string $subtype = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
 		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
 		$viewId = $baseNodeType === 'view' ? $baseNodeId : null;
@@ -649,7 +649,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @throws BadRequestError
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
 	public function createDatetimeColumn(int $baseNodeId, string $title, ?string $technicalName, ?string $datetimeDefault, ?string $subtype = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
 		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
 		$viewId = $baseNodeType === 'view' ? $baseNodeId : null;
@@ -716,7 +716,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @throws BadRequestError
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
 	public function createUsergroupColumn(int $baseNodeId, string $title, ?string $technicalName, ?string $usergroupDefault, ?bool $usergroupMultipleItems = null, ?bool $usergroupSelectUsers = null, ?bool $usergroupSelectGroups = null, ?bool $usergroupSelectTeams = null, ?bool $showUserStatus = null, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
 		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
 		$viewId = $baseNodeType === 'view' ? $baseNodeId : null;
@@ -777,7 +777,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @throws BadRequestError
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
 	#[UserRateLimit(limit: 20, period: 60)]
 	public function createTagColumn(int $baseNodeId, string $title, ?string $technicalName, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
 		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
@@ -836,7 +836,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @throws BadRequestError
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
 	#[UserRateLimit(limit: 20, period: 60)]
 	public function createJsonColumn(int $baseNodeId, string $title, ?string $technicalName, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
 		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;
@@ -895,7 +895,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 * @throws BadRequestError
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId')]
 	#[UserRateLimit(limit: 20, period: 60)]
 	public function createFileColumn(int $baseNodeId, string $title, ?string $technicalName, ?string $description = null, ?array $selectedViewIds = [], bool $mandatory = false, string $baseNodeType = 'table', array $customSettings = []): DataResponse {
 		$tableId = $baseNodeType === 'table' ? $baseNodeId : null;

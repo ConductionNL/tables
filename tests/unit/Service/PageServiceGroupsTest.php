@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
@@ -51,7 +51,7 @@ class PageServiceGroupsTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		$this->page = $this->page(5, ['managers']);
-		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
 		$contextMapper->method('lock')->willReturn(true);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageMapper->method('findById')->willReturnCallback(fn (int $id): Page => $this->page);

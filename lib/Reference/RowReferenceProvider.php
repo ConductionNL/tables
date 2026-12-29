@@ -9,12 +9,12 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Reference;
 
-use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
@@ -31,13 +31,13 @@ use Throwable;
  * A user who may not read the application or the row gets no preview.
  */
 class RowReferenceProvider implements IReferenceProvider {
-	private const RICH_OBJECT_TYPE = Application::APP_ID . '_link';
+	private const RICH_OBJECT_TYPE = AppInfo::APP_ID . '_link';
 
 	public function __construct(
 		private readonly IURLGenerator $urlGenerator,
-		private readonly ContextService $contextService,
+		private readonly ApplicationService $contextService,
 		private readonly PageService $pageService,
-		private readonly ContextNodeRelationMapper $nodeRelationMapper,
+		private readonly ApplicationNodeRelationMapper $nodeRelationMapper,
 		private readonly RowService $rowService,
 		private readonly TableService $tableService,
 		private readonly ColumnService $columnService,
@@ -63,7 +63,7 @@ class RowReferenceProvider implements IReferenceProvider {
 				return null;
 			}
 			$relation = $this->nodeRelationMapper->findById((int)$page['nodeRelId']);
-			if ($relation->getNodeType() !== Application::NODE_TYPE_TABLE || $relation->getContextId() !== $contextId) {
+			if ($relation->getNodeType() !== AppInfo::NODE_TYPE_TABLE || $relation->getContextId() !== $contextId) {
 				return null;
 			}
 			$tableId = $relation->getNodeId();
@@ -79,7 +79,7 @@ class RowReferenceProvider implements IReferenceProvider {
 		$reference->setTitle($rowTitle);
 		$reference->setDescription(trim(($table->getEmoji() ?? '') . ' ' . $table->getTitle()));
 		$reference->setUrl($referenceText);
-		$reference->setImageUrl($this->urlGenerator->getAbsoluteURL($this->urlGenerator->imagePath(Application::APP_ID, 'app-dark.svg')));
+		$reference->setImageUrl($this->urlGenerator->getAbsoluteURL($this->urlGenerator->imagePath(AppInfo::APP_ID, 'app-dark.svg')));
 		$reference->setRichObject(self::RICH_OBJECT_TYPE, [
 			'type' => 'row',
 			'link' => $referenceText,
@@ -107,7 +107,7 @@ class RowReferenceProvider implements IReferenceProvider {
 	 */
 	private function parse(string $url): ?array {
 		foreach (['/apps/', '/index.php/apps/'] as $prefix) {
-			$start = $this->urlGenerator->getAbsoluteURL($prefix . Application::APP_ID);
+			$start = $this->urlGenerator->getAbsoluteURL($prefix . AppInfo::APP_ID);
 			if (preg_match('/^' . preg_quote($start, '/') . '\/#\/application\/(\d+)\/page\/(\d+)\/row\/(\d+)$/i', $url, $matches) === 1) {
 				return [(int)$matches[1], (int)$matches[2], (int)$matches[3]];
 			}

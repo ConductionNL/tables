@@ -20,7 +20,7 @@ use OCP\IDBConnection;
 class PageMapper extends QBMapper {
 	use TTransactional;
 
-	protected string $table = 'tables_contexts_page';
+	protected string $table = 'tables_applications_page';
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, Page::class);

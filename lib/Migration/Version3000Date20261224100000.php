@@ -22,9 +22,9 @@ use Override;
  * Lets a page hold a form: its steps and columns as JSON text. Other pages leave it
  * empty, so the column stays nullable and existing pages need no backfill.
  */
-#[AddColumn(table: 'tables_contexts_page', name: 'form_config', type: ColumnType::TEXT, description: 'steps and columns of a form page, as JSON')]
+#[AddColumn(table: 'tables_applications_page', name: 'form_config', type: ColumnType::TEXT, description: 'steps and columns of a form page, as JSON')]
 class Version3000Date20261224100000 extends SimpleMigrationStep {
-	private const TABLE = 'tables_contexts_page';
+	private const TABLE = 'tables_applications_page';
 
 	#[Override]
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {

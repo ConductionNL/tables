@@ -10,13 +10,13 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Activity\ActivityManager;
-use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Context;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\Application;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;
@@ -39,7 +39,7 @@ final class TableServiceFindAllTest extends TestCase {
 	private PermissionsService&MockObject $permissionsService;
 	private TableMapper&MockObject $mapper;
 	private ShareService&MockObject $shareService;
-	private ContextService&MockObject $contextService;
+	private ApplicationService&MockObject $contextService;
 	private TableService $service;
 
 	protected function setUp(): void {
@@ -49,7 +49,7 @@ final class TableServiceFindAllTest extends TestCase {
 		$this->permissionsService->method('preCheckUserId')->willReturn('reader');
 		$this->mapper = $this->createMock(TableMapper::class);
 		$this->shareService = $this->createMock(ShareService::class);
-		$this->contextService = $this->createMock(ContextService::class);
+		$this->contextService = $this->createMock(ApplicationService::class);
 
 		$this->service = new TableService(
 			$this->permissionsService,
@@ -84,12 +84,12 @@ final class TableServiceFindAllTest extends TestCase {
 		return $table;
 	}
 
-	private function application(int $id, array $tableIds): Context {
-		$context = new Context();
+	private function application(int $id, array $tableIds): Application {
+		$context = new Application();
 		$context->setId($id);
 		$context->setNodes(array_map(static fn (int $tableId): array => [
 			'node_id' => $tableId,
-			'node_type' => Application::NODE_TYPE_TABLE,
+			'node_type' => AppInfo::NODE_TYPE_TABLE,
 			'permissions' => 1,
 		], $tableIds));
 		return $context;
@@ -100,7 +100,7 @@ final class TableServiceFindAllTest extends TestCase {
 		$this->shareService->method('findTablesSharedWithMe')->willReturn([$this->table(2, 'other')]);
 		$this->contextService->method('findAll')->willReturn([$this->application(50, [10, 11])]);
 		$this->permissionsService->method('canAccessNodeById')
-			->willReturnCallback(static fn (int $type, int $id): bool => $type === Application::NODE_TYPE_TABLE && $id === 10);
+			->willReturnCallback(static fn (int $type, int $id): bool => $type === AppInfo::NODE_TYPE_TABLE && $id === 10);
 		$this->permissionsService->method('canReadTable')
 			->willReturnCallback(static fn (Table $table): bool => $table->getId() !== 11);
 		$this->mapper->method('find')->willReturnCallback(fn (int $id): Table => $this->table($id, 'manager'));

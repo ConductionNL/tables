@@ -14,7 +14,7 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;
@@ -63,7 +63,7 @@ class TableServiceEnhanceForUserTest extends TestCase {
 			$this->createMock(UserHelper::class),
 			$this->createMock(FavoritesService::class),
 			$this->createMock(IEventDispatcher::class),
-			$this->createMock(ContextService::class),
+			$this->createMock(ApplicationService::class),
 			$this->createMock(IAppManager::class),
 			$this->createMock(IDBConnection::class),
 			$this->createMock(IL10N::class),

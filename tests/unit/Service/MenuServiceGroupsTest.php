@@ -9,9 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\TableMapper;
@@ -41,10 +41,10 @@ class MenuServiceGroupsTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setName('Sales');
-		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
 		$contextMapper->method('lock')->willReturn(true);
 		$contextMapper->method('findById')->willReturn($context);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
@@ -52,7 +52,7 @@ class MenuServiceGroupsTest extends TestCase {
 		$this->permissions->method('canManageContext')->willReturnCallback(fn (): bool => $this->manager);
 		$this->groupManager = $this->createMock(IGroupManager::class);
 		$this->userHelper = $this->createMock(UserHelper::class);
-		$this->service = new MenuService($contextMapper, $this->createMock(ContextNodeRelationMapper::class), $this->menuItemMapper, $this->permissions, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->groupManager, $this->userHelper);
+		$this->service = new MenuService($contextMapper, $this->createMock(ApplicationNodeRelationMapper::class), $this->menuItemMapper, $this->permissions, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->groupManager, $this->userHelper);
 	}
 
 	public function testAReaderSeesItemsWithoutGroupsAndItemsOfTheirOwnGroups(): void {

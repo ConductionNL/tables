@@ -18,9 +18,9 @@ use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
 use Override;
 
-#[AddColumn(table: 'tables_contexts_page', name: 'sidebar', type: ColumnType::TEXT, description: 'the sidebar tabs of a detail page as JSON')]
+#[AddColumn(table: 'tables_applications_page', name: 'sidebar', type: ColumnType::TEXT, description: 'the sidebar tabs of a detail page as JSON')]
 class Version3000Date20261227170000 extends SimpleMigrationStep {
-	private const TABLE = 'tables_contexts_page';
+	private const TABLE = 'tables_applications_page';
 
 	#[Override]
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {

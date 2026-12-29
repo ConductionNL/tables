@@ -93,7 +93,7 @@ class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
 	private function settingsOf(int $widgetId): array {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->select('settings')
-			->from('tables_contexts_widget')
+			->from('tables_applications_widget')
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($widgetId, IQueryBuilder::PARAM_INT)));
 		$result = $qb->executeQuery();
 		$settings = json_decode((string)$result->fetchOne(), true);

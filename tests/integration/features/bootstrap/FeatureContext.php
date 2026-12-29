@@ -23,7 +23,7 @@ use Psr\Http\Message\ResponseInterface;
 /**
  * Defines application features from the specific context.
  */
-class FeatureContext implements Context {
+class FeatureContext implements Application {
 	public const TEST_PASSWORD = '123456';
 	public const NON_EXISTING_CONTEXT_ALIAS = 'NON-EXISTENT';
 	public const NON_EXISTING_CONTEXT_ID = 99404;

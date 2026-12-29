@@ -25,10 +25,10 @@ use Override;
  * application it reads from. Other pages leave it empty, so the column stays nullable
  * and existing pages need no backfill.
  */
-#[AddColumn(table: 'tables_contexts_page', name: 'node_rel_id', type: ColumnType::INTEGER, description: 'table node of the application a detail page shows a row of')]
-#[AddIndex(table: 'tables_contexts_page', type: IndexType::INDEX, description: 'node_rel_id (tables_ctx_page_nr): clearing the binding when the node goes')]
+#[AddColumn(table: 'tables_applications_page', name: 'node_rel_id', type: ColumnType::INTEGER, description: 'table node of the application a detail page shows a row of')]
+#[AddIndex(table: 'tables_applications_page', type: IndexType::INDEX, description: 'node_rel_id (tables_ctx_page_nr): clearing the binding when the node goes')]
 class Version3000Date20261229100000 extends SimpleMigrationStep {
-	private const TABLE = 'tables_contexts_page';
+	private const TABLE = 'tables_applications_page';
 
 	#[Override]
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {

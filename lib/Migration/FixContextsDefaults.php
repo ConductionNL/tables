@@ -43,7 +43,7 @@ class FixContextsDefaults implements IRepairStep {
 		}
 
 		$qb = $this->dbc->getQueryBuilder();
-		$qb->update('tables_contexts_navigation')
+		$qb->update('tables_applications_navigation')
 			->set('display_mode', $qb->createNamedParameter(Application::NAV_ENTRY_MODE_ALL, IQueryBuilder::PARAM_INT))
 			->where($qb->expr()->eq('display_mode', $qb->createNamedParameter(Application::NAV_ENTRY_MODE_HIDDEN, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter('', IQueryBuilder::PARAM_STR)))

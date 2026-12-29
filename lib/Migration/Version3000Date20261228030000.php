@@ -21,16 +21,16 @@ use Override;
 /**
  * Adds the style of a widget: its background and border as theme colour names, stored as JSON.
  */
-#[AddColumn(table: 'tables_contexts_widget', name: 'style', type: ColumnType::TEXT, description: 'background and border of the widget, as theme colour names')]
+#[AddColumn(table: 'tables_applications_widget', name: 'style', type: ColumnType::TEXT, description: 'background and border of the widget, as theme colour names')]
 class Version3000Date20261228030000 extends SimpleMigrationStep {
 	#[Override]
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
 		/** @var ISchemaWrapper $schema */
 		$schema = $schemaClosure();
-		if (!$schema->hasTable('tables_contexts_widget')) {
+		if (!$schema->hasTable('tables_applications_widget')) {
 			return null;
 		}
-		$table = $schema->getTable('tables_contexts_widget');
+		$table = $schema->getTable('tables_applications_widget');
 		if ($table->hasColumn('style')) {
 			return null;
 		}

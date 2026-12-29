@@ -35,11 +35,11 @@ class EmptyLinksOutsideTheirApplication implements IRepairStep {
 	public function run(IOutput $output): void {
 		$qb = $this->dbc->getQueryBuilder();
 		$qb->select('w.id', 'w.settings', 'p.context_id')
-			->from('tables_contexts_widget', 'w')
-			->innerJoin('w', 'tables_contexts_page', 'p', $qb->expr()->eq('w.page_id', 'p.id'))
+			->from('tables_applications_widget', 'w')
+			->innerJoin('w', 'tables_applications_page', 'p', $qb->expr()->eq('w.page_id', 'p.id'))
 			->where($qb->expr()->like('w.settings', $qb->createNamedParameter('%"kind"%')));
 		$update = $this->dbc->getQueryBuilder();
-		$update->update('tables_contexts_widget')
+		$update->update('tables_applications_widget')
 			->set('settings', $update->createParameter('settings'))
 			->where($update->expr()->eq('id', $update->createParameter('id')));
 		$result = $qb->executeQuery();
@@ -78,14 +78,14 @@ class EmptyLinksOutsideTheirApplication implements IRepairStep {
 	private function targetsOf(int $contextId): array {
 		$pages = $this->dbc->getQueryBuilder();
 		$pages->select('slug')
-			->from('tables_contexts_page')
+			->from('tables_applications_page')
 			->where($pages->expr()->eq('context_id', $pages->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
 			->andWhere($pages->expr()->isNotNull('slug'));
 		$slugs = array_map('strval', $pages->executeQuery()->fetchAll(\PDO::FETCH_COLUMN));
 
 		$nodes = $this->dbc->getQueryBuilder();
 		$nodes->select('node_id', 'node_type')
-			->from('tables_contexts_rel_context_node')
+			->from('tables_applications_rel_application_node')
 			->where($nodes->expr()->eq('context_id', $nodes->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)));
 		$result = $nodes->executeQuery();
 		$tables = [];

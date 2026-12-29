@@ -9,11 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -37,9 +37,9 @@ class PageSidebarServiceTest extends TestCase {
 	protected function setUp(): void {
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->permissionsService = $this->createMock(PermissionsService::class);
-		$context = new Context();
-		$context->setNodes([self::NODE_REL => ['id' => self::NODE_REL, 'node_type' => Application::NODE_TYPE_TABLE, 'node_id' => self::TABLE]]);
-		$contextMapper = $this->createMock(ContextMapper::class);
+		$context = new Application();
+		$context->setNodes([self::NODE_REL => ['id' => self::NODE_REL, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'node_id' => self::TABLE]]);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
 		$contextMapper->method('findById')->willReturn($context);
 		$columnMapper = $this->createMock(ColumnMapper::class);
 		$columnMapper->method('findAllByTable')->with(self::TABLE)->willReturn([self::column(11), self::column(12)]);

@@ -22,9 +22,9 @@ use Override;
  * Lets a menu item be limited to groups: a JSON list of group ids in a text column, NULL
  * for everyone, so existing items need no backfill.
  */
-#[AddColumn(table: 'tables_contexts_menu_item', name: 'visible_groups', type: ColumnType::TEXT, description: 'groups that see the item as a JSON list, NULL for everyone')]
+#[AddColumn(table: 'tables_applications_menu_item', name: 'visible_groups', type: ColumnType::TEXT, description: 'groups that see the item as a JSON list, NULL for everyone')]
 class Version3000Date20261219000000 extends SimpleMigrationStep {
-	private const TABLE = 'tables_contexts_menu_item';
+	private const TABLE = 'tables_applications_menu_item';
 	private const COLUMN = 'visible_groups';
 
 	#[Override]

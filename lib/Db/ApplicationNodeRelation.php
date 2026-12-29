@@ -24,7 +24,7 @@ use OCP\AppFramework\Db\Entity;
  * @method setSlug(string $value): void
  */
 
-class ContextNodeRelation extends Entity implements \JsonSerializable {
+class ApplicationNodeRelation extends Entity implements \JsonSerializable {
 	public const DEFAULT_TABLE_SLUG_PREFIX = 'table_';
 	public const DEFAULT_VIEW_SLUG_PREFIX = 'view_';
 

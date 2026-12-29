@@ -9,18 +9,18 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Reference;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextNodeRelation;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Reference\RowReferenceProvider;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
@@ -32,9 +32,9 @@ use Psr\Log\LoggerInterface;
 class RowReferenceProviderTest extends TestCase {
 	private const LINK = 'https://cloud.test/apps/tables/#/application/4/page/9/row/31';
 
-	private ContextService&MockObject $contextService;
+	private ApplicationService&MockObject $contextService;
 	private PageService&MockObject $pageService;
-	private ContextNodeRelationMapper&MockObject $relationMapper;
+	private ApplicationNodeRelationMapper&MockObject $relationMapper;
 	private RowService&MockObject $rowService;
 	private TableService&MockObject $tableService;
 	private ColumnService&MockObject $columnService;
@@ -44,9 +44,9 @@ class RowReferenceProviderTest extends TestCase {
 		$this->urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->urlGenerator->method('getAbsoluteURL')->willReturnCallback(static fn (string $path): string => 'https://cloud.test' . $path);
 		$this->urlGenerator->method('imagePath')->willReturn('/apps/tables/img/app-dark.svg');
-		$this->contextService = $this->createMock(ContextService::class);
+		$this->contextService = $this->createMock(ApplicationService::class);
 		$this->pageService = $this->createMock(PageService::class);
-		$this->relationMapper = $this->createMock(ContextNodeRelationMapper::class);
+		$this->relationMapper = $this->createMock(ApplicationNodeRelationMapper::class);
 		$this->rowService = $this->createMock(RowService::class);
 		$this->tableService = $this->createMock(TableService::class);
 		$this->columnService = $this->createMock(ColumnService::class);
@@ -93,7 +93,7 @@ class RowReferenceProviderTest extends TestCase {
 	}
 
 	public function testAGridPageAddressHasNoRowPreview(): void {
-		$this->contextService->method('findById')->willReturn(new Context());
+		$this->contextService->method('findById')->willReturn(new Application());
 		$this->pageService->method('find')->willReturn(['pageType' => Page::TYPE_GRID, 'nodeRelId' => null]);
 		$this->rowService->expects($this->never())->method('findInNode');
 
@@ -115,12 +115,12 @@ class RowReferenceProviderTest extends TestCase {
 	}
 
 	private function detailPage(): void {
-		$this->contextService->method('findById')->with(4)->willReturn(new Context());
+		$this->contextService->method('findById')->with(4)->willReturn(new Application());
 		$this->pageService->method('find')->with(4, 9)->willReturn(['pageType' => Page::TYPE_DETAIL, 'nodeRelId' => 7]);
-		$relation = new ContextNodeRelation();
+		$relation = new ApplicationNodeRelation();
 		$relation->setContextId(4);
 		$relation->setNodeId(12);
-		$relation->setNodeType(Application::NODE_TYPE_TABLE);
+		$relation->setNodeType(AppInfo::NODE_TYPE_TABLE);
 		$this->relationMapper->method('findById')->with(7)->willReturn($relation);
 		$table = new Table();
 		$table->setTitle('Reports');

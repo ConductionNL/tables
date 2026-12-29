@@ -22,9 +22,9 @@ use Override;
  * Lets a widget of a page be limited to groups: a JSON list of group ids in a text column, NULL
  * for everyone, so existing widgets need no backfill.
  */
-#[AddColumn(table: 'tables_contexts_widget', name: 'visible_groups', type: ColumnType::TEXT, description: 'groups that see the widget as a JSON list, NULL for everyone')]
+#[AddColumn(table: 'tables_applications_widget', name: 'visible_groups', type: ColumnType::TEXT, description: 'groups that see the widget as a JSON list, NULL for everyone')]
 class Version3000Date20261219020000 extends SimpleMigrationStep {
-	private const TABLE = 'tables_contexts_widget';
+	private const TABLE = 'tables_applications_widget';
 	private const COLUMN = 'visible_groups';
 
 	#[Override]

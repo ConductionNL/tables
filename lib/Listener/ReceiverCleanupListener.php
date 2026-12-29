@@ -9,7 +9,7 @@ namespace OCA\Tables\Listener;
 
 use OCA\Circles\Events\CircleDestroyedEvent;
 use OCA\Tables\Constants\ShareReceiverType;
-use OCA\Tables\Db\ContextNavigationMapper;
+use OCA\Tables\Db\ApplicationNavigationMapper;
 use OCA\Tables\Db\ShareMapper;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
@@ -21,7 +21,7 @@ use Psr\Log\LoggerInterface;
 class ReceiverCleanupListener implements IEventListener {
 	public function __construct(
 		private readonly ShareMapper $shareMapper,
-		private readonly ContextNavigationMapper $contextNavigationMapper,
+		private readonly ApplicationNavigationMapper $contextNavigationMapper,
 		private readonly LoggerInterface $logger,
 	) {
 	}

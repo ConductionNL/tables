@@ -12,7 +12,7 @@ namespace OCA\Tables\Service;
 use DateTime;
 use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Activity\ChangeSet;
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
@@ -67,7 +67,7 @@ class TableService extends SuperService {
 		protected UserHelper $userHelper,
 		protected FavoritesService $favoritesService,
 		protected IEventDispatcher $eventDispatcher,
-		private ContextService $contextService,
+		private ApplicationService $contextService,
 		protected IAppManager $appManager,
 		private IDBConnection $dbc,
 		protected IL10N $l,
@@ -133,12 +133,12 @@ class TableService extends SuperService {
 		foreach ($contexts as $context) {
 			$nodes = $context->getNodes();
 			foreach ($nodes as $node) {
-				if ($node['node_type'] !== Application::NODE_TYPE_TABLE
+				if ($node['node_type'] !== AppInfo::NODE_TYPE_TABLE
 					|| isset($allTables[$node['node_id']])
 				) {
 					continue;
 				}
-				if (!$this->permissionsService->canAccessNodeById(Application::NODE_TYPE_TABLE, $node['node_id'], $userId)) {
+				if (!$this->permissionsService->canAccessNodeById(AppInfo::NODE_TYPE_TABLE, $node['node_id'], $userId)) {
 					$this->logger->debug('Skipping table {tableId} of application {contextId}: not readable for {userId}', [
 						'tableId' => $node['node_id'],
 						'contextId' => $context->getId(),
@@ -227,7 +227,7 @@ class TableService extends SuperService {
 			$table->setViews($this->viewService->findAll($table, $userId));
 		}
 
-		if ($this->favoritesService->isFavorite(Application::NODE_TYPE_TABLE, $table->getId())) {
+		if ($this->favoritesService->isFavorite(AppInfo::NODE_TYPE_TABLE, $table->getId())) {
 			$table->setFavorite(true);
 		}
 	}
@@ -497,7 +497,7 @@ class TableService extends SuperService {
 		$this->shareService->deleteAllForTable($item);
 
 		// delete node relations if view is in any context
-		$this->contextService->deleteNodeRel($id, Application::NODE_TYPE_TABLE);
+		$this->contextService->deleteNodeRel($id, AppInfo::NODE_TYPE_TABLE);
 
 		// delete table
 		try {

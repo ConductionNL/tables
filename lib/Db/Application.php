@@ -32,7 +32,7 @@ use OCA\Tables\Validation\TechnicalNameValidator;
  * @method getPages(): array
  * @method setPages(array $value): void
  */
-class Context extends EntitySuper implements JsonSerializable {
+class Application extends EntitySuper implements JsonSerializable {
 	public const DEFAULT_SLUG_PREFIX = 'application_';
 
 	protected ?string $name = null;

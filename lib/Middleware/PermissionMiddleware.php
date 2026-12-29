@@ -8,14 +8,14 @@
 namespace OCA\Tables\Middleware;
 
 use InvalidArgumentException;
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\ConversionHelper;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -33,7 +33,7 @@ class PermissionMiddleware extends Middleware {
 		private readonly PermissionsService $permissionsService,
 		private readonly IRequest $request,
 		private readonly ?string $userId,
-		private readonly ContextService $contextService,
+		private readonly ApplicationService $contextService,
 		private readonly ColumnMapper $columnMapper,
 	) {
 	}
@@ -76,7 +76,7 @@ class PermissionMiddleware extends Middleware {
 		if ($nodeType === 'column') {
 			// a column is checked as the table it belongs to
 			$nodeId = $this->tableIdOfColumn($nodeId);
-			$nodeType = Application::NODE_TYPE_TABLE;
+			$nodeType = AppInfo::NODE_TYPE_TABLE;
 		}
 		$isContext = false;
 		if (!is_numeric($nodeType)) {
@@ -91,7 +91,7 @@ class PermissionMiddleware extends Middleware {
 					throw new InternalError('Invalid node type');
 				}
 			}
-		} elseif (!in_array((int)$nodeType, [Application::NODE_TYPE_TABLE, Application::NODE_TYPE_VIEW], true)) {
+		} elseif (!in_array((int)$nodeType, [AppInfo::NODE_TYPE_TABLE, AppInfo::NODE_TYPE_VIEW], true)) {
 			throw new InternalError('Invalid node type');
 		}
 		$nodeType = (int)$nodeType;
@@ -109,13 +109,13 @@ class PermissionMiddleware extends Middleware {
 		}
 
 		match ($attribute->getPermission()) {
-			Application::PERMISSION_READ => true, // this is guaranteed in the pre-test ^
-			Application::PERMISSION_MANAGE => $this->assertManagePermission($isContext, $nodeType, $nodeId),
-			Application::PERMISSION_OWNER => $this->assertOwnerPermission($isContext, $nodeType, $nodeId),
-			Application::PERMISSION_CREATE => $this->assertCreatePermissions($nodeType, $nodeId),
-			Application::PERMISSION_UPDATE => $this->assertUpdatePermissions($nodeType, $nodeId),
-			Application::PERMISSION_DELETE => $this->assertDeletePermissions($nodeType, $nodeId),
-			Application::PERMISSION_ALL => $this->assertManagePermission($isContext, $nodeType, $nodeId)
+			AppInfo::PERMISSION_READ => true, // this is guaranteed in the pre-test ^
+			AppInfo::PERMISSION_MANAGE => $this->assertManagePermission($isContext, $nodeType, $nodeId),
+			AppInfo::PERMISSION_OWNER => $this->assertOwnerPermission($isContext, $nodeType, $nodeId),
+			AppInfo::PERMISSION_CREATE => $this->assertCreatePermissions($nodeType, $nodeId),
+			AppInfo::PERMISSION_UPDATE => $this->assertUpdatePermissions($nodeType, $nodeId),
+			AppInfo::PERMISSION_DELETE => $this->assertDeletePermissions($nodeType, $nodeId),
+			AppInfo::PERMISSION_ALL => $this->assertManagePermission($isContext, $nodeType, $nodeId)
 				&& $this->assertCreatePermissions($nodeType, $nodeId)
 				&& $this->assertUpdatePermissions($nodeType, $nodeId)
 				&& $this->assertDeletePermissions($nodeType, $nodeId),
@@ -153,8 +153,8 @@ class PermissionMiddleware extends Middleware {
 	 */
 	private function assertUpdatePermissions(int $nodeType, int $nodeId): bool {
 		if (
-			($nodeType === Application::NODE_TYPE_TABLE && !$this->permissionsService->canUpdateRowsByTableId($nodeId, $this->userId))
-			|| ($nodeType === Application::NODE_TYPE_VIEW && !$this->permissionsService->canUpdateRowsByViewId($nodeId, $this->userId))
+			($nodeType === AppInfo::NODE_TYPE_TABLE && !$this->permissionsService->canUpdateRowsByTableId($nodeId, $this->userId))
+			|| ($nodeType === AppInfo::NODE_TYPE_VIEW && !$this->permissionsService->canUpdateRowsByViewId($nodeId, $this->userId))
 		) {
 			throw new PermissionError(sprintf('User %s cannot update rows on node %d (type %d)',
 				$this->userId, $nodeId, $nodeType
@@ -168,8 +168,8 @@ class PermissionMiddleware extends Middleware {
 	 */
 	private function assertDeletePermissions(int $nodeType, int $nodeId): bool {
 		if (
-			($nodeType === Application::NODE_TYPE_TABLE && !$this->permissionsService->canDeleteRowsByTableId($nodeId, $this->userId))
-			|| ($nodeType === Application::NODE_TYPE_VIEW && !$this->permissionsService->canDeleteRowsByViewId($nodeId, $this->userId))
+			($nodeType === AppInfo::NODE_TYPE_TABLE && !$this->permissionsService->canDeleteRowsByTableId($nodeId, $this->userId))
+			|| ($nodeType === AppInfo::NODE_TYPE_VIEW && !$this->permissionsService->canDeleteRowsByViewId($nodeId, $this->userId))
 		) {
 			throw new PermissionError(sprintf('User %s cannot delete rows on node %d (type %d)',
 				$this->userId, $nodeId, $nodeType

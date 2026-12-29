@@ -25,7 +25,7 @@ use OCP\Migration\IRepairStep;
  */
 class RemoveDeletedGroupsFromVisibility implements IRepairStep {
 	public const DONE_KEY = 'visibility_groups_cleaned';
-	private const TABLES = ['tables_contexts_menu_item', 'tables_contexts_page', 'tables_contexts_widget'];
+	private const TABLES = ['tables_applications_menu_item', 'tables_applications_page', 'tables_applications_widget'];
 
 	public function __construct(
 		private readonly IDBConnection $db,

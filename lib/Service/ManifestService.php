@@ -9,11 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\RowSleeveMapper;
@@ -51,12 +51,12 @@ class ManifestService {
 	];
 
 	public function __construct(
-		private ContextMapper $contextMapper,
+		private ApplicationMapper $contextMapper,
 		private TableMapper $tableMapper,
 		private ViewMapper $viewMapper,
 		private ColumnMapper $columnMapper,
 		private PermissionsService $permissionsService,
-		private ContextService $contextService,
+		private ApplicationService $contextService,
 		private MenuService $menuService,
 		private ManifestValidator $validator,
 		private RowService $rowService,
@@ -220,7 +220,7 @@ class ManifestService {
 			}
 		}
 		$uuidOf = [];
-		foreach (array_chunk(array_values(array_unique($targetIds)), Application::MAX_IN_PARAMETERS) as $chunk) {
+		foreach (array_chunk(array_values(array_unique($targetIds)), AppInfo::MAX_IN_PARAMETERS) as $chunk) {
 			foreach ($this->rowSleeveMapper->findMultiple($chunk) as $sleeve) {
 				$uuidOf[$sleeve->getId()] = $sleeve->getUuid();
 			}
@@ -273,12 +273,12 @@ class ManifestService {
 		$views = [];
 		foreach ($nodes as $node) {
 			try {
-				if ($node['node_type'] === Application::NODE_TYPE_TABLE) {
+				if ($node['node_type'] === AppInfo::NODE_TYPE_TABLE) {
 					$table = $this->tableMapper->find($node['node_id']);
 					if ($this->permissionsService->canReadTable($table, $userId)) {
 						$tables[$table->getId()] = $table;
 					}
-				} elseif ($node['node_type'] === Application::NODE_TYPE_VIEW) {
+				} elseif ($node['node_type'] === AppInfo::NODE_TYPE_VIEW) {
 					$view = $this->viewMapper->find($node['node_id']);
 					if ($this->permissionsService->canReadColumnsByViewId($view->getId(), $userId)) {
 						$views[$view->getId()] = $view;
@@ -418,10 +418,10 @@ class ManifestService {
 	 * @return ?array{type: string, table: string, view?: string}
 	 */
 	private function nodeRef(array $node, array $tables, array $views, array $tableSlugs): ?array {
-		if ($node['node_type'] === Application::NODE_TYPE_TABLE && isset($tables[$node['node_id']])) {
+		if ($node['node_type'] === AppInfo::NODE_TYPE_TABLE && isset($tables[$node['node_id']])) {
 			return ['type' => 'table', 'table' => $tableSlugs[$node['node_id']]];
 		}
-		if ($node['node_type'] === Application::NODE_TYPE_VIEW && isset($views[$node['node_id']])) {
+		if ($node['node_type'] === AppInfo::NODE_TYPE_VIEW && isset($views[$node['node_id']])) {
 			$view = $views[$node['node_id']];
 			return ['type' => 'view', 'table' => $tableSlugs[$view->getTableId()], 'view' => self::viewName($view)];
 		}
@@ -486,7 +486,7 @@ class ManifestService {
 	 * @param array<string, string> $pageSlugByName the exported slug of each page, by its stored slug
 	 * @return list<array<string, mixed>>
 	 */
-	private function exportMenu(Context $context, array $tables, array $views, array $tableSlugs, array $pageSlugByName): array {
+	private function exportMenu(Application $context, array $tables, array $views, array $tableSlugs, array $pageSlugByName): array {
 		$tableByUuid = [];
 		foreach ($tables as $id => $table) {
 			$tableByUuid[(string)$table->getUuid()] = $tableSlugs[$id];

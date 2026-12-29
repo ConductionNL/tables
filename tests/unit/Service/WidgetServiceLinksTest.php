@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Service\WidgetService;
@@ -32,7 +32,7 @@ class WidgetServiceLinksTest extends TestCase {
 		$mapper->method('findByPageIds')->with([1, 2], true)->willReturn([$toPage, $toTable, $text]);
 		$mapper->expects($this->once())->method('update')->with($toPage);
 
-		(new WidgetService($mapper, $this->createMock(ContextNodeRelationMapper::class), $this->createMock(IDBConnection::class)))
+		(new WidgetService($mapper, $this->createMock(ApplicationNodeRelationMapper::class), $this->createMock(IDBConnection::class)))
 			->removeLinksTo([1, 2], 'page', 'overview');
 
 		$this->assertSame(['label' => 'Open', 'link' => []], $toPage->getSettingsArray());
@@ -48,7 +48,7 @@ class WidgetServiceLinksTest extends TestCase {
 		$mapper->method('findByPageIds')->willReturn([$list]);
 		$mapper->expects($this->once())->method('update')->with($list);
 
-		(new WidgetService($mapper, $this->createMock(ContextNodeRelationMapper::class), $this->createMock(IDBConnection::class)))
+		(new WidgetService($mapper, $this->createMock(ApplicationNodeRelationMapper::class), $this->createMock(IDBConnection::class)))
 			->removeLinksTo([1], 'table', '3');
 
 		$this->assertSame(['heading' => 'Go to', 'items' => [

@@ -9,12 +9,12 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use InvalidArgumentException;
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\AuditLog\Operation;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelation;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
@@ -57,7 +57,7 @@ use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use Psr\Log\LoggerInterface;
 
-class ContextService {
+class ApplicationService {
 	/** The most pages a scheme import brings; the rest are skipped. */
 	public const MAX_SCHEME_PAGES = 50;
 
@@ -68,8 +68,8 @@ class ContextService {
 	private const NODE_AMBIGUOUS = 'matches more than one view here that the user can manage';
 
 	public function __construct(
-		private ContextMapper $contextMapper,
-		private ContextNodeRelationMapper $contextNodeRelMapper,
+		private ApplicationMapper $contextMapper,
+		private ApplicationNodeRelationMapper $contextNodeRelMapper,
 		private PageMapper $pageMapper,
 		private PageContentMapper $pageContentMapper,
 		private LoggerInterface $logger,
@@ -96,7 +96,7 @@ class ContextService {
 	use TTransactional;
 
 	/**
-	 * @return Context[]
+	 * @return Application[]
 	 * @throws Exception
 	 * @throws InternalError
 	 */
@@ -121,7 +121,7 @@ class ContextService {
 		foreach ($contexts as $context) {
 			$iconRelPath = 'material/' . $context->getIcon() . '.svg';
 			if (file_exists(__DIR__ . '/../../img/' . $iconRelPath)) {
-				$iconUrl = $this->urlGenerator->imagePath(Application::APP_ID, $iconRelPath);
+				$iconUrl = $this->urlGenerator->imagePath(AppInfo::APP_ID, $iconRelPath);
 			} else {
 				$iconUrl = $this->urlGenerator->imagePath('core', 'places/default-app-icon.svg');
 			}
@@ -129,7 +129,7 @@ class ContextService {
 			$contextUrl = $this->urlGenerator->linkToRoute('tables.page.context', ['contextId' => $context->getId()]);
 
 			$this->navigationManager->add([
-				'id' => Application::APP_ID . '_application_' . $context->getId(),
+				'id' => AppInfo::APP_ID . '_application_' . $context->getId(),
 				'name' => $context->getName(),
 				'href' => $contextUrl,
 				'icon' => $iconUrl,
@@ -144,7 +144,7 @@ class ContextService {
 	 * @throws InternalError
 	 * @throws NotFoundError
 	 */
-	public function findById(int $id, ?string $userId, bool $withAllPages = true): Context {
+	public function findById(int $id, ?string $userId, bool $withAllPages = true): Application {
 		if ($userId !== null && trim($userId) === '') {
 			$userId = null;
 		}
@@ -167,7 +167,7 @@ class ContextService {
 	 *
 	 * @throws Exception
 	 */
-	private function leaveOutHiddenPages(Context $context, string $userId): void {
+	private function leaveOutHiddenPages(Application $context, string $userId): void {
 		$limited = $this->pageMapper->findGroupsByContextId($context->getId());
 		if ($limited === []) {
 			return;
@@ -190,12 +190,12 @@ class ContextService {
 	 * @param ?string $slug unique on the instance; application_{id} when null
 	 * @throws Exception|PermissionError|InvalidArgumentException|BadRequestError
 	 */
-	public function create(string $name, string $iconName, string $description, array $nodes, string $ownerId, int $ownerType, ?string $slug = null): Context {
+	public function create(string $name, string $iconName, string $description, array $nodes, string $ownerId, int $ownerType, ?string $slug = null): Application {
 		if ($slug !== null) {
 			$this->assertApplicationSlugValid($slug);
 		}
 
-		$context = new Context();
+		$context = new Application();
 		$context->setName(trim($name));
 		$context->setIcon(trim($iconName));
 		$context->setDescription(trim($description));
@@ -237,7 +237,7 @@ class ContextService {
 	 * @throws DoesNotExistException
 	 * @throws PermissionError|MultipleObjectsReturnedException|BadRequestError
 	 */
-	public function update(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug = null, bool $slugsFromScheme = false): Context {
+	public function update(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug = null, bool $slugsFromScheme = false): Application {
 		return $this->updateAndLog($contextId, $userId, $name, $iconName, $description, $nodes, $slug, $slugsFromScheme);
 	}
 
@@ -246,7 +246,7 @@ class ContextService {
 	 * @param bool $slugsFromScheme whether a new node whose slug cannot be used gets the default slug, instead of the update being refused
 	 * @throws Exception|PermissionError|NotFoundError|BadRequestError
 	 */
-	private function updateAndLog(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug, bool $slugsFromScheme): Context {
+	private function updateAndLog(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug, bool $slugsFromScheme): Application {
 		// a refused or failing request changes nothing
 		[$context, $changes] = $this->atomic(fn (): array => $this->updateInTransaction($contextId, $userId, $name, $iconName, $description, $nodes, $slug, $slugsFromScheme), $this->dbc);
 		$this->auditLogService->log(Operation::ContextUpdated, 'Tables application with ID %s was updated', ['contextId' => $contextId] + $changes);
@@ -254,7 +254,7 @@ class ContextService {
 	}
 
 	/**
-	 * @return array{Context, array{addedNodes: list<array{nodeType: int, nodeId: int, permissions: int}>, removedNodes: list<array{nodeType: int, nodeId: int}>, updatedNodes: list<array{nodeType: int, nodeId: int, previousPermissions: int, permissions: int}>}} the saved application and what changed, for the audit log
+	 * @return array{Application, array{addedNodes: list<array{nodeType: int, nodeId: int, permissions: int}>, removedNodes: list<array{nodeType: int, nodeId: int}>, updatedNodes: list<array{nodeType: int, nodeId: int, previousPermissions: int, permissions: int}>}} the saved application and what changed, for the audit log
 	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}>|null $nodes
 	 * @throws Exception|PermissionError|NotFoundError|BadRequestError
 	 */
@@ -344,7 +344,7 @@ class ContextService {
 			// removals go first, so their slugs are free for the nodes that are added
 			foreach ($nodesBeingRemoved as $node) {
 				$removedNodes[] = ['nodeType' => (int)$node['node_type'], 'nodeId' => (int)$node['node_id']];
-				/** @var ContextNodeRelation $removedNode */
+				/** @var ApplicationNodeRelation $removedNode */
 				/** @var PageContent[] $removedContents */
 				[$removedNode, $removedContents] = $this->removeNodeFromContextAndPages($node['id']);
 				foreach ($removedContents as $removedContent) {
@@ -361,10 +361,10 @@ class ContextService {
 			foreach ($nodesBeingAdded as $key => $node) {
 				$nodeType = (int)($node['type']);
 				$nodeId = (int)($node['id']);
-				$permissions = (int)($node['permissions'] ?? Application::PERMISSION_READ);
+				$permissions = (int)($node['permissions'] ?? AppInfo::PERMISSION_READ);
 				$addedNodes[] = ['nodeType' => $nodeType, 'nodeId' => $nodeId, 'permissions' => $permissions];
 
-				/** @var ContextNodeRelation $addedNode */
+				/** @var ApplicationNodeRelation $addedNode */
 				/** @var PageContent $updatedContent */
 				[$addedNode, $updatedContent] = $this->addNodeToContextAndStartpage(
 					$contextId,
@@ -556,7 +556,7 @@ class ContextService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function delete(int $contextId, string $userId): Context {
+	public function delete(int $contextId, string $userId): Application {
 		$context = $this->contextMapper->findById($contextId, $userId);
 
 		$this->atomic(function () use ($context): void {
@@ -611,12 +611,12 @@ class ContextService {
 	 * @throws Exception
 	 * @throws BadRequestError
 	 */
-	public function transfer(int $contextId, string $newOwnerId, int $newOwnerType): Context {
+	public function transfer(int $contextId, string $newOwnerId, int $newOwnerType): Application {
 		$context = $this->contextMapper->findById($contextId);
 
 		// the owner type check can be dropped as soon as NC 29 is the lowest supported version,
 		// as the int range as defined in the Controller will be enforced by the Http/Dispatcher.
-		if ($newOwnerType !== Application::OWNER_TYPE_USER) {
+		if ($newOwnerType !== AppInfo::OWNER_TYPE_USER) {
 			throw new BadRequestError('Unsupported owner type');
 		}
 
@@ -653,7 +653,7 @@ class ContextService {
 	 * @throws DoesNotExistException
 	 * @throws Exception
 	 */
-	public function addNodeToContextById(int $contextId, int $nodeId, int $nodeType, int $permissions, ?string $userId, ?string $slug = null, array $reservedSlugs = [], ?array $takenSlugs = null): ContextNodeRelation {
+	public function addNodeToContextById(int $contextId, int $nodeId, int $nodeType, int $permissions, ?string $userId, ?string $slug = null, array $reservedSlugs = [], ?array $takenSlugs = null): ApplicationNodeRelation {
 		$context = $this->contextMapper->findById($contextId, $userId, false);
 		return $this->addNodeToContext($context, $nodeId, $nodeType, $permissions, $slug, $reservedSlugs, $takenSlugs);
 	}
@@ -661,7 +661,7 @@ class ContextService {
 	/**
 	 * @throws Exception
 	 */
-	public function removeNodeFromContext(ContextNodeRelation $nodeRelation): ContextNodeRelation {
+	public function removeNodeFromContext(ApplicationNodeRelation $nodeRelation): ApplicationNodeRelation {
 		return $this->contextNodeRelMapper->delete($nodeRelation);
 	}
 
@@ -670,7 +670,7 @@ class ContextService {
 	 * @throws MultipleObjectsReturnedException
 	 * @throws Exception
 	 */
-	public function removeNodeFromContextById(int $nodeRelationId): ContextNodeRelation {
+	public function removeNodeFromContextById(int $nodeRelationId): ApplicationNodeRelation {
 		$nodeRelation = $this->contextNodeRelMapper->findById($nodeRelationId);
 		return $this->contextNodeRelMapper->delete($nodeRelation);
 	}
@@ -715,7 +715,7 @@ class ContextService {
 	 * @throws Exception
 	 */
 	private function removeLinksToNode(array $contextIds, int $nodeId, int $nodeType): void {
-		$kind = $nodeType === Application::NODE_TYPE_TABLE ? 'table' : 'view';
+		$kind = $nodeType === AppInfo::NODE_TYPE_TABLE ? 'table' : 'view';
 		foreach (array_unique($contextIds) as $contextId) {
 			$pageIds = $this->pageMapper->getPageIdsForContext($contextId);
 			if ($pageIds !== []) {
@@ -748,7 +748,7 @@ class ContextService {
 	 * @throws Exception
 	 * @throws BadRequestError
 	 */
-	public function addNodeToContext(Context $context, int $nodeId, int $nodeType, int $permissions, ?string $slug = null, array $reservedSlugs = [], ?array $takenSlugs = null): ContextNodeRelation {
+	public function addNodeToContext(Application $context, int $nodeId, int $nodeType, int $permissions, ?string $slug = null, array $reservedSlugs = [], ?array $takenSlugs = null): ApplicationNodeRelation {
 		$takenSlugs ??= $this->contextNodeRelMapper->findSlugsByContextId($context->getId());
 		if ($slug === null) {
 			$slug = self::uniqueSlug(self::defaultNodeSlug($nodeType, $nodeId), $takenSlugs + $reservedSlugs);
@@ -756,7 +756,7 @@ class ContextService {
 			$this->assertNodeSlugAvailable($slug, $takenSlugs);
 		}
 
-		$contextNodeRel = new ContextNodeRelation();
+		$contextNodeRel = new ApplicationNodeRelation();
 		$contextNodeRel->setContextId($context->getId());
 		$contextNodeRel->setNodeId($nodeId);
 		$contextNodeRel->setNodeType($nodeType);
@@ -770,7 +770,7 @@ class ContextService {
 		}
 	}
 
-	public function addNodeRelToPage(ContextNodeRelation $nodeRel, ?int $order = null, ?int $pageId = null): PageContent {
+	public function addNodeRelToPage(ApplicationNodeRelation $nodeRel, ?int $order = null, ?int $pageId = null): PageContent {
 		if ($pageId === null) {
 			// when no page is given, find the startpage to add it to
 			$context = $this->contextMapper->findById($nodeRel->getContextId(), null, false);
@@ -836,7 +836,7 @@ class ContextService {
 	 * @throws Exception
 	 * @throws BadRequestError when another application has the slug
 	 */
-	protected function insertContext(Context $context, ?string $slug): void {
+	protected function insertContext(Application $context, ?string $slug): void {
 		if ($slug !== null) {
 			$context->setSlug($slug);
 			try {
@@ -849,7 +849,7 @@ class ContextService {
 
 		$context->setSlug('_' . bin2hex(random_bytes(16)));
 		$this->contextMapper->insert($context);
-		$context->setSlug(Context::DEFAULT_SLUG_PREFIX . $context->getId());
+		$context->setSlug(Application::DEFAULT_SLUG_PREFIX . $context->getId());
 		$this->contextMapper->update($context);
 	}
 
@@ -870,7 +870,7 @@ class ContextService {
 	 */
 	private function assertApplicationSlugValid(string $slug): void {
 		$this->assertSlugValid($slug);
-		if (Context::isDefaultSlug($slug)) {
+		if (Application::isDefaultSlug($slug)) {
 			throw new BadRequestError('Slug must not have the form application_<number>, which is reserved for automatic slugs.');
 		}
 	}
@@ -880,7 +880,7 @@ class ContextService {
 	 */
 	private function assertNodeSlugValid(string $slug): void {
 		$this->assertSlugValid($slug);
-		if (ContextNodeRelation::isDefaultSlug($slug)) {
+		if (ApplicationNodeRelation::isDefaultSlug($slug)) {
 			throw new BadRequestError('Slug must not have the form table_<number> or view_<number>, which is reserved for automatic slugs.');
 		}
 	}
@@ -908,9 +908,9 @@ class ContextService {
 	}
 
 	public static function defaultNodeSlug(int $nodeType, int $nodeId): string {
-		return ($nodeType === Application::NODE_TYPE_VIEW
-			? ContextNodeRelation::DEFAULT_VIEW_SLUG_PREFIX
-			: ContextNodeRelation::DEFAULT_TABLE_SLUG_PREFIX) . $nodeId;
+		return ($nodeType === AppInfo::NODE_TYPE_VIEW
+			? ApplicationNodeRelation::DEFAULT_VIEW_SLUG_PREFIX
+			: ApplicationNodeRelation::DEFAULT_TABLE_SLUG_PREFIX) . $nodeId;
 	}
 
 	/**
@@ -943,7 +943,7 @@ class ContextService {
 	}
 
 	private static function isAvailableForNode(string $slug): bool {
-		return TechnicalNameValidator::isValid($slug) && !ContextNodeRelation::isDefaultSlug($slug);
+		return TechnicalNameValidator::isValid($slug) && !ApplicationNodeRelation::isDefaultSlug($slug);
 	}
 
 	/**
@@ -954,11 +954,11 @@ class ContextService {
 	 * @throws Exception
 	 */
 	private function importableApplicationSlug(mixed $requested): ?string {
-		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || Context::isDefaultSlug($requested)) {
+		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || Application::isDefaultSlug($requested)) {
 			return null;
 		}
 		$slug = self::uniqueSlug($requested, $this->contextMapper->findSlugsWithBase($requested));
-		if (!TechnicalNameValidator::isValid($slug) || Context::isDefaultSlug($slug)) {
+		if (!TechnicalNameValidator::isValid($slug) || Application::isDefaultSlug($slug)) {
 			return null;
 		}
 		return $slug;
@@ -976,7 +976,7 @@ class ContextService {
 		return $requested;
 	}
 
-	protected function insertPage(Context $context): void {
+	protected function insertPage(Application $context): void {
 		$page = new Page();
 		$page->setContextId($context->getId());
 		$page->setPageType(Page::TYPE_STARTPAGE);
@@ -1011,10 +1011,10 @@ class ContextService {
 	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
 	 * @throws PermissionError|InvalidArgumentException|BadRequestError
 	 */
-	protected function insertNodesFromArray(Context $context, array $nodes): void {
+	protected function insertNodesFromArray(Application $context, array $nodes): void {
 		$addedNodes = [];
 
-		$userId = $context->getOwnerType() === Application::OWNER_TYPE_USER ? $context->getOwnerId() : null;
+		$userId = $context->getOwnerType() === AppInfo::OWNER_TYPE_USER ? $context->getOwnerId() : null;
 		$requestedSlugs = self::requestedSlugs($nodes);
 		$takenSlugs = $this->contextNodeRelMapper->findSlugsByContextId($context->getId());
 		foreach ($nodes as $node) {
@@ -1025,12 +1025,12 @@ class ContextService {
 				if (!$this->permissionsService->canManageNodeById($nodeType, $nodeId, $userId)) {
 					throw new PermissionError(sprintf('Owner cannot manage node %d (type %d)', $nodeId, $nodeType));
 				}
-				$contextNodeRel = $this->addNodeToContext($context, $nodeId, $nodeType, $node['permissions'] ?? Application::PERMISSION_READ, $node['slug'] ?? null, $requestedSlugs, $takenSlugs);
+				$contextNodeRel = $this->addNodeToContext($context, $nodeId, $nodeType, $node['permissions'] ?? AppInfo::PERMISSION_READ, $node['slug'] ?? null, $requestedSlugs, $takenSlugs);
 				$takenSlugs[$contextNodeRel->getSlug()] = true;
 				$addedNodes[] = $contextNodeRel->jsonSerialize();
 			} catch (Exception $e) {
 				$this->logger->warning('Could not add node {ntype}/{nid} to context {cid}, skipping.', [
-					'app' => Application::APP_ID,
+					'app' => AppInfo::APP_ID,
 					'ntype' => $node['type'],
 					'nid' => $node['id'],
 					'permissions' => $node['permissions'] ?? '',
@@ -1100,13 +1100,13 @@ class ContextService {
 	 *
 	 * @throws \Exception
 	 */
-	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = [], array $columnIds = []): Context {
+	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = [], array $columnIds = []): Application {
 		$nodes = [];
 		foreach (is_array($context['nodes'] ?? null) ? $context['nodes'] : [] as $nodeArr) {
 			$node = is_array($nodeArr) ? self::importedNode($nodeArr, $tableIds, $viewIds) : null;
 			if ($node === null) {
 				$this->logger->info('Leaving a node out of an imported application: its table or view was not imported.', [
-					'app' => Application::APP_ID,
+					'app' => AppInfo::APP_ID,
 					'node' => $nodeArr,
 				]);
 				continue;
@@ -1115,7 +1115,7 @@ class ContextService {
 			$nodes[] = $node;
 		}
 
-		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids, $tableIds, $viewIds, $columnIds), $this->dbc);
+		return $this->atomic(fn (): Application => $this->insertImportedContext($context, $ownerId, $nodes, $uuids, $tableIds, $viewIds, $columnIds), $this->dbc);
 	}
 
 	/**
@@ -1129,19 +1129,19 @@ class ContextService {
 	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
 	 * @throws Exception
 	 */
-	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids, array $tableIds = [], array $viewIds = [], array $columnIds = []): Context {
-		$newContext = new Context();
+	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids, array $tableIds = [], array $viewIds = [], array $columnIds = []): Application {
+		$newContext = new Application();
 		$newContext->setName($context['name'] ?? '');
 		$newContext->setIcon($context['iconName'] ?? '');
 		$newContext->setDescription($context['description'] ?? '');
 		$newContext->setOwnerId($ownerId);
-		$newContext->setOwnerType(Application::OWNER_TYPE_USER);
+		$newContext->setOwnerType(AppInfo::OWNER_TYPE_USER);
 		$this->insertContext($newContext, $this->importableApplicationSlug($context['slug'] ?? null));
 		if (isset($context['settings'])) {
 			try {
 				$this->contextSettingsService->restore($newContext->getId(), $context['settings'], $ownerId);
 			} catch (BadRequestError $e) {
-				$this->logger->warning('Leaving the settings out of an imported application: ' . $e->getMessage(), ['app' => Application::APP_ID]);
+				$this->logger->warning('Leaving the settings out of an imported application: ' . $e->getMessage(), ['app' => AppInfo::APP_ID]);
 			}
 		}
 
@@ -1175,7 +1175,7 @@ class ContextService {
 				// a detail page stays bound to its table when that table came along
 				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
 				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
-				$page->setNodeRelId($bound !== null && $bound->getNodeType() === Application::NODE_TYPE_TABLE ? $bound->getId() : null);
+				$page->setNodeRelId($bound !== null && $bound->getNodeType() === AppInfo::NODE_TYPE_TABLE ? $bound->getId() : null);
 				$page->setSidebarList(PageSidebar::forImport($pageArr['sidebar'] ?? null, $columnIds));
 			}
 			if ($slugs[$pageKey] === null) {
@@ -1256,7 +1256,7 @@ class ContextService {
 	 * A start page for an imported application that came without one, holding all of its
 	 * tables and views. It is named `dashboard` unless an imported page took that name.
 	 *
-	 * @param list<ContextNodeRelation> $nodeRelations
+	 * @param list<ApplicationNodeRelation> $nodeRelations
 	 * @return int the id of the start page
 	 * @throws Exception
 	 */
@@ -1307,8 +1307,8 @@ class ContextService {
 			return null;
 		}
 		$nodeId = match ($nodeType) {
-			Application::NODE_TYPE_TABLE => $tableIds[$oldNodeId] ?? null,
-			Application::NODE_TYPE_VIEW => $viewIds[$oldNodeId] ?? null,
+			AppInfo::NODE_TYPE_TABLE => $tableIds[$oldNodeId] ?? null,
+			AppInfo::NODE_TYPE_VIEW => $viewIds[$oldNodeId] ?? null,
 			default => null,
 		};
 		if ($nodeId === null) {
@@ -1331,7 +1331,7 @@ class ContextService {
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids
 	 */
 	private static function importedNodeRelId(array $relIdsByNode, array $uuids, string $kind, string $uuid): ?int {
-		$nodeType = $kind === 'table' ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW;
+		$nodeType = $kind === 'table' ? AppInfo::NODE_TYPE_TABLE : AppInfo::NODE_TYPE_VIEW;
 		foreach ($uuids[$kind][$uuid] ?? [] as $nodeId) {
 			if (isset($relIdsByNode[$nodeType][$nodeId])) {
 				return $relIdsByNode[$nodeType][$nodeId];
@@ -1352,11 +1352,11 @@ class ContextService {
 	/**
 	 * The node relation of an application for a table or view (by kind, `table` or `view`) and id.
 	 */
-	private function nodeRelId(Context $context, string $kind, ?int $nodeId): ?int {
+	private function nodeRelId(Application $context, string $kind, ?int $nodeId): ?int {
 		if ($nodeId === null) {
 			return null;
 		}
-		$nodeType = $kind === 'table' ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW;
+		$nodeType = $kind === 'table' ? AppInfo::NODE_TYPE_TABLE : AppInfo::NODE_TYPE_VIEW;
 		foreach ($context->getNodes() ?? [] as $relId => $relation) {
 			if ($relation['node_type'] === $nodeType && $relation['node_id'] === $nodeId) {
 				return (int)$relId;
@@ -1377,7 +1377,7 @@ class ContextService {
 	 * @throws BadRequestError when the scheme has more than MAX_SCHEME_NODES nodes
 	 * @throws Exception
 	 */
-	private function resolveSchemeNodes(Context $context, array $nodes, array $addTables, string $userId): array {
+	private function resolveSchemeNodes(Application $context, array $nodes, array $addTables, string $userId): array {
 		if (count($nodes) > self::MAX_SCHEME_NODES) {
 			throw new BadRequestError('A scheme has at most ' . self::MAX_SCHEME_NODES . ' nodes.');
 		}
@@ -1400,8 +1400,8 @@ class ContextService {
 		$unresolved = [];
 		foreach ($nodes as $index => $node) {
 			$kind = match (is_array($node) ? $node['node_type'] ?? null : null) {
-				Application::NODE_TYPE_TABLE => 'table',
-				Application::NODE_TYPE_VIEW => 'view',
+				AppInfo::NODE_TYPE_TABLE => 'table',
+				AppInfo::NODE_TYPE_VIEW => 'view',
 				default => null,
 			};
 			$uuid = is_array($node) && is_string($node['node_uuid'] ?? null) ? $node['node_uuid'] : null;
@@ -1430,7 +1430,7 @@ class ContextService {
 
 		$resolved = [];
 		foreach ($valid as $index => [$kind, $uuid]) {
-			$type = $kind === 'table' ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW;
+			$type = $kind === 'table' ? AppInfo::NODE_TYPE_TABLE : AppInfo::NODE_TYPE_VIEW;
 			$id = null;
 			if (!isset($added[$kind][$uuid])) {
 				$found = $candidates[$kind][$uuid] ?? [];
@@ -1499,7 +1499,7 @@ class ContextService {
 	 * @return array<int, array<string, mixed>>
 	 * @throws Exception
 	 */
-	public function getPagesWithWidgets(Context $context): array {
+	public function getPagesWithWidgets(Application $context): array {
 		$pages = $context->getPages() ?? [];
 		$widgets = $this->widgetService->findByPageIds(array_keys($pages));
 		foreach ($pages as $pageId => $page) {
@@ -1511,7 +1511,7 @@ class ContextService {
 	/**
 	 * Gives every page of the applications its widgets, with one query for all of them.
 	 *
-	 * @param Context[] $contexts
+	 * @param Application[] $contexts
 	 * @throws Exception
 	 */
 	public function addWidgetsToPages(array $contexts): void {
@@ -1538,7 +1538,7 @@ class ContextService {
 	 * come along loses its target, so a widget that needs one is skipped with the reason.
 	 *
 	 * @param list<mixed> $widgets
-	 * @param array<array-key, ContextNodeRelation> $nodeRelMap new node relations by exported id
+	 * @param array<array-key, ApplicationNodeRelation> $nodeRelMap new node relations by exported id
 	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
 	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
 	 * @throws Exception
@@ -1632,7 +1632,7 @@ class ContextService {
 			if ($link['kind'] !== 'table' && $link['kind'] !== 'view') {
 				return $link;
 			}
-			$key = ($link['kind'] === 'table' ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW) . ':' . ($uuids[$link['kind'] . ':' . $link['target']] ?? '');
+			$key = ($link['kind'] === 'table' ? AppInfo::NODE_TYPE_TABLE : AppInfo::NODE_TYPE_VIEW) . ':' . ($uuids[$link['kind'] . ':' . $link['target']] ?? '');
 			if (!array_key_exists($key, $nodes)) {
 				return [];
 			}
@@ -1744,11 +1744,11 @@ class ContextService {
 	 */
 	private function importedNodePermissions(mixed $permissions): int {
 		if ($permissions === null) {
-			return Application::PERMISSION_READ;
+			return AppInfo::PERMISSION_READ;
 		}
 		if (!is_numeric($permissions) || (int)$permissions <= 0) {
 			$this->logger->warning('An imported application node has the permissions ' . json_encode($permissions) . ', it gets read permissions instead.');
-			return Application::PERMISSION_READ;
+			return AppInfo::PERMISSION_READ;
 		}
 		return (int)$permissions;
 	}
@@ -1793,7 +1793,7 @@ class ContextService {
 		$tables = [];
 
 		foreach ($nodes as &$node) {
-			if ($node['node_type'] === Application::NODE_TYPE_TABLE) {
+			if ($node['node_type'] === AppInfo::NODE_TYPE_TABLE) {
 				try {
 					$table = $tableService->find($node['node_id']);
 					$tableScheme = $tableService->getScheme($node['node_id'], $userId)->jsonSerialize();
@@ -1804,7 +1804,7 @@ class ContextService {
 					$this->logger->error('Failed to enhance context scheme for table node: ' . $e->getMessage(), ['exception' => $e]);
 				}
 			}
-			if ($node['node_type'] === Application::NODE_TYPE_VIEW) {
+			if ($node['node_type'] === AppInfo::NODE_TYPE_VIEW) {
 				try {
 					$view = $viewService->find($node['node_id']);
 					$node['node_uuid'] = $view->getUuid();
@@ -1847,7 +1847,7 @@ class ContextService {
 		$uuids = [];
 		foreach ($nodes as $node) {
 			if (isset($node['node_uuid'])) {
-				$kind = $node['node_type'] === Application::NODE_TYPE_TABLE ? 'table' : 'view';
+				$kind = $node['node_type'] === AppInfo::NODE_TYPE_TABLE ? 'table' : 'view';
 				$targets[$node['id']] = ['targetType' => $kind, 'targetUuid' => $node['node_uuid']];
 				$uuids[$kind . ':' . $node['node_id']] = $node['node_uuid'];
 			}
@@ -2054,11 +2054,11 @@ class ContextService {
 		foreach ($schemeNodes as $node) {
 			$nodeType = is_array($node) ? ($node['node_type'] ?? null) : null;
 			$uuid = is_array($node) ? ($node['node_uuid'] ?? null) : null;
-			if (($nodeType !== Application::NODE_TYPE_TABLE && $nodeType !== Application::NODE_TYPE_VIEW) || !is_string($uuid)) {
+			if (($nodeType !== AppInfo::NODE_TYPE_TABLE && $nodeType !== AppInfo::NODE_TYPE_VIEW) || !is_string($uuid)) {
 				continue;
 			}
 			$wanted[$nodeType . ':' . $uuid] = [$nodeType, $uuid];
-			$table = $nodeType === Application::NODE_TYPE_VIEW ? ($localTables[$tableUuidOfView[$uuid] ?? ''] ?? null) : null;
+			$table = $nodeType === AppInfo::NODE_TYPE_VIEW ? ($localTables[$tableUuidOfView[$uuid] ?? ''] ?? null) : null;
 			if ($table !== null && !isset($current[$nodeType . ':' . $uuid])) {
 				$lookUp[$table->getId()][$uuid] = true;
 			}
@@ -2077,7 +2077,7 @@ class ContextService {
 				$nodes[$key] = $current[$key];
 				continue;
 			}
-			if ($nodeType === Application::NODE_TYPE_TABLE) {
+			if ($nodeType === AppInfo::NODE_TYPE_TABLE) {
 				$id = isset($localTables[$uuid]) ? $localTables[$uuid]->getId() : null;
 				$added = $id === null && isset($schemeTableUuids[$uuid]);
 			} else {
@@ -2115,7 +2115,7 @@ class ContextService {
 	 * @param array<string, ?int> $nodes the nodes of the application after the import, by node type and uuid (`<type>:<uuid>`), with their id when it is known
 	 * @return array{pages: list<array{entry: array<array-key, mixed>, exportedSlug: ?string, pageId: ?int, pageType: string, binding: ?array{0: int, 1: ?int}, slug: ?string, title: ?string, currentTitle: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, unlinkedWidgetCount: int}>, skipped: list<array{pageIndex: int, page: mixed, widgetIndex: ?int, widget: mixed, reason: string}>}
 	 */
-	private function resolveSchemePages(Context $context, array $schemePages, array $nodes): array {
+	private function resolveSchemePages(Application $context, array $schemePages, array $nodes): array {
 		$startPageId = null;
 		$pageIdsByName = [];
 		$takenNames = [];
@@ -2160,12 +2160,12 @@ class ContextService {
 			$binding = null;
 			if ($pageType === Page::TYPE_DETAIL) {
 				$targetUuid = $pageArr['targetUuid'] ?? null;
-				$tableKey = Application::NODE_TYPE_TABLE . ':' . (is_string($targetUuid) ? $targetUuid : '');
+				$tableKey = AppInfo::NODE_TYPE_TABLE . ':' . (is_string($targetUuid) ? $targetUuid : '');
 				if (($pageArr['targetType'] ?? null) !== 'table' || !is_string($targetUuid) || !array_key_exists($tableKey, $nodes)) {
 					$skip($pageIndex, $pageArr, 'the table of a detail page is not in the application');
 					continue;
 				}
-				$binding = [Application::NODE_TYPE_TABLE, $nodes[$tableKey]];
+				$binding = [AppInfo::NODE_TYPE_TABLE, $nodes[$tableKey]];
 			}
 			$name = $pageArr['slug'] ?? null;
 			$name = is_string($name) && TechnicalNameValidator::isValid($name) && !isset($usedNames[$name]) ? $name : null;
@@ -2209,7 +2209,7 @@ class ContextService {
 				if ($source !== null) {
 					$targetType = is_array($source) ? ($source['targetType'] ?? null) : null;
 					$targetUuid = is_array($source) ? ($source['targetUuid'] ?? null) : null;
-					$nodeType = $targetType === 'table' ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW;
+					$nodeType = $targetType === 'table' ? AppInfo::NODE_TYPE_TABLE : AppInfo::NODE_TYPE_VIEW;
 					if (($targetType === 'table' || $targetType === 'view') && is_string($targetUuid) && array_key_exists($nodeType . ':' . $targetUuid, $nodes)) {
 						$node = [$nodeType, $nodes[$nodeType . ':' . $targetUuid]];
 					} else {
@@ -2248,14 +2248,14 @@ class ContextService {
 	 * {@see PageService}, the import raises the version of every page it updates, so a save
 	 * based on the version from before the import is refused.
 	 *
-	 * @param Context $context the application, loaded after its nodes were imported
+	 * @param Application $context the application, loaded after its nodes were imported
 	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, binding: ?array{0: int, 1: ?int}, slug: ?string, title: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, ...}> $pages
 	 * @param array<int, int> $columnIdMap imported column ids by the id the scheme names them with
 	 * @return list<int> ids of the pages, in the order of `$pages`
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
-	private function importSchemePages(Context $context, array $pages, array $columnIdMap = []): array {
+	private function importSchemePages(Application $context, array $pages, array $columnIdMap = []): array {
 		$relIds = [];
 		foreach ($context->getNodes() ?? [] as $relId => $node) {
 			$relIds[sprintf('t%di%d', $node['node_type'], $node['node_id'])] = (int)$relId;
@@ -2361,13 +2361,13 @@ class ContextService {
 	 * @param array<int, int> $columnIdMap imported column ids by exported id
 	 * @throws Exception
 	 */
-	private function importSchemeSidebar(Page $page, Context $context, array $resolved, ?int $boundRelId, array $columnIdMap): void {
+	private function importSchemeSidebar(Page $page, Application $context, array $resolved, ?int $boundRelId, array $columnIdMap): void {
 		if ($resolved['pageType'] !== Page::TYPE_DETAIL || !array_key_exists('sidebar', $resolved['entry'] ?? [])) {
 			return;
 		}
 		$node = $boundRelId !== null ? ($context->getNodes()[$boundRelId] ?? null) : null;
 		$tableColumns = [];
-		if ($node !== null && $node['node_type'] === Application::NODE_TYPE_TABLE) {
+		if ($node !== null && $node['node_type'] === AppInfo::NODE_TYPE_TABLE) {
 			foreach (\OCP\Server::get(ColumnMapper::class)->findAllByTable((int)$node['node_id']) as $column) {
 				$tableColumns[$column->getId()] = $column->getId();
 			}
@@ -2387,7 +2387,7 @@ class ContextService {
 	 * @param list<mixed>|null $menu the menu of the scheme, see {@see MenuService::readExported()}; null leaves the menu alone
 	 * @param array<array-key, array<array-key, mixed>>|null $pages the pages of the scheme, see {@see self::resolveSchemePages()}; null leaves the pages alone
 	 *
-	 * @return array{context: Context, menuSkipped: list<array{index: int, title: ?string, reason: string}>} the application and the menu items the import skipped
+	 * @return array{context: Application, menuSkipped: list<array{index: int, title: ?string, reason: string}>} the application and the menu items the import skipped
 	 *
 	 * @throws BadRequestError
 	 * @throws ContainerExceptionInterface
@@ -2531,7 +2531,7 @@ class ContextService {
 			$menuSkipped = $this->menuService->import(
 				$withNodes,
 				$menu,
-				fn (string $kind, string $uuid): ?int => $this->nodeRelId($withNodes, $kind, $nodeIds[($kind === 'table' ? Application::NODE_TYPE_TABLE : Application::NODE_TYPE_VIEW) . ':' . $uuid] ?? null),
+				fn (string $kind, string $uuid): ?int => $this->nodeRelId($withNodes, $kind, $nodeIds[($kind === 'table' ? AppInfo::NODE_TYPE_TABLE : AppInfo::NODE_TYPE_VIEW) . ':' . $uuid] ?? null),
 				static fn (string $slug): ?int => MenuService::addedPagePosition($slug) !== null
 					? ($importedPageIds[MenuService::addedPagePosition($slug)] ?? null)
 					: ($pageIds[$slug] ?? $schemePageIds[$slug] ?? null),

@@ -22,9 +22,9 @@ use Override;
  * Lets a page of an application be limited to groups: a JSON list of group ids in a text column, NULL
  * for everyone, so existing pages need no backfill.
  */
-#[AddColumn(table: 'tables_contexts_page', name: 'visible_groups', type: ColumnType::TEXT, description: 'groups that see the page as a JSON list, NULL for everyone')]
+#[AddColumn(table: 'tables_applications_page', name: 'visible_groups', type: ColumnType::TEXT, description: 'groups that see the page as a JSON list, NULL for everyone')]
 class Version3000Date20261219010000 extends SimpleMigrationStep {
-	private const TABLE = 'tables_contexts_page';
+	private const TABLE = 'tables_applications_page';
 	private const COLUMN = 'visible_groups';
 
 	#[Override]

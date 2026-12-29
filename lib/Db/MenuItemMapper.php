@@ -20,7 +20,7 @@ use OCP\IDBConnection;
 class MenuItemMapper extends QBMapper {
 	private const DB_CHUNK_SIZE = 1_000;
 
-	protected string $table = 'tables_contexts_menu_item';
+	protected string $table = 'tables_applications_menu_item';
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, MenuItem::class);
@@ -63,7 +63,7 @@ class MenuItemMapper extends QBMapper {
 	public function findPageGroups(int $contextId): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id', 'visible_groups')
-			->from('tables_contexts_page')
+			->from('tables_applications_page')
 			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->isNotNull('visible_groups'));
 		$groups = [];

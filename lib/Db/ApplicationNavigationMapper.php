@@ -8,19 +8,19 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCP\AppFramework\Db\Entity;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
-/** @template-extends QBMapper<ContextNavigation> */
-class ContextNavigationMapper extends QBMapper {
-	protected string $table = 'tables_contexts_navigation';
+/** @template-extends QBMapper<ApplicationNavigation> */
+class ApplicationNavigationMapper extends QBMapper {
+	protected string $table = 'tables_applications_navigation';
 
 	public function __construct(IDBConnection $db) {
-		parent::__construct($db, $this->table, ContextNavigation::class);
+		parent::__construct($db, $this->table, ApplicationNavigation::class);
 	}
 
 	/**
@@ -41,7 +41,7 @@ class ContextNavigationMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->table)
 			->where($qb->expr()->in('share_id', $qb->createParameter('shareIds')));
-		foreach (array_chunk($shareIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+		foreach (array_chunk($shareIds, AppInfo::MAX_IN_PARAMETERS) as $chunk) {
 			$qb->setParameter('shareIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$qb->executeStatement();
 		}
@@ -73,8 +73,8 @@ class ContextNavigationMapper extends QBMapper {
 	/**
 	 * @throws Exception
 	 */
-	public function setDisplayModeByShareId(int $shareId, int $displayMode, string $userId): ContextNavigation {
-		$entity = new ContextNavigation();
+	public function setDisplayModeByShareId(int $shareId, int $displayMode, string $userId): ApplicationNavigation {
+		$entity = new ApplicationNavigation();
 		$entity->setShareId($shareId);
 		$entity->setDisplayMode($displayMode);
 		$entity->setUserId($userId);
@@ -109,8 +109,8 @@ class ContextNavigationMapper extends QBMapper {
 
 	// we have to overwrite QBMapper`s update() because we do not have
 	// an id column in this table. Sad.
-	public function update(Entity $entity): ContextNavigation {
-		if (!$entity instanceof ContextNavigation) {
+	public function update(Entity $entity): ApplicationNavigation {
+		if (!$entity instanceof ApplicationNavigation) {
 			throw new \LogicException('Can only update context navigation entities');
 		}
 

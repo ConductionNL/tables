@@ -15,7 +15,7 @@ use InvalidArgumentException;
 use JsonSerializable;
 use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Activity\ChangeSet;
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Constants\ViewLayout;
 use OCA\Tables\Constants\ViewUpdatableParameters;
@@ -60,7 +60,7 @@ class ViewService extends SuperService {
 		protected UserHelper $userHelper,
 		protected FavoritesService $favoritesService,
 		protected IEventDispatcher $eventDispatcher,
-		private readonly ContextService $contextService,
+		private readonly ApplicationService $contextService,
 		protected IL10N $l,
 		private readonly FederationService $federationService,
 		private readonly ActivityManager $activityManager,
@@ -157,12 +157,12 @@ class ViewService extends SuperService {
 		foreach ($contexts as $context) {
 			$nodes = $context->getNodes();
 			foreach ($nodes as $node) {
-				if ($node['node_type'] !== Application::NODE_TYPE_VIEW
+				if ($node['node_type'] !== AppInfo::NODE_TYPE_VIEW
 					|| isset($sharedViews[$node['node_id']])
 				) {
 					continue;
 				}
-				if (!$this->permissionsService->canAccessNodeById(Application::NODE_TYPE_VIEW, $node['node_id'], $userId)) {
+				if (!$this->permissionsService->canAccessNodeById(AppInfo::NODE_TYPE_VIEW, $node['node_id'], $userId)) {
 					$this->logger->debug('Skipping view {viewId} of application {contextId}: not readable for {userId}', [
 						'viewId' => $node['node_id'],
 						'contextId' => $context->getId(),
@@ -470,7 +470,7 @@ class ViewService extends SuperService {
 		$this->shareService->deleteAllForView($view);
 
 		// delete node relations if view is in any context
-		$this->contextService->deleteNodeRel($id, Application::NODE_TYPE_VIEW);
+		$this->contextService->deleteNodeRel($id, AppInfo::NODE_TYPE_VIEW);
 
 		try {
 			$deletedView = $this->mapper->delete($view);
@@ -512,7 +512,7 @@ class ViewService extends SuperService {
 			$this->shareService->deleteAllForView($view);
 
 			// delete node relations if view is in any context
-			$this->contextService->deleteNodeRel($view->getId(), Application::NODE_TYPE_VIEW);
+			$this->contextService->deleteNodeRel($view->getId(), AppInfo::NODE_TYPE_VIEW);
 
 			$this->mapper->delete($view);
 
@@ -557,7 +557,7 @@ class ViewService extends SuperService {
 		// ViewMapper caches it for the whole request, so the row queries built
 		// from it would lose the filter and return excluded rows.
 
-		if ($this->favoritesService->isFavorite(Application::NODE_TYPE_VIEW, $view->getId())) {
+		if ($this->favoritesService->isFavorite(AppInfo::NODE_TYPE_VIEW, $view->getId())) {
 			$view->setFavorite(true);
 		}
 	}

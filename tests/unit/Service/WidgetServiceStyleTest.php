@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Model\WidgetInput;
@@ -37,7 +37,7 @@ class WidgetServiceStyleTest extends TestCase {
 		$widgetMapper->method('findByPageIds')->willReturnCallback(static function () use (&$stored): array {
 			return $stored;
 		});
-		$nodeRelMapper = $this->createMock(ContextNodeRelationMapper::class);
+		$nodeRelMapper = $this->createMock(ApplicationNodeRelationMapper::class);
 		$nodeRelMapper->method('filterIdsOfPageContext')->willReturn([]);
 		$service = new WidgetService($widgetMapper, $nodeRelMapper, $this->createMock(IDBConnection::class), $this->createMock(WidgetColumnGuard::class));
 

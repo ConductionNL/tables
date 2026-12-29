@@ -33,7 +33,7 @@ class FixApplicationNodesWithoutPermissions implements IRepairStep {
 
 	public function run(IOutput $output): void {
 		$qb = $this->dbc->getQueryBuilder();
-		$fixed = $qb->update('tables_contexts_rel_context_node')
+		$fixed = $qb->update('tables_applications_rel_application_node')
 			->set('permissions', $qb->createNamedParameter(Application::PERMISSION_READ, IQueryBuilder::PARAM_INT))
 			->where($qb->expr()->eq('permissions', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
 			->executeStatement();

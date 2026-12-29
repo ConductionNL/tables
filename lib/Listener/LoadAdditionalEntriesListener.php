@@ -7,7 +7,7 @@
 
 namespace OCA\Tables\Listener;
 
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\IUserSession;
@@ -19,7 +19,7 @@ use OCP\Navigation\Events\LoadAdditionalEntriesEvent;
 class LoadAdditionalEntriesListener implements IEventListener {
 	public function __construct(
 		protected IUserSession $userSession,
-		protected ContextService $contextService,
+		protected ApplicationService $contextService,
 	) {
 	}
 

@@ -9,10 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\WidgetInput;
@@ -28,7 +28,7 @@ use OCP\DB\Exception;
 class WidgetColumnGuard {
 	public function __construct(
 		private readonly GridWidgetTypes $types,
-		private readonly ContextNodeRelationMapper $nodeRelMapper,
+		private readonly ApplicationNodeRelationMapper $nodeRelMapper,
 		private readonly ColumnMapper $columnMapper,
 		private readonly ViewMapper $viewMapper,
 	) {
@@ -90,7 +90,7 @@ class WidgetColumnGuard {
 	private function columnIdsOf(int $nodeRelId): array {
 		try {
 			$relation = $this->nodeRelMapper->findById($nodeRelId);
-			if ($relation->getNodeType() === Application::NODE_TYPE_VIEW) {
+			if ($relation->getNodeType() === AppInfo::NODE_TYPE_VIEW) {
 				return array_values(array_map('intval', $this->viewMapper->find($relation->getNodeId())->getColumnsArray()));
 			}
 			return array_values(array_map('intval', $this->columnMapper->findAllIdsByTable($relation->getNodeId())));

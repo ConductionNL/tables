@@ -9,11 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -31,16 +31,16 @@ class WidgetSourceServiceTest extends TestCase {
 	private WidgetSourceService $service;
 
 	protected function setUp(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->setNodes([
-			['id' => 1, 'node_id' => 10, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
-			['id' => 2, 'node_id' => 20, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
-			['id' => 3, 'node_id' => 30, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
+			['id' => 1, 'node_id' => 10, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
+			['id' => 2, 'node_id' => 20, 'node_type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1],
+			['id' => 3, 'node_id' => 30, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
 		]);
-		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
 		$contextMapper->method('findById')->willReturn($context);
 		$this->permissions = $this->createMock(PermissionsService::class);
-		$this->permissions->method('canManageContext')->willReturnCallback(static fn (Context $context, string $userId): bool => $userId === 'alice');
+		$this->permissions->method('canManageContext')->willReturnCallback(static fn (Application $context, string $userId): bool => $userId === 'alice');
 		$this->permissions->method('canReadColumnsByTableId')->willReturnCallback(static fn (int $id): bool => $id === 10);
 		$this->permissions->method('canReadColumnsByViewId')->willReturn(true);
 		$table = new Table();

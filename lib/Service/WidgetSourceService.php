@@ -9,9 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\NotFoundError;
@@ -26,7 +26,7 @@ use OCP\DB\Exception;
  */
 class WidgetSourceService {
 	public function __construct(
-		private readonly ContextMapper $contextMapper,
+		private readonly ApplicationMapper $contextMapper,
 		private readonly TableMapper $tableMapper,
 		private readonly ViewMapper $viewMapper,
 		private readonly ColumnMapper $columnMapper,
@@ -44,7 +44,7 @@ class WidgetSourceService {
 	public function listSources(int $contextId, string $userId): array {
 		$sources = [];
 		foreach ($this->readableNodes($contextId, $userId) as $node) {
-			$isView = $node['node_type'] === Application::NODE_TYPE_VIEW;
+			$isView = $node['node_type'] === AppInfo::NODE_TYPE_VIEW;
 			$title = $isView ? $this->viewMapper->find($node['node_id'])->getTitle() : $this->tableMapper->find($node['node_id'])->getTitle();
 			$sources[] = ['nodeRelId' => $node['id'], 'type' => $isView ? 'view' : 'table', 'id' => $node['node_id'], 'title' => (string)$title];
 		}
@@ -64,7 +64,7 @@ class WidgetSourceService {
 			if ($node['id'] !== $nodeRelId) {
 				continue;
 			}
-			if ($node['node_type'] === Application::NODE_TYPE_VIEW) {
+			if ($node['node_type'] === AppInfo::NODE_TYPE_VIEW) {
 				$view = $this->viewMapper->find($node['node_id']);
 				$shown = $view->getColumnsArray();
 				$byId = [];
@@ -102,8 +102,8 @@ class WidgetSourceService {
 			$nodeType = (int)$node['node_type'];
 			$nodeId = (int)$node['node_id'];
 			$readable = match ($nodeType) {
-				Application::NODE_TYPE_TABLE => $this->permissionsService->canReadColumnsByTableId($nodeId, $userId),
-				Application::NODE_TYPE_VIEW => $this->permissionsService->canReadColumnsByViewId($nodeId, $userId),
+				AppInfo::NODE_TYPE_TABLE => $this->permissionsService->canReadColumnsByTableId($nodeId, $userId),
+				AppInfo::NODE_TYPE_VIEW => $this->permissionsService->canReadColumnsByViewId($nodeId, $userId),
 				default => false,
 			};
 			if ($readable) {

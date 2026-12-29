@@ -9,10 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -30,7 +30,7 @@ use OCP\DB\Exception;
 class PageSidebarService {
 	public function __construct(
 		private readonly PageMapper $pageMapper,
-		private readonly ContextMapper $contextMapper,
+		private readonly ApplicationMapper $contextMapper,
 		private readonly ColumnMapper $columnMapper,
 		private readonly PermissionsService $permissionsService,
 	) {
@@ -79,7 +79,7 @@ class PageSidebarService {
 	private function columnIdsOf(int $contextId, Page $page): array {
 		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
 		$node = $page->getNodeRelId() !== null ? ($nodes[$page->getNodeRelId()] ?? null) : null;
-		if ($node === null || (int)$node['node_type'] !== Application::NODE_TYPE_TABLE) {
+		if ($node === null || (int)$node['node_type'] !== AppInfo::NODE_TYPE_TABLE) {
 			return [];
 		}
 		return array_map(static fn (Column $column): int => $column->getId(), $this->columnMapper->findAllByTable((int)$node['node_id']));

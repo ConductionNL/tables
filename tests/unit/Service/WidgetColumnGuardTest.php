@@ -9,10 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\ContextNodeRelation;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -24,7 +24,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class WidgetColumnGuardTest extends TestCase {
-	private ContextNodeRelationMapper&MockObject $nodeRelMapper;
+	private ApplicationNodeRelationMapper&MockObject $nodeRelMapper;
 	private ColumnMapper&MockObject $columnMapper;
 	private ViewMapper&MockObject $viewMapper;
 	private WidgetColumnGuard $guard;
@@ -33,7 +33,7 @@ class WidgetColumnGuardTest extends TestCase {
 		$types = $this->createMock(GridWidgetTypes::class);
 		$types->method('columnSettings')->willReturnCallback(static fn (string $type): array => $type === 'stat' ? ['column'] : []);
 		$types->method('filterSettings')->willReturnCallback(static fn (string $type): array => $type === 'stat' ? ['filter'] : []);
-		$this->nodeRelMapper = $this->createMock(ContextNodeRelationMapper::class);
+		$this->nodeRelMapper = $this->createMock(ApplicationNodeRelationMapper::class);
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$this->guard = new WidgetColumnGuard($types, $this->nodeRelMapper, $this->columnMapper, $this->viewMapper);
@@ -44,14 +44,14 @@ class WidgetColumnGuardTest extends TestCase {
 	}
 
 	private function source(int $nodeRelId, int $nodeType, int $nodeId): void {
-		$relation = new ContextNodeRelation();
+		$relation = new ApplicationNodeRelation();
 		$relation->setNodeType($nodeType);
 		$relation->setNodeId($nodeId);
 		$this->nodeRelMapper->method('findById')->with($nodeRelId)->willReturn($relation);
 	}
 
 	public function testAColumnOfTheSourceTableIsAccepted(): void {
-		$this->source(5, Application::NODE_TYPE_TABLE, 30);
+		$this->source(5, AppInfo::NODE_TYPE_TABLE, 30);
 		$this->columnMapper->expects($this->once())->method('findAllIdsByTable')->with(30)->willReturn([11, 12]);
 
 		$this->guard->assertColumnsOfSources([self::widget('stat', ['column' => 12], 5), self::widget('stat', ['column' => 11], 5)]);
@@ -59,7 +59,7 @@ class WidgetColumnGuardTest extends TestCase {
 	}
 
 	public function testAColumnOfAnotherTableIsRefused(): void {
-		$this->source(5, Application::NODE_TYPE_TABLE, 30);
+		$this->source(5, AppInfo::NODE_TYPE_TABLE, 30);
 		$this->columnMapper->method('findAllIdsByTable')->willReturn([11, 12]);
 
 		$this->expectException(BadRequestError::class);
@@ -70,7 +70,7 @@ class WidgetColumnGuardTest extends TestCase {
 	public function testOnlyTheColumnsAViewShowsAreAccepted(): void {
 		$view = new View();
 		$view->setColumns(json_encode([11]));
-		$this->source(6, Application::NODE_TYPE_VIEW, 40);
+		$this->source(6, AppInfo::NODE_TYPE_VIEW, 40);
 		$this->viewMapper->method('find')->with(40)->willReturn($view);
 		$this->guard->assertColumnsOfSources([self::widget('stat', ['column' => 11], 6)]);
 
@@ -99,7 +99,7 @@ class WidgetColumnGuardTest extends TestCase {
 	}
 
 	public function testAFilterOnColumnsOfTheSourceAndOnMetaColumnsIsAccepted(): void {
-		$this->source(5, Application::NODE_TYPE_TABLE, 30);
+		$this->source(5, AppInfo::NODE_TYPE_TABLE, 30);
 		$this->columnMapper->method('findAllIdsByTable')->willReturn([11, 12]);
 
 		$this->guard->assertColumnsOfSources([self::widget('stat', ['filter' => [[['columnId' => 11, 'operator' => 'is-equal', 'value' => 'x']], [['columnId' => -3, 'operator' => 'is-not-empty', 'value' => '']]]], 5)]);
@@ -107,7 +107,7 @@ class WidgetColumnGuardTest extends TestCase {
 	}
 
 	public function testAFilterConditionOnAColumnOutsideTheSourceIsRefused(): void {
-		$this->source(5, Application::NODE_TYPE_TABLE, 30);
+		$this->source(5, AppInfo::NODE_TYPE_TABLE, 30);
 		$this->columnMapper->method('findAllIdsByTable')->willReturn([11, 12]);
 
 		$this->expectException(BadRequestError::class);

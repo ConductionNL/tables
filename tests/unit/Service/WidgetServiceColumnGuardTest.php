@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\WidgetInput;
@@ -24,7 +24,7 @@ class WidgetServiceColumnGuardTest extends TestCase {
 		$widgetMapper = $this->createMock(WidgetMapper::class);
 		$widgetMapper->method('findByPageIds')->willReturn([]);
 		$widgetMapper->expects($this->never())->method('insert');
-		$nodeRelMapper = $this->createMock(ContextNodeRelationMapper::class);
+		$nodeRelMapper = $this->createMock(ApplicationNodeRelationMapper::class);
 		$nodeRelMapper->method('filterIdsOfPageContext')->willReturn([5]);
 		$guard = $this->createMock(WidgetColumnGuard::class);
 		$guard->expects($this->exactly(2))->method('assertColumnsOfSources')->with($widgets)->willThrowException(new BadRequestError('not a column of its source'));

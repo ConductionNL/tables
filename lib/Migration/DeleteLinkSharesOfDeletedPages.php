@@ -36,7 +36,7 @@ class DeleteLinkSharesOfDeletedPages implements IRepairStep {
 		$select = $this->dbc->getQueryBuilder();
 		$select->select('s.id')
 			->from('tables_shares', 's')
-			->leftJoin('s', 'tables_contexts_page', 'p', $select->expr()->eq('p.id', 's.node_id'))
+			->leftJoin('s', 'tables_applications_page', 'p', $select->expr()->eq('p.id', 's.node_id'))
 			->where($select->expr()->eq('s.node_type', $select->createNamedParameter(PublicFormService::SHARE_NODE_TYPE, IQueryBuilder::PARAM_STR)))
 			->andWhere($select->expr()->isNull('p.id'));
 		$result = $select->executeQuery();
