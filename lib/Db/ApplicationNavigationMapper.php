@@ -17,7 +17,7 @@ use OCP\IDBConnection;
 
 /** @template-extends QBMapper<ApplicationNavigation> */
 class ApplicationNavigationMapper extends QBMapper {
-	protected string $table = 'tables_applications_navigation';
+	protected string $table = ApplicationTables::NAVIGATION;
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, ApplicationNavigation::class);

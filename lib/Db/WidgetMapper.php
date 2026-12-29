@@ -19,7 +19,7 @@ use OCP\IDBConnection;
 
 /** @template-extends QBMapper<Widget> */
 class WidgetMapper extends QBMapper {
-	protected string $table = 'tables_applications_widget';
+	protected string $table = ApplicationTables::WIDGET;
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, Widget::class);

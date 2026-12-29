@@ -694,7 +694,7 @@ class MenuService {
 	 * An item with its application, when the user manages the application. An item
 	 * whose target is gone is not found, as it is left out of the menu.
 	 *
-	 * @return array{MenuItem, Context}
+	 * @return array{MenuItem, Application}
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws Exception

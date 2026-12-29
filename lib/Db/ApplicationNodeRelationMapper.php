@@ -18,7 +18,7 @@ use OCP\IDBConnection;
 
 /** @template-extends QBMapper<ApplicationNodeRelation> */
 class ApplicationNodeRelationMapper extends QBMapper {
-	protected string $table = 'tables_applications_rel_application_node';
+	protected string $table = ApplicationTables::NODE_RELATION;
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, ApplicationNodeRelation::class);
@@ -122,7 +122,7 @@ class ApplicationNodeRelationMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('r.id')
 			->from($this->table, 'r')
-			->innerJoin('r', 'tables_applications_page', 'p', $qb->expr()->eq('p.context_id', 'r.context_id'))
+			->innerJoin('r', ApplicationTables::PAGE, 'p', $qb->expr()->eq('p.context_id', 'r.context_id'))
 			->where($qb->expr()->eq('p.id', $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->in('r.id', $qb->createParameter('ids')))
 			->orderBy('r.id');
