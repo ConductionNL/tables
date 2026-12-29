@@ -706,8 +706,8 @@ class ContextService {
 	 */
 	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if ($type !== Page::TYPE_STARTPAGE && $type !== Page::TYPE_GRID && $type !== Page::TYPE_DETAIL) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ' or ' . Page::TYPE_DETAIL;
+		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_DETAIL, Page::TYPE_LIST], true)) {
+			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_DETAIL . ' or ' . Page::TYPE_LIST;
 		}
 		if ($type === Page::TYPE_STARTPAGE && $hasStartPage) {
 			return 'an application has one start page';
@@ -796,6 +796,13 @@ class ContextService {
 				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
 				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
 				$page->setNodeRelId($bound !== null && $bound->getNodeType() === Application::NODE_TYPE_TABLE ? $bound->getId() : null);
+			}
+			if ($page->getPageType() === Page::TYPE_LIST) {
+				// a list page stays bound to its table or view when it came along; its list
+				// settings name column ids of the old instance, so the page lists the node as it is
+				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
+				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
+				$page->setNodeRelId($bound?->getId());
 			}
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
@@ -1366,6 +1373,9 @@ class ContextService {
 			if (($page['page_type'] ?? null) === Page::TYPE_DETAIL && $bound !== null && $bound['targetType'] === 'table') {
 				$pages[$pageId] += $bound;
 			}
+			if (($page['page_type'] ?? null) === Page::TYPE_LIST && $bound !== null) {
+				$pages[$pageId] += $bound;
+			}
 			foreach ($page['widgets'] ?? [] as $index => $widget) {
 				if (is_array($widget['source'] ?? null)) {
 					$pages[$pageId]['widgets'][$index]['source'] += $targets[$widget['source']['nodeRelId']] ?? [];
@@ -1659,7 +1669,7 @@ class ContextService {
 				$skip($pageIndex, $pageArr, $reason);
 				continue;
 			}
-			$pageType = in_array($pageArr['page_type'], [Page::TYPE_STARTPAGE, Page::TYPE_DETAIL], true) ? $pageArr['page_type'] : Page::TYPE_GRID;
+			$pageType = in_array($pageArr['page_type'], [Page::TYPE_STARTPAGE, Page::TYPE_DETAIL, Page::TYPE_LIST], true) ? $pageArr['page_type'] : Page::TYPE_GRID;
 			$binding = null;
 			if ($pageType === Page::TYPE_DETAIL) {
 				$targetUuid = $pageArr['targetUuid'] ?? null;
@@ -1669,6 +1679,20 @@ class ContextService {
 					continue;
 				}
 				$binding = [Application::NODE_TYPE_TABLE, $nodes[$tableKey]];
+			}
+			if ($pageType === Page::TYPE_LIST) {
+				$targetUuid = $pageArr['targetUuid'] ?? null;
+				$nodeType = match ($pageArr['targetType'] ?? null) {
+					'table' => Application::NODE_TYPE_TABLE,
+					'view' => Application::NODE_TYPE_VIEW,
+					default => null,
+				};
+				$nodeKey = $nodeType . ':' . (is_string($targetUuid) ? $targetUuid : '');
+				if ($nodeType === null || !is_string($targetUuid) || !array_key_exists($nodeKey, $nodes)) {
+					$skip($pageIndex, $pageArr, 'the table or view of a list page is not in the application');
+					continue;
+				}
+				$binding = [$nodeType, $nodes[$nodeKey]];
 			}
 			$name = $pageArr['slug'] ?? null;
 			$name = is_string($name) && TechnicalNameValidator::isValid($name) && !isset($usedNames[$name]) ? $name : null;
@@ -1771,7 +1795,7 @@ class ContextService {
 			));
 			$pageId = $resolved['pageId'];
 			$boundRelId = $resolved['binding'] !== null ? ($relIds[sprintf('t%di%d', $resolved['binding'][0], $resolved['binding'][1])] ?? null) : null;
-			if ($pageId === null && $boundRelId !== null && $this->pageMapper->hasDetailPageForNodeRel($context->getId(), $boundRelId)) {
+			if ($pageId === null && $resolved['pageType'] === Page::TYPE_DETAIL && $boundRelId !== null && $this->pageMapper->hasDetailPageForNodeRel($context->getId(), $boundRelId)) {
 				// an application has one detail page per table, and an existing one is kept
 				$this->logger->warning('Skipping a detail page of an imported scheme: its table already has a detail page');
 				continue;
@@ -1783,8 +1807,11 @@ class ContextService {
 				$page->setTitle($resolved['title']);
 				$page->setIcon($resolved['icon']);
 				$page->setDescription($resolved['description']);
-				if ($resolved['pageType'] === Page::TYPE_DETAIL && $boundRelId !== ($current['node_rel_id'] ?? null)) {
+				if (in_array($resolved['pageType'], [Page::TYPE_DETAIL, Page::TYPE_LIST], true) && $boundRelId !== ($current['node_rel_id'] ?? null)) {
 					$page->setNodeRelId($boundRelId);
+					if ($resolved['pageType'] === Page::TYPE_LIST) {
+						$page->setListSettingsList(null);
+					}
 				}
 				if ($page->getUpdatedFields() !== []) {
 					$this->pageMapper->update($page);
@@ -1793,8 +1820,9 @@ class ContextService {
 			} else {
 				$page = new Page();
 				$page->setContextId($context->getId());
-				$page->setPageType($resolved['pageType'] === Page::TYPE_DETAIL ? Page::TYPE_DETAIL : Page::TYPE_GRID);
-				$page->setNodeRelId($resolved['pageType'] === Page::TYPE_DETAIL ? $boundRelId : null);
+				$bindsNode = in_array($resolved['pageType'], [Page::TYPE_DETAIL, Page::TYPE_LIST], true);
+				$page->setPageType($bindsNode ? $resolved['pageType'] : Page::TYPE_GRID);
+				$page->setNodeRelId($bindsNode ? $boundRelId : null);
 				$page->setTitle($resolved['title']);
 				$page->setIcon($resolved['icon']);
 				$page->setDescription($resolved['description']);
