@@ -35,11 +35,27 @@
 				</NcActionButton>
 			</NcActions>
 		</div>
+		<div v-if="quickFilterColumns.length > 0"
+			class="list-page__quick-filters"
+			role="search"
+			:aria-label="t('tables', 'Quick filters')"
+			data-cy="listPageQuickFilters">
+			<NcTextField v-for="column in quickFilterColumns"
+				:key="column.id"
+				class="list-page__quick-filter"
+				:label="column.title"
+				:model-value="quickFilterValues[column.id] ?? ''"
+				:show-trailing-button="!!quickFilterValues[column.id]"
+				:data-cy="'listPageQuickFilter' + column.id"
+				@update:model-value="value => setQuickFilter(column.id, value)"
+				@trailing-button-click="setQuickFilter(column.id, '')" />
+		</div>
 		<DataWidget :key="sortKey"
 			:target="target"
 			:show-title="false"
 			:sort="page.listSettings?.sort ?? []"
-			:shown-columns="page.listSettings?.columns ?? []" />
+			:shown-columns="page.listSettings?.columns ?? []"
+			:quick-filter-values="activeQuickFilterValues" />
 		<ListSettingsDialog :show-modal="showSettings"
 			:list-settings="page.listSettings"
 			:columns="columns"
@@ -50,7 +66,7 @@
 </template>
 
 <script>
-import { NcActionButton, NcActions } from '@nextcloud/vue'
+import { NcActionButton, NcActions, NcTextField } from '@nextcloud/vue'
 import { mapActions, mapState } from 'pinia'
 import { computed } from 'vue'
 import FormatListChecks from 'vue-material-design-icons/FormatListChecks.vue'
@@ -76,6 +92,7 @@ export default {
 		NamedIcon,
 		NcActionButton,
 		NcActions,
+		NcTextField,
 		TextBoxEditOutline,
 		TrashCanOutline,
 	},
@@ -107,6 +124,8 @@ export default {
 		return {
 			showSettings: false,
 			saving: false,
+			// Text typed in the quick filters, by column id; never saved
+			quickFilterValues: {},
 		}
 	},
 	computed: {
@@ -124,6 +143,18 @@ export default {
 		columns() {
 			return this.target ? this.getColumns(this.target.type === 'view', this.target.id) : []
 		},
+		// The columns the list offers a quick filter for, in the order of the settings
+		quickFilterColumns() {
+			const columns = this.columns ?? []
+			return (this.page.listSettings?.quickFilters ?? [])
+				.map(id => columns.find(column => column.id === id))
+				.filter(column => column !== undefined)
+		},
+		// Typed text of the quick filters the list still offers
+		activeQuickFilterValues() {
+			const offered = this.quickFilterColumns.map(column => String(column.id))
+			return Object.fromEntries(Object.entries(this.quickFilterValues).filter(([id]) => offered.includes(id)))
+		},
 	},
 	methods: {
 		pageTitle,
@@ -136,6 +167,9 @@ export default {
 				this.showSettings = false
 				this.$emit('saved', page)
 			}
+		},
+		setQuickFilter(columnId, value) {
+			this.quickFilterValues = { ...this.quickFilterValues, [columnId]: value }
 		},
 		rowLink({ isView, elementId, rowId }) {
 			const tableId = isView ? this.views.find(view => view.id === elementId)?.tableId : elementId
@@ -170,6 +204,19 @@ export default {
 
 	&__description {
 		color: var(--color-text-maxcontrast);
+	}
+
+	&__quick-filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: calc(2 * var(--default-grid-baseline));
+		margin-bottom: calc(2 * var(--default-grid-baseline));
+		padding-inline: calc(5 * var(--default-grid-baseline)) var(--default-grid-baseline);
+	}
+
+	&__quick-filter {
+		flex: 1 1 calc(50 * var(--default-grid-baseline));
+		max-width: calc(80 * var(--default-grid-baseline));
 	}
 }
 </style>

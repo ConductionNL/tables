@@ -119,4 +119,31 @@ test.describe('List pages of an application', () => {
 		await expect(list.locator('thead')).toContainText('Name')
 		await expect(list.locator('thead')).not.toContainText('Status')
 	})
+
+	for (const width of [1280, 360]) {
+		test(`The quick filters of a list page filter its rows at ${width} px`, async ({ userPage: { page, user } }) => {
+			await page.setViewportSize({ width, height: 900 })
+			const { contextId, nodeRelId, columnId, tableId } = await createApplicationWithTable(page.request, user, `list filters ${width}`)
+			await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows`, data: { data: { [columnId]: 'Toner is empty' } } })
+			const created = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/list-pages?format=json`, data: { title: 'Open cases', nodeRelId } })
+			const pageId = (await created.json()).ocs.data.id
+			const saved = await ocsRequest(page.request, user, { method: 'PUT', url: `${API}/contexts/${contextId}/pages/${pageId}/list?format=json`, data: { listSettings: { quickFilters: [columnId] } } })
+			expect(saved.status()).toBe(200)
+
+			await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+			const list = page.locator('[data-cy="listPage"]')
+			await expect(list.getByText('Printer is jammed')).toBeVisible({ timeout: 30000 })
+			await expect(list.getByText('Toner is empty')).toBeVisible()
+			const filter = page.locator('[data-cy="listPageQuickFilters"]').getByRole('textbox', { name: 'Name' })
+			await filter.fill('toner')
+			await expect(list.getByText('Toner is empty')).toBeVisible()
+			await expect(list.getByText('Printer is jammed')).toBeHidden()
+			await page.screenshot({ path: `screenshots/proto-3456/quick-filter-${width}.png` })
+
+			await filter.fill('')
+			await expect(list.getByText('Printer is jammed')).toBeVisible()
+			const stored = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${pageId}?format=json` })
+			expect((await stored.json()).ocs.data.listSettings.quickFilters).toEqual([columnId])
+		})
+	}
 })

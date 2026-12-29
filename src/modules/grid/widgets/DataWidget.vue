@@ -64,7 +64,8 @@ import CustomView from '../../main/sections/View.vue'
 import { useTablesStore } from '../../../store/store.js'
 import { useDataStore } from '../../../store/data.js'
 import exportTableMixin from '../../../shared/components/ncTable/mixins/exportTableMixin.js'
-import { presetViewSetting } from '../../../shared/utils/viewSetting.js'
+import { Filters } from '../../../shared/components/ncTable/mixins/filter.js'
+import { presetViewSetting, withQuickFilters } from '../../../shared/utils/viewSetting.js'
 
 /**
  * Shows the rows of one table or view of the application on a grid page, with the
@@ -110,6 +111,12 @@ export default {
 		shownColumns: {
 			type: Array,
 			default: () => [],
+		},
+		// Text typed in the quick filters of a list page, by column id; a row is shown when
+		// its cell in each of those columns contains the text
+		quickFilterValues: {
+			type: Object,
+			default: () => ({}),
 		},
 	},
 	setup() {
@@ -184,6 +191,12 @@ export default {
 		// is taken over.
 		element() {
 			this.seedViewSetting()
+		},
+		quickFilterValues: {
+			handler() {
+				this.applyQuickFilters()
+			},
+			deep: true,
 		},
 		'element.sort'(sort, previous) {
 			if (this.seededFor !== this.targetKey || this.sort.length > 0 || JSON.stringify(sort ?? []) === JSON.stringify(previous ?? [])) {
@@ -275,6 +288,17 @@ export default {
 			this.seededFor = this.targetKey
 			this.viewSetting = this.sort.length > 0 ? { presetSorting: [...this.sort] } : presetViewSetting(this.element)
 			this.hideUnlistedColumns()
+			this.applyQuickFilters()
+		},
+		/**
+		 * Filters the rows by the text typed in the quick filters of a list page.
+		 */
+		applyQuickFilters() {
+			const typed = Object.keys(this.quickFilterValues).length > 0
+			if (!typed && !(this.viewSetting.filter ?? []).some(filter => filter.quick)) {
+				return
+			}
+			this.viewSetting = withQuickFilters(this.viewSetting, this.quickFilterValues, Filters.Contains)
 		},
 		/**
 		 * Hides the columns a list page does not show, once the columns are loaded.
