@@ -12,7 +12,7 @@ const VIEW_ID = 6
 const OTHER_TABLE_ID = 9
 
 const ocs = data => ({ body: { ocs: { meta: { status: 'ok', statuscode: 200 }, data } } })
-const page = (...ids) => ocs({ rows: ids.map(id => ({ id, tableId: TABLE_ID, data: [] })), total: ids.length, page: 1, pages: 1, limit: 25 })
+const page = (...ids) => ocs({ results: ids.map(id => ({ id, tableId: TABLE_ID, data: [] })), total: ids.length, page: 1, pages: 1, limit: 25 })
 
 describe('row cache of the data store', () => {
 	let store
@@ -40,7 +40,7 @@ describe('row cache of the data store', () => {
 
 		cy.wrap(null).then(() => store.fetchRowPage({ isView: false, elementId: TABLE_ID, query: { page: 1 } }))
 		cy.wrap(null).then(() => store.fetchRowPage({ isView: false, elementId: TABLE_ID, query: { page: 1 } }))
-			.its('rows').should('have.length', 2)
+			.its('results').should('have.length', 2)
 		cy.get('@rows.all').should('have.length', 1)
 		cy.wrap(null).then(() => expect(store.rowItems[2].id).to.equal(2))
 	})
@@ -58,7 +58,7 @@ describe('row cache of the data store', () => {
 	it('drops the pages of the table and its views when a row changes, and keeps other tables', () => {
 		cy.intercept('GET', `**/apps/tables/api/2/tables/${TABLE_ID}/rows*`, page(1)).as('tableRows')
 		cy.intercept('GET', `**/apps/tables/api/2/views/${VIEW_ID}/rows*`, page(1)).as('viewRows')
-		cy.intercept('GET', `**/apps/tables/api/2/tables/${OTHER_TABLE_ID}/rows*`, ocs({ rows: [{ id: 50, tableId: OTHER_TABLE_ID }], total: 1, page: 1, pages: 1 })).as('otherRows')
+		cy.intercept('GET', `**/apps/tables/api/2/tables/${OTHER_TABLE_ID}/rows*`, ocs({ results: [{ id: 50, tableId: OTHER_TABLE_ID }], total: 1, page: 1, pages: 1 })).as('otherRows')
 		cy.intercept('PUT', `**/apps/tables/api/2/views/${VIEW_ID}/rows/1`, ocs({ id: 1, tableId: TABLE_ID, data: [{ columnId: 3, value: 'new' }] }))
 
 		cy.wrap(null).then(() => Promise.all([

@@ -339,7 +339,7 @@ export const useDataStore = defineStore('data', {
 		 * @param {number} params.elementId The id of the table or view
 		 * @param {object} params.query The parameters of the rows listing
 		 * @param {boolean} params.force Read from the server even when the page is cached
-		 * @return {Promise<object|null>} The page ({ rows, total, page, pages, ... }) or null on an error
+		 * @return {Promise<object|null>} The page ({ results, total, page, pages, ... }) or null on an error
 		 */
 		async fetchRowPage({ isView, elementId, query = {}, force = false }) {
 			const key = rowPageKey(isView, elementId, query)
@@ -356,7 +356,7 @@ export const useDataStore = defineStore('data', {
 					const page = res.data.ocs.data
 					if (rowPageRequests.get(key) === request) {
 						this.rowPages[key] = { isView, elementId, tableId, page }
-						for (const row of page.rows ?? []) {
+						for (const row of page.results ?? []) {
 							const rowId = row.id ?? row['@self']?.id
 							if (rowId !== undefined) {
 								this.rowItems[rowId] = row
