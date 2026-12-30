@@ -111,7 +111,7 @@ class ApiTablesController extends AOCSController {
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: Application::NODE_TYPE_TABLE, idParam: 'id')]
 	public function showScheme(int $id): DataResponse {
 		try {
-			return new DataResponse($this->service->getScheme($id)->jsonSerialize());
+			return new DataResponse($this->service->getScheme($id, $this->userId)->jsonSerialize());
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (InternalError $e) {
