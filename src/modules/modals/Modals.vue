@@ -53,6 +53,7 @@
 		<CreateContext :show-modal="showModalCreateContext" @close="showModalCreateContext = false" />
 		<EditContext :context-id="editContext" :show-modal="editContext !== null" @close="editContext = null" />
 		<ImportContextScheme :context-id="importContext" :show-modal="importContext !== null" @close="importContext = null" />
+		<ImportApplicationFile :show-modal="showModalImportApplicationFile" @close="showModalImportApplicationFile = false" @imported="onApplicationImported" />
 		<TransferContext :context="contextToTransfer" :show-modal="contextToTransfer !== null" @close="contextToTransfer = null" />
 		<DeleteContext :show-modal="contextToDelete !== null" :context="contextToDelete" @cancel="contextToDelete = null" />
 	</div>
@@ -81,6 +82,8 @@ import CreateContext from './CreateContext.vue'
 import TransferContext from './TransferContext.vue'
 import DeleteContext from './DeleteContext.vue'
 import ImportContextScheme from './ImportContextScheme.vue';
+import ImportApplicationFile from './ImportApplicationFile.vue'
+import { useTablesStore } from '../../store/store.js'
 
 export default {
 	components: {
@@ -104,6 +107,7 @@ export default {
 		TransferContext,
 		DeleteContext,
 		ImportContextScheme,
+		ImportApplicationFile,
 	},
 
 	setup() {
@@ -130,6 +134,7 @@ export default {
 			editTable: null,
 			editContext: null,
 			importContext: null,
+			showModalImportApplicationFile: false,
 			tableToTransfer: null,
 			contextToTransfer: null,
 			contextToDelete: null,
@@ -177,11 +182,16 @@ export default {
 		this.subscribeToEventBus('tables:context:create', () => { this.showModalCreateContext = true })
 		this.subscribeToEventBus('tables:context:edit', contextId => { this.editContext = contextId })
 		this.subscribeToEventBus('tables:context:import-scheme', contextId => { this.importContext = contextId })
+		this.subscribeToEventBus('tables:context:import-file', () => { this.showModalImportApplicationFile = true })
 		this.subscribeToEventBus('tables:context:transfer', context => { this.contextToTransfer = context })
 		this.subscribeToEventBus('tables:context:delete', context => { this.contextToDelete = context })
 
 	},
 	methods: {
+		async onApplicationImported() {
+			const store = useTablesStore()
+			await Promise.all([store.getAllContexts(), store.loadTablesFromBE()])
+		},
 		onSaveNewColumn(event) {
 			if (this.createColumnInfo?.onSave) {
 				this.createColumnInfo.onSave(event)

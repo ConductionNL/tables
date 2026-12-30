@@ -1,0 +1,17 @@
+{
+    "format": "nextcloud-tables-application",
+    "formatVersion": 1,
+    "application": {
+        "slug": "asset-management",
+        "name": "Asset management",
+        "icon": null,
+        "description": "Keep track of equipment, where it is and who has it."
+    },
+    "dependencies": [],
+    "nodes": [],
+    "links": [],
+    "tables": [
+        "locations",
+        "assets"
+    ]
+}

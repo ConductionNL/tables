@@ -1,0 +1,17 @@
+{
+    "format": "nextcloud-tables-application",
+    "formatVersion": 1,
+    "application": {
+        "slug": "meeting-actions",
+        "name": "Meeting actions",
+        "icon": null,
+        "description": "Record meetings and the actions agreed in them."
+    },
+    "dependencies": [],
+    "nodes": [],
+    "links": [],
+    "tables": [
+        "meetings",
+        "actions"
+    ]
+}

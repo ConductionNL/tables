@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2024 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import { registerFileAction } from '@nextcloud/files'
 import { spawnDialog } from '@nextcloud/vue/functions/dialog'
 import tablesIcon from '@mdi/svg/svg/table-large.svg?raw'
@@ -36,6 +37,34 @@ registerFileAction({
 		}
 		const { default: FileActionImport } = await import('./modules/modals/FileActionImport.vue')
 		spawnDialog(FileActionImport, { file })
+		return null
+	},
+})
+
+const applicationFileType = 'application/vnd.nextcloud.tables.app+zip'
+
+registerFileAction({
+	id: 'import-application-to-tables',
+	displayName: () => t('tables', 'Import as an application in Tables'),
+	iconSvgInline: () => tablesIcon,
+
+	enabled: (files) => {
+		const file = files[0] ?? files.nodes[0]
+
+		return file.type === 'file' && (file.mime === applicationFileType || file.basename.endsWith('.tablesapp'))
+	},
+
+	exec: async (file) => {
+		if (file.nodes) {
+			file = file.nodes[0]
+		}
+		const [{ default: axios }, { default: ImportApplicationFile }] = await Promise.all([
+			import('@nextcloud/axios'),
+			import('./modules/modals/ImportApplicationFile.vue'),
+		])
+		const response = await axios.get(file.source, { responseType: 'blob' })
+		const initialFile = new File([response.data], file.basename, { type: applicationFileType })
+		spawnDialog(ImportApplicationFile, { showModal: true, initialFile })
 		return null
 	},
 })
