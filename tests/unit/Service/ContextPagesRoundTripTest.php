@@ -67,6 +67,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 	private ViewMapper&MockObject $viewMapper;
 	/** @var int[] */
 	private array $contextIds = [];
+	/** @var int[] tables whose test columns are removed afterwards */
+	private array $sidebarTableIds = [];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -114,6 +116,10 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		// every application of the test owner, also one an import left behind when it failed
 		foreach ($this->contextMapper->findAll(self::OWNER) as $context) {
 			$this->service->delete($context->getId(), self::OWNER);
+		}
+		foreach ($this->sidebarTableIds as $tableId) {
+			$delete = $this->connection->getQueryBuilder();
+			$delete->delete('tables_columns')->where($delete->expr()->eq('table_id', $delete->createNamedParameter($tableId)))->executeStatement();
 		}
 		parent::tearDown();
 	}
@@ -513,6 +519,66 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		usort($gridPages, static fn (array $a, array $b): int => $a['id'] <=> $b['id']);
 		$this->assertSame(['reports', 'page_' . $gridPages[1]['id']], array_column($gridPages, 'title'));
 		$this->assertSame(array_column($gridPages, 'slug'), array_column($gridPages, 'title'));
+	}
+
+	public function testASchemeCarriesTheSidebarOfADetailPageOntoTheColumnsOfTheImport(): void {
+		$uuid = '00000001-0000-4000-8000-000009151810';
+		$this->sidebarTableIds[] = $tableId = 9151810;
+		$columnId = fn (string $columnUuid): int => $this->createTestColumn($tableId, ['title' => $columnUuid, 'uuid' => $columnUuid])['id'];
+		$amount = $columnId('00000003-0000-4000-8000-000000000001');
+		$owner = $columnId('00000003-0000-4000-8000-000000000002');
+		$stayed = $columnId('00000003-0000-4000-8000-000000000003');
+		$this->permissionsService->method('canManageTable')->willReturn(true);
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$this->permissionsService->method('canManageNodeById')->willReturn(true);
+		$table = self::withUuid(new Table(), $tableId, $uuid);
+		$this->tableMapper->method('findAllByUuids')->willReturn([$table]);
+		$this->tableMapper->method('findByUuid')->willReturn($table);
+		$tableService = $this->createMock(TableService::class);
+		$tableService->method('findAll')->willReturn([$table]);
+		$tableService->method('find')->willReturn($table);
+		$tableService->method('getScheme')->willReturn($this->createMock(TableScheme::class));
+		$tableService->method('compareTableSchemeChanges')->willReturn(['hasChanges' => false]);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, Application::OWNER_TYPE_USER);
+		$this->contextIds[] = $targetId = $target->getId();
+		// the scheme names its columns by the ids of the instance it came from
+		$tables = ['addTables' => [], 'modifyTables' => [[
+			'uuid' => $uuid,
+			'columns' => [
+				['id' => 90001, 'uuid' => '00000003-0000-4000-8000-000000000001'],
+				['id' => 90002, 'uuid' => '00000003-0000-4000-8000-000000000002'],
+				['id' => 90003, 'uuid' => '00000003-0000-4000-8000-000000000099'],
+			],
+			'views' => [], 'columnOrder' => [], 'sort' => [],
+		]]];
+		$page = ['id' => 1, 'page_type' => Page::TYPE_DETAIL, 'slug' => 'task', 'title' => 'Task', 'targetType' => 'table', 'targetUuid' => $uuid];
+		$sidebar = [
+			// 90003 has no column here, and the id of a column of a table that stayed is kept
+			['tab' => 'relations', 'visible' => true, 'columnIds' => [90002, 90003, $stayed, 90001]],
+			['tab' => 'activity', 'visible' => false, 'columnIds' => []],
+		];
+		$nodes = [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => $uuid]];
+		$import = function (array $page) use ($tableService, $targetId, $tables, $nodes): void {
+			$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($targetId, ['pages' => [$page], 'nodes' => $nodes], self::OWNER));
+			$this->assertSame([], $preview['pages']['skipped']);
+			$this->withServices([TableService::class => $tableService], fn () => $this->service->importScheme($targetId, 'Target', 'tables', '', $nodes, $tables, self::OWNER, null, $preview['pages']['to']));
+		};
+		$taskSidebar = function () use ($targetId): array {
+			$pages = $this->service->getPagesWithWidgets($this->contextMapper->findById($targetId, self::OWNER));
+			return array_values(array_filter($pages, static fn (array $page): bool => $page['slug'] === 'task'))[0]['sidebar'];
+		};
+		$this->service->addNodeToContext($this->contextMapper->findById($targetId, self::OWNER), $tableId, Application::NODE_TYPE_TABLE, Application::PERMISSION_MANAGE);
+
+		$import(['sidebar' => $sidebar] + $page);
+		$expected = [
+			['tab' => 'relations', 'visible' => true, 'columnIds' => [$owner, $stayed, $amount]],
+			['tab' => 'activity', 'visible' => false, 'columnIds' => []],
+		];
+		$this->assertSame($expected, $taskSidebar());
+
+		// a scheme page without a sidebar leaves the page its own
+		$import($page);
+		$this->assertSame($expected, $taskSidebar());
 	}
 
 	public function testADetailPageWhoseTableIsNotInTheApplicationIsSkipped(): void {

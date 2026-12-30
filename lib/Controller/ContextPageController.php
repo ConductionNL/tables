@@ -13,10 +13,12 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\PageSidebarService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -29,6 +31,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * @psalm-import-type TablesPage from ResponseDefinitions
+ * @psalm-import-type TablesSidebarTab from ResponseDefinitions
  * @psalm-import-type TablesWidgetType from ResponseDefinitions
  * @psalm-import-type TablesWidgetInput from ResponseDefinitions
  */
@@ -40,6 +43,7 @@ class ContextPageController extends AOCSController {
 		string $userId,
 		private readonly PageService $pageService,
 		private readonly GridWidgetTypes $gridWidgetTypes,
+		private readonly PageSidebarService $pageSidebarService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -210,6 +214,39 @@ class ContextPageController extends AOCSController {
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Set the sidebar tabs of a detail page
+	 *
+	 * Tabs that are not listed follow in the default order. An empty list restores the default sidebar.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the detail page
+	 * @param list<array{tab: string, visible?: bool, columnIds?: list<int>}> $tabs The tabs in the order the sidebar shows them; `columnIds` names the file or relation columns of the page's table a tab reads
+	 * @return DataResponse<Http::STATUS_OK, list<TablesSidebarTab>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: The sidebar as the page shows it now
+	 * 400: A tab or column does not fit the page
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/sidebar', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	public function updateSidebar(int $contextId, int $pageId, array $tabs = []): DataResponse {
+		try {
+			return new DataResponse($this->pageSidebarService->save($contextId, $pageId, $tabs, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (\JsonException|Exception $e) {
 			return $this->handleError($e);
 		}
 	}

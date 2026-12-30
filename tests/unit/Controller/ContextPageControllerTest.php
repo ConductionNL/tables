@@ -13,8 +13,10 @@ use OCA\Tables\Controller\ContextPageController;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\PageSidebarService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
@@ -27,10 +29,12 @@ use Psr\Log\LoggerInterface;
 class ContextPageControllerTest extends TestCase {
 	private ContextPageController $controller;
 	private PageService&MockObject $pageService;
+	private PageSidebarService&MockObject $pageSidebarService;
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->pageService = $this->createMock(PageService::class);
+		$this->pageSidebarService = $this->createMock(PageSidebarService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$this->controller = new ContextPageController(
@@ -40,6 +44,7 @@ class ContextPageControllerTest extends TestCase {
 			'alice',
 			$this->pageService,
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+			$this->pageSidebarService,
 		);
 	}
 
@@ -111,5 +116,27 @@ class ContextPageControllerTest extends TestCase {
 		$this->assertSame(['header', 'text', 'data', 'tables', 'tabs'], array_column($response->getData(), 'type'));
 		$this->assertSame('{}', json_encode($response->getData()[2]['settings']), 'a type without settings has an empty object');
 		$this->assertIsArray($response->getData()[0]['settings']);
+	}
+
+	public function testSavingTheSidebarAnswersTheSidebarAsThePageShowsIt(): void {
+		$shown = [['tab' => 'relations', 'visible' => true, 'columnIds' => [12]], ['tab' => 'files', 'visible' => true, 'columnIds' => []], ['tab' => 'activity', 'visible' => true, 'columnIds' => []]];
+		$this->pageSidebarService->expects($this->once())->method('save')->with(7, 31, [['tab' => 'relations', 'columnIds' => [12]]], 'alice')->willReturn($shown);
+
+		$response = $this->controller->updateSidebar(7, 31, [['tab' => 'relations', 'columnIds' => [12]]]);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($shown, $response->getData());
+	}
+
+	public function testSavingTheSidebarAsAReaderIsForbidden(): void {
+		$this->pageSidebarService->method('save')->willThrowException(new PermissionError('no'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->updateSidebar(7, 31, [['tab' => 'files']])->getStatus());
+	}
+
+	public function testASidebarThatDoesNotFitIsABadRequest(): void {
+		$this->pageSidebarService->method('save')->willThrowException(new BadRequestError('no'));
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateSidebar(7, 31, [['tab' => 'mails']])->getStatus());
 	}
 }

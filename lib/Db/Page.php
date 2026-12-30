@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\Entity;
 
@@ -28,6 +29,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setVersion(int $value): void
  * @method getNodeRelId(): ?int
  * @method setNodeRelId(?int $value): void
+ * @method getSidebar(): ?string
+ * @method setSidebar(?string $value): void
  */
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
@@ -45,6 +48,7 @@ class Page extends Entity implements \JsonSerializable {
 	protected ?int $version = null;
 	/** The table node of the application a detail page shows one row of; null on other pages and once that node is gone */
 	protected ?int $nodeRelId = null;
+	protected ?string $sidebar = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -60,6 +64,21 @@ class Page extends Entity implements \JsonSerializable {
 		return TechnicalNameValidator::isDefaultName($slug, self::DEFAULT_SLUG_PREFIX);
 	}
 
+	/**
+	 * @return list<array{tab: string, visible: bool, columnIds: list<int>}>|null
+	 */
+	public function getSidebarList(): ?array {
+		return PageSidebar::decode($this->getSidebar());
+	}
+
+	/**
+	 * @param list<array{tab: string, visible: bool, columnIds: list<int>}>|null $tabs
+	 * @throws \JsonException
+	 */
+	public function setSidebarList(?array $tabs): void {
+		$this->setSidebar(PageSidebar::encode($tabs));
+	}
+
 	public function jsonSerialize(): array {
 		return [
 			'id' => $this->getId(),
@@ -71,6 +90,7 @@ class Page extends Entity implements \JsonSerializable {
 			'description' => $this->getDescription(),
 			'version' => (int)$this->getVersion(),
 			'nodeRelId' => $this->getNodeRelId(),
+			'sidebar' => PageSidebar::effective($this->getSidebarList()),
 		];
 	}
 }
