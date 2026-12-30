@@ -121,7 +121,7 @@ import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
 import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
-import { applyUserLayout, pageLayoutOf, withPageLayout } from './userLayout.js'
+import { applyUserLayout, pageLayoutOf, userLayoutFrom, withPageLayout } from './userLayout.js'
 
 /**
  * A grid page of an application: its widgets on a grid, with an edit mode that saves the
@@ -155,6 +155,8 @@ export default {
 				nodes: () => this.context.nodes,
 				startPageContent: () => this.startPageContent,
 				editable: () => this.canChange,
+				hideable: () => !this.isEditing,
+				hide: this.hideForUser,
 				changeLayout: this.onLayoutChange,
 				configure: this.configureWidget,
 				remove: this.removeWidget,
@@ -385,6 +387,20 @@ export default {
 			const response = await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/preferences', { contextId: this.context.id }), { preferences })
 			const stored = response.data.ocs.data
 			this.preferences = stored && !Array.isArray(stored) ? stored : {}
+		},
+		/**
+		 * Hides a widget of the page itself from this user's view, keeping their other changes.
+		 *
+		 * @param {object} widget the widget to hide
+		 */
+		async hideForUser(widget) {
+			const builderLayout = levelLayout(this.storedGrid, null, null)
+			const { layout, hidden } = applyUserLayout(builderLayout, this.userLayout)
+			try {
+				await this.saveUserLayout(userLayoutFrom(builderLayout, layout.filter(item => item.widgetId !== widget.key), [...hidden, widget.key]))
+			} catch (e) {
+				showError(t('tables', 'The widget could not be hidden'))
+			}
 		},
 		/**
 		 * Returns the page to the builder's layout for this user.

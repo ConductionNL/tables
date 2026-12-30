@@ -7,7 +7,7 @@
 		class="grid-widget"
 		:aria-labelledby="hasHeading ? headingId : undefined"
 		data-cy="gridWidget">
-		<header v-if="hasHeading || editable"
+		<header v-if="hasHeading || editable || hideable"
 			class="grid-widget__header"
 			:class="{ 'grid-widget__header--floating': !hasHeading }">
 			<component :is="'h' + gridHeadingLevel" v-if="hasHeading" :id="headingId" class="grid-widget__title">
@@ -42,6 +42,15 @@
 					{{ step.label }}
 				</NcActionButton>
 			</NcActions>
+			<NcActions v-else-if="hideable"
+				:aria-label="t('tables', 'Actions for {label}', { label })" :force-menu="true">
+				<NcActionButton :close-after-click="true" data-cy="gridWidgetHide" @click="$emit('hide', widget)">
+					<template #icon>
+						<EyeOffOutline :size="20" />
+					</template>
+					{{ t('tables', 'Hide for me') }}
+				</NcActionButton>
+			</NcActions>
 		</header>
 		<p v-if="editable" class="hidden-visually" aria-live="polite" data-cy="gridWidgetAnnouncement">
 			{{ announcement }}
@@ -71,6 +80,7 @@ import ArrowLeft from 'vue-material-design-icons/ArrowLeft.vue'
 import ArrowRight from 'vue-material-design-icons/ArrowRight.vue'
 import ArrowUp from 'vue-material-design-icons/ArrowUp.vue'
 import CogOutline from 'vue-material-design-icons/CogOutline.vue'
+import EyeOffOutline from 'vue-material-design-icons/EyeOffOutline.vue'
 import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import { mapActions, mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
@@ -98,6 +108,7 @@ export default {
 		ArrowRight,
 		ArrowUp,
 		CogOutline,
+		EyeOffOutline,
 		NamedIcon,
 		TrashCanOutline,
 	},
@@ -135,13 +146,18 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+		// A user may hide the widget from their own view of the page
+		hideable: {
+			type: Boolean,
+			default: false,
+		},
 		// False on a narrowed grid, which is only shown and never arranged
 		arrangeable: {
 			type: Boolean,
 			default: true,
 		},
 	},
-	emits: ['configure', 'remove', 'move'],
+	emits: ['configure', 'remove', 'move', 'hide'],
 	data() {
 		return {
 			// Read out after a step from the menu, once the widget is at its new place

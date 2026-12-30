@@ -95,6 +95,16 @@ describe('GridWidget', () => {
 		cy.get('.header-widget').should('contain.text', 'Projects').and('contain.text', 'This quarter').and('have.css', 'text-align', 'end')
 	})
 
+	it('lets a user hide a widget from their own view outside edit mode', () => {
+		const widget = { key: 'w1', id: 1, type: 'header', title: 'Welcome', icon: null, description: '', settings: { heading: 'Projects' }, nodeRelId: null }
+		cy.mount(GridWidget, { props: { widget, nodes, editable: false, hideable: true } }).then(({ wrapper }) => cy.wrap(wrapper).as('wrapper'))
+
+		cy.get('[data-cy="gridWidget"] button[aria-label="Actions for Welcome"]').click()
+		cy.get('[data-cy="gridWidgetHide"]').should('contain.text', 'Hide for me').click()
+		cy.get('@wrapper').should(wrapper => expect(wrapper.emitted('hide')[0][0].key).to.equal('w1'))
+		cy.contains('Remove widget').should('not.exist')
+	})
+
 	it('shows no heading for a widget without a title, also in edit mode, where its menu floats', () => {
 		mountWidget({ key: 'w2', id: 2, type: 'text', title: '', settings: { text: 'First\n\nSecond' }, nodeRelId: null }, false)
 
