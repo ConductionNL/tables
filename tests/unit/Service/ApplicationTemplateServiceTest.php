@@ -104,6 +104,13 @@ class ApplicationTemplateServiceTest extends TestCase {
 			$this->assertLessThanOrEqual(180, $row['cells']['longitude']);
 		}
 
+		$locationUuids = array_column($manifest['rows']['locations'], 'uuid');
+		$this->assertGreaterThanOrEqual(6, count($manifest['rows']['assets']));
+		foreach ($manifest['rows']['assets'] as $asset) {
+			$this->assertContains($asset['cells']['location'], $locationUuids, 'every asset stands at a shipped location');
+			$this->assertGreaterThan(0, $asset['cells']['value']);
+		}
+
 		$maps = array_values(array_filter($manifest['pages'][0]['widgets'], static fn (array $widget): bool => $widget['type'] === 'map'));
 		$this->assertCount(1, $maps);
 		$this->assertSame(['table' => 'locations'], $maps[0]['source']);
