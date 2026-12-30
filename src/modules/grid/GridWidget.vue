@@ -13,7 +13,9 @@
 			<component :is="'h' + gridHeadingLevel" v-if="hasHeading" :id="headingId" class="grid-widget__title">
 				<NamedIcon v-if="widget.icon" :name="widget.icon" :size="20" />
 				<span class="grid-widget__title-text">{{ label }}</span>
+				<LimitedMarker :groups="widget.groups ?? []" />
 			</component>
+			<LimitedMarker v-else :groups="widget.groups ?? []" />
 			<NcActions v-if="editable"
 				ref="actions"
 				:aria-label="t('tables', 'Actions for {label}', { label })" :force-menu="true">
@@ -75,6 +77,7 @@ import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import { mapActions, mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
+import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetTarget } from './gridLayout.js'
 import { WIDGET_TYPE_DATA, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
 
@@ -86,6 +89,7 @@ import { WIDGET_TYPE_DATA, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetCompon
 export default {
 	name: 'GridWidget',
 	components: {
+		LimitedMarker,
 		NcActionButton,
 		NcActions,
 		NcActionSeparator,

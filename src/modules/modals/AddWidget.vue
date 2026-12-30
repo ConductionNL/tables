@@ -81,6 +81,13 @@
 				v-model="settings"
 				:properties="widgetType.settings" />
 
+			<div class="row space-T">
+				<GroupsField v-model="groups"
+					:disabled="!editingWidget?.id"
+					:helper-text="editingWidget?.id ? null : t('tables', 'Save the page first, then set who sees this widget.')"
+					data-cy="addWidgetGroups" />
+			</div>
+
 			<p v-if="missingFields.length > 0" class="add-widget__hint" data-cy="addWidgetMissing">
 				{{ t('tables', 'Still needed: {fields}', { fields: missingFields.join(', ') }, undefined, { escape: false, sanitize: false }) }}
 			</p>
@@ -98,6 +105,7 @@ import { NcButton, NcDialog, NcLoadingIcon, NcSelect, NcTextArea, NcTextField } 
 import { translate as t } from '@nextcloud/l10n'
 import { mapActions, mapState } from 'pinia'
 import SchemaForm from '../grid/SchemaForm.vue'
+import GroupsField from '../../shared/components/ncGroupsField/GroupsField.vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
@@ -112,6 +120,7 @@ import { WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 export default {
 	name: 'AddWidget',
 	components: {
+		GroupsField,
 		IconField,
 		NcButton,
 		NcDialog,
@@ -151,6 +160,7 @@ export default {
 			description: '',
 			settings: {},
 			nodeRelId: null,
+			groups: [],
 			// False until the form is filled, so nothing typed early gets overwritten
 			ready: false,
 		}
@@ -233,7 +243,9 @@ export default {
 				this.description = this.editingWidget.description ?? ''
 				this.settings = { ...defaultSettings(this.widgetType), ...JSON.parse(JSON.stringify(this.editingWidget.settings ?? {})) }
 				this.nodeRelId = this.editingWidget.nodeRelId ?? null
+				this.groups = [...(this.editingWidget.groups ?? [])]
 			} else {
+				this.groups = []
 				this.title = ''
 				this.icon = null
 				this.description = ''
@@ -266,6 +278,7 @@ export default {
 				description: trimText(this.description),
 				settings: JSON.parse(JSON.stringify(this.settings)),
 				nodeRelId: this.hasSource ? this.nodeRelId : null,
+				groups: [...this.groups],
 			})
 		},
 	},
