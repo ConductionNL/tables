@@ -60,7 +60,7 @@ import { computed } from 'vue'
 import { showError } from '@nextcloud/dialogs'
 import { presetViewSetting } from '../../../shared/utils/viewSetting.js'
 import NcPagination from '../../../shared/components/ncVue/NcPagination.vue'
-import { pagesOnServer, rowsPagingThreshold } from '../../../shared/utils/rowsPaging.js'
+import { pagesOnServer, rowsPagingThreshold, scrollToTop } from '../../../shared/utils/rowsPaging.js'
 import { DEFAULT_PAGE_SIZE } from '../../../shared/api/rowsListing.js'
 
 export default {
@@ -290,6 +290,7 @@ export default {
 				this.page = result.page
 				this.pages = Math.max(result.pages, 1)
 				this.total = result.total
+				this.$nextTick(() => scrollToTop(this.$el))
 			}
 		},
 		/**

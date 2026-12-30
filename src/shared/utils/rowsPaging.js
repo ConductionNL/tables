@@ -28,3 +28,22 @@ export function pagesOnServer(element, threshold) {
 	}
 	return (element.rowsCount ?? 0) > threshold
 }
+
+/**
+ * Scrolls the nearest scrollable ancestor of an element, and the window, back to the top.
+ * A new page of rows replaces the old one in place, so without this the page is shown scrolled to its end.
+ *
+ * @param {Element|null} element The element whose ancestors are scrolled
+ */
+export function scrollToTop(element) {
+	let node = element?.parentElement ?? null
+	while (node) {
+		if (node.scrollTop > 0) {
+			node.scrollTop = 0
+		}
+		node = node.parentElement
+	}
+	if (typeof window !== 'undefined' && window.scrollY > 0) {
+		window.scrollTo(0, 0)
+	}
+}
