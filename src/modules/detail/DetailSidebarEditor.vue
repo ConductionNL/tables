@@ -124,7 +124,7 @@ export default {
 		async save() {
 			this.saving = true
 			try {
-				const url = generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/sidebar', { contextId: this.contextId, pageId: this.pageId })
+				const url = generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}/sidebar', { contextId: this.contextId, pageId: this.pageId })
 				const tabs = this.tabs.map(tab => ({ tab: tab.tab, visible: tab.visible, columnIds: tab.columns.map(column => column.id) }))
 				const saved = (await axios.put(url, { tabs })).data.ocs.data
 				this.$emit('saved', saved)

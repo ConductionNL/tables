@@ -161,7 +161,7 @@ export default {
 		async saveAsTemplate() {
 			this.savingTemplate = true
 			try {
-				await axios.post(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/templates', { contextId: this.contextId }), { name: this.title })
+				await axios.post(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/templates', { contextId: this.contextId }), { name: this.title })
 				showSuccess(t('tables', 'Saved "{name}" as a template', { name: this.title }))
 			} catch (e) {
 				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not save the application as a template'))

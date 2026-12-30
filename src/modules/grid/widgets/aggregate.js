@@ -214,7 +214,7 @@ export function resolvePeriodTokens(filters, now = new Date()) {
  * @return {Promise<Array>} the filter the user kept for the page
  */
 export async function fetchPageFilter(contextId, pageId) {
-	const response = await axios.get(generateOcsUrl('/apps/tables/api/2/contexts/' + contextId + '/pages/' + pageId + '/filter'))
+	const response = await axios.get(generateOcsUrl('/apps/tables/api/2/applications/' + contextId + '/pages/' + pageId + '/filter'))
 	return response.data.ocs.data
 }
 
@@ -225,7 +225,7 @@ export async function fetchPageFilter(contextId, pageId) {
  * @return {Promise<Array>} the filter as kept
  */
 export async function savePageFilter(contextId, pageId, filters) {
-	const response = await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/' + contextId + '/pages/' + pageId + '/filter'), { filters })
+	const response = await axios.put(generateOcsUrl('/apps/tables/api/2/applications/' + contextId + '/pages/' + pageId + '/filter'), { filters })
 	return response.data.ocs.data
 }
 

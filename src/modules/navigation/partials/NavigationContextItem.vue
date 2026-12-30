@@ -172,7 +172,7 @@ export default {
 		},
 		async downloadApplicationFile() {
 			try {
-				const response = await axios.get(generateOcsUrl('apps/tables/api/2/contexts/' + this.context.id + '/archive'), { responseType: 'blob' })
+				const response = await axios.get(generateOcsUrl('apps/tables/api/2/applications/' + this.context.id + '/archive'), { responseType: 'blob' })
 				const url = window.URL.createObjectURL(response.data)
 				const link = document.createElement('a')
 				link.href = url
