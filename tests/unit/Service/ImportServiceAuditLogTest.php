@@ -26,6 +26,7 @@ use OCP\Files\IFilenameValidator;
 use OCP\Files\IRootFolder;
 use OCP\Files\SimpleFS\ISimpleFile;
 use OCP\Files\SimpleFS\ISimpleFolder;
+use OCP\IL10N;
 use OCP\ITempManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\TestCase;
@@ -58,6 +59,7 @@ final class ImportServiceAuditLogTest extends TestCase {
 			$this->createMock(IFilenameValidator::class),
 			$appDataFactory,
 			$auditLogService,
+			$this->createMock(IL10N::class),
 		);
 	}
 
