@@ -80,7 +80,6 @@ import { useDataStore } from '../../store/data.js'
 import { useTablesStore } from '../../store/store.js'
 import permissionsMixin from '../../shared/components/ncTable/mixins/permissionsMixin.js'
 import { NODE_TYPE_TABLE } from '../../shared/constants.ts'
-import { missingColumnDefaults } from '../../shared/utils/columnDefaults.js'
 
 /**
  * @param {number|string|null|undefined} value the value of a number field
@@ -271,9 +270,8 @@ export default {
 					this.submitted = true
 					return
 				}
-				// Columns the form does not ask for get their defaults, as in the row dialog
-				const data = { ...missingColumnDefaults(this.columns, this.row), ...this.row }
-				const response = await axios.post(generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows', { tableId: this.tableId }), { data })
+				// The server gives the columns the form does not ask for their defaults
+				const response = await axios.post(generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows', { tableId: this.tableId }), { data: this.row })
 				created = response.data.ocs.data
 			} catch (e) {
 				showError(e.response?.status === 429

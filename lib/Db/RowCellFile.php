@@ -23,6 +23,19 @@ class RowCellFile extends RowCellSuper {
 	}
 
 	/**
+	 * How a file cell reads for a user who may not open its file, or whose file is gone: it
+	 * says the cell holds a file without giving away its name or id.
+	 */
+	public const NO_ACCESS = ['accessible' => false];
+
+	/**
+	 * Whether a cell value is the one a file the user may not open reads as.
+	 */
+	public static function isNoAccess(mixed $value): bool {
+		return is_array($value) && ($value['accessible'] ?? null) === false && !array_key_exists('id', $value);
+	}
+
+	/**
 	 * The node id of a cell value: an id, a numeric string, or a file as cells read it.
 	 *
 	 * @return int|false|null null for an empty value, false when the value is not a node id

@@ -147,7 +147,6 @@ for (const useCase of USE_CASES) {
 			})
 
 			test('the copy on another account holds the rows of the original', async ({ baseURL }) => {
-				test.fail(true, '#1369: an import on the same instance keeps the row uuids of the original and inserts no rows')
 				const builder = await Account.open(baseURL, journey.builder)
 				const archive = await builder.request.get(`/ocs/v2.php/apps/tables/api/2/applications/${journey.appId}/archive`, { headers: builder.headers() })
 				expect(archive.ok()).toBe(true)

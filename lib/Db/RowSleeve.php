@@ -9,7 +9,6 @@ namespace OCA\Tables\Db;
 
 use JsonSerializable;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
-use OCA\Tables\Vendor\Symfony\Component\Uid\UuidV7;
 use OCP\AppFramework\Db\Entity;
 
 /**
@@ -44,7 +43,10 @@ class RowSleeve extends Entity implements JsonSerializable {
 	 * Hydration uses Entity::setter() instead, so stored values load unchanged.
 	 */
 	public function setUuid(?string $uuid): void {
-		$uuid = $uuid !== null ? (new UuidV7($uuid))->toRfc4122() : null;
+		if ($uuid !== null && !Uuid::isValid($uuid)) {
+			throw new \InvalidArgumentException('A row UUID must be a valid UUID.');
+		}
+		$uuid = $uuid !== null ? strtolower($uuid) : null;
 		if ($this->uuid !== null && $uuid !== $this->uuid) {
 			throw new \InvalidArgumentException('Row UUIDs are immutable.');
 		}

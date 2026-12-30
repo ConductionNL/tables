@@ -10,6 +10,9 @@
 				@update:resources="updateOrder" />
 			<ResourceSharees :select-users="true" :select-groups="true" :receivers="localReceivers"
 				data-cy="contextResourceShare" @update="updateReceivers" />
+			<NcNoteCard v-if="sharesFileColumn" type="info" data-cy="contextResourceFileNote">
+				{{ t('tables', 'Sharing the application does not share the files in its rows. People see a file only when it is also shared with them in Files; otherwise its cell says "No access".') }}
+			</NcNoteCard>
 			<ResourceSharePermissions :resources="localResources" data-cy="contextResourcePerms"
 				@update="updateResourcePermissions" />
 		</div>
@@ -17,7 +20,11 @@
 </template>
 
 <script>
+import { NcNoteCard } from '@nextcloud/vue'
 import { mapState } from 'pinia'
+import { translate as t } from '@nextcloud/l10n'
+import { useDataStore } from '../../../store/data.js'
+import { NODE_TYPE_VIEW } from '../../constants.ts'
 import { useTablesStore } from '../../../store/store.js'
 import ResourceForm from './ResourceForm.vue'
 import ResourceList from './ResourceList.vue'
@@ -26,6 +33,7 @@ import ResourceSharees from './ResourceSharees.vue'
 
 export default {
 	components: {
+		NcNoteCard,
 		ResourceForm,
 		ResourceList,
 		ResourceSharePermissions,
@@ -58,6 +66,8 @@ export default {
 			loading: false,
 			contextResources: this.resources,
 			contextReceivers: this.receivers,
+			// Whether a table or view of the application has a file column
+			sharesFileColumn: false,
 		}
 	},
 
@@ -81,7 +91,35 @@ export default {
 		},
 	},
 
+	watch: {
+		contextResources: {
+			deep: true,
+			immediate: true,
+			handler() {
+				this.checkFileColumns()
+			},
+		},
+	},
+
 	methods: {
+		t,
+		/**
+		 * Looks whether a table or view of the application has a file column, whose files a
+		 * share of the application does not reach.
+		 */
+		async checkFileColumns() {
+			const request = (this.fileCheck ?? 0) + 1
+			this.fileCheck = request
+			const dataStore = useDataStore()
+			const lists = await Promise.all((this.contextResources ?? []).map(resource => {
+				const id = parseInt(resource.id)
+				const isView = parseInt(resource.nodeType) === NODE_TYPE_VIEW
+				return dataStore.getColumnsFromBE(isView ? { tableId: null, viewId: id } : { tableId: id, viewId: null }).catch(() => [])
+			}))
+			if (request === this.fileCheck) {
+				this.sharesFileColumn = lists.some(columns => (columns ?? []).some(column => column.type === 'file'))
+			}
+		},
 		removeResource(resource) {
 			this.contextResources = this.contextResources.filter(r => r.key !== resource.key)
 			this.localResources = this.contextResources

@@ -12,7 +12,14 @@
 				:key="file.key"
 				class="row-files__item"
 				data-cy="rowFile">
-				<a :href="file.url" class="row-files__link">
+				<span v-if="file.noAccess" class="row-files__link row-files__link--no-access" data-cy="rowFileNoAccess">
+					<LockIcon :size="20" />
+					<span class="row-files__text">
+						<span class="row-files__name">{{ file.name }}</span>
+						<span class="row-files__column">{{ file.column }}</span>
+					</span>
+				</span>
+				<a v-else :href="file.url" class="row-files__link">
 					<img v-if="file.preview && !failedPreviews.includes(file.key)"
 						:src="file.preview"
 						alt=""
@@ -31,6 +38,7 @@
 
 <script>
 import { translate as t } from '@nextcloud/l10n'
+import LockIcon from 'vue-material-design-icons/LockOutline.vue'
 import { rowFiles } from './rowValues.js'
 
 /**
@@ -39,6 +47,7 @@ import { rowFiles } from './rowValues.js'
  */
 export default {
 	name: 'RowFiles',
+	components: { LockIcon },
 	props: {
 		// the row as api/2 returns it, with data as a list of {columnId, value}
 		row: {
@@ -89,6 +98,10 @@ export default {
 		&:hover,
 		&:focus-visible {
 			background-color: var(--color-background-hover);
+		}
+
+		&--no-access {
+			color: var(--color-text-maxcontrast);
 		}
 	}
 

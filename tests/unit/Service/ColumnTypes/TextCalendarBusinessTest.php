@@ -28,6 +28,7 @@ final class TextCalendarBusinessTest extends TestCase {
 		$this->items->method('find')->willReturnCallback(fn (string $userId, string $uid): array => match (true) {
 			$userId === 'alice' && $uid === 'hearing-1' => $this->item($uid, 'event'),
 			$userId === 'alice' && $uid === 'todo-1' => $this->item($uid, 'task'),
+			$userId === 'alice' && $uid === '<hearing 2>' => $this->item($uid, 'event'),
 			default => ['uid' => $uid, 'available' => false, 'type' => null, 'title' => null, 'start' => null, 'end' => null, 'calendar' => null],
 		});
 		$l10n = $this->createMock(IL10N::class);
@@ -42,7 +43,21 @@ final class TextCalendarBusinessTest extends TestCase {
 	public function testTheUidIsStoredAsText(): void {
 		$this->assertSame('"hearing-1"', $this->business->parseValue('hearing-1', $this->column));
 		$this->assertSame('""', $this->business->parseValue(null, $this->column));
-		$this->assertSame('""', $this->business->parseValue("bad\nuid", $this->column));
+		$this->assertSame('""', $this->business->parseValue(str_repeat('x', 256), $this->column));
+		$this->assertSame(json_encode('<event> 1@example.com'), $this->business->parseValue('<event> 1@example.com', $this->column));
+	}
+
+	public function testAUidWithWhitespaceAndAngleBracketsIsAccepted(): void {
+		$this->business->validateValue('<hearing 2>', $this->column, 'alice', 3, 7);
+		$this->addToAssertionCount(1);
+	}
+
+	public function testAUidOverTheColumnLengthIsRefused(): void {
+		$this->items->expects($this->never())->method('find');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('must be a UID of at most 255 characters');
+		$this->business->validateValue(str_repeat('x', 256), $this->column, 'alice', 3, 7);
 	}
 
 	public function testAReadableItemIsAccepted(): void {
