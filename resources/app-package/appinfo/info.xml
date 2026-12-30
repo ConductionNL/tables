@@ -26,4 +26,10 @@
 			<step>OCA\{{namespace}}\Migration\ImportManifest</step>
 		</post-migration>
 	</repair-steps>
+	<navigations>
+		<navigation>
+			<name>{{name}}</name>
+			<route>{{id}}.page.index</route>
+		</navigation>
+	</navigations>
 </info>

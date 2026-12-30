@@ -7,6 +7,7 @@
 		<NcTextField
 			v-model="localValue"
 			:label="t('tables', 'Search')"
+			:aria-label="accessibleName"
 			trailing-button-icon="close"
 			:show-trailing-button="localValue !== ''"
 			@trailing-button-click="clearValue"
@@ -38,6 +39,10 @@ export default {
 		      type: Array,
 		      default: null,
 		    },
+		elementTitle: {
+			type: String,
+			default: '',
+		},
 	},
 
 	emits: [
@@ -47,6 +52,15 @@ export default {
 		return {
 			localValue: '',
 		}
+	},
+
+	computed: {
+		accessibleName() {
+			if (!this.elementTitle) {
+				return undefined
+			}
+			return t('tables', 'Search in {title}', { title: this.elementTitle })
+		},
 	},
 
 	methods: {
