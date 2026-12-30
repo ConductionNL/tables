@@ -2788,7 +2788,7 @@ export type paths = {
         };
         /**
          * [api v2] List the rows of a table or a view
-         * @description Filters, search and sort apply to the columns the table or view shows and to the meta fields, which every row carries; on a view they narrow its own filter, never widen it. Filter values and the search term are compared as given, placeholders such as @me only work in the view's own filter.
+         * @description Filters, search and sort apply to the columns the table or view shows and to the meta fields, which every row carries; on a view they narrow its own filter, never widen it. Filter values and the search term are compared as given, placeholders such as @me only work in the view's own filter. Each row says who holds its edit lock: lock in the cells shape, lockedBy and lockedUntil in @self in the object shape.
          */
         readonly get: operations["rowocs-get-rows"];
         readonly put?: never;
@@ -2859,7 +2859,7 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/ocs/v2.php/apps/tables/api/2/tables/{nodeId}/rows/{rowId}/lock": {
+    readonly "/ocs/v2.php/apps/tables/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/lock": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -6614,6 +6614,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description The row is locked by another user, who is named in lock */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                        readonly lock: components["schemas"]["RowLock"];
+                    };
+                };
+            };
             readonly 500: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -6677,6 +6689,18 @@ export interface operations {
                 content: {
                     readonly "application/json": {
                         readonly message: string;
+                    };
+                };
+            };
+            /** @description The row is locked by another user, who is named in lock */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                        readonly lock: components["schemas"]["RowLock"];
                     };
                 };
             };
@@ -6745,6 +6769,18 @@ export interface operations {
                 content: {
                     readonly "application/json": {
                         readonly message: string;
+                    };
+                };
+            };
+            /** @description The row is locked by another user, who is named in lock */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                        readonly lock: components["schemas"]["RowLock"];
                     };
                 };
             };
@@ -22700,6 +22736,23 @@ export interface operations {
                     };
                 };
             };
+            /** @description The row is locked by a user */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                                readonly lock: components["schemas"]["RowLock"];
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Internal error */
             readonly 500: {
                 headers: {
@@ -23464,6 +23517,23 @@ export interface operations {
                     };
                 };
             };
+            /** @description The row is locked by another user, who is named in lock */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                                readonly lock: components["schemas"]["RowLock"];
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Internal error */
             readonly 500: {
                 headers: {
@@ -23608,7 +23678,9 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The identifier of the table */
+                /** @description Indicates whether the row is reached through a table or a view */
+                readonly nodeCollection: "tables" | "views";
+                /** @description The identifier of the table or view */
                 readonly nodeId: number;
                 /** @description The identifier of the row */
                 readonly rowId: number;
@@ -23747,7 +23819,9 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The identifier of the table */
+                /** @description Indicates whether the row is reached through a table or a view */
+                readonly nodeCollection: "tables" | "views";
+                /** @description The identifier of the table or view */
                 readonly nodeId: number;
                 /** @description The identifier of the row */
                 readonly rowId: number;
@@ -23886,7 +23960,9 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The identifier of the table */
+                /** @description Indicates whether the row is reached through a table or a view */
+                readonly nodeCollection: "tables" | "views";
+                /** @description The identifier of the table or view */
                 readonly nodeId: number;
                 /** @description The identifier of the row */
                 readonly rowId: number;

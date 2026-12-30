@@ -129,7 +129,7 @@ import SettingsPage from '../modules/settings/SettingsPage.vue'
 import FormPage from '../modules/form/FormPage.vue'
 import FormShareLink from '../modules/form/FormShareLink.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { PAGE_TYPE_FORM, PAGE_TYPE_SETTINGS, contextPages, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
+import { PAGE_TYPE_FORM, PAGE_TYPE_SETTINGS, contextPages, detailPageForTable, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
 import { useDataStore } from '../store/data.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
@@ -194,9 +194,15 @@ export default {
 		canManage() {
 			return this.ownsContext(this.activeContext)
 		},
-		// The row the shown detail page is open on, as {tableId, rowId}; null on any other page
+		// The row the shown detail page is open on, as {tableId, rowId}; null on any other page.
+		// It follows the loaded row, not the route, so a new row address is only read from the
+		// table of the page it belongs to.
 		detailRowOfPage() {
-			return this.detailRow ? detailRowTarget(this.activePage, this.activeContext?.nodes, this.$route.params.rowId) : null
+			if (!this.detailRow) {
+				return null
+			}
+			const target = detailRowTarget(this.activePage, this.activeContext?.nodes, this.detailRow.id)
+			return target?.tableId === this.detailRow.tableId ? target : null
 		},
 		// Readers get no lock button: taking a lock needs the right to change the row
 		canUpdateDetailRow() {
@@ -439,10 +445,7 @@ export default {
 		 * @param {{tableId: number, rowId: number}} created the table and id of the new row
 		 */
 		openCreatedRow({ tableId, rowId }) {
-			const nodes = this.activeContext?.nodes ?? {}
-			const detailPage = contextPages(this.activeContext).find(page => isDetailPage(page)
-				&& parseInt(nodes[page.nodeRelId]?.node_type) === NODE_TYPE_TABLE
-				&& parseInt(nodes[page.nodeRelId]?.node_id) === tableId)
+			const detailPage = detailPageForTable(this.activeContext, tableId)
 			if (detailPage) {
 				this.$router.push({ name: 'contextPageRow', params: { contextId: this.activeContextId, pageId: detailPage.id, rowId } })
 			} else {
