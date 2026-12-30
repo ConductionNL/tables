@@ -10,10 +10,12 @@
 				:start-page-content="grid.startPageContent()"
 				:layout-item="item"
 				:editable="grid.editable()"
+				:hideable="parentKey === null && grid.hideable()"
 				:arrangeable="!narrow"
 				@configure="grid.configure"
 				@remove="grid.remove"
-				@move="grid.move" />
+				@move="(widget, change) => grid.editable() ? grid.move(widget, change) : grid.moveForUser(widget, change)"
+				@hide="grid.hide" />
 		</template>
 	</GridCanvas>
 </template>

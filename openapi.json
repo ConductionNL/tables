@@ -2099,7 +2099,8 @@
                             "string",
                             "text",
                             "enum",
-                            "tabs"
+                            "tabs",
+                            "url"
                         ]
                     },
                     "title": {
