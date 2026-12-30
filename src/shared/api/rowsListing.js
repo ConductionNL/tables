@@ -40,6 +40,18 @@ export function sortParameter(sorting) {
 }
 
 /**
+ * Whether a column is filtered by option id: a selection column that is not a yes/no one.
+ *
+ * @param {Array} columns The columns of the table
+ * @param {number} columnId The filtered column
+ * @return {boolean} True for a single or multiple selection column
+ */
+function isOptionColumn(columns, columnId) {
+	const column = (columns ?? []).find(c => c.id === columnId)
+	return column?.type === 'selection' && column.subtype !== 'check'
+}
+
+/**
  * The id of the option a filter value names on a selection column, as a string.
  *
  * @param {Array} columns The columns of the table
@@ -48,10 +60,10 @@ export function sortParameter(sorting) {
  * @return {string|null} The option id, or null when the column is no selection column or no option matches
  */
 function selectionOptionId(columns, columnId, value) {
-	const column = (columns ?? []).find(c => c.id === columnId)
-	if (column?.type !== 'selection' || column.subtype === 'check') {
+	if (!isOptionColumn(columns, columnId)) {
 		return null
 	}
+	const column = columns.find(c => c.id === columnId)
 	const marked = /^@selection-id-(\d+)$/.exec(value)
 	if (marked) {
 		return marked[1]
@@ -86,7 +98,7 @@ export function filterParameter(filters, columns = []) {
 			continue
 		}
 		const value = selectionOptionId(columns, rule.columnId, rawValue) ?? rawValue
-		if (value.startsWith('@')) {
+		if (value.startsWith('@') || (isOptionColumn(columns, rule.columnId) && !/^\d+$/.test(value) && value !== '')) {
 			continue
 		}
 		const field = META_SORT_FIELDS[rule.columnId] ?? String(rule.columnId)
