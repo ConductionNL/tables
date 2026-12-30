@@ -15,6 +15,7 @@ use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
 use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Model\FormConfig;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -149,6 +150,11 @@ class ApplicationMapper extends QBMapper {
 			$carry[$item['page_id']]['node_rel_id'] = $boundNodeRelId === null ? null : (int)$boundNodeRelId;
 			if (($item['page_type'] ?? null) === Page::TYPE_DETAIL) {
 				$carry[$item['page_id']]['sidebar'] = PageSidebar::decode($item['page_sidebar'] ?? null);
+			}
+			if (($item['page_type'] ?? null) === Page::TYPE_FORM) {
+				// The steps of a form page by column id, as the page API gives them
+				$formConfig = $item['page_form_config'] ?? null;
+				$carry[$item['page_id']]['form'] = $formConfig === null ? null : FormConfig::fromJson((string)$formConfig)->jsonSerialize();
 			}
 			if ($item['node_rel_id'] !== null && $item['content_id'] !== null) {
 				$carry[$item['page_id']]['content'][$item['content_id']] = [
@@ -411,7 +417,7 @@ class ApplicationMapper extends QBMapper {
 			return $rows;
 		}
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description', 'node_rel_id', 'sidebar')
+		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description', 'node_rel_id', 'sidebar', 'form_config')
 			->from('tables_applications_page')
 			->where($qb->expr()->in('context_id', $qb->createParameter('contextIds')))
 			->andWhere($qb->expr()->neq('page_type', $qb->createNamedParameter(Page::TYPE_STARTPAGE)))
@@ -433,6 +439,7 @@ class ApplicationMapper extends QBMapper {
 					'page_description' => $page['description'],
 					'page_node_rel_id' => $page['node_rel_id'],
 					'page_sidebar' => $page['sidebar'],
+					'page_form_config' => $page['form_config'],
 				];
 			}
 			$result->closeCursor();

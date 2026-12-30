@@ -195,6 +195,47 @@
 				"title": { "type": ["string", "null"] },
 				"icon": { "type": ["string", "null"] },
 				"description": { "type": ["string", "null"] },
+				"source": {
+					"description": "The table (or view) a detail or form page shows one row of; only on detail and form pages.",
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "object",
+							"required": ["table"],
+							"additionalProperties": false,
+							"properties": { "table": { "$ref": "#/$defs/slug" }, "view": { "$ref": "#/$defs/technicalName" } }
+						}
+					]
+				},
+				"form": {
+					"description": "The steps of a form page, with their columns by technical name; only on form pages.",
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "object",
+							"required": ["steps", "afterSubmit", "confirmation"],
+							"additionalProperties": false,
+							"properties": {
+								"steps": {
+									"type": "array",
+									"minItems": 1,
+									"maxItems": 20,
+									"items": {
+										"type": "object",
+										"required": ["title", "columns"],
+										"additionalProperties": false,
+										"properties": {
+											"title": { "type": ["string", "null"], "maxLength": 200 },
+											"columns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/technicalName" } }
+										}
+									}
+								},
+								"afterSubmit": { "enum": ["confirm", "open"] },
+								"confirmation": { "type": ["string", "null"], "maxLength": 2000 }
+							}
+						}
+					]
+				},
 				"widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } }
 			}
 		},

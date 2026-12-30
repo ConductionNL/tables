@@ -18,6 +18,7 @@ use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -43,7 +44,7 @@ class ManifestImportService {
 	private const TABLE_FIELDS = ['title', 'emoji', 'description'];
 	private const COLUMN_FIELDS = ['title', 'subtype', 'mandatory', 'description', 'settings', 'relation'];
 	private const VIEW_FIELDS = ['title', 'emoji', 'description', 'columns', 'filter', 'sort'];
-	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'widgets'];
+	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'source', 'form', 'widgets'];
 
 	public function __construct(
 		private ManifestService $manifestService,
@@ -221,7 +222,7 @@ class ManifestImportService {
 			}
 			$rowsImported = $this->importRows($manifest['rows'] ?? [], $manifest['tables'], $tableIds, $userId);
 			$nodeRelIdOf = $this->nodeRelIdResolver($contextId, $manifest['nodes'], $tableIds, $viewIds, $userId);
-			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf);
+			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf, $columnIds);
 			$menuSkipped = $this->importMenu($contextId, $manifest['menu'], $plan['menu'], $delete ? [] : $currentMenu, $pageIds, $nodeRelIdOf, $userId, $delete);
 			if ($delete) {
 				$this->deleteAbsent($contextId, $plan, $ids, $userId);
@@ -496,30 +497,83 @@ class ManifestImportService {
 	 * @param list<array<string, mixed>> $pagePlan
 	 * @param array<string, int> $pageIds the id of each existing page by slug
 	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @param array<string, array<string, int>> $columnIds the column ids of each table by technical name
 	 * @return array<string, int> the id of each page by slug, created ones included
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf): array {
+	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf, array $columnIds): array {
 		$actions = array_column($pagePlan, 'action', 'slug');
 		foreach ($pages as $page) {
 			$action = $actions[$page['slug']] ?? self::KEEP;
 			if ($action === self::KEEP) {
 				continue;
 			}
+			$bound = in_array($page['type'], [Page::TYPE_DETAIL, Page::TYPE_FORM], true) ? self::boundTable($page) : null;
+			$nodeRelId = $bound === null ? null : $nodeRelIdOf(['table' => $bound]);
+			$form = $page['type'] === Page::TYPE_FORM ? self::formConfig($page, $columnIds[(string)$bound] ?? []) : null;
 			if ($action === self::CREATE) {
-				if ($page['type'] !== Page::TYPE_GRID) {
-					throw new BadRequestError('Page ' . $page['slug'] . ' cannot be created: an application has one start page.');
-				}
-				$stored = $this->pageService->createGridPage($contextId, (string)$page['title'], $page['slug'], $page['icon'], $page['description']);
+				$stored = match (true) {
+					$page['type'] === Page::TYPE_GRID => $this->pageService->createGridPage($contextId, (string)$page['title'], $page['slug'], $page['icon'], $page['description']),
+					$page['type'] === Page::TYPE_DETAIL && $nodeRelId !== null => $this->pageService->createDetailPage($contextId, (string)$page['title'], $nodeRelId, $page['slug'], $page['icon'], $page['description']),
+					$page['type'] === Page::TYPE_FORM && $nodeRelId !== null && $form !== null => $this->pageService->createFormPage($contextId, (string)$page['title'], $nodeRelId, $form, $page['slug'], $page['icon'], $page['description']),
+					default => throw new BadRequestError('Page ' . $page['slug'] . ' cannot be created: an application has one start page, and only grid, detail and form pages can be added.'),
+				};
 				$pageIds[$page['slug']] = $stored['id'];
 			} else {
 				$stored = $this->pageService->find($contextId, $pageIds[$page['slug']]);
 			}
-			$widgets = array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf), $page['widgets']);
-			$this->pageService->update($contextId, $stored['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $stored['version']);
+			// A form page shows its form's columns and holds no widgets
+			$widgets = $form === null ? array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf), $page['widgets']) : null;
+			$this->pageService->update($contextId, $stored['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $stored['version'], $nodeRelId, $form);
 		}
 		return $pageIds;
+	}
+
+	/**
+	 * The table slug a detail or form page of the manifest shows one row of. A page bound
+	 * to a view is bound to the view's table, because a detail or form page holds a table.
+	 *
+	 * @param array<string, mixed> $page
+	 * @throws BadRequestError when the page names no table
+	 */
+	private static function boundTable(array $page): string {
+		$table = $page['source']['table'] ?? null;
+		if (!is_string($table)) {
+			throw new BadRequestError('Page ' . $page['slug'] . ' is a ' . $page['type'] . ' page and names no table under source.');
+		}
+		return $table;
+	}
+
+	/**
+	 * The form configuration of a form page of the manifest, with its columns turned from
+	 * technical names into the column ids of the page's table.
+	 *
+	 * @param array<string, mixed> $page
+	 * @param array<string, int> $columnIds the column ids of the page's table by technical name
+	 * @throws BadRequestError when the form is missing, names a column the table does not have, or is invalid
+	 */
+	private static function formConfig(array $page, array $columnIds): FormConfig {
+		$form = $page['form'] ?? null;
+		if (!is_array($form)) {
+			throw new BadRequestError('Page ' . $page['slug'] . ' is a form page and has no form steps.');
+		}
+		$steps = [];
+		foreach ($form['steps'] as $step) {
+			$columns = [];
+			foreach ($step['columns'] as $name) {
+				if (!isset($columnIds[$name])) {
+					throw new BadRequestError('Form page ' . $page['slug'] . ' lists column ' . $name . ', which its table does not have.');
+				}
+				$columns[] = $columnIds[$name];
+			}
+			$steps[] = ['title' => $step['title'], 'columns' => $columns];
+		}
+		try {
+			return FormConfig::createFromInputArray(['steps' => $steps, 'afterSubmit' => $form['afterSubmit'], 'confirmation' => $form['confirmation']]);
+		} catch (\InvalidArgumentException $e) {
+			throw new BadRequestError('Form page ' . $page['slug'] . ': ' . $e->getMessage());
+		}
 	}
 
 	/**

@@ -169,7 +169,7 @@ class ManifestService {
 			'tables' => $manifestTables,
 			'dependencies' => $dependencies,
 			'nodes' => array_values(array_map(static fn (int $relId): array => $nodeRefs[$relId] + ['permissions' => (int)$nodes[$relId]['permissions']], array_keys($nodeRefs))),
-			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs),
+			'pages' => self::exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs, $columnRefs),
 			'menu' => $this->exportMenu($context, $tables, $views, $tableSlugs, $pageSlugByName),
 			'links' => [],
 		];
@@ -431,14 +431,17 @@ class ManifestService {
 	/**
 	 * Pages by slug; a widget names its source by table slug (and view technical name)
 	 * and its tabs widget by position in the page's widget list. A widget whose table or
-	 * view is left out of the manifest is left out too.
+	 * view is left out of the manifest is left out too. A detail or form page names the
+	 * table it shows one row of under `source`, and a form page lists its steps under
+	 * `form` with the columns by technical name.
 	 *
 	 * @param array<int, array<string, mixed>> $pages
 	 * @param array<int, string> $pageSlugs the exported slug of each page, by page id
 	 * @param array<array-key, array{type: string, table: string, view?: string}> $nodeRefs
+	 * @param array<int, array{table: string, column: string}> $columnRefs
 	 * @return list<array<string, mixed>>
 	 */
-	private function exportPages(array $pages, array $pageSlugs, array $nodeRefs): array {
+	private static function exportPages(array $pages, array $pageSlugs, array $nodeRefs, array $columnRefs): array {
 		$exported = [];
 		foreach ($pages as $pageId => $page) {
 			$widgets = array_values(array_filter(
@@ -449,12 +452,21 @@ class ManifestService {
 			foreach ($widgets as $index => $widget) {
 				$positions[$widget['id']] = $index;
 			}
-			$exported[] = [
+			$entry = [
 				'slug' => $pageSlugs[$pageId],
 				'type' => (string)$page['page_type'],
 				'title' => $page['title'],
 				'icon' => $page['icon'],
 				'description' => $page['description'],
+			];
+			if (in_array($entry['type'], [Page::TYPE_DETAIL, Page::TYPE_FORM], true)) {
+				$bound = $page['node_rel_id'] ?? null;
+				$entry['source'] = $bound !== null && isset($nodeRefs[$bound]) ? array_diff_key($nodeRefs[$bound], ['type' => true]) : null;
+			}
+			if ($entry['type'] === Page::TYPE_FORM) {
+				$entry['form'] = self::exportForm($page['form'] ?? null, $columnRefs);
+			}
+			$exported[] = $entry + [
 				'widgets' => array_values(array_map(static function (array $widget) use ($nodeRefs, $positions): array {
 					$source = $widget['source']['nodeRelId'] ?? null;
 					$out = [
@@ -474,6 +486,29 @@ class ManifestService {
 			];
 		}
 		return $exported;
+	}
+
+	/**
+	 * The steps of a form page with their columns by technical name. A column that is left
+	 * out of the manifest is left out of its step, and a step left without columns is
+	 * dropped; a form with no step left is exported as null.
+	 *
+	 * @param array{steps: list<array{title: ?string, columns: list<int>}>, afterSubmit: string, confirmation: ?string}|null $form
+	 * @param array<int, array{table: string, column: string}> $columnRefs
+	 * @return array{steps: list<array{title: ?string, columns: list<string>}>, afterSubmit: string, confirmation: ?string}|null
+	 */
+	private static function exportForm(?array $form, array $columnRefs): ?array {
+		if ($form === null) {
+			return null;
+		}
+		$steps = [];
+		foreach ($form['steps'] as $step) {
+			$columns = array_values(array_filter(array_map(static fn (int $id): ?string => $columnRefs[$id]['column'] ?? null, $step['columns'])));
+			if ($columns !== []) {
+				$steps[] = ['title' => $step['title'], 'columns' => $columns];
+			}
+		}
+		return $steps === [] ? null : ['steps' => $steps, 'afterSubmit' => $form['afterSubmit'], 'confirmation' => $form['confirmation']];
 	}
 
 	/**

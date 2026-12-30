@@ -15,6 +15,7 @@ use OCA\Tables\Db\View;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ApplicationService;
@@ -219,6 +220,62 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame('Open', $saved['widgets'][1]['parentTab']);
 		$this->assertArrayNotHasKey('parentIndex', $saved['widgets'][2]);
 		$this->assertSame([6, 0, 6, 4], [$saved['widgets'][2]['gridX'], $saved['widgets'][2]['gridY'], $saved['widgets'][2]['gridWidth'], $saved['widgets'][2]['gridHeight']]);
+	}
+
+	public function testImportCreatesADetailPageOnItsTable(): void {
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'project', 'type' => 'detail', 'title' => 'Project', 'icon' => null, 'description' => null, 'source' => ['table' => 'projects'], 'widgets' => []];
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([50 => ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_id' => 100]]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->expects($this->once())->method('createDetailPage')->with(1, 'Project', 50, 'project', null, null)->willReturn(['id' => 13, 'version' => 1]);
+		$this->pageService->expects($this->once())->method('update')->with(1, 13, 'Project', null, '', '', [], 1, 50, null)->willReturn([]);
+
+		$this->service->import(1, $incoming, 'alice');
+	}
+
+	public function testImportCreatesAFormPageWithItsColumnsAsIds(): void {
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'new_project', 'type' => 'form', 'title' => 'New project', 'icon' => null, 'description' => null, 'source' => ['table' => 'projects'],
+			'form' => ['steps' => [['title' => 'About', 'columns' => ['name', 'budget']]], 'afterSubmit' => 'open', 'confirmation' => null], 'widgets' => []];
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([50 => ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_id' => 100]]);
+		$this->contextService->method('findById')->willReturn($context);
+		$created = null;
+		$this->pageService->expects($this->once())->method('createFormPage')->willReturnCallback(function (int $contextId, string $title, int $nodeRelId, FormConfig $form) use (&$created): array {
+			$created = [$contextId, $title, $nodeRelId, $form->jsonSerialize()];
+			return ['id' => 14, 'version' => 1];
+		});
+		$this->pageService->expects($this->once())->method('update')->with(1, 14, 'New project', null, '', '', null, 1, 50, $this->isInstanceOf(FormConfig::class))->willReturn([]);
+
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame([1, 'New project', 50, ['steps' => [['title' => 'About', 'columns' => [1000, 1002]]], 'afterSubmit' => 'open', 'confirmation' => null]], $created);
+	}
+
+	public function testAFormPageNamingAColumnItsTableLacksIsRefused(): void {
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'new_project', 'type' => 'form', 'title' => 'New project', 'icon' => null, 'description' => null, 'source' => ['table' => 'projects'],
+			'form' => ['steps' => [['title' => null, 'columns' => ['nope']]], 'afterSubmit' => 'confirm', 'confirmation' => null], 'widgets' => []];
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([50 => ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_id' => 100]]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->expects($this->never())->method('createFormPage');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('lists column nope');
+		$this->service->import(1, $incoming, 'alice');
+	}
+
+	public function testADetailPageWithoutATableIsRefused(): void {
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'project', 'type' => 'detail', 'title' => 'Project', 'icon' => null, 'description' => null, 'widgets' => []];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->pageService->expects($this->never())->method('createDetailPage');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('names no table under source');
+		$this->service->import(1, $incoming, 'alice');
 	}
 
 	public function testImportUpdatesAChangedPageInPlace(): void {

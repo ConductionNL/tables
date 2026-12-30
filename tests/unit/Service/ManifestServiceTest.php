@@ -49,6 +49,8 @@ class ManifestServiceTest extends TestCase {
 	private array $columns = [];
 	/** @var array<int, true> */
 	private array $unreadableTables = [];
+	/** @var array<int, array<string, mixed>> */
+	private array $pagesWithWidgets = [];
 
 	protected function setUp(): void {
 		$this->tables = [
@@ -110,7 +112,7 @@ class ManifestServiceTest extends TestCase {
 		$this->permissions->method('canReadColumnsByViewId')->willReturnCallback(static fn (int $viewId): bool => $viewId !== 201);
 
 		$this->contextService = $this->createMock(ApplicationService::class);
-		$this->contextService->method('getPagesWithWidgets')->willReturn([
+		$this->pagesWithWidgets = [
 			5 => [
 				'id' => 5, 'page_type' => 'grid', 'slug' => 'home', 'title' => 'Home', 'icon' => 'home', 'description' => null,
 				'widgets' => [
@@ -120,7 +122,8 @@ class ManifestServiceTest extends TestCase {
 				],
 			],
 			6 => ['id' => 6, 'page_type' => 'grid', 'slug' => 'page_6', 'title' => 'Client report', 'icon' => null, 'description' => null, 'widgets' => []],
-		]);
+		];
+		$this->contextService->method('getPagesWithWidgets')->willReturnCallback(fn (): array => $this->pagesWithWidgets);
 
 		$this->menuService = $this->createMock(MenuService::class);
 		$this->rowService = $this->createMock(\OCA\Tables\Service\RowService::class);
@@ -241,6 +244,56 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame('company', $manifest['tables'][0]['columns'][1]['relation']['labelColumn']);
 		$this->assertSame(['home', 'client_report'], array_column($manifest['pages'], 'slug'));
 		$this->assertSame(['page' => 'client_report'], $manifest['menu'][3]['target']);
+	}
+
+	public function testADetailAndAFormPageNameTheirTableAndTheFormItsColumnsByTechnicalName(): void {
+		$this->addBoundPages(['steps' => [['title' => 'About', 'columns' => [1000, 1001]], ['title' => null, 'columns' => [1002]]], 'afterSubmit' => 'open', 'confirmation' => null]);
+
+		$pages = array_column($this->service->export(1, self::OWNER)['pages'], null, 'slug');
+
+		$this->assertSame(['table' => 'projects'], $pages['project']['source']);
+		$this->assertArrayNotHasKey('form', $pages['project']);
+		$this->assertSame(['table' => 'projects'], $pages['new_project']['source']);
+		$this->assertSame(['steps' => [['title' => 'About', 'columns' => ['name', 'client']], ['title' => null, 'columns' => ['budget']]], 'afterSubmit' => 'open', 'confirmation' => null], $pages['new_project']['form']);
+		$this->assertArrayNotHasKey('source', $pages['home']);
+	}
+
+	public function testAFormColumnLeftOutOfTheManifestIsLeftOutOfItsStep(): void {
+		$this->addBoundPages(['steps' => [['title' => 'Gone', 'columns' => [9999]], ['title' => 'Kept', 'columns' => [9999, 1002]]], 'afterSubmit' => 'confirm', 'confirmation' => 'Thanks']);
+
+		$pages = array_column($this->service->export(1, self::OWNER)['pages'], null, 'slug');
+
+		$this->assertSame([['title' => 'Kept', 'columns' => ['budget']]], $pages['new_project']['form']['steps']);
+	}
+
+	public function testExportedBoundPagesValidateAgainstTheSchema(): void {
+		$this->addBoundPages(['steps' => [['title' => null, 'columns' => [1000]]], 'afterSubmit' => 'confirm', 'confirmation' => null]);
+
+		$manifest = json_decode(json_encode($this->service->export(1, self::OWNER), JSON_THROW_ON_ERROR), true);
+
+		$this->assertSame([], (new ManifestValidator())->validate($manifest, $this->service->schema()));
+	}
+
+	public function testAFormPageWithoutStepsOrWithAnUnknownAfterSubmitDoesNotValidate(): void {
+		$fixture = json_decode((string)file_get_contents(self::FIXTURE), true);
+		$fixture['pages'][] = ['slug' => 'new_project', 'type' => 'form', 'title' => 'New project', 'icon' => null, 'description' => null, 'source' => ['table' => 'projects'],
+			'form' => ['steps' => [], 'afterSubmit' => 'later', 'confirmation' => null], 'widgets' => []];
+
+		$this->assertNotSame([], (new ManifestValidator())->validate($fixture, $this->service->schema()));
+	}
+
+	/**
+	 * Adds a detail page and a form page on the projects table (node 10) to the context.
+	 *
+	 * @param array<string, mixed> $form
+	 */
+	private function addBoundPages(array $form): void {
+		$pages = $this->context->getPages();
+		$pages[7] = ['id' => 7, 'page_type' => 'detail', 'slug' => 'project', 'title' => 'Project', 'icon' => null, 'description' => null, 'node_rel_id' => 10, 'content' => []];
+		$pages[8] = ['id' => 8, 'page_type' => 'form', 'slug' => 'new_project', 'title' => 'New project', 'icon' => null, 'description' => null, 'node_rel_id' => 10, 'form' => $form, 'content' => []];
+		$this->context->setPages($pages);
+		$this->pagesWithWidgets[7] = $pages[7] + ['widgets' => []];
+		$this->pagesWithWidgets[8] = $pages[8] + ['widgets' => []];
 	}
 
 	public function testSlugsAreUniqueAndStartWithALetter(): void {
