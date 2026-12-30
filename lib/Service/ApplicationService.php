@@ -791,6 +791,49 @@ class ApplicationService {
 		}
 	}
 
+	/**
+	 * Finds the table or view that an application, both given by slug,
+	 * calls by the given slug. A relation to any other node type is not found.
+	 *
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function resolveNode(string $contextSlug, string $nodeSlug, string $userId): ApplicationNodeRelation {
+		$contextId = $this->findIdBySlug($contextSlug, $userId);
+
+		try {
+			$nodeRelation = $this->contextNodeRelMapper->findByContextAndSlug($contextId, $nodeSlug);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
+			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.', 0, $e);
+		}
+		if (!in_array($nodeRelation->getNodeType(), [AppInfo::NODE_TYPE_TABLE, AppInfo::NODE_TYPE_VIEW], true)) {
+			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.');
+		}
+		return $nodeRelation;
+	}
+
+	/**
+	 * The application with the slug among those the user can access, with its nodes.
+	 *
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function findBySlug(string $contextSlug, string $userId): Application {
+		return $this->contextMapper->findById($this->findIdBySlug($contextSlug, $userId), $userId);
+	}
+
+	/**
+	 * @throws NotFoundError when the user cannot access an application with the slug
+	 * @throws Exception
+	 */
+	private function findIdBySlug(string $contextSlug, string $userId): int {
+		$contextId = $this->contextMapper->findIdBySlug($contextSlug, $userId);
+		if ($contextId === null) {
+			throw new NotFoundError('No application with the slug ' . $contextSlug . ' found.');
+		}
+		return $contextId;
+	}
+
 	public function addNodeRelToPage(ApplicationNodeRelation $nodeRel, ?int $order = null, ?int $pageId = null): PageContent {
 		if ($pageId === null) {
 			// when no page is given, find the startpage to add it to

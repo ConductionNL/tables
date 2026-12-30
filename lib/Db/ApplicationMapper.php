@@ -327,6 +327,25 @@ class ApplicationMapper extends QBMapper {
 	}
 
 	/**
+	 * The id of the application with the given slug, or null when there is
+	 * none or the user cannot access it.
+	 *
+	 * @throws Exception
+	 */
+	public function findIdBySlug(string $slug, string $userId): ?int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->selectDistinct('c.id')
+			->from($this->table, 'c');
+		$this->applyOwnedOrSharedQuery($qb, $userId);
+		$qb->andWhere($qb->expr()->eq('c.slug', $qb->createNamedParameter($slug)));
+
+		$result = $qb->executeQuery();
+		$id = $result->fetchOne();
+		$result->closeCursor();
+		return $id === false ? null : (int)$id;
+	}
+
+	/**
 	 * The application slugs that are the base or the base with a suffix _...,
 	 * the slugs a suffixed form of the base can collide with.
 	 *

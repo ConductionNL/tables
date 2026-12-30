@@ -121,6 +121,7 @@ final class ImportServiceUpsertRowTest extends TestCase {
 			$appDataFactory,
 			$this->createMock(AuditLogServiceInterface::class),
 			new RowAuditScope(),
+			$this->createMock(\OCP\IL10N::class),
 		);
 	}
 }

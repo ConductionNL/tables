@@ -38,6 +38,6 @@ final class CapabilitiesTest extends TestCase {
 	public function testExistingFeaturesStayListed(): void {
 		$features = $this->capabilities()['tables']['features'];
 
-		$this->assertSame(['favorite', 'archive', 'applications'], $features);
+		$this->assertSame(['favorite', 'archive', 'applications', 'formats'], $features);
 	}
 }
