@@ -2327,7 +2327,8 @@
                             "string",
                             "text",
                             "enum",
-                            "tabs"
+                            "tabs",
+                            "file"
                         ]
                     },
                     "title": {
@@ -2363,6 +2364,12 @@
                     },
                     "hint": {
                         "type": "string"
+                    },
+                    "mimeTypes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -16739,7 +16746,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
+                        "description": "Invalid page field or widget, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
                         "content": {
                             "application/json": {
                                 "schema": {

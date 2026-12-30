@@ -17,6 +17,7 @@ use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\WidgetFileTypes;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -40,6 +41,7 @@ class ContextPageController extends AOCSController {
 		string $userId,
 		private readonly PageService $pageService,
 		private readonly GridWidgetTypes $gridWidgetTypes,
+		private readonly WidgetFileTypes $widgetFileTypes,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -155,7 +157,7 @@ class ContextPageController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page updated
-	 * 400: Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets
+	 * 400: Invalid page field or widget, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, or too many widgets
 	 * 403: No permissions
 	 * 404: Not found
 	 * 409: The page was saved by someone else since the given version
@@ -166,6 +168,9 @@ class ContextPageController extends AOCSController {
 	#[ApiRoute(verb: 'PATCH', url: '/api/2/contexts/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function update(int $contextId, int $pageId, ?string $title = null, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $widgets = null, ?int $version = null): DataResponse {
 		try {
+			if ($widgets !== null) {
+				$this->widgetFileTypes->assertFileTypes($widgets, $this->userId);
+			}
 			return new DataResponse($this->pageService->update($contextId, $pageId, $title, $slug, $icon, $description, $widgets, $version));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);

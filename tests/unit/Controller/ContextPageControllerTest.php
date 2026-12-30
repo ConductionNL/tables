@@ -15,6 +15,7 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\WidgetFileTypes;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
@@ -29,6 +30,8 @@ class ContextPageControllerTest extends TestCase {
 	private ContextPageController $controller;
 	private PageService&MockObject $pageService;
 
+	private WidgetFileTypes&MockObject $widgetFileTypes;
+
 	protected function setUp(): void {
 		parent::setUp();
 		$this->pageService = $this->createMock(PageService::class);
@@ -41,6 +44,7 @@ class ContextPageControllerTest extends TestCase {
 			'alice',
 			$this->pageService,
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+			$this->widgetFileTypes = $this->createMock(WidgetFileTypes::class),
 		);
 	}
 
@@ -108,5 +112,14 @@ class ContextPageControllerTest extends TestCase {
 		$this->assertSame(['header', 'text', 'data', 'tables', 'tabs', 'image', 'video'], array_column($response->getData(), 'type'));
 		$this->assertSame('{}', json_encode($response->getData()[2]['settings']), 'a type without settings has an empty object');
 		$this->assertIsArray($response->getData()[0]['settings']);
+	}
+
+	public function testAWidgetFileOfAWrongTypeRefusesTheSave(): void {
+		$widgets = [['type' => 'image', 'settings' => ['file' => '12']]];
+		$this->widgetFileTypes->expects($this->once())->method('assertFileTypes')->with($widgets, 'alice')
+			->willThrowException(new BadRequestError('The file of widget 0 is application/pdf'));
+		$this->pageService->expects($this->never())->method('update');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->update(7, 3, null, null, null, null, $widgets, 4)->getStatus());
 	}
 }
