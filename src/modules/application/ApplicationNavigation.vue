@@ -30,7 +30,7 @@
 			<ul class="app-navigation-entry__settings">
 				<NcAppNavigationItem :name="t('tables', 'Edit application')"
 					data-cy="application-edit"
-					@click="editApplication">
+					@click.prevent="editApplication">
 					<template #icon>
 						<PencilOutline :size="20" />
 					</template>

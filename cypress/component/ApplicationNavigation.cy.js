@@ -2,6 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { subscribe, unsubscribe } from '@nextcloud/event-bus'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import ApplicationNavigation from '../../src/modules/application/ApplicationNavigation.vue'
@@ -54,5 +55,15 @@ describe('ApplicationNavigation', () => {
 		cy.get('[data-cy="application-edit"]').should('not.exist')
 		mountNavigation({ canManage: true })
 		cy.get('[data-cy="application-edit"]').should('contain.text', 'Edit application')
+	})
+	it('opens the application editor from the edit entry and stays on the page', () => {
+		const opened = []
+		const onEdit = contextId => opened.push(contextId)
+		subscribe('tables:context:edit', onEdit)
+		mountNavigation({ canManage: true })
+		cy.get('[data-cy="application-edit"] a').click({ force: true })
+		cy.wrap(opened).should('deep.equal', [4])
+		cy.location('hash').should('equal', '')
+		cy.then(() => unsubscribe('tables:context:edit', onEdit))
 	})
 })
