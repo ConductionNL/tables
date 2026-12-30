@@ -32,7 +32,30 @@ class WidgetColumnGuard {
 		private readonly ApplicationNodeRelationMapper $nodeRelMapper,
 		private readonly ColumnMapper $columnMapper,
 		private readonly ViewMapper $viewMapper,
+		private readonly RowQueryResolver $resolver = new RowQueryResolver(),
 	) {
+	}
+
+	/**
+	 * How an error names a widget: by its title, else by its place in the list.
+	 */
+	private static function label(int $index, WidgetInput $widget): string {
+		return $widget->title !== null && $widget->title !== '' ? 'Widget "' . $widget->title . '"' : 'Widget ' . $index;
+	}
+
+	/**
+	 * @return list<Column>
+	 * @throws Exception
+	 */
+	private function columnsOf(int $nodeRelId): array {
+		try {
+			$relation = $this->nodeRelMapper->findById($nodeRelId);
+			return $relation->getNodeType() === AppInfo::NODE_TYPE_VIEW
+				? array_values($this->columnMapper->findAll(array_values(array_map('intval', $this->viewMapper->find($relation->getNodeId())->getColumnsArray()))))
+				: array_values($this->columnMapper->findAllByTable($relation->getNodeId()));
+		} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+			return [];
+		}
 	}
 
 	/**
@@ -60,20 +83,31 @@ class WidgetColumnGuard {
 			}
 			foreach ($this->types->namedFields($widget->type, $widget->settings) as [$name, $field]) {
 				if ($widget->nodeRelId === null) {
-					throw new BadRequestError('Widget ' . $index . ' names the field ' . $field . ' in ' . $name . ' but has no source.');
+					throw new BadRequestError(self::label($index, $widget) . ' names the field ' . $field . ' in ' . $name . ' but has no source.');
 				}
 				$fieldsBySource[$widget->nodeRelId] ??= $this->fieldsOf($widget->nodeRelId);
 				if (!in_array($field, $fieldsBySource[$widget->nodeRelId], true)) {
-					throw new BadRequestError('Widget ' . $index . ' names the field ' . $field . ' in ' . $name . ', which is not a column of its source.');
+					throw new BadRequestError(self::label($index, $widget) . ' names the field ' . $field . ' in ' . $name . ', which is not a column of its source.');
 				}
 			}
 			foreach ($named as [$name, $columnId]) {
 				if ($widget->nodeRelId === null) {
-					throw new BadRequestError('Widget ' . $index . ' names column ' . $columnId . ' in ' . $name . ' but has no source.');
+					throw new BadRequestError(self::label($index, $widget) . ' names column ' . $columnId . ' in ' . $name . ' but has no source.');
 				}
 				$columnsBySource[$widget->nodeRelId] ??= $this->columnIdsOf($widget->nodeRelId);
 				if (!in_array($columnId, $columnsBySource[$widget->nodeRelId], true)) {
-					throw new BadRequestError('Widget ' . $index . ' names column ' . $columnId . ' in ' . $name . ', which is not a column of its source.');
+					throw new BadRequestError(self::label($index, $widget) . ' names column ' . $columnId . ' in ' . $name . ', which is not a column of its source.');
+				}
+			}
+			foreach ($this->types->filterSettings($widget->type) as $name) {
+				$groups = $widget->settings[$name] ?? null;
+				if ($widget->nodeRelId === null || !is_array($groups) || $groups === []) {
+					continue;
+				}
+				try {
+					$this->resolver->assertFilterGroupsFit($groups, $this->columnsOf($widget->nodeRelId));
+				} catch (BadRequestError $e) {
+					throw new BadRequestError(self::label($index, $widget) . ', ' . $name . ': ' . $e->getMessage(), 0, $e);
 				}
 			}
 		}

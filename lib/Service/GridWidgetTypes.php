@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\Db\Column;
+
 use OCA\Tables\Constants\FilterOperator;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
@@ -118,6 +120,7 @@ class GridWidgetTypes {
 	public function __construct(
 		private readonly IL10N $l10n,
 		private readonly ISecureRandom $secureRandom,
+		private readonly ?WidgetFilterConverter $filterConverter = null,
 	) {
 	}
 
@@ -424,7 +427,7 @@ class GridWidgetTypes {
 				'hasSource' => true,
 				'settings' => [
 					'stats' => ['type' => 'stats', 'title' => $this->l10n->t('Numbers'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_STATS, 'options' => $this->aggregateOptions()],
-					'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
+					'filter' => ['type' => 'filterGroups', 'title' => $this->l10n->t('Filter'), 'default' => []],
 					'pageFilter' => $this->aggregateSettings()['pageFilter'],
 				],
 			],
@@ -541,7 +544,7 @@ class GridWidgetTypes {
 		return [
 			'aggregate' => ['type' => 'enum', 'title' => $this->l10n->t('Calculation'), 'default' => AggregateService::COUNT, 'options' => $this->aggregateOptions()],
 			'field' => ['type' => 'string', 'title' => $this->l10n->t('Column'), 'default' => '', 'requiredWhen' => ['setting' => 'aggregate', 'in' => [AggregateService::SUM, AggregateService::AVG, AggregateService::MIN, AggregateService::MAX]], 'hint' => $this->l10n->t('Technical name or id of a number column, not needed to count rows')],
-			'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
+			'filter' => ['type' => 'filterGroups', 'title' => $this->l10n->t('Filter'), 'default' => []],
 			'pageFilter' => ['type' => 'enum', 'title' => $this->l10n->t('Page filter'), 'default' => 'ignore', 'options' => [
 				['value' => 'ignore', 'label' => $this->l10n->t('Keep its own filter only')],
 				['value' => 'follow', 'label' => $this->l10n->t('Also follow the page filter')],
@@ -1289,6 +1292,53 @@ class GridWidgetTypes {
 	 *
 	 * @throws BadRequestError
 	 */
+	/**
+	 * The filter of an imported stat or chart widget made fit for this instance: a flat list,
+	 * or conditions that name their column by technical name, become groups by the column ids
+	 * of the imported source; groups by column id get the ids the imported columns were given.
+	 * A filter that cannot be made fit is dropped with the reason, so the widget still comes along.
+	 *
+	 * @param array<string, mixed> $widget the widget as exported
+	 * @param int|null $nodeRelId the node relation its source was imported as
+	 * @param array<int, int> $columnIds ids of the imported columns, by exported id
+	 * @return array<string, mixed>
+	 */
+	public function withImportedFilter(array $widget, ?int $nodeRelId, array $columnIds, ?\Closure $onDropped = null): array {
+		$filter = $widget['settings']['filter'] ?? null;
+		if (!in_array($widget['type'] ?? null, self::AGGREGATE_TYPES, true) || !is_array($filter) || $filter === []) {
+			return $widget;
+		}
+		try {
+			if (WidgetFilterConverter::needsConversion($filter)) {
+				if ($nodeRelId === null || $this->filterConverter === null) {
+					throw new BadRequestError('The filter names its columns, but the widget has no imported table or view.');
+				}
+				$widget['settings']['filter'] = WidgetFilterConverter::toGroups($filter, $this->filterConverter->columnsOf($nodeRelId));
+				return $widget;
+			}
+			// an import that created no columns keeps the ids of the columns it found
+			if ($columnIds === []) {
+				return $widget;
+			}
+			$widget['settings']['filter'] = array_map(static fn (mixed $group): array => array_map(static function (mixed $condition) use ($columnIds): mixed {
+				$columnId = is_array($condition) ? ($condition['columnId'] ?? null) : null;
+				if (is_int($columnId) && !Column::isValidMetaTypeId($columnId)) {
+					if (!isset($columnIds[$columnId])) {
+						throw new BadRequestError('The filter names column ' . $columnId . ', which did not come along.');
+					}
+					$condition['columnId'] = $columnIds[$columnId];
+				}
+				return $condition;
+			}, is_array($group) ? $group : []), $filter);
+		} catch (BadRequestError $e) {
+			if ($onDropped !== null) {
+				$onDropped($e->getMessage());
+			}
+			unset($widget['settings']['filter']);
+		}
+		return $widget;
+	}
+
 	public function readWidget(int $index, mixed $widget): WidgetInput {
 		if (!is_array($widget)) {
 			throw new BadRequestError('Widget ' . $index . ' must be an object.');
@@ -1333,8 +1383,13 @@ class GridWidgetTypes {
 			throw new BadRequestError('The parentTab of widget ' . $index . ' must be the key of a tab.');
 		}
 		$position = $this->validatePosition($index, $widget);
+		$rawSettings = $widget['settings'] ?? null;
 		try {
-			$settings = $this->sanitizeSettings($type, $widget['settings'] ?? null);
+			// a filter saved as a flat list, or naming its columns by technical name, becomes groups by column id
+			if (in_array($type, self::AGGREGATE_TYPES, true) && is_array($rawSettings) && WidgetFilterConverter::needsConversion($rawSettings['filter'] ?? null) && $nodeRelId !== null && $this->filterConverter !== null) {
+				$rawSettings['filter'] = WidgetFilterConverter::toGroups($rawSettings['filter'], $this->filterConverter->columnsOf($nodeRelId));
+			}
+			$settings = $this->sanitizeSettings($type, $rawSettings);
 		} catch (BadRequestError $e) {
 			throw new BadRequestError(self::widgetName($index, $widget, $typeSchema['title']) . ': ' . $e->getMessage(), $e->getCode(), $e);
 		}

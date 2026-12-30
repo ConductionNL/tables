@@ -191,6 +191,7 @@ class RowOCSController extends AOCSController {
 	 * @param array<string, string|array<string, string|list<string>>>|null $filter Filters as filter[field]=value or filter[field][operator]=value, all of which must match; an operator given a list (filter[field][operator][]=value, more than once) must match each value. A deep object in the query string (for example filter[age][is-greater-than]=30&filter[name]=jane), shown as a string because the API description cannot express nested query parameters. field is a technical name, a column id or a meta field; operator is one of the view filter operators that fit the field's type (without one: is-equal, or contains-item on multi-value columns; long and rich text need an operator such as contains); a value is compared as given and written as the column stores it: a decimal number; a row id for relations and id; YYYY-MM-DD HH:MM for date and time columns, YYYY-MM-DD for date columns, HH:MM for time columns; YYYY-MM-DD with an optional HH:MM or HH:MM:SS, after a space or a T, for createdAt and updatedAt, in UTC unless the time ends in Z or an offset such as +02:00 (written %2B02:00 in the query string, where + means a space), an exact moment, so compare those with is-greater-than and is-lower-than rather than is-equal; an option id for selections; true or false for checkboxes; a user, group or team id for usergroup columns, where is-equal matches a cell that holds only that id, whether as a user, a group or a team (an empty cell counts as the column default), and is-not-equal every other row
 	 * @param 'cells'|'object'|null $shape The shape of the returned rows, defaults to "cells". With "object" a row is one object with a property per column, in the column order of the table or view, keyed by its technical name and null without a value: datetimes with the offset of the instance timezone, links as {title, url, providerId}, relations as the row id of the target row (null when it no longer exists), checkboxes as true or false (the column default when the row has no value), selections as the id of their option and multiple selections as a list of option ids, and the metadata in @self, with its times in UTC. In XML a row is an element holding <self/>, with the metadata as attributes and an attribute without a value left out, and an element per column named by its technical name; a name that is not an ASCII XML name (a letter or _, then letters, digits, _, . or -), or is element or self, becomes <element name="...">, which holds the value in <value> unless it is a list or an object, so there a scalar and an object with only a value property look the same (no column type gives such an object). null is an empty element with nil="true", unprefixed because xsi:nil would need a namespace declaration; an empty string or list is an empty element without it. Booleans are true and false, a list has an <element> per item and an object a child element per property, by the same rules
 	 * @param string|null $extend Comma separated names of relation columns among the returned fields, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. In the cells shape the value of the cell becomes the target; in XML a target is shaped as a row, with <self/> and an element per column
+	 * @param string|null $filterGroups Groups of conditions as a view stores its filter, as JSON: [[{"columnId": 3, "operator": "is-equal", "value": "x"}]]. The conditions of a group all hold, and a row matches when one group does; the filter parameter applies on top
 	 * @return DataResponse<Http::STATUS_OK, TablesRowPage|TablesRowObjectPage, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Rows returned
@@ -214,6 +215,7 @@ class RowOCSController extends AOCSController {
 		mixed $filter = null,
 		?string $shape = null,
 		?string $extend = null,
+		?string $filterGroups = null,
 	): DataResponse {
 		[$tableId, $viewId] = $this->splitNode($nodeCollection, $nodeId);
 		try {
@@ -221,7 +223,7 @@ class RowOCSController extends AOCSController {
 				throw new BadRequestError('Listing rows is not supported for federated tables and views yet.');
 			}
 			try {
-				$query = RowListQuery::createFromRequest($page, $offset, $limit, $sort, $search, $fields, $filter, $extend);
+				$query = RowListQuery::createFromRequest($page, $offset, $limit, $sort, $search, $fields, $filter, $extend, $filterGroups);
 				$rowShape = RowShape::fromRequest($shape);
 			} catch (\InvalidArgumentException $e) {
 				throw new BadRequestError($e->getMessage());
@@ -277,6 +279,7 @@ class RowOCSController extends AOCSController {
 	 * @param array<string, string|array<string, string>>|null $filter Filters as for the rows listing
 	 * @param string|null $groupBy One or two comma separated technical names, column ids or meta fields; with it the value is given per group of rows instead of once
 	 * @param 'day'|'week'|'month'|'year'|null $bucket Puts the dates of the first groupBy field in buckets, for a timeseries
+	 * @param string|null $filterGroups Groups of conditions as a view stores its filter, as JSON: [[{"columnId": 3, "operator": "is-equal", "value": "x"}]]. The conditions of a group all hold, and a row counts when one group does; the filter parameter applies on top
 	 * @return DataResponse<Http::STATUS_OK, array{aggregate: string, field: ?string, value: int|float|null, rows: int, format: ?array{prefix: string, suffix: string, decimals: ?int}}|array{aggregate: string, field: ?string, groupBy: list<string>, bucket: ?string, groups: list<array{keys: list<?string>, labels: list<?string>, value: int|float|null}>, rows: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Value returned
@@ -297,6 +300,7 @@ class RowOCSController extends AOCSController {
 		mixed $filter = null,
 		?string $groupBy = null,
 		?string $bucket = null,
+		?string $filterGroups = null,
 	): DataResponse {
 		[$tableId, $viewId] = $this->splitNode($nodeCollection, $nodeId);
 		try {
@@ -304,7 +308,7 @@ class RowOCSController extends AOCSController {
 				throw new BadRequestError('Aggregating rows is not supported for federated tables and views yet.');
 			}
 			try {
-				$query = RowListQuery::createFromRequest(null, null, null, null, $search, null, $filter);
+				$query = RowListQuery::createFromRequest(null, null, null, null, $search, null, $filter, null, $filterGroups);
 			} catch (\InvalidArgumentException $e) {
 				throw new BadRequestError($e->getMessage());
 			}

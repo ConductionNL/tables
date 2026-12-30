@@ -334,6 +334,6 @@ class AggregateService {
 	 * @param list<string> $fields
 	 */
 	private function page(RowListQuery $query, array $fields, int $limit, int $offset): RowListQuery {
-		return new RowListQuery($limit, $offset, [], $query->search, $fields, $query->filters);
+		return new RowListQuery($limit, $offset, [], $query->search, $fields, $query->filters, filterGroups: $query->filterGroups);
 	}
 }

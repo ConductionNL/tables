@@ -28,10 +28,35 @@ export function filterParam(filters) {
 }
 
 /**
+ * The filter parameters of a widget's request. Its own filter is groups of conditions, as a
+ * view stores them, sent as filterGroups; the page filter and the bounds of a period are added
+ * as filter parameters, which every group has to pass as well. A widget saved before filter
+ * groups still holds a flat list, which is sent as filter parameters.
+ *
+ * @param {{filter: Array, pageFilters: Array}} settings the widget's settings, with the page filter it follows
+ * @param {Array} extraFilters filters added to the widget's own, as for a period
+ * @return {{filter?: object, filterGroups?: string}} the parameters
+ */
+export function filterParams(settings, extraFilters = []) {
+	const own = settings.filter ?? []
+	const isFlat = own.length > 0 && !Array.isArray(own[0])
+	const params = {}
+	const filter = filterParam([...(isFlat ? own : []), ...(settings.pageFilters ?? []), ...extraFilters])
+	if (Object.keys(filter).length > 0) {
+		params.filter = filter
+	}
+	const groups = isFlat ? [] : own.filter(group => Array.isArray(group) && group.length > 0)
+	if (groups.length > 0) {
+		params.filterGroups = JSON.stringify(groups)
+	}
+	return params
+}
+
+/**
  * One number over the rows of a table or view the viewer may read.
  *
  * @param {{type: string, id: number}} target the table or view
- * @param {{aggregate: string, field: string, filter: Array}} settings what to compute
+ * @param {{aggregate: string, field: string, filter: Array, pageFilters: Array}} settings what to compute, with the filter groups and the page filter
  * @param {Array} extraFilters filters added to the widget's own, as for a period
  * @return {Promise<{value: number|null, format: object|null}>} the value, with the number format of its column
  */
@@ -41,10 +66,7 @@ export async function fetchAggregate(target, settings, extraFilters = []) {
 	if (settings.field) {
 		params.field = settings.field
 	}
-	const filter = filterParam([...(settings.filter ?? []), ...extraFilters])
-	if (Object.keys(filter).length > 0) {
-		params.filter = filter
-	}
+	Object.assign(params, filterParams(settings, extraFilters))
 	const response = await axios.get(generateOcsUrl('/apps/tables/api/2/' + collection + '/' + target.id + '/aggregate'), { params })
 	const data = response.data.ocs.data
 	return { value: data.value, format: data.format ?? null }
@@ -90,10 +112,7 @@ export async function fetchGrouped(target, settings, groupBy, bucket = null) {
 	if (bucket) {
 		params.bucket = bucket
 	}
-	const filter = filterParam(settings.filter ?? [])
-	if (Object.keys(filter).length > 0) {
-		params.filter = filter
-	}
+	Object.assign(params, filterParams(settings))
 	const response = await axios.get(generateOcsUrl('/apps/tables/api/2/' + collection + '/' + target.id + '/aggregate'), { params })
 	return response.data.ocs.data.groups
 }
@@ -103,13 +122,13 @@ export async function fetchGrouped(target, settings, groupBy, bucket = null) {
  *
  * @param {object} settings the widget's settings
  * @param {{filters: Array}|null} pageFilter the page filter state
- * @return {object} settings with the filters combined
+ * @return {object} settings with the page filter's conditions as pageFilters
  */
 export function withPageFilter(settings, pageFilter) {
 	if (settings.pageFilter !== 'follow' || !pageFilter?.filters?.length) {
 		return settings
 	}
-	return { ...settings, filter: [...(settings.filter ?? []), ...resolvePeriodTokens(pageFilter.filters)] }
+	return { ...settings, pageFilters: resolvePeriodTokens(pageFilter.filters) }
 }
 
 /**

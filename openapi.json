@@ -46487,6 +46487,16 @@
                             "type": "boolean",
                             "default": true
                         }
+                    },
+                    {
+                        "name": "filterGroups",
+                        "in": "query",
+                        "description": "Groups of conditions as a view stores its filter, as JSON: [[{\"columnId\": 3, \"operator\": \"is-equal\", \"value\": \"x\"}]]. The conditions of a group all hold, and a row matches when one group does; the filter parameter applies on top",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
+                        }
                     }
                 ],
                 "responses": {
@@ -46829,6 +46839,16 @@
                         "schema": {
                             "type": "boolean",
                             "default": true
+                        }
+                    },
+                    {
+                        "name": "filterGroups",
+                        "in": "query",
+                        "description": "Groups of conditions as a view stores its filter, as JSON: [[{\"columnId\": 3, \"operator\": \"is-equal\", \"value\": \"x\"}]]. The conditions of a group all hold, and a row counts when one group does; the filter parameter applies on top",
+                        "schema": {
+                            "type": "string",
+                            "nullable": true,
+                            "default": null
                         }
                     }
                 ],
