@@ -42,8 +42,17 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		const casePage = await ocs('POST', `/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${casePage.id}/row/${light.id}`)
+		// The Activity button opens the activity, also when the row has related rows, whose tab comes first
+		await page.locator('[data-cy="detailPageActivity"]').click()
+		const rowSidebar = page.locator('[data-cy="detailRowSidebar"]')
+		await expect(rowSidebar.getByRole('tab', { name: 'Related rows' })).toBeVisible()
+		await expect(rowSidebar.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true')
+
 		await page.locator('[data-cy="detailPageSidebarEditor"]').click()
 		const editor = page.locator('[data-cy="detailSidebarEditor"]')
+		// The editor offers only the tabs the detail page has
+		await expect(editor.getByRole('checkbox')).toHaveCount(2)
+		await expect(editor.getByText('Files', { exact: true })).toHaveCount(0)
 		await editor.getByRole('button', { name: 'Move Related rows up' }).focus()
 		await page.keyboard.press('Enter')
 		// The switch's input is visually hidden behind its label, so the label is what a user clicks.
@@ -53,7 +62,7 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		await expect(editor).toHaveCount(0)
 
 		const saved = await ocs('GET', `/contexts/${context.id}/pages/${casePage.id}`)
-		expect(saved.sidebar.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])).toEqual([['relations', true], ['files', true], ['activity', false]])
+		expect(saved.sidebar.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])).toEqual([['relations', true], ['activity', false], ['files', true]])
 
 		await page.locator('[data-cy="detailPageActivity"]').click()
 		const sidebar = page.locator('[data-cy="detailRowSidebar"]')
@@ -91,8 +100,8 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		await page.keyboard.press('Enter')
 		await expect(editor).toBeVisible()
 		await expect.poll(() => editor.evaluate(element => element.contains(document.activeElement))).toBe(true)
-		// @nextcloud/vue's Escape hot key ignores a key press in an input, the switches included, so Escape is pressed on a button
-		await tabTo(editor.getByRole('button', { name: 'Move Files down' }))
+		// Escape right after opening, with focus on the first switch
+		await expect(editor.getByRole('checkbox').first()).toBeFocused()
 		await page.keyboard.press('Escape')
 		await expect(editor).toHaveCount(0)
 		await expect(opener).toBeFocused()
@@ -111,7 +120,7 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		await expect(editor).toHaveCount(0)
 
 		const saved = await ocs('GET', `/contexts/${context.id}/pages/${itemPage.id}`)
-		expect(saved.sidebar.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])).toEqual([['files', true], ['activity', false], ['relations', true]])
+		expect(saved.sidebar.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])).toEqual([['activity', false], ['relations', true], ['files', true]])
 	})
 
 	test('a tab may only read columns of the table of the page', async ({ baseURL, userPage: { user } }) => {

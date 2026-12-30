@@ -203,4 +203,38 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await Promise.all([...userContexts.values()].map(context => context.dispose()))
 		userContexts.clear()
 	})
+
+	test('the activity names related rows, and the row title stays readable at 360 px', async ({ baseURL, userPage: { page, user: owner } }) => {
+		const clients = (await ocs(baseURL, owner, 'POST', '/api/2/tables', { title: 'Clients' })).body.ocs.data
+		const clientName = (await ocs(baseURL, owner, 'POST', '/api/2/columns/text', { baseNodeId: clients.id, baseNodeType: 'table', title: 'Name', subtype: 'line' })).body.ocs.data
+		const client = (await ocs(baseURL, owner, 'POST', `/api/2/tables/${clients.id}/rows`, { data: { [clientName.id]: 'Garden association' } })).body.ocs.data
+		const cases = (await ocs(baseURL, owner, 'POST', '/api/2/tables', { title: 'Cases' })).body.ocs.data
+		const subject = (await ocs(baseURL, owner, 'POST', '/api/2/columns/text', { baseNodeId: cases.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })).body.ocs.data
+		const request = await apiRequest.newContext({ baseURL })
+		const relation = await (await request.post('/index.php/apps/tables/api/1/columns', {
+			headers: { Authorization: 'Basic ' + Buffer.from(`${owner.userId}:${owner.password}`).toString('base64') },
+			data: { tableId: cases.id, title: 'Client', type: 'relation', mandatory: false, customSettings: { relationType: 'table', targetId: clients.id, labelColumn: clientName.id } },
+		})).json()
+		await request.dispose()
+		const title = 'Request for a new playground at the end of the long street'
+		const row = (await ocs(baseURL, owner, 'POST', `/api/2/tables/${cases.id}/rows`, { data: { [subject.id]: title, [relation.id]: client.id } })).body.ocs.data
+		const context = (await ocs(baseURL, owner, 'POST', '/api/2/contexts', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }, { id: clients.id, type: 0, permissions: 15 }] })).body.ocs.data
+		const nodes = Object.values((await ocs(baseURL, owner, 'GET', `/api/2/contexts/${context.id}`)).body.ocs.data.nodes) as { id: number, node_id: number }[]
+		const detailPage = (await ocs(baseURL, owner, 'POST', `/api/2/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })).body.ocs.data
+
+		await page.setViewportSize({ width: 360, height: 740 })
+		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${detailPage.id}/row/${row.id}`)
+		const rowTitle = page.locator('[data-cy="detailPageRowTitle"]')
+		await expect(rowTitle).toBeVisible()
+		// The title of the row keeps room for more than a few characters
+		expect((await rowTitle.boundingBox())!.width).toBeGreaterThan(120)
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+		await page.locator('[data-cy="detailPageActivity"]').click()
+		const entry = page.locator('[data-cy="rowActivity"] .row-activity__entry').first()
+		await expect(entry).toContainText('Garden association')
+
+		await Promise.all([...userContexts.values()].map(context => context.dispose()))
+		userContexts.clear()
+	})
 })

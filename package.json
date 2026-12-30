@@ -29,7 +29,7 @@
     "test:e2e:cypress": "cypress run --browser chrome --no-runner-ui --spec cypress/e2e/context-navigation-hidden.cy.js,cypress/e2e/context-navigation-shared.cy.js,cypress/e2e/tables-import.cy.js,cypress/e2e/tables-table.cy.js,cypress/e2e/view-filtering-selection-row-checked.cy.js,cypress/e2e/view-filtering-selection-row-unchecked.cy.js,cypress/e2e/view-filtering-selection-row-removal.cy.js",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report",
-    "test:e2e:journeys": "playwright test playwright/e2e/journey- --workers=2",
+    "test:e2e:journeys": "playwright test playwright/e2e/journey- --workers=1",
     "test:newman": "node tests/postman/run.mjs",
     "start:nextcloud": "node playwright/start-nextcloud-server.mjs"
   },

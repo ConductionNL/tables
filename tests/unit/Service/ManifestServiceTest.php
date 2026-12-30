@@ -31,7 +31,7 @@ class ManifestServiceTest extends TestCase {
 	private \OCA\Tables\Service\RowService&\PHPUnit\Framework\MockObject\MockObject $rowService;
 	private \OCA\Tables\Service\RowObjectSerializer&\PHPUnit\Framework\MockObject\MockObject $rowSerializer;
 	private \OCA\Tables\Db\RowSleeveMapper&\PHPUnit\Framework\MockObject\MockObject $rowSleeveMapper;
-	private \OCA\Tables\Service\ContextSettingsService&\PHPUnit\Framework\MockObject\MockObject $settingsService;
+	private \OCA\Tables\Service\ApplicationSettingsService&\PHPUnit\Framework\MockObject\MockObject $settingsService;
 	/** @var array{schema: array<string, mixed>, values: array<string, mixed>} */
 	private array $settings = ['schema' => [], 'values' => []];
 	private const OWNER = 'alice';
@@ -132,7 +132,7 @@ class ManifestServiceTest extends TestCase {
 		$this->rowService = $this->createMock(\OCA\Tables\Service\RowService::class);
 		$this->rowSerializer = $this->createMock(\OCA\Tables\Service\RowObjectSerializer::class);
 		$this->rowSleeveMapper = $this->createMock(\OCA\Tables\Db\RowSleeveMapper::class);
-		$this->settingsService = $this->createMock(\OCA\Tables\Service\ContextSettingsService::class);
+		$this->settingsService = $this->createMock(\OCA\Tables\Service\ApplicationSettingsService::class);
 		$this->settingsService->method('export')->willReturnCallback(fn (): array => $this->settings);
 		$this->menuService->method('export')->willReturn([
 			['parent' => null, 'title' => 'Start', 'displayTitle' => 'Start', 'icon' => null, 'description' => null, 'target' => ['page' => 'home']],

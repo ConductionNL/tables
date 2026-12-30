@@ -35,7 +35,7 @@ use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ApplicationService;
-use OCA\Tables\Service\ContextSettingsService;
+use OCA\Tables\Service\ApplicationSettingsService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\RowService;
@@ -98,7 +98,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		private ShareService $shareService,
 		private MenuService $menuService,
 		private IJobList $jobList,
-		private ContextSettingsService $contextSettingsService,
+		private ApplicationSettingsService $contextSettingsService,
 	) {
 	}
 

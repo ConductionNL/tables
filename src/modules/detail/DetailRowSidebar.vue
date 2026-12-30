@@ -8,6 +8,7 @@
 		:subname="t('tables', 'Row details')"
 		:active="activeTab"
 		data-cy="detailRowSidebar"
+		@update:active="requestedTab = $event"
 		@close="target = null">
 		<NcAppSidebarTab v-if="tab('activity').visible"
 			id="activity"
@@ -43,7 +44,8 @@ import LinkVariant from 'vue-material-design-icons/LinkVariant.vue'
 import RowActivity from './RowActivity.vue'
 import RowRelations from './RowRelations.vue'
 
-const DEFAULT_TABS = ['files', 'relations', 'activity']
+// The tabs a detail page has, in their default order
+export const SIDEBAR_TABS = ['relations', 'activity']
 
 export const OPEN_ROW_ACTIVITY = 'tables:detail-row:open-activity'
 export const CLOSE_ROW_ACTIVITY = 'tables:detail-row:close-activity'
@@ -68,6 +70,7 @@ export default {
 	data() {
 		return {
 			target: null,
+			requestedTab: null,
 			relations: { outgoing: [], incoming: [] },
 		}
 	},
@@ -79,7 +82,7 @@ export default {
 		 */
 		tabs() {
 			const listed = Array.isArray(this.target?.sidebar) ? this.target.sidebar : []
-			const names = [...listed.map(tab => tab.tab), ...DEFAULT_TABS.filter(name => !listed.some(tab => tab.tab === name))]
+			const names = [...listed.map(tab => tab.tab), ...SIDEBAR_TABS.filter(name => !listed.some(tab => tab.tab === name))]
 			return Object.fromEntries(names.map((name, order) => {
 				const setting = listed.find(tab => tab.tab === name)
 				return [name, { order, visible: setting?.visible ?? true, columnIds: setting?.columnIds ?? [] }]
@@ -99,9 +102,13 @@ export default {
 		relationCount() {
 			return [...this.shownRelations.outgoing, ...this.shownRelations.incoming].reduce((sum, group) => sum + group.total, 0)
 		},
+		// The tab the sidebar was opened on or the user chose, else the first tab it shows
 		activeTab() {
 			const shown = ['activity', 'relations'].filter(name => this.tab(name).visible && (name !== 'relations' || this.relationCount > 0))
 			shown.sort((a, b) => this.tab(a).order - this.tab(b).order)
+			if (shown.includes(this.requestedTab)) {
+				return this.requestedTab
+			}
 			return shown[0] ?? 'activity'
 		},
 	},
@@ -128,10 +135,11 @@ export default {
 	methods: {
 		t,
 		tab(name) {
-			return this.tabs[name] ?? { order: DEFAULT_TABS.length, visible: true, columnIds: [] }
+			return this.tabs[name] ?? { order: SIDEBAR_TABS.length, visible: true, columnIds: [] }
 		},
 		open(target) {
 			this.target = target
+			this.requestedTab = target.tab ?? null
 			this.loadRelations(target)
 		},
 		async loadRelations(target) {

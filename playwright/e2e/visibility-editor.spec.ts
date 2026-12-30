@@ -79,6 +79,8 @@ test.describe('Visibility editor (acceptance path 6)', () => {
 		await pageDialog.locator('[data-cy="contextPageSubmit"]').click()
 		await expect(pageDialog).toBeHidden()
 		await expect(page.locator('[data-cy="gridPageTitle"] [data-cy="limitedMarker"]')).toBeVisible()
+		// the tab of the page in the page bar carries the same marker
+		await expect(page.locator('[data-cy="contextPageBar"] [role="tab"]', { hasText: 'Handling' }).locator('[data-cy="limitedMarker"]')).toBeVisible()
 
 		// the widget: its configure dialog, saved with the page
 		await page.locator('[data-cy="gridPageEdit"]').click()
@@ -134,5 +136,38 @@ test.describe('Visibility editor (acceptance path 6)', () => {
 		await page.screenshot({ path: 'screenshots/proto-3453/page-dialog-360.png' })
 
 		await asManager.dispose()
+	})
+
+	test('a manager limits a menu item to a group in its dialog', async ({ userPage: { page, user: manager }, playwright, baseURL }) => {
+		const admin = await playwright.request.newContext({ baseURL })
+		const group = 'menu_' + Date.now()
+		await createGroup(admin, group)
+		await addUserToGroup(admin, manager.userId, group)
+		const asManager = await playwright.request.newContext({ baseURL })
+		const app = await ocsData(asManager, manager, 'POST', API, { name: 'Menu groups', iconName: 'star', description: '' })
+		const created = await ocsData(asManager, manager, 'POST', `${API}/${app.id}/pages`, { title: 'Links' })
+		await ocsData(asManager, manager, 'PATCH', `${API}/${app.id}/pages/${created.id}`, {
+			version: created.version,
+			widgets: [{ type: 'menu', title: 'Menu', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 3, settings: { layout: 'buttons' } }],
+		})
+		const [item] = await ocsData(asManager, manager, 'GET', `${API}/${app.id}/menu`)
+
+		await page.goto(`/index.php/apps/tables/#/application/${app.id}/page/${created.id}`)
+		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator(`[data-cy="menuItemGroupsOpen-${item.id}"]`).click()
+		const dialog = page.locator('[data-cy="menuItemGroups"]')
+		await expect(dialog.getByLabel('Visible to')).toBeVisible()
+		await pickGroup(page, 'groupsField', group)
+		await dialog.locator('[data-cy="menuItemGroupsSave"]').click()
+		await expect(dialog).toBeHidden()
+		await expect(page.locator('.menu-widget [data-cy="limitedMarker"]')).toBeVisible()
+
+		const [saved] = await ocsData(asManager, manager, 'GET', `${API}/${app.id}/menu`)
+		expect(saved.groups).toEqual([group])
+
+		for (const context of [admin, asManager]) {
+			await context.dispose()
+		}
 	})
 })

@@ -8,24 +8,24 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\Db\ContextSetting;
-use OCA\Tables\Db\ContextSettingMapper;
+use OCA\Tables\Db\ApplicationSetting;
+use OCA\Tables\Db\ApplicationSettingMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
-class ContextSettingsServiceTest extends TestCase {
-	private ContextSettingMapper&MockObject $mapper;
+class ApplicationSettingsServiceTest extends TestCase {
+	private ApplicationSettingMapper&MockObject $mapper;
 	private PermissionsService&MockObject $permissions;
-	private ContextSettingsService $service;
+	private ApplicationSettingsService $service;
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->mapper = $this->createMock(ContextSettingMapper::class);
+		$this->mapper = $this->createMock(ApplicationSettingMapper::class);
 		$this->permissions = $this->createMock(PermissionsService::class);
-		$this->service = new ContextSettingsService($this->mapper, $this->permissions);
+		$this->service = new ApplicationSettingsService($this->mapper, $this->permissions);
 	}
 
 	private function allow(bool $access, bool $manage): void {
@@ -33,8 +33,8 @@ class ContextSettingsServiceTest extends TestCase {
 		$this->permissions->method('canManageContextById')->willReturn($manage);
 	}
 
-	private function stored(array $schema, array $values = []): ContextSetting {
-		$setting = new ContextSetting();
+	private function stored(array $schema, array $values = []): ApplicationSetting {
+		$setting = new ApplicationSetting();
 		$setting->setId(7);
 		$setting->setContextId(3);
 		$setting->setSettingsSchema(json_encode($schema));
@@ -107,7 +107,7 @@ class ContextSettingsServiceTest extends TestCase {
 	public function testAManagerCreatesTheFirstSchema(): void {
 		$this->allow(true, true);
 		$this->mapper->method('findByContextId')->willReturn(null);
-		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(function (ContextSetting $setting) {
+		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(function (ApplicationSetting $setting) {
 			$this->assertSame(3, $setting->getContextId());
 			$this->assertSame('manager', $setting->getLastEditBy());
 			return $setting;
@@ -203,7 +203,7 @@ class ContextSettingsServiceTest extends TestCase {
 	public function testAManagerImportsSchemaAndValuesTogether(): void {
 		$this->allow(true, true);
 		$this->mapper->method('findByContextId')->willReturn(null);
-		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(function (ContextSetting $setting) {
+		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(function (ApplicationSetting $setting) {
 			$this->assertSame(3, $setting->getContextId());
 			$this->assertSame(self::SCHEMA, $setting->getSchemaArray());
 			$this->assertSame(['contact' => 'a@b.nl'], $setting->getValuesArray());

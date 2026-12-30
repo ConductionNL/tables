@@ -7,7 +7,19 @@
 `POST /api/2/manifest/preview` and `POST /api/2/manifest/import` take `source=buildiq` with a
 buildiq application package as `manifest`. The package is mapped onto a Tables application
 manifest first and then imported like any manifest. The response adds `dropped`: every part of
-the package Tables left out, with its path and the reason.
+the package Tables left out or changed, with its path and the reason.
+
+The preview and import of an existing application (`POST /api/2/applications/{id}/manifest/preview`
+and `.../import`) take `source=buildiq` too, behind the same check as any import into an application:
+the person must manage it.
+
+## Importing a package again
+
+An import as a new application looks for an application the person owns whose slug is the
+package's application slug, or that slug with a suffix such as `_2`. When there is one, the
+package updates that application instead of making a second one: what the package adds is
+created, what it changes is changed, and nothing is deleted. The answer says `updated: true` and
+names the application under `context`; the preview then shows that update.
 
 ## The package
 
@@ -24,15 +36,17 @@ Any other top-level key is dropped.
 | buildiq | Tables |
 |---|---|
 | `app.name` | application name |
-| `app.slug` | application slug (from the name when absent) |
+| `app.slug` | application slug (from the name when absent), in the stored form: lowercase, words joined by `_` |
 | `app.description` | application description |
-| icon | `star`; buildiq icons are not mapped |
+| `app.icon` | the application icon when Tables has an icon by that name; otherwise `star`, listed in `dropped` |
 
 ## Schemas and properties
 
 A schema becomes a table owned by the importing person, titled by the schema's `title` (else
 its name). A property becomes a column titled by its `title` (else its name), mandatory when the
-schema lists it under `required`.
+schema lists it under `required`. The columns keep the order of the schema's properties. A
+column's technical name is the property name in lowercase with its words joined by `_`, so
+`decisionDate` becomes `decision_date`.
 
 | Property | Column |
 |---|---|
@@ -42,6 +56,7 @@ schema lists it under `required`.
 | `string`, format `uri` or `url` | text, link |
 | `string`, format `markdown` or `html` | text, rich |
 | `string`, format `text` | text, long |
+| `string` with another format, such as `email` | text, line; the format is listed in `dropped` |
 | `number` | number |
 | `integer` | number with 0 decimals |
 | `boolean` | selection, check |
@@ -62,7 +77,7 @@ Dropped, with the reason in `dropped`:
 
 | buildiq | Tables |
 |---|---|
-| `index` page of a schema in the package | a menu item opening that table |
+| `index` page of a schema in the package | a menu item opening that table, titled after the table, since buildiq menu labels are translation keys |
 | `menu` entries | the order of those menu items, by `order` |
 | everything else | dropped: `detail`, `dashboard` and `custom` pages, menu entries that open none of the index pages, `dependencies`, `flows`, `setup`, `walkthrough`, `widgets` |
 

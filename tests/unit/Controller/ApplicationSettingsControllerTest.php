@@ -9,12 +9,12 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Controller;
 
-use OCA\Tables\Controller\ContextSettingsController;
+use OCA\Tables\Controller\ApplicationSettingsController;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
-use OCA\Tables\Service\ContextSettingsService;
+use OCA\Tables\Service\ApplicationSettingsService;
 use OCP\AppFramework\Http;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -22,18 +22,18 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
-class ContextSettingsControllerTest extends TestCase {
+class ApplicationSettingsControllerTest extends TestCase {
 	private const SETTINGS = ['contextId' => 7, 'schema' => ['type' => 'object', 'properties' => ['city' => ['type' => 'string']]], 'values' => ['city' => 'Utrecht']];
 
-	private ContextSettingsController $controller;
-	private ContextSettingsService&MockObject $service;
+	private ApplicationSettingsController $controller;
+	private ApplicationSettingsService&MockObject $service;
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->service = $this->createMock(ContextSettingsService::class);
+		$this->service = $this->createMock(ApplicationSettingsService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
-		$this->controller = new ContextSettingsController(
+		$this->controller = new ApplicationSettingsController(
 			$this->createMock(IRequest::class),
 			$this->createMock(LoggerInterface::class),
 			$l10n,
