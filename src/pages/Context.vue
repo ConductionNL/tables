@@ -36,12 +36,15 @@
 					<NcBreadcrumb :name="detailRowTitle" data-cy="detailPageRowTitle" />
 					<template #actions>
 						<NcButton variant="secondary"
+							:aria-label="isMobile ? t('tables', 'Activity') : undefined"
 							data-cy="detailPageActivity"
 							@click="openRowActivity">
 							<template #icon>
 								<LightningBoltOutline :size="20" />
 							</template>
-							{{ t('tables', 'Activity') }}
+							<template v-if="!isMobile" #default>
+								{{ t('tables', 'Activity') }}
+							</template>
 						</NcButton>
 					</template>
 				</NcBreadcrumbs>
@@ -82,6 +85,7 @@
 import MainModals from '../modules/modals/Modals.vue'
 import { mapState, mapActions } from 'pinia'
 import { NcBreadcrumb, NcBreadcrumbs, NcButton, NcIconSvgWrapper } from '@nextcloud/vue'
+import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import LightningBoltOutline from 'vue-material-design-icons/LightningBoltOutline.vue'
 import { CLOSE_ROW_ACTIVITY, OPEN_ROW_ACTIVITY } from '../modules/detail/DetailRowSidebar.vue'
 import DetailRowLock from '../modules/detail/DetailRowLock.vue'
@@ -115,6 +119,11 @@ export default {
 	},
 
 	mixins: [svgHelper, permissionsMixin],
+
+	setup() {
+		// On a phone the header buttons show only their icon, so the row title keeps its room
+		return { isMobile: useIsMobile() }
+	},
 
 	data() {
 		return {
