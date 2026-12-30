@@ -28,6 +28,7 @@ use OCA\Tables\Listener\LoadAdditionalEntriesListener;
 use OCA\Tables\Listener\LoadAdditionalListener;
 use OCA\Tables\Listener\ReceiverCleanupListener;
 use OCA\Tables\Listener\ResourceTypeRegisterListener;
+use OCA\Tables\Listener\RowTagCleanupListener;
 use OCA\Tables\Listener\SearchIndexListener;
 use OCA\Tables\Listener\SystemTagDeletedListener;
 use OCA\Tables\Listener\TablesReferenceListener;
@@ -122,6 +123,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(RowAddedEvent::class, SearchIndexListener::class);
 		$context->registerEventListener(RowUpdatedEvent::class, SearchIndexListener::class);
 		$context->registerEventListener(RowDeletedEvent::class, SearchIndexListener::class);
+		$context->registerEventListener(RowDeletedEvent::class, RowTagCleanupListener::class);
 		$context->registerEventListener(TableDeletedEvent::class, SearchIndexListener::class);
 		$context->registerEventListener(UserChangedEvent::class, DisplayNameChangedListener::class);
 		$context->registerEventListener(GroupChangedEvent::class, DisplayNameChangedListener::class);
