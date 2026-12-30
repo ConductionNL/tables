@@ -58,6 +58,27 @@
                     "source": {
                         "table": "cases"
                     }
+                },
+                {
+                    "type": "chart",
+                    "title": "Cases per status",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 12,
+                        "width": 6,
+                        "height": 5
+                    },
+                    "settings": {
+                        "chartType": "pie",
+                        "groupBy": "status",
+                        "aggregate": "count",
+                        "field": ""
+                    },
+                    "source": {
+                        "table": "cases"
+                    }
                 }
             ]
         },
