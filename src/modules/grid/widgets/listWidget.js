@@ -10,14 +10,23 @@ import { useTablesStore } from '../../../store/store.js'
 import { parseCol } from '../../../shared/components/ncTable/mixins/columnParser.js'
 import { defaultColumns, defaultTitleColumn } from './titleColumn.js'
 
+// Column reads on their way, by source, so widgets on one source that load together read once
+const columnReads = new Map()
+
 /**
  * @param {{type: string, id: number}} target the table or view
  * @return {Promise<Array>} the columns of the table or view the viewer may read
  */
-export async function fetchColumns(target) {
-	const collection = target.type === 'view' ? 'views' : 'tables'
-	const response = await axios.get(generateUrl('/apps/tables/api/1/' + collection + '/' + target.id + '/columns'))
-	return response.data
+export function fetchColumns(target) {
+	const nodeType = target.type === 'view' ? 'view' : 'table'
+	const key = nodeType + '/' + target.id
+	if (!columnReads.has(key)) {
+		const read = axios.get(generateOcsUrl('/apps/tables/api/2/columns/{nodeType}/{nodeId}', { nodeType, nodeId: target.id }))
+			.then(response => response.data.ocs.data)
+			.finally(() => columnReads.delete(key))
+		columnReads.set(key, read)
+	}
+	return columnReads.get(key)
 }
 
 /**

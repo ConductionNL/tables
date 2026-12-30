@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import axios from '@nextcloud/axios'
-import { generateOcsUrl, generateUrl } from '@nextcloud/router'
+import { generateOcsUrl } from '@nextcloud/router'
 
 /**
  * Turns the filter setting of a widget into the filter parameter of the rows listing. Every
@@ -112,6 +112,18 @@ export function withPageFilter(settings, pageFilter) {
 	return { ...settings, filter: [...(settings.filter ?? []), ...resolvePeriodTokens(pageFilter.filters)] }
 }
 
+/**
+ * Whether a widget waits for the page filter: it follows it, and the page filter widget has
+ * not read the kept filter yet.
+ *
+ * @param {object} settings the widget's settings
+ * @param {{ready: boolean}|null} pageFilter the page filter state
+ * @return {boolean} true while the widget should not ask the server
+ */
+export function awaitsPageFilter(settings, pageFilter) {
+	return settings.pageFilter === 'follow' && pageFilter?.ready === false
+}
+
 /** The periods a page filter offers for a date column, relative to today. */
 export const PERIOD_PRESETS = ['week', 'month', 'quarter']
 
@@ -216,15 +228,7 @@ export async function savePageFilter(contextId, pageId, filters) {
 	return response.data.ocs.data
 }
 
-/**
- * @param {{type: string, id: number}} target the table or view
- * @return {Promise<Array>} the columns of the table or view the viewer may read
- */
-export async function fetchColumns(target) {
-	const collection = target.type === 'view' ? 'views' : 'tables'
-	const response = await axios.get(generateUrl('/apps/tables/api/1/' + collection + '/' + target.id + '/columns'))
-	return response.data
-}
+export { fetchColumns } from './listWidget.js'
 
 /**
  * The fields a page filter offers: the columns every followed source has under the same

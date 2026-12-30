@@ -44,6 +44,7 @@ import NcPagination from '../../../shared/components/ncVue/NcPagination.vue'
 import { translate as t } from '@nextcloud/l10n'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
 import { cardOf, fetchColumns, openRow, rowDestination } from './listWidget.js'
+import { rowChangesOf } from './rowChanges.js'
 
 /**
  * The rows of a table or view as cards with a title, a subtitle and an image, one page at a
@@ -79,13 +80,16 @@ export default {
 		}
 	},
 	computed: {
+		sourceKey() {
+			return JSON.stringify([this.target, this.settings, rowChangesOf(this.target)])
+		},
 		cards() {
 			return this.rows.map(row => ({ id: row.id, row, ...cardOf(row, this.columns, this.settings) }))
 		},
 	},
 	watch: {
-		target: 'reload',
-		settings: 'reload',
+		// Compared as text, so a new but equal target or settings object asks the server nothing
+		sourceKey: 'reload',
 	},
 	mounted() {
 		this.reload()

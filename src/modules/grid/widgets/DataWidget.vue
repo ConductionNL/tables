@@ -79,6 +79,7 @@ import { useDataStore } from '../../../store/data.js'
 import exportTableMixin from '../../../shared/components/ncTable/mixins/exportTableMixin.js'
 import { presetViewSetting } from '../../../shared/utils/viewSetting.js'
 import { DEFAULT_PAGE_SIZE, rowsListingParams } from '../../../shared/api/rowsListing.js'
+import { rowChangesOf } from './rowChanges.js'
 
 /**
  * Shows the rows of one table or view of the application on a grid page, with the
@@ -197,6 +198,10 @@ export default {
 			}
 			return this.pageRows.filter(row => row.id === detailRow.rowId)
 		},
+		// Grows when a row of the shown table changes anywhere on the page
+		rowChanges() {
+			return rowChangesOf(this.target)
+		},
 		// What the server sorts, searches and filters the page by; the view's own filter and sort are its base
 		pageQueryKey() {
 			return JSON.stringify({
@@ -210,6 +215,11 @@ export default {
 		pageQueryKey(key, previous) {
 			if (key !== previous && this.element) {
 				this.loadPage(1)
+			}
+		},
+		rowChanges() {
+			if (this.element) {
+				this.loadPage(this.page).catch(() => {})
 			}
 		},
 		targetKey() {

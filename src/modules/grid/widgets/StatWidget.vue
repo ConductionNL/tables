@@ -33,7 +33,8 @@
 <script>
 import { NcEmptyContent, NcLoadingIcon, NcProgressBar } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
-import { fetchAggregate, periodBounds, withPageFilter } from './aggregate.js'
+import { fetchAggregate, periodBounds, withPageFilter, awaitsPageFilter } from './aggregate.js'
+import { rowChangesOf } from './rowChanges.js'
 import { formatStatValue } from './statFormat.js'
 
 export default {
@@ -70,6 +71,9 @@ export default {
 		effectiveSettings() {
 			return withPageFilter(this.settings, this.pageFilter)
 		},
+		requestKey() {
+			return JSON.stringify([this.type ?? null, this.target, this.effectiveSettings, awaitsPageFilter(this.settings, this.pageFilter), rowChangesOf(this.target)])
+		},
 		gaugePercent() {
 			const target = Number(this.settings.target)
 			return target > 0 ? Math.max(0, Math.min(100, Math.round(100 * (this.values[0] ?? 0) / target))) : 0
@@ -86,8 +90,8 @@ export default {
 		},
 	},
 	watch: {
-		target: 'load',
-		effectiveSettings: { handler: 'load', deep: true },
+		// Compared as text, so a new but equal target or settings object asks the server nothing
+		requestKey: 'load',
 	},
 	mounted() {
 		this.load()
@@ -124,7 +128,10 @@ export default {
 			}
 			this.loading = true
 			this.unavailable = false
-const request = ++this.request
+			const request = ++this.request
+			if (awaitsPageFilter(this.settings, this.pageFilter)) {
+				return
+			}
 			try {
 				const results = await Promise.all(this.requests())
 				// an answer to an earlier request, overtaken by a newer one, is dropped

@@ -128,6 +128,8 @@ export default {
 			this.setFilters(await fetchPageFilter(this.pageFilter.contextId, this.pageFilter.pageId))
 		} catch (e) {
 			// without a kept filter the page shows everything
+		} finally {
+			this.pageFilter.ready = true
 		}
 	},
 	methods: {
