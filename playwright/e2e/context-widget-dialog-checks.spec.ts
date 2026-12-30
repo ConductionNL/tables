@@ -27,7 +27,7 @@ async function createSetup(request: APIRequestContext, user: TestUser, name: str
 		url: `${API}/contexts?format=json`,
 		data: { name, iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 15 }] },
 	})).ocs.data
-	const nodeRelId = context.nodes[0].id
+	const nodeRelId = (Object.values(context.nodes) as { id: number }[])[0].id
 	const pageId = (await json(request, user, { method: 'POST', url: `${API}/contexts/${context.id}/pages?format=json`, data: { title: 'Builder' } })).ocs.data.id
 	return { contextId: context.id, pageId, nodeRelId }
 }
