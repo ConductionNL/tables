@@ -77,7 +77,7 @@ import { useDataStore } from '../../store/data.js'
 import { NODE_TYPE_TABLE } from '../../shared/constants.ts'
 
 /**
- * @param {*} value the value of a number field
+ * @param {number|string|null|undefined} value the value of a number field
  * @return {boolean} whether it is empty or a finite number
  */
 function isNumberOrEmpty(value) {
