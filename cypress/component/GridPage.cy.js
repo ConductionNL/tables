@@ -66,4 +66,31 @@ describe('GridPage', () => {
 		cy.get('@wrapper').should(wrapper => expect(wrapper.vm.shownLayout()[1].gridX).to.equal(1))
 		cy.get('@wrapper').should(wrapper => expect(wrapper.vm.storedGrid.layout[1].gridX).to.equal(0))
 	})
+	it('stores a drag or resize outside edit mode in the view of the user, keeping their hidden widgets', () => {
+		const widget = (id, gridY) => ({ id, type: 'header', title: 'Header ' + id, settings: {}, gridX: 0, gridY, gridWidth: 6, gridHeight: 1 })
+		cy.intercept('GET', '**/api/2/contexts/1/preferences*', { ocs: { meta: {}, data: { pageLayouts: { 5: { positions: {}, hidden: ['w3'] } } } } }).as('preferences')
+		cy.intercept('PUT', '**/api/2/contexts/1/preferences*', req => req.reply({ ocs: { meta: {}, data: req.body.preferences } })).as('save')
+		mountPage({ id: 5, page_type: 'grid', title: 'Board', slug: 'board', widgets: [widget(1, 0), widget(2, 1), widget(3, 2)] })
+
+		cy.wait('@preferences')
+		cy.get('@wrapper').then(wrapper => wrapper.vm.changeUserLayout([{ widgetId: 'w2', gridX: 6, gridY: 0, gridWidth: 4, gridHeight: 2 }]))
+		cy.wait('@save').its('request.body.preferences').should('deep.equal', { pageLayouts: { 5: { positions: { w2: { gridX: 6, gridY: 0, gridWidth: 4, gridHeight: 2 } }, hidden: ['w3'] } } })
+		cy.get('@wrapper').should(wrapper => expect(wrapper.vm.storedGrid.layout[1].gridX).to.equal(0))
+	})
+	it('lets a user drag the page itself by the widget headers outside edit mode', () => {
+		const widget = (id, gridY) => ({ id, type: 'header', title: 'Header ' + id, settings: { heading: 'H' + id }, gridX: 0, gridY, gridWidth: 6, gridHeight: 1 })
+		cy.viewport(1400, 800)
+		cy.intercept('GET', '**/api/2/contexts/1/preferences*', { ocs: { meta: {}, data: {} } }).as('preferences')
+		mountPage({ id: 5, page_type: 'grid', title: 'Board', slug: 'board', widgets: [widget(1, 0), widget(2, 1)] })
+
+		cy.wait('@preferences')
+		cy.get('.grid-stack').first().should($grid => {
+			const grid = $grid[0].gridstack
+			expect(grid.opts.handle).to.equal('.grid-widget__header')
+			expect(grid.opts.disableDrag).to.equal(false)
+		})
+		cy.get('[data-cy="gridNarrowHint"]').should('not.exist')
+		cy.get('.grid-canvas--editing').should('not.exist')
+		cy.get('.grid-widget__header').first().should('have.css', 'cursor', 'move')
+	})
 })

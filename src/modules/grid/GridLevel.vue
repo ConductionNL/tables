@@ -3,7 +3,13 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<GridCanvas :layout="layout" :editable="grid.editable()" @layout-change="grid.changeLayout">
+	<!-- GridStack reads its drag handle once, so the canvas is made again when the mode changes -->
+	<GridCanvas :key="ownView ? 'own-view' : 'builder'"
+		:layout="layout"
+		:editable="arrangeable"
+		:show-narrow-hint="!ownView"
+		:drag-handle="ownView ? '.grid-widget__header' : ''"
+		@layout-change="onLayoutChange">
 		<template #widget="{ item, narrow }">
 			<GridWidget :widget="grid.widgetsByKey()[item.widgetId]"
 				:nodes="grid.nodes()"
@@ -52,6 +58,22 @@ export default {
 	computed: {
 		layout() {
 			return this.grid.shownLayout(this.parentKey, this.tab)
+		},
+		// Outside edit mode a user arranges the page itself in their own view; tabs keep the builder's layout
+		ownView() {
+			return !this.grid.editable() && this.parentKey === null && this.grid.hideable()
+		},
+		arrangeable() {
+			return this.grid.editable() || this.ownView
+		},
+	},
+	methods: {
+		onLayoutChange(layout) {
+			if (this.grid.editable()) {
+				this.grid.changeLayout(layout)
+			} else if (this.ownView) {
+				this.grid.changeUserLayout(layout)
+			}
 		},
 	},
 }

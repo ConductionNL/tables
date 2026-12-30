@@ -158,6 +158,7 @@ export default {
 				hideable: () => !this.isEditing,
 				hide: this.hideForUser,
 				moveForUser: this.moveForUser,
+				changeUserLayout: this.changeUserLayout,
 				changeLayout: this.onLayoutChange,
 				configure: this.configureWidget,
 				remove: this.removeWidget,
@@ -415,6 +416,21 @@ export default {
 			const moved = layout.map(item => item.widgetId === widget.key ? movedItem(item, change) : item)
 			try {
 				await this.saveUserLayout(userLayoutFrom(builderLayout, moved, hidden))
+			} catch (e) {
+				showError(t('tables', 'The widget could not be moved'))
+			}
+		},
+		/**
+		 * Stores a drag or resize on the page itself in this user's view only, keeping their
+		 * hidden widgets and the positions of the widgets that did not move.
+		 *
+		 * @param {Array} levelItems the layout of the page as the canvas shows it after the change
+		 */
+		async changeUserLayout(levelItems) {
+			const builderLayout = levelLayout(this.storedGrid, null, null)
+			const { layout, hidden } = applyUserLayout(builderLayout, this.userLayout)
+			try {
+				await this.saveUserLayout(userLayoutFrom(builderLayout, mergeLayout(layout, levelItems), hidden))
 			} catch (e) {
 				showError(t('tables', 'The widget could not be moved'))
 			}
