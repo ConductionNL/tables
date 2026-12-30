@@ -12,7 +12,8 @@ use Attribute;
 /**
  * A permission the user needs on a node before the controller method runs. The type of
  * the node is either fixed by `type`, a node type constant or `'context'` for an
- * application, or read from the request parameter named by `typeParam`.
+ * application, or read from the request parameter named by `typeParam`, with `typeDefault`
+ * when the request leaves that parameter out.
  */
 #[Attribute(Attribute::TARGET_METHOD)]
 class RequirePermission {
@@ -24,6 +25,7 @@ class RequirePermission {
 		protected int|string|null $type = null,
 		protected string $typeParam = 'nodeType',
 		protected string $idParam = 'nodeId',
+		protected ?string $typeDefault = null,
 	) {
 	}
 
@@ -33,6 +35,10 @@ class RequirePermission {
 
 	public function getTypeParam(): string {
 		return $this->typeParam;
+	}
+
+	public function getTypeDefault(): ?string {
+		return $this->typeDefault;
 	}
 
 	public function getIdParam(): string {
