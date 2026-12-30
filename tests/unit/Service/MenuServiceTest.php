@@ -161,6 +161,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			'icon' => null,
 			'description' => null,
 			'target' => ['pageId' => $startPageId],
+			'groups' => null,
 		]], $menu);
 	}
 
