@@ -2,14 +2,14 @@
     "format": "nextcloud-tables-application",
     "formatVersion": 1,
     "application": {
-        "slug": "case-management",
+        "slug": "case_management",
         "name": "Case management",
         "icon": "apps",
         "description": "Register cases, their type and who handles them, with a deadline per case."
     },
     "tables": [
         {
-            "slug": "case-types",
+            "slug": "case_types",
             "title": "Case types",
             "emoji": "🗂️",
             "description": "The kinds of case you handle and how many days each may take.",
@@ -93,17 +93,17 @@
                             {
                                 "id": 1,
                                 "label": "Open",
-                                "uuid": "01a2c5ba-d05a-783d-9fc2-893e444147d4"
+                                "uuid": "01a2c6f8-ce41-7f86-b8a1-deba5c8c92a8"
                             },
                             {
                                 "id": 2,
                                 "label": "In progress",
-                                "uuid": "01a2c5ba-d05a-783d-9fc2-893e4446838b"
+                                "uuid": "01a2c6f8-ce41-7f86-b8a1-deba5caa2ed2"
                             },
                             {
                                 "id": 3,
                                 "label": "Closed",
-                                "uuid": "01a2c5ba-d05a-783d-9fc2-893e44fc9583"
+                                "uuid": "01a2c6f8-ce41-7f86-b8a1-deba5d7fb205"
                             }
                         ],
                         "selectionDefault": "1"
@@ -145,6 +145,28 @@
                     }
                 },
                 {
+                    "technicalName": "description",
+                    "title": "Description",
+                    "type": "text",
+                    "subtype": "long",
+                    "mandatory": false,
+                    "description": "What happened, in the words of whoever reported it.",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "reporter_email",
+                    "title": "Reporter's email",
+                    "type": "text",
+                    "subtype": "line",
+                    "mandatory": false,
+                    "description": "Where to reach the person who reported the case.",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
                     "technicalName": "case_type",
                     "title": "Case type",
                     "type": "relation",
@@ -155,7 +177,7 @@
                     "relation": {
                         "type": "table",
                         "target": {
-                            "table": "case-types"
+                            "table": "case_types"
                         },
                         "labelColumn": "name"
                     }
@@ -168,7 +190,7 @@
     "nodes": [
         {
             "type": "table",
-            "table": "case-types",
+            "table": "case_types",
             "permissions": 1
         },
         {
@@ -285,6 +307,7 @@
             "source": {
                 "table": "cases"
             },
+            "sidebar": null,
             "widgets": [
                 {
                     "type": "data",
@@ -347,14 +370,45 @@
             "widgets": []
         },
         {
+            "slug": "report_a_case",
+            "type": "form",
+            "title": "Report a case",
+            "icon": null,
+            "description": "Tell us what happened. You do not need an account, and we answer within a week.",
+            "source": {
+                "table": "cases"
+            },
+            "form": {
+                "steps": [
+                    {
+                        "title": "What happened",
+                        "columns": [
+                            "title",
+                            "description"
+                        ]
+                    },
+                    {
+                        "title": "How we reach you",
+                        "columns": [
+                            "reporter_email"
+                        ]
+                    }
+                ],
+                "afterSubmit": "confirm",
+                "confirmation": "Thank you. We have received your report."
+            },
+            "widgets": []
+        },
+        {
             "slug": "case_type",
             "type": "detail",
             "title": "Case type",
             "icon": null,
             "description": "One case type with the days it allows and every case of that type.",
             "source": {
-                "table": "case-types"
+                "table": "case_types"
             },
+            "sidebar": null,
             "widgets": [
                 {
                     "type": "data",
@@ -372,7 +426,7 @@
                         "titleField": ""
                     },
                     "source": {
-                        "table": "case-types"
+                        "table": "case_types"
                     }
                 },
                 {
@@ -419,6 +473,15 @@
         },
         {
             "parent": null,
+            "title": "Report a case",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "report_a_case"
+            }
+        },
+        {
+            "parent": null,
             "title": null,
             "icon": null,
             "description": null,
@@ -432,7 +495,7 @@
             "icon": null,
             "description": null,
             "target": {
-                "table": "case-types"
+                "table": "case_types"
             }
         }
     ],

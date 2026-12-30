@@ -157,6 +157,36 @@
             "widgets": []
         },
         {
+            "slug": "report_a_case",
+            "type": "form",
+            "title": "Report a case",
+            "icon": null,
+            "description": "Tell us what happened. You do not need an account, and we answer within a week.",
+            "source": {
+                "table": "cases"
+            },
+            "form": {
+                "steps": [
+                    {
+                        "title": "What happened",
+                        "columns": [
+                            "title",
+                            "description"
+                        ]
+                    },
+                    {
+                        "title": "How we reach you",
+                        "columns": [
+                            "reporter_email"
+                        ]
+                    }
+                ],
+                "afterSubmit": "confirm",
+                "confirmation": "Thank you. We have received your report."
+            },
+            "widgets": []
+        },
+        {
             "slug": "case_type",
             "type": "detail",
             "title": "Case type",
@@ -222,6 +252,15 @@
             "description": null,
             "target": {
                 "page": "new_case"
+            }
+        },
+        {
+            "parent": null,
+            "title": "Report a case",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "report_a_case"
             }
         },
         {
