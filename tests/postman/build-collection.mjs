@@ -499,15 +499,29 @@ status(200);
 pm.test('the linked row is listed', () => pm.expect(JSON.stringify(res)).to.include(String(pm.collectionVariables.get('mainRowId'))));
 `,
 	}),
-	step('Unlink the row from the lookup row', 'user', 'DELETE', `${API}/tables/{{mainTableId}}/rows/{{mainRowId}}/relations/{{relationColumnId}}?format=json`, {
+	// A relation is written through the ordinary row update, like every other cell
+	step('Unlink the row from the lookup row', 'user', 'PUT', `${API}/tables/{{mainTableId}}/rows/{{mainRowId}}?format=json&shape=object`, {
+		pre: `
+const row = {};
+row[useCase('relationColumn')] = null;
+send({ data: row });
+`,
+		body: 'payload',
 		test: `
 status(200);
+pm.test('the link is gone', () => pm.expect(res[useCase('relationColumn')] ?? null).to.satisfy(value => value === null || (Array.isArray(value) && value.length === 0)));
 `,
 	}),
-	step('Link the row again', 'user', 'PUT', `${API}/tables/{{mainTableId}}/rows/{{mainRowId}}/relations/{{relationColumnId}}?format=json`, {
-		body: { target: '{{lookupRowId}}' },
+	step('Link the row again', 'user', 'PUT', `${API}/tables/{{mainTableId}}/rows/{{mainRowId}}?format=json&shape=object`, {
+		pre: `
+const row = {};
+row[useCase('relationColumn')] = Number(get('lookupRowId'));
+send({ data: row });
+`,
+		body: 'payload',
 		test: `
 status(200);
+pm.test('the link is stored', () => pm.expect(JSON.stringify(res[useCase('relationColumn')])).to.include(String(pm.collectionVariables.get('lookupRowId'))));
 `,
 	}),
 	step('Filter the rows on the link', 'user', 'GET', `${API}/tables/{{mainTableId}}/rows?format=json&shape=object&filter[{{relationColumn}}]={{lookupRowId}}`, {
