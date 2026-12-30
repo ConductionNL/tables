@@ -72,7 +72,7 @@ class PermissionMiddleware extends Middleware {
 		}
 		$nodeId = (int)$nodeId;
 
-		$nodeType = $attribute->getType() ?? $this->request->getParam($attribute->getTypeParam()) ?? $attribute->getTypeParam();
+		$nodeType = $attribute->getType() ?? $this->request->getParam($attribute->getTypeParam()) ?? $attribute->getTypeDefault() ?? $attribute->getTypeParam();
 		if ($nodeType === 'column') {
 			// a column is checked as the table it belongs to
 			$nodeId = $this->tableIdOfColumn($nodeId);
