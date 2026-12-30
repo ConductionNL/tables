@@ -355,9 +355,43 @@ class PageService {
 	 */
 	private function response(Page $page, array $widgets, ?array $memberGroups = null): array {
 		if ($memberGroups !== null) {
-			return $page->jsonSerialize() + ['widgets' => WidgetService::forMember($widgets, $memberGroups)];
+			$widgets = WidgetService::forMember($widgets, $memberGroups);
+			return $page->jsonSerialize() + ['widgets' => $this->withoutLinksToHiddenPages($page->getContextId(), $widgets, $memberGroups)];
 		}
 		return $page->jsonSerialize() + ['widgets' => $widgets, 'groups' => $page->getGroupsList()];
+	}
+
+	/**
+	 * The widgets without their links to a page the member may not see, so the slug of a
+	 * page limited to other groups does not reach them: a link widget is left out, a
+	 * list of links loses that item, and a tile loses its link.
+	 *
+	 * @param list<TablesWidget> $widgets
+	 * @param array<array-key, string> $memberGroups
+	 * @return list<TablesWidget>
+	 * @throws Exception
+	 */
+	private function withoutLinksToHiddenPages(int $contextId, array $widgets, array $memberGroups): array {
+		$hidden = [];
+		foreach ($this->pageMapper->findLimitedByContextId($contextId) as $limited) {
+			$slug = $limited->getSlug();
+			if ($slug !== null && !GroupVisibility::allows($limited->getGroupsList(), $memberGroups)) {
+				$hidden[$slug] = true;
+			}
+		}
+		if ($hidden === []) {
+			return $widgets;
+		}
+		$kept = [];
+		foreach ($widgets as $widget) {
+			$settings = GridWidgetTypes::mapLinks($widget['settings'], static fn (array $link): array => $link['kind'] === 'page' && isset($hidden[$link['target']]) ? [] : $link);
+			if ($widget['type'] === GridWidgetTypes::TYPE_LINK && ($settings['link'] ?? []) === []) {
+				continue;
+			}
+			$widget['settings'] = $settings;
+			$kept[] = $widget;
+		}
+		return $kept;
 	}
 
 	/**
