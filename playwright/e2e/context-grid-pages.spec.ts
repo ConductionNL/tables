@@ -389,7 +389,7 @@ test.describe('Grid pages of an application', () => {
 		await resourceInput.fill('grid reload added table')
 		await page.getByRole('option', { name: /^grid reload added table/ }).first().click()
 		await expect(page.locator('[data-cy="contextResourceList"]')).toContainText('grid reload added table')
-		const updated = page.waitForResponse(r => r.url().includes(`/contexts/${contextId}`) && r.request().method() === 'PUT')
+		const updated = page.waitForResponse(r => r.url().includes(`/applications/${contextId}`) && r.request().method() === 'PUT')
 		await page.locator('[data-cy="editContextSubmitBtn"]').click()
 		expect((await updated).ok()).toBe(true)
 		await expect(page.getByRole('dialog', { name: 'Edit application' })).toBeHidden({ timeout: 10000 })

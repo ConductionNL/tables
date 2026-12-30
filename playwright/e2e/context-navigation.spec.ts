@@ -23,6 +23,14 @@ async function getAppMenuEntry(page: Page, contextTitle: string) {
 	return page.locator('nav[aria-label="Applications menu"]').locator(`[title="${contextTitle}"]`)
 }
 
+async function closeAppMenu(page: Page) {
+	const waffleBtn = page.locator('button.app-menu__waffle')
+	if (await waffleBtn.getAttribute('aria-expanded').catch(() => null) === 'true') {
+		await waffleBtn.click()
+		await expect(page.locator('.app-menu__grid')).toBeHidden()
+	}
+}
+
 test.describe('Test context navigation', () => {
 	test('Create context that is hidden in nav by default', async ({
 		userPage: { page },
@@ -33,6 +41,8 @@ test.describe('Test context navigation', () => {
 		await page.reload({ waitUntil: 'domcontentloaded' })
 		await ensureNavigationOpen(page)
 		await expect(await getAppMenuEntry(page, contextTitle)).toBeHidden()
+		await closeAppMenu(page)
+		await ensureNavigationOpen(page)
 
 		const contextButton = page
 			.locator('[data-cy="navigationContextItem"]')

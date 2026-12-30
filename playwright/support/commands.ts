@@ -194,6 +194,29 @@ export async function loadTableListingLast(page: Page, until: string, timeout = 
 	return { answered: released }
 }
 
+/**
+ * Returns the visible "Create application" entry of the Applications heading.
+ * The heading has more than one action, so the entry sits in its actions menu,
+ * which is opened first when the entry is not shown yet.
+ *
+ * @param page The page with the Tables navigation
+ */
+export async function openCreateApplicationEntry(page: Page): Promise<Locator> {
+	const entry = page
+		.getByRole('menuitem', { name: /^Create application$/ })
+		.or(page.getByRole('button', { name: /^Create application$/ }))
+		.first()
+	if (await entry.isVisible().catch(() => false)) {
+		return entry
+	}
+
+	const caption = page.locator('.app-navigation-caption').filter({ hasText: 'Applications' }).first()
+	await caption.getByRole('button', { name: /^Actions/ }).first().click()
+	await expect(entry).toBeVisible()
+	await expect(entry).toHaveText(/Create application/)
+	return entry
+}
+
 export async function ensureNavigationOpen(page: Page) {
 	const openButton = page.getByRole('button', { name: /open navigation/i }).first()
 	if (await openButton.isVisible().catch(() => false)) {
@@ -388,12 +411,9 @@ export async function createContext(
 ) {
 	await ensureNavigationOpen(page)
 
-	const createApplicationButton = page
-		.getByRole('button', { name: /^Create application$/ })
-		.first()
 	const createContextModal = page.locator('[data-cy="createContextModal"]')
 	for (let attempt = 1; attempt <= 3; attempt++) {
-		await createApplicationButton.waitFor({ state: 'visible' })
+		const createApplicationButton = await openCreateApplicationEntry(page)
 		await createApplicationButton.click({ timeout: 5000 }).catch(() => {})
 		const opened = await createContextModal
 			.waitFor({ state: 'visible', timeout: 3000 })
@@ -690,7 +710,7 @@ export async function createTagColumn(
 		.click()
 
 	await page.locator('[data-cy="createColumnSaveBtn"]').click()
-	await expect(page.locator('[class*="toast_success"]').first()).toBeVisible()
+	await expect(page.locator('.toast-success, [class*="toast_success"]').first()).toBeVisible()
 	await expect(
 		page
 			.locator('[data-cy="ncTable"] table tr th')
