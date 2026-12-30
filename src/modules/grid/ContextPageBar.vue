@@ -46,7 +46,7 @@ import HomeOutline from 'vue-material-design-icons/HomeOutline.vue'
 import Plus from 'vue-material-design-icons/Plus.vue'
 import ViewDashboardOutline from 'vue-material-design-icons/ViewDashboardOutline.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
-import { PAGE_TYPE_SETTINGS, PAGE_TYPE_START, contextPages, pageTabId, pageTitle } from './gridLayout.js'
+import { PAGE_TYPE_SETTINGS, PAGE_TYPE_START, contextPages, isDetailPage, pageTabId, pageTitle } from './gridLayout.js'
 import { eventTabIndex, rovingTabTarget } from '../../shared/utils/rovingTabs.js'
 
 /**
@@ -93,8 +93,9 @@ export default {
 		}
 	},
 	computed: {
+		// A detail page shows one row, so it has no tab of its own until a row has opened it
 		pages() {
-			return contextPages(this.context)
+			return contextPages(this.context).filter(page => !isDetailPage(page) || page.id === this.selectedPageId)
 		},
 		// The tab in the tab order: the one last moved to with the keyboard, else the selected one
 		focusPageId() {
