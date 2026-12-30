@@ -47,7 +47,7 @@
 
 <script>
 import { NcAppSidebar, NcAppSidebarTab } from '@nextcloud/vue'
-import { subscribe, unsubscribe } from '@nextcloud/event-bus'
+import { emit, subscribe, unsubscribe } from '@nextcloud/event-bus'
 import { translate as t } from '@nextcloud/l10n'
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
@@ -63,6 +63,7 @@ export const SIDEBAR_TABS = ['relations', 'activity']
 
 export const OPEN_ROW_ACTIVITY = 'tables:detail-row:open-activity'
 export const CLOSE_ROW_ACTIVITY = 'tables:detail-row:close-activity'
+export const ROW_ACTIVITY_CLOSED = 'tables:detail-row:activity-closed'
 
 /**
  * The sidebar of a detail page: the activity of the open row, its files when its table has a
@@ -135,6 +136,11 @@ export default {
 	},
 
 	watch: {
+		target(target) {
+			if (target === null) {
+				emit(ROW_ACTIVITY_CLOSED)
+			}
+		},
 		// The sidebar belongs to one row: it closes when the page moves to another row or away
 		'$route.params.rowId'(rowId) {
 			if (this.target && Number(rowId) !== this.target.rowId) {

@@ -37,7 +37,7 @@ use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
 use OCA\Tables\Service\ValueObject\ViewColumnInformation;
-use OCA\Tables\Vendor\Symfony\Component\Uid\UuidV7;
+use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
@@ -1694,7 +1694,7 @@ class RowService extends SuperService {
 		}
 
 		$archivedUuid = $row['uuid'] ?? null;
-		$archivedUuid = is_string($archivedUuid) && UuidV7::isValid($archivedUuid) ? strtolower($archivedUuid) : null;
+		$archivedUuid = is_string($archivedUuid) && Uuid::isValid($archivedUuid) ? strtolower($archivedUuid) : null;
 
 		$sleeve = new RowSleeve();
 		$sleeve->setTableId($tableId);

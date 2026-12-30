@@ -816,6 +816,40 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/columns/json/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        /** [api v2] Update a json column */
+        readonly put: operations["api_columns-update-json-column"];
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/columns/file/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        /** [api v2] Update a file column */
+        readonly put: operations["api_columns-update-file-column"];
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/columns/number": {
         readonly parameters: {
             readonly query?: never;
@@ -9635,6 +9669,286 @@ export interface operations {
                 };
             };
             /** @description Invalid request data, or the column is not a tag column */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "api_columns-update-json-column": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description Column ID */
+                readonly id: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * @description Title
+                     * @default null
+                     */
+                    readonly title?: string | null;
+                    /**
+                     * @description Technical name of the column
+                     * @default null
+                     */
+                    readonly technicalName?: string | null;
+                    /**
+                     * @description Description
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                    /**
+                     * @description Is mandatory
+                     * @default null
+                     */
+                    readonly mandatory?: boolean | null;
+                    /**
+                     * @description Custom settings for the column
+                     * @default null
+                     */
+                    readonly customSettings?: {
+                        readonly [key: string]: Record<string, never>;
+                    };
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Column updated */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Column"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request data, or the column is not a json column */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "api_columns-update-file-column": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description Column ID */
+                readonly id: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * @description Title
+                     * @default null
+                     */
+                    readonly title?: string | null;
+                    /**
+                     * @description Technical name of the column
+                     * @default null
+                     */
+                    readonly technicalName?: string | null;
+                    /**
+                     * @description Description
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                    /**
+                     * @description Is mandatory
+                     * @default null
+                     */
+                    readonly mandatory?: boolean | null;
+                    /**
+                     * @description Custom settings for the column
+                     * @default null
+                     */
+                    readonly customSettings?: {
+                        readonly [key: string]: Record<string, never>;
+                    };
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Column updated */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Column"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request data, or the column is not a file column */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -23678,6 +23992,8 @@ export interface operations {
                 readonly shape?: "cells" | "object" | null;
                 /** @description Comma separated names of relation columns among the returned fields, as the object shape names them (the technical name, or column_{id} for a column without one), whose target rows are returned in place of their value: the whole target row in the object shape with its own @self, one level deep, so the relations of the target stay row ids; with the columns the user sees in the target table or view. Only a target the user can read is returned: a row of a target table the user can read, or a row inside a target view the user can read. Any other value stays as it is without extend. In the cells shape the value of the cell becomes the target; in XML a target is shaped as a row, with <self/> and an element per column */
                 readonly extend?: string | null;
+                /** @description Groups of conditions as a view stores its filter, as JSON: [[{"columnId": 3, "operator": "is-equal", "value": "x"}]]. The conditions of a group all hold, and a row matches when one group does; the filter parameter applies on top */
+                readonly filterGroups?: string | null;
             };
             readonly header: {
                 /** @description Required to be true for the API request to pass */
@@ -23928,6 +24244,8 @@ export interface operations {
                 readonly groupBy?: string | null;
                 /** @description Puts the dates of the first groupBy field in buckets, for a timeseries */
                 readonly bucket?: "day" | "week" | "month" | "year" | null;
+                /** @description Groups of conditions as a view stores its filter, as JSON: [[{"columnId": 3, "operator": "is-equal", "value": "x"}]]. The conditions of a group all hold, and a row counts when one group does; the filter parameter applies on top */
+                readonly filterGroups?: string | null;
             };
             readonly header: {
                 /** @description Required to be true for the API request to pass */

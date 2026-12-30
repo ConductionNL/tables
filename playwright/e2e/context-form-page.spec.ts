@@ -36,7 +36,7 @@ async function createTwoStepForm(request: APIRequestContext, user: TestUser): Pr
 		url: `${API}/contexts/${contextId}/form-pages?format=json`,
 		data: {
 			title: 'Request access',
-			nodeRelId: nodes[0].id,
+			nodeRelId: (Object.values(nodes)[0] as { id: number }).id,
 			form: {
 				steps: [{ title: 'About you', columns: [name, email] }, { title: 'Your request', columns: [reason] }],
 				confirmation: 'Thanks, we got your request.',
@@ -54,7 +54,9 @@ test.describe('Form pages of an application', () => {
 		const form = page.locator('[data-cy="formPage"] form')
 		await expect(form).toBeVisible({ timeout: 30000 })
 
+		await expect(page.locator('[data-cy="formPageStepper"]')).toContainText('About you')
 		await page.locator('[data-cy="formPageNext"]').click()
+		await expect(page.locator('[data-cy="formPageErrorSummary"]')).toHaveText(/1 field needs attention/)
 		await expect(page.getByText('"Name" should not be empty')).toBeVisible()
 		await expect(page.locator('[data-cy="Name"] input')).toBeFocused()
 
@@ -70,6 +72,9 @@ test.describe('Form pages of an application', () => {
 		await page.locator('[data-cy="Reason"] input').fill('Archive access')
 		await page.locator('[data-cy="formPageSubmit"]').click()
 		await expect(page.locator('[data-cy="formPageConfirmation"]')).toHaveText(/Thanks, we got your request\./)
+		await expect(page.locator('[data-cy="formPageOpen"]')).toBeVisible()
+		await page.locator('[data-cy="formPageCreateAnother"]').click()
+		await expect(page.locator('[data-cy="Name"] input')).toHaveValue('')
 
 		const rows = await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows` })
 		expect(await rows.json()).toHaveLength(1)
@@ -127,7 +132,7 @@ async function createAmountForm(request: APIRequestContext, user: TestUser, name
 	const pageId = (await (await ocsRequest(request, user, {
 		method: 'POST',
 		url: `${API}/contexts/${contextId}/form-pages?format=json`,
-		data: { title: 'Claim', nodeRelId: nodes[0].id, form: { steps: [{ title: 'Amount', columns: [amount] }] } },
+		data: { title: 'Claim', nodeRelId: (Object.values(nodes)[0] as { id: number }).id, form: { steps: [{ title: 'Amount', columns: [amount] }] } },
 	})).json()).ocs.data.id
 	return { contextId, pageId, tableId }
 }

@@ -148,6 +148,8 @@ return [
 		['name' => 'ApiColumns#updateDatetimeColumn', 'url' => '/api/2/columns/datetime/{id}', 'verb' => 'PUT'],
 		['name' => 'ApiColumns#updateUsergroupColumn', 'url' => '/api/2/columns/usergroup/{id}', 'verb' => 'PUT'],
 		['name' => 'ApiColumns#updateTagColumn', 'url' => '/api/2/columns/tag/{id}', 'verb' => 'PUT'],
+		['name' => 'ApiColumns#updateJsonColumn', 'url' => '/api/2/columns/json/{id}', 'verb' => 'PUT'],
+		['name' => 'ApiColumns#updateFileColumn', 'url' => '/api/2/columns/file/{id}', 'verb' => 'PUT'],
 		['name' => 'ApiColumns#createNumberColumn', 'url' => '/api/2/columns/number', 'verb' => 'POST'],
 		['name' => 'ApiColumns#createTextColumn', 'url' => '/api/2/columns/text', 'verb' => 'POST'],
 		['name' => 'ApiColumns#createSelectionColumn', 'url' => '/api/2/columns/selection', 'verb' => 'POST'],

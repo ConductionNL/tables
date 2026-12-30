@@ -33,7 +33,8 @@ async function createApplication(request: APIRequestContext, user: TestUser, nam
 		data: { name, iconName: 'equalizer', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
 	})
 	const context = (await res.json()).ocs.data
-	return { contextId: context.id, nodeRelId: context.nodes[0].id }
+	const nodes = Array.isArray(context.nodes) ? context.nodes : Object.values(context.nodes)
+	return { contextId: context.id, nodeRelId: nodes[0].id }
 }
 
 async function openApplication(page: Page, contextId: number, path = '') {
@@ -79,7 +80,7 @@ test.describe('Detail pages of an application', () => {
 		await openApplication(page, contextId, `/page/${pageId}/row/999999999`)
 
 		await expect(page.getByText('This row could not be found')).toBeVisible()
-		await expect(page.locator('[data-cy="detailPageBreadcrumbs"]')).toHaveCount(0)
+		await expect(page.locator('[data-cy="detailPageHeader"]')).toHaveCount(0)
 	})
 
 	test('The metadata widget shows its five values at its default height', async ({ userPage: { page, user } }) => {
@@ -98,5 +99,55 @@ test.describe('Detail pages of an application', () => {
 		const widget = page.locator('[data-cy="rowWidget"]')
 		await expect(widget.locator('dt')).toHaveText(['ID', 'Created by', 'Created at', 'Last edited by', 'Last edited at'], { timeout: 30000 })
 		expect(await widget.evaluate(element => element.scrollHeight <= element.clientHeight)).toBe(true)
+	})
+
+	test('The header has Back, status, Share, the more menu and the sidebar toggle, and a field changes in place', async ({ userPage: { page, user } }) => {
+		const { tableId, rowId } = await createTableWithRow(page.request, user, 'detail header', 'Pothole')
+		const status = (await (await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `${API}/columns/selection?format=json`,
+			data: { baseNodeId: tableId, baseNodeType: 'table', title: 'Status', selectionOptions: JSON.stringify([{ id: 1, label: 'Open' }, { id: 2, label: 'Closed' }]) },
+		})).json()).ocs.data.id
+		await ocsRequest(page.request, user, { method: 'PUT', url: `${API}/tables/${tableId}/rows/${rowId}?format=json`, data: { data: { [status]: 1 } } })
+		const { contextId, nodeRelId } = await createApplication(page.request, user, 'detail header app', tableId)
+		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/detail-pages?format=json`, data: { title: 'Item', nodeRelId } })).json()).ocs.data.id
+		await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: { version: 0, widgets: [{ type: 'row', title: 'Fields', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 5, settings: { part: 'fields' } }] },
+		})
+
+		await openApplication(page, contextId, `/page/${pageId}/row/${rowId}`)
+		const header = page.locator('[data-cy="detailPageHeader"]')
+		await expect(header.locator('[data-cy="detailPageRowTitle"]')).toHaveText('Pothole', { timeout: 30000 })
+		await expect(header.locator('[data-cy="detailPageBack"]')).toBeVisible()
+		await expect(header.locator('[data-cy="detailPageStatus"]')).toContainText('Open')
+		await expect(header.locator('[data-cy="detailPageShare"]')).toBeVisible()
+		await header.locator('[data-cy="detailPageMore"] button').first().click()
+		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
+		await expect(page.locator('[data-cy="detailPageCopyLink"]')).toBeVisible()
+		await expect(page.locator('[data-cy="detailPageDelete"]')).toBeVisible()
+		await page.keyboard.press('Escape')
+		await header.locator('[data-cy="detailPageActivity"]').click()
+		await expect(page.locator('[data-cy="detailRowSidebar"]')).toBeVisible()
+		await header.locator('[data-cy="detailPageActivity"]').click()
+		await expect(page.locator('[data-cy="detailRowSidebar"]')).toHaveCount(0)
+
+		const widget = page.locator('[data-cy="rowWidget"]')
+		await widget.locator('[data-cy="rowWidgetValue"]', { hasText: 'Pothole' }).click()
+		const input = widget.locator('[data-cy="rowWidgetEditor"] input').first()
+		await input.fill('Pothole, deep')
+		await input.press('Enter')
+		await expect(widget.locator('[data-cy="rowWidgetValue"]', { hasText: 'Pothole, deep' })).toBeFocused()
+		const saved = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/tables/${tableId}/rows/${rowId}?format=json` })
+		expect(JSON.stringify((await saved.json()).ocs.data)).toContain('Pothole, deep')
+
+		await widget.locator('[data-cy="rowWidgetValue"]', { hasText: 'Pothole, deep' }).click()
+		await widget.locator('[data-cy="rowWidgetEditor"] input').first().fill('Gone')
+		await page.keyboard.press('Escape')
+		await expect(widget.locator('[data-cy="rowWidgetValue"]', { hasText: 'Pothole, deep' })).toBeVisible()
+
+		await header.locator('[data-cy="detailPageBack"]').click()
+		await expect(page).not.toHaveURL(new RegExp(`/row/${rowId}$`))
 	})
 })

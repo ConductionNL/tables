@@ -12,7 +12,7 @@
 			{{ t('tables', 'You locked this row') }}
 			<span class="detail-row-lock__until">{{ untilText }}</span>
 		</NcNoteCard>
-		<NcButton v-if="canUpdate && !lock"
+		<NcButton v-if="showButtons && canUpdate && !lock"
 			variant="secondary"
 			:disabled="busy"
 			data-cy="detailRowLockButton"
@@ -22,7 +22,7 @@
 			</template>
 			{{ t('tables', 'Lock') }}
 		</NcButton>
-		<NcButton v-else-if="lockedByMe"
+		<NcButton v-else-if="showButtons && lockedByMe"
 			variant="secondary"
 			:disabled="busy"
 			data-cy="detailRowUnlockButton"
@@ -32,7 +32,7 @@
 			</template>
 			{{ t('tables', 'Unlock') }}
 		</NcButton>
-		<NcButton v-else-if="lock && canManage"
+		<NcButton v-else-if="showButtons && lock && canManage"
 			variant="tertiary"
 			:disabled="busy"
 			:aria-label="t('tables', 'Release the lock of {user}', { user: lock.userId })"
@@ -58,12 +58,14 @@ import displayError from '../../shared/utils/displayError.js'
 import { useEventBusSubscriptions } from '../../shared/composables/useEventBusSubscriptions.js'
 
 export const LOCK_POLL_MS = 15000
+// A value of the row is being changed on the page, as in the fields widget
+export const EDIT_IN_PLACE = 'tables:row:edit-in-place'
 
 /**
  * The lock state of the row a detail page shows: who holds the lock, and a button to take or
  * release it for users who may change the row. The state is polled while the page is open.
  *
- * Opening the row for editing takes the lock when nobody holds it; that lock is released again
+ * Opening the row for editing, in the row dialog or on a value of the page, takes the lock when nobody holds it; that lock is released again
  * when the editor closes (saved or cancelled) or the page is left. A lock taken with the button
  * stays until the button releases it.
  */
@@ -95,7 +97,13 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+		// False where the page offers taking and releasing the lock in a menu of its own
+		showButtons: {
+			type: Boolean,
+			default: true,
+		},
 	},
+	emits: ['state'],
 
 	setup() {
 		return { ...useEventBusSubscriptions() }
@@ -122,12 +130,27 @@ export default {
 			const time = new Date(this.lock.expiresAt).toLocaleTimeString(undefined, { timeStyle: 'short' })
 			return t('tables', 'until {time}', { time })
 		},
+		lockState() {
+			return {
+				canTake: this.canUpdate && !this.lock,
+				lockedByMe: this.lockedByMe,
+				canBreak: !!this.lock && !this.lockedByMe && this.canManage,
+				holder: this.lock?.userId ?? '',
+			}
+		},
 		lockUrl() {
 			return generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows/{rowId}/lock', { tableId: this.tableId, rowId: this.rowId })
 		},
 	},
 
 	watch: {
+		// What the buttons would offer, for a menu that offers it instead
+		lockState: {
+			immediate: true,
+			handler(state) {
+				this.$emit('state', state)
+			},
+		},
 		rowId: {
 			immediate: true,
 			handler(newRowId, oldRowId) {
@@ -143,6 +166,7 @@ export default {
 	mounted() {
 		this.timer = setInterval(this.refresh, LOCK_POLL_MS)
 		this.subscribeToEventBus('tables:row:edit', this.onEditStarted)
+		this.subscribeToEventBus(EDIT_IN_PLACE, this.onEditStarted)
 		this.subscribeToEventBus('tables:row:edit:closed', this.onEditClosed)
 	},
 

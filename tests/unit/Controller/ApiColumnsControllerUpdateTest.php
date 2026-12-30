@@ -27,12 +27,17 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 	private ColumnService&MockObject $service;
 	private ApiColumnsController $controller;
 
+	/** @var array<string, mixed> */
+	private array $params = [];
+
 	protected function setUp(): void {
+		$request = $this->createMock(IRequest::class);
+		$request->method('getParam')->willReturnCallback(fn (string $key, mixed $default = null): mixed => $this->params[$key] ?? $default);
 		$this->service = $this->createMock(ColumnService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$this->controller = new ApiColumnsController(
-			$this->createMock(IRequest::class),
+			$request,
 			$this->createMock(LoggerInterface::class),
 			$this->service,
 			$l10n,
@@ -66,6 +71,16 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame(7, $response->getData()['id']);
+	}
+
+	public function testANumberSettingThatIsNoNumberIsRefused(): void {
+		$this->params = ['numberDecimals' => 'abc'];
+		$this->service->expects($this->never())->method('update');
+
+		$response = $this->controller->updateNumberColumn(7, numberDecimals: 0);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame('numberDecimals must be a number.', $response->getData()['message']);
 	}
 
 	public function testATextColumnIsUpdatedWithTheTextFieldsOfTheRequest(): void {
@@ -127,6 +142,33 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 			->willReturn($this->column(12, 'tag'));
 
 		$this->assertSame(Http::STATUS_OK, $this->controller->updateTagColumn(12, title: 'Labels')->getStatus());
+	}
+
+	public function testAJsonColumnIsUpdatedWithItsSettings(): void {
+		$this->service->method('find')->with(13)->willReturn($this->column(13, 'json'));
+		$this->service->expects($this->once())
+			->method('update')
+			->with(13, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTitle() === 'Payload' && json_decode((string)$dto->getCustomSettings(), true) === ['jsonSchema' => ['type' => 'object']]))
+			->willReturn($this->column(13, 'json'));
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->updateJsonColumn(13, title: 'Payload', customSettings: ['jsonSchema' => ['type' => 'object']])->getStatus());
+	}
+
+	public function testAFileColumnIsUpdatedWithItsTitle(): void {
+		$this->service->method('find')->with(14)->willReturn($this->column(14, 'file'));
+		$this->service->expects($this->once())
+			->method('update')
+			->with(14, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTitle() === 'Scans'))
+			->willReturn($this->column(14, 'file'));
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->updateFileColumn(14, title: 'Scans')->getStatus());
+	}
+
+	public function testTheFileRouteRefusesAJsonColumn(): void {
+		$this->service->method('find')->with(13)->willReturn($this->column(13, 'json'));
+		$this->service->expects($this->never())->method('update');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateFileColumn(13, title: 'Scans')->getStatus());
 	}
 
 	public function testTheRouteOfAnotherTypeIsRefusedWithoutAWrite(): void {

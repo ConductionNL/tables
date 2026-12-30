@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -46,7 +46,7 @@ async function putCalendarItem(request: APIRequestContext, user: TestUser, uid: 
 		? ['BEGIN:VEVENT', `UID:${uid}`, 'DTSTAMP:20270101T000000Z', 'DTSTART:20270112T090000Z', 'DTEND:20270112T100000Z', `SUMMARY:${summary}`, 'END:VEVENT']
 		: ['BEGIN:VTODO', `UID:${uid}`, 'DTSTAMP:20270101T000000Z', 'DUE:20270115T170000Z', `SUMMARY:${summary}`, 'END:VTODO']
 	const calendar = kind === 'event' ? 'personal' : 'tasks'
-	const res = await request.put(`/remote.php/dav/calendars/${user.userId}/${calendar}/${uid}.ics`, {
+	const res = await request.put(`/remote.php/dav/calendars/${user.userId}/${calendar}/${encodeURIComponent(uid)}.ics`, {
 		headers: {
 			'Content-Type': 'text/calendar; charset=utf-8',
 			Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64'),
@@ -128,5 +128,31 @@ test.describe('Calendar item column', () => {
 			data: { baseNodeId: tableId, baseNodeType: 'table', title: 'Bad', subtype: 'calendar', customSettings: { calendarKinds: [] } },
 		})
 		expect(wrongKinds.status()).toBe(400)
+	})
+
+	test('a UID with spaces and angle brackets is accepted, and the item is shown as text', async ({ userPage: { page, user } }) => {
+		await page.goto('/index.php/apps/tables')
+		const uid = '<pw-hearing 3>@example.com'
+		await putCalendarItem(page.request, user, uid, '<img src=x data-injected=1> Hearing Lee', 'event')
+		const requesttoken = await page.evaluate(() => (window as unknown as { OC: { requestToken: string } }).OC.requestToken)
+		const headers = { 'OCS-APIRequest': 'true', Accept: 'application/json', requesttoken }
+
+		const table = await page.request.post('/ocs/v2.php/apps/tables/api/2/tables', { headers, data: { title: 'Calendar uid' } })
+		const tableId = (await table.json()).ocs.data.id
+		const column = await page.request.post('/ocs/v2.php/apps/tables/api/2/columns/text', {
+			headers,
+			data: { baseNodeId: tableId, baseNodeType: 'table', title: 'Hearing', subtype: 'calendar' },
+		})
+		const columnId = (await column.json()).ocs.data.id
+
+		const row = await page.request.post(`/ocs/v2.php/apps/tables/api/2/tables/${tableId}/rows`, { headers, data: { data: { [columnId]: uid } } })
+		expect(row.status(), await row.text()).toBe(200)
+		const tooLong = await page.request.post(`/ocs/v2.php/apps/tables/api/2/tables/${tableId}/rows`, { headers, data: { data: { [columnId]: 'x'.repeat(256) } } })
+		expect(tooLong.status()).toBe(400)
+
+		await page.goto(`/index.php/apps/tables/#/table/${tableId}`)
+		const cell = page.locator('.cell-calendar-item__title').first()
+		await expect(cell).toHaveText('<img src=x data-injected=1> Hearing Lee')
+		await expect(page.locator('[data-injected]')).toHaveCount(0)
 	})
 })

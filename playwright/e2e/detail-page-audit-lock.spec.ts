@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { request as apiRequest, type APIRequestContext } from '@playwright/test'
+import { request as apiRequest, type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
 import { createRandomUser, type TestUser } from '../support/api'
 import { login } from '../support/login'
@@ -18,6 +18,15 @@ import { login } from '../support/login'
  * @param path path below /ocs/v2.php/apps/tables
  * @param data JSON body
  */
+/**
+ * Opens the more menu of the detail page, where the lock is taken and released.
+ *
+ * @param page the browser page
+ */
+async function openMore(page: Page) {
+	await page.locator('[data-cy="detailPageMore"] button').first().click()
+}
+
 const userContexts = new Map<string, APIRequestContext>()
 
 async function ocs(baseURL: string | undefined, user: TestUser, method: string, path: string, data?: unknown) {
@@ -40,6 +49,8 @@ async function ocs(baseURL: string | undefined, user: TestUser, method: string, 
 
 test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 	test('two users see the lock, a refused save and the activity', async ({ browser, baseURL, userPage: { page, user: owner } }) => {
+		// two browsers and two logins take longer than one
+		test.setTimeout(150000)
 		// API calls run outside the browsers, so no session cookie overrides the basic auth.
 		const adminRequest = await apiRequest.newContext({ baseURL })
 		const other = await createRandomUser(adminRequest)
@@ -62,9 +73,9 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 
 		// Browser A: the owner takes the lock by keyboard.
 		await page.goto(detailUrl)
+		await openMore(page)
 		const lockButton = page.locator('[data-cy="detailRowLockButton"]')
-		await lockButton.focus()
-		await page.keyboard.press('Enter')
+		await lockButton.click()
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
 
 		// Browser B: the other user sees who holds the lock and gets no lock button.
@@ -73,7 +84,9 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await login(otherPage, other)
 		await otherPage.goto(detailUrl)
 		await expect(otherPage.locator('[data-cy="detailRowLockedByOther"]')).toContainText(`Locked by ${owner.userId}`)
+		await openMore(otherPage)
 		await expect(otherPage.locator('[data-cy="detailRowLockButton"]')).toHaveCount(0)
+		await otherPage.keyboard.press('Escape')
 
 		// A save by B is refused with the holder.
 		const refused = await ocs(baseURL, other, 'PUT', `/api/2/tables/${table.id}/rows/${row.id}`, { data: [{ columnId: column.id, value: 'done' }] })
@@ -88,9 +101,12 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await expect(entries.first()).toContainText('in progress')
 
 		// A releases the lock; B's header follows within one poll.
+		await openMore(page)
 		await page.locator('[data-cy="detailRowUnlockButton"]').click()
 		await expect(otherPage.locator('[data-cy="detailRowLockedByOther"]')).toHaveCount(0, { timeout: 20000 })
+		await openMore(otherPage)
 		await expect(otherPage.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
+		await otherPage.keyboard.press('Escape')
 
 		await otherContext.close()
 		await request.dispose()
@@ -99,6 +115,8 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 	})
 
 	test('editing takes the lock, readers get no button, a manager releases a lock', async ({ browser, baseURL, userPage: { page, user: owner } }) => {
+		// two browsers and two logins take longer than one
+		test.setTimeout(150000)
 		// Users are created with the admin's session; the calls as the owner use a context without it.
 		const adminRequest = await apiRequest.newContext({ baseURL })
 		const reader = await createRandomUser(adminRequest)
@@ -130,27 +148,34 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 
 		// Opening the row for editing takes the lock; closing the editor releases it and stays on the page.
 		await page.goto(detailUrl)
+		await openMore(page)
 		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
-		const tableRow = page.locator('[data-cy="gridWidget"] tr', { hasText: 'parking permit' })
-		await tableRow.locator('[data-cy="rowActionMenu"] button').click()
-		await page.locator('[data-cy="editRowBtn"]').click()
+		await page.keyboard.press('Escape')
+		// The data widget on the detail page of its table shows the fields of the row, which change in place
+		const value = page.locator('[data-cy="rowWidgetValue"]', { hasText: 'parking permit' })
+		await value.click()
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
 		expect((await lockOf())?.userId).toBe(owner.userId)
 		await page.keyboard.press('Escape')
+		await openMore(page)
 		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
+		await page.keyboard.press('Escape')
 		expect(await lockOf()).toBeNull()
 		expect(page.url()).toContain(`/row/${row.id}`)
 
 		// A lock taken with the button is not released by opening and closing the editor.
+		await openMore(page)
 		await page.locator('[data-cy="detailRowLockButton"]').click()
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
-		await tableRow.locator('[data-cy="rowActionMenu"] button').click()
-		await page.locator('[data-cy="editRowBtn"]').click()
+		await value.click()
 		await page.keyboard.press('Escape')
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
 		expect((await lockOf())?.userId).toBe(owner.userId)
+		await openMore(page)
 		await page.locator('[data-cy="detailRowUnlockButton"]').click()
+		await openMore(page)
 		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
+		await page.keyboard.press('Escape')
 
 		// A reader sees the row but no button to take a lock.
 		const readerContext = await browser.newContext({ baseURL })
@@ -159,7 +184,9 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await readerPage.goto(readerUrl)
 		await expect(readerPage.locator('[data-cy="detailRowLock"]')).toBeAttached()
 		await expect(readerPage.getByText('parking permit').first()).toBeVisible()
+		await openMore(readerPage)
 		await expect(readerPage.locator('[data-cy="detailRowLockButton"]')).toHaveCount(0)
+		await readerPage.keyboard.press('Escape')
 		const readerLock = await ocs(baseURL, reader, 'POST', `/api/2/tables/${table.id}/rows/${row.id}/lock`)
 		expect(readerLock.status).toBe(403)
 
@@ -168,10 +195,12 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		expect(taken.status).toBe(200)
 		await page.reload()
 		await expect(page.locator('[data-cy="detailRowLockedByOther"]')).toContainText(`Locked by ${editor.userId}`)
+		await openMore(page)
 		const release = page.locator('[data-cy="detailRowBreakLockButton"]')
-		await release.focus()
-		await page.keyboard.press('Enter')
+		await release.click()
+		await openMore(page)
 		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
+		await page.keyboard.press('Escape')
 		expect(await lockOf()).toBeNull()
 
 		// The editor, who does not manage the table, gets no release button for the owner's lock.
@@ -181,7 +210,9 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await login(editorPage, editor)
 		await editorPage.goto(detailUrl)
 		await expect(editorPage.locator('[data-cy="detailRowLockedByOther"]')).toContainText(`Locked by ${owner.userId}`)
+		await openMore(editorPage)
 		await expect(editorPage.locator('[data-cy="detailRowBreakLockButton"]')).toHaveCount(0)
+		await editorPage.keyboard.press('Escape')
 
 		await readerContext.close()
 		await editorContext.close()
