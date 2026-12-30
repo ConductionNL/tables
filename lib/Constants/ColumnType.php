@@ -17,4 +17,6 @@ enum ColumnType: string {
 	case PEOPLE = 'usergroup';
 	case RELATION = 'relation';
 	case TAG = 'tag';
+	case JSON = 'json';
+	case ARRAY = 'array';
 }

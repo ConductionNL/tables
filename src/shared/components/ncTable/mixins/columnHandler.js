@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2023 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 export const ColumnTypes = {
 	TextLine: 'text-line',
 	TextLong: 'text-long',
@@ -19,6 +20,7 @@ export const ColumnTypes = {
 	Usergroup: 'usergroup',
 	Relation: 'relation',
 	Tag: 'tag',
+	Json: 'json',
 }
 
 export function getColumnWidthStyle(column) {

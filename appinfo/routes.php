@@ -147,6 +147,8 @@ return [
 		['name' => 'ApiColumns#createDatetimeColumn', 'url' => '/api/2/columns/datetime', 'verb' => 'POST'],
 		['name' => 'ApiColumns#createUsergroupColumn', 'url' => '/api/2/columns/usergroup', 'verb' => 'POST'],
 		['name' => 'ApiColumns#createTagColumn', 'url' => '/api/2/columns/tag', 'verb' => 'POST'],
+		['name' => 'ApiColumns#createJsonColumn', 'url' => '/api/2/columns/json', 'verb' => 'POST'],
+		['name' => 'ApiColumns#createArrayColumn', 'url' => '/api/2/columns/array', 'verb' => 'POST'],
 
 		['name' => 'ApiFavorite#create', 'url' => '/api/2/favorites/{nodeType}/{nodeId}', 'verb' => 'POST', 'requirements' => ['nodeType' => '(\d+)', 'nodeId' => '(\d+)']],
 		['name' => 'ApiFavorite#destroy', 'url' => '/api/2/favorites/{nodeType}/{nodeId}', 'verb' => 'DELETE', 'requirements' => ['nodeType' => '(\d+)', 'nodeId' => '(\d+)']],
@@ -160,7 +162,13 @@ return [
 		['name' => 'Context#previewSchemeChanges', 'url' => '/api/2/contexts/{contextId}/scheme/preview-changes', 'verb' => 'POST'],
 		['name' => 'Context#importScheme', 'url' => '/api/2/contexts/{contextId}/scheme/import', 'verb' => 'POST'],
 		['name' => 'Context#transfer', 'url' => '/api/2/contexts/{contextId}/transfer', 'verb' => 'PUT'],
-		['name' => 'Context#updateContentOrder', 'url' => '/api/2/contexts/{contextId}/pages/{pageId}', 'verb' => 'PUT'],
+		['name' => 'Context#updateContentOrder', 'url' => '/api/2/contexts/{contextId}/pages/{pageId}', 'verb' => 'PUT', 'requirements' => ['contextId' => '(\d+)']],
+
+		['name' => 'Format#index', 'url' => '/api/2/formats', 'verb' => 'GET'],
+		['name' => 'Format#show', 'url' => '/api/2/formats/{id}', 'verb' => 'GET', 'requirements' => ['id' => '(\d+)']],
+		['name' => 'Format#create', 'url' => '/api/2/formats', 'verb' => 'POST'],
+		['name' => 'Format#update', 'url' => '/api/2/formats/{id}', 'verb' => 'PUT', 'requirements' => ['id' => '(\d+)']],
+		['name' => 'Format#destroy', 'url' => '/api/2/formats/{id}', 'verb' => 'DELETE', 'requirements' => ['id' => '(\d+)']],
 
 		['name' => 'Config#getTableConfig', 'url' => '/api/2/config/table/{id}', 'verb' => 'GET'],
 		['name' => 'Config#getViewConfig', 'url' => '/api/2/config/view/{id}', 'verb' => 'GET'],

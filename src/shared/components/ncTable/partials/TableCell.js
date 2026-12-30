@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import { ColumnTypes } from './../mixins/columnHandler.js'
 
 import TableCellHtml from './TableCellHtml.vue'
@@ -18,6 +19,7 @@ import TableCellRelation from './TableCellRelation.vue'
 import TableCellTextRich from './TableCellEditor.vue'
 import TableCellUsergroup from './TableCellUsergroup.vue'
 import TableCellTag from './TableCellTag.vue'
+import TableCellJson from './TableCellJson.vue'
 
 const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.TextLine]: TableCellTextLine,
@@ -35,6 +37,7 @@ const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.Usergroup]: TableCellUsergroup,
 	[ColumnTypes.Relation]: TableCellRelation,
 	[ColumnTypes.Tag]: TableCellTag,
+	[ColumnTypes.Json]: TableCellJson,
 }
 
 export function getTableCellComponent(column) {

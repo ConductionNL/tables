@@ -163,3 +163,87 @@ export function openRow(router, route, target, row, columns) {
 		element: isView ? store.getView(target.id) : store.getTable(target.id),
 	})
 }
+
+/**
+ * The points of a map for rows with a latitude and a longitude column. A row without both, or
+ * with a value outside the earth's range, has no point.
+ *
+ * @param {Array} rows rows of the listing
+ * @param {Array} columns the columns of the source
+ * @param {{latitudeField: string, longitudeField: string, titleField: string}} settings the widget's settings
+ * @return {Array<{id: number, row: object, lat: number, lng: number, title: string}>} the points
+ */
+export function pointsOf(rows, columns, settings) {
+	const named = name => chosenColumns(columns, name, 0)[0] ?? null
+	const latColumn = named(settings.latitudeField)
+	const lngColumn = named(settings.longitudeField)
+	const titleColumn = named(settings.titleField) ?? columns.find(column => column !== latColumn && column !== lngColumn) ?? null
+	if (!latColumn || !lngColumn) {
+		return []
+	}
+	const number = (row, column) => {
+		const value = (row.data ?? []).find(cell => cell.columnId === column.id)?.value
+		return value === null || value === undefined || value === '' ? NaN : Number(value)
+	}
+	return rows.flatMap(row => {
+		const lat = number(row, latColumn)
+		const lng = number(row, lngColumn)
+		if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+			return []
+		}
+		return [{ id: row.id, row, lat, lng, title: titleColumn ? cellText(row, titleColumn) || '#' + row.id : '#' + row.id }]
+	})
+}
+
+/**
+ * The rows listing filter for the points inside a map area, on two number columns.
+ *
+ * @param {{south: number, west: number, north: number, east: number}} area the visible area
+ * @param {string} latitudeField the latitude column
+ * @param {string} longitudeField the longitude column
+ * @return {object} filter[field][operator]=value
+ */
+export function areaFilter(area, latitudeField, longitudeField) {
+	const filter = {
+		[latitudeField]: { 'is-greater-than-or-equal': String(area.south), 'is-lower-than-or-equal': String(area.north) },
+	}
+	// an area across the date line has its west east of its east; it is not narrowed on longitude
+	if (area.west <= area.east && area.east - area.west < 360) {
+		filter[longitudeField] = { 'is-greater-than-or-equal': String(area.west), 'is-lower-than-or-equal': String(area.east) }
+	}
+	return filter
+}
+
+const GEOJSON_TYPES = ['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon', 'GeometryCollection', 'Feature', 'FeatureCollection']
+
+/**
+ * The places of rows from a json column holding GeoJSON: a geometry, a feature or a feature
+ * collection per cell. A cell that is empty, not JSON or of another type is left out.
+ *
+ * @param {Array} rows rows of the listing
+ * @param {Array} columns the columns of the source
+ * @param {{geojsonField: string, titleField: string}} settings the widget's settings
+ * @return {Array<{id: number, row: object, geojson: object, title: string}>} one place per row with GeoJSON
+ */
+export function shapesOf(rows, columns, settings) {
+	const named = name => chosenColumns(columns, name, 0)[0] ?? null
+	const geojsonColumn = named(settings.geojsonField)
+	if (!geojsonColumn) {
+		return []
+	}
+	const titleColumn = named(settings.titleField) ?? columns.find(column => column !== geojsonColumn) ?? null
+	return rows.flatMap(row => {
+		let value = (row.data ?? []).find(cell => cell.columnId === geojsonColumn.id)?.value
+		if (typeof value === 'string') {
+			try {
+				value = JSON.parse(value)
+			} catch (e) {
+				return []
+			}
+		}
+		if (!value || typeof value !== 'object' || !GEOJSON_TYPES.includes(value.type)) {
+			return []
+		}
+		return [{ id: row.id, row, geojson: value, title: titleColumn ? cellText(row, titleColumn) || '#' + row.id : '#' + row.id }]
+	})
+}

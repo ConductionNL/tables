@@ -25,6 +25,7 @@ use OCP\DB\IResult;
 use OCP\DB\QueryBuilder\ICompositeExpression;
 use OCP\DB\QueryBuilder\IParameter;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\DB\QueryBuilder\IQueryFunction;
 use OCP\IDBConnection;
 use OCP\Server;
 use Psr\Container\ContainerExceptionInterface;
@@ -54,6 +55,8 @@ class Row2Mapper {
 	}
 
 	/**
+	 * Deletes the row, its cells and the relation cells of other rows that point at it.
+	 *
 	 * @param Row2 $row
 	 * @return Row2
 	 * @throws Exception
@@ -64,6 +67,7 @@ class Row2Mapper {
 			foreach ($this->columnsHelper->columns as $columnType) {
 				$this->getCellMapperFromType($columnType)->deleteAllForRow($row->getId());
 			}
+			$this->getRelationCellMapper()->deleteAllPointingToRow($row->getId());
 			$this->rowSleeveMapper->deleteById($row->getId());
 			$this->db->commit();
 		} catch (Throwable $e) {
@@ -73,6 +77,17 @@ class Row2Mapper {
 		}
 
 		return $row;
+	}
+
+	/**
+	 * @throws InternalError
+	 */
+	private function getRelationCellMapper(): RowCellRelationMapper {
+		$cellMapper = $this->getCellMapperFromType(Column::TYPE_RELATION);
+		if (!$cellMapper instanceof RowCellRelationMapper) {
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': no relation cell mapper');
+		}
+		return $cellMapper;
 	}
 
 	/**
@@ -152,7 +167,7 @@ class Row2Mapper {
 	 * @return int[]
 	 * @throws InternalError
 	 */
-	private function getWantedRowIds(string $userId, int $tableId, ?array $filter = null, ?array $sort = null, ?int $limit = null, ?int $offset = null, ?RowSearch $search = null): array {
+	private function getWantedRowIds(string $userId, int $tableId, ?array $filter = null, ?array $sort = null, ?int $limit = null, ?int $offset = null, ?RowSearch $search = null, ?int $viewId = null): array {
 		$qb = $this->db->getQueryBuilder();
 
 		$qb->select('sleeves.id')
@@ -160,7 +175,7 @@ class Row2Mapper {
 			->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
 
 		if ($filter) {
-			$this->addFilterToQuery($qb, $filter, $userId);
+			$this->addFilterToQuery($qb, $filter, $userId, $viewId);
 		}
 		if ($search !== null) {
 			$this->addSearchToQuery($qb, $tableId, $search);
@@ -199,14 +214,15 @@ class Row2Mapper {
 	 * @param array|null $sort
 	 * @param string|null $userId
 	 * @param RowSearch|null $search the search the rows have to match as well as the filter
+	 * @param int|null $viewId the view the filter belongs to, named in the log when the filter is invalid
 	 * @return Row2[]
 	 * @throws InternalError
 	 */
-	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null, ?RowSearch $search = null): array {
+	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null, ?RowSearch $search = null, ?int $viewId = null): array {
 		try {
 			$this->columnMapper->preloadColumns($showColumnIds, [...($filter ?? []), ...$this->searchFilterGroups($search)], $sort);
 
-			$wantedRowIdsArray = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $search);
+			$wantedRowIdsArray = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $search, $viewId);
 
 			// Get rows without SQL sorting
 			$rows = $this->getRows($wantedRowIdsArray, $showColumnIds);
@@ -289,7 +305,8 @@ class Row2Mapper {
 		$qb = $this->db->getQueryBuilder();
 
 		$qbSqlForColumnTypes = null;
-		foreach ($this->columnsHelper->columns as $columnType) {
+		// one select per cell table: json cells share the text table
+		foreach (array_unique(array_map(ColumnsHelper::storageType(...), $this->columnsHelper->columns)) as $columnType) {
 			$qbTmp = $this->db->getQueryBuilder();
 			$qbTmp->select('row_id', 'column_id', 'last_edit_at', 'last_edit_by')
 				->selectAlias($qb->expr()->castColumn('value', IQueryBuilder::PARAM_STR), 'value');
@@ -301,6 +318,11 @@ class Row2Mapper {
 				$qbTmp->selectAlias($qb->expr()->castColumn('value_type', IQueryBuilder::PARAM_STR), 'value_type');
 			} else {
 				$qbTmp->selectAlias($qbTmp->createFunction('NULL'), 'value_type');
+			}
+			if ($this->getCellMapperFromType($columnType) instanceof IPositionedRowCellMapper) {
+				$qbTmp->addSelect('position');
+			} else {
+				$qbTmp->selectAlias($qbTmp->createFunction('NULL'), 'position');
 			}
 
 			$qbTmp
@@ -318,7 +340,7 @@ class Row2Mapper {
 
 		$qb->select('row_id', 'column_id', 'created_by', 'created_at', 't1.last_edit_by', 't1.last_edit_at', 'value', 'table_id')
 			// Also should be more generic (see above)
-			->addSelect('value_type')
+			->addSelect('value_type', 'position')
 			->from($qb->createFunction($qbSqlForColumnTypes), 't1')
 			->innerJoin('t1', 'tables_row_sleeves', 'rs', 'rs.id = t1.row_id');
 
@@ -342,14 +364,44 @@ class Row2Mapper {
 	/**
 	 * @throws InternalError
 	 */
-	private function addFilterToQuery(IQueryBuilder $qb, array $filters, string $userId, ?int $rowId = null): void {
+	private function addFilterToQuery(IQueryBuilder $qb, array $filters, string $userId, ?int $viewId, ?int $rowId = null): void {
+		// A malformed stored filter must never broaden access to a shared view.
+		if (!ColumnsHelper::areFilterValuesValid($filters)) {
+			if ($viewId !== null) {
+				$this->logger->warning('View {viewId} has an invalid filter and will return no rows', ['viewId' => $viewId]);
+			}
+			$qb->andWhere('1 = 0');
+			return;
+		}
 		if (count($filters) > 0) {
 			$qb->andWhere($this->getFilterCondition($qb, $filters, $userId, $rowId));
 		}
 	}
 
 	/**
-	 * The condition on `sleeves.id` that a filter of OR groups puts on a query, with its
+	 * Puts the conditions of a filter of OR groups and of a search on `sleeves.id`, as the rows
+	 * listing does, so that a query over the rows of a table under the alias sleeves selects
+	 * the same rows.
+	 *
+	 * @param int[] $columnIds the columns the filter may refer to
+	 * @param RowSearch|null $search the search the rows have to match as well as the filter
+	 * @throws InternalError
+	 */
+	public function addRowFilter(IQueryBuilder $qb, int $tableId, array $columnIds, array $filter, string $userId, ?RowSearch $search = null): void {
+		if ($filter === [] && $search === null) {
+			return;
+		}
+		$this->columnMapper->preloadColumns($columnIds, [...$filter, ...$this->searchFilterGroups($search)]);
+		if ($filter !== []) {
+			$this->addFilterToQuery($qb, $filter, $userId, null);
+		}
+		if ($search !== null) {
+			$this->addSearchToQuery($qb, $tableId, $search);
+		}
+	}
+
+	/**
+	 * The condition on `sleeves.id` that a valid filter of OR groups puts on a query, with its
 	 * placeholders resolved for the user and its parameters created on $qb.
 	 *
 	 * @throws InternalError
@@ -434,10 +486,14 @@ class Row2Mapper {
 				$this->logger->debug('No column found to build filter with for id ' . $sortData['columnId']);
 				continue;
 			}
+			// the elements of an array cell and the targets of a relation with several give no single value to sort by
+			if ($column !== null && $column->holdsList()) {
+				continue;
+			}
 
 			// if is normal column
 			if ($sortData['columnId'] >= 0) {
-				$valueTable = 'tables_row_cells_' . $column->getType();
+				$valueTable = ColumnsHelper::cellTable($column->getType());
 				$alias = 'sort' . $i;
 				$qb->leftJoin($sleevesAlias, $valueTable, $alias,
 					$qb->expr()->andX(
@@ -534,14 +590,14 @@ class Row2Mapper {
 		if ($relationType === Column::RELATION_TYPE_VIEW) {
 			$joinConditions[] = $this->getTargetViewCondition($qb, $labelAlias . '.row_id', $targetId, $labelColumn, $userId);
 		}
-		$qb->leftJoin($relationAlias, 'tables_row_cells_' . $labelColumn->getType(), $labelAlias, $qb->expr()->andX(...$joinConditions));
+		$qb->leftJoin($relationAlias, ColumnsHelper::cellTable($labelColumn->getType()), $labelAlias, $qb->expr()->andX(...$joinConditions));
 		return $labelAlias . '.value';
 	}
 
 	/**
 	 * The condition that the row is inside the target view: in its table and matching its
-	 * filter. A view that does not exist, or that does not show the label column, holds no
-	 * row for the sort.
+	 * filter. A view that does not exist, that does not show the label column, or whose
+	 * filter is malformed, holds no row for the sort.
 	 *
 	 * @throws InternalError
 	 */
@@ -564,6 +620,11 @@ class Row2Mapper {
 			->from('tables_row_sleeves', 'sleeves')
 			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($view->getTableId(), IQueryBuilder::PARAM_INT)));
 		$filter = $view->getFilterArray();
+		// A malformed stored filter must never broaden access to a shared view.
+		if (!ColumnsHelper::areFilterValuesValid($filter)) {
+			$this->logger->warning('View {viewId} has an invalid filter and will return no rows', ['viewId' => $view->getId()]);
+			return $qb->expr()->isNull($rowIdColumn);
+		}
 		if ($filter !== []) {
 			$rowsInView->andWhere($this->getFilterCondition($qb, $filter, $userId));
 		}
@@ -648,6 +709,9 @@ class Row2Mapper {
 	 * @throws InternalError
 	 */
 	private function getFilterExpression(IQueryBuilder $qb, Column $column, string $operator, string|array $value, ?IParameter $rowIdParameter = null, bool $literal = false): IQueryBuilder {
+		if ($column->holdsList()) {
+			return $this->getArrayFilterExpression($qb, $column, $operator, $value, $rowIdParameter);
+		}
 		$paramType = $this->getColumnDbParamType($column);
 		try {
 			$value = $this->getCellMapper($column)->filterValueToQueryParam($column, $value);
@@ -668,12 +732,13 @@ class Row2Mapper {
 			&& !is_array($value)
 			&& $column->getType() === Column::TYPE_USERGROUP
 			&& in_array($operator, ['is-equal', 'is-not-equal'], true);
+		$isLink = $column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK;
 
 		$qb2 = $this->db->getQueryBuilder();
 		$qb2->selectAlias('sl.id', 'row_id')
 			->from('tables_row_sleeves', 'sl');
 		if (!$isUsergroupEqualityFilter && !$isLiteralUsergroupEqualityFilter) {
-			$qb2->leftJoin('sl', 'tables_row_cells_' . $column->getType(), 'v', $qb->expr()->andX(
+			$qb2->leftJoin('sl', ColumnsHelper::cellTable($column->getType()), 'v', $qb->expr()->andX(
 				$qb->expr()->eq('sl.id', 'v.row_id'),
 				$qb->expr()->eq('v.column_id', $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT)),
 			));
@@ -692,11 +757,17 @@ class Row2Mapper {
 		switch ($operator) {
 			case 'begins-with':
 				$includeDefault = str_starts_with((string)($defaultValue ?? ''), (string)$value);
-				$filterExpression = $qb->expr()->iLike('value', $qb->createNamedParameter($this->db->escapeLikeParameter($value) . '%', $paramType));
+				$parameter = $qb->createNamedParameter($this->db->escapeLikeParameter($value) . '%', $paramType);
+				$filterExpression = $isLink
+					? $this->getLinkMatchExpression($qb, static fn ($part): string => $qb->expr()->iLike($part, $parameter))
+					: $qb->expr()->iLike('value', $parameter);
 				break;
 			case 'ends-with':
 				$includeDefault = str_ends_with((string)($defaultValue ?? ''), (string)$value);
-				$filterExpression = $qb->expr()->iLike('value', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value), $paramType));
+				$parameter = $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value), $paramType);
+				$filterExpression = $isLink
+					? $this->getLinkMatchExpression($qb, static fn ($part): string => $qb->expr()->iLike($part, $parameter))
+					: $qb->expr()->iLike('value', $parameter);
 				break;
 			case 'contains':
 				$filterExpressions = [];
@@ -734,32 +805,13 @@ class Row2Mapper {
 					);
 					break;
 				}
-				$filterExpression = $qb->expr()->iLike('value', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value) . '%', $paramType));
+				$parameter = $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value) . '%', $paramType);
+				$filterExpression = $isLink
+					? $this->getLinkMatchExpression($qb, static fn ($part): string => $qb->expr()->iLike($part, $parameter))
+					: $qb->expr()->iLike('value', $parameter);
 				break;
 			case 'contains-item':
-				$filterItems = $value;
-				if (!is_array($filterItems)) {
-					$filterItems = json_decode((string)$filterItems, true) ?? null;
-					if (is_string($filterItems)) {
-						$filterItems = json_decode($filterItems, true) ?? null;
-					}
-					if (!is_array($filterItems) || $filterItems === []) {
-						$filterItems = [(string)$value];
-					}
-				}
-
-				// The value may be a list of option objects (e.g. from the UI)
-				// or a list of plain ids. Make sure we work with the option ids.
-				$filterItems = array_map(static function ($filterItem) {
-					if (is_array($filterItem) && isset($filterItem['id'])) {
-						return (string)$filterItem['id'];
-					}
-					if (is_object($filterItem) && isset($filterItem->id)) {
-						return (string)$filterItem->id;
-					}
-					return (string)$filterItem;
-				}, $filterItems);
-
+				$filterItems = $this->getFilterItems($value);
 				$filterExpressions = [];
 				$includeDefault = false;
 				foreach ($filterItems as $filterItem) {
@@ -772,6 +824,9 @@ class Row2Mapper {
 							$qb->expr()->iLike('value', $qb->createNamedParameter('%,' . $this->db->escapeLikeParameter($filterItem) . ',%'))
 						);
 						$includeDefault = $includeDefault || str_contains((string)($defaultValue ?? ''), $filterItem);
+					} elseif ($column->getType() === Column::TYPE_USERGROUP) {
+						$filterExpressions[] = $qb->expr()->eq('value', $qb->createNamedParameter($filterItem, $paramType));
+						$includeDefault = $includeDefault || in_array($filterItem, $this->getUsergroupDefaultIds($column), true);
 					} else {
 						$filterExpressions[] = $qb->expr()->eq('value', $qb->createNamedParameter($filterItem, $paramType));
 						$includeDefault = $includeDefault || ((string)($defaultValue ?? '') === (string)$filterItem);
@@ -815,6 +870,9 @@ class Row2Mapper {
 					}
 					return $emptyRowsQuery;
 				}
+				if ($literal && !is_array($value) && $column->getType() === Column::TYPE_USERGROUP) {
+					return $this->getUsergroupDoesNotContainQuery($qb, $column, (string)$value, $rowIdParameter);
+				}
 				$includeDefault = !str_contains((string)($defaultValue ?? ''), (string)$value);
 				if ($column->getType() === 'selection' && $column->getSubtype() === 'multi') {
 					$value = str_replace(['"', '\''], '', $value);
@@ -826,7 +884,10 @@ class Row2Mapper {
 					);
 					break;
 				}
-				$filterExpression = $this->notILike($qb, 'value', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value) . '%', $paramType));
+				$parameter = $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value) . '%', $paramType);
+				$filterExpression = $isLink
+					? $this->getLinkMismatchExpression($qb, static fn ($part): string => $qb->expr()->iLike($part, $parameter))
+					: $this->notILike($qb, 'value', $parameter);
 				break;
 			case 'is-equal':
 				if ($isLiteralUsergroupEqualityFilter) {
@@ -845,7 +906,10 @@ class Row2Mapper {
 					$filterExpression = $qb->expr()->eq('value', $qb->createNamedParameter('[' . $this->db->escapeLikeParameter($value) . ']', $paramType));
 					break;
 				}
-				$filterExpression = $qb->expr()->eq('value', $qb->createNamedParameter($value, $paramType));
+				$parameter = $qb->createNamedParameter($value, $paramType);
+				$filterExpression = $isLink
+					? $this->getLinkMatchExpression($qb, static fn ($part): string => $qb->expr()->eq($part, $parameter))
+					: $qb->expr()->eq('value', $parameter);
 				break;
 			case 'is-not-equal':
 				if ($isLiteralUsergroupEqualityFilter) {
@@ -864,7 +928,10 @@ class Row2Mapper {
 					$filterExpression = $qb->expr()->neq('value', $qb->createNamedParameter('[' . $this->db->escapeLikeParameter($value) . ']', $paramType));
 					break;
 				}
-				$filterExpression = $qb->expr()->neq('value', $qb->createNamedParameter($value, $paramType));
+				$parameter = $qb->createNamedParameter($value, $paramType);
+				$filterExpression = $isLink
+					? $this->getLinkMismatchExpression($qb, static fn ($part): string => $qb->expr()->eq($part, $parameter))
+					: $qb->expr()->neq('value', $parameter);
 				break;
 			case 'is-greater-than':
 				$includeDefault = $column->getNumberDefault() > (float)$value;
@@ -966,6 +1033,115 @@ class Row2Mapper {
 	}
 
 	/**
+	 * The items of a contains-item filter: a list, or a JSON list, of values or of option
+	 * objects (e.g. from the UI), as strings; a value that is no list is the only item.
+	 *
+	 * @return list<string>
+	 */
+	private function getFilterItems(string|array $value): array {
+		$filterItems = $value;
+		if (!is_array($filterItems)) {
+			$filterItems = json_decode($filterItems, true) ?? null;
+			if (is_string($filterItems)) {
+				$filterItems = json_decode($filterItems, true) ?? null;
+			}
+			if (!is_array($filterItems) || $filterItems === []) {
+				$filterItems = [(string)$value];
+			}
+		}
+
+		return array_values(array_map(static function ($filterItem) {
+			if (is_array($filterItem) && isset($filterItem['id'])) {
+				return (string)$filterItem['id'];
+			}
+			if (is_object($filterItem) && isset($filterItem->id)) {
+				return (string)$filterItem->id;
+			}
+			return (string)$filterItem;
+		}, $filterItems));
+	}
+
+	/**
+	 * The rows whose array cell matches: a row matches when any of its elements does, and for
+	 * does-not-contain and is-not-equal when none of its elements contains or equals the
+	 * value. is-empty matches rows without elements, is-not-empty rows with at least one. A
+	 * relation with several targets contains a row id when it is one of its targets, and a
+	 * stored does-not-contain or is-not-equal on it matches no row.
+	 *
+	 * @throws InternalError
+	 */
+	private function getArrayFilterExpression(IQueryBuilder $qb, Column $column, string $operator, string|array $value, ?IParameter $rowIdParameter): IQueryBuilder {
+		$elementColumn = $column->getElementColumn();
+		$paramType = $this->getColumnDbParamType($elementColumn);
+
+		$matchingRows = $this->db->getQueryBuilder();
+		$matchingRows->select('v.row_id')
+			->from('tables_row_cells_' . $column->getStorageType(), 'v')
+			->where($qb->expr()->eq('v.column_id', $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT)));
+		if ($rowIdParameter !== null) {
+			$matchingRows->andWhere($qb->expr()->eq('v.row_id', $rowIdParameter));
+		}
+
+		$isNegated = in_array($operator, ['does-not-contain', 'is-not-equal', 'is-empty'], true);
+		if ($column->isMultiRelation() && $isNegated && $operator !== 'is-empty') {
+			return $matchingRows->andWhere('1 = 0');
+		}
+		$elementOperator = match ($operator) {
+			'does-not-contain' => 'contains',
+			'is-not-equal' => 'is-equal',
+			default => $operator,
+		};
+		// a target is a row id, which a relation contains when it is one of its targets
+		if ($column->isMultiRelation() && $elementOperator === 'contains') {
+			$elementOperator = 'is-equal';
+		}
+		if (!in_array($elementOperator, ['is-empty', 'is-not-empty'], true)) {
+			$matchingRows->andWhere($this->getElementFilterExpression($qb, $elementOperator, $value, $paramType));
+		}
+		if (!$isNegated) {
+			return $matchingRows;
+		}
+
+		$otherRows = $this->db->getQueryBuilder();
+		$otherRows->selectAlias('sl.id', 'row_id')
+			->from('tables_row_sleeves', 'sl')
+			->where($qb->expr()->eq('sl.table_id', $qb->createNamedParameter($column->getTableId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->notIn('sl.id', $qb->createFunction($matchingRows->getSQL())));
+		if ($rowIdParameter !== null) {
+			$otherRows->andWhere($qb->expr()->eq('sl.id', $rowIdParameter));
+		}
+		return $otherRows;
+	}
+
+	/**
+	 * The condition one element of an array cell has to meet.
+	 *
+	 * @throws InternalError
+	 */
+	private function getElementFilterExpression(IQueryBuilder $qb, string $operator, string|array $value, int $paramType): string|ICompositeExpression {
+		if ($operator === 'contains-item') {
+			return $qb->expr()->orX(...array_map(
+				fn (string $filterItem): string => $qb->expr()->eq('v.value', $qb->createNamedParameter($filterItem, $paramType)),
+				$this->getFilterItems($value),
+			));
+		}
+		if (is_array($value)) {
+			throw new InternalError('Operator ' . $operator . ' does not compare an array cell with a list.');
+		}
+		return match ($operator) {
+			'begins-with' => $qb->expr()->iLike('v.value', $qb->createNamedParameter($this->db->escapeLikeParameter($value) . '%', $paramType)),
+			'ends-with' => $qb->expr()->iLike('v.value', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value), $paramType)),
+			'contains' => $qb->expr()->iLike('v.value', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value) . '%', $paramType)),
+			'is-equal' => $qb->expr()->eq('v.value', $qb->createNamedParameter($value, $paramType)),
+			'is-greater-than' => $qb->expr()->gt('v.value', $qb->createNamedParameter($value, $paramType)),
+			'is-greater-than-or-equal' => $qb->expr()->gte('v.value', $qb->createNamedParameter($value, $paramType)),
+			'is-lower-than' => $qb->expr()->lt('v.value', $qb->createNamedParameter($value, $paramType)),
+			'is-lower-than-or-equal' => $qb->expr()->lte('v.value', $qb->createNamedParameter($value, $paramType)),
+			default => throw new InternalError('Operator ' . $operator . ' is not supported.'),
+		};
+	}
+
+	/**
 	 * Matches a row (`sl.id`) whose usergroup cell holds the given user and nothing
 	 * else, as the client-side "is equal" filter does. A row without a stored cell
 	 * matches when the column default is that user alone.
@@ -1005,6 +1181,54 @@ class Row2Mapper {
 			->andWhere($qb->expr()->eq('ugu.value', $userIdParameter))
 			->andWhere($qb->expr()->eq('ugu.value_type', $userTypeParameter));
 		return 'EXISTS (' . $userEntryQuery->getSQL() . ') AND ' . $hasNoOtherEntry;
+	}
+
+	/**
+	 * The rows of the column's table without a usergroup entry whose value contains the
+	 * given text. A row without a stored cell is one of them unless an entry of the
+	 * column default contains the text.
+	 */
+	private function getUsergroupDoesNotContainQuery(IQueryBuilder $qb, Column $column, string $value, ?IParameter $rowIdParameter): IQueryBuilder {
+		$columnIdParameter = $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT);
+		$matchingEntryQuery = $this->db->getQueryBuilder()
+			->select('ugm.row_id')
+			->from('tables_row_cells_usergroup', 'ugm')
+			->where($qb->expr()->eq('ugm.column_id', $columnIdParameter))
+			->andWhere($qb->expr()->eq('ugm.row_id', 'sl.id'))
+			->andWhere($qb->expr()->iLike('ugm.value', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($value) . '%')));
+
+		$rowsQuery = $this->db->getQueryBuilder()
+			->selectAlias('sl.id', 'row_id')
+			->from('tables_row_sleeves', 'sl')
+			->where($qb->expr()->eq('sl.table_id', $qb->createNamedParameter($column->getTableId(), IQueryBuilder::PARAM_INT)))
+			->andWhere('NOT EXISTS (' . $matchingEntryQuery->getSQL() . ')');
+		if ($rowIdParameter !== null) {
+			$rowsQuery->andWhere($qb->expr()->eq('sl.id', $rowIdParameter));
+		}
+
+		$defaultContainsValue = array_filter(
+			$this->getUsergroupDefaultIds($column),
+			static fn (string $id): bool => mb_stripos($id, $value) !== false,
+		) !== [];
+		if ($defaultContainsValue) {
+			$anyEntryQuery = $this->db->getQueryBuilder()
+				->select('uga.row_id')
+				->from('tables_row_cells_usergroup', 'uga')
+				->where($qb->expr()->eq('uga.column_id', $columnIdParameter))
+				->andWhere($qb->expr()->eq('uga.row_id', 'sl.id'));
+			$rowsQuery->andWhere('EXISTS (' . $anyEntryQuery->getSQL() . ')');
+		}
+		return $rowsQuery;
+	}
+
+	/**
+	 * @return list<string> the ids of the entries of the column default
+	 */
+	private function getUsergroupDefaultIds(Column $column): array {
+		return array_values(array_map(
+			static fn (array $entry): string => (string)($entry['id'] ?? ''),
+			array_filter($column->getUsergroupDefaultArray(), is_array(...)),
+		));
 	}
 
 	/**
@@ -1070,6 +1294,49 @@ class Row2Mapper {
 	}
 
 	/**
+	 * Matches a stored link cell whose title or URL matches. A link is stored as JSON
+	 * ({"title": …, "value": …, "providerId": …}); a value that is not a JSON object is a
+	 * plain URL, as older versions stored it, and is compared as a whole.
+	 *
+	 * @param callable(IQueryFunction): string $matches the comparison of one part
+	 */
+	private function getLinkMatchExpression(IQueryBuilder $qb, callable $matches): string {
+		$value = $qb->getColumnName('value', 'v');
+		$isObject = match ($this->db->getDatabaseProvider()) {
+			IDBConnection::PLATFORM_POSTGRES => $value . " LIKE '{%'",
+			IDBConnection::PLATFORM_SQLITE => 'CASE WHEN json_valid(' . $value . ') THEN json_type(' . $value . ") END = 'object'",
+			IDBConnection::PLATFORM_ORACLE => $value . ' IS JSON',
+			default => 'CASE WHEN JSON_VALID(' . $value . ') THEN JSON_TYPE(' . $value . ") END = 'OBJECT'",
+		};
+		$object = 'CASE WHEN ' . $isObject . ' THEN ' . $value . ' END';
+		$parts = [];
+		foreach (['title', 'value'] as $key) {
+			$parts[] = match ($this->db->getDatabaseProvider()) {
+				IDBConnection::PLATFORM_POSTGRES => 'CAST(' . $object . " AS json) ->> '" . $key . "'",
+				IDBConnection::PLATFORM_SQLITE => 'json_extract(' . $object . ", '$." . $key . "')",
+				IDBConnection::PLATFORM_ORACLE => 'JSON_VALUE(' . $value . ", '$." . $key . "')",
+				// in the character set of the connection, which the case-insensitive comparison expects
+				default => 'CONVERT(JSON_UNQUOTE(JSON_EXTRACT(' . $object . ", '$." . $key . "')) USING " . ($this->db->supports4ByteText() ? 'utf8mb4' : 'utf8') . ')',
+			};
+		}
+		$parts[] = 'CASE WHEN ' . $isObject . ' THEN NULL ELSE ' . $value . ' END';
+
+		return '(' . implode(' OR ', array_map(
+			static fn (string $part): string => '((' . $part . ') IS NOT NULL AND ' . $matches($qb->createFunction('(' . $part . ')')) . ')',
+			$parts,
+		)) . ')';
+	}
+
+	/**
+	 * Matches a stored link cell whose title and URL both do not match.
+	 *
+	 * @param callable(IQueryFunction): string $matches the comparison of one part
+	 */
+	private function getLinkMismatchExpression(IQueryBuilder $qb, callable $matches): string {
+		return '(' . $qb->getColumnName('value', 'v') . ' IS NOT NULL AND NOT ' . $this->getLinkMatchExpression($qb, $matches) . ')';
+	}
+
+	/**
 	 * Helper method to use notILike if available, otherwise fall back to not(iLike(...))
 	 */
 	private function notILike(IQueryBuilder $qb, string $column, \OCP\DB\QueryBuilder\IParameter $parameter): string {
@@ -1122,39 +1389,52 @@ class Row2Mapper {
 		}
 
 		$rowValues = [];
-		$keyToColumnId = [];
-		$keyToRowId = [];
-		$cellMapperCache = [];
+		$columns = [];
+		$cellMappers = [];
+		$elementColumns = [];
+		$elementPositions = [];
 
 		while ($rowData = $result->fetchAssociative()) {
-			if (!isset($rowData['row_id'], $rows[$rowData['row_id']])) {
+			$rowId = $rowData['row_id'] ?? null;
+			if ($rowId === null || !isset($rows[$rowId])) {
 				break;
 			}
 
-			$column = $this->columnMapper->find($rowData['column_id']);
-			$columnType = $column->getType();
-			$cellMapperCache[$columnType] ??= $this->getCellMapperFromType($columnType);
-			$value = $cellMapperCache[$columnType]->formatRowData($column, $rowData);
-			if ($value === null && $columnType === Column::TYPE_TAG) {
+			$columnId = $rowData['column_id'];
+			$column = $columns[$columnId] ??= $this->columnMapper->find($columnId);
+			$mapper = $cellMappers[$columnId] ??= $this->getCellMapper($column);
+			if ($column->holdsList()) {
+				$elementColumns[$columnId] ??= $column->getElementColumn();
+				$element = $mapper->formatRowData($elementColumns[$columnId], $rowData);
+				// the targets of a relation are row ids
+				$rowValues[$rowId][$columnId][] = $column->isMultiRelation() ? (int)$element : $element;
+				$elementPositions[$rowId][$columnId][] = (int)$rowData['position'];
+				continue;
+			}
+			$value = $mapper->formatRowData($column, $rowData);
+			if ($value === null && $column->getType() === Column::TYPE_TAG) {
 				// a tag the user cannot see
 				continue;
 			}
-			$compositeKey = (string)$rowData['row_id'] . ',' . (string)$rowData['column_id'];
-			if ($cellMapperCache[$columnType]->hasMultipleValues()) {
-				if (array_key_exists($compositeKey, $rowValues)) {
-					$rowValues[$compositeKey][] = $value;
-				} else {
-					$rowValues[$compositeKey] = [$value];
-				}
+			if ($mapper->hasMultipleValues()) {
+				$rowValues[$rowId][$columnId][] = $value;
 			} else {
-				$rowValues[$compositeKey] = $value;
+				$rowValues[$rowId][$columnId] = $value;
 			}
-			$keyToColumnId[$compositeKey] = $rowData['column_id'];
-			$keyToRowId[$compositeKey] = $rowData['row_id'];
 		}
 
-		foreach ($rowValues as $compositeKey => $value) {
-			$rows[$keyToRowId[$compositeKey]]->addCell($keyToColumnId[$compositeKey], $value);
+		// the elements of an array cell, and the targets of a relation, are read in their order
+		foreach ($elementPositions as $rowId => $positionsByColumn) {
+			foreach ($positionsByColumn as $columnId => $positions) {
+				array_multisort($positions, SORT_NUMERIC, $rowValues[$rowId][$columnId]);
+			}
+		}
+
+		foreach ($rows as $rowId => $row) {
+			foreach ($rowValues[$rowId] ?? [] as $columnId => $value) {
+				$row->addCell($columnId, $value);
+			}
+			unset($rowValues[$rowId]);
 		}
 
 		return array_values($rows);
@@ -1186,7 +1466,7 @@ class Row2Mapper {
 			->setMaxResults(1);
 
 		if ($filter) {
-			$this->addFilterToQuery($qb, $filter, $userId, $rowId);
+			$this->addFilterToQuery($qb, $filter, $userId, $view->getId(), $rowId);
 		}
 
 		try {
@@ -1209,7 +1489,7 @@ class Row2Mapper {
 	 * @throws InternalError
 	 */
 	public function findIdsInView(array $rowIds, View $view, string $userId): array {
-		return $this->findIdsAmong($rowIds, $view->getTableId(), $view->getFilterArray(), $userId);
+		return $this->findIdsAmong($rowIds, $view->getTableId(), $view->getFilterArray(), $userId, $view->getId());
 	}
 
 	/**
@@ -1225,10 +1505,11 @@ class Row2Mapper {
 
 	/**
 	 * @param int[] $rowIds
+	 * @param int|null $viewId the view the filter belongs to, to log an invalid stored filter
 	 * @return list<int>
 	 * @throws InternalError
 	 */
-	private function findIdsAmong(array $rowIds, int $tableId, array $filter, string $userId): array {
+	private function findIdsAmong(array $rowIds, int $tableId, array $filter, string $userId, ?int $viewId = null): array {
 		if ($rowIds === []) {
 			return [];
 		}
@@ -1238,7 +1519,7 @@ class Row2Mapper {
 			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->in('sleeves.id', $qb->createParameter('chunk')));
 		if ($filter) {
-			$this->addFilterToQuery($qb, $filter, $userId);
+			$this->addFilterToQuery($qb, $filter, $userId, $viewId);
 		}
 
 		$foundIds = [];
@@ -1324,6 +1605,7 @@ class Row2Mapper {
 		}
 
 		$row->setUuid($rowSleeve->getUuid());
+		$this->copyMetaData($rowSleeve, $row, true);
 
 		// write all cells to its db-table
 		foreach ($row->getData() as $cell) {
@@ -1356,6 +1638,7 @@ class Row2Mapper {
 			$sleeve = $this->rowSleeveMapper->find($row->getId());
 			$this->updateMetaData($sleeve);
 			$this->rowSleeveMapper->update($sleeve);
+			$this->copyMetaData($sleeve, $row, false);
 		} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
@@ -1449,6 +1732,18 @@ class Row2Mapper {
 	}
 
 	/**
+	 * Gives the returned row the metadata of its sleeve as it is stored.
+	 */
+	private function copyMetaData(RowSleeve $sleeve, Row2 $row, bool $withCreate): void {
+		if ($withCreate) {
+			$row->setCreatedBy((string)$sleeve->getCreatedBy());
+			$row->setCreatedAt((string)$sleeve->getCreatedAt());
+		}
+		$row->setLastEditBy((string)$sleeve->getLastEditBy());
+		$row->setLastEditAt((string)$sleeve->getLastEditAt());
+	}
+
+	/**
 	 * Updates the last_edit_by and last_edit_at data
 	 * optional adds the created_by and created_at data
 	 *
@@ -1483,6 +1778,10 @@ class Row2Mapper {
 
 		// insert new cell
 		$cellMapper = $this->getCellMapper($column);
+		if ($column->holdsList()) {
+			$this->insertElements($cellMapper, $column, $rowId, $value, $lastEditAt, $lastEditBy);
+			return;
+		}
 
 		try {
 			$cellClassName = 'OCA\Tables\Db\RowCell' . ucfirst($column->getType());
@@ -1512,6 +1811,30 @@ class Row2Mapper {
 	}
 
 	/**
+	 * Inserts the elements of an array cell, or the targets of a relation with several, with
+	 * their positions.
+	 *
+	 * @throws InternalError
+	 */
+	private function insertElements(RowCellMapperSuper $cellMapper, Column $column, int $rowId, mixed $elements, ?string $lastEditAt, ?string $lastEditBy): void {
+		if (!$cellMapper instanceof IPositionedRowCellMapper) {
+			throw new InternalError('The cells of column ' . $column->getId() . ' cannot hold array elements.');
+		}
+		try {
+			$cellMapper->insertElements(
+				$column->getElementColumn(),
+				$rowId,
+				is_array($elements) ? array_values($elements) : [],
+				$lastEditAt ?: (new DateTime())->format('Y-m-d H:i:s'),
+				$lastEditBy ?: (string)$this->userId,
+			);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError('Failed to insert column: ' . $e->getMessage(), 0, $e);
+		}
+	}
+
+	/**
 	 * @param RowCellSuper $cell
 	 * @param RowCellMapperSuper $mapper
 	 * @param mixed $value the value should be parsed to the correct format within the row service
@@ -1531,9 +1854,9 @@ class Row2Mapper {
 		$column = $this->columnMapper->find($columnId);
 		$cellMapper = $this->getCellMapper($column);
 		try {
-			if ($cellMapper->hasMultipleValues()) {
+			if ($column->holdsList() || $cellMapper->hasMultipleValues()) {
 				$this->atomic(function () use ($cellMapper, $rowId, $columnId, $value): void {
-					// For a usergroup field with mutiple values, each is inserted as a new cell
+					// Cells with several values, such as usergroups, arrays and relations with several targets, are a row per value:
 					// we need to delete all previous cells for this row and column, otherwise we get duplicates
 					$cellMapper->deleteAllForColumnAndRow($columnId, $rowId);
 					$this->insertCell($rowId, $columnId, $value);
@@ -1550,8 +1873,48 @@ class Row2Mapper {
 		}
 	}
 
+	/**
+	 * How many cells of an array column hold more than the given number of elements.
+	 *
+	 * @throws Exception
+	 */
+	public function countCellsWithMoreElementsThan(Column $column, int $maxItems): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('row_id')
+			->from('tables_row_cells_' . $column->getStorageType())
+			->where($qb->expr()->eq('column_id', $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT)))
+			->groupBy('row_id')
+			->having($qb->expr()->gt($qb->func()->count('*'), $qb->createNamedParameter($maxItems, IQueryBuilder::PARAM_INT)));
+
+		$result = $qb->executeQuery();
+		try {
+			$count = 0;
+			while ($result->fetchAssociative() !== false) {
+				$count++;
+			}
+			return $count;
+		} finally {
+			$result->closeCursor();
+		}
+	}
+
+	/**
+	 * The stored values of a column as the API returns them, read one at a time.
+	 *
+	 * @return \Generator<int, mixed>
+	 * @throws Exception
+	 * @throws InternalError
+	 */
+	public function findStoredValues(Column $column): \Generator {
+		$cellMapper = $this->getCellMapper($column);
+		$valueColumn = $column->holdsList() ? $column->getElementColumn() : $column;
+		foreach ($cellMapper->findRawValuesForColumn($column->getId()) as $cell) {
+			yield $cellMapper->formatRowData($valueColumn, $cell);
+		}
+	}
+
 	private function getCellMapper(Column $column): RowCellMapperSuper {
-		return $this->getCellMapperFromType($column->getType());
+		return $this->getCellMapperFromType($column->getStorageType());
 	}
 
 	private function getCellMapperFromType(string $columnType): RowCellMapperSuper {
@@ -1586,6 +1949,9 @@ class Row2Mapper {
 	}
 
 	/**
+	 * Deletes the rows of the table, their cells and the relation cells of other rows that
+	 * point at them.
+	 *
 	 * @param int $tableId
 	 * @param Column[] $columns
 	 * @return void
@@ -1597,6 +1963,11 @@ class Row2Mapper {
 			} catch (InternalError $e) {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 			}
+		}
+		try {
+			$this->getRelationCellMapper()->deleteAllPointingToTable($tableId);
+		} catch (InternalError|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
 		}
 		try {
 			$this->rowSleeveMapper->deleteAllForTable($tableId);
@@ -1652,7 +2023,7 @@ class Row2Mapper {
 				->from('tables_row_sleeves', 'sleeves')
 				->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
 			if ($filter !== []) {
-				$this->addFilterToQuery($qb, $filter, $userId);
+				$this->addFilterToQuery($qb, $filter, $userId, null);
 			}
 			if ($search !== null) {
 				$this->addSearchToQuery($qb, $tableId, $search);

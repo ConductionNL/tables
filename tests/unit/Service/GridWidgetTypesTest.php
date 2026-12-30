@@ -14,6 +14,7 @@ use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCP\IL10N;
 use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class GridWidgetTypesTest extends TestCase {
@@ -63,6 +64,23 @@ class GridWidgetTypesTest extends TestCase {
 		);
 	}
 
+	public function testTheMapWidgetNamesItsCoordinateColumns(): void {
+		$map = $this->types->get('map');
+		$this->assertTrue($map['hasSource']);
+		$this->assertSame(['geometry', 'latitudeField', 'longitudeField', 'geojsonField', 'titleField'], array_keys($map['settings']));
+		$this->assertSame(
+			['geometry' => 'points', 'latitudeField' => 'lat', 'longitudeField' => 'lng', 'geojsonField' => '', 'titleField' => ''],
+			$this->types->sanitizeSettings('map', ['latitudeField' => 'lat', 'longitudeField' => 'lng', 'zoom' => 3]),
+		);
+	}
+
+	public function testAGeojsonMapNeedsOnlyItsJsonColumn(): void {
+		$this->assertSame(
+			['geometry' => 'geojson', 'latitudeField' => '', 'longitudeField' => '', 'geojsonField' => 'area', 'titleField' => 'name'],
+			$this->types->sanitizeSettings('map', ['geometry' => 'geojson', 'geojsonField' => 'area', 'titleField' => 'name']),
+		);
+	}
+
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);
@@ -94,14 +112,15 @@ class GridWidgetTypesTest extends TestCase {
 			'page size off the list' => ['data', ['pageSize' => '20'], 'data.pageSize must be one of'],
 			'object table page size of a data widget' => ['objecttable', ['pageSize' => '100'], 'objecttable.pageSize must be one of'],
 			'card title not a string' => ['cardgrid', ['titleField' => ['title']], 'cardgrid.titleField must be a string'],
+			'map without a longitude column' => ['map', ['latitudeField' => 'lat'], 'map.longitudeField is required'],
+			'geojson map without its column' => ['map', ['geometry' => 'geojson', 'latitudeField' => 'lat', 'longitudeField' => 'lng'], 'map.geojsonField is required'],
+			'map of an unknown geometry' => ['map', ['geometry' => 'wkt', 'geojsonField' => 'area'], 'map.geometry must be one of'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
 		];
 	}
 
-	/**
-	 * @dataProvider invalidSettings
-	 */
+	#[DataProvider('invalidSettings')]
 	public function testSanitizeRejectsInvalidSettings(string $type, mixed $settings, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -128,9 +147,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidPositions
-	 */
+	#[DataProvider('invalidPositions')]
 	public function testAPositionOffTheGridIsRefused(array $widget, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Widget 3 ' . $message);
@@ -179,9 +196,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider unreadableWidgets
-	 */
+	#[DataProvider('unreadableWidgets')]
 	public function testAWidgetThatBreaksARuleIsRefused(mixed $widget, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -235,9 +250,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidTabs
-	 */
+	#[DataProvider('invalidTabs')]
 	public function testTabsThatBreakARuleAreRefused(mixed $tabs, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -279,9 +292,9 @@ class GridWidgetTypesTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider misplacedWidgets
 	 * @param list<WidgetInput> $widgets
 	 */
+	#[DataProvider('misplacedWidgets')]
 	public function testAWidgetThatSitsWhereItCannotIsRefused(array $widgets, int $index, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
