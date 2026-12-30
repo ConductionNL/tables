@@ -184,6 +184,18 @@ class ApplicationTemplateServiceTest extends TestCase {
 		$this->assertSame(Column::TYPE_FILE, $photo['type']);
 	}
 
+	public function testCaseManagementHasAViewOfTheViewersOwnDepartments(): void {
+		$manifest = (new ApplicationTemplateService())->manifest('case-management');
+		$cases = array_values(array_filter($manifest['tables'], static fn (array $table): bool => $table['slug'] === 'cases'))[0];
+		$department = array_column($cases['columns'], null, 'technicalName')['department'];
+
+		$this->assertSame(['my_department'], array_column($cases['views'], 'technicalName'));
+		// "contains @me" on a group column matches every group of the viewer; "is-equal @me" would match the user only.
+		$this->assertSame([[['column' => 'department', 'operator' => 'contains', 'value' => '@me']]], $cases['views'][0]['filter']);
+		$this->assertTrue($department['settings']['usergroupSelectGroups']);
+		$this->assertContains(['table' => 'cases', 'view' => 'my_department'], array_column($manifest['menu'], 'target'));
+	}
+
 	public function testCaseManagementHasAnIntakeFormThePublicMayFillIn(): void {
 		$manifest = (new ApplicationTemplateService())->manifest('case-management');
 		$cases = array_values(array_filter($manifest['tables'], static fn (array $table): bool => $table['slug'] === 'cases'))[0];

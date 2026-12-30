@@ -93,17 +93,17 @@
                             {
                                 "id": 1,
                                 "label": "Open",
-                                "uuid": "01a2c6f8-ce41-7f86-b8a1-deba5c8c92a8"
+                                "uuid": "01a2c706-eece-7109-9be3-8661a62d87e1"
                             },
                             {
                                 "id": 2,
                                 "label": "In progress",
-                                "uuid": "01a2c6f8-ce41-7f86-b8a1-deba5caa2ed2"
+                                "uuid": "01a2c706-eece-7109-9be3-8661a6bfadcc"
                             },
                             {
                                 "id": 3,
                                 "label": "Closed",
-                                "uuid": "01a2c6f8-ce41-7f86-b8a1-deba5d7fb205"
+                                "uuid": "01a2c706-eece-7109-9be3-8661a7198f54"
                             }
                         ],
                         "selectionDefault": "1"
@@ -183,7 +183,38 @@
                     }
                 }
             ],
-            "views": []
+            "views": [
+                {
+                    "technicalName": "my_department",
+                    "title": "My department's cases",
+                    "emoji": "🏢",
+                    "description": "The cases of the departments you belong to.",
+                    "columns": [
+                        "title",
+                        "case_type",
+                        "handler",
+                        "deadline",
+                        "status",
+                        "documents",
+                        "department"
+                    ],
+                    "filter": [
+                        [
+                            {
+                                "column": "department",
+                                "operator": "contains",
+                                "value": "@me"
+                            }
+                        ]
+                    ],
+                    "sort": [
+                        {
+                            "column": "deadline",
+                            "mode": "ASC"
+                        }
+                    ]
+                }
+            ]
         }
     ],
     "dependencies": [],
@@ -196,6 +227,12 @@
         {
             "type": "table",
             "table": "cases",
+            "permissions": 1
+        },
+        {
+            "type": "view",
+            "table": "cases",
+            "view": "my_department",
             "permissions": 1
         }
     ],
@@ -478,6 +515,16 @@
             "description": null,
             "target": {
                 "page": "report_a_case"
+            }
+        },
+        {
+            "parent": null,
+            "title": "My department's cases",
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "cases",
+                "view": "my_department"
             }
         },
         {

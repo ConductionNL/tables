@@ -265,6 +265,16 @@
         },
         {
             "parent": null,
+            "title": "My department's cases",
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "cases",
+                "view": "my_department"
+            }
+        },
+        {
+            "parent": null,
             "title": null,
             "icon": null,
             "description": null,
