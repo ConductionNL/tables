@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -49,6 +50,12 @@ class ManifestServiceTest extends TestCase {
 	private array $columns = [];
 	/** @var array<int, true> */
 	private array $unreadableTables = [];
+
+	private PageMapper&MockObject $pageMapper;
+	/** @var array<int, string> */
+	private array $pageGroups = [];
+	/** @var list<array<string, mixed>> */
+	private array $menu = [];
 
 	protected function setUp(): void {
 		$this->tables = [
@@ -123,15 +130,18 @@ class ManifestServiceTest extends TestCase {
 		]);
 
 		$this->menuService = $this->createMock(MenuService::class);
-		$this->menuService->method('export')->willReturn([
+		$this->menuService->method('export')->willReturnCallback(fn (): array => $this->menu);
+		$this->pageMapper = $this->createMock(PageMapper::class);
+		$this->pageMapper->method('findGroupsByContextId')->willReturnCallback(fn (): array => $this->pageGroups);
+		$this->menu = [
 			['parent' => null, 'title' => 'Start', 'displayTitle' => 'Start', 'icon' => null, 'description' => null, 'target' => ['page' => 'home']],
 			['parent' => null, 'title' => null, 'displayTitle' => 'Projects', 'icon' => null, 'description' => null, 'target' => ['table' => 'uuid-t-100']],
 			['parent' => 1, 'title' => 'Open', 'displayTitle' => 'Open', 'icon' => null, 'description' => null, 'target' => ['view' => 'uuid-v-200']],
 			['parent' => null, 'title' => null, 'displayTitle' => 'Client report', 'icon' => null, 'description' => null, 'target' => ['page' => 'page_6']],
 			['parent' => null, 'title' => 'Secret', 'displayTitle' => 'Secret', 'icon' => null, 'description' => null, 'target' => ['table' => 'uuid-t-102']],
-		]);
+		];
 
-		$this->service = new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $this->permissions, $this->contextService, $this->menuService, new ManifestValidator(), new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)));
+		$this->service = new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $this->permissions, $this->contextService, $this->menuService, new ManifestValidator(), new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
 	}
 
 	public function testExportMatchesTheExampleFixture(): void {
@@ -194,7 +204,7 @@ class ManifestServiceTest extends TestCase {
 	public function testAUserWhoMayNotManageCannotExport(): void {
 		$permissions = $this->createMock(PermissionsService::class);
 		$permissions->method('canManageContext')->willReturn(false);
-		$service = new ManifestService($this->contextMapper, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions, $this->contextService, $this->menuService, new ManifestValidator(), new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)));
+		$service = new ManifestService($this->contextMapper, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions, $this->contextService, $this->menuService, new ManifestValidator(), new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
 
 		$this->expectException(PermissionError::class);
 		$service->export(1, 'reader');
@@ -280,6 +290,20 @@ class ManifestServiceTest extends TestCase {
 		$this->assertNull($export(1100));
 		$this->assertNull($export(1001));
 		$this->assertNull(ManifestService::columnExporter([1000 => ['table' => 'projects', 'column' => 'status']], null)(1000));
+	}
+
+	public function testGroupsOfPagesAndMenuItemsAreExported(): void {
+		$this->pageGroups = [6 => '["staff","admin"]'];
+		$this->menu[3]['groups'] = ['staff'];
+
+		$manifest = $this->service->export(1, self::OWNER);
+
+		$this->assertArrayNotHasKey('groups', $manifest['pages'][0]);
+		$this->assertSame(['staff', 'admin'], $manifest['pages'][1]['groups']);
+		$limited = array_values(array_filter($manifest['menu'], static fn (array $item): bool => isset($item['groups'])));
+		$this->assertCount(1, $limited);
+		$this->assertSame(['staff'], $limited[0]['groups']);
+		$this->assertSame(['page' => $manifest['pages'][1]['slug']], $limited[0]['target']);
 	}
 
 	private static function view(int $id, int $tableId, string $title, string $technicalName, string $uuid, array $columns = [], array $sort = [], array $filter = []): View {

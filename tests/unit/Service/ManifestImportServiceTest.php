@@ -354,6 +354,28 @@ class ManifestImportServiceTest extends TestCase {
 		$import('company');
 	}
 
+	public function testPageGroupsAreImportedAndTheGroupsThisInstanceLacksAreNamed(): void {
+		$incoming = $this->example;
+		$incoming['pages'][1]['groups'] = ['staff', 'board'];
+		$incoming['menu'][] = ['parent' => null, 'title' => 'Board only', 'icon' => null, 'description' => null, 'target' => ['page' => 'client_report'], 'groups' => ['board', 'auditors']];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->pageService->method('find')->willReturn(['id' => 11, 'version' => 4]);
+		$this->pageService->expects($this->once())->method('importGroups')->with(1, 11, ['staff', 'board']);
+		$this->pageService->expects($this->once())->method('missingGroups')->with(['staff', 'board', 'board', 'auditors'])->willReturn(['auditors', 'board']);
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['groups'], array_column($result['plan']['pages'], 'changed', 'slug')['client_report']);
+		$this->assertSame(['auditors', 'board'], $result['missingGroups']);
+	}
+
+	public function testAManifestWithoutGroupsNamesNoMissingGroups(): void {
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
+		$this->pageService->expects($this->never())->method('missingGroups');
+
+		$this->assertSame([], $this->service->import(1, $this->example, 'alice')['missingGroups']);
+	}
+
 	public function testImportUpdatesAChangedPageInPlace(): void {
 		$incoming = $this->example;
 		$incoming['pages'][1]['title'] = 'Clients';

@@ -113,6 +113,38 @@ class PageService {
 	}
 
 	/**
+	 * Stores the groups an import gives a page, without asking that they exist: a group
+	 * this instance lacks keeps the page hidden from everyone who does not manage the
+	 * application, which is safer than showing it to all. Callers check permissions and
+	 * report the missing groups with {@see self::missingGroups()}.
+	 *
+	 * @param mixed $groups list of group ids, or null for everyone
+	 * @throws BadRequestError when the groups are not a list of group ids
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function importGroups(int $contextId, int $pageId, mixed $groups): void {
+		$groups = GroupVisibility::normalize($groups);
+		$page = $this->getPage($contextId, $pageId);
+		if ($page->getGroupsList() === $groups) {
+			return;
+		}
+		$page->resetUpdatedFields();
+		$page->setGroupsList($groups);
+		$this->pageMapper->update($page);
+	}
+
+	/**
+	 * @param list<string> $groupIds
+	 * @return list<string> the groups of the list that do not exist on this instance, sorted
+	 */
+	public function missingGroups(array $groupIds): array {
+		$missing = array_values(array_unique(array_filter($groupIds, fn (string $groupId): bool => !$this->groupManager->groupExists($groupId))));
+		sort($missing);
+		return $missing;
+	}
+
+	/**
 	 * Limits a widget of a page to groups, or with null or an empty list shows it to
 	 * everyone again. A member in none of the groups does not get the widget, nor the
 	 * widgets inside it. The groups never grant access to the data the widget shows.

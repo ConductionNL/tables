@@ -43,7 +43,7 @@ class ManifestImportService {
 	private const TABLE_FIELDS = ['title', 'emoji', 'description'];
 	private const COLUMN_FIELDS = ['title', 'subtype', 'mandatory', 'description', 'settings', 'relation'];
 	private const VIEW_FIELDS = ['title', 'emoji', 'description', 'columns', 'filter', 'sort'];
-	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'widgets'];
+	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'widgets', 'groups'];
 
 	public function __construct(
 		private ManifestService $manifestService,
@@ -114,7 +114,7 @@ class ManifestImportService {
 	 * when the import itself fails, the new application is deleted again.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>}
+	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>}
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws InternalError
 	 * @throws Exception
@@ -148,7 +148,7 @@ class ManifestImportService {
 	 * is not applied.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>}
+	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>}
 	 *                                                                                                                                             the plan that was applied, the id of every table of the manifest by slug and the menu items that could not be imported
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws PermissionError when the user may not manage the application
@@ -232,7 +232,7 @@ class ManifestImportService {
 			$this->db->rollBack();
 			throw $e;
 		}
-		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped];
+		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped, 'missingGroups' => $this->missingGroups($manifest)];
 	}
 
 	/**
@@ -406,6 +406,24 @@ class ManifestImportService {
 	}
 
 	/**
+	 * The groups that pages and menu items of the manifest are limited to and that this
+	 * instance lacks. Those pages and items are imported hidden from everyone who does not
+	 * manage the application, so the import names the groups to create.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return list<string>
+	 */
+	private function missingGroups(array $manifest): array {
+		$groups = [];
+		foreach ([...$manifest['pages'] ?? [], ...$manifest['menu'] ?? []] as $entry) {
+			if (is_array($entry) && is_array($entry['groups'] ?? null)) {
+				array_push($groups, ...array_filter($entry['groups'], 'is_string'));
+			}
+		}
+		return $groups === [] ? [] : $this->pageService->missingGroups($groups);
+	}
+
+	/**
 	 * Creates the pages of the manifest that are missing and updates the ones that changed,
 	 * making their widgets match the manifest. A page is matched by slug; only grid pages
 	 * can be created, since every application already has its start page. Every missing
@@ -443,6 +461,7 @@ class ManifestImportService {
 			$current = $stored[$page['slug']] ?? $this->pageService->find($contextId, $pageIds[$page['slug']]);
 			$widgets = $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf, $importLink, GridWidgetTypes::mapColumns((array)$widget['settings'], $types[$widget['type']]['settings'] ?? [], self::columnImporter($columnIds, $widget['source']['table'] ?? null))), $page['widgets']));
 			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version']);
+			$this->pageService->importGroups($contextId, $current['id'], $page['groups'] ?? null);
 		}
 		return $pageIds;
 	}

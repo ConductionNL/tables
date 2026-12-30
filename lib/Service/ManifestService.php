@@ -16,11 +16,13 @@ use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\ContextNodeRelation;
 use OCA\Tables\Db\Page;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\InternalError;
+use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -58,6 +60,7 @@ class ManifestService {
 		private MenuService $menuService,
 		private ManifestValidator $validator,
 		private GridWidgetTypes $gridWidgetTypes,
+		private PageMapper $pageMapper,
 	) {
 	}
 
@@ -161,7 +164,7 @@ class ManifestService {
 			'tables' => $manifestTables,
 			'dependencies' => $dependencies,
 			'nodes' => array_values(array_map(static fn (int $relId): array => $nodeRefs[$relId] + ['permissions' => (int)$nodes[$relId]['permissions']], array_keys($nodeRefs))),
-			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs, self::linkExporter($tableSlugs, $views, $pageSlugByName), $columnRefs),
+			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs, self::linkExporter($tableSlugs, $views, $pageSlugByName), $columnRefs, $this->pageMapper->findGroupsByContextId($contextId)),
 			'menu' => $this->exportMenu($context, $tables, $views, $tableSlugs, $pageSlugByName),
 			'links' => [],
 		];
@@ -359,9 +362,10 @@ class ManifestService {
 	 * @param array<array-key, array{type: string, table: string, view?: string}> $nodeRefs
 	 * @param \Closure(array): array $exportLink turns a link setting into its manifest form
 	 * @param array<int, array{table: string, column: string}> $columnRefs the table slug and technical name of each column, by id
+	 * @param array<int, string> $pageGroups the stored groups of each page limited to groups, by page id
 	 * @return list<array<string, mixed>>
 	 */
-	private function exportPages(array $pages, array $pageSlugs, array $nodeRefs, \Closure $exportLink, array $columnRefs): array {
+	private function exportPages(array $pages, array $pageSlugs, array $nodeRefs, \Closure $exportLink, array $columnRefs, array $pageGroups): array {
 		$types = $this->gridWidgetTypes->all();
 		$exported = [];
 		foreach ($pages as $pageId => $page) {
@@ -398,6 +402,10 @@ class ManifestService {
 					return $out;
 				}, $widgets)),
 			];
+			$groups = GroupVisibility::decode($pageGroups[$pageId] ?? null);
+			if ($groups !== null) {
+				$exported[array_key_last($exported)]['groups'] = $groups;
+			}
 		}
 		return $exported;
 	}
@@ -488,7 +496,7 @@ class ManifestService {
 				'icon' => $item['icon'],
 				'description' => $item['description'],
 				'target' => $target,
-			];
+			] + (isset($item['groups']) ? ['groups' => $item['groups']] : []);
 		}
 		return $menu;
 	}
