@@ -13275,7 +13275,7 @@
             "get": {
                 "operationId": "context-index",
                 "summary": "[api v2] Get all contexts available to the requesting person",
-                "description": "Return an empty array if no contexts were found",
+                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications (context-index-application).\nReturn an empty array if no contexts were found",
                 "tags": [
                     "context"
                 ],
@@ -13399,7 +13399,8 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true
             },
             "post": {
                 "operationId": "context-create",
@@ -13655,7 +13656,9 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications (context-create-application)."
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications": {
@@ -14217,7 +14220,9 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId} (context-show-application)."
             },
             "put": {
                 "operationId": "context-update",
@@ -14523,7 +14528,9 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId} (context-update-application)."
             },
             "delete": {
                 "operationId": "context-destroy",
@@ -14734,7 +14741,9 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId} (context-destroy-application)."
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}": {
@@ -15642,7 +15651,9 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/export (context-export-scheme-application)."
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/export": {
@@ -15865,7 +15876,7 @@
             "post": {
                 "operationId": "context-preview-scheme-changes",
                 "summary": "[api v2] Preview the changes that would be applied to a context scheme",
-                "description": "When the scheme carries a `menu` with items, the changes hold `menu` with the current menu under `from`, the items an import would save under `to` and the items it would skip, with the reason, under `skipped`. `withCurrentNodes` holds `to` and `skipped` for an import that keeps the current tables and views of the context.",
+                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/preview-changes (context-preview-scheme-changes-application).\nWhen the scheme carries a `menu` with items, the changes hold `menu` with the current menu under `from`, the items an import would save under `to` and the items it would skip, with the reason, under `skipped`. `withCurrentNodes` holds `to` and `skipped` for an import that keeps the current tables and views of the context.",
                 "tags": [
                     "context"
                 ],
@@ -16132,7 +16143,8 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/preview-changes": {
@@ -16759,7 +16771,9 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/import (context-import-scheme-application)."
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/import": {
@@ -17391,7 +17405,9 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/transfer (context-transfer-application)."
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/transfer": {
@@ -17964,7 +17980,9 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context-update-content-order-application)."
             },
             "get": {
                 "operationId": "context_page-show",
@@ -18147,12 +18165,14 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context_page-show-application)."
             },
             "patch": {
                 "operationId": "context_page-update",
                 "summary": "[api v2] Change a page or its widgets",
-                "description": "Fields left out keep their value; an empty icon or description removes it. A given `widgets` list replaces the widgets of the page, a grid page or the start page: listed widgets with an `id` are updated, others are added, and widgets not listed are deleted.\nA widget has a `type`, `gridX`, `gridY`, `gridWidth` and `gridHeight` on a grid of 12 columns, `settings` following the schema of its type, and optionally an `id`, `title`, `icon` and `description`. A data widget's `source` is `{nodeRelId}` of a table or view of this application, or null.\nA widget in a tab of a tabs widget names that tabs widget by `parentIndex`, its position in `widgets`, or by `parentId`, the `id` of a widget listed in the same request, so a page read from the API can be sent back as it is. `parentTab` is the `key` of the tab in the tabs widget's `tabs` setting. A widget in a tab is placed on the tab's own grid of 12 columns, with rows counted from the top of the tab. Tabs go one level deep: a tabs widget sits on the page itself and holds no tabs widget.\nThe response lists the widgets of the page and of all its tabs in one list, ordered by row, so a widget can come before its tabs widget.",
+                "description": "Deprecated: use PATCH /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context_page-update-application).\nFields left out keep their value; an empty icon or description removes it. A given `widgets` list replaces the widgets of the page, a grid page or the start page: listed widgets with an `id` are updated, others are added, and widgets not listed are deleted.\nA widget has a `type`, `gridX`, `gridY`, `gridWidth` and `gridHeight` on a grid of 12 columns, `settings` following the schema of its type, and optionally an `id`, `title`, `icon` and `description`. A data widget's `source` is `{nodeRelId}` of a table or view of this application, or null.\nA widget in a tab of a tabs widget names that tabs widget by `parentIndex`, its position in `widgets`, or by `parentId`, the `id` of a widget listed in the same request, so a page read from the API can be sent back as it is. `parentTab` is the `key` of the tab in the tabs widget's `tabs` setting. A widget in a tab is placed on the tab's own grid of 12 columns, with rows counted from the top of the tab. Tabs go one level deep: a tabs widget sits on the page itself and holds no tabs widget.\nThe response lists the widgets of the page and of all its tabs in one list, ordered by row, so a widget can come before its tabs widget.",
                 "tags": [
                     "context_page"
                 ],
@@ -18497,12 +18517,13 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true
             },
             "delete": {
                 "operationId": "context_page-destroy",
                 "summary": "[api v2] Delete a page with its widgets",
-                "description": "The start page of an application cannot be deleted.",
+                "description": "Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context_page-destroy-application).\nThe start page of an application cannot be deleted.",
                 "tags": [
                     "context_page"
                 ],
@@ -18757,7 +18778,8 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}": {
@@ -20648,7 +20670,9 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{slug} (context_page-show-by-slug-application)."
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{slug}": {
@@ -21121,7 +21145,9 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true,
+                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages (context_page-create-grid-page-application)."
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages": {
@@ -21509,7 +21535,7 @@
             "get": {
                 "operationId": "menu-index",
                 "summary": "[api v2] Get the menu of an application",
-                "description": "A flat list in display order; the items of a group carry its id as `parentId`. Readers who cannot manage the application do not get empty groups, nor items whose table or view the application does not let them read. The `ETag` is the version of the order, which a save of the order sends back as `If-Match`.",
+                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu (menu-index-application).\nA flat list in display order; the items of a group carry its id as `parentId`. Readers who cannot manage the application do not get empty groups, nor items whose table or view the application does not let them read. The `ETag` is the version of the order, which a save of the order sends back as `If-Match`.",
                 "tags": [
                     "menu"
                 ],
@@ -21688,12 +21714,13 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true
             },
             "post": {
                 "operationId": "menu-create",
                 "summary": "[api v2] Add an item to the end of the menu of an application",
-                "description": "The `target` is `{pageId}` of a page or `{nodeRelId}` of a table or view of the application, or `{url}` of an http or https link. Without a target the item is a group, which needs a title. Without a title an item shows the title of what it opens.",
+                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu (menu-create-application).\nThe `target` is `{pageId}` of a page or `{nodeRelId}` of a table or view of the application, or `{url}` of an http or https link. Without a target the item is a group, which needs a title. Without a title an item shows the title of what it opens.",
                 "tags": [
                     "menu"
                 ],
@@ -21978,7 +22005,8 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu": {
@@ -22461,7 +22489,7 @@
             "put": {
                 "operationId": "menu-order",
                 "summary": "[api v2] Save the order and grouping of the menu of an application",
-                "description": "`items` lists every item of the menu exactly once, in display order, as `{id, parentId}`; `parentId` is a group at the top level listed earlier, or null. The `If-Match` header holds the `ETag` of the menu the list was built from. Either all of it is saved or nothing; the `ETag` of the answer is the new version.",
+                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/order (menu-order-application).\n`items` lists every item of the menu exactly once, in display order, as `{id, parentId}`; `parentId` is a group at the top level listed earlier, or null. The `If-Match` header holds the `ETag` of the menu the list was built from. Either all of it is saved or nothing; the `ETag` of the answer is the new version.",
                 "tags": [
                     "menu"
                 ],
@@ -22799,7 +22827,8 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/order": {
@@ -23151,7 +23180,7 @@
             "patch": {
                 "operationId": "menu-update",
                 "summary": "[api v2] Change an item of a menu",
-                "description": "Fields left out keep their value; an empty title, icon or description removes it. A target replaces the previous one, except on the only item that opens the start page. Position and group change only through the order.",
+                "description": "Deprecated: use PATCH /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId} (menu-update-application).\nFields left out keep their value; an empty title, icon or description removes it. A target replaces the previous one, except on the only item that opens the start page. Position and group change only through the order.",
                 "tags": [
                     "menu"
                 ],
@@ -23446,12 +23475,13 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true
             },
             "delete": {
                 "operationId": "menu-destroy",
                 "summary": "[api v2] Delete an item of a menu",
-                "description": "The items of a deleted group move to the top level. The only item that opens the start page cannot be deleted; it can be moved and renamed.",
+                "description": "Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId} (menu-destroy-application).\nThe items of a deleted group move to the top level. The only item that opens the start page cannot be deleted; it can be moved and renamed.",
                 "tags": [
                     "menu"
                 ],
@@ -23706,7 +23736,8 @@
                             }
                         }
                     }
-                }
+                },
+                "deprecated": true
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId}": {
