@@ -2100,7 +2100,8 @@
                             "text",
                             "enum",
                             "tabs",
-                            "url"
+                            "url",
+                            "file"
                         ]
                     },
                     "title": {

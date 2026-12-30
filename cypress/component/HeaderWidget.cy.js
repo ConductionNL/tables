@@ -26,4 +26,29 @@ describe('HeaderWidget', () => {
 			cy.get('.header-widget__action').should('not.exist')
 		}
 	})
+
+	it('shows a background image from Files through its preview', () => {
+		cy.intercept('GET', '**/core/preview.png*', { fixture: 'photo-test-1.jpeg' }).as('preview')
+		cy.mount(HeaderWidget, { props: { settings: { heading: 'Projects', backgroundImage: '/Photos/Team day.jpg' } } })
+
+		cy.wait('@preview').its('request.url').should('contain', 'file=%2FPhotos%2FTeam%20day.jpg')
+		cy.get('.header-widget--image .header-widget__background').should('have.attr', 'alt', '')
+		cy.get('.header-widget__title').should('have.text', 'Projects').and('be.visible')
+	})
+
+	it('shows the header without its image when the viewer cannot open the file', () => {
+		cy.intercept('GET', '**/core/preview.png*', { statusCode: 404 }).as('preview')
+		cy.mount(HeaderWidget, { props: { settings: { heading: 'Projects', backgroundImage: '/Photos/Private.jpg' } } })
+
+		cy.wait('@preview')
+		cy.get('.header-widget__background').should('not.exist')
+		cy.get('.header-widget--image').should('not.exist')
+	})
+
+	it('asks no preview for a path that is not a path in Files', () => {
+		for (const backgroundImage of ['https://evil.example/a.jpg', '/Photos/../../secret.jpg', 'Photos/a.jpg']) {
+			cy.mount(HeaderWidget, { props: { settings: { heading: 'Projects', backgroundImage } } })
+			cy.get('.header-widget__background').should('not.exist')
+		}
+	})
 })

@@ -35,10 +35,10 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testSanitizeFillsDefaultsAndDropsUnknownSettings(): void {
 		$this->assertSame(
-			['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'center', 'color' => 'warning', 'linkLabel' => '', 'linkUrl' => ''],
+			['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'center', 'color' => 'warning', 'linkLabel' => '', 'linkUrl' => '', 'backgroundImage' => ''],
 			$this->types->sanitizeSettings('header', ['heading' => 'Welcome', 'textAlign' => 'center', 'color' => 'warning', 'script' => '<b>']),
 		);
-		$this->assertSame(['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'start', 'color' => 'primary', 'linkLabel' => '', 'linkUrl' => ''], $this->types->sanitizeSettings('header', ['heading' => 'Welcome']));
+		$this->assertSame(['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'start', 'color' => 'primary', 'linkLabel' => '', 'linkUrl' => '', 'backgroundImage' => ''], $this->types->sanitizeSettings('header', ['heading' => 'Welcome']));
 		$this->assertSame([], $this->types->sanitizeSettings('tables', null));
 		$this->assertSame(['text' => '', 'format' => 'plain'], $this->types->sanitizeSettings('text', null));
 		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
@@ -60,6 +60,12 @@ class GridWidgetTypesTest extends TestCase {
 	public function testTheSettingsLimitCountsNonLatinTextAsWritten(): void {
 		$text = str_repeat('я', 10000) . '/';
 		$this->assertSame(['text' => $text, 'format' => 'plain'], $this->types->sanitizeSettings('text', ['text' => $text]));
+	}
+
+	public function testTheHeaderKeepsABackgroundImagePathFromFiles(): void {
+		$this->assertSame('file', $this->types->get('header')['settings']['backgroundImage']['type']);
+		$settings = $this->types->sanitizeSettings('header', ['heading' => 'Hi', 'backgroundImage' => ' /Photos/Team day 2026.jpg ']);
+		$this->assertSame('/Photos/Team day 2026.jpg', $settings['backgroundImage']);
 	}
 
 	public function testTheTextWidgetOffersPlainTextOrMarkdown(): void {
@@ -88,6 +94,10 @@ class GridWidgetTypesTest extends TestCase {
 			'link to another host without a scheme' => ['header', ['heading' => 'Hi', 'linkUrl' => '//evil.example'], 'must be a web address or a path starting with /'],
 			'link with a data scheme' => ['header', ['heading' => 'Hi', 'linkUrl' => 'data:text/html,x'], 'must be a web address or a path starting with /'],
 			'link not a string' => ['header', ['heading' => 'Hi', 'linkUrl' => 5], 'must be a string'],
+			'image path not absolute' => ['header', ['heading' => 'Hi', 'backgroundImage' => 'Photos/a.jpg'], 'must be a path in Files starting with /'],
+			'image path leaving the folder' => ['header', ['heading' => 'Hi', 'backgroundImage' => '/Photos/../../etc/passwd'], 'must be a path in Files starting with /'],
+			'image path as a web address' => ['header', ['heading' => 'Hi', 'backgroundImage' => 'https://evil.example/a.jpg'], 'must be a path in Files starting with /'],
+			'image path with a control character' => ['header', ['heading' => 'Hi', 'backgroundImage' => "/Photos/a\n.jpg"], 'must be a path in Files starting with /'],
 		];
 	}
 

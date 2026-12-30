@@ -42,6 +42,24 @@
 					<SelectOptionLabel :label="label" />
 				</template>
 			</NcSelect>
+			<div v-else-if="property.type === 'file'" class="schema-form__file">
+				<NcTextField class="schema-form__input"
+					:model-value="value(name) ?? ''"
+					:label="property.title"
+					:helper-text="property.hint"
+					readonly />
+				<div class="schema-form__file-actions">
+					<NcButton :data-cy="fieldDataCy(name) + 'Pick'" @click="pickImage(name, property)">
+						{{ t('tables', 'Choose from Files') }}
+					</NcButton>
+					<NcButton v-if="value(name)"
+						variant="tertiary"
+						:data-cy="fieldDataCy(name) + 'Clear'"
+						@click="set(name, '')">
+						{{ t('tables', 'Remove image') }}
+					</NcButton>
+				</div>
+			</div>
 			<TabsEditor v-else-if="property.type === 'tabs'"
 				:model-value="value(name) ?? []"
 				:label="property.title"
@@ -53,9 +71,13 @@
 </template>
 
 <script>
-import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
+import { NcButton, NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
+import { getFilePickerBuilder } from '@nextcloud/dialogs'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import TabsEditor from './TabsEditor.vue'
+
+// Images the server can make a preview of
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 
 /**
  * Renders the settings form of a widget from the schema of its type, so a
@@ -64,6 +86,7 @@ import TabsEditor from './TabsEditor.vue'
 export default {
 	name: 'SchemaForm',
 	components: {
+		NcButton,
 		NcSelect,
 		NcTextArea,
 		NcTextField,
@@ -104,6 +127,28 @@ export default {
 			this.$emit('update:modelValue', { ...this.modelValue, [name]: value })
 		},
 		/**
+		 * Lets the user pick one image in Files and stores its path.
+		 *
+		 * @param {string} name property name
+		 * @param {object} property the file property
+		 */
+		async pickImage(name, property) {
+			const picker = getFilePickerBuilder(property.title)
+				.setMultiSelect(false)
+				.setMimeTypeFilter(IMAGE_TYPES)
+				.addButton({
+					label: t('tables', 'Choose'),
+					callback: nodes => this.set(name, nodes[0]?.path ?? ''),
+					variant: 'primary',
+				})
+				.build()
+			try {
+				await picker.pick()
+			} catch (e) {
+				// Closing the picker without a choice keeps the current image
+			}
+		},
+		/**
 		 * @param {object} property the enum property
 		 * @param {string} value the stored value
 		 * @return {object|null} the option of the value, else the option of the default
@@ -123,6 +168,13 @@ export default {
 
 	&__input {
 		width: 100%;
+	}
+
+	&__file-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--default-grid-baseline);
+		margin-top: var(--default-grid-baseline);
 	}
 }
 

@@ -3,7 +3,12 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<div class="header-widget" :class="'header-widget--' + color" :style="style">
+	<div class="header-widget" :class="['header-widget--' + color, { 'header-widget--image': backgroundSrc }]" :style="style">
+		<img v-if="backgroundSrc"
+			class="header-widget__background"
+			:src="backgroundSrc"
+			alt=""
+			@error="failedImage = backgroundImage">
 		<component :is="'h' + widgetHeadingLevel" v-if="settings.heading || editable" class="header-widget__title">
 			{{ settings.heading || t('tables', 'Untitled header') }}
 		</component>
@@ -24,6 +29,9 @@ import { generateUrl } from '@nextcloud/router'
 
 // The server accepts only these; checked again here so a stored value can never run script
 const LINK_PATTERN = /^(https?:\/\/\S+|\/(?!\/)\S*)$/i
+
+// A path in Files, as the server stores it
+const FILE_PATH_PATTERN = /^(?!.*\/\.\.?(\/|$))(?!.*[\p{Cc}\\])\/.*$/u
 
 // Start and end follow the reading direction
 const TEXT_ALIGN = ['start', 'center', 'end']
@@ -49,6 +57,12 @@ export default {
 			default: false,
 		},
 	},
+	data() {
+		return {
+			// The image that did not load; the header shows without it, for example for a reader who cannot open the file
+			failedImage: null,
+		}
+	},
 	computed: {
 		style() {
 			return {
@@ -63,6 +77,17 @@ export default {
 				return null
 			}
 			return { label, href: url.startsWith('/') ? generateUrl(url) : url }
+		},
+		backgroundImage() {
+			return String(this.settings.backgroundImage ?? '').trim()
+		},
+		// The preview of the image as the viewer's own file; a reader without access to it gets none
+		backgroundSrc() {
+			const path = this.backgroundImage
+			if (path === '' || path === this.failedImage || !FILE_PATH_PATTERN.test(path)) {
+				return null
+			}
+			return generateUrl('/core/preview.png?file={file}&x=1280&y=640&a=1', { file: path })
 		},
 		color() {
 			return COLORS.includes(this.settings.color) ? this.settings.color : 'primary'
@@ -93,6 +118,26 @@ export default {
 			color: var(--color-main-text);
 			border-inline-start: 4px solid var(--color-#{$status});
 		}
+	}
+
+	// The image sits behind the text, faded into the color pair so the text stays readable
+	&--image {
+		position: relative;
+		overflow: hidden;
+
+		> :not(.header-widget__background) {
+			position: relative;
+		}
+	}
+
+	&__background {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		opacity: 0.3;
+		pointer-events: none;
 	}
 
 	&__action {

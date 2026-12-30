@@ -306,7 +306,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$page = $this->pageMapper->insert($page);
 
 		$this->widgetService->insertAll($page->getId(), [
-			new WidgetInput(null, 'header', 'Welcome', 'home', 'Where to start', 0, 0, 12, 2, ['heading' => 'Projects', 'subheading' => '', 'textAlign' => 'center', 'color' => 'success', 'linkLabel' => '', 'linkUrl' => ''], null),
+			new WidgetInput(null, 'header', 'Welcome', 'home', 'Where to start', 0, 0, 12, 2, ['heading' => 'Projects', 'subheading' => '', 'textAlign' => 'center', 'color' => 'success', 'linkLabel' => '', 'linkUrl' => '', 'backgroundImage' => ''], null),
 			new WidgetInput(null, 'data', null, null, null, 0, 2, 12, 5, [], $relation->getId()),
 		]);
 

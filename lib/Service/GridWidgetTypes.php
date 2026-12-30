@@ -47,6 +47,7 @@ class GridWidgetTypes {
 	/** Bytes of the settings as stored JSON. */
 	public const SETTINGS_MAX_BYTES = 60000;
 	public const LINK_MAX_LENGTH = 2000;
+	public const FILE_PATH_MAX_LENGTH = 4000;
 	// An address inside this Nextcloud (a path from its root) or a web address; nothing that runs code
 	private const LINK_PATTERN = '#^(https?://[^\s]+|/(?!/)[^\s]*)\z#i';
 
@@ -89,6 +90,8 @@ class GridWidgetTypes {
 					// one call to action; shown as a button when both are set
 					'linkLabel' => ['type' => 'string', 'title' => $this->l10n->t('Button text'), 'default' => ''],
 					'linkUrl' => ['type' => 'url', 'title' => $this->l10n->t('Button link'), 'default' => '', 'hint' => $this->l10n->t('A web address, or a path in this Nextcloud starting with /')],
+					// a path in the files of the one who views the page; shown only where they can read it
+					'backgroundImage' => ['type' => 'file', 'title' => $this->l10n->t('Background image'), 'default' => '', 'hint' => $this->l10n->t('An image from your files. People who cannot open the file see the header without it.')],
 				],
 			],
 			self::TYPE_TEXT => [
@@ -206,6 +209,7 @@ class GridWidgetTypes {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'url' => $this->sanitizeLink($label, $value),
+			'file' => $this->sanitizeFilePath($label, $value),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 		};
@@ -278,6 +282,27 @@ class GridWidgetTypes {
 		}
 		if (strlen($value) > self::LINK_MAX_LENGTH || preg_match(self::LINK_PATTERN, $value) !== 1) {
 			throw new BadRequestError('Widget setting ' . $label . ' must be a web address or a path starting with /.');
+		}
+		return $value;
+	}
+
+	/**
+	 * An empty value or an absolute path in Files, without `.` or `..` segments.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeFilePath(string $label, mixed $value): string {
+		$value = TextHelper::trim($this->sanitizeText($label, $value, false));
+		if ($value === '') {
+			return '';
+		}
+		$segments = explode('/', substr($value, 1));
+		if (!str_starts_with($value, '/')
+			|| strlen($value) > self::FILE_PATH_MAX_LENGTH
+			|| preg_match('/[\x00-\x1F\x7F\\\\]/', $value) === 1
+			|| in_array('..', $segments, true)
+			|| in_array('.', $segments, true)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be a path in Files starting with /.');
 		}
 		return $value;
 	}
