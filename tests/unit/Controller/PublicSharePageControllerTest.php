@@ -13,6 +13,7 @@ use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Controller\PublicSharePageController;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\NodeService;
 use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
@@ -48,6 +49,7 @@ final class PublicSharePageControllerTest extends TestCase {
 			$this->createMock(IInitialState::class),
 			$this->createMock(IEventDispatcher::class),
 			$auditLogService,
+			$this->createMock(FormatService::class),
 		);
 
 		$auditLogService->expects($this->once())
@@ -79,6 +81,7 @@ final class PublicSharePageControllerTest extends TestCase {
 			$this->createMock(IInitialState::class),
 			$this->createMock(IEventDispatcher::class),
 			$auditLogService,
+			$this->createMock(FormatService::class),
 		);
 
 		$auditLogService->expects($this->never())->method('log');
