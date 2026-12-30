@@ -343,15 +343,20 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesWidgetTab = array{key: string, title: string}
  *
- * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>
+ * @psalm-type TablesWidgetLink = array{kind: 'page'|'table'|'view'|'url', target: string, targetUuid?: string, broken?: true}
+ *
+ * @psalm-type TablesWidgetLinkItem = array{label: string, link: TablesWidgetLink, icon?: string}
+ *
+ * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>|TablesWidgetLink|list<TablesWidgetLinkItem>
  *
  * @psalm-type TablesWidgetSettingSchema = array{
- *   type: 'string'|'text'|'enum'|'tabs',
+ *   type: 'string'|'text'|'enum'|'tabs'|'link'|'links'|'icon',
  *   title: string,
  *   default: TablesWidgetValue,
  *   options?: list<array{value: string, label: string}>,
  *   required?: bool,
  *   maxItems?: int,
+ *   withIcon?: bool,
  *   hint?: string,
  * }
  *
