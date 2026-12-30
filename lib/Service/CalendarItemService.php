@@ -38,14 +38,14 @@ class CalendarItemService {
 	}
 
 	/**
-	 * Whether a value can be a UID: a string of at most MAX_UID_LENGTH bytes without
-	 * whitespace, control characters or angle brackets.
+	 * Whether a value can be a UID: a non-empty string of at most MAX_UID_LENGTH bytes.
+	 * RFC 5545 makes a UID free text, so whitespace and angle brackets are allowed; the
+	 * value is escaped wherever it is shown.
 	 */
 	public static function isWellFormedUid(mixed $uid): bool {
 		return is_string($uid)
 			&& $uid !== ''
-			&& strlen($uid) <= self::MAX_UID_LENGTH
-			&& preg_match('/[\s<>\x00-\x1F\x7F]/', $uid) !== 1;
+			&& strlen($uid) <= self::MAX_UID_LENGTH;
 	}
 
 	/**
