@@ -889,4 +889,15 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectExceptionMessage($message);
 		$this->sanitizeTextTable($value);
 	}
+
+	public function testNamedFieldsListsTheFieldsOfSettingsFiltersAndStats(): void {
+		$chart = $this->types->sanitizeSettings('chart', ['groupBy' => 'status', 'aggregate' => 'sum', 'field' => 'amount', 'filter' => [['field' => 'owner', 'operator' => 'is-equal', 'value' => 'x']]]);
+		$this->assertSame([['groupBy', 'status'], ['field', 'amount'], ['filter', 'owner']], $this->types->namedFields('chart', $chart));
+
+		$block = $this->types->sanitizeSettings('statsblock', ['stats' => [['label' => 'All', 'aggregate' => 'count'], ['label' => 'Sum', 'aggregate' => 'sum', 'field' => 'amount']]]);
+		$this->assertSame([['stats', 'amount']], $this->types->namedFields('statsblock', $block));
+
+		$this->assertSame([], $this->types->namedFields('related', ['relationField' => 'case']));
+		$this->assertSame([], $this->types->namedFields('relatedrows', $this->types->sanitizeSettings('relatedrows', ['relationField' => 'case'])));
+	}
 }

@@ -60,6 +60,8 @@ class GridWidgetTypes {
 	/** Types that show one or more numbers over the rows of their source. */
 	public const AGGREGATE_TYPES = [self::TYPE_STAT, self::TYPE_DELTA, self::TYPE_GAUGE, self::TYPE_STATS_BLOCK, self::TYPE_CHART, self::TYPE_STACKED_BAR];
 	public const MAX_FILTERS = 10;
+	/** Settings that hold one field of the widget's source. */
+	public const FIELD_NAME_SETTINGS = ['field', 'dateField', 'groupBy', 'stackBy', 'titleField', 'subtitleField', 'imageField', 'latitudeField', 'longitudeField', 'geojsonField'];
 	public const MAX_STATS = 6;
 	public const TYPE_LINK = 'link';
 	public const TYPE_LINKS = 'links';
@@ -637,6 +639,39 @@ class GridWidgetTypes {
 	 */
 	public function filterSettings(string $type): array {
 		return $this->settingsOfKind($type, 'filterGroups');
+	}
+
+	/**
+	 * The fields of the source that sanitized settings name by technical name, column id or
+	 * meta field: the settings in {@see self::FIELD_NAME_SETTINGS}, the field of every flat
+	 * filter and the field of every number of a stats block. Empty values name nothing.
+	 *
+	 * @param array<string, TablesWidgetValue> $settings
+	 * @return list<array{0: string, 1: string}> pairs of setting name and field
+	 */
+	public function namedFields(string $type, array $settings): array {
+		try {
+			$schema = $this->get($type)['settings'];
+		} catch (BadRequestError) {
+			return [];
+		}
+		$named = [];
+		foreach ($schema as $name => $property) {
+			$name = (string)$name;
+			$value = $settings[$name] ?? null;
+			if (in_array($name, self::FIELD_NAME_SETTINGS, true) && in_array($property['type'], ['string', 'field'], true)) {
+				if ((is_string($value) || is_int($value)) && TextHelper::trim((string)$value) !== '') {
+					$named[] = [$name, TextHelper::trim((string)$value)];
+				}
+			} elseif ($property['type'] === 'filter' || $property['type'] === 'stats') {
+				foreach (is_array($value) ? $value : [] as $item) {
+					if (is_array($item) && is_string($item['field'] ?? null) && TextHelper::trim($item['field']) !== '') {
+						$named[] = [$name, TextHelper::trim($item['field'])];
+					}
+				}
+			}
+		}
+		return $named;
 	}
 
 	/**
