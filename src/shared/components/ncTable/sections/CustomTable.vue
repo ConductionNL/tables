@@ -145,6 +145,10 @@ export default {
 		PaginationBlock,
 		NcRichText,
 	},
+	inject: {
+		// Where a row opens on its own page, given {isView, elementId, rowId}; null when it has none
+		tablesRowLink: { default: null },
+	},
 
 	props: {
 		rows: {
@@ -437,12 +441,18 @@ export default {
 			this.rowAnimation = false
 		},
 		// Rich text may put a link in a card. A click on one follows the link and must not
-		// also open the row, so only clicks outside a link activate the card.
+		// also open the row, so only clicks outside a link activate the card. A row of a table
+		// with a detail page opens on that page; any other row opens in the edit dialog.
 		activateCard(rowId, event) {
 			if (event.target?.closest?.('a')) {
 				return
 			}
 
+			const rowLink = this.tablesRowLink?.({ isView: this.isView, elementId: this.elementId, rowId }) ?? null
+			if (rowLink && this.$router) {
+				this.$router.push(rowLink)
+				return
+			}
 			this.$emit('edit-row', rowId)
 		},
 		getPreviewUrl(cells, backgroundColumn) {

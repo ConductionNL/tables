@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
@@ -108,6 +109,52 @@ class PageService {
 	}
 
 	/**
+	 * Adds a detail page to an application: a page that shows one row of the table
+	 * behind `$nodeRelId`, a table node of this application. An application has at
+	 * most one detail page per table, so opening a row is never ambiguous.
+	 *
+	 * @return TablesPage
+	 * @throws BadRequestError when the node is not a table of this application, or the table already has a detail page
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function createDetailPage(int $contextId, string $title, int $nodeRelId, ?string $slug, ?string $icon, ?string $description): array {
+		$page = new Page();
+		$page->setContextId($contextId);
+		$page->setPageType(Page::TYPE_DETAIL);
+		$page->setTitle($this->validateTitle($title, Page::TYPE_DETAIL));
+		$page->setIcon(IconHelper::optional($icon, 'a page'));
+		$page->setDescription(TextHelper::description($description, 'a page'));
+		$page->setNodeRelId($nodeRelId);
+		if ($slug !== null) {
+			$page->setSlug($this->validateSlug($slug));
+		}
+
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $nodeRelId, $page): Page {
+			$this->lockApplication($contextId);
+			$this->assertTableNodeOfApplication($contextId, $nodeRelId);
+			if ($this->pageMapper->hasDetailPageForNodeRel($contextId, $nodeRelId)) {
+				throw new BadRequestError('This table already has a detail page in the application.');
+			}
+			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
+		}, $this->dbc), $slug);
+
+		return $this->response($page, []);
+	}
+
+	/**
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function assertTableNodeOfApplication(int $contextId, int $nodeRelId): void {
+		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+		$node = $nodes[$nodeRelId] ?? null;
+		if ($node === null || (int)$node['node_type'] !== Application::NODE_TYPE_TABLE) {
+			throw new BadRequestError('Node relation ' . $nodeRelId . ' is not a table of application ' . $contextId . '.');
+		}
+	}
+
+	/**
 	 * Changes the fields of a page and, when widgets are given, makes its widgets match
 	 * them in one transaction. A null argument keeps the current value; an empty icon
 	 * or description removes it, and so does an empty title of the start page. A
@@ -115,7 +162,8 @@ class PageService {
 	 * A slug other than the one of the page is refused.
 	 *
 	 * A save with widgets names the version of the page it was based on, and is refused
-	 * when another save raised it since.
+	 * when another save raised it since. `$nodeRelId` binds a detail page to another table
+	 * of the application, or binds it again after its table was taken out.
 	 *
 	 * @param list<mixed>|null $widgets
 	 * @return TablesPage
@@ -124,8 +172,11 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version): array {
+	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?int $nodeRelId = null): array {
 		$page = $this->getPage($contextId, $pageId);
+		if ($nodeRelId !== null && $page->getPageType() !== Page::TYPE_DETAIL) {
+			throw new BadRequestError('Only a detail page is bound to a table.');
+		}
 		$page->resetUpdatedFields();
 		if ($title !== null) {
 			$page->setTitle($this->validateTitle($title, $page->getPageType()));
@@ -145,11 +196,18 @@ class PageService {
 			if ($version === null) {
 				throw new BadRequestError('A save of the widgets of a page names the version of the page it is based on.');
 			}
-			$inputs = $this->readWidgets($widgets, $contextId);
+			$inputs = $this->readWidgets($widgets, $contextId, $page->getPageType());
 		}
 
-		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs): ?array {
+		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $nodeRelId): ?array {
 			$this->lockApplication($contextId);
+			if ($nodeRelId !== null && $nodeRelId !== $page->getNodeRelId()) {
+				$this->assertTableNodeOfApplication($contextId, $nodeRelId);
+				if ($this->pageMapper->hasDetailPageForNodeRel($contextId, $nodeRelId)) {
+					throw new BadRequestError('This table already has a detail page in the application.');
+				}
+				$page->setNodeRelId($nodeRelId);
+			}
 			if (!$this->pageMapper->raiseVersion($pageId, $version)) {
 				$this->getPage($page->getContextId(), $pageId);
 				throw new ConflictError(self::CHANGED_IN_BETWEEN);
@@ -207,8 +265,8 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if ($page->getPageType() !== Page::TYPE_GRID && $page->getPageType() !== Page::TYPE_STARTPAGE) {
-			throw new NotFoundError('Page ' . $pageId . ' is neither a grid page nor a start page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_DETAIL], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a grid, start or detail page');
 		}
 		return $page;
 	}
@@ -241,7 +299,7 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	private function readWidgets(array $widgets, int $contextId): array {
+	private function readWidgets(array $widgets, int $contextId, string $pageType): array {
 		if (count($widgets) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 			throw new BadRequestError('A page holds at most ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . ' widgets.');
 		}
@@ -255,6 +313,9 @@ class PageService {
 			}
 			if ($input->id !== null) {
 				$seenIds[$input->id] = true;
+			}
+			if ($input->type === GridWidgetTypes::TYPE_ROW && $pageType !== Page::TYPE_DETAIL) {
+				throw new BadRequestError('Widget ' . $index . ' shows the open row and only fits on a detail page.');
 			}
 			if ($input->nodeRelId !== null && !isset($nodes[$input->nodeRelId])) {
 				throw new BadRequestError('The source of widget ' . $index . ' must be {nodeRelId} of a table or view of this application.');

@@ -57,7 +57,28 @@ class PageTest extends DatabaseTestCase {
 			'icon' => 'star',
 			'description' => 'Open tasks by team',
 			'version' => 0,
+			'nodeRelId' => null,
 		], $this->load($page->getId())->jsonSerialize());
+	}
+
+	public function testADetailPageKeepsItsTableUntilTheNodeIsCleared(): void {
+		$page = new Page();
+		$page->setContextId(self::CONTEXT);
+		$page->setPageType(Page::TYPE_DETAIL);
+		$page->setSlug('case');
+		$page->setTitle('Case');
+		$page->setNodeRelId(41);
+		$page = $this->mapper->insert($page);
+
+		$this->assertSame(41, $this->load($page->getId())->getNodeRelId());
+		$this->assertTrue($this->mapper->hasDetailPageForNodeRel(self::CONTEXT, 41));
+		$this->assertFalse($this->mapper->hasDetailPageForNodeRel(self::OTHER_CONTEXT, 41));
+
+		$this->mapper->clearNodeRelIds([41, 42]);
+
+		$this->assertNull($this->load($page->getId())->getNodeRelId());
+		$this->assertFalse($this->mapper->hasDetailPageForNodeRel(self::CONTEXT, 41));
+		$this->assertSame('detail', $this->load($page->getId())->getPageType());
 	}
 
 	public function testAPageWithoutAGivenNameIsNamedByItsId(): void {

@@ -13,6 +13,9 @@ export const PAGE_TYPE_GRID = 'grid'
 /** The page type of the start page of an application. */
 export const PAGE_TYPE_START = 'startpage'
 
+/** A page that shows one row of the table it is bound to. */
+export const PAGE_TYPE_DETAIL = 'detail'
+
 /** Names of this form are kept for the names the server gives pages itself. */
 export const PAGE_SLUG_RESERVED = /^page_\d+$/
 
@@ -286,6 +289,24 @@ export function applicationNodeOptions(nodes, tables, views) {
 }
 
 /**
+ * The tables of the application a detail page can be bound to. Views are left out: a detail
+ * page shows one row, and a row belongs to a table.
+ *
+ * @param {object} nodes the nodes of the application by relation id
+ * @param {Array} tables tables known to the store
+ * @return {Array<{id: number, label: string}>} one option per table, by relation id
+ */
+export function applicationTableOptions(nodes, tables) {
+	return Object.values(nodes ?? {}).flatMap(node => {
+		const target = nodeTarget(node)
+		if (target?.type !== 'table') {
+			return []
+		}
+		return [{ id: parseInt(node.id), label: targetTitle(target, tables, []) || '#' + target.id }]
+	})
+}
+
+/**
  * The widgets of a grid as the API saves them. A saved widget keeps its id and names the
  * node relation it shows, or null. The source never depends on the loaded widget types,
  * so a save without them keeps the tables of data widgets.
@@ -440,7 +461,7 @@ export function contextPages(context) {
 	const pages = Object.values(context?.pages ?? {})
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
-		...pages.filter(page => page.page_type === PAGE_TYPE_GRID).sort((a, b) => a.id - b.id),
+		...pages.filter(page => page.page_type === PAGE_TYPE_GRID || page.page_type === PAGE_TYPE_DETAIL).sort((a, b) => a.id - b.id),
 	]
 }
 
@@ -450,6 +471,106 @@ export function contextPages(context) {
  */
 export function isStartPage(page) {
 	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_START
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it shows one row of the table it is bound to
+ */
+export function isDetailPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_DETAIL
+}
+
+/**
+ * The row a detail page shows.
+ *
+ * @param {object} page the detail page, as the API returns it
+ * @param {object} nodes the nodes of the application by relation id, as in context.nodes
+ * @param {string|number|undefined} rowId the row id in the route
+ * @return {{tableId: number, rowId: number}|null} the row, or null when the page is no detail
+ * page, has no table bound or the route names no row
+ */
+export function detailRowTarget(page, nodes, rowId) {
+	const target = isDetailPage(page) ? nodeTarget(page.nodeRelId ? nodes?.[page.nodeRelId] : null) : null
+	const id = parseInt(rowId)
+	if (target?.type !== 'table' || !(id > 0)) {
+		return null
+	}
+	return { tableId: target.id, rowId: id }
+}
+
+/**
+ * The detail page of an application that shows rows of a table.
+ *
+ * @param {object} context the application, with its pages and nodes
+ * @param {number} tableId the table
+ * @return {object|null} the first detail page bound to that table, as listed in the application
+ */
+export function detailPageForTable(context, tableId) {
+	return contextPages(context).find(page => {
+		if (!isDetailPage(page) || !page.node_rel_id) {
+			return false
+		}
+		const target = nodeTarget(context.nodes?.[page.node_rel_id])
+		return target?.type === 'table' && target.id === tableId
+	}) ?? null
+}
+
+/**
+ * The title of a row: the value of the column the table shows as a card title, or else of
+ * its first one-line text column, or else of its first text column. A row without one is
+ * called by its id.
+ *
+ * @param {object} row the row as api/2 returns it, with data as a list of {columnId, value}
+ * @param {Array} columns the columns of its table, as parsed column objects or as the API returns them
+ * @param {number|null|undefined} titleColumnId the column the table shows as a card title
+ * @return {string} the title
+ */
+export function rowTitle(row, columns, titleColumnId) {
+	const isText = column => String(column?.type ?? '').startsWith('text')
+	const isTextLine = column => column?.type === 'text-line' || (column?.type === 'text' && column?.subtype === 'line')
+	const column = (columns ?? []).find(column => column.id === titleColumnId)
+		?? (columns ?? []).find(isTextLine)
+		?? (columns ?? []).find(isText)
+		?? null
+	const cell = column ? (row?.data ?? []).find(cell => cell?.columnId === column.id) : null
+	const value = cell && cell.value !== null && cell.value !== undefined && cell.value !== ''
+		? String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
+		: ''
+	return value.trim() || t('tables', 'Row {id}', { id: row?.id })
+}
+
+/**
+ * The fields of a row as label and value, in the order of the columns.
+ *
+ * @param {object|null} row the row as api/2 returns it, with data as a list of {columnId, value}
+ * @param {Array} columns the columns of its table
+ * @return {Array<{key: string, label: string, value: string}>} one item per column
+ */
+export function rowFields(row, columns) {
+	const cells = new Map((row?.data ?? []).map(cell => [cell?.columnId, cell]))
+	return (columns ?? []).filter(column => column.id > 0).map(column => {
+		const cell = cells.get(column.id)
+		const empty = !cell || cell.value === null || cell.value === undefined || cell.value === ''
+		const value = empty ? '' : String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
+		return { key: 'column-' + column.id, label: column.title, value }
+	})
+}
+
+/**
+ * Who made a row and when, and who changed it last and when.
+ *
+ * @param {object|null} row the row as api/2 returns it
+ * @return {Array<{key: string, label: string, value: string}>} the metadata items
+ */
+export function rowMetadata(row) {
+	return [
+		{ key: 'id', label: t('tables', 'ID'), value: row?.id ? String(row.id) : '' },
+		{ key: 'createdBy', label: t('tables', 'Created by'), value: row?.createdBy ?? '' },
+		{ key: 'createdAt', label: t('tables', 'Created at'), value: row?.createdAt ?? '' },
+		{ key: 'lastEditBy', label: t('tables', 'Last edited by'), value: row?.lastEditBy ?? '' },
+		{ key: 'lastEditAt', label: t('tables', 'Last edited at'), value: row?.lastEditAt ?? '' },
+	]
 }
 
 /**
