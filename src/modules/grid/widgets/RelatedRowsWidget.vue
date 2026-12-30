@@ -30,8 +30,9 @@
 					:name="item.title"
 					:details="item.subtitle"
 					:force-display-actions="canEdit"
+					:to="item.link"
 					data-cy="relatedRow"
-					@click="open(item.row)">
+					@click="item.link ? null : open(item.row)">
 					<template v-if="canEdit" #actions>
 						<NcActionButton :disabled="writing" data-cy="relatedRowRemove" @click="remove(item.row)">
 							<template #icon>
@@ -79,6 +80,10 @@ export default {
 	name: 'RelatedRowsWidget',
 	components: { LinkOff, NcActionButton, NcButton, NcEmptyContent, NcListItem, NcSelect },
 	mixins: [permissionsMixin],
+	inject: {
+		// The detail page route of a row, or null when the application has none for its table
+		tablesRowLink: { default: () => () => null },
+	},
 	props: {
 		target: {
 			type: Object,
@@ -237,7 +242,20 @@ export default {
 		},
 		itemOf(row) {
 			const columns = this.columns.filter(column => column.type !== 'relation')
-			return { id: row.id, row, ...cardOf(row, columns, { titleField: this.settings.titleField }) }
+			return { id: row.id, row, link: this.rowLink(row), ...cardOf(row, columns, { titleField: this.settings.titleField }) }
+		},
+		/**
+		 * The detail page of the row's own table in this application, so a related row opens
+		 * where its fields are shown and not on the page of the open row.
+		 *
+		 * @param {object} row a listed row
+		 * @return {object|null} the route, or null when the application has no detail page for it
+		 */
+		rowLink(row) {
+			if (row.tableId) {
+				return this.tablesRowLink({ isView: false, elementId: row.tableId, rowId: row.id })
+			}
+			return this.tablesRowLink({ isView: this.target.type === 'view', elementId: this.target.id, rowId: row.id })
 		},
 		search: debounce(async function(text) {
 			if (!this.canEdit) {
