@@ -18,6 +18,7 @@ use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\View;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -908,5 +909,14 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowService->expects($this->never())->method('findInNode');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->showContextRow('crm', 'clients', 7)->getStatus());
+	}
+
+	public function testAnOutdatedUpdateIsAConflict(): void {
+		$this->rowService->method('updateSet')->willThrowException(new ConflictError('The row was changed after it was read.'));
+
+		$response = $this->controller->updateRow('tables', 3, 7, ['@self' => ['updatedAt' => '2000-01-01T00:00:00Z'], 'age' => 31], 'object');
+
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertSame(['message' => 'The row was changed after it was read.'], $response->getData());
 	}
 }

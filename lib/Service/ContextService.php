@@ -720,10 +720,7 @@ class ContextService {
 	 * @throws Exception
 	 */
 	public function resolveNode(string $contextSlug, string $nodeSlug, string $userId): ContextNodeRelation {
-		$contextId = $this->contextMapper->findIdBySlug($contextSlug, $userId);
-		if ($contextId === null) {
-			throw new NotFoundError('No application with the slug ' . $contextSlug . ' found.');
-		}
+		$contextId = $this->findIdBySlug($contextSlug, $userId);
 
 		try {
 			$nodeRelation = $this->contextNodeRelMapper->findByContextAndSlug($contextId, $nodeSlug);
@@ -734,6 +731,28 @@ class ContextService {
 			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.');
 		}
 		return $nodeRelation;
+	}
+
+	/**
+	 * The application with the slug among those the user can access, with its nodes.
+	 *
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function findBySlug(string $contextSlug, string $userId): Context {
+		return $this->contextMapper->findById($this->findIdBySlug($contextSlug, $userId), $userId);
+	}
+
+	/**
+	 * @throws NotFoundError when the user cannot access an application with the slug
+	 * @throws Exception
+	 */
+	private function findIdBySlug(string $contextSlug, string $userId): int {
+		$contextId = $this->contextMapper->findIdBySlug($contextSlug, $userId);
+		if ($contextId === null) {
+			throw new NotFoundError('No application with the slug ' . $contextSlug . ' found.');
+		}
+		return $contextId;
 	}
 
 	public function addNodeRelToPage(ContextNodeRelation $nodeRel, ?int $order = null, ?int $pageId = null): PageContent {
