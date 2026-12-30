@@ -355,7 +355,7 @@ class GridWidgetTypesTest extends TestCase {
 		$widget = $this->types->readWidget(0, ['type' => 'text', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'style' => ['background' => 'primary', 'border' => null]]);
 
 		$this->assertSame(['background' => 'primary', 'border' => null], $widget->style?->jsonSerialize());
-		$this->assertSame($widget->style, $widget->withId(4)->withNodeRelId(null)->withParent(0, 'tab-1')->style);
+		$this->assertSame($widget->style, $widget->withId(4)->withNodeRelId(null)->withParent(0, 'tab-1')->withSettings(['text' => 'Hello'])->style);
 	}
 
 	public function testAWidgetWithoutColoursHasNoStyle(): void {
