@@ -81,7 +81,7 @@ import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
 import FormPage from '../modules/form/FormPage.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { PAGE_TYPE_FORM, contextPages, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
+import { PAGE_TYPE_FORM, contextPages, detailPageForTable, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
 import { useDataStore } from '../store/data.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
@@ -352,10 +352,7 @@ export default {
 		 * @param {{tableId: number, rowId: number}} created the table and id of the new row
 		 */
 		openCreatedRow({ tableId, rowId }) {
-			const nodes = this.activeContext?.nodes ?? {}
-			const detailPage = contextPages(this.activeContext).find(page => isDetailPage(page)
-				&& parseInt(nodes[page.nodeRelId]?.node_type) === NODE_TYPE_TABLE
-				&& parseInt(nodes[page.nodeRelId]?.node_id) === tableId)
+			const detailPage = detailPageForTable(this.activeContext, tableId)
 			if (detailPage) {
 				this.$router.push({ name: 'contextPageRow', params: { contextId: this.activeContextId, pageId: detailPage.id, rowId } })
 			} else {
