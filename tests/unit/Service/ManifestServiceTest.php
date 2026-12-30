@@ -205,6 +205,36 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame(['page' => 'client_report'], $manifest['menu'][3]['target']);
 	}
 
+	public function testStoredSlugsOfTheApplicationAndItsTablesAreKept(): void {
+		$this->context->setSlug('crm');
+		$this->context->setNodes([
+			10 => ['id' => 10, 'node_id' => 100, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 31, 'slug' => 'client_projects'],
+			11 => ['id' => 11, 'node_id' => 200, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1, 'slug' => 'view_200'],
+			12 => ['id' => 12, 'node_id' => 101, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1, 'slug' => 'clients'],
+		]);
+
+		$manifest = $this->service->export(1, self::OWNER);
+
+		$this->assertSame('crm', $manifest['application']['slug']);
+		$this->assertSame(['client_projects'], array_column($manifest['tables'], 'slug'));
+		$this->assertSame([['slug' => 'clients', 'title' => 'Clients & contacts']], $manifest['dependencies']);
+		$this->assertSame(['type' => 'table', 'target' => ['table' => 'clients'], 'labelColumn' => 'company'], $manifest['tables'][0]['columns'][1]['relation']);
+	}
+
+	public function testAutomaticStoredSlugsAreReplacedByDerivedOnes(): void {
+		$this->context->setSlug('application_1');
+		$this->context->setNodes([
+			10 => ['id' => 10, 'node_id' => 100, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 31, 'slug' => 'table_100'],
+			12 => ['id' => 12, 'node_id' => 101, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1, 'slug' => 'projects'],
+		]);
+
+		$manifest = $this->service->export(1, self::OWNER);
+
+		$this->assertSame('projects-crm', $manifest['application']['slug']);
+		$this->assertSame(['projects-2'], array_column($manifest['tables'], 'slug'));
+		$this->assertSame('projects', $manifest['dependencies'][0]['slug']);
+	}
+
 	public function testSlugsAreUniqueAndStartWithALetter(): void {
 		$this->assertSame(
 			['a' => 'projects', 'b' => 'projects-2', 'c' => 'table-2026', 'd' => 'table', 'e' => 'cafe-creme'],
