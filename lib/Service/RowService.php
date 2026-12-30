@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\Row2Mapper;
+use OCA\Tables\Db\RowCellFile;
 use OCA\Tables\Db\RowSleeve;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
@@ -787,6 +788,12 @@ class RowService extends SuperService {
 			}
 
 			$column = $this->getColumnFromColumnsArray($columnId, $columns);
+
+			// a file cell given back as it reads for a user who may not open the file keeps
+			// what is stored
+			if ($column?->getType() === Column::TYPE_FILE && RowCellFile::isNoAccess($entry['value'])) {
+				continue;
+			}
 
 			if ($column) {
 				try {

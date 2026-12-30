@@ -1686,7 +1686,7 @@ class Row2Mapper {
 	/**
 	 * Gives the file cells of the returned row object the shape a read gives them,
 	 * {id, name, mimetype}, instead of the stored node id, so a client shows the file name
-	 * right after the write. A file the user cannot read stays null, as on a read.
+	 * right after the write. A file the user cannot read reads as {accessible: false}, as on a read.
 	 *
 	 * @throws InternalError
 	 */

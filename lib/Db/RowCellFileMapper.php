@@ -18,7 +18,7 @@ use OCP\IUserSession;
  * Cells of file columns. The cell stores the node id only; name and mime type are read from
  * Files, and only for a user who may read the node.
  *
- * @template-extends RowCellMapperSuper<RowCellFile, int|null, array{id: int, name: string, mimetype: string}|null>
+ * @template-extends RowCellMapperSuper<RowCellFile, int|null, array{id: int, name: string, mimetype: string}|array{accessible: false}|null>
  */
 class RowCellFileMapper extends RowCellMapperSuper {
 	use RowCellBulkFetchTrait;
@@ -34,10 +34,11 @@ class RowCellFileMapper extends RowCellMapperSuper {
 	}
 
 	/**
-	 * The file with its name and mime type, or null when the current user may not read it or
-	 * it no longer exists: neither the name nor the id is given away.
+	 * The file with its name and mime type; {accessible: false} when the current user may not
+	 * read it or it no longer exists, so neither the name nor the id is given away; null for
+	 * an empty cell.
 	 *
-	 * @return array{id: int, name: string, mimetype: string}|null
+	 * @return array{id: int, name: string, mimetype: string}|array{accessible: false}|null
 	 */
 	public function formatRowData(Column $column, array $row): ?array {
 		if ($row['value'] === null || $row['value'] === '') {
@@ -46,11 +47,11 @@ class RowCellFileMapper extends RowCellMapperSuper {
 		$nodeId = (int)$row['value'];
 		$user = $this->userSession->getUser();
 		if ($user === null) {
-			return null;
+			return RowCellFile::NO_ACCESS;
 		}
 		$node = $this->rootFolder->getUserFolder($user->getUID())->getFirstNodeById($nodeId);
 		if ($node === null || !$node->isReadable()) {
-			return null;
+			return RowCellFile::NO_ACCESS;
 		}
 		return ['id' => $nodeId, 'name' => $node->getName(), 'mimetype' => $node->getMimetype()];
 	}
