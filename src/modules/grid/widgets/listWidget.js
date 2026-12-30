@@ -6,6 +6,7 @@
 import axios from '@nextcloud/axios'
 import { emit } from '@nextcloud/event-bus'
 import { generateOcsUrl, generateUrl } from '@nextcloud/router'
+import { translate as t } from '@nextcloud/l10n'
 import { useTablesStore } from '../../../store/store.js'
 import { parseCol } from '../../../shared/components/ncTable/mixins/columnParser.js'
 import { defaultColumns, defaultTitleColumn } from './titleColumn.js'
@@ -86,6 +87,9 @@ export function cellText(row, column) {
 		}
 		const option = (column.selectionOptions ?? []).find(candidate => String(candidate.id) === String(item))
 		return option ? option.label : String(item)
+	}
+	if (column.type === 'file') {
+		return value.accessible === false ? t('tables', 'No access') : (value.name ?? '')
 	}
 	if (column.type === 'selection' && column.subtype === 'check') {
 		return value === 'true' || value === true ? '✓' : ''
