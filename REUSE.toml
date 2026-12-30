@@ -130,3 +130,9 @@ path = ["cypress/styleguide/assets/img/appstore.svg"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2024 Apple Inc."
 SPDX-License-Identifier = "LicenseRef-AppleAppStoreBadge"
+
+[[annotations]]
+path = ["screenshots/proto-3438/form-1280.png", "screenshots/proto-3438/form-360.png"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Nextcloud GmbH and Nextcloud contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
