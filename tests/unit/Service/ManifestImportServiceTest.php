@@ -34,6 +34,7 @@ class ManifestImportServiceTest extends TestCase {
 	private \OCA\Tables\Service\RowService&MockObject $rowService;
 	private \OCA\Tables\Db\RowSleeveMapper&MockObject $rowSleeveMapper;
 	private \OCA\Tables\Service\PermissionsService&MockObject $permissionsService;
+	private \OCA\Tables\RowAudit\RowAuditScope $rowAuditScope;
 	private const FIXTURE = __DIR__ . '/../res/manifest/example-application.json';
 
 	private ManifestService&MockObject $manifestService;
@@ -64,8 +65,9 @@ class ManifestImportServiceTest extends TestCase {
 		$this->rowService = $this->createMock(\OCA\Tables\Service\RowService::class);
 		$this->rowSleeveMapper = $this->createMock(\OCA\Tables\Db\RowSleeveMapper::class);
 		$this->permissionsService = $this->createMock(\OCA\Tables\Service\PermissionsService::class);
+		$this->rowAuditScope = new \OCA\Tables\RowAudit\RowAuditScope();
 		$this->permissionsService->method('canCreateRowsById')->willReturnCallback(static fn (int $type, int $id, string $userId): bool => $userId !== 'reader');
-		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService);
+		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope);
 	}
 
 	public function testImportingTheSameManifestKeepsEverything(): void {
@@ -124,7 +126,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willThrowException(new PermissionError('no'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope);
 		$this->tableService->expects($this->never())->method('create');
 
 		foreach (['preview', 'import'] as $method) {
@@ -446,7 +448,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->with(9, 'alice')->willThrowException(new \RuntimeException('boom'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope);
 		$this->contextService->expects($this->once())->method('delete')->with(9, 'alice');
 
 		$this->expectException(\RuntimeException::class);
@@ -478,7 +480,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willReturn(['manifest' => $current, 'ids' => self::IDS]);
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope);
 		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
 
 		$this->assertSame([['table' => 'projects', 'column' => 'open_link', 'target' => 'projects/open_projects']], $service->preview(1, $incoming, 'alice', true)['breaks']);
@@ -530,6 +532,7 @@ class ManifestImportServiceTest extends TestCase {
 		$updates = [];
 		$this->rowService->method('updateSet')->willReturnCallback(function (int $id, ?int $viewId, \OCA\Tables\Model\RowObjectInput $input, string $userId, ?int $tableId) use (&$updates) {
 			$updates[$id] = [$input->values, $tableId];
+			$this->assertTrue($this->rowAuditScope->isCreation(), 'the first values of an inserted row are recorded as its creation');
 			return new \OCA\Tables\Db\Row2();
 		});
 

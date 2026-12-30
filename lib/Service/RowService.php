@@ -22,6 +22,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Event\RowAddedEvent;
 use OCA\Tables\Event\RowDeletedEvent;
@@ -1208,6 +1209,7 @@ class RowService extends SuperService {
 	 * @throws InternalError
 	 * @throws NotFoundError
 	 * @throws PermissionError
+	 * @throws RowLockedError when another user holds a lock on the row
 	 * @noinspection DuplicatedCode
 	 */
 	public function delete(int $id, ?int $viewId, string $userId, ?int $tableId = null): Row2 {
@@ -1255,6 +1257,13 @@ class RowService extends SuperService {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 				throw new PermissionError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
+		}
+
+		try {
+			$this->rowLockService->assertNotLockedByOther($id, $userId);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
 
 		try {
