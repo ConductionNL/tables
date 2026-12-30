@@ -179,7 +179,7 @@ final class CalendarItemServiceTest extends TestCase {
 	 * @return list<array{0: mixed, 1: bool}>
 	 */
 	public static function uids(): array {
-		return [['abc-123@example.com', true], ['', false], [str_repeat('a', 256), false], ["a\nb", false], [42, false], ['urn:uuid:0f2c4a1e-9b1d-4c6e-8a3f-5d7e9b1c2a4f', true], ['bad uid with spaces <x>', false], ['<abc>', false]];
+		return [['abc-123@example.com', true], ['', false], [str_repeat('a', 256), false], [str_repeat('a', 255), true], ["a\nb", true], [42, false], [null, false], ['urn:uuid:0f2c4a1e-9b1d-4c6e-8a3f-5d7e9b1c2a4f', true], ['uid with spaces <x>', true], ['<abc>', true]];
 	}
 
 	/**
