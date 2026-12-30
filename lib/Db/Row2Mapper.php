@@ -1613,6 +1613,7 @@ class Row2Mapper {
 		$this->addUsergroupDisplayNames($row, $row->getData());
 
 		$this->presentTagCells($row);
+		$this->presentFileCells($row);
 		return $row;
 	}
 
@@ -1652,6 +1653,7 @@ class Row2Mapper {
 		$this->addUsergroupDisplayNames($row, $changedCells);
 
 		$this->presentTagCells($row);
+		$this->presentFileCells($row);
 		return $row;
 	}
 
@@ -1676,6 +1678,30 @@ class Row2Mapper {
 				static fn (int $tagId): mixed => $cellMapper->formatRowData($column, ['value' => $tagId]),
 				RowCellTag::idsOf($cell['value']) ?? [],
 			), static fn (mixed $tag): bool => $tag !== null)));
+		}
+	}
+
+	/**
+	 * Gives the file cells of the returned row object the shape a read gives them,
+	 * {id, name, mimetype}, instead of the stored node id, so a client shows the file name
+	 * right after the write. A file the user cannot read stays null, as on a read.
+	 *
+	 * @throws InternalError
+	 */
+	private function presentFileCells(Row2 $row): void {
+		foreach ($row->getData() as $cell) {
+			try {
+				$column = $this->columnMapper->find($cell['columnId']);
+			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
+				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
+			}
+			if ($column->getType() !== Column::TYPE_FILE) {
+				continue;
+			}
+			$nodeId = RowCellFile::idOf($cell['value']);
+			$row->presentCellValue($column->getId(), is_int($nodeId)
+				? $this->getCellMapper($column)->formatRowData($column, ['value' => $nodeId])
+				: null);
 		}
 	}
 
