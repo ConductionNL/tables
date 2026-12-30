@@ -19,3 +19,5 @@ The "Could not fetch tables" toasts come from scoped vendor classes this sandbox
 | --- | --- |
 | `admin-section-1280.png` | Administration settings, "Additional settings", 1280 px: the "Tables applications" section lists Calendar, Contacts, Deck, Maps and Talk, none enabled on this instance, each with "Install and enable" (to the server's app management, filtered on the app). A non-admin user gets 403 on this page. |
 | `admin-section-360.png` | The same section at 360 px: nothing cut off, scrollWidth 360. |
+- `count-badge-1280.png`: the owner of "Projects CRM" at 1280 px. The menu item "All clients" leads to the table Clients and shows its 4 rows as a counter.
+- `count-badge-360.png`: the same at 360 px with the navigation opened; the counter stays next to the item.

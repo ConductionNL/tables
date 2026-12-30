@@ -81,4 +81,33 @@ test.describe('Application shell', () => {
 		await expect(readerPage.locator('[data-cy="application-edit"]')).toHaveCount(0)
 		await readerContext.close()
 	})
+
+	test('a menu item that leads to a table shows its row count', async ({ userPage: { page, user } }) => {
+		const table = await ocsRequest(page.request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'Clients table' } })
+		const tableId = (await table.json()).id
+		const column = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
+			data: { title: 'Name', type: 'text', subtype: 'line', mandatory: false },
+		})
+		const columnId = (await column.json()).id
+		for (const name of ['Acme', 'Globex', 'Initech']) {
+			await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows`, data: { data: { [columnId]: name } } })
+		}
+		const created = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `${API}?format=json`,
+			data: { name: 'Projects CRM', iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
+		})
+		const application = (await created.json()).ocs.data
+		// The listing of one application keys its nodes by relation id
+		const read = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/${application.id}?format=json` })
+		const nodeRelId = Number(Object.keys((await read.json()).ocs.data.nodes)[0])
+		await ocsRequest(page.request, user, { method: 'POST', url: `${API}/${application.id}/menu?format=json`, data: { title: 'All clients', target: { nodeRelId } } })
+
+		await openStandalone(page, application.id)
+		const menu = page.getByRole('navigation', { name: 'Application menu' })
+		await expect(menu.locator('[data-cy^="application-menu-count-"]')).toHaveText('3')
+	})
 })
+
