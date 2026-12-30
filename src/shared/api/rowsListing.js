@@ -40,24 +40,53 @@ export function sortParameter(sorting) {
 }
 
 /**
+ * The id of the option a filter value names on a selection column, as a string.
+ *
+ * @param {Array} columns The columns of the table
+ * @param {number} columnId The filtered column
+ * @param {string} value The filter value: an option label or @selection-id-<id>
+ * @return {string|null} The option id, or null when the column is no selection column or no option matches
+ */
+function selectionOptionId(columns, columnId, value) {
+	const column = (columns ?? []).find(c => c.id === columnId)
+	if (column?.type !== 'selection' || column.subtype === 'check') {
+		return null
+	}
+	const marked = /^@selection-id-(\d+)$/.exec(value)
+	if (marked) {
+		return marked[1]
+	}
+	const option = (column.selectionOptions ?? []).find(o => o.label === value)
+	return option ? String(option.id) : null
+}
+
+/**
  * The filter parameter of the rows listing for the filters chosen in the table's column menu.
  *
  * A filter becomes filter[field][operator]=value. Filters the listing cannot express are left
  * out: a list of values, a magic value such as @my-name, and a second filter with the same
  * field and operator; the table still applies those to the rows of the page.
  *
+ * A selection column is filtered by the id of an option: a label the user typed or picked
+ * is replaced by the id of the option with that label, and @selection-id-7 by 7.
+ *
  * @param {Array<{columnId: number, operator: {id: string}, value: string|Array}>} filters Filters as the view setting holds them
+ * @param {Array<{id: number, type?: string, subtype?: string, selectionOptions?: Array<{id: number, label: string}>}>} [columns] The columns of the table, to find the options of a selection column
  * @return {object|null} The filters by field and operator; null without any the listing takes
  */
-export function filterParameter(filters) {
+export function filterParameter(filters, columns = []) {
 	const filter = {}
 	for (const rule of filters ?? []) {
 		const operator = rule?.operator?.id
 		if (rule?.columnId === null || rule?.columnId === undefined || !operator) {
 			continue
 		}
-		const value = rule.value ?? ''
-		if (typeof value !== 'string' || value.startsWith('@')) {
+		const rawValue = rule.value ?? ''
+		if (typeof rawValue !== 'string') {
+			continue
+		}
+		const value = selectionOptionId(columns, rule.columnId, rawValue) ?? rawValue
+		if (value.startsWith('@')) {
 			continue
 		}
 		const field = META_SORT_FIELDS[rule.columnId] ?? String(rule.columnId)
@@ -82,9 +111,10 @@ export function filterParameter(filters) {
  * @param {Array} [request.sorting] Sort rules chosen in the widget
  * @param {string} [request.search] Words to look for
  * @param {Array} [request.filters] Filters chosen in the table's column menu
+ * @param {Array} [request.columns] The columns of the table, for the options of selection filters
  * @return {object} The query parameters
  */
-export function rowsListingParams({ page = 1, limit = DEFAULT_PAGE_SIZE, sorting = null, search = '', filters = null }) {
+export function rowsListingParams({ page = 1, limit = DEFAULT_PAGE_SIZE, sorting = null, search = '', filters = null, columns = [] }) {
 	const params = { page, limit }
 	const sort = sortParameter(sorting)
 	if (sort !== null) {
@@ -93,7 +123,7 @@ export function rowsListingParams({ page = 1, limit = DEFAULT_PAGE_SIZE, sorting
 	if (search && search.trim() !== '') {
 		params.search = search.trim()
 	}
-	const filter = filterParameter(filters)
+	const filter = filterParameter(filters, columns)
 	if (filter !== null) {
 		params.filter = filter
 	}
