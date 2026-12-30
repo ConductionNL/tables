@@ -4,7 +4,7 @@
  */
 import axios from '@nextcloud/axios'
 import { emit } from '@nextcloud/event-bus'
-import { generateUrl } from '@nextcloud/router'
+import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 import { useTablesStore } from '../../../store/store.js'
 import { parseCol } from '../../../shared/components/ncTable/mixins/columnParser.js'
 
@@ -212,6 +212,115 @@ export function areaFilter(area, latitudeField, longitudeField) {
 		filter[longitudeField] = { 'is-greater-than-or-equal': String(area.west), 'is-lower-than-or-equal': String(area.east) }
 	}
 	return filter
+}
+
+/**
+ * The rows listing filter for the rows whose relation column points at a row.
+ *
+ * @param {string} relationField the relation column, by technical name or id
+ * @param {number} rowId the row they point at
+ * @return {object} filter[field][is-equal]=rowId
+ */
+export function relatedFilter(relationField, rowId) {
+	return { [relationField]: { 'is-equal': String(rowId) } }
+}
+
+/**
+ * The relation column a widget names, by technical name or id.
+ *
+ * @param {Array} columns the columns of the source
+ * @param {string} relationField technical name or id of the relation column
+ * @return {object|null} the relation column, null when the source has none by that name
+ */
+export function relationColumnOf(columns, relationField) {
+	const column = chosenColumns(columns, relationField, 0)[0] ?? null
+	return column?.type === 'relation' ? column : null
+}
+
+/**
+ * @param {number} rowId the row
+ * @return {Promise<{id: number, tableId: number, data: Array}>} the row, when the viewer may read it
+ */
+export async function fetchRow(rowId) {
+	const response = await axios.get(generateUrl('/apps/tables/api/1/rows/' + rowId))
+	return response.data
+}
+
+/**
+ * The ids of the rows a relation cell points at. A cell holds one row id, a row object with
+ * an id, or a list of either.
+ *
+ * @param {{data: Array<{columnId: number, value: (number|string|object|Array|null)}>}} row the row that holds the cell
+ * @param {{id: number}} column the relation column
+ * @return {Array<number>} the row ids, without duplicates
+ */
+export function relationTargetsOf(row, column) {
+	const value = (row.data ?? []).find(cell => cell.columnId === column.id)?.value
+	const values = Array.isArray(value) ? value : [value]
+	const ids = values
+		.map(item => Number(item && typeof item === 'object' ? item.id : item))
+		.filter(id => Number.isInteger(id) && id > 0)
+	return [...new Set(ids)]
+}
+
+/**
+ * Whether a relation column holds a list of targets instead of one.
+ *
+ * @param {{customSettings: (object|string|null)}} column the relation column
+ * @return {boolean} true for a relation with several targets
+ */
+export function isMultiRelation(column) {
+	let settings = column.customSettings ?? {}
+	if (typeof settings === 'string') {
+		try {
+			settings = JSON.parse(settings) ?? {}
+		} catch (e) {
+			settings = {}
+		}
+	}
+	return settings.relationMultipleItems === true
+}
+
+/**
+ * The value a relation cell gets when one target is added to it or removed from it. A
+ * relation with several targets keeps its other targets; one with a single target is
+ * replaced, or cleared when its target is removed.
+ *
+ * @param {Array<number>} targets the row ids the cell points at now
+ * @param {boolean} multiple whether the column holds several targets
+ * @param {{add: (number|undefined), remove: (number|undefined)}} change the target to add or to remove
+ * @return {Array<number>|number|null} the new cell value
+ */
+export function relationValueAfter(targets, multiple, { add, remove }) {
+	if (!multiple) {
+		if (add !== undefined) {
+			return add
+		}
+		return targets.length === 1 && targets[0] === remove ? null : (targets[0] ?? null)
+	}
+	const next = targets.filter(id => id !== remove)
+	if (add !== undefined && !next.includes(add)) {
+		next.push(add)
+	}
+	return next
+}
+
+/**
+ * Add a target to the relation cell of a row, or remove one, through the ordinary row update
+ * of the table that holds the relation column, which needs the right to update its rows. The
+ * cell is read first, so the other targets of a relation with several are kept.
+ *
+ * @param {{id: number, tableId: number, customSettings: (object|string|null)}} column the relation column
+ * @param {number} rowId the row whose cell is written
+ * @param {{add: (number|undefined), remove: (number|undefined)}} change the target to add or to remove
+ * @return {Promise<object>} the updated row
+ */
+export async function writeRelation(column, rowId, change) {
+	const row = await fetchRow(rowId)
+	const value = relationValueAfter(relationTargetsOf(row, column), isMultiRelation(column), change)
+	const url = generateOcsUrl(`/apps/tables/api/2/tables/${column.tableId}/rows/${rowId}`)
+	const response = await axios.put(url, { data: { [column.id]: value } })
+	return response.data.ocs.data
 }
 
 const GEOJSON_TYPES = ['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon', 'GeometryCollection', 'Feature', 'FeatureCollection']

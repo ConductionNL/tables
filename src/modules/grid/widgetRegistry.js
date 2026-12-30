@@ -10,6 +10,7 @@ import TabsWidget from './widgets/TabsWidget.vue'
 import ObjectTableWidget from './widgets/ObjectTableWidget.vue'
 import CardGridWidget from './widgets/CardGridWidget.vue'
 import MapWidget from './widgets/MapWidget.vue'
+import RelatedRowsWidget from './widgets/RelatedRowsWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -19,6 +20,7 @@ export const WIDGET_TYPE_TABS = 'tabs'
 export const WIDGET_TYPE_OBJECT_TABLE = 'objecttable'
 export const WIDGET_TYPE_CARD_GRID = 'cardgrid'
 export const WIDGET_TYPE_MAP = 'map'
+export const WIDGET_TYPE_RELATED_ROWS = 'relatedrows'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -34,6 +36,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_OBJECT_TABLE]: ObjectTableWidget,
 	[WIDGET_TYPE_CARD_GRID]: CardGridWidget,
 	[WIDGET_TYPE_MAP]: MapWidget,
+	[WIDGET_TYPE_RELATED_ROWS]: RelatedRowsWidget,
 }
 
 /**
