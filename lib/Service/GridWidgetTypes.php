@@ -123,6 +123,7 @@ class GridWidgetTypes {
 					'part' => ['type' => 'enum', 'title' => $this->l10n->t('Shows'), 'default' => 'fields', 'options' => [
 						['value' => 'fields', 'label' => $this->l10n->t('Fields')],
 						['value' => 'metadata', 'label' => $this->l10n->t('Metadata')],
+						['value' => 'tags', 'label' => $this->l10n->t('Tags')],
 					]],
 				],
 			],

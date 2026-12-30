@@ -11,6 +11,10 @@
 		<p v-else-if="!row" class="row-widget__empty">
 			{{ t('tables', 'This row could not be found') }}
 		</p>
+		<RowTagsCard v-else-if="settings.part === 'tags'"
+			:table-id="target.tableId"
+			:row-id="target.rowId"
+			:editable="canEditRow" />
 		<dl v-else class="row-widget__list">
 			<div v-for="item in items" :key="item.key" class="row-widget__item">
 				<dt>{{ item.label }}</dt>
@@ -24,16 +28,21 @@
 import { NcLoadingIcon } from '@nextcloud/vue'
 import { mapActions, mapState } from 'pinia'
 import { useDataStore } from '../../../store/data.js'
+import { useTablesStore } from '../../../store/store.js'
+import permissionsMixin from '../../../shared/components/ncTable/mixins/permissionsMixin.js'
+import RowTagsCard from './RowTagsCard.vue'
 import { rowFields, rowMetadata } from '../gridLayout.js'
 
 /**
- * Shows the fields or the metadata of the row a detail page is open on.
+ * Shows the fields, the metadata or the tags of the row a detail page is open on.
  */
 export default {
 	name: 'RowWidget',
 	components: {
 		NcLoadingIcon,
+		RowTagsCard,
 	},
+	mixins: [permissionsMixin],
 	inject: {
 		gridDetailRow: { default: () => () => null },
 	},
@@ -56,6 +65,11 @@ export default {
 	},
 	computed: {
 		...mapState(useDataStore, ['getColumns']),
+		...mapState(useTablesStore, ['tables']),
+		canEditRow() {
+			const table = this.tables.find(table => table.id === this.target?.tableId)
+			return table ? this.canUpdateData(table) : false
+		},
 		target() {
 			return this.gridDetailRow()
 		},
