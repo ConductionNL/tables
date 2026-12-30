@@ -9,8 +9,8 @@ namespace OCA\Tables\Listener;
 
 use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\TableMapper;
-use OCA\Tables\Service\AppTemplateService;
 use OCA\Tables\Service\ApplicationService;
+use OCA\Tables\Service\AppTemplateService;
 use OCA\Tables\Service\TableService;
 use OCP\DB\Exception;
 use OCP\EventDispatcher\Event;

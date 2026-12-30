@@ -491,6 +491,10 @@ class GridWidgetTypesTest extends TestCase {
 		$this->addToAssertionCount(1);
 	}
 
+	public function testTheContainerFrameIsNotASecondBorderField(): void {
+		$this->assertSame('Frame', $this->types->get('container')['settings']['border']['title']);
+	}
+
 	public function testTheContainerHasALineBorderByDefault(): void {
 		$this->assertSame(['border' => 'line'], $this->types->sanitizeSettings('container', []));
 		$this->assertSame(['border' => 'none'], $this->types->sanitizeSettings('container', ['border' => 'none']));
@@ -933,5 +937,27 @@ class GridWidgetTypesTest extends TestCase {
 
 		$this->assertSame([], $this->types->namedFields('related', ['relationField' => 'case']));
 		$this->assertSame([], $this->types->namedFields('relatedrows', $this->types->sanitizeSettings('relatedrows', ['relationField' => 'case'])));
+	}
+
+	public function testWidgetsThatShowAFileAreLeftOutAndTheirTabsRenumbered(): void {
+		$types = $this->getMockBuilder(GridWidgetTypes::class)->disableOriginalConstructor()->onlyMethods(['all'])->getMock();
+		$types->method('all')->willReturn([
+			'image' => ['settings' => ['file' => ['type' => 'file', 'title' => 'Image']]],
+			'tabs' => ['settings' => []],
+			'text' => ['settings' => ['text' => ['type' => 'text', 'title' => 'Text']]],
+		]);
+
+		$kept = $types->withoutFileWidgets([
+			['type' => 'image', 'settings' => ['file' => '12']],
+			['type' => 'tabs', 'settings' => []],
+			['type' => 'text', 'settings' => ['text' => 'a'], 'parentIndex' => 1, 'parentTab' => 'one'],
+			['type' => 'image', 'settings' => ['file' => '']],
+		]);
+
+		$this->assertSame([
+			['type' => 'tabs', 'settings' => []],
+			['type' => 'text', 'settings' => ['text' => 'a'], 'parentIndex' => 0, 'parentTab' => 'one'],
+			['type' => 'image', 'settings' => ['file' => '']],
+		], $kept);
 	}
 }

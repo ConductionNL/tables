@@ -124,16 +124,27 @@ class PublicFormService {
 		$page = $this->formPageOf($share);
 		$tableId = $this->pageService->assertTableNodeOfApplication($page->getContextId(), (int)$page->getNodeRelId());
 
-		$formColumns = array_map(static fn (Column $column): int => $column->getId(), $this->publicColumns($page->getFormConfig()));
+		$formColumns = [];
+		foreach ($this->publicColumns($page->getFormConfig()) as $column) {
+			$formColumns[$column->getId()] = $column;
+		}
 		$rowData = new RowDataInput();
 		foreach ($data as $columnId => $value) {
-			if (!in_array((int)$columnId, $formColumns, true)) {
-				throw new BadRequestError('Column ' . $columnId . ' is not part of this form');
+			$column = $formColumns[(int)$columnId] ?? throw new BadRequestError('Column ' . $columnId . ' is not part of this form');
+			if ($column->getType() === Column::TYPE_NUMBER && !self::isNumberOrEmpty($value)) {
+				throw new BadRequestError('"' . $column->getTitle() . '" needs a number');
 			}
 			$rowData->add((int)$columnId, $value);
 		}
 
 		$this->rowService->create($tableId, null, $rowData);
+	}
+
+	private static function isNumberOrEmpty(mixed $value): bool {
+		if ($value === null || $value === '') {
+			return true;
+		}
+		return (is_int($value) || is_float($value) || is_string($value)) && is_numeric($value) && is_finite((float)$value);
 	}
 
 	/**

@@ -478,13 +478,13 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesContextSettings = array{
  *   contextId: int,
- *   schema: array<string, mixed>,
- *   values: array<string, mixed>,
+ *   schema: array<string, mixed>|\stdClass,
+ *   values: array<string, mixed>|\stdClass,
  * }
  *
  * @psalm-type TablesContextPreferences = array{
  *   contextId: int,
- *   preferences: array<string, mixed>,
+ *   preferences: array<string, mixed>|\stdClass,
  * }
  *
  * @psalm-type TablesSidebarTab = array{

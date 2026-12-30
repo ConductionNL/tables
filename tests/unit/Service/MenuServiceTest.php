@@ -10,9 +10,9 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\AppInfo\Application as AppInfo;
-use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\ApplicationNodeRelationMapper;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;

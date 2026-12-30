@@ -334,7 +334,7 @@ class GridWidgetTypes {
 				'defaultHeight' => 8,
 				'hasSource' => false,
 				'settings' => [
-					'border' => ['type' => 'enum', 'title' => $this->l10n->t('Border'), 'default' => 'line', 'options' => [
+					'border' => ['type' => 'enum', 'title' => $this->l10n->t('Frame'), 'default' => 'line', 'options' => [
 						['value' => 'line', 'label' => $this->l10n->t('Line')],
 						['value' => 'none', 'label' => $this->l10n->t('None')],
 					]],
@@ -588,6 +588,40 @@ class GridWidgetTypes {
 			['value' => '25', 'label' => '25'],
 			['value' => '50', 'label' => '50'],
 		]];
+	}
+
+	/**
+	 * The widgets without those that show a file. A Files node id names a file of the
+	 * instance the manifest came from; here the same id can be another file the importer
+	 * may read, so such a widget is left out, as the import of an application does. The
+	 * tabs widgets the remaining widgets sit in are renumbered.
+	 *
+	 * @param list<array<string, mixed>> $widgets
+	 * @return list<array<string, mixed>>
+	 */
+	public function withoutFileWidgets(array $widgets): array {
+		$types = $this->all();
+		$kept = [];
+		$newIndex = [];
+		foreach ($widgets as $index => $widget) {
+			$settings = $types[$widget['type']]['settings'] ?? [];
+			$showsFile = false;
+			foreach ($settings as $key => $setting) {
+				if (($setting['type'] ?? null) === 'file' && ($widget['settings'][$key] ?? '') !== '') {
+					$showsFile = true;
+				}
+			}
+			if (!$showsFile) {
+				$newIndex[$index] = count($kept);
+				$kept[] = $widget;
+			}
+		}
+		foreach ($kept as &$widget) {
+			if (isset($widget['parentIndex'])) {
+				$widget['parentIndex'] = $newIndex[$widget['parentIndex']] ?? $widget['parentIndex'];
+			}
+		}
+		return $kept;
 	}
 
 	/**

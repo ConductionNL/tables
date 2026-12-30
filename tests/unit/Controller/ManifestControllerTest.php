@@ -13,8 +13,8 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\ManifestController;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
-use OCA\Tables\Service\BuildiqManifestConverter;
 use OCA\Tables\Service\ApplicationArchiveService;
+use OCA\Tables\Service\BuildiqManifestConverter;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -192,6 +192,13 @@ class ManifestControllerTest extends TestCase {
 		}
 		$limit = (new \ReflectionMethod(ManifestController::class, 'importNew'))->getAttributes(\OCP\AppFramework\Http\Attribute\UserRateLimit::class);
 		$this->assertCount(1, $limit);
+	}
+
+	public function testARequestWithoutAManifestIsABadRequestWithAMessage(): void {
+		$response = $this->controller('alice')->preview(1);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertStringContainsString('no manifest', $response->getData()['message']);
 	}
 
 	public function testExportReturnsTheManifest(): void {

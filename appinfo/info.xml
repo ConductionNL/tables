@@ -87,6 +87,7 @@ Have a good time and manage whatever you want.
 	</commands>
 	<settings>
 		<admin>OCA\Tables\Settings\Admin</admin>
+		<admin>OCA\Tables\Settings\SharingAdmin</admin>
 	</settings>
 	<activity>
 		<settings>

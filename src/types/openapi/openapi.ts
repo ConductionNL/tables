@@ -3096,15 +3096,43 @@ export type paths = {
         };
         /**
          * [api v2] List the rows of a table or view of a context, both addressed by slug
-         * @description The user needs read access to the table or view, directly or through a context.
+         * @deprecated
+         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug} (rowocs-index-context-rows-application).
+         *     The user needs read access to the table or view, directly or through a context.
          */
         readonly get: operations["rowocs-index-context-rows"];
         readonly put?: never;
         /**
          * [api v2] Create a row in a table or view of a context, both addressed by slug
-         * @description The user needs create access to the table or view, directly or through a context.
+         * @deprecated
+         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug} (rowocs-create-context-row-application).
+         *     The user needs create access to the table or view, directly or through a context.
          */
         readonly post: operations["rowocs-create-context-row"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * [api v2] List the rows of a table or view of a context, both addressed by slug
+         * @description The user needs read access to the table or view, directly or through a context.
+         */
+        readonly get: operations["rowocs-index-context-rows-application"];
+        readonly put?: never;
+        /**
+         * [api v2] Create a row in a table or view of a context, both addressed by slug
+         * @description The user needs create access to the table or view, directly or through a context.
+         */
+        readonly post: operations["rowocs-create-context-row-application"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -3120,20 +3148,54 @@ export type paths = {
         };
         /**
          * [api v2] Get a row of a table or view of a context, both addressed by slug
-         * @description The user needs read access to the table or view, directly or through a context.
+         * @deprecated
+         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId} (rowocs-show-context-row-application).
+         *     The user needs read access to the table or view, directly or through a context.
          */
         readonly get: operations["rowocs-show-context-row"];
         /**
          * [api v2] Update a row in a table or view of a context, both addressed by slug
-         * @description The user needs update access to the table or view, directly or through a context.
+         * @deprecated
+         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId} (rowocs-update-context-row-application).
+         *     The user needs update access to the table or view, directly or through a context.
          */
         readonly put: operations["rowocs-update-context-row"];
         readonly post?: never;
         /**
          * [api v2] Delete a row in a table or view of a context, both addressed by slug
-         * @description The user needs delete access to the table or view, directly or through a context.
+         * @deprecated
+         * @description Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId} (rowocs-delete-context-row-application).
+         *     The user needs delete access to the table or view, directly or through a context.
          */
         readonly delete: operations["rowocs-delete-context-row"];
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * [api v2] Get a row of a table or view of a context, both addressed by slug
+         * @description The user needs read access to the table or view, directly or through a context.
+         */
+        readonly get: operations["rowocs-show-context-row-application"];
+        /**
+         * [api v2] Update a row in a table or view of a context, both addressed by slug
+         * @description The user needs update access to the table or view, directly or through a context.
+         */
+        readonly put: operations["rowocs-update-context-row-application"];
+        readonly post?: never;
+        /**
+         * [api v2] Delete a row in a table or view of a context, both addressed by slug
+         * @description The user needs delete access to the table or view, directly or through a context.
+         */
+        readonly delete: operations["rowocs-delete-context-row-application"];
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
@@ -3245,6 +3307,7 @@ export type components = {
                 readonly apiVersions: readonly string[];
                 readonly features: readonly string[];
                 readonly isCirclesEnabled: boolean;
+                readonly publicForms: boolean;
                 readonly column_types: readonly string[];
             };
         };
@@ -16151,7 +16214,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
+            /** @description Invalid page field or widget, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -16634,7 +16697,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
+            /** @description Invalid page field or widget, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -25143,6 +25206,226 @@ export interface operations {
             };
         };
     };
+    readonly "rowocs-index-context-rows-application": {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Limit the number of returned rows */
+                readonly limit?: number | null;
+                /** @description Skip this number of rows */
+                readonly offset?: number | null;
+            };
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description The slug of the context: lowercase letters, digits and underscores, starting with a letter */
+                readonly contextSlug: string;
+                /** @description The slug of the table or view within the context, by the same rule */
+                readonly nodeSlug: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Rows returned; for a federated table or view, the rows of the remote link share, without tableId, createdBy and lastEditBy */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: readonly components["schemas"]["Row"][] | readonly components["schemas"]["PublicRow"][];
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Internal error */
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "rowocs-create-context-row-application": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description The slug of the context: lowercase letters, digits and underscores, starting with a letter */
+                readonly contextSlug: string;
+                /** @description The slug of the table or view within the context, by the same rule */
+                readonly nodeSlug: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @description An array containing the column identifiers and their values */
+                    readonly data: string | {
+                        readonly [key: string]: Record<string, never>;
+                    };
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Row returned; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Row"] | components["schemas"]["RowObject"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request parameters */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            } | components["schemas"]["RowValidationError"];
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Internal error */
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
     readonly "rowocs-show-context-row": {
         readonly parameters: {
             readonly query?: never;
@@ -25396,6 +25679,372 @@ export interface operations {
         };
     };
     readonly "rowocs-delete-context-row": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description The slug of the context: lowercase letters, digits and underscores, starting with a letter */
+                readonly contextSlug: string;
+                /** @description The slug of the table or view within the context, by the same rule */
+                readonly nodeSlug: string;
+                /** @description The identifier of the row to delete */
+                readonly rowId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Row deleted; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Row"] | components["schemas"]["PublicRow"];
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The row is locked by another user, who is named in lock */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                                readonly lock: components["schemas"]["RowLock"];
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Internal error */
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "rowocs-show-context-row-application": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description The slug of the context: lowercase letters, digits and underscores, starting with a letter */
+                readonly contextSlug: string;
+                /** @description The slug of the table or view within the context, by the same rule */
+                readonly nodeSlug: string;
+                /** @description The identifier of the row */
+                readonly rowId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Row returned */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Row"];
+                        };
+                    };
+                };
+            };
+            /** @description The table or view is federated */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Internal error */
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "rowocs-update-context-row-application": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description The slug of the context: lowercase letters, digits and underscores, starting with a letter */
+                readonly contextSlug: string;
+                /** @description The slug of the table or view within the context, by the same rule */
+                readonly nodeSlug: string;
+                /** @description The identifier of the row to update */
+                readonly rowId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @description An array containing the column identifiers and their values */
+                    readonly data: string | {
+                        readonly [key: string]: Record<string, never>;
+                    };
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Row updated; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Row"] | components["schemas"]["RowObject"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request parameters */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            } | components["schemas"]["RowValidationError"];
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The row is locked by another user, who is named in lock */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                                readonly lock: components["schemas"]["RowLock"];
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Internal error */
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "rowocs-delete-context-row-application": {
         readonly parameters: {
             readonly query?: never;
             readonly header: {

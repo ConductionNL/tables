@@ -9,10 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit;
 
-use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\ApplicationNodeRelationMapper;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\RowCellDatetimeMapper;
 use OCA\Tables\Db\RowCellNumberMapper;
 use OCA\Tables\Db\RowCellSelectionMapper;
@@ -27,9 +27,9 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
-use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\ApplicationSettingsService;
+use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\RowService;

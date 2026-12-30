@@ -9,6 +9,7 @@ const config = createAppConfig({
 	files: path.join(__dirname, 'src', 'file-actions.js'),
 	main: path.join(__dirname, 'src', 'main.js'),
 	admin: path.join(__dirname, 'src', 'admin.js'),
+	'settings-admin': path.join(__dirname, 'src', 'settings-admin.js'),
 }, {
     inlineCSS: {
         jsAssetsFilterFunction: (chunk) => {

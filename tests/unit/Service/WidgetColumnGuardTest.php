@@ -10,10 +10,10 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\AppInfo\Application as AppInfo;
-use OCA\Tables\Db\Column;
-use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Db\ApplicationNodeRelationMapper;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;

@@ -9,9 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Controller;
 
-use OCA\Tables\Controller\ContextPageController;
 use OCA\Tables\Controller\ApplicationPreferencesController;
 use OCA\Tables\Controller\ApplicationSettingsController;
+use OCA\Tables\Controller\ContextPageController;
 use OCA\Tables\Controller\FormPageShareController;
 use OCA\Tables\Controller\MenuController;
 use OCA\Tables\Middleware\Attribute\RequirePermission;

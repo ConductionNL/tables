@@ -8,8 +8,8 @@
 namespace OCA\Tables\Model;
 
 use ArrayAccess;
-use OCA\Tables\Errors\BadRequestError;
 use Iterator;
+use OCA\Tables\Errors\BadRequestError;
 use function array_key_exists;
 use function ctype_digit;
 use function current;
