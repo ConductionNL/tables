@@ -2,7 +2,7 @@
     "format": "nextcloud-tables-application",
     "formatVersion": 1,
     "application": {
-        "slug": "asset-management",
+        "slug": "asset_management",
         "name": "Asset management",
         "icon": "apps",
         "description": "Keep track of equipment, where it is and who has it."
@@ -34,6 +34,32 @@
                     "description": "",
                     "settings": {
                         "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "latitude",
+                    "title": "Latitude",
+                    "type": "number",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "In decimal degrees, for the map.",
+                    "settings": {
+                        "numberMin": -90,
+                        "numberMax": 90,
+                        "numberDecimals": 6
+                    }
+                },
+                {
+                    "technicalName": "longitude",
+                    "title": "Longitude",
+                    "type": "number",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "In decimal degrees, for the map.",
+                    "settings": {
+                        "numberMin": -180,
+                        "numberMax": 180,
+                        "numberDecimals": 6
                     }
                 }
             ],
@@ -133,22 +159,22 @@
                             {
                                 "id": 1,
                                 "label": "Laptop",
-                                "uuid": "01a2c5bb-1c4b-7d59-981f-5de8c2bee957"
+                                "uuid": "01a2c6ff-385e-7255-ac88-1a2314ed88ba"
                             },
                             {
                                 "id": 2,
                                 "label": "Phone",
-                                "uuid": "01a2c5bb-1c4b-7d59-981f-5de8c323200a"
+                                "uuid": "01a2c6ff-385e-7255-ac88-1a2315325926"
                             },
                             {
                                 "id": 3,
                                 "label": "Furniture",
-                                "uuid": "01a2c5bb-1c4b-7d59-981f-5de8c3f5d3bf"
+                                "uuid": "01a2c6ff-385e-7255-ac88-1a2315a07969"
                             },
                             {
                                 "id": 4,
                                 "label": "Vehicle",
-                                "uuid": "01a2c5bb-1c4b-7d59-981f-5de8c40a4e27"
+                                "uuid": "01a2c6ff-385e-7255-ac88-1a2315fbc89b"
                             }
                         ],
                         "selectionDefault": "null"
@@ -247,7 +273,7 @@
                         "height": 8
                     },
                     "settings": {
-                        "imageField": "",
+                        "imageField": "photo",
                         "pageSize": "10",
                         "sort": "",
                         "subtitleField": "serial",
@@ -280,6 +306,28 @@
                     "source": {
                         "table": "assets"
                     }
+                },
+                {
+                    "type": "map",
+                    "title": "Locations",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 6,
+                        "y": 12,
+                        "width": 6,
+                        "height": 5
+                    },
+                    "settings": {
+                        "geojsonField": "",
+                        "geometry": "points",
+                        "latitudeField": "latitude",
+                        "longitudeField": "longitude",
+                        "titleField": "name"
+                    },
+                    "source": {
+                        "table": "locations"
+                    }
                 }
             ]
         },
@@ -292,6 +340,7 @@
             "source": {
                 "table": "assets"
             },
+            "sidebar": null,
             "widgets": [
                 {
                     "type": "data",
@@ -364,6 +413,7 @@
             "source": {
                 "table": "locations"
             },
+            "sidebar": null,
             "widgets": [
                 {
                     "type": "data",

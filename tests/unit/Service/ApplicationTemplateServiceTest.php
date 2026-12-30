@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Service\ApplicationTemplateService;
@@ -170,6 +171,48 @@ class ApplicationTemplateServiceTest extends TestCase {
 		$home = array_values(array_filter($manifest['pages'], static fn (array $page): bool => $page['type'] === 'startpage'));
 		$this->assertCount(1, $home);
 		$this->assertNotEmpty($home[0]['widgets']);
+	}
+
+	public function testTheAssetCardsShowThePhotoColumn(): void {
+		$manifest = (new ApplicationTemplateService())->manifest('asset-management');
+		$assets = array_values(array_filter($manifest['tables'], static fn (array $table): bool => $table['slug'] === 'assets'))[0];
+		$photo = array_column($assets['columns'], null, 'technicalName')['photo'];
+		$cards = array_values(array_filter($manifest['pages'][0]['widgets'], static fn (array $widget): bool => $widget['type'] === 'cardgrid'));
+
+		$this->assertCount(1, $cards);
+		$this->assertSame('photo', $cards[0]['settings']['imageField']);
+		$this->assertSame(Column::TYPE_FILE, $photo['type']);
+	}
+
+	public function testCaseManagementHasAViewOfTheViewersOwnDepartments(): void {
+		$manifest = (new ApplicationTemplateService())->manifest('case-management');
+		$cases = array_values(array_filter($manifest['tables'], static fn (array $table): bool => $table['slug'] === 'cases'))[0];
+		$department = array_column($cases['columns'], null, 'technicalName')['department'];
+
+		$this->assertSame(['my_department'], array_column($cases['views'], 'technicalName'));
+		// "contains @me" on a group column matches every group of the viewer; "is-equal @me" would match the user only.
+		$this->assertSame([[['column' => 'department', 'operator' => 'contains', 'value' => '@me']]], $cases['views'][0]['filter']);
+		$this->assertTrue($department['settings']['usergroupSelectGroups']);
+		$this->assertContains(['table' => 'cases', 'view' => 'my_department'], array_column($manifest['menu'], 'target'));
+	}
+
+	public function testCaseManagementHasAnIntakeFormThePublicMayFillIn(): void {
+		$manifest = (new ApplicationTemplateService())->manifest('case-management');
+		$cases = array_values(array_filter($manifest['tables'], static fn (array $table): bool => $table['slug'] === 'cases'))[0];
+		$columns = array_column($cases['columns'], null, 'technicalName');
+		$report = array_values(array_filter($manifest['pages'], static fn (array $page): bool => $page['slug'] === 'report_a_case'))[0];
+
+		$this->assertSame('form', $report['type']);
+		$this->assertSame(['table' => 'cases'], $report['source']);
+		$this->assertSame('confirm', $report['form']['afterSubmit']);
+		$formColumns = array_merge(...array_column($report['form']['steps'], 'columns'));
+		$this->assertSame(['title', 'description', 'reporter_email'], $formColumns);
+		foreach ($formColumns as $name) {
+			$column = $columns[$name];
+			$this->assertNotContains($column['type'], [Column::TYPE_RELATION, Column::TYPE_USERGROUP], $name . ' can be on a public form');
+			$this->assertFalse($column['type'] === Column::TYPE_TEXT && $column['subtype'] === Column::SUBTYPE_TEXT_LINK, $name . ' is no link');
+		}
+		$this->assertContains('report_a_case', array_filter(array_map(static fn (array $item): ?string => $item['target']['page'] ?? null, $manifest['menu'])));
 	}
 
 	/**

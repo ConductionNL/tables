@@ -597,6 +597,41 @@ class Row2MapperFilterTest extends \OCA\Tables\Tests\Unit\Database\DatabaseTestC
 		$this->assertEqualsCanonicalizing($expectedRows, array_map(fn (int $rowId) => $rowIdents[$rowId], $rowsInView));
 	}
 
+	public static function selectionDefaultNotEqualDataProvider(): array {
+		return [
+			'default differs from the value' => ['1', ['open', 'in_progress', 'on_default']],
+			'default equals the value' => ['3', ['open', 'in_progress']],
+			'no default' => ['', ['open', 'in_progress']],
+		];
+	}
+
+	/**
+	 * A row without a cell holds the column default, so "is not equal" counts it when the
+	 * default differs from the value (an open-case count left out every case on the default).
+	 */
+	#[DataProvider('selectionDefaultNotEqualDataProvider')]
+	public function testSelectionIsNotEqualCountsRowsOnTheDefault(string $selectionDefault, array $expectedRows): void {
+		$tableId = $this->createTestTable()['id'];
+		$columnId = $this->createTestColumn($tableId, [
+			'type' => Column::TYPE_SELECTION,
+			'selection_options' => json_encode([['id' => 1, 'label' => 'Open'], ['id' => 2, 'label' => 'In progress'], ['id' => 3, 'label' => 'Closed']]),
+			'selection_default' => $selectionDefault,
+		])['id'];
+		$rowIdents = [];
+		foreach (['open' => 'Open', 'in_progress' => 'In progress', 'closed' => 'Closed', 'on_default' => null] as $rowIdent => $label) {
+			$rowId = $this->createTestRow($tableId)['id'];
+			$rowIdents[$rowId] = $rowIdent;
+			if ($label !== null) {
+				$this->insertCellData($rowId, $columnId, $label);
+			}
+		}
+		$this->setupRealColumnMapper($tableId);
+		$filter = [[['columnId' => $columnId, 'operator' => 'is-not-equal', 'value' => '3']]];
+
+		$rows = $this->mapper->findAll([$columnId], $tableId, null, null, $filter, null, 'test_user');
+		$this->assertEqualsCanonicalizing($expectedRows, array_map(fn ($row) => $rowIdents[$row->getId()], $rows));
+	}
+
 	public static function usergroupLiteralFilterDataProvider(): array {
 		$aliceAsDefault = json_encode([['id' => 'alice', 'type' => UsergroupType::USER]]);
 		$groupAliceAsDefault = json_encode([['id' => 'alice', 'type' => UsergroupType::GROUP]]);

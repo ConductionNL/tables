@@ -20,6 +20,11 @@ describe('cardOf with a file column as the image', () => {
 		expect(card.image).to.match(/\/core\/preview\?fileId=42&x=\d+&y=\d+&a=1$/)
 	})
 
+	it('shows the preview of a file the rows listing describes as an object', () => {
+		const card = cardOf(rowWith({ id: 206, name: 'chair.png', mimetype: 'image/png' }), columns, settings)
+		expect(card.image).to.match(/\/core\/preview\?fileId=206&x=\d+&y=\d+&a=1$/)
+	})
+
 	it('shows no image when the row has no file', () => {
 		expect(cardOf(rowWith(null), columns, settings).image).to.equal('')
 		expect(cardOf({ id: 9, data: [] }, columns, settings).image).to.equal('')
