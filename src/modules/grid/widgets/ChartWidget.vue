@@ -76,9 +76,10 @@
 
 <script>
 import { NcEmptyContent, NcLoadingIcon, NcRadioGroup, NcRadioGroupButton } from '@nextcloud/vue'
+import { rowChangesOf } from './rowChanges.js'
 import NcTable from '../../../shared/components/ncVue/NcTable.vue'
 import { translate as t } from '@nextcloud/l10n'
-import { fetchGrouped, withPageFilter } from './aggregate.js'
+import { fetchGrouped, withPageFilter, awaitsPageFilter } from './aggregate.js'
 
 // Theme colours, so the bars follow light, dark and high contrast
 const SVG_WIDTH = 100
@@ -100,7 +101,15 @@ function slicePath(start, end, share) {
 	return `M 0 0 L ${Math.cos(start)} ${Math.sin(start)} A 1 1 0 ${large} 1 ${Math.cos(end)} ${Math.sin(end)} Z`
 }
 
-const COLORS = ['var(--color-primary-element)', 'var(--color-success)', 'var(--color-warning)', 'var(--color-error)', 'var(--color-info)', 'var(--color-text-maxcontrast)']
+// The theme's colours for graphical elements, each at least 3:1 against the background
+const COLORS = [
+	'var(--color-primary-element)',
+	'var(--color-element-success, var(--color-success-text))',
+	'var(--color-element-warning, var(--color-warning-text))',
+	'var(--color-element-error, var(--color-error-text))',
+	'var(--color-element-info, var(--color-info-text))',
+	'var(--color-text-maxcontrast)',
+]
 
 /**
  * Plots a value per group of rows as bars, with a table of the values as its text
@@ -140,6 +149,9 @@ export default {
 	computed: {
 		effectiveSettings() {
 			return withPageFilter(this.settings, this.pageFilter)
+		},
+		requestKey() {
+			return JSON.stringify([this.type ?? null, this.target, this.effectiveSettings, awaitsPageFilter(this.settings, this.pageFilter), rowChangesOf(this.target)])
 		},
 		/**
 		 * How the values are drawn: bars (also stacked), a line through the groups in their
@@ -215,8 +227,8 @@ export default {
 		},
 	},
 	watch: {
-		target: 'load',
-		effectiveSettings: { handler: 'load', deep: true },
+		// Compared as text, so a new but equal target or settings object asks the server nothing
+		requestKey: 'load',
 	},
 	mounted() {
 		this.load()
@@ -248,7 +260,10 @@ export default {
 			const bucket = this.settings.bucket && this.settings.bucket !== 'none' ? this.settings.bucket : null
 			this.loading = true
 			this.unavailable = false
-const request = ++this.request
+			const request = ++this.request
+			if (awaitsPageFilter(this.settings, this.pageFilter)) {
+				return
+			}
 			try {
 				const groups = await fetchGrouped(this.target, this.effectiveSettings, groupBy, bucket)
 				// an answer to an earlier request, overtaken by a newer one, is dropped

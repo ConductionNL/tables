@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Db\ApplicationNodeRelationMapper;
@@ -33,6 +34,7 @@ class WidgetColumnGuardTest extends TestCase {
 		$types = $this->createMock(GridWidgetTypes::class);
 		$types->method('columnSettings')->willReturnCallback(static fn (string $type): array => $type === 'stat' ? ['column'] : []);
 		$types->method('filterSettings')->willReturnCallback(static fn (string $type): array => $type === 'stat' ? ['filter'] : []);
+		$types->method('namedFields')->willReturnCallback(static fn (string $type, array $settings): array => $type === 'stat' && is_string($settings['field'] ?? null) ? [['field', $settings['field']]] : []);
 		$this->nodeRelMapper = $this->createMock(ApplicationNodeRelationMapper::class);
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
@@ -113,5 +115,45 @@ class WidgetColumnGuardTest extends TestCase {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('names column 77 in filter');
 		$this->guard->assertColumnsOfSources([self::widget('stat', ['filter' => [[['columnId' => 11, 'operator' => 'is-equal', 'value' => 'x'], ['columnId' => 77, 'operator' => 'is-empty', 'value' => '']]]], 5)]);
+	}
+
+	private static function column(int $id, string $technicalName): Column {
+		$column = new Column();
+		$column->setId($id);
+		$column->setTechnicalName($technicalName);
+		return $column;
+	}
+
+	public function testAFieldNamedByTechnicalNameIdOrMetaFieldOfTheSourceIsAccepted(): void {
+		$this->source(5, AppInfo::NODE_TYPE_TABLE, 30);
+		$this->columnMapper->expects($this->once())->method('findAllByTable')->with(30)->willReturn([self::column(11, 'amount'), self::column(12, 'status')]);
+
+		$this->guard->assertColumnsOfSources([
+			self::widget('stat', ['field' => 'amount'], 5),
+			self::widget('stat', ['field' => '12'], 5),
+			self::widget('stat', ['field' => 'createdAt'], 5),
+		]);
+		$this->addToAssertionCount(1);
+	}
+
+	public function testAFieldOfAnotherTableIsRefused(): void {
+		$this->source(5, AppInfo::NODE_TYPE_TABLE, 30);
+		$this->columnMapper->method('findAllByTable')->willReturn([self::column(11, 'amount')]);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget 0 names the field n in field, which is not a column of its source.');
+		$this->guard->assertColumnsOfSources([self::widget('stat', ['field' => 'n'], 5)]);
+	}
+
+	public function testAFieldAViewDoesNotShowIsRefused(): void {
+		$view = new View();
+		$view->setColumns(json_encode([11]));
+		$this->source(6, AppInfo::NODE_TYPE_VIEW, 40);
+		$this->viewMapper->method('find')->with(40)->willReturn($view);
+		$this->columnMapper->method('findAll')->with([11])->willReturn([self::column(11, 'amount')]);
+		$this->guard->assertColumnsOfSources([self::widget('stat', ['field' => 'amount'], 6)]);
+
+		$this->expectException(BadRequestError::class);
+		$this->guard->assertColumnsOfSources([self::widget('stat', ['field' => 'status'], 6)]);
 	}
 }

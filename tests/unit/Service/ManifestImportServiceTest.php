@@ -35,7 +35,7 @@ class ManifestImportServiceTest extends TestCase {
 	private \OCA\Tables\Db\RowSleeveMapper&MockObject $rowSleeveMapper;
 	private \OCA\Tables\Service\PermissionsService&MockObject $permissionsService;
 	private \OCA\Tables\RowAudit\RowAuditScope $rowAuditScope;
-	private \OCA\Tables\Service\ContextSettingsService&MockObject $settingsService;
+	private \OCA\Tables\Service\ApplicationSettingsService&MockObject $settingsService;
 	private \OCA\Tables\Service\PageSidebarService&MockObject $sidebarService;
 	private const FIXTURE = __DIR__ . '/../res/manifest/example-application.json';
 
@@ -68,7 +68,7 @@ class ManifestImportServiceTest extends TestCase {
 		$this->rowSleeveMapper = $this->createMock(\OCA\Tables\Db\RowSleeveMapper::class);
 		$this->permissionsService = $this->createMock(\OCA\Tables\Service\PermissionsService::class);
 		$this->rowAuditScope = new \OCA\Tables\RowAudit\RowAuditScope();
-		$this->settingsService = $this->createMock(\OCA\Tables\Service\ContextSettingsService::class);
+		$this->settingsService = $this->createMock(\OCA\Tables\Service\ApplicationSettingsService::class);
 		$this->sidebarService = $this->createMock(\OCA\Tables\Service\PageSidebarService::class);
 		$this->permissionsService->method('canCreateRowsById')->willReturnCallback(static fn (int $type, int $id, string $userId): bool => $userId !== 'reader');
 		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService);
@@ -115,6 +115,19 @@ class ManifestImportServiceTest extends TestCase {
 
 		$this->assertSame([ManifestImportService::KEEP], array_values(array_unique(self::actions($plan))));
 		$this->assertSame([], $plan['relations']);
+	}
+
+	public function testSettingsAColumnStoresWithoutBeingAskedPlanKeep(): void {
+		$current = $this->example;
+		$current['tables'][0]['columns'][] = ['technicalName' => 'state', 'title' => 'State', 'type' => 'selection', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => ['selectionOptions' => [['id' => 1, 'label' => 'open', 'uuid' => '01a2c680-55f0-79bc-a250-5eb4e3b29488']], 'selectionDefault' => 'null', 'textUnique' => false]];
+		$incoming = $this->example;
+		$incoming['tables'][0]['columns'][] = ['technicalName' => 'state', 'title' => 'State', 'type' => 'selection', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => ['selectionOptions' => [['id' => 1, 'label' => 'open']]]];
+		$manifestService = $this->createMock(ManifestService::class);
+		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
+		$manifestService->method('exportWithIds')->willReturn(['manifest' => $current, 'ids' => self::IDS]);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService);
+
+		$this->assertSame([ManifestImportService::KEEP], array_values(array_unique(self::actions($service->preview(1, $incoming, 'alice')))));
 	}
 
 	public function testATableOwnedBySomeoneElseIsRefused(): void {
@@ -457,7 +470,8 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming['dependencies'] = [];
 		$context = new \OCA\Tables\Db\Application();
 		$context->setId(9);
-		$this->contextService->expects($this->once())->method('create')->with('Projects CRM', 'folder', 'Tracks projects and clients', [], 'alice', AppInfo::OWNER_TYPE_USER)->willReturn($context);
+		$this->contextService->method('importableApplicationSlug')->with('projects_crm')->willReturn('projects_crm_2');
+		$this->contextService->expects($this->once())->method('create')->with('Projects CRM', 'folder', 'Tracks projects and clients', [], 'alice', AppInfo::OWNER_TYPE_USER, 'projects_crm_2')->willReturn($context);
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->with(9, 'alice')->willThrowException(new \RuntimeException('boom'));
@@ -466,6 +480,39 @@ class ManifestImportServiceTest extends TestCase {
 
 		$this->expectException(\RuntimeException::class);
 		$service->importNew($incoming, 'alice');
+	}
+
+	public function testAManifestImportedAgainUpdatesTheApplicationTheUserOwns(): void {
+		$own = new \OCA\Tables\Db\Application();
+		$own->setId(1);
+		$own->setSlug('projects_crm_2');
+		$own->setOwnerId('alice');
+		$own->setOwnerType(AppInfo::OWNER_TYPE_USER);
+		$other = new \OCA\Tables\Db\Application();
+		$other->setId(2);
+		$other->setSlug('projects_crm');
+		$other->setOwnerId('bob');
+		$other->setOwnerType(AppInfo::OWNER_TYPE_USER);
+		$this->contextService->method('findAll')->with('alice', false)->willReturn([$other, $own]);
+		$this->contextService->expects($this->never())->method('create');
+		$this->db->expects($this->once())->method('commit');
+
+		$this->assertSame(1, $this->service->previewNewOrUpdate($this->example, 'alice')['context']);
+		$result = $this->service->importNewOrUpdate($this->example, 'alice');
+
+		$this->assertSame([1, true], [$result['context'], $result['updated']]);
+	}
+
+	public function testAManifestNoApplicationOfTheUserCameFromIsImportedAsANewOne(): void {
+		$other = new \OCA\Tables\Db\Application();
+		$other->setId(2);
+		$other->setSlug('projects_crm');
+		$other->setOwnerId('bob');
+		$other->setOwnerType(AppInfo::OWNER_TYPE_USER);
+		$this->contextService->method('findAll')->willReturn([$other]);
+		$this->manifestService->expects($this->never())->method('exportWithIds');
+
+		$this->assertArrayNotHasKey('context', $this->service->previewNewOrUpdate($this->example, 'alice'));
 	}
 
 	public function testWithoutTheDeleteOptionNothingIsDeleted(): void {

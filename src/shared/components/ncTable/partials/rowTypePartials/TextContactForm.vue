@@ -14,7 +14,7 @@
 			:loading="loading"
 			:disabled="column.viewColumnInformation?.readonly"
 			:placeholder="t('tables', 'Search your contacts')"
-			:aria-label-combobox="t('tables', 'Contact')"
+			:aria-label-combobox="column.title"
 			@search="onSearch">
 			<template #option="item">
 				<span class="contact-option">
@@ -148,8 +148,14 @@ export default {
 
 .contact-option--inline {
 	flex-direction: row;
+	flex-wrap: wrap;
 	align-items: baseline;
-	gap: 8px;
+	column-gap: 8px;
+
+	.contact-option__title {
+		flex: 1 1 auto;
+		min-width: 8em;
+	}
 }
 
 .contact-option__meta {

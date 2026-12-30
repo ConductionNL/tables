@@ -23,7 +23,7 @@ use OCP\AppFramework\Db\Entity;
  * @method getLastEditBy(): ?string
  * @method setLastEditBy(?string $value): void
  */
-class ContextSetting extends Entity implements \JsonSerializable {
+class ApplicationSetting extends Entity implements \JsonSerializable {
 	protected ?int $contextId = null;
 	protected ?string $settingsSchema = null;
 	protected ?string $settingValues = null;

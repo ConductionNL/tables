@@ -10,22 +10,22 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
-use OCA\Tables\Service\ContextPreferencesService;
+use OCA\Tables\Service\ApplicationPreferencesService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\Config\IUserConfig;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
-class ContextPreferencesServiceTest extends TestCase {
+class ApplicationPreferencesServiceTest extends TestCase {
 	private IUserConfig&MockObject $userConfig;
 	private PermissionsService&MockObject $permissions;
-	private ContextPreferencesService $service;
+	private ApplicationPreferencesService $service;
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->userConfig = $this->createMock(IUserConfig::class);
 		$this->permissions = $this->createMock(PermissionsService::class);
-		$this->service = new ContextPreferencesService($this->userConfig, $this->permissions);
+		$this->service = new ApplicationPreferencesService($this->userConfig, $this->permissions);
 	}
 
 	private function canOpen(bool $canOpen): void {
@@ -95,7 +95,7 @@ class ContextPreferencesServiceTest extends TestCase {
 		$this->userConfig->expects($this->never())->method('setValueArray');
 
 		$this->expectException(BadRequestError::class);
-		$this->service->set(3, ['notes' => str_repeat('x', ContextPreferencesService::MAX_BYTES)], 'bob');
+		$this->service->set(3, ['notes' => str_repeat('x', ApplicationPreferencesService::MAX_BYTES)], 'bob');
 	}
 
 	public function testDeletingAnApplicationRemovesThePreferencesOfEveryUser(): void {

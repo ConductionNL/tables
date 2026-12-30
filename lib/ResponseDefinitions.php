@@ -423,6 +423,7 @@ namespace OCA\Tables;
  *   default: TablesWidgetValue,
  *   options?: list<array{value: string, label: string}>,
  *   required?: bool,
+ *   requiredWhen?: array{setting: string, in: list<string>},
  *   maxItems?: int,
  *   withIcon?: bool,
  *   hint?: string,

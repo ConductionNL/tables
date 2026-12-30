@@ -14,26 +14,57 @@
 				:href="entry.href"
 				:target="entry.href ? '_blank' : undefined"
 				compact
-				one-line />
+				one-line>
+				<template v-if="editable" #indicator>
+					<LimitedMarker :groups="entry.item.groups ?? []" />
+				</template>
+				<template v-if="editable" #actions>
+					<NcActionButton :data-cy="'menuItemGroupsOpen-' + entry.id" @click="editing = entry.item">
+						<template #icon>
+							<AccountGroupOutline :size="20" />
+						</template>
+						{{ t('tables', 'Visible to') }}
+					</NcActionButton>
+				</template>
+			</NcListItem>
 		</ul>
 		<template v-else>
-			<NcButton v-for="entry in entries"
-				:key="entry.id"
-				variant="secondary"
-				:to="entry.to"
-				:href="entry.href"
-				:target="entry.href ? '_blank' : undefined"
-				:rel="entry.href ? 'noopener noreferrer' : undefined">
-				{{ entry.title }}
-			</NcButton>
+			<span v-for="entry in entries" :key="entry.id" class="menu-widget__button">
+				<NcButton variant="secondary"
+					:to="entry.to"
+					:href="entry.href"
+					:target="entry.href ? '_blank' : undefined"
+					:rel="entry.href ? 'noopener noreferrer' : undefined">
+					{{ entry.title }}
+				</NcButton>
+				<template v-if="editable">
+					<LimitedMarker :groups="entry.item.groups ?? []" />
+					<NcButton variant="tertiary"
+						:aria-label="t('tables', 'Who sees {title}', { title: entry.title })"
+						:data-cy="'menuItemGroupsOpen-' + entry.id"
+						@click="editing = entry.item">
+						<template #icon>
+							<AccountGroupOutline :size="20" />
+						</template>
+					</NcButton>
+				</template>
+			</span>
 		</template>
+		<MenuItemGroups v-if="editing"
+			:context-id="activeContextId"
+			:item="editing"
+			@saved="load"
+			@close="editing = null" />
 	</nav>
 </template>
 
 <script>
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
-import { NcButton, NcEmptyContent, NcListItem } from '@nextcloud/vue'
+import { NcActionButton, NcButton, NcEmptyContent, NcListItem } from '@nextcloud/vue'
+import AccountGroupOutline from 'vue-material-design-icons/AccountGroupOutline.vue'
+import LimitedMarker from '../../../shared/components/ncGroupsField/LimitedMarker.vue'
+import MenuItemGroups from '../../modals/MenuItemGroups.vue'
 import { mapState } from 'pinia'
 import { translate as t } from '@nextcloud/l10n'
 import { useTablesStore } from '../../../store/store.js'
@@ -46,17 +77,23 @@ import { nodeTarget } from '../gridLayout.js'
  */
 export default {
 	name: 'MenuWidget',
-	components: { NcButton, NcEmptyContent, NcListItem },
+	components: { AccountGroupOutline, LimitedMarker, MenuItemGroups, NcActionButton, NcButton, NcEmptyContent, NcListItem },
 	props: {
 		settings: {
 			type: Object,
 			required: true,
+		},
+		// Whether the page is edited, so a manager can choose who sees each item
+		editable: {
+			type: Boolean,
+			default: false,
 		},
 	},
 	data() {
 		return {
 			items: [],
 			loaded: false,
+			editing: null,
 		}
 	},
 	computed: {
@@ -68,7 +105,7 @@ export default {
 			const nodes = this.getContext(this.activeContextId)?.nodes ?? {}
 			return this.items
 				.filter(item => item.parentId === null)
-				.map(item => ({ id: item.id, title: item.displayTitle, ...this.route(item.target, nodes) }))
+				.map(item => ({ id: item.id, title: item.displayTitle, item, ...this.route(item.target, nodes) }))
 				.filter(entry => entry.to || entry.href)
 		},
 	},
@@ -129,6 +166,12 @@ export default {
 
 	&__list {
 		padding: 0;
+	}
+
+	&__button {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--default-grid-baseline);
 	}
 }
 </style>

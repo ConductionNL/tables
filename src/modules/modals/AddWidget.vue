@@ -11,7 +11,7 @@
 		<div v-if="!ready" class="modal__content">
 			<NcLoadingIcon :size="32" :name="t('tables', 'Loading widget types')" class="add-widget__loading" data-cy="addWidgetLoading" />
 		</div>
-		<div v-else class="modal__content">
+		<div v-else class="modal__content" @keydown.esc="onEscape">
 			<div class="row space-T">
 				<NcSelect :model-value="selectedType"
 					class="add-widget__input"
@@ -129,7 +129,7 @@ import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
 import { useDataStore } from '../../store/data.js'
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, WIDGET_THEME_COLORS, applicationNodeOptions, findWidgetType, isMissingSetting, nodeTarget, trimText, widgetStyle, widgetTarget } from '../grid/gridLayout.js'
+import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, WIDGET_THEME_COLORS, applicationNodeOptions, findWidgetType, missingSettings, nodeTarget, trimText, widgetStyle, widgetTarget } from '../grid/gridLayout.js'
 import { useWidgetForm } from '../../shared/adapter/useWidgetForm.js'
 import { WIDGET_TYPE_CONTAINER, WIDGET_TYPE_ROW, WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
@@ -272,12 +272,7 @@ export default {
 				return []
 			}
 			const missing = this.hasSource && !this.nodeOption ? [t('tables', 'Table or view')] : []
-			for (const [name, setting] of Object.entries(this.widgetType.settings)) {
-				if (setting.required && isMissingSetting(setting, this.form.settings[name])) {
-					missing.push(setting.title)
-				}
-			}
-			return missing
+			return [...missing, ...missingSettings(this.widgetType.settings, this.form.settings)]
 		},
 		canSubmit() {
 			return !!this.widgetType && this.missingFields.length === 0
@@ -303,6 +298,18 @@ export default {
 		},
 	},
 	methods: {
+		/**
+		 * Escape discards the draft, also from a text field, where the dialog itself leaves the key
+		 * to the field. A list that is open closes first.
+		 *
+		 * @param {KeyboardEvent} event the key press
+		 */
+		onEscape(event) {
+			if (event.defaultPrevented || event.target?.closest?.('[aria-expanded="true"]')) {
+				return
+			}
+			this.$emit('close')
+		},
 		nodeTarget,
 		...mapActions(useTablesStore, ['loadWidgetTypes']),
 		...mapActions(useDataStore, ['getColumnsFromBE']),

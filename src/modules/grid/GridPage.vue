@@ -237,7 +237,8 @@ export default {
 			// The tab a new widget goes into, as {parentKey, tab}; null for the page itself
 			targetTab: null,
 			// The filter the viewer picked with a page filter widget, kept per user and page
-			pageFilterState: { contextId: this.context.id, pageId: this.page.id, filters: [] },
+			// The widgets that follow the page filter wait until a page filter widget has read the kept filter
+			pageFilterState: { contextId: this.context.id, pageId: this.page.id, filters: [], ready: !(this.page.widgets ?? []).some(widget => widget.type === 'pagefilter' && !widget.parentId) },
 		}
 	},
 	computed: {

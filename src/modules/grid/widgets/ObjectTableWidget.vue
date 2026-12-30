@@ -50,6 +50,7 @@ import NcTable from '../../../shared/components/ncVue/NcTable.vue'
 import { translate as t } from '@nextcloud/l10n'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
 import { cellText, chosenColumns, fetchColumns, openRow } from './listWidget.js'
+import { rowChangesOf } from './rowChanges.js'
 
 /**
  * A light, read-only list of the rows of a table or view with the columns chosen in its
@@ -58,6 +59,10 @@ import { cellText, chosenColumns, fetchColumns, openRow } from './listWidget.js'
 export default {
 	name: 'ObjectTableWidget',
 	components: { NcButton, NcEmptyContent, NcPagination, NcTable },
+	inject: {
+		// The detail page route of a row, when the application has one for its table
+		tablesRowLink: { default: null },
+	},
 	props: {
 		target: {
 			type: Object,
@@ -82,6 +87,9 @@ export default {
 		}
 	},
 	computed: {
+		sourceKey() {
+			return JSON.stringify([this.target, this.settings, rowChangesOf(this.target)])
+		},
 		shownColumns() {
 			return chosenColumns(this.columns, this.settings.columns, 3)
 		},
@@ -117,8 +125,8 @@ export default {
 		},
 	},
 	watch: {
-		target: 'reload',
-		settings: 'reload',
+		// Compared as text, so a new but equal target or settings object asks the server nothing
+		sourceKey: 'reload',
 	},
 	mounted() {
 		this.reload()
@@ -167,7 +175,7 @@ export default {
 			}
 		},
 		open(row) {
-			openRow(this.$router, this.$route, this.target, row, this.columns)
+			openRow(this.$router, this.$route, this.target, row, this.columns, this.tablesRowLink)
 		},
 	},
 }

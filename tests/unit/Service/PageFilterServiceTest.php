@@ -11,10 +11,13 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\Widget;
+use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageFilterService;
+use OCA\Tables\Service\WidgetColumnGuard;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Config\IUserConfig;
 use OCP\IL10N;
@@ -25,6 +28,7 @@ use PHPUnit\Framework\TestCase;
 final class PageFilterServiceTest extends TestCase {
 	private PageMapper&MockObject $pageMapper;
 	private IUserConfig&MockObject $userConfig;
+	private WidgetMapper&MockObject $widgetMapper;
 	private PageFilterService $service;
 
 	protected function setUp(): void {
@@ -39,7 +43,19 @@ final class PageFilterServiceTest extends TestCase {
 			return $page;
 		});
 		$this->userConfig = $this->createMock(IUserConfig::class);
-		$this->service = new PageFilterService($this->pageMapper, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->userConfig);
+		$this->widgetMapper = $this->createMock(WidgetMapper::class);
+		$this->widgetMapper->method('findByPageIds')->willReturn([
+			self::widget(['pageFilter' => 'follow'], 31),
+			self::widget(['pageFilter' => 'follow'], 32),
+			self::widget(['pageFilter' => 'ignore'], 33),
+		]);
+		$guard = $this->createMock(WidgetColumnGuard::class);
+		$guard->method('fieldsOf')->willReturnMap([
+			[31, ['createdAt', '11', 'status', '12', 'amount']],
+			[32, ['createdAt', '21', 'status']],
+			[33, ['createdAt', '41', 'owner']],
+		]);
+		$this->service = new PageFilterService($this->pageMapper, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->userConfig, $this->widgetMapper, $guard);
 	}
 
 	public function testKeepsTheFilterAsJsonTextPerUserAndPage(): void {
@@ -86,5 +102,39 @@ final class PageFilterServiceTest extends TestCase {
 		});
 
 		$this->service->deleteForPages([2, 3]);
+	}
+
+	private static function widget(array $settings, ?int $nodeRelId): Widget {
+		$widget = new Widget();
+		$widget->setSettings(json_encode($settings));
+		$widget->setNodeRelId($nodeRelId);
+		return $widget;
+	}
+
+	public function testAFieldEveryFollowingSourceHasIsKept(): void {
+		$this->userConfig->expects($this->once())->method('setValueString');
+
+		$this->assertSame([['field' => 'createdAt', 'operator' => 'is-greater-than', 'value' => '2026-01-01']], $this->service->set(7, 2, 'alice', [['field' => 'createdAt', 'operator' => 'is-greater-than', 'value' => '2026-01-01']]));
+	}
+
+	public function testAFieldThatIsMissingInOneFollowingSourceIsRefused(): void {
+		$this->userConfig->expects($this->never())->method('setValueString');
+		foreach (['nosuch', 'amount', 'owner'] as $field) {
+			try {
+				$this->service->set(7, 2, 'alice', [['field' => $field, 'value' => 'x']]);
+				$this->fail('kept a filter on ' . $field);
+			} catch (BadRequestError $e) {
+				$this->assertStringContainsString($field, $e->getMessage());
+			}
+		}
+	}
+
+	public function testAFilterOnAPageWithoutFollowersIsRefused(): void {
+		$widgetMapper = $this->createMock(WidgetMapper::class);
+		$widgetMapper->method('findByPageIds')->willReturn([self::widget(['pageFilter' => 'ignore'], 33)]);
+		$service = new PageFilterService($this->pageMapper, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->userConfig, $widgetMapper, $this->createMock(WidgetColumnGuard::class));
+
+		$this->expectException(BadRequestError::class);
+		$service->set(7, 2, 'alice', [['field' => 'status', 'value' => 'open']]);
 	}
 }

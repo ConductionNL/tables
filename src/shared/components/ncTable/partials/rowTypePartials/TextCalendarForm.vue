@@ -14,7 +14,7 @@
 			:loading="loading"
 			:disabled="column.viewColumnInformation?.readonly"
 			:placeholder="placeholder"
-			:aria-label-combobox="t('tables', 'Calendar item')"
+			:aria-label-combobox="column.title"
 			@search="onSearch">
 			<template #option="item">
 				<span class="calendar-item-option">
@@ -155,8 +155,14 @@ export default {
 
 .calendar-item-option--inline {
 	flex-direction: row;
+	flex-wrap: wrap;
 	align-items: baseline;
-	gap: 8px;
+	column-gap: 8px;
+
+	.calendar-item-option__title {
+		flex: 1 1 auto;
+		min-width: 8em;
+	}
 }
 
 .calendar-item-option__meta {

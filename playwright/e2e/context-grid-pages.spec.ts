@@ -492,6 +492,21 @@ test.describe('Grid pages of an application', () => {
 		await expect(page.locator('[data-cy="gridPageEdit"]')).toBeFocused()
 	})
 
+	test('Escape closes the add widget dialog from a text field and writes nothing', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'grid escape table')
+		const contextId = await createApplicationViaApi(page.request, user, 'grid escape app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Escape')
+		await openApplication(page, contextId, `/page/${pageId}`)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await dialog.getByRole('textbox', { name: 'Title' }).fill('Not wanted')
+		await page.keyboard.press('Escape')
+		await expect(dialog).toBeHidden()
+		await expect(page.locator('[data-cy="gridWidget"]', { hasText: 'Not wanted' })).toHaveCount(0)
+	})
+
 	test('Many pages wrap in the page bar on a phone without widening the view', async ({ userPage: { page, user } }) => {
 		const table = await createTableViaApi(page.request, user, 'grid narrow table')
 		const contextId = await createApplicationViaApi(page.request, user, 'grid narrow app', [table])

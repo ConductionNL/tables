@@ -40,40 +40,14 @@ class Version3000Date20261218000000 extends SimpleMigrationStep {
 
 	#[Override]
 	public function preSchemaChange(IOutput $output, Closure $schemaClosure, array $options): void {
-		foreach (ApplicationTables::RENAMED_FROM as $oldName => $newName) {
-			if (!$this->connection->tableExists($oldName)) {
-				continue;
-			}
-			if ($this->connection->tableExists($newName)) {
-				$output->warning(sprintf('Both %s and %s exist; %s is left as it is.', $oldName, $newName, $oldName));
-				continue;
-			}
-			$this->connection->executeStatement(sprintf(
-				'ALTER TABLE %s RENAME TO %s',
-				$this->connection->getQueryBuilder()->getTableName($oldName),
-				$this->connection->getQueryBuilder()->getTableName($newName),
-			));
-			$output->info(sprintf('Renamed %s to %s.', $oldName, $newName));
-		}
+		TableRenames::inDatabase($this->connection, $output, ApplicationTables::RENAMED_FROM);
 	}
 
 	#[Override]
 	public function changeSchema(IOutput $output, Closure $schemaClosure, array $options): ?ISchemaWrapper {
 		/** @var ISchemaWrapper $schema */
 		$schema = $schemaClosure();
-		if (!method_exists($schema, 'getWrappedSchema')) {
-			return null;
-		}
-
 		$prefix = $this->config->getSystemValueString('dbtableprefix', 'oc_');
-		$changed = false;
-		foreach (ApplicationTables::RENAMED_FROM as $oldName => $newName) {
-			if ($schema->hasTable($oldName) && !$schema->hasTable($newName)) {
-				$schema->getWrappedSchema()->renameTable($prefix . $oldName, $prefix . $newName);
-				$changed = true;
-			}
-		}
-
-		return $changed ? $schema : null;
+		return TableRenames::inSchema($schema, $prefix, ApplicationTables::RENAMED_FROM) ? $schema : null;
 	}
 }

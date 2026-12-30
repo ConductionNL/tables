@@ -177,11 +177,22 @@ class RowListQueryTest extends TestCase {
 		], $query->filters);
 	}
 
+	public function testAnOperatorWithAListOfValuesMatchesEachOfThem(): void {
+		$query = $this->query(filter: ['status' => ['is-equal' => ['1', '2']]]);
+
+		$this->assertSame([
+			['field' => 'status', 'operator' => FilterOperator::IS_EQUAL, 'value' => '1'],
+			['field' => 'status', 'operator' => FilterOperator::IS_EQUAL, 'value' => '2'],
+		], $query->filters);
+	}
+
 	public static function invalidFilterProvider(): array {
 		return [
 			'not an array' => ['name=jane'],
 			'unknown operator' => [['name' => ['like' => 'jane']]],
-			'nested value' => [['name' => ['is-equal' => ['jane']]]],
+			'nested value' => [['name' => ['is-equal' => [['jane']]]]],
+			'empty list of values' => [['name' => ['is-equal' => []]]],
+			'keyed values' => [['name' => ['is-equal' => ['a' => 'jane']]]],
 			'no value' => [['name' => []]],
 		];
 	}

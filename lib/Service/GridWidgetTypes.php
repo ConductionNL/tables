@@ -60,6 +60,8 @@ class GridWidgetTypes {
 	/** Types that show one or more numbers over the rows of their source. */
 	public const AGGREGATE_TYPES = [self::TYPE_STAT, self::TYPE_DELTA, self::TYPE_GAUGE, self::TYPE_STATS_BLOCK, self::TYPE_CHART, self::TYPE_STACKED_BAR];
 	public const MAX_FILTERS = 10;
+	/** Settings that hold one field of the widget's source. */
+	public const FIELD_NAME_SETTINGS = ['field', 'dateField', 'groupBy', 'stackBy', 'titleField', 'subtitleField', 'imageField', 'latitudeField', 'longitudeField', 'geojsonField'];
 	public const MAX_STATS = 6;
 	public const TYPE_LINK = 'link';
 	public const TYPE_LINKS = 'links';
@@ -155,7 +157,7 @@ class GridWidgetTypes {
 				'defaultHeight' => 2,
 				'hasSource' => false,
 				'settings' => [
-					'text' => ['type' => 'text', 'title' => $this->l10n->t('Text'), 'default' => '', 'hint' => $this->l10n->t('Leave an empty line between paragraphs')],
+					'text' => ['type' => 'text', 'title' => $this->l10n->t('Text'), 'default' => '', 'hint' => $this->l10n->t('Markdown: **bold**, *italic*, lists and links. Leave an empty line between paragraphs.')],
 				],
 			],
 			self::TYPE_DATA => [
@@ -211,9 +213,9 @@ class GridWidgetTypes {
 						['value' => self::MAP_GEOMETRY_POINTS, 'label' => $this->l10n->t('A latitude and a longitude column')],
 						['value' => self::MAP_GEOMETRY_GEOJSON, 'label' => $this->l10n->t('A json column with GeoJSON')],
 					]],
-					'latitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Latitude column'), 'default' => '', 'hint' => $this->l10n->t('Technical name of a number column')],
-					'longitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Longitude column'), 'default' => '', 'hint' => $this->l10n->t('Technical name of a number column')],
-					'geojsonField' => ['type' => 'string', 'title' => $this->l10n->t('GeoJSON column'), 'default' => '', 'hint' => $this->l10n->t('Technical name of a json column holding a GeoJSON geometry or feature')],
+					'latitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Latitude column'), 'default' => '', 'requiredWhen' => ['setting' => 'geometry', 'in' => [self::MAP_GEOMETRY_POINTS]], 'hint' => $this->l10n->t('Technical name of a number column')],
+					'longitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Longitude column'), 'default' => '', 'requiredWhen' => ['setting' => 'geometry', 'in' => [self::MAP_GEOMETRY_POINTS]], 'hint' => $this->l10n->t('Technical name of a number column')],
+					'geojsonField' => ['type' => 'string', 'title' => $this->l10n->t('GeoJSON column'), 'default' => '', 'requiredWhen' => ['setting' => 'geometry', 'in' => [self::MAP_GEOMETRY_GEOJSON]], 'hint' => $this->l10n->t('Technical name of a json column holding a GeoJSON geometry or feature')],
 					'titleField' => ['type' => 'string', 'title' => $this->l10n->t('Title column'), 'default' => '', 'hint' => $this->l10n->t('Technical name. Empty uses the first column.')],
 				],
 			],
@@ -538,7 +540,7 @@ class GridWidgetTypes {
 	private function aggregateSettings(): array {
 		return [
 			'aggregate' => ['type' => 'enum', 'title' => $this->l10n->t('Calculation'), 'default' => AggregateService::COUNT, 'options' => $this->aggregateOptions()],
-			'field' => ['type' => 'string', 'title' => $this->l10n->t('Column'), 'default' => '', 'hint' => $this->l10n->t('Technical name or id of a number column, not needed to count rows')],
+			'field' => ['type' => 'string', 'title' => $this->l10n->t('Column'), 'default' => '', 'requiredWhen' => ['setting' => 'aggregate', 'in' => [AggregateService::SUM, AggregateService::AVG, AggregateService::MIN, AggregateService::MAX]], 'hint' => $this->l10n->t('Technical name or id of a number column, not needed to count rows')],
 			'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
 			'pageFilter' => ['type' => 'enum', 'title' => $this->l10n->t('Page filter'), 'default' => 'ignore', 'options' => [
 				['value' => 'ignore', 'label' => $this->l10n->t('Keep its own filter only')],
@@ -640,6 +642,39 @@ class GridWidgetTypes {
 	}
 
 	/**
+	 * The fields of the source that sanitized settings name by technical name, column id or
+	 * meta field: the settings in {@see self::FIELD_NAME_SETTINGS}, the field of every flat
+	 * filter and the field of every number of a stats block. Empty values name nothing.
+	 *
+	 * @param array<string, TablesWidgetValue> $settings
+	 * @return list<array{0: string, 1: string}> pairs of setting name and field
+	 */
+	public function namedFields(string $type, array $settings): array {
+		try {
+			$schema = $this->get($type)['settings'];
+		} catch (BadRequestError) {
+			return [];
+		}
+		$named = [];
+		foreach ($schema as $name => $property) {
+			$name = (string)$name;
+			$value = $settings[$name] ?? null;
+			if (in_array($name, self::FIELD_NAME_SETTINGS, true) && in_array($property['type'], ['string', 'field'], true)) {
+				if ((is_string($value) || is_int($value)) && TextHelper::trim((string)$value) !== '') {
+					$named[] = [$name, TextHelper::trim((string)$value)];
+				}
+			} elseif ($property['type'] === 'filter' || $property['type'] === 'stats') {
+				foreach (is_array($value) ? $value : [] as $item) {
+					if (is_array($item) && is_string($item['field'] ?? null) && TextHelper::trim($item['field']) !== '') {
+						$named[] = [$name, TextHelper::trim($item['field'])];
+					}
+				}
+			}
+		}
+		return $named;
+	}
+
+	/**
 	 * @return list<string>
 	 */
 	private function settingsOfKind(string $type, string $kind): array {
@@ -679,9 +714,7 @@ class GridWidgetTypes {
 		if (in_array($type, self::AGGREGATE_TYPES, true) && $type !== self::TYPE_STATS_BLOCK) {
 			self::assertFieldForAggregate($type, (string)$sanitized['aggregate'], (string)$sanitized['field']);
 		}
-		if ($type === self::TYPE_MAP) {
-			$this->checkMapColumns($sanitized);
-		}
+		$this->checkConditionalSettings($type, $schema, $sanitized);
 		$json = json_encode((object)$sanitized, Widget::SETTINGS_JSON_FLAGS);
 		if ($json === false) {
 			throw new BadRequestError('The settings of a ' . $type . ' widget must be valid UTF-8 text.');
@@ -693,19 +726,23 @@ class GridWidgetTypes {
 	}
 
 	/**
-	 * A map reads its places from a latitude and a longitude column, or from a GeoJSON column.
-	 * The columns of the chosen kind are required.
+	 * A setting with `requiredWhen` is required while another setting of the widget has one
+	 * of the listed values, such as the columns of the kind of map chosen, or the column of a
+	 * calculation that is not a count. The widget dialog reads the same rule from the schema.
 	 *
+	 * @param array<string, TablesWidgetSettingSchema> $schema
 	 * @param array<string, TablesWidgetValue> $settings
 	 * @throws BadRequestError
 	 */
-	private function checkMapColumns(array $settings): void {
-		$required = $settings['geometry'] === self::MAP_GEOMETRY_GEOJSON
-			? ['geojsonField']
-			: ['latitudeField', 'longitudeField'];
-		foreach ($required as $name) {
-			if (!is_string($settings[$name]) || TextHelper::trim($settings[$name]) === '') {
-				throw new BadRequestError('Widget setting map.' . $name . ' is required.');
+	private function checkConditionalSettings(string $type, array $schema, array $settings): void {
+		foreach ($schema as $name => $property) {
+			$condition = $property['requiredWhen'] ?? null;
+			if ($condition === null || !in_array($settings[$condition['setting']] ?? null, $condition['in'], true)) {
+				continue;
+			}
+			$value = $settings[$name];
+			if ($value === null || (is_string($value) && TextHelper::trim($value) === '')) {
+				throw new BadRequestError('Widget setting ' . $type . '.' . $name . ' is required.');
 			}
 		}
 	}
@@ -1236,6 +1273,16 @@ class GridWidgetTypes {
 	}
 
 	/**
+	 * How an error names a widget: its position, and its title or else the title of its type.
+	 *
+	 * @param array<array-key, mixed> $widget
+	 */
+	private static function widgetName(int $index, array $widget, string $typeTitle): string {
+		$title = is_string($widget['title'] ?? null) ? TextHelper::trim($widget['title']) : '';
+		return 'Widget ' . $index . ' "' . ($title !== '' ? mb_substr($title, 0, TextHelper::TITLE_MAX_LENGTH) : $typeTitle) . '"';
+	}
+
+	/**
 	 * Reads one widget as the API and the import receive it, with every rule its type
 	 * sets. `source` is `{nodeRelId}` as given; whether that node belongs to the
 	 * application is for the caller to check.
@@ -1286,7 +1333,11 @@ class GridWidgetTypes {
 			throw new BadRequestError('The parentTab of widget ' . $index . ' must be the key of a tab.');
 		}
 		$position = $this->validatePosition($index, $widget);
-		$settings = $this->sanitizeSettings($type, $widget['settings'] ?? null);
+		try {
+			$settings = $this->sanitizeSettings($type, $widget['settings'] ?? null);
+		} catch (BadRequestError $e) {
+			throw new BadRequestError(self::widgetName($index, $widget, $typeSchema['title']) . ': ' . $e->getMessage(), $e->getCode(), $e);
+		}
 		try {
 			$style = WidgetStyle::createFromInputArray($widget['style'] ?? null);
 		} catch (\InvalidArgumentException $e) {

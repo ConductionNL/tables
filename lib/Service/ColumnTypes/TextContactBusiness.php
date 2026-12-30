@@ -45,8 +45,8 @@ class TextContactBusiness extends SuperBusiness {
 		}
 		if (!ContactService::isWellFormedUid($value)) {
 			throw new BadRequestError(
-				'Column "' . $column->getTitle() . '" expects the UID of a contact.',
-				translatedMessage: $this->n->t('Column "%s" expects the UID of a contact.', [$column->getTitle()]),
+				'The value of column "' . $column->getTitle() . '" is not a valid UID.',
+				translatedMessage: $this->n->t('The value of column "%s" is not a valid UID.', [$column->getTitle()]),
 			);
 		}
 		if (!$this->contacts->find($userId, (string)$value)['available']) {

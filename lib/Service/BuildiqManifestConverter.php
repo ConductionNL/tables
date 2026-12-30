@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\IconHelper;
 
 /**
  * Turns an application package written by buildiq into a Tables application manifest.
@@ -24,6 +25,9 @@ class BuildiqManifestConverter {
 	public const SOURCE = 'buildiq';
 	private const START_PAGE = 'dashboard';
 	private const TEXT_LIMIT = 255;
+	private const FALLBACK_ICON = 'star';
+	/** String formats that become a column type or subtype of their own. */
+	private const MAPPED_FORMATS = ['date-time', 'date', 'time', 'uri', 'url', 'markdown', 'html', 'text'];
 
 	/**
 	 * @param array<string, mixed> $package
@@ -37,7 +41,7 @@ class BuildiqManifestConverter {
 		}
 		$dropped = [];
 		$names = array_map('strval', array_keys($schemas));
-		$slugs = array_combine($names, ManifestService::uniqueSlugs(array_map(static fn (string $name): string => (string)($schemas[$name]['title'] ?? $name), $names), 'table'));
+		$slugs = array_combine($names, ManifestService::uniqueSlugs(array_map(static fn (string $name): string => (string)($schemas[$name]['title'] ?? $name), $names), 'table', '_'));
 
 		$tables = [];
 		foreach ($names as $name) {
@@ -48,13 +52,17 @@ class BuildiqManifestConverter {
 
 		$app = is_array($package['app'] ?? null) ? $package['app'] : [];
 		$appName = (string)($app['name'] ?? $app['title'] ?? 'Imported application');
+		$icon = is_string($app['icon'] ?? null) && IconHelper::isValid($app['icon']) ? $app['icon'] : null;
+		if ($icon === null) {
+			$dropped[] = ['path' => 'app.icon', 'reason' => (is_string($app['icon'] ?? null) ? 'the icon ' . $app['icon'] . ' is not one Tables has' : 'no icon given') . '; the application gets the ' . self::FALLBACK_ICON . ' icon'];
+		}
 		$manifest = [
 			'format' => 'nextcloud-tables-application',
 			'formatVersion' => 1,
 			'application' => [
-				'slug' => ManifestService::slugify((string)($app['slug'] ?? $appName), 'application'),
+				'slug' => self::slug((string)($app['slug'] ?? $appName)),
 				'name' => $appName,
-				'icon' => 'star',
+				'icon' => $icon ?? self::FALLBACK_ICON,
 				'description' => (string)($app['description'] ?? ''),
 			],
 			'tables' => $tables,
@@ -68,7 +76,7 @@ class BuildiqManifestConverter {
 				'description' => null,
 				'widgets' => [['type' => 'tables', 'title' => null, 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 12, 'height' => 8], 'settings' => [], 'source' => null]],
 			]],
-			'menu' => $this->menu(is_array($package['manifest'] ?? null) ? $package['manifest'] : [], $slugs, $dropped),
+			'menu' => $this->menu(is_array($package['manifest'] ?? null) ? $package['manifest'] : [], $slugs, array_column($tables, 'title', 'slug'), $dropped),
 			'links' => [],
 		];
 		foreach (array_keys($package) as $key) {
@@ -88,7 +96,7 @@ class BuildiqManifestConverter {
 	private function table(string $name, array $schema, array $slugs, array &$dropped): array {
 		$properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
 		$required = array_map('strval', is_array($schema['required'] ?? null) ? $schema['required'] : []);
-		$technicalNames = ManifestService::uniqueSlugs(array_map('strval', array_keys($properties)), 'column', '_');
+		$technicalNames = ManifestService::uniqueSlugs(array_map(static fn (int|string $property): string => self::wordsOf((string)$property), array_keys($properties)), 'column', '_');
 		$columns = [];
 		foreach (array_keys($properties) as $index => $property) {
 			$path = 'schemas.' . $name . '.properties.' . $property;
@@ -97,6 +105,10 @@ class BuildiqManifestConverter {
 			if (is_string($column)) {
 				$dropped[] = ['path' => $path, 'reason' => $column];
 				continue;
+			}
+			$format = $definition['format'] ?? null;
+			if (is_string($format) && !isset($definition['$ref']) && !in_array($format, self::MAPPED_FORMATS, true)) {
+				$dropped[] = ['path' => $path . '.format', 'reason' => 'the ' . $format . ' format; Tables keeps the property as a ' . $column['type'] . ' column without it'];
 			}
 			$columns[] = [
 				'technicalName' => $technicalNames[$index],
@@ -189,14 +201,16 @@ class BuildiqManifestConverter {
 	}
 
 	/**
-	 * Menu items for the index pages, in the order of the buildiq menu.
+	 * Menu items for the index pages, in the order of the buildiq menu. An item is titled
+	 * after its table, since buildiq labels are translation keys.
 	 *
 	 * @param array<string, mixed> $appManifest
 	 * @param array<string, string> $slugs
+	 * @param array<string, string> $titles table title by slug
 	 * @param list<array{path: string, reason: string}> $dropped
 	 * @return list<array<string, mixed>>
 	 */
-	private function menu(array $appManifest, array $slugs, array &$dropped): array {
+	private function menu(array $appManifest, array $slugs, array $titles, array &$dropped): array {
 		$menu = [['parent' => null, 'title' => null, 'icon' => null, 'description' => null, 'target' => ['page' => self::START_PAGE]]];
 		$pages = [];
 		foreach (is_array($appManifest['pages'] ?? null) ? $appManifest['pages'] : [] as $index => $page) {
@@ -218,12 +232,12 @@ class BuildiqManifestConverter {
 				continue;
 			}
 			$added[$table] = true;
-			$menu[] = ['parent' => null, 'title' => null, 'icon' => null, 'description' => null, 'target' => ['table' => $table]];
+			$menu[] = ['parent' => null, 'title' => $titles[$table] ?? null, 'icon' => null, 'description' => null, 'target' => ['table' => $table]];
 		}
 		foreach ($pages as $table) {
 			if (!isset($added[$table])) {
 				$added[$table] = true;
-				$menu[] = ['parent' => null, 'title' => null, 'icon' => null, 'description' => null, 'target' => ['table' => $table]];
+				$menu[] = ['parent' => null, 'title' => $titles[$table] ?? null, 'icon' => null, 'description' => null, 'target' => ['table' => $table]];
 			}
 		}
 		foreach (['dependencies', 'flows', 'setup', 'walkthrough', 'widgets'] as $key) {
@@ -258,6 +272,22 @@ class BuildiqManifestConverter {
 			}
 		}
 		return $tables;
+	}
+
+	/**
+	 * The slug of the application in the form an application stores it, so a second
+	 * import of the package finds the application the first one made.
+	 */
+	public static function slug(string $name): string {
+		return ManifestService::slugify(self::wordsOf($name), 'application', '_');
+	}
+
+	/**
+	 * A camelCase or PascalCase name as words, so that `decisionDate` becomes the
+	 * technical name `decision_date`.
+	 */
+	private static function wordsOf(string $name): string {
+		return (string)preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', ' ', $name);
 	}
 
 	private static function schemaName(string $reference): string {

@@ -71,7 +71,36 @@ test.describe('Number widgets', () => {
 			type: 'statsblock',
 			settings: { stats: [{ label: 'Lowest', aggregate: 'min', field: String(price) }, { label: 'Highest', aggregate: 'max', field: String(price) }] },
 		}))
-		await expect(widget.locator('[data-cy="statWidgetValue"]')).toHaveText(['5', '20'], { timeout: 30000 })
-		await expect(widget.getByText('Lowest')).toBeVisible()
+		// one NcStatsBlock per number, its label above its value
+		await expect(widget.locator('[data-cy="statsBlockItem"]')).toHaveText([/^\s*Lowest\s*5\s*$/, /^\s*Highest\s*20\s*$/], { timeout: 30000 })
+	})
+})
+
+test.describe('Number widget settings', () => {
+	test('A builder picks the column and the filter column from the source', async ({ userPage: { page, user } }) => {
+		const ids = await createApplicationWithOrders(page.request, user, 'stat picker')
+		await page.goto(`/index.php/apps/tables/#/application/${ids.contextId}/page/${ids.pageId}`)
+		await page.locator('[data-cy="gridPageEdit"]').click({ timeout: 30000 })
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		const pick = async (scope: string, label: string, option: string) => {
+			await dialog.locator(scope).getByRole('combobox', { name: label }).click()
+			await page.getByRole('option', { name: option, exact: true }).click()
+		}
+		await pick('[data-cy="addWidgetType"]', 'Widget type', 'Number')
+		await dialog.locator('[data-cy="addWidgetNode"] input').click()
+		await page.getByRole('option', { name: 'stat picker orders', exact: true }).click()
+		await pick('[data-cy="widgetFieldAggregate"]', 'Calculation', 'Sum')
+		await pick('[data-cy="widgetFieldField"]', 'Column', 'Price')
+		await dialog.getByRole('button', { name: 'Add filter' }).click()
+		await pick('[data-cy="widgetFieldFilter"]', 'Column', 'Status')
+		await pick('[data-cy="widgetFieldFilter"]', 'Operator', 'is-equal')
+		await dialog.locator('[data-cy="widgetFieldFilter"]').getByRole('textbox', { name: 'Value' }).fill('open')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		await expect(dialog).toBeHidden()
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+		await expect(page.locator('[data-cy="statWidgetValue"]')).toHaveText('37', { timeout: 30000 })
 	})
 })
