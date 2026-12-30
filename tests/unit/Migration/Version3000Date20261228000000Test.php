@@ -12,7 +12,7 @@ namespace OCA\Tables\Tests\Unit\Migration;
 use OC\DB\SchemaWrapper;
 use OC\Migration\NullOutput;
 use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\ContextNodeRelation;
+use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Migration\Version3000Date20261228000000;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -27,12 +27,12 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 	private const CONTEXTS = [self::OLD_APPLICATION, self::BUILT_MENU, self::NO_NODES];
 
 	protected function tearDown(): void {
-		$pageIds = $this->ids('tables_contexts_page', 'context_id', self::CONTEXTS);
+		$pageIds = $this->ids('tables_applications_page', 'context_id', self::CONTEXTS);
 		$qb = $this->connectionAdapter->getQueryBuilder();
-		$qb->delete('tables_contexts_page_content')
+		$qb->delete('tables_applications_page_content')
 			->where($qb->expr()->in('page_id', $qb->createNamedParameter($pageIds, IQueryBuilder::PARAM_INT_ARRAY)))
 			->executeStatement();
-		foreach (['tables_contexts_page', 'tables_contexts_menu_item', 'tables_contexts_rel_context_node'] as $table) {
+		foreach (['tables_applications_page', 'tables_applications_menu_item', 'tables_applications_rel_application_node'] as $table) {
 			$qb = $this->connectionAdapter->getQueryBuilder();
 			$qb->delete($table)
 				->where($qb->expr()->in('context_id', $qb->createNamedParameter(self::CONTEXTS, IQueryBuilder::PARAM_INT_ARRAY)))
@@ -78,7 +78,7 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 
 	private function insertPage(int $contextId, string $pageType): int {
 		$qb = $this->connectionAdapter->getQueryBuilder();
-		$qb->insert('tables_contexts_page')
+		$qb->insert('tables_applications_page')
 			->values([
 				'context_id' => $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT),
 				'page_type' => $qb->createNamedParameter($pageType),
@@ -89,13 +89,13 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 
 	private function insertRelation(int $contextId, int $nodeType, int $nodeId): int {
 		$qb = $this->connectionAdapter->getQueryBuilder();
-		$qb->insert('tables_contexts_rel_context_node')
+		$qb->insert('tables_applications_rel_application_node')
 			->values([
 				'context_id' => $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT),
 				'node_type' => $qb->createNamedParameter($nodeType, IQueryBuilder::PARAM_INT),
 				'node_id' => $qb->createNamedParameter($nodeId, IQueryBuilder::PARAM_INT),
 				'permissions' => $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT),
-				'slug' => $qb->createNamedParameter(($nodeType === Application::NODE_TYPE_VIEW ? ContextNodeRelation::DEFAULT_VIEW_SLUG_PREFIX : ContextNodeRelation::DEFAULT_TABLE_SLUG_PREFIX) . $nodeId),
+				'slug' => $qb->createNamedParameter(($nodeType === Application::NODE_TYPE_VIEW ? ApplicationNodeRelation::DEFAULT_VIEW_SLUG_PREFIX : ApplicationNodeRelation::DEFAULT_TABLE_SLUG_PREFIX) . $nodeId),
 			])
 			->executeStatement();
 		return $qb->getLastInsertId();
@@ -103,7 +103,7 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 
 	private function insertContent(int $pageId, int $relationId, int $order): void {
 		$qb = $this->connectionAdapter->getQueryBuilder();
-		$qb->insert('tables_contexts_page_content')
+		$qb->insert('tables_applications_page_content')
 			->values([
 				'page_id' => $qb->createNamedParameter($pageId, IQueryBuilder::PARAM_INT),
 				'node_rel_id' => $qb->createNamedParameter($relationId, IQueryBuilder::PARAM_INT),
@@ -114,7 +114,7 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 
 	private function insertMenuItem(int $contextId, ?string $title, ?int $pageId): void {
 		$qb = $this->connectionAdapter->getQueryBuilder();
-		$qb->insert('tables_contexts_menu_item')
+		$qb->insert('tables_applications_menu_item')
 			->values([
 				'context_id' => $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT),
 				'title' => $qb->createNamedParameter($title),
@@ -144,7 +144,7 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 	private function menuItems(): array {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->select('context_id', 'order', 'page_id', 'node_rel_id', 'title')
-			->from('tables_contexts_menu_item')
+			->from('tables_applications_menu_item')
 			->where($qb->expr()->in('context_id', $qb->createNamedParameter(self::CONTEXTS, IQueryBuilder::PARAM_INT_ARRAY)))
 			->orderBy('context_id')
 			->addOrderBy('order')

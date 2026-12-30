@@ -21,15 +21,15 @@ use Override;
  * Gives every application whose menu is still the single start page item
  * one menu item per table or view, in the order of its start page.
  */
-#[DataCleansing(table: 'tables_contexts_menu_item',
+#[DataCleansing(table: 'tables_applications_menu_item',
 	description: 'one menu item per node for applications whose menu only opens the start page',
 	notes: ['the items follow the start page order; applications with any other menu item are left as they are'])
 ]
 class Version3000Date20261228000000 extends SimpleMigrationStep {
-	private const MENU_TABLE = 'tables_contexts_menu_item';
-	private const PAGE_TABLE = 'tables_contexts_page';
-	private const CONTENT_TABLE = 'tables_contexts_page_content';
-	private const RELATION_TABLE = 'tables_contexts_rel_context_node';
+	private const MENU_TABLE = 'tables_applications_menu_item';
+	private const PAGE_TABLE = 'tables_applications_page';
+	private const CONTENT_TABLE = 'tables_applications_page_content';
+	private const RELATION_TABLE = 'tables_applications_rel_application_node';
 	private const DB_CHUNK_SIZE = 1_000;
 
 	public function __construct(
