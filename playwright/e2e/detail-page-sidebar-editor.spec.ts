@@ -42,6 +42,12 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		const casePage = await ocs('POST', `/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${casePage.id}/row/${light.id}`)
+		// The Activity button opens the activity, also when the row has related rows, whose tab comes first
+		await page.locator('[data-cy="detailPageActivity"]').click()
+		const rowSidebar = page.locator('[data-cy="detailRowSidebar"]')
+		await expect(rowSidebar.getByRole('tab', { name: 'Related rows' })).toBeVisible()
+		await expect(rowSidebar.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true')
+
 		await page.locator('[data-cy="detailPageSidebarEditor"]').click()
 		const editor = page.locator('[data-cy="detailSidebarEditor"]')
 		// The editor offers only the tabs the detail page has

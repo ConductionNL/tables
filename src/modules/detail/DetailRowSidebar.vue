@@ -8,6 +8,7 @@
 		:subname="t('tables', 'Row details')"
 		:active="activeTab"
 		data-cy="detailRowSidebar"
+		@update:active="requestedTab = $event"
 		@close="target = null">
 		<NcAppSidebarTab v-if="tab('activity').visible"
 			id="activity"
@@ -69,6 +70,7 @@ export default {
 	data() {
 		return {
 			target: null,
+			requestedTab: null,
 			relations: { outgoing: [], incoming: [] },
 		}
 	},
@@ -100,9 +102,13 @@ export default {
 		relationCount() {
 			return [...this.shownRelations.outgoing, ...this.shownRelations.incoming].reduce((sum, group) => sum + group.total, 0)
 		},
+		// The tab the sidebar was opened on or the user chose, else the first tab it shows
 		activeTab() {
 			const shown = ['activity', 'relations'].filter(name => this.tab(name).visible && (name !== 'relations' || this.relationCount > 0))
 			shown.sort((a, b) => this.tab(a).order - this.tab(b).order)
+			if (shown.includes(this.requestedTab)) {
+				return this.requestedTab
+			}
 			return shown[0] ?? 'activity'
 		},
 	},
@@ -133,6 +139,7 @@ export default {
 		},
 		open(target) {
 			this.target = target
+			this.requestedTab = target.tab ?? null
 			this.loadRelations(target)
 		},
 		async loadRelations(target) {
