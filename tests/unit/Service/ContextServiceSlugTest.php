@@ -359,7 +359,7 @@ final class ContextServiceSlugTest extends TestCase {
 
 	public function testResolveNodeFindsTheNodeOfTheContext(): void {
 		$relation = new ApplicationNodeRelation();
-		$relation->setNodeType(Application::NODE_TYPE_VIEW);
+		$relation->setNodeType(AppInfo::NODE_TYPE_VIEW);
 		$this->contextMapper->method('findIdBySlug')->with('crm', 'alice')->willReturn(7);
 		$this->contextNodeRelMapper->method('findByContextAndSlug')->with(7, 'customers')->willReturn($relation);
 

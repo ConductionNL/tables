@@ -26,19 +26,15 @@ use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\RowShape;
 use OCA\Tables\ResponseDefinitions;
-<<<<<<< HEAD
+use OCA\Tables\Service\AggregateService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\CalendarItemService;
 use OCA\Tables\Service\ContactService;
-use OCA\Tables\Service\AggregateService;
 use OCA\Tables\Service\FederationService;
+use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RelationCellService;
 use OCA\Tables\Service\RowAuditService;
 use OCA\Tables\Service\RowLockService;
-=======
-use OCA\Tables\Service\ApplicationService;
-use OCA\Tables\Service\FederationService;
-use OCA\Tables\Service\PermissionsService;
->>>>>>> origin/proto/base
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
 use OCA\Tables\Service\RowQueryResolver;
@@ -64,13 +60,10 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesRowObject from ResponseDefinitions
  * @psalm-import-type TablesRowObjectPage from ResponseDefinitions
  * @psalm-import-type TablesRowValidationError from ResponseDefinitions
-<<<<<<< HEAD
  * @psalm-import-type TablesRowLock from ResponseDefinitions
-=======
  * @psalm-import-type TablesRowInputValue from ResponseDefinitions
  * @psalm-import-type TablesRowSelfInput from ResponseDefinitions
  * @psalm-import-type TablesRowCellInput from ResponseDefinitions
->>>>>>> origin/proto/base
  * @psalm-import-type RelationTargets from RowRelationExtender
  */
 class RowOCSController extends AOCSController {
@@ -431,21 +424,14 @@ class RowOCSController extends AOCSController {
 	 * @param int $rowId The identifier of the row to update
 	 * @param string|list<TablesRowCellInput>|array<string, TablesRowInputValue|TablesRowSelfInput|null> $data The values to change: a list of objects with a columnId and a value, or with shape "object" an object keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first, and an empty string clears it; a datetime as ISO 8601 to the minute, in the instance timezone when it has no offset (as it is read, or as YYYY-MM-DD HH:MM) and converted to it when it has one; a text as a string; a number with at most the decimals of its column (none when it sets none), stars as a whole number from 0 to 5 and progress from 0 to 100; a link as {title, url, providerId}, with the URL as title when it has none or an empty one, or as an http or https URL, with a provider the column allows (a column that allows none takes the provider "url"). A value that is the one its cell is read as is left as it is, so a row can be written back as it was read; to keep a change made by someone else since the row was read, either send only the properties that change, or send the @self block as it was read: when its updatedAt is not the time the row was last changed, nothing is written and the response is 409. The id and uuid in @self are ignored
 	 * @param 'cells'|'object'|null $shape The shape of the data and of the returned row, defaults to "cells". The data is sent as JSON or form data; in an XML response a row in the object shape has an element per column, see the shape of getRow
-<<<<<<< HEAD
-	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
-=======
-	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
->>>>>>> origin/proto/base
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Row updated
 	 * 400: Invalid request parameters or an unknown shape (nothing is written then), or with shape "object" the values that cannot be stored, per technical name; in XML errors has an element per technical name, by the rules of the object shape
 	 * 403: No permissions
 	 * 404: Not found
-<<<<<<< HEAD
-	 * 423: The row is locked by another user, who is named in lock
-=======
 	 * 409: With shape "object", the row was changed after the updatedAt given in @self
->>>>>>> origin/proto/base
+	 * 423: The row is locked by another user, who is named in lock
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
@@ -743,12 +729,13 @@ class RowOCSController extends AOCSController {
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
 	 * @param int $rowId The identifier of the row to update
 	 * @param string|array<string, mixed> $data An array containing the column identifiers and their values
-	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Row updated; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy
 	 * 400: Invalid request parameters
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
@@ -763,8 +750,8 @@ class RowOCSController extends AOCSController {
 		} catch (InternalError|\Exception $e) {
 			return $this->handleError($e);
 		}
-		// the cells shape has no updatedAt to conflict with
-		/** @var DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}> $response */
+		// the cells shape has no updatedAt to conflict with, but the row can be locked
+		/** @var DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}> $response */
 		$response = $this->updateRow($this->nodeCollection($nodeType), $nodeId, $rowId, $data);
 		return $response;
 	}
@@ -777,11 +764,12 @@ class RowOCSController extends AOCSController {
 	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
 	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
 	 * @param int $rowId The identifier of the row to delete
-	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Row deleted; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]

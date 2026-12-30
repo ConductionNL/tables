@@ -12,15 +12,12 @@ namespace OCA\Tables\Tests\Unit\Controller;
 use OC\AppFramework\OCS\V2Response;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\RowOCSController;
-use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
-<<<<<<< HEAD
 use OCA\Tables\Db\RowLock;
-=======
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\View;
->>>>>>> origin/proto/base
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
@@ -31,20 +28,16 @@ use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
-<<<<<<< HEAD
-use OCA\Tables\Service\CalendarItemService;
-use OCA\Tables\Service\ContactService;
 use OCA\Tables\Service\AggregateService;
-use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\FederationService;
-use OCA\Tables\Service\RowAuditService;
-use OCA\Tables\Service\RowLockService;
-use OCA\Tables\Service\RelationCellService;
-=======
 use OCA\Tables\Service\ApplicationService;
+use OCA\Tables\Service\CalendarItemService;
+use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\ContactService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;
->>>>>>> origin/proto/base
+use OCA\Tables\Service\RelationCellService;
+use OCA\Tables\Service\RowAuditService;
+use OCA\Tables\Service\RowLockService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
 use OCA\Tables\Service\RowQueryResolver;
@@ -67,18 +60,15 @@ class RowOCSControllerTest extends TestCase {
 	private TableService&MockObject $tableService;
 	private FederationService&MockObject $federationService;
 	private RowObjectSerializer&MockObject $rowObjectSerializer;
-<<<<<<< HEAD
 	private RowLockService&MockObject $rowLockService;
 	private ContactService&MockObject $contactService;
 	private RowAuditService&MockObject $rowAuditService;
 	private CalendarItemService&MockObject $calendarItemService;
 	private RelationCellService&MockObject $relationCellService;
-=======
 	private ApplicationService&MockObject $contextService;
 	private ViewService&MockObject $viewService;
 	/** @var array<string, bool> */
 	private array $deniedPermissions = [];
->>>>>>> origin/proto/base
 	private RowOCSController $controller;
 	private ?string $responseFormat = 'json';
 
@@ -87,7 +77,6 @@ class RowOCSControllerTest extends TestCase {
 		$this->tableService = $this->createMock(TableService::class);
 		$this->federationService = $this->createMock(FederationService::class);
 		$this->rowObjectSerializer = $this->createMock(RowObjectSerializer::class);
-<<<<<<< HEAD
 		$this->rowLockService = $this->createMock(RowLockService::class);
 		$this->contactService = $this->createMock(ContactService::class);
 		$this->contactService->method('resolveCells')->willReturnArgument(0);
@@ -95,14 +84,12 @@ class RowOCSControllerTest extends TestCase {
 		$this->calendarItemService = $this->createMock(CalendarItemService::class);
 		$this->calendarItemService->method('resolveCells')->willReturnArgument(0);
 		$this->relationCellService = $this->createMock(RelationCellService::class);
-=======
 		$this->contextService = $this->createMock(ApplicationService::class);
 		$this->viewService = $this->createMock(ViewService::class);
 		$permissionsService = $this->createMock(PermissionsService::class);
 		foreach (['canAccessNodeById', 'canCreateRowsById', 'canUpdateRowsByTableId', 'canUpdateRowsByViewId', 'canDeleteRowsByTableId', 'canDeleteRowsByViewId'] as $check) {
 			$permissionsService->method($check)->willReturnCallback(fn (): bool => !isset($this->deniedPermissions[$check]));
 		}
->>>>>>> origin/proto/base
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$request = $this->createMock(IRequest::class);
@@ -827,7 +814,6 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('tables', 3, extend: ',')->getStatus());
 	}
 
-<<<<<<< HEAD
 	public function testSetRelationWritesTheTargetAndReturnsTheRow(): void {
 		$row = new \OCA\Tables\Db\Row2();
 		$row->setId(12);
@@ -868,7 +854,8 @@ class RowOCSControllerTest extends TestCase {
 		$this->relationCellService->method('set')->willThrowException(new \OCA\Tables\Errors\BadRequestError('Relation value does not exist in the target table/view'));
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->setRelation(3, 12, 7, 999)->getStatus());
-=======
+	}
+
 	private function contextNode(int $nodeType, int $nodeId): void {
 		$nodeRelation = new ApplicationNodeRelation();
 		$nodeRelation->setNodeType($nodeType);
@@ -1173,6 +1160,5 @@ class RowOCSControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
 		$this->assertSame(['message' => 'The row was changed after it was read.'], $response->getData());
->>>>>>> origin/proto/base
 	}
 }

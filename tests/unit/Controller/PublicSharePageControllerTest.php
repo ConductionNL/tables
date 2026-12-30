@@ -147,6 +147,7 @@ final class PublicSharePageControllerTest extends TestCase {
 			$this->createMock(IEventDispatcher::class),
 			$this->createMock(AuditLogServiceInterface::class),
 			$publicFormService,
+			$this->createMock(FormatService::class),
 		);
 	}
 }

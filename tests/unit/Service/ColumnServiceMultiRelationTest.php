@@ -80,6 +80,8 @@ class ColumnServiceMultiRelationTest extends TestCase {
 			new ColumnDtoValidator(),
 			$this->createMock(AuditLogServiceInterface::class),
 			$this->createMock(\OCP\BackgroundJob\IJobList::class),
+			$this->createMock(\OCA\Tables\Db\PageMapper::class),
+			$this->createMock(\OCP\IDBConnection::class),
 			$this->createMock(FormatService::class),
 			$this->createMock(FormatValueValidator::class),
 			$this->rowCellRelationMapper,

@@ -104,6 +104,8 @@ class ColumnServiceFormatTest extends TestCase {
 			new ColumnDtoValidator(),
 			$this->createMock(AuditLogServiceInterface::class),
 			$jobList,
+			$this->createMock(\OCA\Tables\Db\PageMapper::class),
+			$this->createMock(\OCP\IDBConnection::class),
 			$formatService,
 			$formatValueValidator,
 			$this->createMock(RowCellRelationMapper::class),

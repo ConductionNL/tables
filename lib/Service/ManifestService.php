@@ -10,11 +10,11 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application as AppInfo;
-use OCA\Tables\Db\Column;
-use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\RowSleeveMapper;
@@ -128,7 +128,7 @@ class ManifestService {
 		foreach ($columnsByTable as $columns) {
 			foreach ($columns as $column) {
 				$ref = $columnRefs[$column->getId()];
-				$ids['names'][$ref['table']][$ref['column']] = RowObjectInputConverter::nameOf($column);
+				$ids['names'][$ref['table']][$ref['column']] = $column->objectShapeName();
 			}
 		}
 

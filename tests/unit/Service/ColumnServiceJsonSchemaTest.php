@@ -66,6 +66,10 @@ final class ColumnServiceJsonSchemaTest extends TestCase {
 			$this->createMock(IJobList::class),
 			$this->createMock(PageMapper::class),
 			$this->createMock(IDBConnection::class),
+			$this->createMock(\OCA\Tables\Service\FormatService::class),
+			$this->createMock(\OCA\Tables\Service\FormatValueValidator::class),
+			$this->createMock(\OCA\Tables\Db\RowCellRelationMapper::class),
+			$this->createMock(\OCA\Tables\Service\FailingValuesCounter::class),
 		);
 	}
 
