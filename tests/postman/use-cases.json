@@ -75,7 +75,7 @@
 		"groupColumn": "category",
 		"defaultColumn": null,
 		"defaultValue": null,
-		"shippedMainRows": 0,
+		"shippedMainRows": 8,
 		"shippedLookupRows": 3,
 		"startPage": "dashboard",
 		"startWidgets": [

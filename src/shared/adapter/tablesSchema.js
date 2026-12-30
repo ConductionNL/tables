@@ -28,7 +28,30 @@ function optionsOf(column) {
 }
 
 /**
- * The JSON Schema property for one Tables column.
+ * The table or view a relation column points at, as the source `getSchema` takes.
+ *
+ * @param {object} column A relation column; its custom settings may come as an object or as JSON text
+ * @return {{type: 'table'|'view', id: number}|null} The target, or null when the column names none
+ */
+export function relationTarget(column) {
+	let settings = column.customSettings ?? {}
+	if (typeof settings === 'string') {
+		try {
+			settings = JSON.parse(settings)
+		} catch (e) {
+			return null
+		}
+	}
+	const id = Number(settings?.targetId)
+	if (!['table', 'view'].includes(settings?.relationType) || !Number.isInteger(id) || id <= 0) {
+		return null
+	}
+	return { type: settings.relationType, id }
+}
+
+/**
+ * The JSON Schema property for one Tables column. A relation property carries a `$ref` to
+ * its target as `{type}/{id}`, the source `getSchema` reads that target's schema from.
  *
  * @param {object} column A Tables column as the api/2 columns listing returns it
  * @return {object} The property: type, format, title, the options of a selection
@@ -69,8 +92,10 @@ export function columnToProperty(column) {
 		return { ...base, oneOf: optionsOf(column) }
 	case 'usergroup':
 		return { ...base, type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, type: { type: 'integer' } } } }
-	case 'relation':
-		return { ...base, type: 'integer' }
+	case 'relation': {
+		const target = relationTarget(column)
+		return target ? { ...base, type: 'integer', $ref: `${target.type}/${target.id}` } : { ...base, type: 'integer' }
+	}
 	default:
 		return { ...base }
 	}
