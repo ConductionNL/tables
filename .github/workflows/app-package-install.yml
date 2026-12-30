@@ -37,6 +37,9 @@ jobs:
               - 'lib/Service/Manifest*.php'
               - 'lib/Controller/ManifestController.php'
               - 'tests/app-package/**'
+              - 'lib/Service/AppPackageShell.php'
+              - 'playwright/e2e/generated-app-shell.spec.ts'
+              - 'playwright/support/appPackage.ts'
 
       - name: Checkout app
         if: steps.changes.outputs.src != 'false'
@@ -111,3 +114,29 @@ jobs:
 
       - name: Generate, install and check the app
         run: bash apps/tables/tests/app-package/install-test.sh "$PWD" http://localhost:8080 admin admin
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          cache: 'npm'
+          cache-dependency-path: apps/tables/package-lock.json
+          node-version-file: 'apps/tables/package.json'
+
+      - name: Build the frontend
+        working-directory: apps/tables
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install Playwright browsers
+        working-directory: apps/tables
+        run: npx playwright install --with-deps chromium
+
+      - name: Open the generated app in a browser
+        working-directory: apps/tables
+        env:
+          BASE_URL: http://localhost:8080
+          NC_USER: admin
+          NC_PASS: admin
+          NEXTCLOUD_SERVER_DIR: ${{ github.workspace }}
+        run: npx playwright test playwright/e2e/generated-app-shell.spec.ts
