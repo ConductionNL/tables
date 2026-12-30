@@ -127,6 +127,54 @@
                 "confirmation": null
             },
             "widgets": []
+        },
+        {
+            "slug": "case-type",
+            "type": "detail",
+            "title": "Case type",
+            "icon": null,
+            "description": "One case type with the days it allows and every case of that type.",
+            "source": {
+                "table": "case-types"
+            },
+            "widgets": [
+                {
+                    "type": "data",
+                    "title": "Case type",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 4
+                    },
+                    "settings": {},
+                    "source": {
+                        "table": "case-types"
+                    }
+                },
+                {
+                    "type": "relatedrows",
+                    "title": "Cases of this type",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 4,
+                        "width": 12,
+                        "height": 6
+                    },
+                    "settings": {
+                        "relationField": "case_type",
+                        "direction": "in",
+                        "titleField": "title"
+                    },
+                    "source": {
+                        "table": "cases"
+                    }
+                }
+            ]
         }
     ],
     "menu": [

@@ -132,6 +132,54 @@
                 "confirmation": null
             },
             "widgets": []
+        },
+        {
+            "slug": "location",
+            "type": "detail",
+            "title": "Location",
+            "icon": null,
+            "description": "One location with its address and every asset kept there.",
+            "source": {
+                "table": "locations"
+            },
+            "widgets": [
+                {
+                    "type": "data",
+                    "title": "Location",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 4
+                    },
+                    "settings": {},
+                    "source": {
+                        "table": "locations"
+                    }
+                },
+                {
+                    "type": "relatedrows",
+                    "title": "Assets here",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 4,
+                        "width": 12,
+                        "height": 6
+                    },
+                    "settings": {
+                        "relationField": "location",
+                        "direction": "in",
+                        "titleField": "name"
+                    },
+                    "source": {
+                        "table": "assets"
+                    }
+                }
+            ]
         }
     ],
     "menu": [
