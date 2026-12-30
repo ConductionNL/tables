@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { request as apiRequest, type APIRequestContext } from '@playwright/test'
+import { request as apiRequest, type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
 import { createRandomUser, type TestUser } from '../support/api'
 import { login } from '../support/login'
@@ -36,6 +36,20 @@ async function ocs(baseURL: string | undefined, user: TestUser, method: string, 
 		data,
 	})
 	return { status: res.status(), body: await res.json().catch(() => null) }
+}
+
+/**
+ * Closes the Edit row dialog with Escape once the dialog holds the focus,
+ * because the dialog only reacts to Escape after its focus trap is active.
+ *
+ * @param page The page that shows the dialog
+ */
+async function closeEditRowDialog(page: Page) {
+	const dialog = page.locator('[data-cy="editRowModal"]').getByRole('dialog').or(page.getByRole('dialog', { name: 'Edit row' })).first()
+	await expect(dialog).toBeVisible()
+	await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true)
+	await page.keyboard.press('Escape')
+	await expect(dialog).toBeHidden()
 }
 
 test.describe('Detail page: activity and lock (acceptance path 5)', () => {
@@ -136,7 +150,7 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await page.locator('[data-cy="editRowBtn"]').click()
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
 		expect((await lockOf())?.userId).toBe(owner.userId)
-		await page.keyboard.press('Escape')
+		await closeEditRowDialog(page)
 		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
 		expect(await lockOf()).toBeNull()
 		expect(page.url()).toContain(`/row/${row.id}`)
@@ -146,7 +160,7 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
 		await tableRow.locator('[data-cy="rowActionMenu"] button').click()
 		await page.locator('[data-cy="editRowBtn"]').click()
-		await page.keyboard.press('Escape')
+		await closeEditRowDialog(page)
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
 		expect((await lockOf())?.userId).toBe(owner.userId)
 		await page.locator('[data-cy="detailRowUnlockButton"]').click()
