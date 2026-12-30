@@ -34,6 +34,7 @@
                             "apiVersions",
                             "features",
                             "isCirclesEnabled",
+                            "publicForms",
                             "column_types"
                         ],
                         "properties": {
@@ -56,6 +57,9 @@
                                 }
                             },
                             "isCirclesEnabled": {
+                                "type": "boolean"
+                            },
+                            "publicForms": {
                                 "type": "boolean"
                             },
                             "column_types": {
