@@ -9,21 +9,21 @@
 		<template v-else>
 			<ul v-if="type === 'statsblock'" class="stat-widget__block">
 				<li v-for="(stat, index) in settings.stats" :key="index" class="stat-widget__item">
-					<span class="stat-widget__value" data-cy="statWidgetValue">{{ format(values[index]) }}</span>
+					<span class="stat-widget__value" data-cy="statWidgetValue">{{ format(values[index], formats[index]) }}</span>
 					<span class="stat-widget__label">{{ stat.label }}</span>
 				</li>
 			</ul>
 			<template v-else>
-				<span class="stat-widget__value" data-cy="statWidgetValue">{{ format(values[0]) }}</span>
+				<span class="stat-widget__value" data-cy="statWidgetValue">{{ format(values[0], formats[0]) }}</span>
 				<span v-if="type === 'delta'" class="stat-widget__label">
 					{{ deltaLabel }}
 				</span>
 				<NcProgressBar v-if="type === 'gauge'"
 					:value="gaugePercent"
 					size="medium"
-					:aria-label="t('tables', '{value} of {target}', { value: format(values[0]), target: format(settings.target) })" />
+					:aria-label="t('tables', '{value} of {target}', { value: format(values[0], formats[0]), target: format(settings.target, formats[0]) })" />
 				<span v-if="type === 'gauge'" class="stat-widget__label">
-					{{ t('tables', 'of {target}', { target: format(settings.target) }) }}
+					{{ t('tables', 'of {target}', { target: format(settings.target, formats[0]) }) }}
 				</span>
 			</template>
 		</template>
@@ -34,6 +34,7 @@
 import { NcEmptyContent, NcLoadingIcon, NcProgressBar } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { fetchAggregate, periodBounds } from './aggregate.js'
+import { formatStatValue } from './statFormat.js'
 
 export default {
 	name: 'StatWidget',
@@ -57,6 +58,8 @@ export default {
 			loading: false,
 			unavailable: false,
 			values: [],
+			// the number format of the column each value is computed over
+			formats: [],
 		}
 	},
 	computed: {
@@ -71,8 +74,8 @@ export default {
 			}
 			const change = current - previous
 			return change >= 0
-				? t('tables', '{change} more than the period before', { change: this.format(change) })
-				: t('tables', '{change} less than the period before', { change: this.format(-change) })
+				? t('tables', '{change} more than the period before', { change: this.format(change, this.formats[0]) })
+				: t('tables', '{change} less than the period before', { change: this.format(-change, this.formats[0]) })
 		},
 	},
 	watch: {
@@ -84,8 +87,8 @@ export default {
 	},
 	methods: {
 		t,
-		format(value) {
-			return value === null || value === undefined ? '–' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })
+		format(value, format = null) {
+			return formatStatValue(value, format)
 		},
 		requests() {
 			if (this.type === 'statsblock') {
@@ -115,7 +118,9 @@ export default {
 			this.loading = true
 			this.unavailable = false
 			try {
-				this.values = await Promise.all(this.requests())
+				const results = await Promise.all(this.requests())
+				this.values = results.map(result => result.value)
+				this.formats = results.map(result => result.format)
 			} catch (e) {
 				// a source the viewer cannot read, or that is gone, shows no number
 				this.unavailable = true

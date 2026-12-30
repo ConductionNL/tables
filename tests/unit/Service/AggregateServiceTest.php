@@ -29,6 +29,9 @@ final class AggregateServiceTest extends TestCase {
 		$this->amount = new Column();
 		$this->amount->setId(7);
 		$this->amount->setTechnicalName('amount');
+		$this->amount->setType(Column::TYPE_NUMBER);
+		$this->amount->setNumberPrefix('€');
+		$this->amount->setNumberDecimals(2);
 		$this->target = new AggregateTarget(3, [7 => $this->amount], [], 'alice', false, 'alice');
 	}
 
@@ -37,7 +40,7 @@ final class AggregateServiceTest extends TestCase {
 		$this->aggregationService->expects($this->once())->method('resolveTarget')->with(3, null, $filter, 'ap', 'alice')->willReturn($this->target);
 		$this->aggregationService->expects($this->once())->method('value')->with($this->target, [])->willReturn(['rows' => 4, 'columns' => []]);
 
-		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 4, 'rows' => 4], $this->service->value(3, null, $filter, 'ap', 'alice', 'count', null));
+		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 4, 'rows' => 4, 'format' => null], $this->service->value(3, null, $filter, 'ap', 'alice', 'count', null));
 	}
 
 	public function testSumReadsTheNamedColumn(): void {
@@ -45,7 +48,7 @@ final class AggregateServiceTest extends TestCase {
 		$this->aggregationService->expects($this->once())->method('value')->with($this->target, [$this->amount])
 			->willReturn(['rows' => 6, 'columns' => [7 => ['count' => 5, 'sum' => 40.0, 'min' => '2', 'max' => '15.5']]]);
 
-		$this->assertSame(['aggregate' => 'sum', 'field' => 'amount', 'value' => 40.0, 'rows' => 6], $this->service->value(3, null, null, null, 'alice', 'sum', 'amount'));
+		$this->assertSame(['aggregate' => 'sum', 'field' => 'amount', 'value' => 40.0, 'rows' => 6, 'format' => ['prefix' => '€', 'suffix' => '', 'decimals' => 2]], $this->service->value(3, null, null, null, 'alice', 'sum', 'amount'));
 	}
 
 	public function testAColumnCanBeNamedByItsId(): void {
@@ -72,6 +75,18 @@ final class AggregateServiceTest extends TestCase {
 	public function testRefusesAnUnknownAggregate(): void {
 		$this->expectException(BadRequestError::class);
 		$this->service->value(3, null, null, null, 'alice', 'median', 'amount');
+	}
+
+	public function testOnlyANumberColumnCarriesAFormat(): void {
+		$this->amount->setNumberSuffix(' kg');
+		$this->assertSame(['prefix' => '€', 'suffix' => ' kg', 'decimals' => 2], AggregateService::format($this->amount));
+
+		$this->amount->setNumberDecimals(null);
+		$this->assertNull(AggregateService::format($this->amount)['decimals']);
+
+		$status = new Column();
+		$status->setType(Column::TYPE_SELECTION);
+		$this->assertNull(AggregateService::format($status));
 	}
 
 	public function testPick(): void {

@@ -38,7 +38,7 @@ class AggregateService {
 	/**
 	 * @param mixed $filter as the filter parameter of the rows listing
 	 * @param string|null $field technical name or column id, required for every aggregate but count
-	 * @return array{aggregate: string, field: ?string, value: int|float|null, rows: int}
+	 * @return array{aggregate: string, field: ?string, value: int|float|null, rows: int, format: ?array{prefix: string, suffix: string, decimals: ?int}}
 	 * @throws BadRequestError
 	 * @throws InternalError
 	 * @throws NotFoundError
@@ -56,13 +56,35 @@ class AggregateService {
 		$target = $this->aggregationService->resolveTarget($tableId, $viewId, $filter, $search, $userId);
 		if ($aggregate === self::COUNT) {
 			$rows = $this->aggregationService->value($target, [])['rows'];
-			return ['aggregate' => $aggregate, 'field' => $field, 'value' => $rows, 'rows' => $rows];
+			return ['aggregate' => $aggregate, 'field' => $field, 'value' => $rows, 'rows' => $rows, 'format' => null];
 		}
 
 		$column = self::findColumn($target, (string)$field);
 		$result = $this->aggregationService->value($target, [$column]);
 		$measured = $result['columns'][$column->getId()] ?? ['count' => 0, 'sum' => null, 'min' => null, 'max' => null];
-		return ['aggregate' => $aggregate, 'field' => $field, 'value' => self::pick($aggregate, $measured), 'rows' => $result['rows']];
+		return [
+			'aggregate' => $aggregate,
+			'field' => $field,
+			'value' => self::pick($aggregate, $measured),
+			'rows' => $result['rows'],
+			'format' => self::format($column),
+		];
+	}
+
+	/**
+	 * The prefix, suffix and decimals a number column shows its values with, so a value computed over it reads the same.
+	 *
+	 * @return ?array{prefix: string, suffix: string, decimals: ?int}
+	 */
+	public static function format(Column $column): ?array {
+		if ($column->getType() !== Column::TYPE_NUMBER) {
+			return null;
+		}
+		return [
+			'prefix' => (string)$column->getNumberPrefix(),
+			'suffix' => (string)$column->getNumberSuffix(),
+			'decimals' => $column->getNumberDecimals(),
+		];
 	}
 
 	/**

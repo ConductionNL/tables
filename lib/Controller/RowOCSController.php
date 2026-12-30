@@ -248,7 +248,7 @@ class RowOCSController extends AOCSController {
 	 * @param string|null $field Technical name or column id of the column to compute over, required for every aggregate but count
 	 * @param string|null $search Words to look for, as for the rows listing
 	 * @param array<string, string|array<string, string>>|null $filter Filters as for the rows listing
-	 * @return DataResponse<Http::STATUS_OK, array{aggregate: string, field: ?string, value: int|float|null, rows: int}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{aggregate: string, field: ?string, value: int|float|null, rows: int, format: ?array{prefix: string, suffix: string, decimals: ?int}}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Value returned
 	 * 400: Invalid query parameters, or the table or view is federated

@@ -22131,7 +22131,8 @@
                                                         "aggregate",
                                                         "field",
                                                         "value",
-                                                        "rows"
+                                                        "rows",
+                                                        "format"
                                                     ],
                                                     "properties": {
                                                         "aggregate": {
@@ -22157,6 +22158,28 @@
                                                         "rows": {
                                                             "type": "integer",
                                                             "format": "int64"
+                                                        },
+                                                        "format": {
+                                                            "type": "object",
+                                                            "nullable": true,
+                                                            "required": [
+                                                                "prefix",
+                                                                "suffix",
+                                                                "decimals"
+                                                            ],
+                                                            "properties": {
+                                                                "prefix": {
+                                                                    "type": "string"
+                                                                },
+                                                                "suffix": {
+                                                                    "type": "string"
+                                                                },
+                                                                "decimals": {
+                                                                    "type": "integer",
+                                                                    "format": "int64",
+                                                                    "nullable": true
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
