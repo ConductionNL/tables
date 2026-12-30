@@ -70,6 +70,7 @@ class RowService extends SuperService {
 		private readonly TagService $tagService,
 		private readonly SearchIndexService $searchIndexService,
 		private readonly FormatValueValidator $formatValueValidator,
+		private readonly ?ColumnDefaults $columnDefaults = null,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -591,7 +592,12 @@ class RowService extends SuperService {
 
 		$tableId ??= $view->getTableId();
 
+		// a column left out gets its default; a column given, also empty, keeps what was given
+		$givenColumnIds = $data instanceof RowObjectInput ? $this->givenColumnIds($data, $columns) : null;
 		[$data, $conversionErrors] = $this->toRowDataInput($data, $columns, $view, null);
+		if ($this->columnDefaults !== null) {
+			$data = $this->columnDefaults->fill($data, $columns, $this->userId, $givenColumnIds);
+		}
 		$data = $this->cleanupAndValidateData($data, $columns, $tableId, $viewId, null, $conversionErrors);
 		$data = $this->enhanceWithViewDefaults($view, $data);
 
@@ -932,6 +938,22 @@ class RowService extends SuperService {
 	 * @return array{0: RowDataInput, 1: array<string, string>|null} the cells, and for the object shape the errors of its conversion
 	 * @throws InternalError
 	 */
+	/**
+	 * The ids of the columns a row in the object shape names, also with an empty value.
+	 *
+	 * @param Column[] $columns
+	 * @return list<int>
+	 */
+	private function givenColumnIds(RowObjectInput $input, array $columns): array {
+		$ids = [];
+		foreach ($columns as $column) {
+			if (array_key_exists($column->objectShapeName(), $input->values)) {
+				$ids[] = $column->getId();
+			}
+		}
+		return $ids;
+	}
+
 	private function toRowDataInput(RowDataInput|RowObjectInput|array $data, array $columns, ?View $view, ?array $previousData): array {
 		if ($data instanceof RowObjectInput) {
 			[$data, $errors] = $this->leaveOutUnwrittenValues($data, $columns, $view, $previousData);
