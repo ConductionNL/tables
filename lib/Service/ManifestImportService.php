@@ -68,6 +68,7 @@ class ManifestImportService {
 		private RowAuditScope $rowAuditScope,
 		private ApplicationSettingsService $settingsService,
 		private PageSidebarService $sidebarService,
+		private GridWidgetTypes $gridWidgetTypes,
 	) {
 	}
 
@@ -688,7 +689,7 @@ class ManifestImportService {
 				$stored = $this->pageService->find($contextId, $pageIds[$page['slug']]);
 			}
 			// A form page shows its form's columns and a settings page the settings; neither holds widgets
-			$widgets = $form === null && $page['type'] !== Page::TYPE_SETTINGS ? array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf), $page['widgets']) : null;
+			$widgets = $form === null && $page['type'] !== Page::TYPE_SETTINGS ? $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf), $page['widgets'])) : null;
 			$this->pageService->update($contextId, $stored['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $stored['version'], $nodeRelId, $form);
 			if ($page['type'] === Page::TYPE_DETAIL && array_key_exists('sidebar', $page)) {
 				$this->sidebarService->save($contextId, $stored['id'], self::sidebarTabs($page['sidebar'], $columnIds[(string)$bound] ?? []), $userId);
