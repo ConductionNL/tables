@@ -90,17 +90,21 @@ class ManifestImportService {
 	 */
 	public function previewNew(array $manifest): array {
 		$manifest = $this->validated($manifest);
-		$plan = $this->planAgainst(['tables' => [], 'dependencies' => [], 'pages' => [], 'menu' => []], $manifest);
+		$startPage = ['slug' => Page::START_PAGE_SLUG, 'type' => Page::TYPE_STARTPAGE, 'title' => null, 'icon' => null, 'description' => null, 'widgets' => []];
+		$plan = $this->planAgainst(['tables' => [], 'dependencies' => [], 'pages' => [$startPage], 'menu' => []], $manifest);
 		$plan['relations'] = self::missingRelationTargets(['dependencies' => []] + $manifest, []);
 		$types = array_column($manifest['pages'], 'type', 'slug');
-		foreach ($plan['pages'] as $index => $page) {
-			if (($types[$page['slug']] ?? null) !== Page::TYPE_STARTPAGE) {
+		$pages = [];
+		foreach ($plan['pages'] as $page) {
+			if ($page['action'] === self::ABSENT) {
 				continue;
 			}
-			$plan['pages'][$index] = $page['slug'] === Page::START_PAGE_SLUG
-				? ['slug' => $page['slug'], 'action' => self::CHANGE, 'changed' => self::PAGE_FIELDS]
-				: ['slug' => $page['slug'], 'action' => self::REFUSE, 'changed' => [], 'reason' => 'the start page of a new application is ' . Page::START_PAGE_SLUG];
+			if (($types[$page['slug']] ?? null) === Page::TYPE_STARTPAGE && $page['slug'] !== Page::START_PAGE_SLUG) {
+				$page = ['slug' => $page['slug'], 'action' => self::REFUSE, 'changed' => [], 'reason' => 'the start page of a new application is ' . Page::START_PAGE_SLUG];
+			}
+			$pages[] = $page;
 		}
+		$plan['pages'] = $pages;
 		return $plan;
 	}
 
@@ -125,7 +129,7 @@ class ManifestImportService {
 			throw new BadRequestError('Relation targets are missing: ' . implode(', ', array_column($plan['relations'], 'target')));
 		}
 		$application = $manifest['application'];
-		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, Application::OWNER_TYPE_USER, self::storableSlug($application['slug'] ?? null));
+		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, Application::OWNER_TYPE_USER, $this->contextService->importableApplicationSlug($application['slug'] ?? null));
 		try {
 			return ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
 		} catch (\Throwable $e) {
@@ -636,7 +640,60 @@ class ManifestImportService {
 		if ($errors !== []) {
 			throw new BadRequestError('The manifest does not match its schema: ' . implode('; ', array_slice($errors, 0, 10)));
 		}
-		return json_decode(json_encode($manifest, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+		return self::withStoredTableSlugs(json_decode(json_encode($manifest, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR));
+	}
+
+	/**
+	 * The manifest with its table slugs in the form an application stores them, hyphens
+	 * written as underscores, wherever a table is named, so that a manifest written with
+	 * hyphens matches the tables an earlier import of it created. A manifest that names
+	 * two tables the same way in that form is left as it is.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return array<string, mixed>
+	 */
+	private static function withStoredTableSlugs(array $manifest): array {
+		$slugs = array_merge(array_column($manifest['tables'], 'slug'), array_column($manifest['dependencies'], 'slug'));
+		$stored = array_map(static fn (string $slug): string => str_replace('-', '_', $slug), $slugs);
+		if ($stored === $slugs || count(array_unique($stored)) !== count(array_unique($slugs))) {
+			return $manifest;
+		}
+		$rename = static fn (mixed $slug): mixed => is_string($slug) ? str_replace('-', '_', $slug) : $slug;
+		$renameSource = static function (mixed $source) use ($rename): mixed {
+			if (is_array($source) && isset($source['table'])) {
+				$source['table'] = $rename($source['table']);
+			}
+			return $source;
+		};
+		foreach ($manifest['tables'] as $t => $table) {
+			$manifest['tables'][$t]['slug'] = $rename($table['slug']);
+			foreach ($table['columns'] as $c => $column) {
+				if (isset($column['relation']['target'])) {
+					$manifest['tables'][$t]['columns'][$c]['relation']['target'] = $renameSource($column['relation']['target']);
+				}
+			}
+		}
+		foreach ($manifest['dependencies'] as $d => $dependency) {
+			$manifest['dependencies'][$d]['slug'] = $rename($dependency['slug']);
+		}
+		foreach ($manifest['nodes'] as $n => $node) {
+			$manifest['nodes'][$n] = $renameSource($node);
+		}
+		foreach ($manifest['pages'] as $p => $page) {
+			if (array_key_exists('source', $page)) {
+				$manifest['pages'][$p]['source'] = $renameSource($page['source']);
+			}
+			foreach ($page['widgets'] as $w => $widget) {
+				$manifest['pages'][$p]['widgets'][$w]['source'] = $renameSource($widget['source']);
+			}
+		}
+		foreach ($manifest['menu'] as $m => $item) {
+			$manifest['menu'][$m]['target'] = $renameSource($item['target']);
+		}
+		if (isset($manifest['rows'])) {
+			$manifest['rows'] = array_combine(array_map($rename, array_keys($manifest['rows'])), array_values($manifest['rows']));
+		}
+		return $manifest;
 	}
 
 	/**
@@ -841,6 +898,23 @@ class ManifestImportService {
 	 * @return list<string>
 	 */
 	private static function changedFields(array $existing, array $incoming, array $fields): array {
-		return array_values(array_filter($fields, static fn (string $field): bool => ($existing[$field] ?? null) != ($incoming[$field] ?? null)));
+		return array_values(array_filter($fields, static fn (string $field): bool => $field === 'settings'
+			? self::setSettings($existing[$field] ?? null) != self::setSettings($incoming[$field] ?? null)
+			: ($existing[$field] ?? null) != ($incoming[$field] ?? null)));
+	}
+
+	/**
+	 * The settings of a column that are set, as a column stores them: a setting that is
+	 * false, or a default the column stores as the text null, is the same as one that is
+	 * left out, and the uuid a stored selection option gets is not compared.
+	 *
+	 * @return array<array-key, mixed>
+	 */
+	private static function setSettings(mixed $settings): array {
+		$set = array_filter((array)$settings, static fn (mixed $value): bool => $value !== false && $value !== null && $value !== 'null');
+		if (is_array($set['selectionOptions'] ?? null)) {
+			$set['selectionOptions'] = array_map(static fn (mixed $option): mixed => is_array($option) ? array_diff_key($option, ['uuid' => true]) : $option, $set['selectionOptions']);
+		}
+		return $set;
 	}
 }

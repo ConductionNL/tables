@@ -78,7 +78,7 @@ class ManifestController extends AOCSController {
 	 * deleted and `breaks` lists the relation columns that would lose their target.
 	 *
 	 * @param int $contextId ID of the application
-	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @param bool $delete whether the import would delete what the manifest lacks
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
@@ -90,9 +90,9 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function preview(int $contextId, array $manifest, bool $delete = false): DataResponse {
+	public function preview(int $contextId, ?array $manifest = null, bool $delete = false): DataResponse {
 		try {
-			return new DataResponse($this->importService->preview($contextId, $manifest, $this->userId, $delete));
+			return new DataResponse($this->importService->preview($contextId, self::required($manifest), $this->userId, $delete));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -116,7 +116,7 @@ class ManifestController extends AOCSController {
 	 * not applied.
 	 *
 	 * @param int $contextId ID of the application
-	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @param bool $delete whether to delete what the manifest lacks
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
@@ -128,9 +128,9 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function import(int $contextId, array $manifest, bool $delete = false): DataResponse {
+	public function import(int $contextId, ?array $manifest = null, bool $delete = false): DataResponse {
 		try {
-			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId, $delete));
+			return new DataResponse($this->importService->import($contextId, self::required($manifest), $this->userId, $delete));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -150,16 +150,16 @@ class ManifestController extends AOCSController {
 	 * `refuse` when the manifest gives it another slug. `relations` lists relation columns
 	 * whose target is not in the manifest.
 	 *
-	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: what an import would do
 	 * 400: The manifest does not match the manifest schema
 	 */
 	#[NoAdminRequired]
-	public function previewNew(array $manifest): DataResponse {
+	public function previewNew(?array $manifest = null): DataResponse {
 		try {
-			return new DataResponse($this->importService->previewNew($manifest));
+			return new DataResponse($this->importService->previewNew(self::required($manifest)));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (\Throwable $e) {
@@ -174,7 +174,7 @@ class ManifestController extends AOCSController {
 	 * application, and imports the manifest into it in one go. A manifest the preview
 	 * refuses an item of creates nothing.
 	 *
-	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: the id of the new application, the applied plan and the id of every table by slug
@@ -182,13 +182,25 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	public function importNew(array $manifest): DataResponse {
+	public function importNew(?array $manifest = null): DataResponse {
 		try {
-			return new DataResponse($this->importService->importNew($manifest, $this->userId));
+			return new DataResponse($this->importService->importNew(self::required($manifest), $this->userId));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (\Throwable $e) {
 			return $this->handleError($e);
 		}
+	}
+
+	/**
+	 * @param array<string, mixed>|null $manifest
+	 * @return array<string, mixed>
+	 * @throws BadRequestError when the request carries no manifest
+	 */
+	private static function required(?array $manifest): array {
+		if ($manifest === null) {
+			throw new BadRequestError('The request has no manifest: send the manifest as the field manifest.');
+		}
+		return $manifest;
 	}
 }

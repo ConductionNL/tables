@@ -97,6 +97,38 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame([['table' => 'invoices', 'column' => 'supplier', 'target' => 'suppliers']], $plan['relations']);
 	}
 
+	public function testAManifestWithHyphenatedSlugsMatchesTheStoredUnderscoreForm(): void {
+		$incoming = json_decode(str_replace('clients_contacts', 'clients-contacts', json_encode($this->example, JSON_THROW_ON_ERROR)), true);
+
+		$plan = $this->service->preview(1, $incoming, 'alice');
+
+		$this->assertSame([ManifestImportService::KEEP], array_values(array_unique(self::actions($plan))));
+		$this->assertSame([], $plan['relations']);
+	}
+
+	public function testSettingsAColumnStoresWithoutBeingAskedPlanKeep(): void {
+		$current = $this->example;
+		$current['tables'][0]['columns'][] = ['technicalName' => 'state', 'title' => 'State', 'type' => 'selection', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => ['selectionOptions' => [['id' => 1, 'label' => 'open', 'uuid' => '01a2c680-55f0-79bc-a250-5eb4e3b29488']], 'selectionDefault' => 'null', 'textUnique' => false]];
+		$incoming = $this->example;
+		$incoming['tables'][0]['columns'][] = ['technicalName' => 'state', 'title' => 'State', 'type' => 'selection', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => ['selectionOptions' => [['id' => 1, 'label' => 'open']]]];
+		$manifestService = $this->createMock(ManifestService::class);
+		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
+		$manifestService->method('exportWithIds')->willReturn(['manifest' => $current, 'ids' => self::IDS]);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)));
+
+		$this->assertSame([ManifestImportService::KEEP], array_values(array_unique(self::actions($service->preview(1, $incoming, 'alice')))));
+	}
+
+	public function testThePreviewOfANewApplicationComparesTheStartPageAsTheImportDoes(): void {
+		$incoming = $this->example;
+		$incoming['pages'][0] = ['slug' => 'dashboard', 'type' => 'startpage', 'title' => null, 'icon' => null, 'description' => null, 'widgets' => []];
+		$incoming['menu'][0]['target'] = ['page' => 'dashboard'];
+
+		$pages = array_column($this->service->previewNew($incoming)['pages'], null, 'slug');
+
+		$this->assertSame(['slug' => 'dashboard', 'action' => 'keep', 'changed' => []], $pages['dashboard']);
+	}
+
 	public function testATableOwnedBySomeoneElseIsRefused(): void {
 		$incoming = $this->example;
 		$incoming['tables'][] = ['slug' => 'clients_contacts', 'title' => 'Clients', 'emoji' => null, 'description' => '', 'columns' => [], 'views' => []];
@@ -381,7 +413,8 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming['dependencies'] = [];
 		$context = new \OCA\Tables\Db\Context();
 		$context->setId(9);
-		$this->contextService->expects($this->once())->method('create')->with('Projects CRM', 'folder', 'Tracks projects and clients', [], 'alice', Application::OWNER_TYPE_USER)->willReturn($context);
+		$this->contextService->method('importableApplicationSlug')->with('projects_crm')->willReturn('projects_crm_2');
+		$this->contextService->expects($this->once())->method('create')->with('Projects CRM', 'folder', 'Tracks projects and clients', [], 'alice', Application::OWNER_TYPE_USER, 'projects_crm_2')->willReturn($context);
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->with(9, 'alice')->willThrowException(new \RuntimeException('boom'));

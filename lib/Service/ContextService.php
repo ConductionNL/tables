@@ -938,7 +938,7 @@ class ContextService {
 	 *
 	 * @throws Exception
 	 */
-	private function importableApplicationSlug(mixed $requested): ?string {
+	public function importableApplicationSlug(mixed $requested): ?string {
 		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || Context::isDefaultSlug($requested)) {
 			return null;
 		}

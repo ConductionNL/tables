@@ -54,6 +54,13 @@ class ManifestControllerTest extends TestCase {
 		$this->assertCount(1, $limit);
 	}
 
+	public function testARequestWithoutAManifestIsABadRequestWithAMessage(): void {
+		$response = $this->controller('alice')->preview(1);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertStringContainsString('no manifest', $response->getData()['message']);
+	}
+
 	public function testExportReturnsTheManifest(): void {
 		$this->service->expects($this->once())->method('export')->with(7, 'alice')->willReturn(['formatVersion' => 1]);
 
