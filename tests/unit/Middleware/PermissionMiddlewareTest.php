@@ -55,6 +55,10 @@ class PermissionMiddlewareTest extends TestCase {
 			#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 			public function deleteColumn(): void {
 			}
+
+			#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'baseNodeType', idParam: 'baseNodeId', typeDefault: 'table')]
+			public function createColumn(): void {
+			}
 		};
 	}
 
@@ -155,6 +159,14 @@ class PermissionMiddlewareTest extends TestCase {
 		);
 
 		$this->middleware->beforeController($this->controller, 'deleteColumn');
+	}
+
+	public function testAColumnIsCreatedOnATableWhenTheRequestNamesNoNodeType(): void {
+		$this->params = ['baseNodeId' => '5'];
+		$this->permissionsService->method('canAccessNodeById')->with(Application::NODE_TYPE_TABLE, 5, 'alice')->willReturn(true);
+		$this->permissionsService->expects($this->once())->method('canManageNodeById')->with(Application::NODE_TYPE_TABLE, 5, 'alice')->willReturn(true);
+
+		$this->middleware->beforeController($this->controller, 'createColumn');
 	}
 
 	public function testAReaderOfTheTableMayNotDeleteItsColumn(): void {

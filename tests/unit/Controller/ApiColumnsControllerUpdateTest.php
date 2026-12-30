@@ -27,12 +27,17 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 	private ColumnService&MockObject $service;
 	private ApiColumnsController $controller;
 
+	/** @var array<string, mixed> */
+	private array $params = [];
+
 	protected function setUp(): void {
+		$request = $this->createMock(IRequest::class);
+		$request->method('getParam')->willReturnCallback(fn (string $key, mixed $default = null): mixed => $this->params[$key] ?? $default);
 		$this->service = $this->createMock(ColumnService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$this->controller = new ApiColumnsController(
-			$this->createMock(IRequest::class),
+			$request,
 			$this->createMock(LoggerInterface::class),
 			$this->service,
 			$l10n,
@@ -66,6 +71,16 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame(7, $response->getData()['id']);
+	}
+
+	public function testANumberSettingThatIsNoNumberIsRefused(): void {
+		$this->params = ['numberDecimals' => 'abc'];
+		$this->service->expects($this->never())->method('update');
+
+		$response = $this->controller->updateNumberColumn(7, numberDecimals: 0);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame('numberDecimals must be a number.', $response->getData()['message']);
 	}
 
 	public function testATextColumnIsUpdatedWithTheTextFieldsOfTheRequest(): void {

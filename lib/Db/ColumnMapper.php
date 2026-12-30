@@ -136,6 +136,9 @@ class ColumnMapper extends QBMapper {
 	/**
 	 * Relation columns whose rows are labelled by the given column.
 	 *
+	 * The label is read in PHP: custom_settings is a json column, and PostgreSQL has no
+	 * LIKE on json, so filtering it in SQL fails there.
+	 *
 	 * @return list<Column>
 	 * @throws Exception
 	 */
@@ -144,8 +147,7 @@ class ColumnMapper extends QBMapper {
 		$qb->select('*')
 			->from($this->table)
 			->where($qb->expr()->eq('type', $qb->createNamedParameter(ColumnType::RELATION->value)))
-			->andWhere($qb->expr()->neq('id', $qb->createNamedParameter($columnId, IQueryBuilder::PARAM_INT)))
-			->andWhere($qb->expr()->like('custom_settings', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter('"' . Column::RELATION_LABEL_COLUMN . '"') . '%')));
+			->andWhere($qb->expr()->neq('id', $qb->createNamedParameter($columnId, IQueryBuilder::PARAM_INT)));
 
 		return array_values(array_filter(
 			$this->findEntities($qb),
