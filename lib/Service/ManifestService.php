@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\RowSleeveMapper;
@@ -106,7 +107,7 @@ class ManifestService {
 		$nodes = $context->getNodes() ?? [];
 		[$tables, $views] = $this->readableNodes($nodes, $userId);
 
-		$tableSlugs = self::uniqueSlugs(array_map(static fn (Table $table): string => (string)$table->getTitle(), $tables), 'table');
+		$tableSlugs = self::tableSlugs($nodes, $tables);
 		$columnsByTable = [];
 		$columnRefs = [];
 		foreach ($tables as $tableId => $table) {
@@ -161,7 +162,7 @@ class ManifestService {
 			'format' => self::FORMAT,
 			'formatVersion' => self::FORMAT_VERSION,
 			'application' => [
-				'slug' => self::slugify((string)$context->getName(), 'application'),
+				'slug' => self::givenName($context->getSlug(), Application::DEFAULT_SLUG_PREFIX) ?? self::slugify((string)$context->getName(), 'application', '_'),
 				'name' => (string)$context->getName(),
 				'icon' => $context->getIcon(),
 				'description' => (string)$context->getDescription(),
@@ -563,6 +564,29 @@ class ManifestService {
 	 */
 	private static function viewName(View $view): string {
 		return self::slugify(self::givenName($view->getTechnicalName(), 'view_') ?? (string)$view->getTitle(), 'view', '_');
+	}
+
+	/**
+	 * The slug of each table: the slug its table node has in the application when
+	 * someone gave one, otherwise one derived from its title that differs from those.
+	 *
+	 * @param array<int, array<string, mixed>> $nodes
+	 * @param array<int, Table> $tables
+	 * @return array<int, string>
+	 */
+	private static function tableSlugs(array $nodes, array $tables): array {
+		$given = [];
+		foreach ($nodes as $node) {
+			$slug = self::givenName(isset($node['slug']) ? (string)$node['slug'] : null, ApplicationNodeRelation::DEFAULT_TABLE_SLUG_PREFIX);
+			if ($node['node_type'] === AppInfo::NODE_TYPE_TABLE && $slug !== null && isset($tables[$node['node_id']])) {
+				$given[$node['node_id']] = $slug;
+			}
+		}
+		$derived = self::uniqueSlugs(
+			array_map(static fn (Table $table): string => (string)$table->getTitle(), array_diff_key($tables, $given)),
+			'table', '_', array_values($given),
+		);
+		return array_replace(array_map(static fn (Table $table): string => '', $tables), $given, $derived);
 	}
 
 	/**

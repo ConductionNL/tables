@@ -56,7 +56,7 @@ class ManifestValidatorTest extends TestCase {
 
 		$this->assertSame([
 			'/: missing menu',
-			'/application/slug: does not match ^[a-z][a-z0-9-]*$',
+			'/application/slug: does not match ^[a-z][a-z0-9_-]*$',
 		], $this->validator->validate($this->fixture, $this->schema));
 	}
 

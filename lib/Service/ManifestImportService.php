@@ -11,6 +11,8 @@ namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Column;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\RowSleeve;
 use OCA\Tables\Db\RowSleeveMapper;
@@ -21,6 +23,7 @@ use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\ViewUpdateInput;
+use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
@@ -128,7 +131,7 @@ class ManifestImportService {
 			throw new BadRequestError('Relation targets are missing: ' . implode(', ', array_column($plan['relations'], 'target')));
 		}
 		$application = $manifest['application'];
-		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, AppInfo::OWNER_TYPE_USER);
+		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, AppInfo::OWNER_TYPE_USER, self::storableSlug($application['slug'] ?? null));
 		try {
 			return ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
 		} catch (\Throwable $e) {
@@ -192,7 +195,7 @@ class ManifestImportService {
 				if ($action === self::CREATE) {
 					$created = $this->tableService->create($table['title'], 'custom', $table['emoji'], $table['description'], $userId);
 					$tableIds[$table['slug']] = $created->getId();
-					$this->contextService->addNodeToContextAndStartpage($contextId, $created->getId(), AppInfo::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? AppInfo::PERMISSION_READ, 100, $userId);
+					$this->contextService->addNodeToContextAndStartpage($contextId, $created->getId(), AppInfo::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? AppInfo::PERMISSION_READ, 100, $userId, self::storableSlug($table['slug']));
 				} elseif ($action === self::CHANGE && $planBySlug[$table['slug']]['changed'] !== []) {
 					$this->tableService->update($tableIds[$table['slug']], $table['title'], $table['emoji'], $table['description'], null, $userId);
 				}
@@ -641,6 +644,14 @@ class ManifestImportService {
 			}
 			return $relIds[$key];
 		};
+	}
+
+	/**
+	 * A manifest slug the application or its node can keep, or null when it does not
+	 * have the stored form, so that the automatic slug is used instead.
+	 */
+	private static function storableSlug(mixed $slug): ?string {
+		return is_string($slug) && TechnicalNameValidator::isValid($slug) && !Application::isDefaultSlug($slug) && !ApplicationNodeRelation::isDefaultSlug($slug) ? $slug : null;
 	}
 
 	/**
