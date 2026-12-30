@@ -8,12 +8,29 @@
 		<NcEmptyContent v-else-if="!tableId || !page.form || steps.length === 0"
 			:name="t('tables', 'This form has no fields')"
 			:description="t('tables', 'Ask the person who builds this application to choose the fields of the form.')" />
-		<div v-else-if="submitted" class="form-page__done" role="status" data-cy="formPageConfirmation">
-			<p>{{ page.form.confirmation || t('tables', 'Thank you. Your answer was saved.') }}</p>
-			<NcButton variant="secondary" @click="restart">
-				{{ t('tables', 'Fill in again') }}
-			</NcButton>
-		</div>
+		<NcEmptyContent v-else-if="submitted"
+			class="form-page__done"
+			role="status"
+			:name="page.form.confirmation || t('tables', 'Thank you. Your answer was saved.')"
+			:description="createdTitle"
+			data-cy="formPageConfirmation">
+			<template #icon>
+				<Check :size="20" />
+			</template>
+			<template #action>
+				<div class="form-page__done-actions">
+					<NcButton v-if="createdRowId !== null && !shareToken"
+						variant="primary"
+						data-cy="formPageOpen"
+						@click="$emit('open-row', { tableId, rowId: createdRowId })">
+						{{ t('tables', 'Open') }}
+					</NcButton>
+					<NcButton variant="secondary" data-cy="formPageCreateAnother" @click="restart">
+						{{ t('tables', 'Create another') }}
+					</NcButton>
+				</div>
+			</template>
+		</NcEmptyContent>
 		<NcNoteCard v-else-if="cannotCreate" type="info" data-cy="formPageNoPermission">
 			{{ t('tables', 'You can read this application, but you cannot add rows to it, so this form cannot be sent. Ask its owner for permission to add rows.') }}
 		</NcNoteCard>
@@ -22,15 +39,20 @@
 			class="form-page__form"
 			novalidate
 			@submit.prevent="next">
-			<ol v-if="steps.length > 1" class="form-page__steps" :aria-label="t('tables', 'Steps')">
-				<li v-for="(step, index) in steps"
-					:key="index"
-					:class="{ 'form-page__step--current': index === stepIndex, 'form-page__step--done': index < stepIndex }"
-					:aria-current="index === stepIndex ? 'step' : undefined">
-					<span class="form-page__step-number">{{ index + 1 }}</span>
-					<span class="form-page__step-title">{{ step.title || t('tables', 'Step {number}', { number: index + 1 }) }}</span>
-				</li>
-			</ol>
+			<NcStepper v-if="steps.length > 1"
+				class="form-page__steps"
+				:model-value="String(stepIndex)"
+				:steps="stepperSteps"
+				:aria-label="t('tables', 'Steps')"
+				allow-go-back
+				data-cy="formPageStepper"
+				@update:model-value="goToStep" />
+			<NcNoteCard v-if="showErrors && stepErrors.length > 0"
+				type="error"
+				role="alert"
+				data-cy="formPageErrorSummary">
+				{{ n('tables', '{count} field needs attention', '{count} fields need attention', stepErrors.length, { count: stepErrors.length }) }}
+			</NcNoteCard>
 			<h2 v-if="currentStep.title" class="form-page__step-heading">
 				{{ currentStep.title }}
 			</h2>
@@ -67,11 +89,11 @@
 </template>
 
 <script>
-import { NcButton, NcEmptyContent, NcNoteCard } from '@nextcloud/vue'
+import { NcButton, NcEmptyContent, NcNoteCard, NcStepper } from '@nextcloud/vue'
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import { showError } from '@nextcloud/dialogs'
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { mapActions } from 'pinia'
 import Check from 'vue-material-design-icons/Check.vue'
 import ColumnFormComponent from '../main/partials/ColumnFormComponent.vue'
@@ -90,6 +112,7 @@ export default {
 		NcButton,
 		NcEmptyContent,
 		NcNoteCard,
+		NcStepper,
 	},
 	mixins: [permissionsMixin, rowHelper],
 	props: {
@@ -114,6 +137,9 @@ export default {
 			showErrors: false,
 			sending: false,
 			submitted: false,
+			// The row the form created, which the confirmation opens
+			createdRowId: null,
+			createdTitle: '',
 		}
 	},
 	computed: {
@@ -139,6 +165,13 @@ export default {
 		cannotCreate() {
 			return !this.shareToken && !this.canCreate
 		},
+		stepperSteps() {
+			return this.steps.map((step, index) => ({ id: String(index), label: step.title || t('tables', 'Step {number}', { number: index + 1 }) }))
+		},
+		// The fields of the current step with a problem, for the summary above them
+		stepErrors() {
+			return this.currentColumns.filter(column => this.fieldError(column) !== '')
+		},
 		isLastStep() {
 			return this.stepIndex >= this.steps.length - 1
 		},
@@ -152,6 +185,20 @@ export default {
 	},
 	methods: {
 		t,
+		n,
+		/**
+		 * Goes back to an earlier step from the stepper; a later step opens through Next only.
+		 *
+		 * @param {string} id the id of the step, its position
+		 */
+		goToStep(id) {
+			const index = Number(id)
+			if (index < this.stepIndex) {
+				this.showErrors = false
+				this.stepIndex = index
+				this.focusFirstField()
+			}
+		},
 		...mapActions(useDataStore, ['getColumnsFromBE']),
 		...mapActions(useTablesStore, ['loadContextTable']),
 		/**
@@ -254,9 +301,21 @@ export default {
 				this.$emit('open-row', { tableId: this.tableId, rowId: created.id })
 				return
 			}
+			this.createdRowId = created?.id ?? null
+			this.createdTitle = this.titleOf(created)
 			this.submitted = true
 		},
+		/**
+		 * @param {object|null} row the created row, as api/2 returns it
+		 * @return {string} its title: the value of the first text column of the form, if any
+		 */
+		titleOf(row) {
+			const column = this.columns.find(candidate => String(candidate.type).startsWith('text') && this.row[candidate.id])
+			return column ? String(this.row[column.id]) : (row?.id ? t('tables', 'Row {id}', { id: row.id }) : '')
+		},
 		restart() {
+			this.createdRowId = null
+			this.createdTitle = ''
 			this.row = {}
 			this.stepIndex = 0
 			this.submitted = false
@@ -275,46 +334,7 @@ export default {
 }
 
 .form-page__steps {
-	display: flex;
-	flex-wrap: wrap;
-	gap: calc(2 * var(--default-grid-baseline));
-	list-style: none;
-	padding: 0;
 	margin-block-end: calc(4 * var(--default-grid-baseline));
-
-	li {
-		display: flex;
-		align-items: center;
-		gap: var(--default-grid-baseline);
-		color: var(--color-text-maxcontrast);
-	}
-}
-
-.form-page__step-number {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 28px;
-	height: 28px;
-	border-radius: 50%;
-	border: 2px solid currentColor;
-	flex-shrink: 0;
-}
-
-.form-page__step--current {
-	color: var(--color-main-text) !important;
-	font-weight: bold;
-
-	.form-page__step-number {
-		background-color: var(--color-primary-element);
-		border-color: var(--color-primary-element);
-		color: var(--color-primary-element-text);
-	}
-}
-
-.form-page__step--done .form-page__step-number {
-	border-color: var(--color-primary-element);
-	color: var(--color-primary-element);
 }
 
 .form-page__field {
@@ -329,10 +349,10 @@ export default {
 	gap: calc(2 * var(--default-grid-baseline));
 }
 
-.form-page__done {
+.form-page__done-actions {
 	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
+	flex-wrap: wrap;
+	justify-content: center;
 	gap: calc(2 * var(--default-grid-baseline));
 }
 </style>
