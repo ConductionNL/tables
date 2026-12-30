@@ -129,7 +129,7 @@ import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
 import { useDataStore } from '../../store/data.js'
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, WIDGET_THEME_COLORS, applicationNodeOptions, findWidgetType, isMissingSetting, nodeTarget, trimText, widgetStyle, widgetTarget } from '../grid/gridLayout.js'
+import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, WIDGET_THEME_COLORS, applicationNodeOptions, findWidgetType, missingSettings, nodeTarget, trimText, widgetStyle, widgetTarget } from '../grid/gridLayout.js'
 import { useWidgetForm } from '../../shared/adapter/useWidgetForm.js'
 import { WIDGET_TYPE_CONTAINER, WIDGET_TYPE_ROW, WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
@@ -272,12 +272,7 @@ export default {
 				return []
 			}
 			const missing = this.hasSource && !this.nodeOption ? [t('tables', 'Table or view')] : []
-			for (const [name, setting] of Object.entries(this.widgetType.settings)) {
-				if (setting.required && isMissingSetting(setting, this.form.settings[name])) {
-					missing.push(setting.title)
-				}
-			}
-			return missing
+			return [...missing, ...missingSettings(this.widgetType.settings, this.form.settings)]
 		},
 		canSubmit() {
 			return !!this.widgetType && this.missingFields.length === 0

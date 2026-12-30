@@ -3670,6 +3670,10 @@ export type components = {
                 readonly label: string;
             }[];
             readonly required?: boolean;
+            readonly requiredWhen?: {
+                readonly setting: string;
+                readonly in: readonly string[];
+            };
             /** Format: int64 */
             readonly maxItems?: number;
             readonly withIcon?: boolean;
