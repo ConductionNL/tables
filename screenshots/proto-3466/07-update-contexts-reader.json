@@ -1,0 +1,10 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "failure",
+      "statuscode": 403,
+      "message": "User reader cannot manage context 1"
+    },
+    "data": []
+  }
+}

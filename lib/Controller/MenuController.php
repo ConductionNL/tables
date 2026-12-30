@@ -62,6 +62,7 @@ class MenuController extends AOCSController {
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, typeParam: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/menu', requirements: ['contextId' => '\d+'])]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/menu', requirements: ['contextId' => '\d+'], postfix: 'application')]
 	public function index(int $contextId): DataResponse {
 		try {
 			$menu = $this->menuService->findAll($contextId, $this->userId);
@@ -96,6 +97,7 @@ class MenuController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/menu', requirements: ['contextId' => '\d+'])]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/menu', requirements: ['contextId' => '\d+'], postfix: 'application')]
 	public function create(int $contextId, ?string $title = null, ?string $icon = null, ?string $description = null, ?array $target = null): DataResponse {
 		try {
 			return new DataResponse($this->menuService->create($contextId, $title, $icon, $description, $target === null ? null : MenuTarget::fromArray($target), $this->userId));
@@ -133,6 +135,7 @@ class MenuController extends AOCSController {
 	#[RequestHeader(name: 'if-match', description: 'The ETag of the menu the order was built from')]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/menu/order', requirements: ['contextId' => '\d+'])]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/menu/order', requirements: ['contextId' => '\d+'], postfix: 'application')]
 	public function order(int $contextId, array $items): DataResponse {
 		try {
 			$order = MenuOrderEntry::listFromArray($items);
@@ -176,6 +179,7 @@ class MenuController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'PATCH', url: '/api/2/contexts/{contextId}/menu/{itemId}', requirements: ['contextId' => '\d+', 'itemId' => '\d+'])]
+	#[ApiRoute(verb: 'PATCH', url: '/api/2/applications/{contextId}/menu/{itemId}', requirements: ['contextId' => '\d+', 'itemId' => '\d+'], postfix: 'application')]
 	public function update(int $contextId, int $itemId, ?string $title = null, ?string $icon = null, ?string $description = null, ?array $target = null): DataResponse {
 		try {
 			return new DataResponse($this->menuService->update($contextId, $itemId, $title, $icon, $description, $target === null ? null : MenuTarget::fromArray($target), $this->userId));
@@ -209,6 +213,7 @@ class MenuController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextId}/menu/{itemId}', requirements: ['contextId' => '\d+', 'itemId' => '\d+'])]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/applications/{contextId}/menu/{itemId}', requirements: ['contextId' => '\d+', 'itemId' => '\d+'], postfix: 'application')]
 	public function destroy(int $contextId, int $itemId): DataResponse {
 		try {
 			return new DataResponse($this->menuService->delete($contextId, $itemId, $this->userId));

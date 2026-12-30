@@ -150,7 +150,7 @@ export default {
 		},
 		async exportContextScheme() {
 			try {
-				const response = await axios.get(generateOcsUrl('apps/tables/api/2/contexts/' + this.context.id + '/scheme/export'))
+				const response = await axios.get(generateOcsUrl('apps/tables/api/2/applications/' + this.context.id + '/scheme/export'))
 				const blob = new Blob([JSON.stringify(response.data?.ocs?.data || '')], { type: 'application/json' })
 				const url = window.URL.createObjectURL(blob)
 				const link = document.createElement('a')

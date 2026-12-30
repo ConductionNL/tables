@@ -461,7 +461,7 @@ export const useTablesStore = defineStore('store', {
 			let res = null
 
 			try {
-				res = await axios.post(generateOcsUrl('/apps/tables/api/2/contexts'), data)
+				res = await axios.post(generateOcsUrl('/apps/tables/api/2/applications'), data)
 				const id = res?.data?.ocs?.data?.id
 				if (id) {
 					await this.shareContext({ id, previousReceivers: [], receivers, displayMode })
@@ -481,7 +481,7 @@ export const useTablesStore = defineStore('store', {
 
 		async updateContext({ id, data, previousReceivers, receivers, displayMode }) {
 			try {
-				await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/' + id), data)
+				await axios.put(generateOcsUrl('/apps/tables/api/2/applications/' + id), data)
 				await this.shareContext({ id, previousReceivers, receivers, displayMode })
 			} catch (e) {
 				displayError(e, t('tables', 'Could not update application.'))
@@ -512,7 +512,7 @@ export const useTablesStore = defineStore('store', {
 		async getAllContexts() {
 			this.setLoading({ key: 'contexts', value: true })
 			try {
-				const res = await axios.get(generateOcsUrl('/apps/tables/api/2/contexts'))
+				const res = await axios.get(generateOcsUrl('/apps/tables/api/2/applications'))
 				this.contexts = res.data.ocs.data
 				await this.getContextsTablesAndViews()
 			} catch (e) {
@@ -525,7 +525,7 @@ export const useTablesStore = defineStore('store', {
 
 		async loadContext({ id }) {
 			try {
-				const res = await axios.get(generateOcsUrl('/apps/tables/api/2/contexts/' + id))
+				const res = await axios.get(generateOcsUrl('/apps/tables/api/2/applications/' + id))
 				this.setContext(res.data.ocs.data)
 			} catch (e) {
 				if (e?.response?.status === 404) {
@@ -559,7 +559,7 @@ export const useTablesStore = defineStore('store', {
 		 * @return {Promise<object>} the page with its widgets
 		 */
 		async loadContextPage({ contextId, pageId }) {
-			return (await axios.get(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}', { contextId, pageId }))).data.ocs.data
+			return (await axios.get(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}', { contextId, pageId }))).data.ocs.data
 		},
 
 		/**
@@ -573,7 +573,7 @@ export const useTablesStore = defineStore('store', {
 		async createContextPage({ contextId, data }) {
 			let page
 			try {
-				page = (await axios.post(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages', { contextId }), data)).data.ocs.data
+				page = (await axios.post(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages', { contextId }), data)).data.ocs.data
 			} catch (e) {
 				displayError(e, t('tables', 'Could not add the page.'))
 				return null
@@ -595,7 +595,7 @@ export const useTablesStore = defineStore('store', {
 		async updateContextPage({ contextId, pageId, data }) {
 			let page
 			try {
-				page = (await axios.patch(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}', { contextId, pageId }), data)).data.ocs.data
+				page = (await axios.patch(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}', { contextId, pageId }), data)).data.ocs.data
 			} catch (e) {
 				if (e.response?.status === 409) {
 					showError(t('tables', 'Someone else saved this page in the meantime. Reload it to see their changes, then make yours again.'))
@@ -619,7 +619,7 @@ export const useTablesStore = defineStore('store', {
 		 */
 		async deleteContextPage({ contextId, pageId }) {
 			try {
-				await axios.delete(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}', { contextId, pageId }))
+				await axios.delete(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}', { contextId, pageId }))
 			} catch (e) {
 				displayError(e, t('tables', 'Could not delete the page.'))
 				return false
@@ -752,7 +752,7 @@ export const useTablesStore = defineStore('store', {
 
 		async transferContext({ id, data }) {
 			try {
-				await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/' + id + '/transfer'), data)
+				await axios.put(generateOcsUrl('/apps/tables/api/2/applications/' + id + '/transfer'), data)
 			} catch (e) {
 				displayError(e, t('tables', 'Could not transfer application.'))
 				return false
@@ -769,7 +769,7 @@ export const useTablesStore = defineStore('store', {
 
 		async removeContext({ context }) {
 			try {
-				await axios.delete(generateOcsUrl('/apps/tables/api/2/contexts/' + context.id))
+				await axios.delete(generateOcsUrl('/apps/tables/api/2/applications/' + context.id))
 			} catch (e) {
 				displayError(e, t('tables', 'Could not remove application.'))
 				return false

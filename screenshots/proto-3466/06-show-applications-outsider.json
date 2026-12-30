@@ -1,0 +1,12 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "failure",
+      "statuscode": 404,
+      "message": ""
+    },
+    "data": {
+      "message": "A not found error occurred. More details can be found in the logs. Please reach out to your administration."
+    }
+  }
+}

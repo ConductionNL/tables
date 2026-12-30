@@ -57,6 +57,7 @@ class ContextPageController extends AOCSController {
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
 	public function show(int $contextId, int $pageId): DataResponse {
 		try {
 			return new DataResponse($this->pageService->find($contextId, $pageId));
@@ -80,6 +81,7 @@ class ContextPageController extends AOCSController {
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{slug}', requirements: ['contextId' => '\d+', 'slug' => '[a-z][a-z0-9_]*'])]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/pages/{slug}', requirements: ['contextId' => '\d+', 'slug' => '[a-z][a-z0-9_]*'], postfix: 'application')]
 	public function showBySlug(int $contextId, string $slug): DataResponse {
 		try {
 			return new DataResponse($this->pageService->findBySlug($contextId, $slug));
@@ -109,6 +111,7 @@ class ContextPageController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/pages', requirements: ['contextId' => '\d+'])]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/pages', requirements: ['contextId' => '\d+'], postfix: 'application')]
 	public function createGridPage(int $contextId, string $title, ?string $slug = null, ?string $icon = null, ?string $description = null): DataResponse {
 		try {
 			return new DataResponse($this->pageService->createGridPage($contextId, $title, $slug, $icon, $description));
@@ -164,6 +167,7 @@ class ContextPageController extends AOCSController {
 	#[UserRateLimit(limit: 60, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'PATCH', url: '/api/2/contexts/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	#[ApiRoute(verb: 'PATCH', url: '/api/2/applications/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
 	public function update(int $contextId, int $pageId, ?string $title = null, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $widgets = null, ?int $version = null): DataResponse {
 		try {
 			return new DataResponse($this->pageService->update($contextId, $pageId, $title, $slug, $icon, $description, $widgets, $version));
@@ -196,6 +200,7 @@ class ContextPageController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/applications/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
 	public function destroy(int $contextId, int $pageId): DataResponse {
 		try {
 			return new DataResponse($this->pageService->delete($contextId, $pageId));
