@@ -59,6 +59,11 @@ class PageTest extends DatabaseTestCase {
 			'description' => 'Open tasks by team',
 			'version' => 0,
 			'nodeRelId' => null,
+			'sidebar' => [
+				['tab' => 'files', 'visible' => true, 'columnIds' => []],
+				['tab' => 'relations', 'visible' => true, 'columnIds' => []],
+				['tab' => 'activity', 'visible' => true, 'columnIds' => []],
+			],
 			'form' => null,
 		], $this->load($page->getId())->jsonSerialize());
 	}

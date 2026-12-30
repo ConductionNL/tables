@@ -80,6 +80,9 @@ final class ContextServiceSlugTest extends TestCase {
 			$this->createMock(GridWidgetTypes::class),
 			$this->createMock(MenuItemMapper::class),
 			$this->createMock(MenuService::class),
+			$this->createMock(ContextSettingsService::class),
+			$this->createMock(ContextPreferencesService::class),
+			$this->createMock(PageFilterService::class),
 		);
 	}
 
