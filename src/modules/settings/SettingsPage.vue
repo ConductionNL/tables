@@ -22,6 +22,15 @@
 					@update:model-value="save(field.name)">
 					{{ field.label }}
 				</NcCheckboxRadioSwitch>
+				<NcSelect v-else-if="field.type === 'array'"
+					v-model="values[field.name]"
+					:input-label="field.label"
+					:options="field.options ?? []"
+					:multiple="true"
+					:taggable="field.options === null"
+					:push-tags="field.options === null"
+					:disabled="!canEdit || saving === field.name"
+					@update:model-value="save(field.name)" />
 				<NcSelect v-else-if="field.options"
 					v-model="values[field.name]"
 					:input-label="field.label"
@@ -33,6 +42,8 @@
 					v-model="text[field.name]"
 					:label="field.label"
 					:type="field.type === 'integer' || field.type === 'number' ? 'number' : 'text'"
+					:min="field.minimum"
+					:max="field.maximum"
 					:readonly="!canEdit"
 					:required="field.required"
 					:error="errors[field.name] !== undefined"
@@ -54,7 +65,17 @@ import { NcCheckboxRadioSwitch, NcEmptyContent, NcSelect, NcSettingsSection, NcT
 import Check from 'vue-material-design-icons/Check.vue'
 import displayError from '../../shared/utils/displayError.js'
 
-const EDITABLE_TYPES = ['string', 'integer', 'number', 'boolean']
+const EDITABLE_TYPES = ['string', 'integer', 'number', 'boolean', 'array']
+
+/**
+ * Whether a list setting holds plain values the form can edit as a list of options.
+ *
+ * @param {object} property the property of the schema
+ * @return {boolean}
+ */
+function isPlainList(property) {
+	return property.type !== 'array' || ['string', 'integer', 'number', undefined].includes(property.items?.type)
+}
 
 export default {
 	name: 'SettingsPage',
@@ -84,23 +105,28 @@ export default {
 
 	computed: {
 		/**
-		 * The settings the form shows, in the order the schema declares them. Lists and
-		 * objects have no field yet; they stay as they are when a value is saved.
+		 * The settings the form shows, in the order the schema declares them. A list of
+		 * plain values is a multiple choice; objects have no field yet and stay as they are.
 		 *
 		 * @return {Array<object>}
 		 */
 		fields() {
 			const required = Array.isArray(this.schema.required) ? this.schema.required : []
 			return Object.entries(this.schema.properties ?? {})
-				.filter(([, property]) => EDITABLE_TYPES.includes(property?.type))
-				.map(([name, property]) => ({
-					name,
-					type: property.type,
-					label: property.title || name,
-					description: property.description,
-					options: Array.isArray(property.enum) ? property.enum : null,
-					required: required.includes(name),
-				}))
+				.filter(([, property]) => EDITABLE_TYPES.includes(property?.type) && isPlainList(property))
+				.map(([name, property]) => {
+					const choices = property.type === 'array' ? property.items?.enum : property.enum
+					return {
+						name,
+						type: property.type,
+						label: property.title || name,
+						description: this.describe(property),
+						options: Array.isArray(choices) ? choices : null,
+						required: required.includes(name),
+						minimum: typeof property.minimum === 'number' ? property.minimum : undefined,
+						maximum: typeof property.maximum === 'number' ? property.maximum : undefined,
+					}
+				})
 		},
 	},
 
@@ -109,6 +135,26 @@ export default {
 	},
 
 	methods: {
+		/**
+		 * The help text of a field: its description, and the range a number must be in.
+		 *
+		 * @param {object} property the property of the schema
+		 * @return {string|undefined}
+		 */
+		describe(property) {
+			const min = typeof property.minimum === 'number' ? property.minimum : null
+			const max = typeof property.maximum === 'number' ? property.maximum : null
+			let range = null
+			if (min !== null && max !== null) {
+				range = t('tables', 'From {min} to {max}.', { min, max })
+			} else if (min !== null) {
+				range = t('tables', 'At least {min}.', { min })
+			} else if (max !== null) {
+				range = t('tables', 'At most {max}.', { max })
+			}
+			return [property.description, range].filter(Boolean).join(' ') || undefined
+		},
+
 		url(suffix = '') {
 			return generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/settings' + suffix, { contextId: this.context.id })
 		},
@@ -162,8 +208,9 @@ export default {
 		},
 
 		/**
-		 * Saves all values, as the settings route replaces them. A refusal shows on the
-		 * field and keeps what the user typed.
+		 * Saves the value of one setting; the others keep the values stored, also when
+		 * another manager saved them meanwhile. An emptied setting is sent as null, which
+		 * removes it. A refusal shows on the field and keeps what the user typed.
 		 *
 		 * @param {string} name the setting that changed
 		 */
@@ -174,7 +221,7 @@ export default {
 			this.saving = name
 			this.errors = Object.fromEntries(Object.entries(this.errors).filter(([field]) => field !== name))
 			try {
-				const res = await axios.put(this.url('/values'), { values: this.values })
+				const res = await axios.put(this.url('/values'), { values: { [name]: this.values[name] ?? null } })
 				this.apply(res.data.ocs.data)
 				this.saved = name
 				setTimeout(() => {
