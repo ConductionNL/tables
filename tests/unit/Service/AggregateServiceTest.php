@@ -9,93 +9,81 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
-use OCA\Tables\Model\RowListQuery;
+use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Service\AggregateService;
-use OCA\Tables\Service\RowService;
+use OCA\Tables\Service\AggregationService;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 final class AggregateServiceTest extends TestCase {
-	private RowService&MockObject $rowService;
+	private AggregationService&MockObject $aggregationService;
 	private AggregateService $service;
+	private Column $amount;
+	private AggregateTarget $target;
 
 	protected function setUp(): void {
-		$this->rowService = $this->createMock(RowService::class);
-		$this->service = new AggregateService($this->rowService);
+		$this->aggregationService = $this->createMock(AggregationService::class);
+		$this->service = new AggregateService($this->aggregationService);
+		$this->amount = new Column();
+		$this->amount->setId(7);
+		$this->amount->setTechnicalName('amount');
+		$this->target = new AggregateTarget(3, [7 => $this->amount], [], 'alice', false, 'alice');
 	}
 
-	private function query(): RowListQuery {
-		return RowListQuery::createFromRequest(null, null, null, null, null, null, ['status' => 'open']);
+	public function testCountResolvesTheTargetLikeTheListingAndTakesItsRows(): void {
+		$filter = [[['columnId' => 7, 'operator' => 'is-greater-than', 'value' => 1]]];
+		$this->aggregationService->expects($this->once())->method('resolveTarget')->with(3, null, $filter, 'ap', 'alice')->willReturn($this->target);
+		$this->aggregationService->expects($this->once())->method('value')->with($this->target, [])->willReturn(['rows' => 4, 'columns' => []]);
+
+		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 4, 'rows' => 4], $this->service->value(3, null, $filter, 'ap', 'alice', 'count', null));
 	}
 
-	/**
-	 * @param list<mixed> $values
-	 * @return list<Row2>
-	 */
-	private function rows(array $values): array {
-		$rows = [];
-		foreach ($values as $index => $value) {
-			$row = new Row2();
-			$row->setId($index + 1);
-			$row->setData([['columnId' => 4, 'value' => $value]]);
-			$rows[] = $row;
-		}
-		return $rows;
+	public function testSumReadsTheNamedColumn(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->target);
+		$this->aggregationService->expects($this->once())->method('value')->with($this->target, [$this->amount])
+			->willReturn(['rows' => 6, 'columns' => [7 => ['count' => 5, 'sum' => 40.0, 'min' => '2', 'max' => '15.5']]]);
+
+		$this->assertSame(['aggregate' => 'sum', 'field' => 'amount', 'value' => 40.0, 'rows' => 6], $this->service->value(3, null, null, null, 'alice', 'sum', 'amount'));
 	}
 
-	public function testCountTakesTheTotalOfTheFilteredListingWithoutValues(): void {
-		$this->rowService->expects($this->once())->method('findPage')
-			->with($this->callback(fn (RowListQuery $q): bool => $q->fields === [] && $q->limit === 1 && $q->filters === $this->query()->filters), 3, null, 'reader')
-			->willReturn(['rows' => [], 'total' => 12, 'extendColumnIds' => []]);
+	public function testAColumnCanBeNamedByItsId(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->target);
+		$this->aggregationService->method('value')->willReturn(['rows' => 2, 'columns' => [7 => ['count' => 2, 'sum' => 9.0, 'min' => '4', 'max' => '5']]]);
 
-		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 12, 'rows' => 12], $this->service->value($this->query(), 3, null, 'reader', 'count', null));
+		$this->assertSame(5, $this->service->value(3, null, null, null, 'alice', 'max', '7')['value']);
 	}
 
-	public function testSumReadsOnlyTheFieldAndSkipsEmptyCells(): void {
-		$this->rowService->expects($this->once())->method('findPage')
-			->with($this->callback(fn (RowListQuery $q): bool => $q->fields === ['price']), null, 5, 'reader')
-			->willReturn(['rows' => $this->rows([2, '3.5', null, 'n/a']), 'total' => 4, 'extendColumnIds' => []]);
-
-		$this->assertSame(['aggregate' => 'sum', 'field' => 'price', 'value' => 5.5, 'rows' => 4], $this->service->value($this->query(), null, 5, 'reader', 'sum', 'price'));
-	}
-
-	public function testPagesThroughEveryMatchingRow(): void {
-		$first = $this->rows(array_fill(0, RowListQuery::MAX_LIMIT, 1));
-		$this->rowService->expects($this->exactly(2))->method('findPage')
-			->willReturnOnConsecutiveCalls(
-				['rows' => $first, 'total' => RowListQuery::MAX_LIMIT + 1, 'extendColumnIds' => []],
-				['rows' => $this->rows([9]), 'total' => RowListQuery::MAX_LIMIT + 1, 'extendColumnIds' => []],
-			);
-
-		$this->assertSame(9.0, $this->service->value($this->query(), 3, null, 'reader', 'max', 'price')['value']);
-	}
-
-	public function testRefusesMoreRowsThanItReads(): void {
-		$this->rowService->method('findPage')->willReturn(['rows' => [], 'total' => AggregateService::MAX_ROWS + 1, 'extendColumnIds' => []]);
+	public function testAnUnknownFieldIsRefused(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->target);
 
 		$this->expectException(BadRequestError::class);
-		$this->service->value($this->query(), 3, null, 'reader', 'sum', 'price');
+		$this->service->value(3, null, null, null, 'alice', 'sum', 'price');
 	}
 
 	public function testAValueOverAColumnNeedsAField(): void {
-		$this->rowService->expects($this->never())->method('findPage');
+		$this->aggregationService->expects($this->never())->method('resolveTarget');
 
 		$this->expectException(BadRequestError::class);
-		$this->service->value($this->query(), 3, null, 'reader', 'avg', ' ');
+		$this->service->value(3, null, null, null, 'alice', 'avg', ' ');
 	}
 
 	public function testRefusesAnUnknownAggregate(): void {
 		$this->expectException(BadRequestError::class);
-		$this->service->value($this->query(), 3, null, 'reader', 'median', 'price');
+		$this->service->value(3, null, null, null, 'alice', 'median', 'amount');
 	}
 
-	public function testReduce(): void {
-		$this->assertSame(0, AggregateService::reduce('sum', []));
-		$this->assertNull(AggregateService::reduce('avg', []));
-		$this->assertSame(2.0, AggregateService::reduce('avg', [1.0, 3.0]));
-		$this->assertSame(1.0, AggregateService::reduce('min', [3.0, 1.0]));
-		$this->assertSame(2, AggregateService::reduce('count', [3.0, 1.0]));
+	public function testPick(): void {
+		$measured = ['count' => 4, 'sum' => 10.0, 'min' => '1', 'max' => '4.5'];
+		$this->assertSame(10.0, AggregateService::pick('sum', $measured));
+		$this->assertSame(2.5, AggregateService::pick('avg', $measured));
+		$this->assertSame(1, AggregateService::pick('min', $measured));
+		$this->assertSame(4.5, AggregateService::pick('max', $measured));
+
+		$empty = ['count' => 0, 'sum' => null, 'min' => null, 'max' => null];
+		$this->assertSame(0, AggregateService::pick('sum', $empty));
+		$this->assertNull(AggregateService::pick('avg', $empty));
+		$this->assertNull(AggregateService::pick('min', $empty));
 	}
 }

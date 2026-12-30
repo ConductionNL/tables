@@ -23,10 +23,12 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Errors\RowValidationError;
+use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\AggregateService;
+use OCA\Tables\Service\AggregationService;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;
@@ -45,6 +47,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class RowOCSControllerTest extends TestCase {
+	private AggregationService&MockObject $aggregationService;
 	private const UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f';
 	private const TARGET_UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10';
 
@@ -89,7 +92,7 @@ class RowOCSControllerTest extends TestCase {
 			new RowObjectXmlShaper(),
 			new RowQueryResolver(),
 			new RowRelationExtender($this->rowService, $this->rowObjectSerializer),
-			new AggregateService($this->rowService),
+			new AggregateService($this->aggregationService = $this->createMock(AggregationService::class)),
 		);
 	}
 
@@ -210,9 +213,9 @@ class RowOCSControllerTest extends TestCase {
 	}
 
 	public function testAggregateCountsTheRowsOfAView(): void {
-		$this->rowService->expects($this->once())->method('findPage')
-			->with($this->anything(), null, 5, 'user1')
-			->willReturn(['rows' => [], 'total' => 7, 'extendColumnIds' => []]);
+		$target = new AggregateTarget(3, [], [], 'user1', false, 'user1');
+		$this->aggregationService->expects($this->once())->method('resolveTarget')->with(null, 5, null, null, 'user1')->willReturn($target);
+		$this->aggregationService->method('value')->with($target, [])->willReturn(['rows' => 7, 'columns' => []]);
 
 		$response = $this->controller->aggregate('views', 5);
 
@@ -221,20 +224,20 @@ class RowOCSControllerTest extends TestCase {
 	}
 
 	public function testAggregateIsForbiddenWithoutReadAccess(): void {
-		$this->rowService->method('findPage')->willThrowException(new PermissionError('no read access to table id = 3'));
+		$this->aggregationService->method('resolveTarget')->willThrowException(new PermissionError('no read access to table id = 3'));
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->aggregate('tables', 3)->getStatus());
 	}
 
 	public function testAggregateRejectsAnUnknownAggregate(): void {
-		$this->rowService->expects($this->never())->method('findPage');
+		$this->aggregationService->expects($this->never())->method('resolveTarget');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->aggregate('tables', 3, 'median', 'price')->getStatus());
 	}
 
 	public function testAggregateIsNotSupportedOnAFederatedTable(): void {
 		$this->federationService->method('isNodeFederated')->with(3, 'table')->willReturn(true);
-		$this->rowService->expects($this->never())->method('findPage');
+		$this->aggregationService->expects($this->never())->method('resolveTarget');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->aggregate('tables', 3)->getStatus());
 	}
