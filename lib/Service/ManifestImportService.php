@@ -152,6 +152,68 @@ class ManifestImportService {
 	}
 
 	/**
+	 * Previews importing a manifest that an application of the user may already come
+	 * from: into that application when there is one, else as a new application.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return array<string, mixed> the plan, with `context` the id of the application the import updates
+	 * @throws BadRequestError when the manifest does not match the manifest schema
+	 * @throws PermissionError
+	 * @throws InternalError
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function previewNewOrUpdate(array $manifest, string $userId): array {
+		$existing = $this->ownApplicationOf($manifest, $userId);
+		return $existing === null ? $this->previewNew($manifest) : ['context' => $existing] + $this->preview($existing, $manifest, $userId);
+	}
+
+	/**
+	 * Imports a manifest into the application of the user that an earlier import of it
+	 * made, or as a new application when there is none. The update runs behind the same
+	 * permission check as any import into an application and deletes nothing.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return array<string, mixed> what the import did, with `context` the id of the application and `updated` whether it existed
+	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
+	 * @throws PermissionError
+	 * @throws InternalError
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function importNewOrUpdate(array $manifest, string $userId): array {
+		$existing = $this->ownApplicationOf($manifest, $userId);
+		if ($existing === null) {
+			return ['updated' => false] + $this->importNew($manifest, $userId);
+		}
+		return ['context' => $existing, 'updated' => true] + $this->import($existing, $manifest, $userId);
+	}
+
+	/**
+	 * The application the user owns whose slug is the manifest's application slug, or that
+	 * slug with the suffix a later application with the same slug got; null for none.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @throws InternalError
+	 * @throws Exception
+	 */
+	private function ownApplicationOf(array $manifest, string $userId): ?int {
+		$slug = $manifest['application']['slug'] ?? null;
+		if (!is_string($slug) || $slug === '') {
+			return null;
+		}
+		$pattern = '/^' . preg_quote(str_replace('-', '_', $slug), '/') . '(_[0-9]+)?$/';
+		foreach ($this->contextService->findAll($userId, false) as $application) {
+			if ($application->getOwnerId() === $userId && $application->getOwnerType() === AppInfo::OWNER_TYPE_USER && preg_match($pattern, (string)$application->getSlug()) === 1) {
+				return $application->getId();
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Imports a manifest into an application: creates the tables, columns, views and pages
 	 * that are missing and updates the ones that changed, in one transaction, keeping the
 	 * ids of existing items. The menu takes the manifest's items in its order, followed by
@@ -1209,12 +1271,17 @@ class ManifestImportService {
 	}
 
 	/**
-	 * The settings of a column that are set: a setting that is false is the same as one
-	 * that is left out, as a column created without it stores false.
+	 * The settings of a column that are set, as a column stores them: a setting that is
+	 * false, or a default the column stores as the text null, is the same as one that is
+	 * left out, and the uuid a stored selection option gets is not compared.
 	 *
 	 * @return array<array-key, mixed>
 	 */
 	private static function setSettings(mixed $settings): array {
-		return array_filter((array)$settings, static fn (mixed $value): bool => $value !== false && $value !== null);
+		$set = array_filter((array)$settings, static fn (mixed $value): bool => $value !== false && $value !== null && $value !== 'null');
+		if (is_array($set['selectionOptions'] ?? null)) {
+			$set['selectionOptions'] = array_map(static fn (mixed $option): mixed => is_array($option) ? array_diff_key($option, ['uuid' => true]) : $option, $set['selectionOptions']);
+		}
+		return $set;
 	}
 }

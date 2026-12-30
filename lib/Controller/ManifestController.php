@@ -122,11 +122,14 @@ class ManifestController extends AOCSController {
 	 * `absent`; an item that cannot be applied, such as a column whose type differs, is
 	 * `refuse` with a reason. `relations` lists relation columns whose target table is
 	 * neither in the manifest nor in the application. With `delete`, `absent` items would be
-	 * deleted and `breaks` lists the relation columns that would lose their target.
+	 * deleted and `breaks` lists the relation columns that would lose their target. With
+	 * `source=buildiq` the manifest is a buildiq application package, mapped first;
+	 * `dropped` then lists what Tables leaves out.
 	 *
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @param bool $delete whether the import would delete what the manifest lacks
+	 * @param string $source `buildiq` for a buildiq application package, empty for a Tables manifest
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -137,9 +140,10 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function preview(int $contextId, ?array $manifest = null, bool $delete = false): DataResponse {
+	public function preview(int $contextId, ?array $manifest = null, bool $delete = false, string $source = ''): DataResponse {
 		try {
-			return new DataResponse($this->importService->preview($contextId, self::required($manifest), $this->userId, $delete));
+			['manifest' => $manifest, 'dropped' => $dropped] = $this->fromSource($manifest, $source);
+			return new DataResponse($this->importService->preview($contextId, $manifest, $this->userId, $delete) + $dropped);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -165,6 +169,7 @@ class ManifestController extends AOCSController {
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @param bool $delete whether to delete what the manifest lacks
+	 * @param string $source `buildiq` for a buildiq application package, mapped first, empty for a Tables manifest
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -175,9 +180,10 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function import(int $contextId, ?array $manifest = null, bool $delete = false): DataResponse {
+	public function import(int $contextId, ?array $manifest = null, bool $delete = false, string $source = ''): DataResponse {
 		try {
-			return new DataResponse($this->importService->import($contextId, self::required($manifest), $this->userId, $delete));
+			['manifest' => $manifest, 'dropped' => $dropped] = $this->fromSource($manifest, $source);
+			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId, $delete) + $dropped);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -196,22 +202,28 @@ class ManifestController extends AOCSController {
 	 * `create`; the start page is `change`, since a new application already has one, or
 	 * `refuse` when the manifest gives it another slug. `relations` lists relation columns
 	 * whose target is not in the manifest. With `source=buildiq` the manifest is a buildiq
-	 * application package, mapped first; `dropped` then lists what Tables leaves out.
+	 * application package, mapped first; `dropped` then lists what Tables leaves out. When
+	 * an earlier import of the package made an application the person owns, the preview is
+	 * of an import into that application, named under `context`.
 	 *
 	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @param string $source `buildiq` for a buildiq application package, empty for a Tables manifest
-	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: what an import would do
 	 * 400: The manifest does not match the manifest schema
+	 * 403: The application an earlier import made may no longer be managed by the person
 	 */
 	#[NoAdminRequired]
 	public function previewNew(?array $manifest = null, string $source = ''): DataResponse {
 		try {
 			['manifest' => $manifest, 'dropped' => $dropped] = $this->fromSource($manifest, $source);
-			return new DataResponse($this->importService->previewNew($manifest) + $dropped);
+			$plan = $source === BuildiqManifestConverter::SOURCE ? $this->importService->previewNewOrUpdate($manifest, $this->userId) : $this->importService->previewNew($manifest);
+			return new DataResponse($plan + $dropped);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
 		} catch (\Throwable $e) {
 			return $this->handleError($e);
 		}
@@ -223,23 +235,30 @@ class ManifestController extends AOCSController {
 	 * Creates an application owned by the requesting person, named after the manifest's
 	 * application, and imports the manifest into it in one go. A manifest the preview
 	 * refuses an item of creates nothing. With `source=buildiq` the manifest is a buildiq
-	 * application package, mapped first; `dropped` then lists what Tables left out.
+	 * application package, mapped first; `dropped` then lists what Tables left out. When an
+	 * earlier import of the package made an application the person owns, that application
+	 * is updated instead, behind the same permission check as an import into it, and
+	 * `updated` is true.
 	 *
 	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @param string $source `buildiq` for a buildiq application package, empty for a Tables manifest
-	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: the id of the new application, the applied plan and the id of every table by slug
 	 * 400: The manifest is invalid or the import refuses an item
+	 * 403: The application an earlier import made may no longer be managed by the person
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	public function importNew(?array $manifest = null, string $source = ''): DataResponse {
 		try {
 			['manifest' => $manifest, 'dropped' => $dropped] = $this->fromSource($manifest, $source);
-			return new DataResponse($this->importService->importNew($manifest, $this->userId) + $dropped);
+			$result = $source === BuildiqManifestConverter::SOURCE ? $this->importService->importNewOrUpdate($manifest, $this->userId) : $this->importService->importNew($manifest, $this->userId);
+			return new DataResponse($result + $dropped);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
 		} catch (\Throwable $e) {
 			return $this->handleError($e);
 		}
