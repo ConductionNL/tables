@@ -251,4 +251,24 @@ final class AggregateServiceTest extends TestCase {
 		$this->assertSame(1.0, AggregateService::reduce('min', [3.0, 1.0]));
 		$this->assertSame(2, AggregateService::reduce('count', [3.0, 1.0]));
 	}
+
+	public function testASumOverATextColumnIsRefusedBeforeAnyRowIsRead(): void {
+		$title = $this->column(6, 'title');
+		$title->setType(Column::TYPE_TEXT);
+		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price'), $title]);
+		$this->rowService->expects($this->never())->method('findPage');
+
+		foreach ([
+			fn () => $this->service->value($this->query(), 3, null, 'reader', 'sum', 'title'),
+			fn () => $this->service->value($this->query(), 3, null, 'reader', 'avg', '6'),
+			fn () => $this->service->grouped($this->query(), 3, null, 'reader', 'sum', 'title', ['price'], null),
+		] as $call) {
+			try {
+				$call();
+				$this->fail('a calculation over a text column was answered');
+			} catch (BadRequestError $e) {
+				$this->assertStringContainsString('needs a number column', $e->getMessage());
+			}
+		}
+	}
 }
