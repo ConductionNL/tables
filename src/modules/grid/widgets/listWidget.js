@@ -138,10 +138,12 @@ function cardText(row, titleColumn, subtitleColumn) {
 }
 
 /**
- * @param {string|number|null} fileId the value of a file cell
+ * @param {string|number|{id: number}|null} value the value of a file cell: its file id, or the
+ * file as the rows listing describes it ({id, name, mimetype})
  * @return {string} the preview of the file, or an empty string when the cell holds no file id
  */
-function filePreviewUrl(fileId) {
+function filePreviewUrl(value) {
+	const fileId = value !== null && typeof value === 'object' ? value.id : value
 	if (!/^\d+$/.test(String(fileId ?? ''))) {
 		return ''
 	}
