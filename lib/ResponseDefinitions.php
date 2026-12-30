@@ -160,11 +160,11 @@ namespace OCA\Tables;
  * 	displayName: string,
  * }
  *
- * @psalm-type TablesRowObjectValue = string|int|float|bool|list<int>|TablesRowLink|list<TablesRowUsergroup>
+ * @psalm-type TablesRowObjectValue = string|int|float|bool|list<int>|list<string|int|float>|TablesRowLink|list<TablesRowUsergroup>
  *
  * @psalm-type TablesRowRelationTarget = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|null>
  *
- * @psalm-type TablesRowObject = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|TablesRowRelationTarget|null>
+ * @psalm-type TablesRowObject = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|TablesRowRelationTarget|list<TablesRowRelationTarget|string|int>|null>
  *
  * @psalm-type TablesRowObjectPage = array{
  * 	results: list<TablesRowObject>,
@@ -172,6 +172,35 @@ namespace OCA\Tables;
  * 	limit: int,
  * 	page: int,
  * 	pages: int,
+ * }
+ *
+ * @psalm-type TablesRowSelfInput = array{
+ * 	id?: int,
+ * 	uuid?: ?string,
+ * 	tableId?: int,
+ * 	createdBy?: ?string,
+ * 	createdAt?: ?string,
+ * 	updatedBy?: ?string,
+ * 	updatedAt?: ?string,
+ * }
+ *
+ * @psalm-type TablesRowLinkInput = array{
+ * 	title?: string,
+ * 	url: string,
+ * 	providerId?: string,
+ * }
+ *
+ * @psalm-type TablesRowUsergroupInput = array{
+ * 	id: string,
+ * 	type: int,
+ * 	displayName?: string,
+ * }
+ *
+ * @psalm-type TablesRowInputValue = string|int|float|bool|list<int>|TablesRowLinkInput|list<TablesRowUsergroupInput>
+ *
+ * @psalm-type TablesRowCellInput = array{
+ * 	columnId: int,
+ * 	value: TablesRowInputValue|null,
  * }
  *
  * @psalm-type TablesRowValidationError = array{
@@ -226,6 +255,10 @@ namespace OCA\Tables;
  *  lastEditAt: string,
  *  type: string,
  *  subtype: string,
+ *  format: ?string,
+ *  broken: bool,
+ *  failingValuesCount: int|null,
+ *  failingValuesCountPending: bool,
  *  mandatory: bool|null,
  *  description: string|null,
  *  numberDefault: float|null,
@@ -271,6 +304,8 @@ namespace OCA\Tables;
  *   lastEditAt: string,
  *   type: string,
  *   subtype: string,
+ *   format: ?string,
+ *   broken: bool,
  *   mandatory: bool,
  *   description: string,
  *   orderWeight: int,
@@ -317,11 +352,13 @@ namespace OCA\Tables;
  *  updated_rows_count: int,
  *  errors_parsing_count: int,
  *  errors_count: int,
+ *  row_errors: list<array{row: int, message: string}>,
  * }
  *
  * @psalm-type TablesContext = array{
  *   id: int,
  *   name: string,
+ *   slug: string,
  *   iconName: string,
  *   description: string,
  *   owner: string,
@@ -431,6 +468,21 @@ namespace OCA\Tables;
  *     notify-assigned: bool,
  *     notify-column: bool,
  *     notify-row: bool,
+ * }
+ *
+ * @psalm-type TablesFormat = array{
+ *     id: int,
+ *     technicalName: string,
+ *     label: string,
+ *     example: ?string,
+ *     type: string,
+ *     rule: array<string, mixed>,
+ *     enabled: bool,
+ *     version: string,
+ *     createdAt: string,
+ *     createdBy: ?string,
+ *     updatedAt: string,
+ *     updatedBy: ?string,
  * }
  */
 class ResponseDefinitions {
