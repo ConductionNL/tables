@@ -299,4 +299,17 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectExceptionMessage('Widget 1 names a tabs widget that is not in the list');
 		GridWidgetTypes::resolveParents([self::widget('tabs', null, null, 10), self::widget('text', null, 'a', null, 11)]);
 	}
+
+	public function testASettingErrorNamesTheWidgetByItsTitleOrType(): void {
+		$base = ['type' => 'header', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 12, 'gridHeight' => 2];
+		try {
+			$this->types->readWidget(4, $base + ['title' => 'Welcome']);
+			$this->fail('A header without a heading was accepted');
+		} catch (BadRequestError $e) {
+			$this->assertSame('Widget 4 "Welcome": Widget setting header.heading is required.', $e->getMessage());
+		}
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget 2 "Header": Widget setting header.heading is required.');
+		$this->types->readWidget(2, $base);
+	}
 }
