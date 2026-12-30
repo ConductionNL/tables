@@ -386,6 +386,7 @@ export default {
 				tableId: target.tableId,
 				rowId: target.rowId,
 				title: this.detailRowTitle,
+				row: this.detailRow,
 				columns: this.getColumns(false, target.tableId),
 				context: this.activeContext,
 				sidebar: this.activePage?.sidebar ?? null,

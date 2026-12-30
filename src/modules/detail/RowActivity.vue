@@ -27,9 +27,9 @@
 					<li v-for="change in entry.changes" :key="change.columnId">
 						<span class="row-activity__column">{{ columnTitle(change.columnId) }}</span>
 						<span class="row-activity__values">
-							<del v-if="entry.action !== 'create'">{{ formatValue(change.old) }}</del>
+							<del v-if="entry.action !== 'create'">{{ formatValue(change.old, change.columnId) }}</del>
 							<span v-if="entry.action !== 'create'" aria-hidden="true">→</span>
-							<ins v-if="entry.action !== 'delete'">{{ formatValue(change.new) }}</ins>
+							<ins v-if="entry.action !== 'delete'">{{ formatValue(change.new, change.columnId) }}</ins>
 						</span>
 					</li>
 				</ul>
@@ -52,6 +52,8 @@ import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import AlertCircleOutline from 'vue-material-design-icons/AlertCircleOutline.vue'
 import LightningBoltOutline from 'vue-material-design-icons/LightningBoltOutline.vue'
+
+import { activityValueText } from './rowValues.js'
 
 const PAGE_SIZE = 25
 
@@ -79,6 +81,11 @@ export default {
 		columns: {
 			type: Array,
 			default: () => [],
+		},
+		// the row as api/2 returns it, for the names of the files it holds now
+		row: {
+			type: Object,
+			default: null,
 		},
 	},
 
@@ -141,9 +148,22 @@ export default {
 		columnTitle(columnId) {
 			return this.columns.find(column => column.id === columnId)?.title ?? t('tables', 'Column {id}', { id: columnId })
 		},
-		formatValue(value) {
-			if (value === null || value === undefined || value === '') {
+		/**
+		 * A stored value as the row shows it: the label of an option, the name of a file, the
+		 * title of a link, the display name of a user.
+		 *
+		 * @param {string|number|boolean|Array|object|null} value the value as the audit trail stored it
+		 * @param {number} columnId its column
+		 * @return {string} the text
+		 */
+		formatValue(value, columnId) {
+			if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) {
 				return t('tables', '(empty)')
+			}
+			const column = this.columns.find(candidate => candidate.id === columnId)
+			const shown = column ? activityValueText(value, column, this.row) : ''
+			if (shown) {
+				return shown
 			}
 			return typeof value === 'object' ? JSON.stringify(value) : String(value)
 		},
