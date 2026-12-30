@@ -14,6 +14,8 @@ use OCA\Tables\Controller\Api1Controller;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
+use OCA\Tables\Db\RowLock;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\ImportService;
@@ -70,5 +72,30 @@ class Api1ControllerUpdateRowTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
 		$this->assertSame(['message' => 'Update row is not allowed.'], $response->getData());
+	}
+
+	public function testASaveOfARowLockedByAnotherUserIsRefusedWithTheHolder(): void {
+		$this->rowService->method('updateSet')->willThrowException(new RowLockedError($this->lock('bob')));
+
+		$response = $this->controller->updateRow(12, null, ['3' => 'blue']);
+
+		$this->assertSame(Http::STATUS_LOCKED, $response->getStatus());
+		$this->assertSame('bob', $response->getData()['lock']['userId']);
+	}
+
+	public function testADeleteOfARowLockedByAnotherUserIsRefusedWithTheHolder(): void {
+		$this->rowService->method('delete')->willThrowException(new RowLockedError($this->lock('bob')));
+
+		$this->assertSame(Http::STATUS_LOCKED, $this->controller->deleteRow(12)->getStatus());
+		$this->assertSame(Http::STATUS_LOCKED, $this->controller->deleteRowByView(12, 6)->getStatus());
+	}
+
+	private function lock(string $userId): RowLock {
+		$lock = new RowLock();
+		$lock->setRowId(12);
+		$lock->setTableId(3);
+		$lock->setUserId($userId);
+		$lock->setExpiresAt(new \DateTime('2026-12-19T10:05:00+00:00'));
+		return $lock;
 	}
 }

@@ -23,6 +23,7 @@ use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\ViewUpdateInput;
+use OCA\Tables\RowAudit\RowAuditScope;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -64,6 +65,7 @@ class ManifestImportService {
 		private RowService $rowService,
 		private RowSleeveMapper $rowSleeveMapper,
 		private PermissionsService $permissionsService,
+		private RowAuditScope $rowAuditScope,
 		private ContextSettingsService $settingsService,
 		private PageSidebarService $sidebarService,
 	) {
@@ -448,7 +450,7 @@ class ManifestImportService {
 				$values[$name] = $targetId;
 			}
 			if ($values !== []) {
-				$this->rowService->updateSet($id, null, new RowObjectInput($values), $userId, $tableIds[$slug]);
+				$this->rowAuditScope->asCreation(fn () => $this->rowService->updateSet($id, null, new RowObjectInput($values), $userId, $tableIds[$slug]));
 			}
 		}
 		return ['inserted' => count($inserted), 'kept' => $kept, 'unresolved' => $unresolved];
