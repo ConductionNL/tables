@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2023 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import { ColumnTypes } from './columnHandler.js'
 import DatetimeDateColumn from './columnsTypes/datetimeDate.js'
 import DatetimeColumn from './columnsTypes/datetime.js'
@@ -19,9 +20,11 @@ import TextRichColumn from './columnsTypes/textRich.js'
 import UsergroupColumn from './columnsTypes/usergroup.js'
 import RelationColumn from './columnsTypes/relation.js'
 import TagColumn from './columnsTypes/tag.js'
+import { getFormatDefinition } from '../../../utils/formatDefinitions.js'
 
 export function parseCol(col) {
 	const columnType = col.type + (col.subtype === '' ? '' : '-' + col.subtype)
+	col = { ...col, formatDefinition: col.format ? getFormatDefinition(col.format) : null }
 	switch (columnType) {
 	case ColumnTypes.TextLine: return new TextLineColumn(col)
 	case ColumnTypes.TextLink: return new TextLinkColumn(col)
