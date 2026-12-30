@@ -139,7 +139,8 @@ final class RowListQuery {
 	}
 
 	/**
-	 * Accepts filter[field]=value and filter[field][operator]=value.
+	 * Accepts filter[field]=value, filter[field][operator]=value and
+	 * filter[field][operator][]=value, where every value given must match.
 	 *
 	 * @return list<array{field: string, operator: ?FilterOperator, value: string}>
 	 * @throws InvalidArgumentException
@@ -163,10 +164,14 @@ final class RowListQuery {
 				if ($operator === null) {
 					throw new InvalidArgumentException(sprintf('%s is not a filter operator.', $operatorName));
 				}
-				if (!is_string($value)) {
-					throw new InvalidArgumentException(sprintf('The filter on %s has an invalid value.', $field));
+				// an operator given a list of values must match each of them
+				$values = is_array($value) && array_is_list($value) && $value !== [] ? $value : [$value];
+				foreach ($values as $item) {
+					if (!is_string($item)) {
+						throw new InvalidArgumentException(sprintf('The filter on %s has an invalid value.', $field));
+					}
+					$filters[] = ['field' => $field, 'operator' => $operator, 'value' => $item];
 				}
-				$filters[] = ['field' => $field, 'operator' => $operator, 'value' => $value];
 			}
 		}
 		return $filters;

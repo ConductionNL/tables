@@ -6,15 +6,23 @@ import axios from '@nextcloud/axios'
 import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 
 /**
- * Turns the filter setting of a widget into the filter parameter of the rows listing.
+ * Turns the filter setting of a widget into the filter parameter of the rows listing. Every
+ * filter applies: a field and operator given twice, as a widget's own filter and the page
+ * filter on the same column, become a list of values that must each match.
  *
  * @param {Array<{field: string, operator: string, value: string}>} filters the widget's filters
- * @return {object} filter[field][operator]=value
+ * @return {object} filter[field][operator]=value, or filter[field][operator][]=value
  */
 export function filterParam(filters) {
 	const param = {}
 	for (const filter of filters ?? []) {
-		param[filter.field] = { ...(param[filter.field] ?? {}), [filter.operator || 'is-equal']: filter.value }
+		const operator = filter.operator || 'is-equal'
+		const conditions = param[filter.field] ?? {}
+		const kept = conditions[operator]
+		const value = kept === undefined || kept === filter.value
+			? filter.value
+			: [...new Set([...(Array.isArray(kept) ? kept : [kept]), filter.value])]
+		param[filter.field] = { ...conditions, [operator]: value }
 	}
 	return param
 }

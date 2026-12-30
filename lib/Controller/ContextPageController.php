@@ -90,7 +90,7 @@ class ContextPageController extends AOCSController {
 	 *
 	 * @param int $contextId ID of the application
 	 * @param int $pageId ID of the page
-	 * @param list<array{field: string, operator?: string, value: string}> $filters Field, operator and value of each filter, as for the rows listing
+	 * @param list<array{field: string, operator?: string, value: string}>|null $filters Field, operator and value of each filter, as for the rows listing; required, an empty list forgets the filter
 	 * @return DataResponse<Http::STATUS_OK, list<array{field: string, operator: string, value: string}>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
 	 * 200: Filter kept
@@ -101,8 +101,11 @@ class ContextPageController extends AOCSController {
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/filter', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/filter', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
-	public function updateFilter(int $contextId, int $pageId, array $filters = []): DataResponse {
+	public function updateFilter(int $contextId, int $pageId, ?array $filters = null): DataResponse {
 		try {
+			if ($filters === null) {
+				throw new BadRequestError('The body needs filters, an empty list to forget the filter.');
+			}
 			return new DataResponse($this->pageFilterService->set($contextId, $pageId, $this->userId, $filters));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
