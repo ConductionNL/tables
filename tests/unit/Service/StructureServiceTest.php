@@ -50,6 +50,62 @@ class StructureServiceTest extends TestCase {
 		$this->assertSame([], $this->service->modifiedViews());
 	}
 
+	/**
+	 * The current state comes from Column::jsonSerialize(), which always carries format, broken and
+	 * the failing-values count; a scheme written before columns had a format carries none of them.
+	 */
+	public function testColumnsWithoutFormatKeysAreNotModified(): void {
+		$current = $this->originalSchema;
+		foreach ($current['columns'] as &$column) {
+			$column['format'] = null;
+			$column['broken'] = false;
+			$column['failingValuesCount'] = null;
+			$column['failingValuesCountPending'] = false;
+		}
+		unset($column);
+
+		$this->service->resolveChanges($current, $this->originalSchema);
+
+		$this->assertSame([], $this->service->modifiedColumns());
+	}
+
+	public function testABrokenColumnIsNotModifiedByTheSchemeOfAServerWithItsFormat(): void {
+		$current = $this->originalSchema;
+		$update = $this->originalSchema;
+		$current['columns'][0]['format'] = 'postcode';
+		$current['columns'][0]['broken'] = true;
+		$update['columns'][0]['format'] = 'postcode';
+		$update['columns'][0]['broken'] = false;
+
+		$this->service->resolveChanges($current, $update);
+
+		$this->assertSame([], $this->service->modifiedColumns());
+	}
+
+	public function testTheFailingValuesCountDoesNotMarkTheColumnModified(): void {
+		$current = $this->originalSchema;
+		$update = $this->originalSchema;
+		$current['columns'][0]['failingValuesCount'] = 3;
+		$current['columns'][0]['failingValuesCountPending'] = true;
+		$update['columns'][0]['failingValuesCount'] = null;
+		$update['columns'][0]['failingValuesCountPending'] = false;
+
+		$this->service->resolveChanges($current, $update);
+
+		$this->assertSame([], $this->service->modifiedColumns());
+	}
+
+	public function testAChangedFormatMarksTheColumnModified(): void {
+		$current = $this->originalSchema;
+		$update = $this->originalSchema;
+		$current['columns'][0]['format'] = 'email';
+		$update['columns'][0]['format'] = null;
+
+		$this->service->resolveChanges($current, $update);
+
+		$this->assertCount(1, $this->service->modifiedColumns());
+	}
+
 	public function testAChangedCardSourceMarksTheViewModified(): void {
 		$current = $this->originalSchema;
 		$update = $this->originalSchema;
