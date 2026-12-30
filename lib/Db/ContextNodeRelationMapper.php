@@ -108,6 +108,21 @@ class ContextNodeRelationMapper extends QBMapper {
 	}
 
 	/**
+	 * @throws MultipleObjectsReturnedException
+	 * @throws DoesNotExistException
+	 * @throws Exception
+	 */
+	public function findByContextAndSlug(int $contextId, string $slug): ContextNodeRelation {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->tableName)
+			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('slug', $qb->createNamedParameter($slug)));
+
+		return $this->findEntity($qb);
+	}
+
+	/**
 	 * The given node relations that belong to the application of a page, locked until
 	 * the transaction ends.
 	 *

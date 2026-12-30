@@ -10,6 +10,7 @@ namespace OCA\Tables\Controller;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -22,7 +23,9 @@ use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\RowShape;
 use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\FederationService;
+use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
 use OCA\Tables\Service\RowQueryResolver;
@@ -30,6 +33,7 @@ use OCA\Tables\Service\RowRelationExtender;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
+use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -40,10 +44,14 @@ use Psr\Log\LoggerInterface;
 
 /**
  * @psalm-import-type TablesRow from ResponseDefinitions
+ * @psalm-import-type TablesPublicRow from ResponseDefinitions
  * @psalm-import-type TablesRowPage from ResponseDefinitions
  * @psalm-import-type TablesRowObject from ResponseDefinitions
  * @psalm-import-type TablesRowObjectPage from ResponseDefinitions
  * @psalm-import-type TablesRowValidationError from ResponseDefinitions
+ * @psalm-import-type TablesRowInputValue from ResponseDefinitions
+ * @psalm-import-type TablesRowSelfInput from ResponseDefinitions
+ * @psalm-import-type TablesRowCellInput from ResponseDefinitions
  * @psalm-import-type RelationTargets from RowRelationExtender
  */
 class RowOCSController extends AOCSController {
@@ -57,6 +65,8 @@ class RowOCSController extends AOCSController {
 		private readonly TableService $tableService,
 		private readonly ViewService $viewService,
 		private readonly FederationService $federationService,
+		private readonly ContextService $contextService,
+		private readonly PermissionsService $permissionsService,
 		private readonly RowObjectSerializer $rowObjectSerializer,
 		private readonly RowObjectXmlShaper $rowObjectXmlShaper,
 		private readonly RowQueryResolver $rowQueryResolver,
@@ -70,7 +80,7 @@ class RowOCSController extends AOCSController {
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to create a row on a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
-	 * @param string|array<string, mixed> $data The values of the row: keyed by column id, or with shape "object" keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first; an @self block, its id and uuid included, is ignored
+	 * @param string|array<string, TablesRowInputValue|TablesRowSelfInput|null> $data The values of the row: keyed by column id, or with shape "object" keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first, and an empty string clears it; a datetime as ISO 8601 to the minute, in the instance timezone when it has no offset (as it is read, or as YYYY-MM-DD HH:MM) and converted to it when it has one; a text as a string; a number with at most the decimals of its column (none when it sets none), stars as a whole number from 0 to 5 and progress from 0 to 100; a link as {title, url, providerId}, with the URL as title when it has none or an empty one, or as an http or https URL, with a provider the column allows (a column that allows none takes the provider "url"); an @self block is ignored
 	 * @param 'cells'|'object'|null $shape The shape of the data and of the returned row, defaults to "cells". The data is sent as JSON or form data; in an XML response a row in the object shape has an element per column, see the shape of getRow
 	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
@@ -276,14 +286,15 @@ class RowOCSController extends AOCSController {
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to update a row on a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
 	 * @param int $rowId The identifier of the row to update
-	 * @param string|array<string, mixed> $data The values to change: keyed by column id, or with shape "object" keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first; an @self block, its id and uuid included, is ignored
+	 * @param string|list<TablesRowCellInput>|array<string, TablesRowInputValue|TablesRowSelfInput|null> $data The values to change: a list of objects with a columnId and a value, or with shape "object" an object keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first, and an empty string clears it; a datetime as ISO 8601 to the minute, in the instance timezone when it has no offset (as it is read, or as YYYY-MM-DD HH:MM) and converted to it when it has one; a text as a string; a number with at most the decimals of its column (none when it sets none), stars as a whole number from 0 to 5 and progress from 0 to 100; a link as {title, url, providerId}, with the URL as title when it has none or an empty one, or as an http or https URL, with a provider the column allows (a column that allows none takes the provider "url"). A value that is the one its cell is read as is left as it is, so a row can be written back as it was read; to keep a change made by someone else since the row was read, either send only the properties that change, or send the @self block as it was read: when its updatedAt is not the time the row was last changed, nothing is written and the response is 409. The id and uuid in @self are ignored
 	 * @param 'cells'|'object'|null $shape The shape of the data and of the returned row, defaults to "cells". The data is sent as JSON or form data; in an XML response a row in the object shape has an element per column, see the shape of getRow
-	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Row updated
 	 * 400: Invalid request parameters or an unknown shape (nothing is written then), or with shape "object" the values that cannot be stored, per technical name; in XML errors has an element per technical name, by the rules of the object shape
 	 * 403: No permissions
 	 * 404: Not found
+	 * 409: With shape "object", the row was changed after the updatedAt given in @self
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
@@ -320,6 +331,8 @@ class RowOCSController extends AOCSController {
 			}
 			$response = new DataResponse($this->shapeRow($this->rowService->updateSet($rowId, $viewId, $values, $this->userId, $tableId), $rowShape));
 			return $rowShape === RowShape::Object ? $this->inResponseFormat($response, $this->rowObjectXmlShaper->shapeRow(...)) : $response;
+		} catch (ConflictError $e) {
+			return $this->handleConflictError($e);
 		} catch (RowValidationError $e) {
 			return $this->rowValidationError($e);
 		} catch (BadRequestError $e) {
@@ -374,6 +387,234 @@ class RowOCSController extends AOCSController {
 		} catch (InternalError|\Exception $e) {
 			return $this->handleError($e);
 		}
+	}
+
+	/**
+	 * [api v2] List the rows of a table or view of a context, both addressed by slug
+	 *
+	 * The user needs read access to the table or view, directly or through a context.
+	 *
+	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
+	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
+	 * @param int|null $limit Limit the number of returned rows
+	 * @param int|null $offset Skip this number of rows
+	 * @return DataResponse<Http::STATUS_OK, list<TablesRow>|list<TablesPublicRow>, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Rows returned; for a federated table or view, the rows of the remote link share, without tableId, createdBy and lastEditBy
+	 * 403: No permissions
+	 * 404: Not found
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextSlug}/{nodeSlug}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN])]
+	public function indexContextRows(string $contextSlug, string $nodeSlug, ?int $limit = null, ?int $offset = null): DataResponse {
+		try {
+			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_READ);
+			[$tableId, $viewId] = $this->splitNodeId($nodeType, $nodeId);
+			if ($tableId !== null && $this->federationService->isNodeFederated($tableId, 'table')) {
+				return new DataResponse($this->federationService->getRows($this->tableService->find($tableId, true), $limit, $offset));
+			}
+			if ($viewId !== null && $this->federationService->isNodeFederated($viewId, 'view')) {
+				return new DataResponse($this->federationService->getRows($this->viewService->find($viewId, false, $this->userId), $limit, $offset));
+			}
+			$rows = $viewId !== null
+				? $this->rowService->findAllByView($viewId, $this->userId, $limit, $offset)
+				: $this->rowService->findAllByTable((int)$tableId, $this->userId, $limit, $offset);
+			return new DataResponse($this->rowService->formatRows($rows));
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Get a row of a table or view of a context, both addressed by slug
+	 *
+	 * The user needs read access to the table or view, directly or through a context.
+	 *
+	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
+	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
+	 * @param int $rowId The identifier of the row
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Row returned
+	 * 400: The table or view is federated
+	 * 403: No permissions
+	 * 404: Not found
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	public function showContextRow(string $contextSlug, string $nodeSlug, int $rowId): DataResponse {
+		try {
+			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_READ);
+			[$tableId, $viewId] = $this->splitNodeId($nodeType, $nodeId);
+			if ($this->isFederated($tableId, $viewId)) {
+				throw new BadRequestError('Getting a single row is not supported for federated tables and views.');
+			}
+			return new DataResponse($this->rowService->findInNode($rowId, $tableId, $viewId, $this->userId)->jsonSerialize());
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Create a row in a table or view of a context, both addressed by slug
+	 *
+	 * The user needs create access to the table or view, directly or through a context.
+	 *
+	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
+	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
+	 * @param string|array<string, mixed> $data An array containing the column identifiers and their values
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Row returned; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy
+	 * 400: Invalid request parameters
+	 * 403: No permissions
+	 * 404: Not found
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextSlug}/{nodeSlug}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN])]
+	public function createContextRow(string $contextSlug, string $nodeSlug, mixed $data): DataResponse {
+		try {
+			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_CREATE);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+		return $this->createRow($this->nodeCollection($nodeType), $nodeId, $data);
+	}
+
+	/**
+	 * [api v2] Update a row in a table or view of a context, both addressed by slug
+	 *
+	 * The user needs update access to the table or view, directly or through a context.
+	 *
+	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
+	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
+	 * @param int $rowId The identifier of the row to update
+	 * @param string|array<string, mixed> $data An array containing the column identifiers and their values
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Row updated; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy
+	 * 400: Invalid request parameters
+	 * 403: No permissions
+	 * 404: Not found
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	public function updateContextRow(string $contextSlug, string $nodeSlug, int $rowId, mixed $data): DataResponse {
+		try {
+			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_UPDATE);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+		// the cells shape has no updatedAt to conflict with
+		/** @var DataResponse<Http::STATUS_OK, TablesRow|TablesRowObject, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}|TablesRowValidationError, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}> $response */
+		$response = $this->updateRow($this->nodeCollection($nodeType), $nodeId, $rowId, $data);
+		return $response;
+	}
+
+	/**
+	 * [api v2] Delete a row in a table or view of a context, both addressed by slug
+	 *
+	 * The user needs delete access to the table or view, directly or through a context.
+	 *
+	 * @param string $contextSlug The slug of the context: lowercase letters, digits and underscores, starting with a letter
+	 * @param string $nodeSlug The slug of the table or view within the context, by the same rule
+	 * @param int $rowId The identifier of the row to delete
+	 * @return DataResponse<Http::STATUS_OK, TablesRow|TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Row deleted; for a federated table or view, the row of the remote link share, without tableId, createdBy and lastEditBy
+	 * 403: No permissions
+	 * 404: Not found
+	 * 500: Internal error
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	public function deleteContextRow(string $contextSlug, string $nodeSlug, int $rowId): DataResponse {
+		try {
+			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_DELETE);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (InternalError|\Exception $e) {
+			return $this->handleError($e);
+		}
+		return $this->deleteRow($this->nodeCollection($nodeType), $nodeId, $rowId);
+	}
+
+	/**
+	 * Resolves a node of an application by slug and runs the checks that
+	 * PermissionMiddleware runs before the id routes: a node the user cannot
+	 * access is not found, a missing row permission is forbidden.
+	 *
+	 * @return array{0: int, 1: int} the node type and the node id
+	 * @throws NotFoundError|PermissionError|InternalError|\OCP\DB\Exception
+	 */
+	private function resolveContextNode(string $contextSlug, string $nodeSlug, int $permission): array {
+		$nodeRelation = $this->contextService->resolveNode($contextSlug, $nodeSlug, $this->userId);
+		$nodeType = $nodeRelation->getNodeType();
+		$nodeId = $nodeRelation->getNodeId();
+
+		if (!$this->permissionsService->canAccessNodeById($nodeType, $nodeId, $this->userId)) {
+			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.');
+		}
+		$isView = $nodeType === Application::NODE_TYPE_VIEW;
+		$isAllowed = match ($permission) {
+			Application::PERMISSION_CREATE => $this->permissionsService->canCreateRowsById($nodeType, $nodeId, $this->userId),
+			Application::PERMISSION_UPDATE => $isView
+				? $this->permissionsService->canUpdateRowsByViewId($nodeId, $this->userId)
+				: $this->permissionsService->canUpdateRowsByTableId($nodeId, $this->userId),
+			Application::PERMISSION_DELETE => $isView
+				? $this->permissionsService->canDeleteRowsByViewId($nodeId, $this->userId)
+				: $this->permissionsService->canDeleteRowsByTableId($nodeId, $this->userId),
+			default => true,
+		};
+		if (!$isAllowed) {
+			throw new PermissionError('You are not allowed to change rows of the table or view ' . $nodeSlug . '.');
+		}
+		return [$nodeType, $nodeId];
+	}
+
+	/**
+	 * @return array{0: ?int, 1: ?int} the table id and the view id, one of them null
+	 */
+	private function splitNodeId(int $nodeType, int $nodeId): array {
+		return match ($nodeType) {
+			Application::NODE_TYPE_TABLE => [$nodeId, null],
+			Application::NODE_TYPE_VIEW => [null, $nodeId],
+			default => [null, null],
+		};
+	}
+
+	/**
+	 * The collection name of the id routes for a node type, so a slug route
+	 * runs the same create, update and delete as its id route.
+	 *
+	 * @return 'tables'|'views'
+	 */
+	private function nodeCollection(int $nodeType): string {
+		return $nodeType === Application::NODE_TYPE_VIEW ? 'views' : 'tables';
 	}
 
 	/**
