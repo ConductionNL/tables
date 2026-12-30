@@ -99,6 +99,11 @@ class GridWidgetTypes {
 				'hasSource' => false,
 				'settings' => [
 					'text' => ['type' => 'text', 'title' => $this->l10n->t('Text'), 'default' => '', 'hint' => $this->l10n->t('Leave an empty line between paragraphs')],
+					// Markdown is rendered without raw HTML, so the text can never carry markup that runs
+					'format' => ['type' => 'enum', 'title' => $this->l10n->t('Format'), 'default' => 'plain', 'options' => [
+						['value' => 'plain', 'label' => $this->l10n->t('Plain text')],
+						['value' => 'markdown', 'label' => $this->l10n->t('Markdown')],
+					]],
 				],
 			],
 			self::TYPE_DATA => [

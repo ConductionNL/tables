@@ -40,7 +40,7 @@ class GridWidgetTypesTest extends TestCase {
 		);
 		$this->assertSame(['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'start', 'color' => 'primary', 'linkLabel' => '', 'linkUrl' => ''], $this->types->sanitizeSettings('header', ['heading' => 'Welcome']));
 		$this->assertSame([], $this->types->sanitizeSettings('tables', null));
-		$this->assertSame(['text' => ''], $this->types->sanitizeSettings('text', null));
+		$this->assertSame(['text' => '', 'format' => 'plain'], $this->types->sanitizeSettings('text', null));
 		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
 	}
 
@@ -52,14 +52,24 @@ class GridWidgetTypesTest extends TestCase {
 	}
 
 	public function testSettingsUpToTheLimitAreKept(): void {
-		// {"text":"…"} adds 11 bytes around the text
-		$text = str_repeat('a', GridWidgetTypes::SETTINGS_MAX_BYTES - 11);
-		$this->assertSame(['text' => $text], $this->types->sanitizeSettings('text', ['text' => $text]));
+		// {"text":"…","format":"plain"} adds 28 bytes around the text
+		$text = str_repeat('a', GridWidgetTypes::SETTINGS_MAX_BYTES - 28);
+		$this->assertSame(['text' => $text, 'format' => 'plain'], $this->types->sanitizeSettings('text', ['text' => $text]));
 	}
 
 	public function testTheSettingsLimitCountsNonLatinTextAsWritten(): void {
 		$text = str_repeat('я', 10000) . '/';
-		$this->assertSame(['text' => $text], $this->types->sanitizeSettings('text', ['text' => $text]));
+		$this->assertSame(['text' => $text, 'format' => 'plain'], $this->types->sanitizeSettings('text', ['text' => $text]));
+	}
+
+	public function testTheTextWidgetOffersPlainTextOrMarkdown(): void {
+		$format = $this->types->get('text')['settings']['format'];
+		$this->assertSame('plain', $format['default']);
+		$this->assertSame(['plain', 'markdown'], array_column($format['options'], 'value'));
+		$this->assertSame(
+			['text' => '# Welcome', 'format' => 'markdown'],
+			$this->types->sanitizeSettings('text', ['text' => '# Welcome', 'format' => 'markdown']),
+		);
 	}
 
 	public static function invalidSettings(): array {
@@ -73,6 +83,7 @@ class GridWidgetTypesTest extends TestCase {
 			'alignment unknown' => ['header', ['heading' => 'A', 'textAlign' => 'left'], 'header.textAlign must be one of'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
+			'text format unknown' => ['text', ['text' => 'Hi', 'format' => 'html'], 'text.format must be one of'],
 			'link that runs script' => ['header', ['heading' => 'Hi', 'linkUrl' => 'javascript:alert(1)'], 'must be a web address or a path starting with /'],
 			'link to another host without a scheme' => ['header', ['heading' => 'Hi', 'linkUrl' => '//evil.example'], 'must be a web address or a path starting with /'],
 			'link with a data scheme' => ['header', ['heading' => 'Hi', 'linkUrl' => 'data:text/html,x'], 'must be a web address or a path starting with /'],

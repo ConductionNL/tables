@@ -4,18 +4,28 @@
 -->
 <template>
 	<div class="text-widget">
-		<p v-for="(paragraph, index) in paragraphs" :key="index" class="text-widget__paragraph">
+		<NcRichText v-if="isMarkdown && hasText"
+			class="text-widget__markdown"
+			:text="markdownText"
+			use-markdown
+			:reference-limit="0" />
+		<p v-for="(paragraph, index) in plainParagraphs" :key="index" class="text-widget__paragraph">
 			{{ paragraph }}
 		</p>
-		<p v-if="paragraphs.length === 0 && editable" class="text-widget__empty">
+		<p v-if="!hasText && editable" class="text-widget__empty">
 			{{ t('tables', 'No description yet') }}
 		</p>
 	</div>
 </template>
 
 <script>
+import NcRichText from '@nextcloud/vue/components/NcRichText'
+
 export default {
 	name: 'TextWidget',
+	components: {
+		NcRichText,
+	},
 	props: {
 		settings: {
 			type: Object,
@@ -28,8 +38,25 @@ export default {
 		},
 	},
 	computed: {
-		paragraphs() {
+		text() {
 			return String(this.settings.text ?? '')
+		},
+		hasText() {
+			return this.text.trim() !== ''
+		},
+		// Images would load from any address the text names, so an image becomes a link to it
+		markdownText() {
+			return this.text.replaceAll('![', '\\![')
+		},
+		// Settings stored before the format existed are plain text
+		isMarkdown() {
+			return this.settings.format === 'markdown'
+		},
+		plainParagraphs() {
+			if (this.isMarkdown) {
+				return []
+			}
+			return this.text
 				.split(/\n\s*\n/)
 				.map(paragraph => paragraph.trim())
 				.filter(paragraph => paragraph !== '')
@@ -45,6 +72,10 @@ export default {
 	&__paragraph {
 		margin: 0 0 calc(2 * var(--default-grid-baseline));
 		white-space: pre-wrap;
+	}
+
+	&__markdown {
+		overflow-wrap: anywhere;
 	}
 
 	&__empty {
