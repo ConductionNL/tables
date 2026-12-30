@@ -1,0 +1,74 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+# Importing a buildiq application package
+
+`POST /api/2/manifest/preview` and `POST /api/2/manifest/import` take `source=buildiq` with a
+buildiq application package as `manifest`. The package is mapped onto a Tables application
+manifest first and then imported like any manifest. The response adds `dropped`: every part of
+the package Tables left out, with its path and the reason.
+
+## The package
+
+| Key | Holds |
+|---|---|
+| `app` | the application's identity: `slug`, `name`, `description` |
+| `manifest` | the application's pages and menu (the buildiq app manifest) |
+| `schemas` | one JSON Schema per object type, by schema name |
+
+Any other top-level key is dropped.
+
+## Application
+
+| buildiq | Tables |
+|---|---|
+| `app.name` | application name |
+| `app.slug` | application slug (from the name when absent) |
+| `app.description` | application description |
+| icon | `star`; buildiq icons are not mapped |
+
+## Schemas and properties
+
+A schema becomes a table owned by the importing person, titled by the schema's `title` (else
+its name). A property becomes a column titled by its `title` (else its name), mandatory when the
+schema lists it under `required`.
+
+| Property | Column |
+|---|---|
+| `string` | text, line; `maxLength` becomes the maximum length, and over 255 the long subtype |
+| `string` with `enum` | selection with those options |
+| `string`, format `date-time` / `date` / `time` | datetime, its date or time subtype |
+| `string`, format `uri` or `url` | text, link |
+| `string`, format `markdown` or `html` | text, rich |
+| `string`, format `text` | text, long |
+| `number` | number |
+| `integer` | number with 0 decimals |
+| `boolean` | selection, check |
+| `array` of `string` with `enum` | selection, multi |
+| `$ref` to a schema in the package | relation to that table; its label column is the target's first text column |
+
+Dropped, with the reason in `dropped`:
+
+| Property | Why |
+|---|---|
+| `$ref` to a schema outside the package | the target table would not exist |
+| `array` of `$ref` | a relation column holds one target |
+| `array` without fixed options | Tables has no list column |
+| `object` | Tables has no column for nested objects |
+| no `type` | nothing to map it onto |
+
+## Pages and menu
+
+| buildiq | Tables |
+|---|---|
+| `index` page of a schema in the package | a menu item opening that table |
+| `menu` entries | the order of those menu items, by `order` |
+| everything else | dropped: `detail`, `dashboard` and `custom` pages, menu entries that open none of the index pages, `dependencies`, `flows`, `setup`, `walkthrough`, `widgets` |
+
+The application keeps the start page every new application gets, first in the menu.
+
+## Not imported
+
+The objects of an OpenRegister register (the data) are not part of a package and are not
+imported. There is no export back to a buildiq package.

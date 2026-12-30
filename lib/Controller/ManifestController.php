@@ -14,6 +14,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
+use OCA\Tables\Service\BuildiqManifestConverter;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -33,6 +34,7 @@ class ManifestController extends AOCSController {
 		string $userId,
 		private readonly ManifestService $manifestService,
 		private readonly ManifestImportService $importService,
+		private readonly BuildiqManifestConverter $buildiqConverter,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -148,18 +150,21 @@ class ManifestController extends AOCSController {
 	 * A dry run: nothing is written. Every table, column, view, page and menu item is
 	 * `create`; the start page is `change`, since a new application already has one, or
 	 * `refuse` when the manifest gives it another slug. `relations` lists relation columns
-	 * whose target is not in the manifest.
+	 * whose target is not in the manifest. With `source=buildiq` the manifest is a buildiq
+	 * application package, mapped first; `dropped` then lists what Tables leaves out.
 	 *
 	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param string $source `buildiq` for a buildiq application package, empty for a Tables manifest
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: what an import would do
 	 * 400: The manifest does not match the manifest schema
 	 */
 	#[NoAdminRequired]
-	public function previewNew(array $manifest): DataResponse {
+	public function previewNew(array $manifest, string $source = ''): DataResponse {
 		try {
-			return new DataResponse($this->importService->previewNew($manifest));
+			['manifest' => $manifest, 'dropped' => $dropped] = $this->fromSource($manifest, $source);
+			return new DataResponse($this->importService->previewNew($manifest) + $dropped);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (\Throwable $e) {
@@ -172,9 +177,11 @@ class ManifestController extends AOCSController {
 	 *
 	 * Creates an application owned by the requesting person, named after the manifest's
 	 * application, and imports the manifest into it in one go. A manifest the preview
-	 * refuses an item of creates nothing.
+	 * refuses an item of creates nothing. With `source=buildiq` the manifest is a buildiq
+	 * application package, mapped first; `dropped` then lists what Tables left out.
 	 *
 	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param string $source `buildiq` for a buildiq application package, empty for a Tables manifest
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: the id of the new application, the applied plan and the id of every table by slug
@@ -182,13 +189,30 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	public function importNew(array $manifest): DataResponse {
+	public function importNew(array $manifest, string $source = ''): DataResponse {
 		try {
-			return new DataResponse($this->importService->importNew($manifest, $this->userId));
+			['manifest' => $manifest, 'dropped' => $dropped] = $this->fromSource($manifest, $source);
+			return new DataResponse($this->importService->importNew($manifest, $this->userId) + $dropped);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (\Throwable $e) {
 			return $this->handleError($e);
 		}
+	}
+
+	/**
+	 * @param array<string, mixed> $manifest
+	 * @return array{manifest: array<string, mixed>, dropped: array{dropped?: list<array{path: string, reason: string}>}}
+	 * @throws BadRequestError for an unknown source
+	 */
+	private function fromSource(array $manifest, string $source): array {
+		if ($source === '') {
+			return ['manifest' => $manifest, 'dropped' => []];
+		}
+		if ($source !== BuildiqManifestConverter::SOURCE) {
+			throw new BadRequestError('Unknown manifest source ' . $source);
+		}
+		$converted = $this->buildiqConverter->convert($manifest);
+		return ['manifest' => $converted['manifest'], 'dropped' => ['dropped' => $converted['dropped']]];
 	}
 }
