@@ -168,14 +168,14 @@ class ManifestServiceTest extends TestCase {
 		$client = $manifest['tables'][0]['columns'][1];
 
 		$this->assertSame('client', $client['technicalName']);
-		$this->assertSame(['type' => 'table', 'target' => ['table' => 'clients-contacts'], 'labelColumn' => 'company'], $client['relation']);
+		$this->assertSame(['type' => 'table', 'target' => ['table' => 'clients_contacts'], 'labelColumn' => 'company'], $client['relation']);
 	}
 
 	public function testATableOwnedBySomeoneElseIsADependency(): void {
 		$manifest = $this->service->export(1, self::OWNER);
 
 		$this->assertSame(['projects'], array_column($manifest['tables'], 'slug'));
-		$this->assertSame([['slug' => 'clients-contacts', 'title' => 'Clients & contacts']], $manifest['dependencies']);
+		$this->assertSame([['slug' => 'clients_contacts', 'title' => 'Clients & contacts']], $manifest['dependencies']);
 	}
 
 	public function testUnreadableTablesAndViewsAreLeftOut(): void {
@@ -230,8 +230,8 @@ class ManifestServiceTest extends TestCase {
 
 		$manifest = $this->service->export(1, self::OWNER);
 
-		$this->assertSame('projects-crm', $manifest['application']['slug']);
-		$this->assertSame(['projects-2'], array_column($manifest['tables'], 'slug'));
+		$this->assertSame('projects_crm', $manifest['application']['slug']);
+		$this->assertSame(['projects_2'], array_column($manifest['tables'], 'slug'));
 		$this->assertSame('projects', $manifest['dependencies'][0]['slug']);
 	}
 

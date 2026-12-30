@@ -152,7 +152,7 @@ class ManifestService {
 			'format' => self::FORMAT,
 			'formatVersion' => self::FORMAT_VERSION,
 			'application' => [
-				'slug' => self::givenName($context->getSlug(), Context::DEFAULT_SLUG_PREFIX) ?? self::slugify((string)$context->getName(), 'application'),
+				'slug' => self::givenName($context->getSlug(), Context::DEFAULT_SLUG_PREFIX) ?? self::slugify((string)$context->getName(), 'application', '_'),
 				'name' => (string)$context->getName(),
 				'icon' => $context->getIcon(),
 				'description' => (string)$context->getDescription(),
@@ -468,7 +468,7 @@ class ManifestService {
 		}
 		$derived = self::uniqueSlugs(
 			array_map(static fn (Table $table): string => (string)$table->getTitle(), array_diff_key($tables, $given)),
-			'table', '-', array_values($given),
+			'table', '_', array_values($given),
 		);
 		return array_replace(array_map(static fn (Table $table): string => '', $tables), $given, $derived);
 	}
