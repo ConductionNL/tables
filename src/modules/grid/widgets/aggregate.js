@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 
@@ -25,7 +26,7 @@ export function filterParam(filters) {
  * @param {{type: string, id: number}} target the table or view
  * @param {{aggregate: string, field: string, filter: Array}} settings what to compute
  * @param {Array} extraFilters filters added to the widget's own, as for a period
- * @return {Promise<number|null>} the value
+ * @return {Promise<{value: number|null, format: object|null}>} the value, with the number format of its column
  */
 export async function fetchAggregate(target, settings, extraFilters = []) {
 	const collection = target.type === 'view' ? 'views' : 'tables'
@@ -38,7 +39,8 @@ export async function fetchAggregate(target, settings, extraFilters = []) {
 		params.filter = filter
 	}
 	const response = await axios.get(generateOcsUrl('/apps/tables/api/2/' + collection + '/' + target.id + '/aggregate'), { params })
-	return response.data.ocs.data.value
+	const data = response.data.ocs.data
+	return { value: data.value, format: data.format ?? null }
 }
 
 /**
