@@ -173,4 +173,17 @@ class PermissionMiddlewareTest extends TestCase {
 		$this->expectException(NotFoundError::class);
 		$this->middleware->beforeController($this->controller, 'deleteColumn');
 	}
+
+	public function testARefusalOfAnOcsControllerCarriesAMessage(): void {
+		$controller = new class('tables', $this->createMock(IRequest::class)) extends \OCP\AppFramework\OCSController {
+		};
+
+		$notFound = $this->middleware->afterException($controller, 'index', new NotFoundError());
+		$this->assertSame(404, $notFound->getStatus());
+		$this->assertStringContainsString('Not found, or you have no access to it.', $notFound->render());
+
+		$outOfRange = $this->middleware->afterException($controller, 'index', new \OCP\AppFramework\Http\ParameterOutOfRangeException('limit', 0, 1, 100));
+		$this->assertSame(400, $outOfRange->getStatus());
+		$this->assertNotSame('', $outOfRange->render());
+	}
 }
