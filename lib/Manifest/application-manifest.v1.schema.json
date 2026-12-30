@@ -71,7 +71,7 @@
 		}
 	},
 	"$defs": {
-		"slug": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64 },
+		"slug": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "maxLength": 200 },
 		"technicalName": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64 },
 		"columnRef": {
 			"description": "A column by technical name, or a meta column as meta:<negative id>.",
