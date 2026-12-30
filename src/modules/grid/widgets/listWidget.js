@@ -336,19 +336,62 @@ export function relationTargetsOf(row, column) {
 }
 
 /**
- * Point the relation cell of a row at another row, or clear it. The write goes to the table
- * that holds the relation column, which needs the right to update its rows.
+ * Whether a relation column holds a list of targets instead of one.
  *
- * @param {{id: number, tableId: number}} column the relation column
+ * @param {{customSettings: (object|string|null)}} column the relation column
+ * @return {boolean} true for a relation with several targets
+ */
+export function isMultiRelation(column) {
+	let settings = column.customSettings ?? {}
+	if (typeof settings === 'string') {
+		try {
+			settings = JSON.parse(settings) ?? {}
+		} catch (e) {
+			settings = {}
+		}
+	}
+	return settings.relationMultipleItems === true
+}
+
+/**
+ * The value a relation cell gets when one target is added to it or removed from it. A
+ * relation with several targets keeps its other targets; one with a single target is
+ * replaced, or cleared when its target is removed.
+ *
+ * @param {Array<number>} targets the row ids the cell points at now
+ * @param {boolean} multiple whether the column holds several targets
+ * @param {{add: (number|undefined), remove: (number|undefined)}} change the target to add or to remove
+ * @return {Array<number>|number|null} the new cell value
+ */
+export function relationValueAfter(targets, multiple, { add, remove }) {
+	if (!multiple) {
+		if (add !== undefined) {
+			return add
+		}
+		return targets.length === 1 && targets[0] === remove ? null : (targets[0] ?? null)
+	}
+	const next = targets.filter(id => id !== remove)
+	if (add !== undefined && !next.includes(add)) {
+		next.push(add)
+	}
+	return next
+}
+
+/**
+ * Add a target to the relation cell of a row, or remove one, through the ordinary row update
+ * of the table that holds the relation column, which needs the right to update its rows. The
+ * cell is read first, so the other targets of a relation with several are kept.
+ *
+ * @param {{id: number, tableId: number, customSettings: (object|string|null)}} column the relation column
  * @param {number} rowId the row whose cell is written
- * @param {number|null} targetRowId the row the cell points at, null clears it
+ * @param {{add: (number|undefined), remove: (number|undefined)}} change the target to add or to remove
  * @return {Promise<object>} the updated row
  */
-export async function writeRelation(column, rowId, targetRowId) {
-	const url = generateOcsUrl(`/apps/tables/api/2/tables/${column.tableId}/rows/${rowId}/relations/${column.id}`)
-	const response = targetRowId === null
-		? await axios.delete(url)
-		: await axios.put(url, { target: targetRowId })
+export async function writeRelation(column, rowId, change) {
+	const row = await fetchRow(rowId)
+	const value = relationValueAfter(relationTargetsOf(row, column), isMultiRelation(column), change)
+	const url = generateOcsUrl(`/apps/tables/api/2/tables/${column.tableId}/rows/${rowId}`)
+	const response = await axios.put(url, { data: { [column.id]: value } })
 	return response.data.ocs.data
 }
 
