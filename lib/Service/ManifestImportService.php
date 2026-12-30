@@ -149,7 +149,7 @@ class ManifestImportService {
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>}
-	 *                                                                                                                                             the plan that was applied, the id of every table of the manifest by slug and the menu items that could not be imported
+	 *                                                                                                                                                                          the plan that was applied, the id of every table of the manifest by slug and the menu items that could not be imported
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError
