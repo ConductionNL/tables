@@ -21,4 +21,22 @@ export default class TextContactColumn extends AbstractTextColumn {
 		}
 	}
 
+	/**
+	 * A cell holds the uid of the item, or the item itself with its uid and displayName.
+	 *
+	 * @param {object} valueObject the cell
+	 * @return {string} the displayName and uid of the item
+	 */
+	getValueString(valueObject) {
+		const value = valueObject?.value
+		if (value && typeof value === 'object') {
+			return [value.displayName, value.uid].filter(Boolean).join('\n')
+		}
+		return value ? String(value) : ''
+	}
+
+	isSearchStringFound(cell, searchString) {
+		return super.isSearchStringFound(this.getValueString(cell), cell, searchString)
+	}
+
 }
