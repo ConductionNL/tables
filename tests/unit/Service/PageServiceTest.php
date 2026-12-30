@@ -32,6 +32,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IDBConnection;
 use OCP\IL10N;
 use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -360,9 +361,7 @@ class PageServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider writesOfAPage
-	 */
+	#[DataProvider('writesOfAPage')]
 	public function testAWriteToAPageOfAnApplicationThatIsGoneStopsAtTheApplicationLock(\Closure $write): void {
 		$context = new Context();
 		$context->id = 7;
@@ -392,9 +391,7 @@ class PageServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider blankTitles
-	 */
+	#[DataProvider('blankTitles')]
 	public function testAGridPageNeedsATitle(string $title): void {
 		$this->pageMapper->expects($this->never())->method('raiseVersion');
 		try {
@@ -565,9 +562,7 @@ class PageServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider refusedSlugs
-	 */
+	#[DataProvider('refusedSlugs')]
 	public function testAnInvalidSlugIsRefused(string $slug, string $message): void {
 		$this->pageMapper->expects($this->never())->method('insert');
 
@@ -616,9 +611,7 @@ class PageServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidWidgets
-	 */
+	#[DataProvider('invalidWidgets')]
 	public function testInvalidWidgetsAreRefusedBeforeAnyWrite(array $widgets, string $message): void {
 		$this->pageMapper->expects($this->never())->method('raiseVersion');
 		$this->expectException(BadRequestError::class);

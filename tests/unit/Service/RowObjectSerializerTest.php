@@ -11,12 +11,14 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\RowCellUsergroupMapper;
 use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCP\IConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -26,6 +28,7 @@ class RowObjectSerializerTest extends TestCase {
 
 	private RowSleeveMapper&MockObject $rowSleeveMapper;
 	private LoggerInterface&MockObject $logger;
+	private RowCellUsergroupMapper&MockObject $usergroupMapper;
 	private InstanceTimezone $instanceTimezone;
 	private RowObjectSerializer $serializer;
 	/** @var array<int, Column> */
@@ -48,10 +51,15 @@ class RowObjectSerializerTest extends TestCase {
 			9 => $this->column(9, Column::TYPE_SELECTION, '', 'status'),
 			10 => $this->column(10, Column::TYPE_SELECTION, 'multi', 'labels'),
 			11 => $this->column(11, Column::TYPE_TAG, '', 'tags'),
+			13 => $this->column(13, Column::TYPE_USERGROUP, '', 'owners'),
 		];
 		$this->rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
-		$this->serializer = new RowObjectSerializer($this->rowSleeveMapper, $this->instanceTimezone, $this->logger);
+		$this->usergroupMapper = $this->createMock(RowCellUsergroupMapper::class);
+		$this->usergroupMapper->method('formatRowData')->willReturnCallback(
+			static fn (Column $column, array $row): array => ['id' => $row['value'], 'type' => $row['value_type'], 'displayName' => ucfirst($row['value'])],
+		);
+		$this->serializer = new RowObjectSerializer($this->rowSleeveMapper, $this->usergroupMapper, $this->logger);
 	}
 
 	private function column(int $id, string $type, string $subtype, string $technicalName): Column {
@@ -106,7 +114,7 @@ class RowObjectSerializerTest extends TestCase {
 	public function testEveryColumnHasAPropertyAlsoWithoutAStoredCell(): void {
 		$object = $this->serializer->serialize($this->row([1 => 'Alice']));
 
-		$this->assertSame(['@self', 'name', 'meeting', 'birthday', 'website', 'project', 'is_active', 'age', 'starts_at', 'status', 'labels', 'tags'], array_keys($object));
+		$this->assertSame(['@self', 'name', 'meeting', 'birthday', 'website', 'project', 'is_active', 'age', 'starts_at', 'status', 'labels', 'tags', 'owners'], array_keys($object));
 		$this->assertSame('Alice', $object['name']);
 		$this->assertNull($object['age']);
 	}
@@ -135,10 +143,32 @@ class RowObjectSerializerTest extends TestCase {
 		$this->assertNull($self['uuid']);
 	}
 
-	public function testDatetimesGetTheOffsetOfTheInstanceTimezone(): void {
+	public function testDatetimesAreIsoWithoutAnOffset(): void {
 		$object = $this->serializer->serialize($this->row([2 => '2026-10-16 14:30', 3 => '2026-10-16']));
-		$this->assertSame('2026-10-16T14:30:00+02:00', $object['meeting']);
+		$this->assertSame('2026-10-16T14:30:00', $object['meeting']);
 		$this->assertSame('2026-10-16', $object['birthday']);
+	}
+
+	public function testADatetimeWithSecondsKeepsThem(): void {
+		$this->assertSame('2026-10-16T14:30:15', $this->serializer->serialize($this->row([2 => '2026-10-16 14:30:15']))['meeting']);
+	}
+
+	public static function plainDatetimeProvider(): array {
+		return [
+			'with seconds' => ['2026-12-23T10:00:00', true],
+			'without seconds' => ['2026-12-23T10:00', true],
+			'with an offset' => ['2026-12-23T10:00:00+00:00', false],
+			'in UTC' => ['2026-12-23T10:00:00Z', false],
+			'with fractions of a second' => ['2026-12-23T10:00:00.000', false],
+			'with a space' => ['2026-12-23 10:00', false],
+			'a date that does not exist' => ['2026-02-30T10:00:00', false],
+			'only a date' => ['2026-12-23', false],
+		];
+	}
+
+	#[DataProvider('plainDatetimeProvider')]
+	public function testIsPlainDatetime(string $value, bool $expected): void {
+		$this->assertSame($expected, RowObjectSerializer::isPlainDatetime($value));
 	}
 
 	public function testATimeIsReturnedAsItIsStored(): void {
@@ -147,9 +177,9 @@ class RowObjectSerializerTest extends TestCase {
 		$this->assertSame('09:30', $this->serializer->serialize($this->row([8 => '09:30']))['starts_at']);
 	}
 
-	public function testADatetimeInTheDaylightSavingGapIsReadAsTheMomentAfterTheJump(): void {
+	public function testADatetimeInADaylightSavingGapIsReadAsStored(): void {
 		$object = $this->serializer->serialize($this->row([2 => '2026-03-29 02:30']));
-		$this->assertSame('2026-03-29T03:30:00+02:00', $object['meeting']);
+		$this->assertSame('2026-03-29T02:30:00', $object['meeting']);
 	}
 
 	public function testUnknownDatetimeFormatsAreLoggedOncePerCall(): void {
@@ -168,6 +198,17 @@ class RowObjectSerializerTest extends TestCase {
 			['title' => 'Nextcloud', 'url' => 'https://nextcloud.com', 'providerId' => 'url'],
 			$this->serializer->serialize($this->row([4 => $stored]))['website'],
 		);
+	}
+
+	public function testAPlainUrlBecomesALinkToThatUrl(): void {
+		$this->assertSame(
+			['title' => 'https://nextcloud.com', 'url' => 'https://nextcloud.com', 'providerId' => 'url'],
+			$this->serializer->serialize($this->row([4 => 'https://nextcloud.com']))['website'],
+		);
+	}
+
+	public function testALinkObjectWithoutAUrlIsNull(): void {
+		$this->assertNull($this->serializer->serialize($this->row([4 => '{"title":"Nextcloud"}']))['website']);
 	}
 
 	public function testRelationBecomesTheRowIdOfItsTarget(): void {
@@ -204,6 +245,7 @@ class RowObjectSerializerTest extends TestCase {
 
 	public function testWhatIsReadCanBeWrittenBackUnchanged(): void {
 		$this->rowSleeveMapper->method('findExistingIds')->willReturn([42 => true]);
+		$this->columns[4]->setTextAllowedPattern('url');
 		$converter = new RowObjectInputConverter($this->instanceTimezone, $this->serializer);
 		$stored = [
 			1 => 'Alice',
@@ -224,9 +266,47 @@ class RowObjectSerializerTest extends TestCase {
 		foreach ($result['cells'] as $cell) {
 			$written[$cell['columnId']] = $cell['value'];
 		}
-		// every column without a stored value is read as null and written back as null
+		// every column without a stored value is read as null and written back as null, a
+		// usergroup column as an empty list
 		$expected = array_map(static fn (int $columnId): mixed => $stored[$columnId] ?? null, array_combine(array_keys($this->columns), array_keys($this->columns)));
+		$expected[13] = [];
 		$this->assertSame($expected, $written);
+	}
+
+	private function givenMultiRelation(): void {
+		$parents = $this->column(11, Column::TYPE_RELATION, '', 'parents');
+		$parents->setCustomSettings(json_encode([Column::RELATION_MULTIPLE_ITEMS => true]));
+		$this->columns[11] = $parents;
+	}
+
+	public function testSeveralTargetsBecomeTheRowIdsOfTheTargetsInOrder(): void {
+		$this->givenMultiRelation();
+		$this->rowSleeveMapper->expects($this->once())
+			->method('findExistingIds')
+			->with([44, 43, 42])
+			->willReturn([42 => true, 43 => true]);
+
+		$object = $this->serializer->serialize($this->row([11 => [44, 43, 42]], [11]));
+
+		// a target that no longer exists is left out
+		$this->assertSame([43, 42], $object['parents']);
+	}
+
+	public function testARelationWithoutTargetsIsAnEmptyList(): void {
+		$this->givenMultiRelation();
+
+		$this->assertSame([], $this->serializer->serialize($this->row([], [11]))['parents']);
+	}
+
+	public function testSeveralTargetsReadCanBeWrittenBackUnchanged(): void {
+		$this->givenMultiRelation();
+		$this->rowSleeveMapper->method('findExistingIds')->willReturn([42 => true, 43 => true]);
+		$converter = new RowObjectInputConverter($this->instanceTimezone, $this->serializer);
+		$object = $this->serializer->serialize($this->row([11 => [42, 43]], [11]));
+
+		$this->assertSame(['parents' => true], $converter->findValuesAsRead(['parents' => $object['parents']], ['parents' => $this->columns[11]], [11 => [42, 43]]));
+		$this->assertSame([], $converter->findValuesAsRead(['parents' => [43, 42]], ['parents' => $this->columns[11]], [11 => [42, 43]]), 'the order counts');
+		$this->assertSame(['parents' => true], $converter->findValuesAsRead(['parents' => []], ['parents' => $this->columns[11]], [11 => []]));
 	}
 
 	public static function checkboxProvider(): array {
@@ -241,9 +321,7 @@ class RowObjectSerializerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider checkboxProvider
-	 */
+	#[DataProvider('checkboxProvider')]
 	public function testCheckboxIsABoolean(mixed $stored, ?bool $expected): void {
 		$this->assertSame($expected, $this->serializer->serialize($this->row([6 => $stored]))['is_active']);
 	}
@@ -258,9 +336,7 @@ class RowObjectSerializerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider checkboxDefaultProvider
-	 */
+	#[DataProvider('checkboxDefaultProvider')]
 	public function testCheckboxWithoutAValueReadsAsItsDefault(mixed $stored, ?string $default, bool $expected): void {
 		$this->columns[6]->setSelectionDefault($default);
 		$values = $stored === null ? [] : [6 => $stored];
@@ -278,9 +354,7 @@ class RowObjectSerializerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider selectionProvider
-	 */
+	#[DataProvider('selectionProvider')]
 	public function testSingleSelectionIsTheIdOfItsOption(mixed $stored, ?int $expected): void {
 		$this->assertSame($expected, $this->serializer->serialize($this->row([9 => $stored]))['status']);
 	}
@@ -288,5 +362,107 @@ class RowObjectSerializerTest extends TestCase {
 	public function testMultipleSelectionIsAListOfOptionIds(): void {
 		$object = $this->serializer->serialize($this->row([10 => [1, 3]]));
 		$this->assertSame([1, 3], $object['labels']);
+	}
+
+	public static function emptyListProvider(): array {
+		return [
+			'multiple selection without a cell' => [10, 'labels', null],
+			'multiple selection, an empty list' => [10, 'labels', []],
+			'multiple selection, empty text' => [10, 'labels', ''],
+			'usergroup without a cell' => [13, 'owners', null],
+			'usergroup, an empty list' => [13, 'owners', []],
+			'usergroup, empty text' => [13, 'owners', ''],
+		];
+	}
+
+	/**
+	 * @return array<string, array{mixed}>
+	 */
+	public static function emptyArrayProvider(): array {
+		return [
+			'without a cell' => [null],
+			'an empty list' => [[]],
+			'empty text' => [''],
+		];
+	}
+
+	#[DataProvider('emptyArrayProvider')]
+	public function testAnEmptyArrayColumnReadsAsAnEmptyList(mixed $stored): void {
+		$this->columns[12] = $this->column(12, Column::TYPE_ARRAY, 'text-line', 'emails');
+		$values = $stored === null ? [] : [12 => $stored];
+
+		$this->assertSame([], $this->serializer->serialize($this->row($values, [12]))['emails']);
+	}
+
+	public function testAnArrayColumnIsTheListOfItsElements(): void {
+		$this->columns[12] = $this->column(12, Column::TYPE_ARRAY, 'text-line', 'emails');
+
+		$this->assertSame(['a@example.org'], $this->serializer->serialize($this->row([12 => ['a@example.org']], [12]))['emails']);
+	}
+
+	#[DataProvider('emptyListProvider')]
+	public function testAnEmptyListColumnReadsAsAnEmptyList(int $columnId, string $name, mixed $stored): void {
+		$values = $stored === null ? [] : [$columnId => $stored];
+		$this->assertSame([], $this->serializer->serialize($this->row($values))[$name]);
+	}
+
+	public function testAUsergroupIsTheListOfItsEntries(): void {
+		$owners = [['id' => 'alice', 'type' => 0, 'displayName' => 'Alice']];
+		$this->assertSame($owners, $this->serializer->serialize($this->row([13 => $owners]))['owners']);
+	}
+
+	public function testAMissingCellReadsAsTheColumnDefault(): void {
+		$this->columns[1]->setTextDefault('Nobody');
+		$this->columns[4]->setTextDefault('https://nextcloud.com');
+		$this->columns[7]->setNumberDefault(7.0);
+		$this->columns[9]->setSelectionDefault('2');
+		$this->columns[10]->setSelectionDefault('[1,3]');
+		$this->columns[13]->setUsergroupDefault(json_encode([['id' => 'alice', 'type' => 0]]));
+
+		$object = $this->serializer->serialize($this->row([]));
+
+		$this->assertSame('Nobody', $object['name']);
+		$this->assertSame(['title' => 'https://nextcloud.com', 'url' => 'https://nextcloud.com', 'providerId' => 'url'], $object['website']);
+		$this->assertSame(7, $object['age']);
+		$this->assertSame(2, $object['status']);
+		$this->assertSame([1, 3], $object['labels']);
+		$this->assertSame([['id' => 'alice', 'type' => 0, 'displayName' => 'Alice']], $object['owners']);
+	}
+
+	public function testANumberDefaultKeepsTheDecimalsOfTheColumn(): void {
+		$this->columns[7]->setNumberDefault(2.345);
+		$this->columns[7]->setNumberDecimals(2);
+
+		$this->assertSame(2.35, $this->serializer->serialize($this->row([]))['age']);
+	}
+
+	public function testAStoredValueWinsOverTheDefault(): void {
+		$this->columns[1]->setTextDefault('Nobody');
+		$this->columns[9]->setSelectionDefault('2');
+
+		$object = $this->serializer->serialize($this->row([1 => 'Alice', 9 => '1']));
+
+		$this->assertSame('Alice', $object['name']);
+		$this->assertSame(1, $object['status']);
+	}
+
+	public static function selectionDefaultProvider(): array {
+		return [
+			'a single selection with the text null' => [9, 'status', 'null', null],
+			'a multiple selection with the text null' => [10, 'labels', 'null', []],
+			'a single selection with an empty default' => [9, 'status', '', null],
+			'a single selection with an option id as JSON text' => [9, 'status', '"2"', 2],
+		];
+	}
+
+	#[DataProvider('selectionDefaultProvider')]
+	public function testASelectionDefault(int $columnId, string $name, string $default, array|int|null $expected): void {
+		$this->columns[$columnId]->setSelectionDefault($default);
+		$this->assertSame($expected, $this->serializer->serialize($this->row([]))[$name]);
+	}
+
+	public function testADatetimeDefaultIsNotAValue(): void {
+		$this->columns[2]->setDatetimeDefault('now');
+		$this->assertNull($this->serializer->serialize($this->row([]))['meeting']);
 	}
 }
