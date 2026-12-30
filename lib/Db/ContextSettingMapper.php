@@ -16,7 +16,7 @@ use OCP\IDBConnection;
 
 /** @template-extends QBMapper<ContextSetting> */
 class ContextSettingMapper extends QBMapper {
-	protected string $table = 'tables_context_settings';
+	protected string $table = ApplicationTables::SETTINGS;
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, ContextSetting::class);
