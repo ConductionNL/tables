@@ -20,6 +20,7 @@ export const ColumnTypes = {
 	Usergroup: 'usergroup',
 	Relation: 'relation',
 	Tag: 'tag',
+	Json: 'json',
 }
 
 export function getColumnWidthStyle(column) {

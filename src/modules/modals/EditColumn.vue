@@ -76,6 +76,7 @@ import DatetimeTimeForm from '../../shared/components/ncTable/partials/columnTyp
 import UsergroupForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/UsergroupForm.vue'
 import RelationForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/RelationForm.vue'
 import TagForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TagForm.vue'
+import JsonForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/JsonForm.vue'
 import { ColumnTypes } from '../../shared/components/ncTable/mixins/columnHandler.js'
 import moment from '@nextcloud/moment'
 import { mapActions } from 'pinia'
@@ -115,6 +116,7 @@ export default {
 		UsergroupForm,
 		RelationForm,
 		TagForm,
+		JsonForm,
 	},
 	props: {
 		column: {

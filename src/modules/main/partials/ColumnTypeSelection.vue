@@ -21,6 +21,7 @@
 				<ContactsIcon v-if="props.id === 'usergroup'" />
 				<RelationIcon v-if="props.id === 'relation'" />
 				<TagIcon v-if="props.id === 'tag'" />
+				<JsonIcon v-if="props.id === 'json'" />
 				<div class="multiSelectOptionLabel">
 					{{ props.label }}
 				</div>
@@ -37,6 +38,7 @@
 			<ContactsIcon v-if="props.id === 'usergroup'" />
 			<RelationIcon v-if="props.id === 'relation'" />
 			<TagIcon v-if="props.id === 'tag'" />
+			<JsonIcon v-if="props.id === 'json'" />
 			<div class="multiSelectOptionLabel">
 				{{ props.label }}
 			</div>
@@ -56,6 +58,7 @@ import DatetimeIcon from 'vue-material-design-icons/ClipboardTextClockOutline.vu
 import ContactsIcon from 'vue-material-design-icons/ContactsOutline.vue'
 import RelationIcon from 'vue-material-design-icons/LinkVariant.vue'
 import TagIcon from 'vue-material-design-icons/TagOutline.vue'
+import JsonIcon from 'vue-material-design-icons/CodeJson.vue'
 import { NcSelect } from '@nextcloud/vue'
 
 export default {
@@ -71,6 +74,7 @@ export default {
 		ContactsIcon,
 		RelationIcon,
 		TagIcon,
+		JsonIcon,
 	},
 	props: {
 		columnId: {
@@ -99,6 +103,7 @@ export default {
 				{ id: 'usergroup', label: t('tables', 'Users and groups') },
 				{ id: 'relation', label: t('tables', 'Relation') },
 				{ id: 'tag', label: t('tables', 'Tags') },
+				{ id: 'json', label: t('tables', 'JSON') },
 			],
 		}
 	},

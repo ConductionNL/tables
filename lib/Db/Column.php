@@ -118,6 +118,7 @@ class Column extends EntitySuper implements JsonSerializable {
 	public const TYPE_USERGROUP = 'usergroup';
 	public const TYPE_RELATION = 'relation';
 	public const TYPE_TAG = 'tag';
+	public const TYPE_JSON = 'json';
 	public const TYPE_ARRAY = 'array';
 
 	public const SUBTYPE_DATETIME_DATE = 'date';

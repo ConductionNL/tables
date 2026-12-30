@@ -328,6 +328,10 @@ class RowQueryResolver {
 	 * @throws BadRequestError
 	 */
 	private function resolveSortColumnId(string $field, array $columnsByName): int {
+		$column = $columnsByName[$field] ?? null;
+		if ($column instanceof Column && $column->getType() === Column::TYPE_JSON) {
+			throw new BadRequestError(sprintf('%s holds JSON values, which cannot be sorted on.', $field));
+		}
 		$columnId = $this->resolveColumnId($field, $columnsByName);
 		if ($columnId > 0 && $columnsByName[$columnId]->holdsList()) {
 			throw new BadRequestError(sprintf('%s holds a list and cannot be sorted by.', $field));
