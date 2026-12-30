@@ -8717,13 +8717,16 @@ export interface operations {
             };
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description the manifest to import */
-                    readonly manifest: {
+                    /**
+                     * @description the manifest to import; without it the answer is 400
+                     * @default null
+                     */
+                    readonly manifest?: {
                         readonly [key: string]: Record<string, never>;
-                    };
+                    } | null;
                     /**
                      * @description whether the import would delete what the manifest lacks
                      * @default false
@@ -8841,13 +8844,16 @@ export interface operations {
             };
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description the manifest to import */
-                    readonly manifest: {
+                    /**
+                     * @description the manifest to import; without it the answer is 400
+                     * @default null
+                     */
+                    readonly manifest?: {
                         readonly [key: string]: Record<string, never>;
-                    };
+                    } | null;
                     /**
                      * @description whether to delete what the manifest lacks
                      * @default false
@@ -8962,13 +8968,16 @@ export interface operations {
             readonly path?: never;
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description the manifest to import */
-                    readonly manifest: {
+                    /**
+                     * @description the manifest to import; without it the answer is 400
+                     * @default null
+                     */
+                    readonly manifest?: {
                         readonly [key: string]: Record<string, never>;
-                    };
+                    } | null;
                 };
             };
         };
@@ -9046,13 +9055,16 @@ export interface operations {
             readonly path?: never;
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description the manifest to import */
-                    readonly manifest: {
+                    /**
+                     * @description the manifest to import; without it the answer is 400
+                     * @default null
+                     */
+                    readonly manifest?: {
                         readonly [key: string]: Record<string, never>;
-                    };
+                    } | null;
                 };
             };
         };

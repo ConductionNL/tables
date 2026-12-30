@@ -15457,18 +15457,17 @@
                     }
                 ],
                 "requestBody": {
-                    "required": true,
+                    "required": false,
                     "content": {
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "required": [
-                                    "manifest"
-                                ],
                                 "properties": {
                                     "manifest": {
                                         "type": "object",
-                                        "description": "the manifest to import",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "the manifest to import; without it the answer is 400",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
@@ -15739,18 +15738,17 @@
                     }
                 ],
                 "requestBody": {
-                    "required": true,
+                    "required": false,
                     "content": {
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "required": [
-                                    "manifest"
-                                ],
                                 "properties": {
                                     "manifest": {
                                         "type": "object",
-                                        "description": "the manifest to import",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "the manifest to import; without it the answer is 400",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
@@ -16021,18 +16019,17 @@
                     }
                 ],
                 "requestBody": {
-                    "required": true,
+                    "required": false,
                     "content": {
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "required": [
-                                    "manifest"
-                                ],
                                 "properties": {
                                     "manifest": {
                                         "type": "object",
-                                        "description": "the manifest to import",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "the manifest to import; without it the answer is 400",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
@@ -16212,18 +16209,17 @@
                     }
                 ],
                 "requestBody": {
-                    "required": true,
+                    "required": false,
                     "content": {
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "required": [
-                                    "manifest"
-                                ],
                                 "properties": {
                                     "manifest": {
                                         "type": "object",
-                                        "description": "the manifest to import",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "the manifest to import; without it the answer is 400",
                                         "additionalProperties": {
                                             "type": "object"
                                         }
