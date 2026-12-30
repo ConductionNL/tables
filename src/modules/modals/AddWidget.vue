@@ -11,7 +11,7 @@
 		<div v-if="!ready" class="modal__content">
 			<NcLoadingIcon :size="32" :name="t('tables', 'Loading widget types')" class="add-widget__loading" data-cy="addWidgetLoading" />
 		</div>
-		<div v-else class="modal__content">
+		<div v-else class="modal__content" @keydown.esc="onEscape">
 			<div class="row space-T">
 				<NcSelect :model-value="selectedType"
 					class="add-widget__input"
@@ -303,6 +303,18 @@ export default {
 		},
 	},
 	methods: {
+		/**
+		 * Escape discards the draft, also from a text field, where the dialog itself leaves the key
+		 * to the field. A list that is open closes first.
+		 *
+		 * @param {KeyboardEvent} event the key press
+		 */
+		onEscape(event) {
+			if (event.defaultPrevented || event.target?.closest?.('[aria-expanded="true"]')) {
+				return
+			}
+			this.$emit('close')
+		},
 		nodeTarget,
 		...mapActions(useTablesStore, ['loadWidgetTypes']),
 		...mapActions(useDataStore, ['getColumnsFromBE']),
