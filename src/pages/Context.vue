@@ -61,6 +61,7 @@ import MainModals from '../modules/modals/Modals.vue'
 import { mapState, mapActions } from 'pinia'
 import { NcIconSvgWrapper } from '@nextcloud/vue'
 import { emit } from '@nextcloud/event-bus'
+import { loadState } from '@nextcloud/initial-state'
 import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import svgHelper from '../shared/components/ncIconPicker/mixins/svgHelper.js'
 import { useTablesStore } from '../store/store.js'
@@ -160,9 +161,11 @@ export default {
 	},
 
 	async mounted() {
-		emit('toggle-navigation', {
-			open: false,
-		})
+		if (loadState('tables', 'contextId', null) === null) {
+			emit('toggle-navigation', {
+				open: false,
+			})
+		}
 		await this.reload()
 	},
 

@@ -5,24 +5,19 @@
 <template>
 	<NcAppNavigation :aria-label="t('tables', 'Application menu')">
 		<template #list>
-			<NcAppNavigationItem :name="t('tables', 'Home')"
-				:to="{ name: 'context', params: { contextId: String(contextId) } }"
-				:exact="true"
-				data-cy="application-menu-home">
-				<template #icon>
-					<HomeOutline :size="20" />
-				</template>
-			</NcAppNavigationItem>
 			<NcAppNavigationItem v-for="item in tree"
 				:key="item.id"
-				:name="item.displayTitle"
+				:name="itemName(item)"
 				:to="location(item).to"
 				:href="location(item).href"
 				:allow-collapse="item.children.length > 0"
 				:open="item.children.length > 0"
 				:data-cy="'application-menu-item-' + item.id">
+				<template v-if="isStartPage(item)" #icon>
+					<HomeOutline :size="20" />
+				</template>
 				<template v-for="child in item.children" :key="child.id">
-					<NcAppNavigationItem :name="child.displayTitle"
+					<NcAppNavigationItem :name="itemName(child)"
 						:to="location(child).to"
 						:href="location(child).href"
 						:data-cy="'application-menu-item-' + child.id" />
@@ -49,6 +44,7 @@
 import { NcAppNavigation, NcAppNavigationItem } from '@nextcloud/vue'
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
+import { translate as t } from '@nextcloud/l10n'
 import { emit } from '@nextcloud/event-bus'
 import HomeOutline from 'vue-material-design-icons/HomeOutline.vue'
 import PencilOutline from 'vue-material-design-icons/PencilOutline.vue'
@@ -68,6 +64,10 @@ export default {
 		contextId: {
 			type: Number,
 			required: true,
+		},
+		startPageId: {
+			type: Number,
+			default: null,
 		},
 		canManage: {
 			type: Boolean,
@@ -104,6 +104,12 @@ export default {
 	},
 
 	methods: {
+		isStartPage(item) {
+			return this.startPageId !== null && item.target?.pageId === this.startPageId
+		},
+		itemName(item) {
+			return this.isStartPage(item) ? t('tables', 'Home') : item.displayTitle
+		},
 		location(item) {
 			return menuItemLocation(item, this.contextId) ?? {}
 		},

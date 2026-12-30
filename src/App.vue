@@ -6,6 +6,7 @@
 	<NcContent app-name="tables">
 		<ApplicationNavigation v-if="standaloneContextId !== null"
 			:context-id="Number(standaloneContextId)"
+			:start-page-id="startPageId"
 			:can-manage="ownsContext(activeContext)" />
 		<Navigation v-else-if="!isPublicShare" />
 		<NcAppContent>
@@ -22,6 +23,7 @@
 import { NcContent, NcAppContent } from '@nextcloud/vue'
 import Navigation from './modules/navigation/sections/Navigation.vue'
 import ApplicationNavigation from './modules/application/ApplicationNavigation.vue'
+import { isStartPage } from './modules/grid/gridLayout.js'
 import permissionsMixin from './shared/components/ncTable/mixins/permissionsMixin.js'
 import PublicTableView from './pages/PublicTableView.vue'
 import { mapState, mapActions } from 'pinia'
@@ -58,6 +60,10 @@ export default {
 	},
 	computed: {
 		...mapState(useTablesStore, ['isLoadingSomething', 'activeView', 'activeTable', 'activeContext']),
+		startPageId() {
+			const startPage = Object.values(this.activeContext?.pages ?? {}).find(isStartPage)
+			return startPage ? Number(startPage.id) : null
+		},
 		isPublicShare() {
 			return !!this.shareToken
 		},

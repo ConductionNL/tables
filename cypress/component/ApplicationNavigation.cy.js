@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import ApplicationNavigation from '../../src/modules/application/ApplicationNavigation.vue'
 
 const items = [
+	{ id: 1, parentId: null, displayTitle: 'Projects CRM', target: { pageId: 1 } },
 	{ id: 7, parentId: null, displayTitle: 'Clients', target: { pageId: 3 } },
 	{ id: 2, parentId: null, displayTitle: 'Reports', target: null },
 	{ id: 9, parentId: 2, displayTitle: 'Yearly', target: { pageId: 5 } },
@@ -28,18 +29,18 @@ function mountNavigation(props = {}) {
 		],
 	})
 	cy.mount(ApplicationNavigation, {
-		props: { contextId: 4, items, ...props },
+		props: { contextId: 4, items, startPageId: 1, ...props },
 		global: { plugins: [router], mixins: [{ methods: { t, n } }] },
 	})
 }
 
 describe('ApplicationNavigation', () => {
-	it('starts with Home and shows the menu in its order', () => {
+	it('names the start page Home and shows the menu in its order', () => {
 		mountNavigation()
-		cy.get('[data-cy="application-menu-home"]').should('contain.text', 'Home')
+		cy.get('[data-cy="application-menu-item-1"]').should('contain.text', 'Home').and('not.contain.text', 'Projects CRM')
 		cy.get('[data-cy^="application-menu-item-"]').then(entries => {
 			const ids = [...entries].map(entry => entry.getAttribute('data-cy').replace('application-menu-item-', ''))
-			expect(ids).to.deep.equal(['7', '2', '9', '4'])
+			expect(ids).to.deep.equal(['1', '7', '2', '9', '4'])
 		})
 	})
 

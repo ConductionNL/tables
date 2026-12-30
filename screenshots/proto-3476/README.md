@@ -1,0 +1,13 @@
+# Screenshots of the application shell (nextcloud/tables#3476)
+
+Taken with Chromium on Nextcloud 35, application "Projects CRM" opened at its own address `/apps/tables/app/1`. Its menu: the start page, "Clients", and a group "Reports" with "Yearly" and "Monthly".
+
+| File | What it shows |
+| --- | --- |
+| `shell-1280.png` | 1280 px, owner: the application's own navigation with the start page as "Home", the menu in its order with one level of nesting, and "Edit application" at the bottom. |
+| `shell-1280-yearly.png` | 1280 px, owner, after clicking "Clients" in the menu: the page opens and its menu entry and page tab are active. |
+| `shell-1280-reader.png` | 1280 px, a user with the application shared read-only: the same menu, no "Edit application". |
+| `shell-360-closed.png` | 360 px: the navigation starts collapsed, as `NcAppNavigation` does on a narrow screen. |
+| `shell-360.png` | 360 px with the navigation opened by its toggle: nothing cut off, the page does not scroll sideways (scrollWidth 360). |
+
+The "Could not fetch tables" toasts come from scoped vendor classes this sandbox cannot build; they are not part of the shell.
