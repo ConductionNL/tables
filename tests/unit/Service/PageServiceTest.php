@@ -149,6 +149,31 @@ class PageServiceTest extends TestCase {
 		]);
 	}
 
+	public function testCreateRoadmapPageStoresTheCheckedSettingsAsJson(): void {
+		$this->pageMapper->expects($this->once())->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 11;
+			$page->setSlug('page_11');
+			return $page;
+		});
+
+		$page = $this->service->createRoadmapPage(7, 'Roadmap', null, null, null, [
+			'features' => [['title' => ' Export ']],
+			'roadmap' => [['title' => 'Maps', 'status' => 'done']],
+		]);
+
+		$this->assertSame([Page::TYPE_ROADMAP, 'Roadmap'], [$page['pageType'], $page['title']]);
+		$this->assertSame('Export', $page['settings']['features'][0]['title']);
+		$this->assertSame('done', $page['settings']['roadmap'][0]['status']);
+	}
+
+	public function testCreateRoadmapPageRefusesInvalidSettingsBeforeAnyWrite(): void {
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+		$this->pageMapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->createRoadmapPage(7, 'Roadmap', null, null, null, ['roadmap' => [['title' => 'Maps', 'status' => 'later']]]);
+	}
+
 	public function testCreateKeepsAGivenSlugAndReportsATakenOne(): void {
 		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page): Page {
 			if ($page->getSlug() === 'taken') {

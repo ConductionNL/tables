@@ -125,6 +125,38 @@ class ContextPageController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Add a features and roadmap page to an application
+	 *
+	 * @param int $contextId ID of the application
+	 * @param string $title Title of the page
+	 * @param string|null $slug Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
+	 * @param string|null $icon Name of the icon shown with the title
+	 * @param string|null $description Description of the page
+	 * @param array<string, mixed>|null $settings The lists `features` and `roadmap`, each entry with a title, a description and, for roadmap items, a status (inProgress, planned or done)
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Page created
+	 * 400: Invalid title, icon, description or settings, or an invalid or taken slug
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/roadmap-pages', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	public function createRoadmapPage(int $contextId, string $title, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $settings = null): DataResponse {
+		try {
+			return new DataResponse($this->pageService->createRoadmapPage($contextId, $title, $slug, $icon, $description, $settings));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Change a page or its widgets
 	 *
 	 * Fields left out keep their value; an empty icon or description removes it. A given

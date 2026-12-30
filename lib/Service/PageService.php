@@ -19,6 +19,7 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
+use OCA\Tables\Model\RoadmapSettings;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -95,6 +96,36 @@ class PageService {
 		$page->setTitle($this->validateTitle($title, Page::TYPE_GRID));
 		$page->setIcon(IconHelper::optional($icon, 'a page'));
 		$page->setDescription(TextHelper::description($description, 'a page'));
+		if ($slug !== null) {
+			$page->setSlug($this->validateSlug($slug));
+		}
+
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page): Page {
+			$this->lockApplication($contextId);
+			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
+		}, $this->dbc), $slug);
+
+		return $this->response($page, []);
+	}
+
+	/**
+	 * Adds a features and roadmap page to an application. `$settings` holds the lists
+	 * `features` and `roadmap`; they are checked and stored as JSON in a text column.
+	 *
+	 * @param mixed $settings the decoded settings of the page
+	 * @return TablesPage
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function createRoadmapPage(int $contextId, string $title, ?string $slug, ?string $icon, ?string $description, mixed $settings): array {
+		$page = new Page();
+		$page->setContextId($contextId);
+		$page->setPageType(Page::TYPE_ROADMAP);
+		$page->setTitle($this->validateTitle($title, Page::TYPE_ROADMAP));
+		$page->setIcon(IconHelper::optional($icon, 'a page'));
+		$page->setDescription(TextHelper::description($description, 'a page'));
+		$page->setSettings(json_encode(RoadmapSettings::normalize($settings ?? []), JSON_THROW_ON_ERROR));
 		if ($slug !== null) {
 			$page->setSlug($this->validateSlug($slug));
 		}
@@ -207,8 +238,8 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if ($page->getPageType() !== Page::TYPE_GRID && $page->getPageType() !== Page::TYPE_STARTPAGE) {
-			throw new NotFoundError('Page ' . $pageId . ' is neither a grid page nor a start page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_ROADMAP], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a page type of an application');
 		}
 		return $page;
 	}
