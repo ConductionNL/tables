@@ -39,6 +39,10 @@
 					<p v-if="previewPages > 0">
 						{{ n('tables', '{count} page', '{count} pages', previewPages, { count: previewPages }) }}
 					</p>
+					<NcTextField v-model="fileName"
+						:label="t('tables', 'Name of the new application')"
+						:maxlength="200"
+						data-cy="importApplicationFileName" />
 				</div>
 			</section>
 			<section v-if="templates.length > 0">
@@ -79,7 +83,7 @@
 				{{ t('tables', 'Cancel') }}
 			</NcButton>
 			<NcButton type="primary"
-				:disabled="!preview || loading"
+				:disabled="!preview || loading || fileName.trim() === ''"
 				data-cy="importApplicationFileSubmit"
 				@click="importFile">
 				{{ t('tables', 'Import') }}
@@ -115,6 +119,8 @@ export default {
 			// the example the person is naming a new application for, and that name
 			chosenTemplate: null,
 			templateName: '',
+			// the name the application from the file gets, the one in the file to start with
+			fileName: '',
 			loading: false,
 			error: null,
 		}
@@ -169,6 +175,7 @@ export default {
 			try {
 				const response = await axios.post(generateOcsUrl('apps/tables/api/2/archive/preview'), this.formData())
 				this.preview = response.data?.ocs?.data ?? null
+				this.fileName = this.preview?.application?.name ?? ''
 			} catch (e) {
 				this.error = this.messageOf(e, t('tables', 'This file cannot be imported.'))
 			} finally {
@@ -176,7 +183,9 @@ export default {
 			}
 		},
 		async importFile() {
-			await this.run(() => axios.post(generateOcsUrl('apps/tables/api/2/archive/import'), this.formData()))
+			const data = this.formData()
+			data.append('name', this.fileName.trim())
+			await this.run(() => axios.post(generateOcsUrl('apps/tables/api/2/archive/import'), data))
 		},
 		chooseTemplate(template) {
 			this.chosenTemplate = template
@@ -211,6 +220,7 @@ export default {
 		close() {
 			this.chosenTemplate = null
 			this.templateName = ''
+			this.fileName = ''
 			this.file = null
 			this.preview = null
 			this.error = null

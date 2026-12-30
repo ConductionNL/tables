@@ -1239,7 +1239,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing an application file as a new application
-         * @description Reads the uploaded application file (form field `archive`) within the admin's size limits and answers what importing it as a new application would create, plus the number of rows each table brings. Nothing is written.
+         * @description Reads the uploaded application file (form field `archive`) within the admin's size limits and answers what importing it as a new application would create, plus the number of rows each table brings and the name of the application in the file. Nothing is written.
          */
         readonly post: operations["manifest-preview-archive-new"];
         readonly delete?: never;
@@ -1296,7 +1296,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a manifest into an application
-         * @description A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target.
+         * @description A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.
          */
         readonly post: operations["manifest-preview"];
         readonly delete?: never;
@@ -1316,7 +1316,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a manifest into an application
-         * @description A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target.
+         * @description A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.
          */
         readonly post: operations["manifest-preview-application"];
         readonly delete?: never;
@@ -1494,7 +1494,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a manifest as a new application
-         * @description A dry run: nothing is written. Every table, column, view, page and menu item is `create`; the start page is `change`, since a new application already has one, or `refuse` when the manifest gives it another slug. `relations` lists relation columns whose target is not in the manifest. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.
+         * @description A dry run: nothing is written. Every table, column, view, page and menu item is `create`; the start page is `change`, since a new application already has one, or `refuse` when the manifest gives it another slug. `relations` lists relation columns whose target is not in the manifest. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out. When an earlier import of the package made an application the person owns, the preview is of an import into that application, named under `context`.
          */
         readonly post: operations["manifest-preview-new"];
         readonly delete?: never;
@@ -1514,7 +1514,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a manifest as a new application
-         * @description Creates an application owned by the requesting person, named after the manifest's application, and imports the manifest into it in one go. A manifest the preview refuses an item of creates nothing. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables left out.
+         * @description Creates an application owned by the requesting person, named after the manifest's application, and imports the manifest into it in one go. A manifest the preview refuses an item of creates nothing. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables left out. When an earlier import of the package made an application the person owns, that application is updated instead, behind the same permission check as an import into it, and `updated` is true.
          */
         readonly post: operations["manifest-import-new"];
         readonly delete?: never;
@@ -2788,7 +2788,7 @@ export type paths = {
         };
         /**
          * [api v2] List the rows of a table or a view
-         * @description Filters, search and sort apply to the columns the table or view shows and to the meta fields, which every row carries; on a view they narrow its own filter, never widen it. Filter values and the search term are compared as given, placeholders such as @me only work in the view's own filter.
+         * @description Filters, search and sort apply to the columns the table or view shows and to the meta fields, which every row carries; on a view they narrow its own filter, never widen it. Filter values and the search term are compared as given, placeholders such as @me only work in the view's own filter. Each row says who holds its edit lock: lock in the cells shape, lockedBy and lockedUntil in @self in the object shape.
          */
         readonly get: operations["rowocs-get-rows"];
         readonly put?: never;
@@ -2859,7 +2859,7 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/ocs/v2.php/apps/tables/api/2/tables/{nodeId}/rows/{rowId}/lock": {
+    readonly "/ocs/v2.php/apps/tables/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/lock": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -6618,6 +6618,18 @@ export interface operations {
                     };
                 };
             };
+            /** @description The row is locked by another user, who is named in lock */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                        readonly lock: components["schemas"]["RowLock"];
+                    };
+                };
+            };
             readonly 500: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -6681,6 +6693,18 @@ export interface operations {
                 content: {
                     readonly "application/json": {
                         readonly message: string;
+                    };
+                };
+            };
+            /** @description The row is locked by another user, who is named in lock */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                        readonly lock: components["schemas"]["RowLock"];
                     };
                 };
             };
@@ -6749,6 +6773,18 @@ export interface operations {
                 content: {
                     readonly "application/json": {
                         readonly message: string;
+                    };
+                };
+            };
+            /** @description The row is locked by another user, who is named in lock */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                        readonly lock: components["schemas"]["RowLock"];
                     };
                 };
             };
@@ -12497,7 +12533,17 @@ export interface operations {
             readonly path?: never;
             readonly cookie?: never;
         };
-        readonly requestBody?: never;
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * @description the name of the new application; empty keeps the name in the file
+                     * @default
+                     */
+                    readonly name?: string;
+                };
+            };
+        };
         readonly responses: {
             /** @description what the import did, with the new application's id */
             readonly 200: {
@@ -12802,18 +12848,26 @@ export interface operations {
             };
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description the manifest to import */
-                    readonly manifest: {
+                    /**
+                     * @description the manifest to import; without it the answer is 400
+                     * @default null
+                     */
+                    readonly manifest?: {
                         readonly [key: string]: Record<string, never>;
-                    };
+                    } | null;
                     /**
                      * @description whether the import would delete what the manifest lacks
                      * @default false
                      */
                     readonly delete?: boolean;
+                    /**
+                     * @description `buildiq` for a buildiq application package, empty for a Tables manifest
+                     * @default
+                     */
+                    readonly source?: string;
                 };
             };
         };
@@ -12926,18 +12980,26 @@ export interface operations {
             };
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description the manifest to import */
-                    readonly manifest: {
+                    /**
+                     * @description the manifest to import; without it the answer is 400
+                     * @default null
+                     */
+                    readonly manifest?: {
                         readonly [key: string]: Record<string, never>;
-                    };
+                    } | null;
                     /**
                      * @description whether the import would delete what the manifest lacks
                      * @default false
                      */
                     readonly delete?: boolean;
+                    /**
+                     * @description `buildiq` for a buildiq application package, empty for a Tables manifest
+                     * @default
+                     */
+                    readonly source?: string;
                 };
             };
         };
@@ -13050,18 +13112,26 @@ export interface operations {
             };
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description the manifest to import */
-                    readonly manifest: {
+                    /**
+                     * @description the manifest to import; without it the answer is 400
+                     * @default null
+                     */
+                    readonly manifest?: {
                         readonly [key: string]: Record<string, never>;
-                    };
+                    } | null;
                     /**
                      * @description whether to delete what the manifest lacks
                      * @default false
                      */
                     readonly delete?: boolean;
+                    /**
+                     * @description `buildiq` for a buildiq application package, mapped first, empty for a Tables manifest
+                     * @default
+                     */
+                    readonly source?: string;
                 };
             };
         };
@@ -13174,18 +13244,26 @@ export interface operations {
             };
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description the manifest to import */
-                    readonly manifest: {
+                    /**
+                     * @description the manifest to import; without it the answer is 400
+                     * @default null
+                     */
+                    readonly manifest?: {
                         readonly [key: string]: Record<string, never>;
-                    };
+                    } | null;
                     /**
                      * @description whether to delete what the manifest lacks
                      * @default false
                      */
                     readonly delete?: boolean;
+                    /**
+                     * @description `buildiq` for a buildiq application package, mapped first, empty for a Tables manifest
+                     * @default
+                     */
+                    readonly source?: string;
                 };
             };
         };
@@ -13876,13 +13954,16 @@ export interface operations {
             readonly path?: never;
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description the manifest to import */
-                    readonly manifest: {
+                    /**
+                     * @description the manifest to import; without it the answer is 400
+                     * @default null
+                     */
+                    readonly manifest?: {
                         readonly [key: string]: Record<string, never>;
-                    };
+                    } | null;
                     /**
                      * @description `buildiq` for a buildiq application package, empty for a Tables manifest
                      * @default
@@ -13938,6 +14019,22 @@ export interface operations {
                     };
                 };
             };
+            /** @description The application an earlier import made may no longer be managed by the person */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
             readonly 500: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -13965,13 +14062,16 @@ export interface operations {
             readonly path?: never;
             readonly cookie?: never;
         };
-        readonly requestBody: {
+        readonly requestBody?: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description the manifest to import */
-                    readonly manifest: {
+                    /**
+                     * @description the manifest to import; without it the answer is 400
+                     * @default null
+                     */
+                    readonly manifest?: {
                         readonly [key: string]: Record<string, never>;
-                    };
+                    } | null;
                     /**
                      * @description `buildiq` for a buildiq application package, empty for a Tables manifest
                      * @default
@@ -14023,6 +14123,22 @@ export interface operations {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description The application an earlier import made may no longer be managed by the person */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
                         };
                     };
                 };
@@ -22704,6 +22820,23 @@ export interface operations {
                     };
                 };
             };
+            /** @description The row is locked by a user */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                                readonly lock: components["schemas"]["RowLock"];
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Internal error */
             readonly 500: {
                 headers: {
@@ -23468,6 +23601,23 @@ export interface operations {
                     };
                 };
             };
+            /** @description The row is locked by another user, who is named in lock */
+            readonly 423: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                                readonly lock: components["schemas"]["RowLock"];
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Internal error */
             readonly 500: {
                 headers: {
@@ -23612,7 +23762,9 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The identifier of the table */
+                /** @description Indicates whether the row is reached through a table or a view */
+                readonly nodeCollection: "tables" | "views";
+                /** @description The identifier of the table or view */
                 readonly nodeId: number;
                 /** @description The identifier of the row */
                 readonly rowId: number;
@@ -23751,7 +23903,9 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The identifier of the table */
+                /** @description Indicates whether the row is reached through a table or a view */
+                readonly nodeCollection: "tables" | "views";
+                /** @description The identifier of the table or view */
                 readonly nodeId: number;
                 /** @description The identifier of the row */
                 readonly rowId: number;
@@ -23890,7 +24044,9 @@ export interface operations {
                 readonly "OCS-APIRequest": boolean;
             };
             readonly path: {
-                /** @description The identifier of the table */
+                /** @description Indicates whether the row is reached through a table or a view */
+                readonly nodeCollection: "tables" | "views";
+                /** @description The identifier of the table or view */
                 readonly nodeId: number;
                 /** @description The identifier of the row */
                 readonly rowId: number;

@@ -39,6 +39,26 @@ class RowLockMapper extends QBMapper {
 		}
 	}
 
+	/**
+	 * The stored locks of the given rows, expired or not, keyed by row id.
+	 *
+	 * @param list<int> $rowIds
+	 * @return array<int, RowLock>
+	 */
+	public function findForRows(array $rowIds): array {
+		$locks = [];
+		foreach (array_chunk(array_values(array_unique($rowIds)), 1000) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('*')
+				->from($this->tableName)
+				->where($qb->expr()->in('row_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+			foreach ($this->findEntities($qb) as $lock) {
+				$locks[$lock->getRowId()] = $lock;
+			}
+		}
+		return $locks;
+	}
+
 	public function deleteForRow(int $rowId): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->tableName)

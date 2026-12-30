@@ -953,7 +953,7 @@ class ApplicationService {
 	 *
 	 * @throws Exception
 	 */
-	private function importableApplicationSlug(mixed $requested): ?string {
+	public function importableApplicationSlug(mixed $requested): ?string {
 		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || Application::isDefaultSlug($requested)) {
 			return null;
 		}

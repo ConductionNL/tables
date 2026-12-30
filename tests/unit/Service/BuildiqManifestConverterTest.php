@@ -38,12 +38,13 @@ class BuildiqManifestConverterTest extends TestCase {
 		$schema = json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true, 512, JSON_THROW_ON_ERROR);
 
 		$this->assertSame([], (new ManifestValidator())->validate(json_decode((string)json_encode($manifest), true), $schema));
-		$this->assertSame(['slug' => 'permit-desk', 'name' => 'Permit desk', 'icon' => 'star', 'description' => 'Tracks permit requests and their applicants'], $manifest['application']);
-		$this->assertSame(['applicants', 'permit-requests'], array_column($manifest['tables'], 'slug'));
+		$this->assertSame(['slug' => 'permit_desk', 'name' => 'Permit desk', 'icon' => 'star', 'description' => 'Tracks permit requests and their applicants'], $manifest['application']);
+		$this->assertSame(['applicants', 'permit_requests'], array_column($manifest['tables'], 'slug'));
+		$this->assertSame(['name', 'email', 'website'], array_column($manifest['tables'][0]['columns'], 'technicalName'));
 	}
 
 	public function testEachPropertyTypeMapsOntoItsColumnType(): void {
-		$columns = self::columns($this->convertFixture()['manifest'], 'permit-requests');
+		$columns = self::columns($this->convertFixture()['manifest'], 'permit_requests');
 
 		$types = array_map(static fn (array $column): string => $column['type'] . ':' . $column['subtype'], $columns);
 		$this->assertSame([
@@ -54,7 +55,7 @@ class BuildiqManifestConverterTest extends TestCase {
 			'pages' => 'number:',
 			'urgent' => 'selection:check',
 			'submitted' => 'datetime:',
-			'decisiondate' => 'datetime:date',
+			'decision_date' => 'datetime:date',
 			'notes' => 'text:rich',
 			'channels' => 'selection:multi',
 		], $types);
@@ -77,9 +78,11 @@ class BuildiqManifestConverterTest extends TestCase {
 		$dropped = array_column($this->convertFixture()['dropped'], 'reason', 'path');
 
 		$this->assertSame([
+			'schemas.Applicant.properties.email.format',
 			'schemas.PermitRequest.properties.address',
 			'schemas.PermitRequest.properties.documents',
 			'schemas.PermitRequest.properties.supervisor',
+			'app.icon',
 			'manifest.pages.requests-detail',
 			'manifest.pages.settings',
 			'manifest.menu.settings',
@@ -87,12 +90,28 @@ class BuildiqManifestConverterTest extends TestCase {
 			'manifest.flows',
 		], array_keys($dropped));
 		$this->assertStringContainsString('Employee', $dropped['schemas.PermitRequest.properties.supervisor']);
+		$this->assertSame('the email format; Tables keeps the property as a text column without it', $dropped['schemas.Applicant.properties.email.format']);
+		$this->assertSame('no icon given; the application gets the star icon', $dropped['app.icon']);
+	}
+
+	public function testAKnownIconIsKeptAndAnUnknownOneIsReported(): void {
+		$package = ['app' => ['name' => 'Desk', 'icon' => 'folder'], 'schemas' => ['Thing' => ['properties' => ['name' => ['type' => 'string']]]]];
+
+		$kept = (new BuildiqManifestConverter())->convert($package);
+		$package['app']['icon'] = 'no-such-icon';
+		$replaced = (new BuildiqManifestConverter())->convert($package);
+
+		$this->assertSame('folder', $kept['manifest']['application']['icon']);
+		$this->assertNotContains('app.icon', array_column($kept['dropped'], 'path'));
+		$this->assertSame('star', $replaced['manifest']['application']['icon']);
+		$this->assertSame(['app.icon' => 'the icon no-such-icon is not one Tables has; the application gets the star icon'], array_column(array_filter($replaced['dropped'], static fn (array $entry): bool => $entry['path'] === 'app.icon'), 'reason', 'path'));
 	}
 
 	public function testIndexPagesBecomeMenuItemsInMenuOrderAfterTheStartPage(): void {
 		$manifest = $this->convertFixture()['manifest'];
 
-		$this->assertSame([['page' => 'dashboard'], ['table' => 'permit-requests'], ['table' => 'applicants']], array_column($manifest['menu'], 'target'));
+		$this->assertSame([['page' => 'dashboard'], ['table' => 'permit_requests'], ['table' => 'applicants']], array_column($manifest['menu'], 'target'));
+		$this->assertSame([null, 'Permit requests', 'Applicants'], array_column($manifest['menu'], 'title'));
 		$this->assertSame(['dashboard'], array_column($manifest['pages'], 'slug'));
 	}
 

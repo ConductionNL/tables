@@ -17,7 +17,17 @@
 				"slug": { "$ref": "#/$defs/slug" },
 				"name": { "type": "string", "maxLength": 200 },
 				"icon": { "type": ["string", "null"] },
-				"description": { "type": "string" }
+				"description": { "type": "string" },
+				"settings": {
+					"description": "The settings of the application: a JSON Schema of its properties and the values stored for them.",
+					"type": "object",
+					"required": ["schema", "values"],
+					"additionalProperties": false,
+					"properties": {
+						"schema": { "type": "object" },
+						"values": { "type": "object" }
+					}
+				}
 			}
 		},
 		"tables": { "type": "array", "items": { "$ref": "#/$defs/table" } },
@@ -80,7 +90,7 @@
 					"required": ["uuid", "cells"],
 					"additionalProperties": false,
 					"properties": {
-						"uuid": { "type": "string", "minLength": 1 },
+						"uuid": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$" },
 						"cells": { "type": "object" }
 					}
 				}
@@ -88,7 +98,7 @@
 		}
 	},
 	"$defs": {
-		"slug": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64 },
+		"slug": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "maxLength": 200 },
 		"technicalName": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64 },
 		"columnRef": {
 			"description": "A column by technical name, or a meta column as meta:<negative id>.",
@@ -232,6 +242,25 @@
 								},
 								"afterSubmit": { "enum": ["confirm", "open"] },
 								"confirmation": { "type": ["string", "null"], "maxLength": 2000 }
+							}
+						}
+					]
+				},
+				"sidebar": {
+					"description": "The sidebar tabs of a detail page in their order, with the columns a tab reads by technical name; null for the default sidebar. Only on detail pages.",
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": ["tab", "visible", "columns"],
+								"additionalProperties": false,
+								"properties": {
+									"tab": { "enum": ["files", "relations", "activity"] },
+									"visible": { "type": "boolean" },
+									"columns": { "type": "array", "items": { "$ref": "#/$defs/technicalName" } }
+								}
 							}
 						}
 					]
