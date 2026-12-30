@@ -51,7 +51,7 @@ test.describe('Editing a row in a view does not reload the view', () => {
 	function trackRowReloads(page: Page) {
 		const rowReloads: string[] = []
 		page.on('request', request => {
-			if (request.method() === 'GET' && request.url().includes('/apps/tables/row/view/')) {
+			if (request.method() === 'GET' && /\/apps\/tables\/(row\/view\/|api\/2\/views\/\d+\/rows)/.test(request.url())) {
 				rowReloads.push(request.url())
 			}
 		})
