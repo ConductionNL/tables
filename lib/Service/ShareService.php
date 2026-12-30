@@ -25,6 +25,7 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -380,6 +381,7 @@ class ShareService extends SuperService {
 	 * @return Share
 	 *
 	 * @throws InternalError
+	 * @throws BadRequestError when the user or group to share with does not exist
 	 */
 	public function create(ShareCreate $dto): Share {
 		if ($dto->getNodeType() === 'context') {
@@ -441,6 +443,7 @@ class ShareService extends SuperService {
 		if ($receiverType === ShareReceiverType::LINK) {
 			$this->assertPublicLinkSharingAllowed();
 		}
+		$this->assertReceiverExists($receiverType, $receiver);
 		$this->enforceGroupMembersOnlyPolicy($this->userId, $receiverType, $receiver);
 
 		$time = new DateTime();
@@ -567,6 +570,18 @@ class ShareService extends SuperService {
 		}
 
 		return $this->addReceiverDisplayName($newShare);
+	}
+
+	/**
+	 * @throws BadRequestError when a user or group receiver does not exist on this instance
+	 */
+	private function assertReceiverExists(string $receiverType, string $receiver): void {
+		if ($receiverType === ShareReceiverType::USER && !$this->userManager->userExists($receiver)) {
+			throw new BadRequestError(sprintf('There is no account "%s" to share with.', $receiver));
+		}
+		if ($receiverType === ShareReceiverType::GROUP && !$this->groupHelper->groupExists($receiver)) {
+			throw new BadRequestError(sprintf('There is no group "%s" to share with.', $receiver));
+		}
 	}
 
 	private function enforceGroupMembersOnlyPolicy(string $sender, string $receiverType, string $receiver): void {

@@ -17,6 +17,7 @@ use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -60,6 +61,8 @@ class ShareServiceTest extends TestCase {
 	private Share $publicShare;
 	private FederationService $federationService;
 	private AuditLogServiceInterface&MockObject $auditLogService;
+	/** @var list<string> receivers that do not exist on the instance */
+	private array $missingReceivers = [];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -80,10 +83,52 @@ class ShareServiceTest extends TestCase {
 		$this->federationService = $this->createMock(FederationService::class);
 		$this->auditLogService = $this->createMock(AuditLogServiceInterface::class);
 
+		$this->userManager->method('userExists')->willReturnCallback(fn (string $uid): bool => !in_array($uid, $this->missingReceivers, true));
+		$this->groupHelper->method('groupExists')->willReturnCallback(fn (string $gid): bool => !in_array($gid, $this->missingReceivers, true));
+
 		$this->shareService = $this->createShareService('admin');
 
 		$this->publicShare = new Share();
 		$this->publicShare->setSender('userA');
+	}
+
+	/**
+	 * @return array<string, array{string, string}>
+	 */
+	public static function missingReceiverProvider(): array {
+		return [
+			'user on a table' => ['table', 'user'],
+			'group on a table' => ['table', 'group'],
+			'user on a view' => ['view', 'user'],
+			'user on an application' => ['context', 'user'],
+			'group on an application' => ['context', 'group'],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('missingReceiverProvider')]
+	public function testAShareWithAReceiverThatDoesNotExistIsRefusedAndNotStored(string $nodeType, string $receiverType): void {
+		$this->missingReceivers = ['nobody'];
+		$this->shareManager->method('allowGroupSharing')->willReturn(true);
+		$this->mapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('There is no ' . ($receiverType === 'user' ? 'account' : 'group') . ' "nobody" to share with.');
+		$this->shareService->create(new ShareCreate(1, $nodeType, 'nobody', $receiverType, true, false, false, false, false, 0));
+	}
+
+	public function testSharesOfAReceiverThatNoLongerExistsAreStillListed(): void {
+		$share = new Share();
+		$share->setId(3);
+		$share->setReceiverType('user');
+		$share->setReceiver('gone');
+		$this->permissionsService->method('preCheckUserId')->willReturn('admin');
+		$this->mapper->method('findAllSharesForNode')->willReturn([$share]);
+		$this->userHelper->method('getUserDisplayName')->with('gone')->willReturn('gone');
+
+		$shares = $this->shareService->findAll('table', 5);
+
+		$this->assertCount(1, $shares);
+		$this->assertSame('gone', $shares[0]->getReceiverDisplayName());
 	}
 
 	public function testCreateContextShareSetsAllPermissionsFalse(): void {
