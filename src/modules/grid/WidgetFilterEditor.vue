@@ -11,9 +11,8 @@
 			{{ t('tables', 'Choose a source first') }}
 		</p>
 		<FilterForm v-else-if="columns.length > 0"
-			:filters="modelValue ?? []"
-			:columns="columns"
-			@update:filters="filters => $emit('update:modelValue', filters)" />
+			v-model:filters="local"
+			:columns="columns" />
 	</div>
 </template>
 
@@ -24,8 +23,8 @@ import { parseCol } from '../../shared/components/ncTable/mixins/columnParser.js
 import { useDataStore } from '../../store/data.js'
 
 /**
- * Edits a widget's filter in the rows listing's syntax with the view filter form,
- * over the columns of the widget's source table or view.
+ * Edits a widget's filter with the view filter form, as groups of conditions in the shape a
+ * view stores, over the columns of the widget's source table or view.
  */
 export default {
 	name: 'WidgetFilterEditor',
@@ -38,9 +37,49 @@ export default {
 	},
 	emits: ['update:modelValue'],
 	data() {
-		return { columns: [] }
+		return {
+			columns: [],
+			// The groups being edited; the view filter form changes them in place
+			local: [],
+		}
+	},
+	computed: {
+		// A widget saved before filter groups holds a flat list; it is shown as one group
+		groups() {
+			const value = this.modelValue ?? []
+			if (value.length === 0 || Array.isArray(value[0])) {
+				return value
+			}
+			const metaIds = { id: -1, createdBy: -2, updatedBy: -3, createdAt: -4, updatedAt: -5 }
+			const group = value.flatMap(condition => {
+				const column = this.columns.find(candidate => candidate.technicalName === condition.field || String(candidate.id) === String(condition.field))
+				const columnId = column?.id ?? metaIds[condition.field]
+				return columnId === undefined ? [] : [{ columnId, operator: condition.operator || 'is-equal', value: condition.value }]
+			})
+			return group.length > 0 ? [group] : []
+		},
 	},
 	watch: {
+		groups: {
+			immediate: true,
+			handler(groups) {
+				if (JSON.stringify(groups) !== JSON.stringify(this.local)) {
+					this.local = JSON.parse(JSON.stringify(groups))
+				}
+			},
+		},
+		local: {
+			deep: true,
+			handler(local) {
+				// only complete conditions are kept, as the view settings do
+				const groups = local
+					.map(group => group.filter(condition => condition.columnId !== null && condition.operator))
+					.filter(group => group.length > 0)
+				if (JSON.stringify(groups) !== JSON.stringify(this.modelValue ?? [])) {
+					this.$emit('update:modelValue', groups)
+				}
+			},
+		},
 		target: {
 			immediate: true,
 			handler() {

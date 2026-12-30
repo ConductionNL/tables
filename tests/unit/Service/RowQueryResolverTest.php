@@ -63,6 +63,7 @@ class RowQueryResolverTest extends TestCase {
 			$parameters['fields'] ?? null,
 			$parameters['filter'] ?? null,
 			$parameters['extend'] ?? null,
+			$parameters['filterGroups'] ?? null,
 		);
 		return $this->resolver->resolve($query, $columns ?? $this->columns, $viewFilter, $defaultSort);
 	}
@@ -748,5 +749,35 @@ class RowQueryResolverTest extends TestCase {
 
 	public function testSeveralTargetsCanBeExtended(): void {
 		$this->assertSame([9], $this->resolve(['extend' => 'parents'], [], [], [$this->multiRelationColumn()])['extendColumnIds']);
+	}
+
+	public function testFilterGroupsNarrowEveryViewGroupAndTheRequestFiltersApplyToEach(): void {
+		$viewFilter = [[['columnId' => 2, 'operator' => 'is-greater-than', 'value' => '18']]];
+		$groups = [
+			[['columnId' => 3, 'operator' => 'is-equal', 'value' => '@selection-id-0']],
+			[['columnId' => 1, 'operator' => 'begins-with', 'value' => 'a'], ['columnId' => Column::TYPE_META_CREATED_BY, 'operator' => 'is-equal', 'value' => 'jane']],
+		];
+
+		$criteria = $this->resolve(['filter' => ['name' => ['contains' => 'x']], 'filterGroups' => json_encode($groups)], $viewFilter);
+
+		$requestFilter = ['columnId' => 1, 'operator' => 'contains', 'value' => 'x', 'literal' => true];
+		$this->assertSame([
+			[$viewFilter[0][0], $groups[0][0], $requestFilter],
+			[$viewFilter[0][0], $groups[1][0], $groups[1][1], $requestFilter],
+		], $criteria['filter']);
+	}
+
+	public function testFilterGroupsOnAnUnknownColumnOrWithAnOperatorTheTypeLacksAreRefused(): void {
+		foreach ([
+			[[['columnId' => 99, 'operator' => 'is-equal', 'value' => 'x']]],
+			[[['columnId' => 2, 'operator' => 'contains', 'value' => 'x']]],
+		] as $groups) {
+			try {
+				$this->resolve(['filterGroups' => json_encode($groups)]);
+				$this->fail('filter groups ' . json_encode($groups) . ' were accepted');
+			} catch (BadRequestError) {
+				$this->addToAssertionCount(1);
+			}
+		}
 	}
 }

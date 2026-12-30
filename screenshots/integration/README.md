@@ -17,7 +17,8 @@ What was added by hand after the import, because a template cannot carry it:
 | Stages | `case-home-chart` | Lower on Home: cases per status (Open, In progress, Closed) as a pie drawn in plain SVG. |
 | Case list | `case-list` | The cases table with handler, deadline, status, documents, department and case type. |
 | Search | `case-search` | The same list after typing "permit" into the search field: only the four permit requests remain. Filters are the table's own view filters; no saved filter is shown here. |
-| Case detail with documents and parties | `case-detail` | The Case page of one case: its fields, the attached `complaint-letter.pdf` and the department. Parties is empty: it is a contact column and this instance has no Contacts app. |
+| Case detail with documents and parties | `case-detail` | The Case page of one case: its fields, the attached `complaint-letter.pdf` and the department. Parties is empty here, because the instance had no Contacts app when these were taken. |
+| Parties | `case-detail-parties` | The Case page of a case whose Parties holds Maria de Groot, a contact in the admin's address book (Contacts app installed, contact added over CardDAV, its UID put in the cell). The page shows her name; the 360 px shot is scrolled inside the card to the field. |
 | Case type with its cases | `case-type` | The Case type page with every case of that type (related rows). |
 | Internal intake form | `case-form` | The "New case" form in three steps (the case, who handles it, documents), for signed-in staff. |
 | Public intake form | `case-public-form`, `case-public-form-sent` | "Report a case" opened by its link with no session: two steps (what happened, how we reach you), then the confirmation after submitting. The submitted report arrives as a row in Cases. The form holds no user, group or relation column, because a visitor cannot pick those. |
@@ -37,4 +38,4 @@ What was added by hand after the import, because a template cannot carry it:
 
 - The photos and documents are generated demo files, not part of the template.
 - Department access: the view narrows what a department sees, but the application share still reaches the whole table (see above).
-- Parties needs the Contacts app.
+- Parties needs the Contacts app on the instance; the template cannot bring contacts, so they are added by hand.

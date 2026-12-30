@@ -14,7 +14,12 @@
 		<dl v-else class="row-widget__list">
 			<div v-for="item in items" :key="item.key" class="row-widget__item">
 				<dt>{{ item.label }}</dt>
-				<dd>{{ item.value || '–' }}</dd>
+				<dd>
+					<TableCellContact v-if="item.contact" :column="item.column" :value="item.raw" />
+					<template v-else>
+						{{ item.value || '–' }}
+					</template>
+				</dd>
 			</div>
 		</dl>
 	</div>
@@ -24,6 +29,8 @@
 import { NcLoadingIcon } from '@nextcloud/vue'
 import { mapActions, mapState } from 'pinia'
 import { useDataStore } from '../../../store/data.js'
+import TableCellContact from '../../../shared/components/ncTable/partials/TableCellContact.vue'
+import { ColumnTypes } from '../../../shared/components/ncTable/mixins/columnHandler.js'
 import { rowFields, rowMetadata } from '../gridLayout.js'
 
 /**
@@ -33,6 +40,7 @@ export default {
 	name: 'RowWidget',
 	components: {
 		NcLoadingIcon,
+		TableCellContact,
 	},
 	inject: {
 		gridDetailRow: { default: () => () => null },
@@ -63,9 +71,17 @@ export default {
 			return this.target ? this.target.tableId + ':' + this.target.rowId : null
 		},
 		items() {
-			return this.settings.part === 'metadata'
-				? rowMetadata(this.row)
-				: rowFields(this.row, this.getColumns(false, this.target.tableId) ?? [])
+			if (this.settings.part === 'metadata') {
+				return rowMetadata(this.row)
+			}
+			const columns = this.getColumns(false, this.target.tableId) ?? []
+			const cells = new Map((this.row?.data ?? []).map(cell => [cell.columnId, cell.value]))
+			// A contact is looked up as the viewer sees it, so one they may not see says so
+			return rowFields(this.row, columns).map((item, index) => {
+				const column = columns.filter(candidate => candidate.id > 0)[index]
+				const raw = cells.get(column?.id)
+				return column?.type === ColumnTypes.TextContact && raw ? { ...item, contact: true, column, raw } : item
+			})
 		},
 	},
 	watch: {

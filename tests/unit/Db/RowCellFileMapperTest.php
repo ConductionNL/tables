@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Db;
 
 use OCA\Tables\Db\Column;
+use OCA\Tables\Db\RowCellFile;
 use OCA\Tables\Db\RowCellFileMapper;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -44,14 +45,26 @@ class RowCellFileMapperTest extends TestCase {
 		);
 	}
 
-	public function testAFileTheUserCannotReadReadsAsNull(): void {
+	public function testAFileTheUserCannotReadReadsAsNoAccessWithoutNameOrId(): void {
 		$node = $this->createMock(Node::class);
 		$node->method('isReadable')->willReturn(false);
+		$node->expects($this->never())->method('getName');
 
-		$this->assertNull($this->mapper($node)->formatRowData(new Column(), ['value' => 717]));
+		$this->assertSame(['accessible' => false], $this->mapper($node)->formatRowData(new Column(), ['value' => 717]));
 	}
 
-	public function testAMissingFileReadsAsNull(): void {
-		$this->assertNull($this->mapper(null)->formatRowData(new Column(), ['value' => 717]));
+	public function testAMissingFileReadsAsNoAccess(): void {
+		$this->assertSame(['accessible' => false], $this->mapper(null)->formatRowData(new Column(), ['value' => 717]));
+	}
+
+	public function testAnEmptyCellReadsAsNull(): void {
+		$this->assertNull($this->mapper(null)->formatRowData(new Column(), ['value' => null]));
+	}
+
+	public function testOnlyTheNoAccessValueIsRecognisedAsIt(): void {
+		$this->assertTrue(RowCellFile::isNoAccess(['accessible' => false]));
+		$this->assertFalse(RowCellFile::isNoAccess(['accessible' => false, 'id' => 3]));
+		$this->assertFalse(RowCellFile::isNoAccess(['id' => 3, 'name' => 'a.pdf']));
+		$this->assertFalse(RowCellFile::isNoAccess(null));
 	}
 }

@@ -667,9 +667,20 @@ export function rowFields(row, columns) {
 			: null
 		const cell = defaultOption !== null ? { columnId: column.id, value: defaultOption } : stored
 		const empty = storedEmpty && defaultOption === null
-		const value = empty ? '' : String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
-		return { key: 'column-' + column.id, label: column.title, value }
+		return { key: 'column-' + column.id, label: column.title, value: empty ? '' : cellDisplayString(column, cell) }
 	})
+}
+
+/**
+ * @param {object} column the column of the cell
+ * @param {object} cell the cell
+ * @return {string} the cell as a reader sees it
+ */
+function cellDisplayString(column, cell) {
+	if (typeof column.getDisplayString === 'function') {
+		return column.getDisplayString(cell) ?? ''
+	}
+	return String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
 }
 
 /**

@@ -77,7 +77,7 @@ test.describe('Number widgets', () => {
 })
 
 test.describe('Number widget settings', () => {
-	test('A builder picks the column and the filter column from the source', async ({ userPage: { page, user } }) => {
+	test('A builder picks the column from the source and gets the view filter editor', async ({ userPage: { page, user } }) => {
 		const ids = await createApplicationWithOrders(page.request, user, 'stat picker')
 		await page.goto(`/index.php/apps/tables/#/application/${ids.contextId}/page/${ids.pageId}`)
 		await page.locator('[data-cy="gridPageEdit"]').click({ timeout: 30000 })
@@ -92,15 +92,47 @@ test.describe('Number widget settings', () => {
 		await page.getByRole('option', { name: 'stat picker orders', exact: true }).click()
 		await pick('[data-cy="widgetFieldAggregate"]', 'Calculation', 'Sum')
 		await pick('[data-cy="widgetFieldField"]', 'Column', 'Price')
-		await dialog.getByRole('button', { name: 'Add filter' }).click()
-		await pick('[data-cy="widgetFieldFilter"]', 'Column', 'Status')
-		await pick('[data-cy="widgetFieldFilter"]', 'Operator', 'is-equal')
-		await dialog.locator('[data-cy="widgetFieldFilter"]').getByRole('textbox', { name: 'Value' }).fill('open')
+		// the filter is the view filter editor over the columns of the source
+		await expect(dialog.locator('[data-cy="widgetFieldFilter"] [data-cy="widgetFilterEditor"]')).toBeVisible()
 		await page.locator('[data-cy="addWidgetSubmit"]').click()
 		await expect(dialog).toBeHidden()
 		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
 		await page.locator('[data-cy="gridPageSave"]').click()
 		expect((await saved).ok()).toBe(true)
-		await expect(page.locator('[data-cy="statWidgetValue"]')).toHaveText('37', { timeout: 30000 })
+		await expect(page.locator('[data-cy="statWidgetValue"]')).toHaveText('42', { timeout: 30000 })
+	})
+})
+
+test.describe('Number widget filter groups', () => {
+	test('Rows that match either group of the filter count, and a flat filter is read as one group', async ({ userPage: { page, user } }) => {
+		const ids = await createApplicationWithOrders(page.request, user, 'stat groups')
+		const saved = await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${ids.contextId}/pages/${ids.pageId}?format=json`,
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'stat', title: 'Either', gridX: 0, gridY: 0, gridWidth: 4, gridHeight: 2, source: { nodeRelId: ids.nodeRelId }, settings: { aggregate: 'count', filter: [[{ columnId: ids.status, operator: 'is-equal', value: 'closed' }], [{ columnId: ids.price, operator: 'is-greater-than', value: '15' }]] } },
+					{ type: 'stat', title: 'Flat', gridX: 4, gridY: 0, gridWidth: 4, gridHeight: 2, source: { nodeRelId: ids.nodeRelId }, settings: { aggregate: 'count', filter: [{ field: String(ids.status), operator: 'is-equal', value: 'open' }] } },
+				],
+			},
+		})
+		expect(saved.ok()).toBe(true)
+		const widgets = (await saved.json()).ocs.data.widgets
+		expect(widgets.find((widget: { title: string }) => widget.title === 'Flat').settings.filter).toEqual([[{ columnId: ids.status, operator: 'is-equal', value: 'open' }]])
+
+		await page.goto(`/index.php/apps/tables/#/application/${ids.contextId}/page/${ids.pageId}`)
+		await expect(page.locator('[data-cy="statWidgetValue"]')).toHaveText(['2', '3'], { timeout: 30000 })
+	})
+
+	test('A filter group on an operator its column lacks is refused, naming the widget', async ({ userPage: { page, user } }) => {
+		const ids = await createApplicationWithOrders(page.request, user, 'stat bad group')
+		const response = await page.request.fetch(`${API}/contexts/${ids.contextId}/pages/${ids.pageId}?format=json`, {
+			method: 'PATCH',
+			headers: { 'OCS-APIRequest': 'true', 'Content-Type': 'application/json', Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64') },
+			data: { version: 0, widgets: [{ type: 'stat', title: 'Broken', gridX: 0, gridY: 0, gridWidth: 4, gridHeight: 2, source: { nodeRelId: ids.nodeRelId }, settings: { aggregate: 'count', filter: [[{ columnId: ids.price, operator: 'begins-with', value: '1' }]] } }] },
+		})
+		expect(response.status()).toBe(400)
+		expect(await response.text()).toContain('Broken')
 	})
 })

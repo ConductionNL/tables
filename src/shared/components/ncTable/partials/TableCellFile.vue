@@ -4,7 +4,14 @@
 -->
 <template>
 	<div class="cell-file">
-		<a v-if="fileId"
+		<span v-if="noAccess"
+			class="cell-file__no-access"
+			data-cy="cellNoAccess"
+			:title="t('tables', 'You have no access to this file in Files')">
+			<LockIcon :size="16" />
+			{{ t('tables', 'No access') }}
+		</span>
+		<a v-else-if="fileId"
 			:href="fileUrl"
 			class="cell-file__link"
 			:title="fileName">
@@ -44,6 +51,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { NcButton } from '@nextcloud/vue'
 import PaperclipIcon from 'vue-material-design-icons/Paperclip.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
+import LockIcon from 'vue-material-design-icons/LockOutline.vue'
 import cellEditMixin from '../mixins/cellEditMixin.js'
 
 export default {
@@ -53,6 +61,7 @@ export default {
 		NcButton,
 		PaperclipIcon,
 		CloseIcon,
+		LockIcon,
 	},
 
 	mixins: [cellEditMixin],
@@ -68,7 +77,7 @@ export default {
 			default: null,
 		},
 
-		/** the file as cells read it, { id, name, mimetype }, or null; a row write answers the bare id */
+		/** the file as cells read it, { id, name, mimetype }, { accessible: false } when the user may not open it, or null; a row write answers the bare id */
 		value: {
 			type: [Object, Number],
 			default: null,
@@ -81,6 +90,11 @@ export default {
 	],
 
 	computed: {
+		// The cell holds a file the user may not open; the server gives neither its name nor its id
+		noAccess() {
+			return this.value?.accessible === false
+		},
+
 		fileId() {
 			return typeof this.value === 'number' ? this.value : this.value?.id ?? null
 		},
@@ -154,6 +168,14 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.cell-file__no-access {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--color-text-maxcontrast);
+	white-space: nowrap;
+}
+
 .cell-file {
 	display: flex;
 	align-items: center;

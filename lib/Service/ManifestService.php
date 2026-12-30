@@ -520,15 +520,20 @@ class ManifestService {
 				$entry['form'] = self::exportForm($page['form'] ?? null, $columnRefs);
 			}
 			$exported[] = $entry + [
-				'widgets' => array_values(array_map(static function (array $widget) use ($nodeRefs, $positions): array {
+				'widgets' => array_values(array_map(static function (array $widget) use ($nodeRefs, $positions, $columnRefs): array {
 					$source = $widget['source']['nodeRelId'] ?? null;
+					$settings = (array)$widget['settings'];
+					// the filter of a stat or chart names its columns by technical name, as the manifest does
+					if (in_array($widget['type'], GridWidgetTypes::AGGREGATE_TYPES, true) && is_array($settings['filter'] ?? null)) {
+						$settings['filter'] = WidgetFilterConverter::toPortable($settings['filter'], array_map(static fn (array $ref): string => $ref['column'], $columnRefs));
+					}
 					$out = [
 						'type' => $widget['type'],
 						'title' => $widget['title'],
 						'icon' => $widget['icon'],
 						'description' => $widget['description'],
 						'layout' => ['x' => $widget['gridX'], 'y' => $widget['gridY'], 'width' => $widget['gridWidth'], 'height' => $widget['gridHeight']],
-						'settings' => (object)(array)$widget['settings'],
+						'settings' => (object)$settings,
 						'source' => $source !== null ? array_diff_key($nodeRefs[$source], ['type' => true]) : null,
 					];
 					if ($widget['parentId'] !== null) {
