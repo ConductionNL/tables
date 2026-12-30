@@ -21,6 +21,7 @@ use OCA\Tables\Event\TableDeletedEvent;
 use OCA\Tables\Event\TableOwnershipTransferredEvent;
 use OCA\Tables\Event\ViewDeletedEvent;
 use OCA\Tables\Federation\FederationProvider;
+use OCA\Tables\Helper\ApiUserId;
 use OCA\Tables\Listener\AddMissingIndicesListener;
 use OCA\Tables\Listener\AnalyticsDatasourceListener;
 use OCA\Tables\Listener\DisplayNameChangedListener;
@@ -60,6 +61,8 @@ use OCP\Federation\ICloudFederationProvider;
 use OCP\Federation\ICloudFederationProviderManager;
 use OCP\Group\Events\GroupChangedEvent;
 use OCP\Group\Events\GroupDeletedEvent;
+use OCP\IRequest;
+use OCP\IUserSession;
 use OCP\Navigation\Events\LoadAdditionalEntriesEvent;
 use OCP\OCM\Events\LocalOCMDiscoveryEvent;
 use OCP\Security\Signature\ISignatoryManager;
@@ -111,6 +114,10 @@ class Application extends App implements IBootstrap {
 
 		$context->registerService(AuditLogServiceInterface::class, fn (ContainerInterface $c) => $c->get(DefaultAuditLogService::class));
 		$context->registerService(ISignatoryManager::class, fn (ContainerInterface $c) => $c->get(OCMSignatoryManager::class));
+		$context->registerService('userId', fn (ContainerInterface $c): ?string => ApiUserId::resolve(
+			$c->get(IUserSession::class)->getUser()?->getUID(),
+			$c->get(IRequest::class)->getPathInfo(),
+		));
 
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 		$context->registerEventListener(DatasourceEvent::class, AnalyticsDatasourceListener::class);
