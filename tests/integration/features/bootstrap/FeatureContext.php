@@ -2623,9 +2623,9 @@ class FeatureContext implements Context {
 		Assert::assertCount(1, $newContext['pages'], 'Page count does not match');
 		Assert::assertCount(count($nodes), $newContext['pages'][array_key_first($newContext['pages'])]['content'], 'Page content count does not match');
 
-		foreach ($newContext['nodes'] as $i => $newNode) {
-			Assert::assertSame($newNode['nodeId'], $nodes[$i]['id']);
-			Assert::assertSame($newNode['nodeType'], $nodes[$i]['type']);
+		foreach (array_values($newContext['nodes']) as $i => $newNode) {
+			Assert::assertSame($newNode['node_id'], $nodes[$i]['id']);
+			Assert::assertSame($newNode['node_type'], $nodes[$i]['type']);
 			Assert::assertSame($newNode['permissions'], $nodes[$i]['permissions']);
 		}
 	}
