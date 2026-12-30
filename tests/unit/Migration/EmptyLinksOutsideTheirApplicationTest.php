@@ -31,11 +31,11 @@ class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
 	}
 
 	public function testLinksOutsideTheApplicationAreEmptiedAndTheRestIsKept(): void {
-		$contextId = $this->insert('context', ['name' => 'Intake portal', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
-		$otherId = $this->insert('context', ['name' => 'Other', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
-		$this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 11, 'permissions' => 1]);
-		$this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 1, 'node_id' => 12, 'permissions' => 1]);
-		$this->insert('rel_context_node', ['context_id' => $otherId, 'node_type' => 0, 'node_id' => 21, 'permissions' => 1]);
+		$contextId = $this->insert('context', ['name' => 'Intake portal', 'slug' => 'intake_portal', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
+		$otherId = $this->insert('context', ['name' => 'Other', 'slug' => 'other', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
+		$this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 11, 'permissions' => 1, 'slug' => 'table_11']);
+		$this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 1, 'node_id' => 12, 'permissions' => 1, 'slug' => 'view_12']);
+		$this->insert('rel_context_node', ['context_id' => $otherId, 'node_type' => 0, 'node_id' => 21, 'permissions' => 1, 'slug' => 'table_21']);
 		$pageId = $this->insert('page', ['context_id' => $contextId, 'page_type' => 'grid', 'slug' => 'requests', 'title' => 'Requests', 'version' => 0]);
 		$this->insert('page', ['context_id' => $otherId, 'page_type' => 'grid', 'slug' => 'elsewhere', 'title' => 'Elsewhere', 'version' => 0]);
 
