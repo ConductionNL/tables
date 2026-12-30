@@ -2334,6 +2334,12 @@
                     },
                     "targetUuid": {
                         "type": "string"
+                    },
+                    "broken": {
+                        "type": "boolean",
+                        "enum": [
+                            true
+                        ]
                     }
                 }
             },

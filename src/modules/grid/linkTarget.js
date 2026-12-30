@@ -5,10 +5,10 @@
 
 /**
  * Where a link setting leads the viewer: a route inside the application, a web address,
- * or nothing when its page is not in the application or its table or view is not one
- * the viewer has.
+ * or nothing when the link is broken, its page is not in the application or its table or
+ * view is not one the viewer has.
  *
- * @param {{kind?: string, target?: string}|undefined} link the link setting
+ * @param {{kind?: string, target?: string, broken?: boolean}|undefined} link the link setting
  * @param {object} where what the viewer has
  * @param {Array<{id: number}>} where.tables the viewer's tables
  * @param {Array<{id: number}>} where.views the viewer's views
@@ -17,7 +17,10 @@
  * @return {{to: string}|{href: string}|null} the route or address
  */
 export function resolveLinkTarget(link, { tables, views, context, contextId }) {
-	const { kind, target } = link ?? {}
+	const { kind, target, broken } = link ?? {}
+	if (broken) {
+		return null
+	}
 	if (kind === 'url') {
 		return { href: target }
 	}

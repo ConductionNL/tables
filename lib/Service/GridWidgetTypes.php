@@ -386,7 +386,7 @@ class GridWidgetTypes {
 	}
 
 	/**
-	 * @psalm-assert-if-true list<array{label: string, link: array{kind: 'page'|'table'|'view'|'url', target: string|int}}> $value
+	 * @psalm-assert-if-true list<array{label: string, link: array{kind: 'page'|'table'|'view'|'url', target: string|int, broken?: mixed}}> $value
 	 */
 	private static function isLinkItemList(mixed $value): bool {
 		if (!is_array($value) || $value === [] || !array_is_list($value)) {
@@ -404,7 +404,7 @@ class GridWidgetTypes {
 	 * A link setting as stored; settings written before targets were strings may hold an
 	 * integer id.
 	 *
-	 * @psalm-assert-if-true array{kind: 'page'|'table'|'view'|'url', target: string|int} $value
+	 * @psalm-assert-if-true array{kind: 'page'|'table'|'view'|'url', target: string|int, broken?: mixed} $value
 	 */
 	private static function isLink(mixed $value): bool {
 		return is_array($value)
@@ -413,11 +413,31 @@ class GridWidgetTypes {
 	}
 
 	/**
-	 * @param array{kind: 'page'|'table'|'view'|'url', target: string|int} $value
+	 * @param array{kind: 'page'|'table'|'view'|'url', target: string|int, broken?: mixed} $value
 	 * @return TablesWidgetLink
 	 */
 	private static function link(array $value): array {
-		return ['kind' => $value['kind'], 'target' => (string)$value['target']];
+		$link = ['kind' => $value['kind'], 'target' => (string)$value['target']];
+		return ($value['broken'] ?? false) === true ? self::broken($link) : $link;
+	}
+
+	/**
+	 * The link marked as broken: its page, table or view is gone. A broken link is kept,
+	 * so the widget stays valid and its owner sees what to repair, but it opens nothing
+	 * and a viewer who cannot manage the application does not get it.
+	 *
+	 * @param TablesWidgetLink $link
+	 * @return TablesWidgetLink
+	 */
+	public static function broken(array $link): array {
+		return ['kind' => $link['kind'], 'target' => $link['target'], 'broken' => true];
+	}
+
+	/**
+	 * @param TablesWidgetLink $link
+	 */
+	public static function isBroken(array $link): bool {
+		return ($link['broken'] ?? false) === true;
 	}
 
 	/**
@@ -458,6 +478,9 @@ class GridWidgetTypes {
 		};
 		if (!$valid) {
 			throw new BadRequestError('Widget setting ' . $label . ' has no valid ' . $kind . ' target.');
+		}
+		if (($value['broken'] ?? false) === true) {
+			return self::broken(['kind' => $kind, 'target' => $target]);
 		}
 		return ['kind' => $kind, 'target' => $target];
 	}

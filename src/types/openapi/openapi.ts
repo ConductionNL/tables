@@ -2033,6 +2033,8 @@ export type components = {
             readonly kind: "page" | "table" | "view" | "url";
             readonly target: string;
             readonly targetUuid?: string;
+            /** @enum {boolean} */
+            readonly broken?: true;
         };
         readonly WidgetLinkItem: {
             readonly label: string;

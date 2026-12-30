@@ -328,6 +328,41 @@ class PageServiceTest extends TestCase {
 		]]])], 4);
 	}
 
+	private static function brokenLink(string $kind, string $target): array {
+		return self::widget(['type' => 'link', 'gridWidth' => 3, 'gridHeight' => 1, 'settings' => ['label' => 'Open', 'link' => ['kind' => $kind, 'target' => $target, 'broken' => true]]]);
+	}
+
+	public function testAPageWhoseLinkTargetWasDeletedCanStillBeSaved(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findBySlug')->willThrowException(new DoesNotExistException('Page does not exist'));
+		$synced = null;
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturnCallback(static function (int $pageId, array $inputs) use (&$synced): array {
+			$synced = $inputs;
+			return [];
+		});
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::brokenLink('page', 'gone'), self::brokenLink('table', '99')], 4);
+
+		$this->assertSame(['kind' => 'page', 'target' => 'gone', 'broken' => true], $synced[0]->settings['link']);
+		$this->assertSame(['kind' => 'table', 'target' => '99', 'broken' => true], $synced[1]->settings['link']);
+	}
+
+	public function testABrokenLinkToAPageThatExistsAgainIsRepaired(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findBySlug')->with(7, 'overview')->willReturn($this->pages[self::GRID_PAGE]);
+		$synced = null;
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturnCallback(static function (int $pageId, array $inputs) use (&$synced): array {
+			$synced = $inputs;
+			return [];
+		});
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::brokenLink('page', 'overview'), self::brokenLink('table', '3')], 4);
+
+		$this->assertSame(['kind' => 'page', 'target' => 'overview'], $synced[0]->settings['link']);
+		// a table id is per instance, so a broken table link stays broken even when the id is a table here
+		$this->assertSame(['kind' => 'table', 'target' => '3', 'broken' => true], $synced[1]->settings['link']);
+	}
+
 	/**
 	 * @dataProvider linksOutsideTheApplication
 	 */
@@ -493,7 +528,7 @@ class PageServiceTest extends TestCase {
 		$this->assertSame([['id' => 31]], $this->service->delete(7, self::GRID_PAGE)['widgets']);
 	}
 
-	public function testDeletingAPageEmptiesTheLinksToItInTheSameApplication(): void {
+	public function testDeletingAPageMarksTheLinksToItInTheSameApplicationBroken(): void {
 		$this->pageMapper->method('raiseVersion')->willReturn(true);
 		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([self::START_PAGE]);
 		$this->widgetService->expects($this->once())->method('removeLinksTo')->with([self::START_PAGE], 'page', 'overview');

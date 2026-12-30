@@ -47,6 +47,13 @@ final class WidgetInput {
 		return new self($this->id, $this->type, $this->title, $this->icon, $this->description, $this->gridX, $this->gridY, $this->gridWidth, $this->gridHeight, $this->settings, $nodeRelId, $this->parentIndex, $this->parentTab, $this->parentId);
 	}
 
+	/**
+	 * @param array<string, mixed> $settings
+	 */
+	public function withSettings(array $settings): self {
+		return new self($this->id, $this->type, $this->title, $this->icon, $this->description, $this->gridX, $this->gridY, $this->gridWidth, $this->gridHeight, $settings, $this->nodeRelId, $this->parentIndex, $this->parentTab, $this->parentId);
+	}
+
 	public function withId(?int $id): self {
 		return new self($id, $this->type, $this->title, $this->icon, $this->description, $this->gridX, $this->gridY, $this->gridWidth, $this->gridHeight, $this->settings, $this->nodeRelId, $this->parentIndex, $this->parentTab, $this->parentId);
 	}

@@ -12,6 +12,9 @@
 			:rel="target.href ? 'noopener noreferrer' : undefined">
 			{{ settings.label }}
 		</NcButton>
+		<p v-else-if="editable && settings.link && settings.link.broken" class="link-widget__empty">
+			{{ t('tables', 'What this link opened is gone. Choose what it opens now.') }}
+		</p>
 		<p v-else-if="editable" class="link-widget__empty">
 			{{ t('tables', 'Choose what this link opens') }}
 		</p>

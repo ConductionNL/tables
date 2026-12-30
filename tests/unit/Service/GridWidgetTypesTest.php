@@ -291,6 +291,27 @@ class GridWidgetTypesTest extends TestCase {
 		}
 	}
 
+	public function testABrokenLinkKeepsItsMarkAndAnEmptyRequiredLinkIsStillRefused(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'gone', 'broken' => true]]);
+		$this->assertSame(['kind' => 'page', 'target' => 'gone', 'broken' => true], $settings['link']);
+		$this->assertTrue(GridWidgetTypes::isBroken($settings['link']));
+
+		$this->assertSame(['kind' => 'page', 'target' => 'start'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'start', 'broken' => false]])['link']);
+
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => []]);
+	}
+
+	public function testMapLinksKeepsTheBrokenMarkOfAStoredLink(): void {
+		$this->assertSame(
+			[['kind' => 'page', 'target' => 'gone', 'broken' => true], ['kind' => 'table', 'target' => '3']],
+			GridWidgetTypes::linksOf(['items' => [
+				['label' => 'Gone', 'link' => ['kind' => 'page', 'target' => 'gone', 'broken' => true]],
+				['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => 3]],
+			]]),
+		);
+	}
+
 	/**
 	 * @dataProvider invalidLinks
 	 */
