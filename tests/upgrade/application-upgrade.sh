@@ -6,7 +6,7 @@
 # the upgrade to this checkout.
 #
 #   application-upgrade.sh seed     on the released version: a table, a view of it and an application with both
-#   application-upgrade.sh verify   after the upgrade: the application, its pages and its menu
+#   application-upgrade.sh verify   after the upgrade: the application, its slugs, its pages and its menu
 #
 # BASE_URL (default http://localhost:8080), TABLES_USER and TABLES_PASSWORD (default admin/admin)
 # and STATE_FILE (default ./application-upgrade.state) can be set in the environment.
@@ -74,6 +74,13 @@ verify() {
 	[ -n "$table_rel" ] || fail 'the application lost its table'
 	[ -n "$view_rel" ] || fail 'the application lost its view'
 
+	# applications and nodes made before slugs existed get the automatic slugs
+	[ "$(printf '%s' "$context" | jq -r '.slug // empty')" = "application_$CONTEXT_ID" ] || fail "the application should have the slug application_$CONTEXT_ID"
+	local node_slugs
+	node_slugs=$(printf '%s' "$context" | jq -c --argjson table "$table_rel" --argjson view "$view_rel" \
+		'[(.nodes[] | select(.id == $table) | .slug), (.nodes[] | select(.id == $view) | .slug)]')
+	[ "$node_slugs" = "[\"table_$TABLE_ID\",\"view_$VIEW_ID\"]" ] || fail "the nodes should have the slugs table_$TABLE_ID and view_$VIEW_ID, they have $node_slugs"
+
 	printf '%s' "$context" | jq -e '[.pages[]] | length > 0' > /dev/null || fail 'the application has no pages'
 	printf '%s' "$context" | jq -e '[.pages[] | .slug // "" | select(. == "")] | length == 0' > /dev/null || fail 'a page has no slug'
 	printf '%s' "$context" | jq -e '[.pages[] | select(.page_type == "startpage")] | length == 1' > /dev/null || fail 'the application has no single start page'
@@ -86,7 +93,7 @@ verify() {
 
 	api GET "/api/2/tables/$TABLE_ID" > /dev/null
 	api GET "/api/1/views/$VIEW_ID" > /dev/null
-	echo "application $CONTEXT_ID kept its table, view, pages and menu"
+	echo "application $CONTEXT_ID kept its table, view, pages and menu, and has its slugs"
 }
 
 case "${1:-}" in
