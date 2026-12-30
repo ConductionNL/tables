@@ -53,9 +53,29 @@ class ApplicationTemplateServiceTest extends TestCase {
 	public function testATemplateWithRowsCarriesThemByTable(): void {
 		$manifest = (new ApplicationTemplateService())->manifest('case-management');
 
-		$this->assertSame(['case-types'], array_keys($manifest['rows']));
+		$this->assertSame(['case-types', 'cases'], array_keys($manifest['rows']));
 		$this->assertSame(['Complaint', 'Permit request'], array_map(static fn (array $row): string => $row['cells']['name'], $manifest['rows']['case-types']));
 		$this->assertSame(['case-types', 'cases'], array_column($manifest['tables'], 'slug'));
+	}
+
+	public function testTheCaseExampleShipsCasesOfEveryTypeAndStatus(): void {
+		$manifest = (new ApplicationTemplateService())->manifest('case-management');
+		$typeUuids = array_column($manifest['rows']['case-types'], 'uuid');
+		$cases = $manifest['rows']['cases'];
+
+		$this->assertGreaterThanOrEqual(6, count($cases));
+		foreach ($cases as $case) {
+			$this->assertNotSame('', $case['cells']['title']);
+			$this->assertContains($case['cells']['case_type'], $typeUuids, 'every case names a shipped case type');
+			$this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $case['cells']['deadline']);
+		}
+		$this->assertEqualsCanonicalizing($typeUuids, array_values(array_unique(array_column(array_column($cases, 'cells'), 'case_type'))));
+
+		$statusColumn = array_values(array_filter($manifest['tables'][1]['columns'], static fn (array $column): bool => $column['technicalName'] === 'status'))[0];
+		$this->assertEqualsCanonicalizing(
+			array_column($statusColumn['settings']['selectionOptions'], 'id'),
+			array_values(array_unique(array_column(array_column($cases, 'cells'), 'status'))),
+		);
 	}
 
 	/**
