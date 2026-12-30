@@ -5,7 +5,7 @@
 
 import { test, expect } from '@playwright/test'
 import * as fs from 'fs'
-import { ensureNavigationOpen } from '../support/commands'
+import { ensureNavigationOpen, openCreateApplicationEntry } from '../support/commands'
 import {
 	Account,
 	USE_CASES,
@@ -73,11 +73,12 @@ for (const useCase of USE_CASES) {
 			})
 
 			test('the navigation shows a visible Create application entry', async ({ browser, baseURL }) => {
-				test.fail(true, '#1371: the entry is an icon in the Applications menu, without visible text')
 				const page = await signIn(browser, baseURL, journey.builder, width)
 				await page.goto('/index.php/apps/tables')
 				await ensureNavigationOpen(page)
-				await expect(page.getByRole('button', { name: 'Create application', exact: true })).toBeVisible({ timeout: 10000 })
+				// The Applications heading has two actions, so the entry sits in its actions menu with its name as text
+				const entry = await openCreateApplicationEntry(page)
+				await expect(entry).toHaveText('Create application')
 				await page.context().close()
 			})
 
