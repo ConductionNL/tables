@@ -21,6 +21,7 @@ use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -127,9 +128,7 @@ class ContextPageControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider endpoints
-	 */
+	#[DataProvider('endpoints')]
 	public function testAnEndpointReturnsThePage(string $method, array $arguments, \Closure $call): void {
 		$page = ['id' => 2, 'contextId' => 7, 'pageType' => 'grid', 'slug' => 'overview', 'title' => 'Overview', 'icon' => null, 'description' => null, 'widgets' => []];
 		$this->pageService->expects($this->once())->method($method)->with(...$arguments)->willReturn($page);
@@ -157,9 +156,7 @@ class ContextPageControllerTest extends TestCase {
 		return $errors;
 	}
 
-	/**
-	 * @dataProvider errors
-	 */
+	#[DataProvider('errors')]
 	public function testAnErrorIsAnsweredWithItsStatus(string $method, \Closure $call, \Exception $error, int $status): void {
 		$this->pageService->method($method)->willThrowException($error);
 
