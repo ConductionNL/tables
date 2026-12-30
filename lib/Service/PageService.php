@@ -9,11 +9,14 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
@@ -52,6 +55,8 @@ class PageService {
 		private readonly GridWidgetTypes $gridWidgetTypes,
 		private readonly IDBConnection $dbc,
 		private readonly MenuItemMapper $menuItemMapper,
+		private readonly ColumnMapper $columnMapper,
+		private readonly ViewMapper $viewMapper,
 	) {
 	}
 
@@ -259,11 +264,48 @@ class PageService {
 			if ($input->nodeRelId !== null && !isset($nodes[$input->nodeRelId])) {
 				throw new BadRequestError('The source of widget ' . $index . ' must be {nodeRelId} of a table or view of this application.');
 			}
+			$this->validateColumns($index, $input, $nodes);
 			$inputs[] = $input;
 		}
 		$inputs = GridWidgetTypes::resolveParents($inputs);
 		GridWidgetTypes::validateParents($inputs);
 		return $inputs;
+	}
+
+	/**
+	 * Refuses a column setting that does not name a column of the widget's source, or names
+	 * one of another type than the setting asks for: a stages widget needs a selection column.
+	 *
+	 * @param array<array-key, array<string, mixed>> $nodes
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function validateColumns(int $index, WidgetInput $input, array $nodes): void {
+		foreach ($this->gridWidgetTypes->get($input->type)['settings'] as $name => $property) {
+			$columnId = $input->settings[$name] ?? null;
+			if ($property['type'] !== 'column' || !is_int($columnId)) {
+				continue;
+			}
+			$node = $input->nodeRelId !== null ? ($nodes[$input->nodeRelId] ?? null) : null;
+			if ($node === null) {
+				throw new BadRequestError('Widget ' . $index . ' needs a source to take its ' . $name . ' from.');
+			}
+			try {
+				$tableId = (int)$node['node_type'] === Application::NODE_TYPE_TABLE
+					? (int)$node['node_id']
+					: $this->viewMapper->find((int)$node['node_id'])->getTableId();
+				$column = $this->columnMapper->find($columnId);
+			} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+				throw new BadRequestError('Widget setting ' . $input->type . '.' . $name . ' is not a column of the source of widget ' . $index . '.');
+			}
+			if ($column->getTableId() !== $tableId) {
+				throw new BadRequestError('Widget setting ' . $input->type . '.' . $name . ' is not a column of the source of widget ' . $index . '.');
+			}
+			$columnType = $property['columnType'] ?? null;
+			if ($columnType !== null && $column->getType() !== $columnType) {
+				throw new BadRequestError('Widget setting ' . $input->type . '.' . $name . ' must be a ' . $columnType . ' column.');
+			}
+		}
 	}
 
 	/**

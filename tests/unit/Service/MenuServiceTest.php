@@ -132,7 +132,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			$this->menuItemMapper,
 			$this->menuService,
 		);
-		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper);
+		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper, $this->createMock(\OCA\Tables\Db\ColumnMapper::class), $this->viewMapper);
 	}
 
 	protected function tearDown(): void {
