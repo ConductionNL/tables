@@ -19,6 +19,7 @@ use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\PageSidebarService;
+use OCA\Tables\Service\WidgetFileTypes;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
@@ -34,6 +35,8 @@ class ContextPageControllerTest extends TestCase {
 	private PageService&MockObject $pageService;
 	private PermissionsService&MockObject $permissionsService;
 	private PageSidebarService&MockObject $pageSidebarService;
+
+	private WidgetFileTypes&MockObject $widgetFileTypes;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -53,6 +56,7 @@ class ContextPageControllerTest extends TestCase {
 			$this->pageSidebarService,
 			$this->createMock(PageFilterService::class),
 			$this->createMock(\OCA\Tables\Service\WidgetSourceService::class),
+			$this->widgetFileTypes = $this->createMock(WidgetFileTypes::class),
 		);
 	}
 
@@ -218,5 +222,14 @@ class ContextPageControllerTest extends TestCase {
 			$this->assertCount(1, $attributes);
 			$this->assertSame(['permission' => \OCA\Tables\AppInfo\Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
 		}
+	}
+
+	public function testAWidgetFileOfAWrongTypeRefusesTheSave(): void {
+		$widgets = [['type' => 'image', 'settings' => ['file' => '12']]];
+		$this->widgetFileTypes->expects($this->once())->method('assertFileTypes')->with($widgets, 'alice')
+			->willThrowException(new BadRequestError('The file of widget 0 is application/pdf'));
+		$this->pageService->expects($this->never())->method('update');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->update(7, 3, null, null, null, null, $widgets, 4)->getStatus());
 	}
 }

@@ -16025,7 +16025,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
+            /** @description Invalid page field or widget, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -16508,7 +16508,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
+            /** @description Invalid page field or widget, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
