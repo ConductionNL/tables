@@ -564,4 +564,22 @@ export default {
 	font-size: unset;
 	font-size: revert;
 }
+
+// On a phone the title and description leave the first screen to the page's content
+@media only screen and (max-width: 512px) {
+	.context {
+		&__title {
+			align-items: center;
+			margin-block: var(--default-grid-baseline);
+			font-size: 20px;
+			line-height: 1.3;
+			overflow-wrap: anywhere;
+		}
+
+		&__description {
+			margin: 0 calc(2 * var(--default-grid-baseline)) calc(2 * var(--default-grid-baseline));
+			overflow-wrap: anywhere;
+		}
+	}
+}
 </style>

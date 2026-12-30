@@ -9964,7 +9964,6 @@
                                 "type": "object",
                                 "required": [
                                     "title",
-                                    "emoji",
                                     "description",
                                     "columns",
                                     "views"
@@ -9976,7 +9975,8 @@
                                     },
                                     "emoji": {
                                         "type": "string",
-                                        "description": "emoji"
+                                        "nullable": true,
+                                        "description": "emoji, null for none as a scheme export gives it"
                                     },
                                     "description": {
                                         "type": "string",
@@ -10759,7 +10759,6 @@
                                 "type": "object",
                                 "required": [
                                     "title",
-                                    "emoji",
                                     "description",
                                     "columns",
                                     "views"
@@ -10771,7 +10770,8 @@
                                     },
                                     "emoji": {
                                         "type": "string",
-                                        "description": "Emoji of the table"
+                                        "nullable": true,
+                                        "description": "Emoji of the table, null for none as a scheme export gives it"
                                     },
                                     "description": {
                                         "type": "string",

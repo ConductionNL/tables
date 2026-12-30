@@ -227,4 +227,25 @@ export default {
 		}
 	}
 }
+
+// On a phone the tabs stay on one line and scroll, instead of wrapping over half the screen
+@media only screen and (max-width: 512px) {
+	.context-page-bar {
+		flex-wrap: nowrap;
+		margin-inline-start: 0;
+		max-width: 100%;
+
+		&__tabs {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: thin;
+		}
+
+		&__tab {
+			flex: 0 0 auto;
+			flex-direction: row;
+			padding-inline: calc(2 * var(--default-grid-baseline));
+		}
+	}
+}
 </style>
