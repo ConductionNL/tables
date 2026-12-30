@@ -2357,6 +2357,24 @@
                     "required": {
                         "type": "boolean"
                     },
+                    "requiredWhen": {
+                        "type": "object",
+                        "required": [
+                            "setting",
+                            "in"
+                        ],
+                        "properties": {
+                            "setting": {
+                                "type": "string"
+                            },
+                            "in": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
                     "maxItems": {
                         "type": "integer",
                         "format": "int64"

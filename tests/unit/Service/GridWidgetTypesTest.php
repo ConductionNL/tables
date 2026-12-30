@@ -325,4 +325,19 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectExceptionMessage('Widget 1 names a tabs widget that is not in the list');
 		GridWidgetTypes::resolveParents([self::widget('tabs', null, null, 10), self::widget('text', null, 'a', null, 11)]);
 	}
+
+	public function testTheColumnsAMapNeedsAreInTheSchemaTheDialogReads(): void {
+		$map = $this->types->get('map')['settings'];
+		$this->assertSame(['setting' => 'geometry', 'in' => ['points']], $map['latitudeField']['requiredWhen']);
+		$this->assertSame(['setting' => 'geometry', 'in' => ['points']], $map['longitudeField']['requiredWhen']);
+		$this->assertSame(['setting' => 'geometry', 'in' => ['geojson']], $map['geojsonField']['requiredWhen']);
+	}
+
+	public function testAMapOfTheOtherKindNeedsNoColumnsOfThisKind(): void {
+		$settings = $this->types->sanitizeSettings('map', ['geometry' => 'geojson', 'geojsonField' => 'area']);
+		$this->assertSame('', $settings['latitudeField']);
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget setting map.latitudeField is required.');
+		$this->types->sanitizeSettings('map', ['geometry' => 'points', 'latitudeField' => '  ', 'longitudeField' => 'lng', 'geojsonField' => 'area']);
+	}
 }
