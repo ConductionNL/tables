@@ -34,12 +34,14 @@ class GridWidgetTypes {
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
 	public const TYPE_STAGES = 'stages';
+	public const TYPE_WEEK_STRIP = 'weekStrip';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
 	public const DATA_HEIGHT = 5;
 	public const TABLES_HEIGHT = 8;
 	public const STAGES_HEIGHT = 2;
+	public const WEEK_STRIP_HEIGHT = 4;
 	public const GRID_MAX_HEIGHT = 100;
 	public const GRID_MAX_Y = 10000;
 	public const MAX_WIDGETS_PER_PAGE = 100;
@@ -135,6 +137,21 @@ class GridWidgetTypes {
 					'order' => ['type' => 'enum', 'title' => $this->l10n->t('Order of the stages'), 'default' => 'options', 'options' => [
 						['value' => 'options', 'label' => $this->l10n->t('As the options of the column')],
 						['value' => 'reversed', 'label' => $this->l10n->t('Reversed')],
+					]],
+				],
+			],
+			self::TYPE_WEEK_STRIP => [
+				'type' => self::TYPE_WEEK_STRIP,
+				'title' => $this->l10n->t('Week strip'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => self::WEEK_STRIP_HEIGHT,
+				'hasSource' => true,
+				'settings' => [
+					'dateColumn' => ['type' => 'column', 'title' => $this->l10n->t('Date column'), 'default' => null, 'required' => true, 'columnType' => 'datetime', 'columnSubtypes' => ['', 'date']],
+					'titleColumn' => ['type' => 'column', 'title' => $this->l10n->t('Title column'), 'default' => null, 'hint' => $this->l10n->t('Leave empty to show the first column')],
+					'days' => ['type' => 'enum', 'title' => $this->l10n->t('Days'), 'default' => '5', 'options' => [
+						['value' => '5', 'label' => $this->l10n->t('Monday to Friday')],
+						['value' => '7', 'label' => $this->l10n->t('The whole week')],
 					]],
 				],
 			],

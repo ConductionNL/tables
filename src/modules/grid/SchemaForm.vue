@@ -103,8 +103,23 @@ export default {
 		 */
 		columnOptions(property) {
 			return this.columns
-				.filter(column => !property.columnType || (column.type === property.columnType && !column.subtype))
+				.filter(column => this.columnAccepted(property, column))
 				.map(column => ({ id: column.id, label: column.title }))
+		},
+		/**
+		 * @param {object} property the column property, with an optional columnType and columnSubtypes
+		 * @param {object} column a column of the source
+		 * @return {boolean} whether the property may name the column; without columnSubtypes only the plain type is accepted
+		 */
+		columnAccepted(property, column) {
+			if (!property.columnType) {
+				return true
+			}
+			if (column.type !== property.columnType) {
+				return false
+			}
+			const subtypes = property.columnSubtypes ?? ['']
+			return subtypes.includes(column.subtype ?? '')
 		},
 		/**
 		 * @param {object} property the column property

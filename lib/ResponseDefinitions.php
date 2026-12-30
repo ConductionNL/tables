@@ -318,6 +318,7 @@ namespace OCA\Tables;
  *   maxItems?: int,
  *   hint?: string,
  *   columnType?: string,
+ *   columnSubtypes?: list<string>,
  * }
  *
  * @psalm-type TablesWidgetType = array{

@@ -54,6 +54,21 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['column' => 7, 'order' => 'reversed'], $this->types->sanitizeSettings('stages', ['column' => 7, 'order' => 'reversed']));
 	}
 
+	public function testTheWeekStripNamesADateColumnAndOptionallyATitleColumn(): void {
+		$type = $this->types->get('weekStrip');
+		$this->assertTrue($type['hasSource']);
+		$this->assertSame('datetime', $type['settings']['dateColumn']['columnType']);
+		$this->assertSame(['', 'date'], $type['settings']['dateColumn']['columnSubtypes']);
+		$this->assertSame(['dateColumn' => 3, 'titleColumn' => null, 'days' => '5'], $this->types->sanitizeSettings('weekStrip', ['dateColumn' => 3]));
+		$this->assertSame(['dateColumn' => 3, 'titleColumn' => 1, 'days' => '7'], $this->types->sanitizeSettings('weekStrip', ['dateColumn' => 3, 'titleColumn' => 1, 'days' => '7']));
+	}
+
+	public function testTheWeekStripNeedsItsDateColumn(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget setting weekStrip.dateColumn is required.');
+		$this->types->sanitizeSettings('weekStrip', ['titleColumn' => 1]);
+	}
+
 	public static function invalidStageColumns(): array {
 		return [
 			'missing' => [[], 'Widget setting stages.column is required.'],

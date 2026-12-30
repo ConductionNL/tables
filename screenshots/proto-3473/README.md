@@ -5,3 +5,12 @@ Taken on a Nextcloud 35 sandbox with the "Permits" table: a text column "Case" a
 - `stages-1280.png`: 1280 px wide. Each option of the column is one box, in the order of the options, with its row count and the case of each row.
 - `stages-360.png`: 360 px wide. The boxes wrap under each other. The widget keeps its height on the grid and scrolls inside itself, so the third box starts below the fold.
 - `stages-360-scrolled.png`: the same page with the widget scrolled to its end. Every stage and every row can be reached; nothing is cut off.
+
+# Week strip widget screenshots
+
+Taken on a Nextcloud 35 sandbox on Wednesday 30 December 2026 with the "Visits" table: a text column "Visit" and a date-only column "When", and six rows, five in this week and one the week after. The page "This week" of the application "Permits desk" holds one week strip widget on that table, with the date column on "When", the title column on "Visit" and five days.
+
+- `week-strip-1280.png`: 1280 px wide. Monday to Friday each get one box with the visits of that day. Today has a coloured border. Visits on days that are already over say "past", and Thursday says "Nothing planned". The visit of next week is not shown.
+- `week-strip-360.png`: 360 px wide. The days wrap two to a row and the widget scrolls inside its box, like the stages widget.
+
+A save of the widget without a date column is refused with 400 "Widget setting weekStrip.dateColumn is required."
