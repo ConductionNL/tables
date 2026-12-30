@@ -147,6 +147,7 @@ return [
 		['name' => 'ApiColumns#createDatetimeColumn', 'url' => '/api/2/columns/datetime', 'verb' => 'POST'],
 		['name' => 'ApiColumns#createUsergroupColumn', 'url' => '/api/2/columns/usergroup', 'verb' => 'POST'],
 		['name' => 'ApiColumns#createTagColumn', 'url' => '/api/2/columns/tag', 'verb' => 'POST'],
+		['name' => 'ApiColumns#createFileColumn', 'url' => '/api/2/columns/file', 'verb' => 'POST'],
 		['name' => 'ApiColumns#createArrayColumn', 'url' => '/api/2/columns/array', 'verb' => 'POST'],
 
 		['name' => 'ApiFavorite#create', 'url' => '/api/2/favorites/{nodeType}/{nodeId}', 'verb' => 'POST', 'requirements' => ['nodeType' => '(\d+)', 'nodeId' => '(\d+)']],

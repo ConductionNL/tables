@@ -19,6 +19,7 @@ import TableCellRelation from './TableCellRelation.vue'
 import TableCellTextRich from './TableCellEditor.vue'
 import TableCellUsergroup from './TableCellUsergroup.vue'
 import TableCellTag from './TableCellTag.vue'
+import TableCellFile from './TableCellFile.vue'
 
 const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.TextLine]: TableCellTextLine,
@@ -36,6 +37,7 @@ const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.Usergroup]: TableCellUsergroup,
 	[ColumnTypes.Relation]: TableCellRelation,
 	[ColumnTypes.Tag]: TableCellTag,
+	[ColumnTypes.File]: TableCellFile,
 }
 
 export function getTableCellComponent(column) {
