@@ -15,6 +15,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\AggregateService;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\RelationService;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCP\IUserManager;
@@ -25,13 +26,15 @@ final class AggregateServiceTest extends TestCase {
 	private RowService&MockObject $rowService;
 	private ColumnService&MockObject $columnService;
 	private IUserManager&MockObject $userManager;
+	private RelationService&MockObject $relationService;
 	private AggregateService $service;
 
 	protected function setUp(): void {
 		$this->rowService = $this->createMock(RowService::class);
 		$this->columnService = $this->createMock(ColumnService::class);
 		$this->userManager = $this->createMock(IUserManager::class);
-		$this->service = new AggregateService($this->rowService, $this->columnService, new RowQueryResolver(), $this->userManager);
+		$this->relationService = $this->createMock(RelationService::class);
+		$this->service = new AggregateService($this->rowService, $this->columnService, new RowQueryResolver(), $this->userManager, $this->relationService);
 	}
 
 	private function column(int $id, string $technicalName): Column {
@@ -72,6 +75,23 @@ final class AggregateServiceTest extends TestCase {
 			['keys' => [null], 'labels' => [null], 'value' => 2.0],
 		], $result['groups']);
 		$this->assertSame(4, $result['rows']);
+	}
+
+	public function testLabelsARelationGroupByTheLabelOfTheRowItPointsAt(): void {
+		$caseType = $this->column(5, 'case_type');
+		$caseType->setType(Column::TYPE_RELATION);
+		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price'), $caseType]);
+		$this->relationService->expects($this->atLeastOnce())->method('getRelationData')->with($caseType)
+			->willReturn([11 => ['id' => 11, 'label' => 'Complaint'], 12 => ['id' => 12, 'label' => 'Permit request']]);
+		$this->rowService->method('findPage')->willReturn(['rows' => $this->groupRows([[11, 3], [12, 4], [11, 5], [99, 1]]), 'total' => 4, 'extendColumnIds' => []]);
+
+		$result = $this->service->grouped($this->query(), 3, null, 'reader', 'count', null, ['case_type'], null);
+
+		$this->assertSame([
+			['keys' => ['11'], 'labels' => ['Complaint'], 'value' => 2],
+			['keys' => ['12'], 'labels' => ['Permit request'], 'value' => 1],
+			['keys' => ['99'], 'labels' => ['99'], 'value' => 1],
+		], $result['groups']);
 	}
 
 	public function testLabelsASelectionGroupByItsOptionLabel(): void {

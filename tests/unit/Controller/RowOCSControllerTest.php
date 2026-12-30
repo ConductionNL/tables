@@ -92,7 +92,7 @@ class RowOCSControllerTest extends TestCase {
 			$this->contactService,
 			$this->rowAuditService,
 			$this->calendarItemService,
-			new AggregateService($this->rowService, $this->createMock(ColumnService::class), new RowQueryResolver(), $this->createMock(\OCP\IUserManager::class)),
+			new AggregateService($this->rowService, $this->createMock(ColumnService::class), new RowQueryResolver(), $this->createMock(\OCP\IUserManager::class), $this->createMock(\OCA\Tables\Service\RelationService::class)),
 			$this->relationCellService,
 		);
 	}
@@ -325,7 +325,7 @@ class RowOCSControllerTest extends TestCase {
 		$response = $this->controller->aggregate('views', 5);
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 7, 'rows' => 7], $response->getData());
+		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 7, 'rows' => 7, 'format' => null], $response->getData());
 	}
 
 	public function testAggregateIsForbiddenWithoutReadAccess(): void {

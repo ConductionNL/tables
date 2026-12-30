@@ -44,6 +44,7 @@ class AggregateService {
 		private readonly ColumnService $columnService,
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly IUserManager $userManager,
+		private readonly RelationService $relationService,
 	) {
 	}
 
@@ -175,6 +176,13 @@ class AggregateService {
 			}
 			$ids = is_array($value) ? $value : [$value];
 			$labels = array_map(static fn (mixed $id): string => is_numeric($id) ? ($optionLabels[(int)$id] ?? (string)$id) : (is_scalar($id) ? (string)$id : ''), $ids);
+			return implode(', ', $labels);
+		}
+		if ($column->getType() === Column::TYPE_RELATION) {
+			// a relation cell holds the id of the row it points at; show that row's label
+			$targets = $this->relationService->getRelationData($column);
+			$ids = is_array($value) ? $value : [$value];
+			$labels = array_map(static fn (mixed $id): string => is_numeric($id) ? ($targets[(int)$id]['label'] ?? (string)$id) : (is_scalar($id) ? (string)$id : ''), $ids);
 			return implode(', ', $labels);
 		}
 		if ($column->getType() === Column::TYPE_USERGROUP && is_array($value)) {
