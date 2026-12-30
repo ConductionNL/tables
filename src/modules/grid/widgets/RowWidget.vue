@@ -117,15 +117,25 @@ export default {
 
 	&__list {
 		display: grid;
-		gap: calc(2 * var(--default-grid-baseline));
+		gap: var(--default-grid-baseline);
 		margin: 0;
 	}
 
+	// A label and its value share a line where the widget is wide enough, so its default height shows every value
+	&__item {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: calc(2 * var(--default-grid-baseline));
+	}
+
 	&__item dt {
+		flex: 0 0 10em;
 		color: var(--color-text-maxcontrast);
 	}
 
 	&__item dd {
+		flex: 1 1 12em;
+		min-width: 0;
 		margin: 0;
 		overflow-wrap: anywhere;
 	}
