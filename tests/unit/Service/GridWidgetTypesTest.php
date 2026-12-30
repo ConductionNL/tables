@@ -317,6 +317,19 @@ class GridWidgetTypesTest extends TestCase {
 		]);
 	}
 
+	public function testASettingErrorNamesTheWidgetByItsTitleOrType(): void {
+		$base = ['type' => 'map', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 12, 'gridHeight' => 8, 'source' => ['nodeRelId' => 7]];
+		try {
+			$this->types->readWidget(4, $base + ['title' => 'Locations']);
+			$this->fail('A map without columns was accepted');
+		} catch (BadRequestError $e) {
+			$this->assertSame('Widget 4 "Locations": Widget setting map.latitudeField is required.', $e->getMessage());
+		}
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget 2 "Map": Widget setting map.latitudeField is required.');
+		$this->types->readWidget(2, $base);
+	}
+
 	public function testTheStyleOfAWidgetIsReadAndKeptThroughItsCopies(): void {
 		$widget = $this->types->readWidget(0, ['type' => 'text', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'style' => ['background' => 'primary', 'border' => null]]);
 

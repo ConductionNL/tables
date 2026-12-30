@@ -1236,6 +1236,16 @@ class GridWidgetTypes {
 	}
 
 	/**
+	 * How an error names a widget: its position, and its title or else the title of its type.
+	 *
+	 * @param array<array-key, mixed> $widget
+	 */
+	private static function widgetName(int $index, array $widget, string $typeTitle): string {
+		$title = is_string($widget['title'] ?? null) ? TextHelper::trim($widget['title']) : '';
+		return 'Widget ' . $index . ' "' . ($title !== '' ? mb_substr($title, 0, TextHelper::TITLE_MAX_LENGTH) : $typeTitle) . '"';
+	}
+
+	/**
 	 * Reads one widget as the API and the import receive it, with every rule its type
 	 * sets. `source` is `{nodeRelId}` as given; whether that node belongs to the
 	 * application is for the caller to check.
@@ -1286,7 +1296,11 @@ class GridWidgetTypes {
 			throw new BadRequestError('The parentTab of widget ' . $index . ' must be the key of a tab.');
 		}
 		$position = $this->validatePosition($index, $widget);
-		$settings = $this->sanitizeSettings($type, $widget['settings'] ?? null);
+		try {
+			$settings = $this->sanitizeSettings($type, $widget['settings'] ?? null);
+		} catch (BadRequestError $e) {
+			throw new BadRequestError(self::widgetName($index, $widget, $typeSchema['title']) . ': ' . $e->getMessage(), $e->getCode(), $e);
+		}
 		try {
 			$style = WidgetStyle::createFromInputArray($widget['style'] ?? null);
 		} catch (\InvalidArgumentException $e) {
