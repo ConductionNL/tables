@@ -50,7 +50,21 @@ class ManifestControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame(9, $response->getData()['context']);
-		$this->assertSame(['schemas.Thing.properties.shape'], array_column($response->getData()['dropped'], 'path'));
+		$this->assertSame(['schemas.Thing.properties.shape', 'app.icon'], array_column($response->getData()['dropped'], 'path'));
+	}
+
+	public function testABuildiqPackageIsPreviewedAndImportedIntoAnApplicationBehindItsPermissionCheck(): void {
+		$package = ['source' => 'buildiq', 'app' => ['name' => 'Desk', 'icon' => 'folder'], 'schemas' => ['Thing' => ['properties' => ['name' => ['type' => 'string']]]]];
+		$isMapped = static fn (array $manifest): bool => $manifest['format'] === 'nextcloud-tables-application' && $manifest['tables'][0]['slug'] === 'thing';
+		$this->importService->expects($this->once())->method('preview')->with(7, $this->callback($isMapped), 'alice', false)->willReturn(['tables' => []]);
+		$this->importService->expects($this->once())->method('import')->with(7, $this->callback($isMapped), 'alice', false)->willReturn(['tables' => []]);
+
+		$this->assertSame(['tables' => [], 'dropped' => []], $this->controller('alice')->preview(7, $package, false, 'buildiq')->getData());
+		$this->assertSame(['tables' => [], 'dropped' => []], $this->controller('alice')->import(7, $package, false, 'buildiq')->getData());
+		foreach (['preview', 'import'] as $method) {
+			$attributes = (new \ReflectionMethod(ManifestController::class, $method))->getAttributes(RequirePermission::class);
+			$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+		}
 	}
 
 	public function testATablesManifestIsImportedUnchangedAndReportsNothingDropped(): void {

@@ -82,6 +82,7 @@ class ManifestController extends AOCSController {
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed> $manifest the manifest to import
 	 * @param bool $delete whether the import would delete what the manifest lacks
+	 * @param string $source `buildiq` for a buildiq application package, mapped first, empty for a Tables manifest
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -92,9 +93,10 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function preview(int $contextId, array $manifest, bool $delete = false): DataResponse {
+	public function preview(int $contextId, array $manifest, bool $delete = false, string $source = ''): DataResponse {
 		try {
-			return new DataResponse($this->importService->preview($contextId, $manifest, $this->userId, $delete));
+			['manifest' => $manifest, 'dropped' => $dropped] = $this->fromSource($manifest, $source);
+			return new DataResponse($this->importService->preview($contextId, $manifest, $this->userId, $delete) + $dropped);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -120,6 +122,7 @@ class ManifestController extends AOCSController {
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed> $manifest the manifest to import
 	 * @param bool $delete whether to delete what the manifest lacks
+	 * @param string $source `buildiq` for a buildiq application package, mapped first, empty for a Tables manifest
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -130,9 +133,10 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function import(int $contextId, array $manifest, bool $delete = false): DataResponse {
+	public function import(int $contextId, array $manifest, bool $delete = false, string $source = ''): DataResponse {
 		try {
-			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId, $delete));
+			['manifest' => $manifest, 'dropped' => $dropped] = $this->fromSource($manifest, $source);
+			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId, $delete) + $dropped);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
