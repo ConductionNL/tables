@@ -76,6 +76,60 @@ export function lockedRowMessage(lock) {
 		: t('tables', 'Locked by {user}. Your changes were not saved.', { user: lock.userId })
 }
 
+/** The largest page the api/2 rows listing answers */
+const ROWS_PAGE_LIMIT = 500
+
+/** Reads under way, by url, so callers that ask at the same time share one request */
+const readsInFlight = new Map()
+
+/**
+ * A GET request that callers asking for the same url while it runs share.
+ *
+ * @param {string} url The url
+ * @return {Promise<object>} The axios response
+ */
+function sharedRead(url) {
+	if (!readsInFlight.has(url)) {
+		readsInFlight.set(url, axios.get(url).finally(() => readsInFlight.delete(url)))
+	}
+	return readsInFlight.get(url)
+}
+
+/**
+ * Whether the table or view is federated, as far as the tables store knows it.
+ *
+ * @param {boolean} isView Whether the node is a view
+ * @param {number} id The id of the table or view
+ * @return {boolean} True for a federated node
+ */
+function isFederatedNode(isView, id) {
+	const tablesStore = useTablesStore()
+	const node = isView ? tablesStore.getView(id) : tablesStore.getTable(id)
+	return node?.isFederated === true
+}
+
+/**
+ * Every row of a table or view in the cells shape, read page by page through the api/2 rows listing.
+ *
+ * @param {boolean} isView Whether the node is a view
+ * @param {number} id The id of the table or view
+ * @return {Promise<Array<object>>} The rows
+ */
+async function readAllRows(isView, id) {
+	const url = generateOcsUrl('/apps/tables/api/2/' + (isView ? 'views' : 'tables') + '/' + id + '/rows')
+	const rows = []
+	let page = 1
+	let pages = 1
+	do {
+		const res = await sharedRead(url + '?page=' + page + '&limit=' + ROWS_PAGE_LIMIT)
+		const data = res.data.ocs.data
+		rows.push(...(data.results ?? []))
+		pages = data.pages ?? 0
+		page++
+	} while (page <= pages)
+	return rows
+}
+
 export const useDataStore = defineStore('data', {
 	state: () => ({
 		loading: {},
@@ -155,17 +209,21 @@ export const useDataStore = defineStore('data', {
 			this.loading[stateId] = true
 			let res = null
 
+			let data = null
 			try {
 				if (tableId && viewId) {
+					// All table columns with the settings of the view, for who manages it; api/2 has no such read
 					res = await axios.get(generateUrl('/apps/tables/api/1/tables/' + tableId + '/columns') + '?viewId=' + viewId)
-				} else if (tableId && !viewId) {
-					// Get all table columns without view. Table manage rights needed
-					res = await axios.get(generateUrl('/apps/tables/api/1/tables/' + tableId + '/columns'))
-				} else if (!tableId && viewId) {
-					// Get all view columns.
-					res = await axios.get(generateUrl('/apps/tables/api/1/views/' + viewId + '/columns'))
+					data = res.data
+				} else if (isFederatedNode(!tableId, viewId ?? tableId)) {
+					// api/2 does not serve federated tables and views
+					res = await axios.get(generateUrl(tableId ? '/apps/tables/api/1/tables/' + tableId + '/columns' : '/apps/tables/api/1/views/' + viewId + '/columns'))
+					data = res.data
+				} else if (tableId || viewId) {
+					res = await sharedRead(generateOcsUrl(tableId ? '/apps/tables/api/2/columns/table/' + tableId : '/apps/tables/api/2/columns/view/' + viewId))
+					data = res.data?.ocs?.data
 				}
-				if (!Array.isArray(res.data)) {
+				if (!Array.isArray(data)) {
 					const e = new Error('Expected array, but is not')
 					displayError(e, 'Format for loaded columns not valid.')
 					return []
@@ -175,7 +233,7 @@ export const useDataStore = defineStore('data', {
 				return []
 			}
 
-			const columns = res.data.map(col => parseCol(col))
+			const columns = data.map(col => parseCol(col))
 			this.loading[stateId] = false
 			return columns
 		},
@@ -639,18 +697,21 @@ export const useDataStore = defineStore('data', {
 			this.loading[stateId] = true
 			let res = null
 
+			let rows = null
 			try {
-				if (viewId) {
-					res = await axios.get(generateUrl('/apps/tables/row/view/' + viewId))
+				if (isFederatedNode(!!viewId, viewId ?? tableId)) {
+					// api/2 does not serve federated tables and views
+					res = await axios.get(generateUrl(viewId ? '/apps/tables/row/view/' + viewId : '/apps/tables/row/table/' + tableId))
+					rows = res.data
 				} else {
-					res = await axios.get(generateUrl('/apps/tables/row/table/' + tableId))
+					rows = await readAllRows(!!viewId, viewId ?? tableId)
 				}
 			} catch (e) {
 				displayError(e, t('tables', 'Could not load rows.'))
 				return false
 			}
 
-			this.rows[stateId] = res.data
+			this.rows[stateId] = rows
 			this.loading[stateId] = false
 			this.syncElementRowsCount({ isView: !!viewId, elementId: viewId ?? tableId })
 			return true

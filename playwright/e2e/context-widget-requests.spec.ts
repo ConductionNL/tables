@@ -86,6 +86,35 @@ test.describe('Widget requests', () => {
 	})
 })
 
+test.describe('Reads through api/2', () => {
+	test('The page and the table view read columns and rows through api/2 only, each once', async ({ userPage: { page, user } }) => {
+		const ids = await createApplication(page.request, user, 'api2')
+		await savePage(page.request, user, ids, () => [
+			{ type: 'data', title: 'First' },
+			{ type: 'data', title: 'Second' },
+			{ type: 'stat', title: 'Count', settings: { aggregate: 'count' } },
+		])
+		const reads = recordReads(page)
+		await page.goto(`/index.php/apps/tables/#/application/${ids.contextId}/page/${ids.pageId}`)
+		await expect(page.locator('[data-cy="statWidgetValue"]')).toHaveText('3', { timeout: 30000 })
+		await expect(page.locator('.data-widget').nth(1).getByText('Gamma')).toBeVisible({ timeout: 30000 })
+		await page.waitForTimeout(2000)
+
+		expect(reads.filter(read => !read.startsWith('/api/2/'))).toEqual([])
+		const pageColumns = reads.filter(read => read.includes('/columns'))
+		expect(pageColumns).toHaveLength(new Set(pageColumns).size)
+
+		reads.length = 0
+		await page.goto(`/index.php/apps/tables/#/table/${ids.tableId}`)
+		await expect(page.locator('.custom-table table').getByText('Gamma')).toBeVisible({ timeout: 30000 })
+		await page.waitForTimeout(2000)
+
+		expect(reads.filter(read => !read.startsWith('/api/2/'))).toEqual([])
+		expect(reads.filter(read => read.includes('/columns'))).toEqual([`/api/2/columns/table/${ids.tableId}`])
+		expect(reads.filter(read => /\/rows(\?|$)/.test(read))).toHaveLength(1)
+	})
+})
+
 test.describe('Rows changed through a widget', () => {
 	test('A row created or edited in a data widget shows in every widget on its table', async ({ userPage: { page, user } }) => {
 		const ids = await createApplication(page.request, user, 'refresh')
