@@ -100,7 +100,15 @@ function slicePath(start, end, share) {
 	return `M 0 0 L ${Math.cos(start)} ${Math.sin(start)} A 1 1 0 ${large} 1 ${Math.cos(end)} ${Math.sin(end)} Z`
 }
 
-const COLORS = ['var(--color-primary-element)', 'var(--color-success)', 'var(--color-warning)', 'var(--color-error)', 'var(--color-info)', 'var(--color-text-maxcontrast)']
+// The theme's colours for graphical elements, each at least 3:1 against the background
+const COLORS = [
+	'var(--color-primary-element)',
+	'var(--color-element-success, var(--color-success-text))',
+	'var(--color-element-warning, var(--color-warning-text))',
+	'var(--color-element-error, var(--color-error-text))',
+	'var(--color-element-info, var(--color-info-text))',
+	'var(--color-text-maxcontrast)',
+]
 
 /**
  * Plots a value per group of rows as bars, with a table of the values as its text
