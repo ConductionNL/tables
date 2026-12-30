@@ -26,6 +26,10 @@ class GroupHelper {
 		}
 	}
 
+	public function groupExists(string $groupId): bool {
+		return $this->groupManager->groupExists($groupId);
+	}
+
 	public function getUserIdsInGroup(string $groupId): array {
 		$users = [];
 		try {

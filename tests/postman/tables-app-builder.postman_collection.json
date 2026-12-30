@@ -261,7 +261,7 @@
 									"\t}",
 									"}",
 									"",
-									"known('new', 'a call without sign-in answers 401', () => pm.expect(pm.response.code).to.eql(401));"
+									"pm.test('a call without sign-in answers 401', () => pm.expect(pm.response.code).to.eql(401));"
 								]
 							}
 						}
@@ -290,6 +290,59 @@
 							"mode": "raw",
 							"raw": "{\n\t\"name\": \"Nobody\"\n}"
 						}
+					},
+					"protocolProfileBehavior": {
+						"disableCookies": true
+					}
+				},
+				{
+					"name": "Reading the applications needs a signed in user",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();",
+									"const res = json && json.ocs ? json.ocs.data : json;",
+									"const set = (key, value) => pm.collectionVariables.set(key, typeof value === 'string' ? value : JSON.stringify(value));",
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.status(code));",
+									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
+									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
+									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
+									"function known(story, name, fn) {",
+									"\tlet error = null;",
+									"\ttry { fn() } catch (e) { error = e }",
+									"\tif (error === null) {",
+									"\t\tpm.test(name, fn);",
+									"\t} else {",
+									"\t\tpm.test.skip('expected failure ' + story + ': ' + name + ' (' + String(error.message).slice(0, 160) + ')', fn);",
+									"\t}",
+									"}",
+									"",
+									"refused([401]);"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"auth": {
+							"type": "noauth"
+						},
+						"header": [
+							{
+								"key": "OCS-APIRequest",
+								"value": "true"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{baseUrl}}/ocs/v2.php/apps/tables/api/2/applications?format=json"
 					},
 					"protocolProfileBehavior": {
 						"disableCookies": true
@@ -1044,7 +1097,7 @@
 									"\t}",
 									"}",
 									"",
-									"known('#1363', 'deleting a column answers 200', () => pm.response.to.have.status(200));"
+									"pm.test('deleting a column answers 200', () => pm.response.to.have.status(200));"
 								]
 							}
 						}
@@ -1110,7 +1163,7 @@
 									"}",
 									"",
 									"status(200);",
-									"known('#1363', 'the removed column is no longer listed', () => pm.expect(res.map(c => c.id)).to.not.include(Number(pm.collectionVariables.get('noteColumnId'))));"
+									"pm.test('the removed column is no longer listed', () => pm.expect(res.map(c => c.id)).to.not.include(Number(pm.collectionVariables.get('noteColumnId'))));"
 								]
 							}
 						}
@@ -2482,7 +2535,7 @@
 									"\t}",
 									"}",
 									"",
-									"known('new', 'a share with an account that does not exist is refused', () => pm.expect([400, 404]).to.include(pm.response.code));"
+									"pm.test('a share with an account that does not exist is refused', () => pm.expect([400, 404]).to.include(pm.response.code));"
 								]
 							}
 						}

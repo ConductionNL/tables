@@ -74,7 +74,6 @@ for (const useCase of USE_CASES) {
 			})
 
 			test('is told on the form that it cannot be sent, before filling it in', async ({ browser, baseURL }) => {
-				test.fail(true, '#1375: the form is offered to a reader and only refused at Submit')
 				const page = await signIn(browser, baseURL, journey.reader, width)
 				await openApplication(page, journey.appId)
 				await openPage(page, useCase.formPage)

@@ -6,7 +6,7 @@
 
 Both use cases (the case management and asset management examples) and their journeys are walked twice: through `api/2` with Newman, and in the browser with Playwright. [COVERAGE.md](COVERAGE.md) lists every journey, its steps, and which Newman folder and Playwright spec cover it.
 
-A step that a known defect still breaks asserts the correct behaviour and is marked as an expected failure with the number of its defect story. It turns into an ordinary passing test once the fix lands. Steps marked `new` fail on a defect that has no story yet.
+A step that a known defect still breaks asserts the correct behaviour and is marked as an expected failure with the number of its defect story. It turns into an ordinary passing test once the fix lands.
 
 ## Newman (api/2)
 

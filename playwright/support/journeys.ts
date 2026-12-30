@@ -68,7 +68,7 @@ export const USE_CASES: UseCase[] = [
 		lookupDetailPage: 'Location',
 		relatedRowsTitle: 'Assets here',
 		listWidget: 'cardgrid',
-		known: { openFromList: '#1375' },
+		known: {},
 	},
 ]
 
