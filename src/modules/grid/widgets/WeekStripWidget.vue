@@ -133,8 +133,7 @@ export default {
 		// A removed column, a time-only column or one that is no longer a date leaves the widget empty
 		dateColumn() {
 			const column = this.columns.find(column => column.id === this.settings.dateColumn)
-			const subtype = column?.subtype ?? ''
-			return column?.type === ColumnTypes.Datetime && (subtype === '' || subtype === 'date') ? column : null
+			return [ColumnTypes.Datetime, ColumnTypes.DatetimeDate].includes(column?.type) ? column : null
 		},
 		titleColumn() {
 			const picked = this.columns.find(column => column.id === this.settings.titleColumn)

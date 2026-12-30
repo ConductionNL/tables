@@ -76,7 +76,7 @@ import { mapActions, mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetTarget } from './gridLayout.js'
-import { WIDGET_TYPE_DATA, WIDGET_TYPE_STAGES, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
+import { WIDGET_TYPE_DATA, WIDGET_TYPE_STAGES, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, WIDGET_TYPE_WEEK_STRIP, getWidgetComponent } from './widgetRegistry.js'
 
 /**
  * The card around one widget: its optional title, icon and description, its edit actions and the
@@ -173,12 +173,12 @@ export default {
 		widgetComponent() {
 			return getWidgetComponent(this.widget.type)
 		},
-		// A data widget shows a table or view of the application, the others their own settings
+		// A data, stages or week strip widget shows a table or view of the application, the others their own settings
 		componentProps() {
 			if (this.widget.type === WIDGET_TYPE_DATA) {
 				return { target: widgetTarget(this.widget, this.nodes), editable: this.editable, showTitle: !this.sourceTitle }
 			}
-			if (this.widget.type === WIDGET_TYPE_STAGES) {
+			if (this.widget.type === WIDGET_TYPE_STAGES || this.widget.type === WIDGET_TYPE_WEEK_STRIP) {
 				return { target: widgetTarget(this.widget, this.nodes), settings: this.widget.settings, editable: this.editable }
 			}
 			if (this.widget.type === WIDGET_TYPE_TABLES) {
