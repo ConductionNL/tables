@@ -119,7 +119,7 @@ import GridLevel from './GridLevel.vue'
 import AddWidget from '../modals/AddWidget.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
-import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
+import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, movedItem, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
 import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
 import { applyUserLayout, pageLayoutOf, userLayoutFrom, withPageLayout } from './userLayout.js'
 
@@ -157,6 +157,7 @@ export default {
 				editable: () => this.canChange,
 				hideable: () => !this.isEditing,
 				hide: this.hideForUser,
+				moveForUser: this.moveForUser,
 				changeLayout: this.onLayoutChange,
 				configure: this.configureWidget,
 				remove: this.removeWidget,
@@ -403,6 +404,22 @@ export default {
 			}
 		},
 		/**
+		 * Moves or resizes a widget of the page itself in this user's view only.
+		 *
+		 * @param {object} widget the widget to move
+		 * @param {object} change the step, as in moveWidget
+		 */
+		async moveForUser(widget, change) {
+			const builderLayout = levelLayout(this.storedGrid, null, null)
+			const { layout, hidden } = applyUserLayout(builderLayout, this.userLayout)
+			const moved = layout.map(item => item.widgetId === widget.key ? movedItem(item, change) : item)
+			try {
+				await this.saveUserLayout(userLayoutFrom(builderLayout, moved, hidden))
+			} catch (e) {
+				showError(t('tables', 'The widget could not be moved'))
+			}
+		},
+		/**
 		 * Returns the page to the builder's layout for this user.
 		 */
 		async resetUserLayout() {
@@ -502,19 +519,7 @@ export default {
 		moveWidget(widget, change) {
 			this.draftGrid = {
 				...this.draftGrid,
-				layout: this.draftGrid.layout.map(item => {
-					if (item.widgetId !== widget.key) {
-						return item
-					}
-					const gridWidth = Math.min(GRID_COLUMNS, Math.max(GRID_MIN_WIDTH, item.gridWidth + (change.gridWidth ?? 0)))
-					return {
-						...item,
-						gridWidth,
-						gridHeight: Math.max(1, item.gridHeight + (change.gridHeight ?? 0)),
-						gridX: Math.min(GRID_COLUMNS - gridWidth, Math.max(0, item.gridX + (change.gridX ?? 0))),
-						gridY: Math.max(0, item.gridY + (change.gridY ?? 0)),
-					}
-				}),
+				layout: this.draftGrid.layout.map(item => item.widgetId === widget.key ? movedItem(item, change) : item),
 			}
 		},
 		/**

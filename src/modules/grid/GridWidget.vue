@@ -43,12 +43,25 @@
 				</NcActionButton>
 			</NcActions>
 			<NcActions v-else-if="hideable"
+				ref="actions"
 				:aria-label="t('tables', 'Actions for {label}', { label })" :force-menu="true">
 				<NcActionButton :close-after-click="true" data-cy="gridWidgetHide" @click="$emit('hide', widget)">
 					<template #icon>
 						<EyeOffOutline :size="20" />
 					</template>
 					{{ t('tables', 'Hide for me') }}
+				</NcActionButton>
+				<NcActionSeparator v-if="arrangeable" />
+				<NcActionButton v-for="step in arrangeable ? layoutSteps : []"
+					:key="step.key"
+					:ref="'step' + step.key"
+					:disabled="step.disabled"
+					:data-cy="'widget' + step.key"
+					@click="move(step)">
+					<template #icon>
+						<component :is="step.icon" :size="20" />
+					</template>
+					{{ step.label }}
 				</NcActionButton>
 			</NcActions>
 		</header>

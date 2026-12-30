@@ -105,6 +105,16 @@ describe('GridWidget', () => {
 		cy.contains('Remove widget').should('not.exist')
 	})
 
+	it('offers the layout steps to a user outside edit mode', () => {
+		const widget = { key: 'w1', id: 1, type: 'header', title: 'Welcome', icon: null, description: '', settings: { heading: 'Projects' }, nodeRelId: null }
+		const layoutItem = { widgetId: 'w1', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 1 }
+		cy.mount(GridWidget, { props: { widget, nodes, editable: false, hideable: true, layoutItem } }).then(({ wrapper }) => cy.wrap(wrapper).as('wrapper'))
+
+		cy.get('[data-cy="gridWidget"] button[aria-label="Actions for Welcome"]').click()
+		cy.get('[data-cy="widgetMoveDown"]').click()
+		cy.get('@wrapper').should(wrapper => expect(wrapper.emitted('move')[0][1]).to.deep.equal({ gridY: 1 }))
+	})
+
 	it('shows no heading for a widget without a title, also in edit mode, where its menu floats', () => {
 		mountWidget({ key: 'w2', id: 2, type: 'text', title: '', settings: { text: 'First\n\nSecond' }, nodeRelId: null }, false)
 
