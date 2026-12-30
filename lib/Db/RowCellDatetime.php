@@ -7,8 +7,8 @@
 
 namespace OCA\Tables\Db;
 
-/** @template-extends RowCellSuper<RowCellDatetime> */
-class RowCellDatetime extends RowCellSuper {
+/** @template-extends PositionedRowCellSuper<RowCellDatetime> */
+class RowCellDatetime extends PositionedRowCellSuper {
 	protected ?string $value = null;
 
 	public function jsonSerialize(): array {
