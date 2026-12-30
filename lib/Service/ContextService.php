@@ -1720,7 +1720,7 @@ class ContextService {
 			}
 		}
 		foreach ($pages as $pageId => $page) {
-			$bound = $targets[$page['node_rel_id'] ?? null] ?? null;
+			$bound = isset($page['node_rel_id']) ? ($targets[$page['node_rel_id']] ?? null) : null;
 			if (($page['page_type'] ?? null) === Page::TYPE_DETAIL && $bound !== null && $bound['targetType'] === 'table') {
 				$pages[$pageId] += $bound;
 			}
