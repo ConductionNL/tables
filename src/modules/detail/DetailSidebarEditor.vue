@@ -8,7 +8,7 @@
 		data-cy="detailSidebarEditor"
 		@closing="$emit('close')">
 		<p>{{ t('tables', 'Choose which tabs the sidebar of this page shows, and in which order.') }}</p>
-		<ol class="sidebar-editor__tabs">
+		<ol class="sidebar-editor__tabs" @keydown.esc="closeFromSwitch">
 			<li v-for="(tab, index) in tabs" :key="tab.tab" class="sidebar-editor__tab">
 				<NcCheckboxRadioSwitch v-model="tab.visible" :data-cy="'sidebarTabVisible-' + tab.tab">
 					{{ tabName(tab.tab) }}
@@ -57,7 +57,7 @@ import { generateOcsUrl } from '@nextcloud/router'
 import ArrowDown from 'vue-material-design-icons/ArrowDown.vue'
 import ArrowUp from 'vue-material-design-icons/ArrowUp.vue'
 
-const DEFAULT_TABS = ['files', 'relations', 'activity']
+import { SIDEBAR_TABS } from './DetailRowSidebar.vue'
 
 /**
  * The dialog in which a manager of an application chooses the sidebar tabs of a detail
@@ -78,8 +78,9 @@ export default {
 	emits: ['close', 'saved'],
 
 	data() {
-		const listed = Array.isArray(this.sidebar) ? this.sidebar : []
-		const names = [...listed.map(tab => tab.tab), ...DEFAULT_TABS.filter(name => !listed.some(tab => tab.tab === name))]
+		// Only the tabs the detail page has; a stored setting may name others
+		const listed = (Array.isArray(this.sidebar) ? this.sidebar : []).filter(tab => SIDEBAR_TABS.includes(tab.tab))
+		const names = [...listed.map(tab => tab.tab), ...SIDEBAR_TABS.filter(name => !listed.some(tab => tab.tab === name))]
 		return {
 			saving: false,
 			tabs: names.map(name => {
@@ -102,7 +103,17 @@ export default {
 	methods: {
 		t,
 		tabName(name) {
-			return { files: t('tables', 'Files'), relations: t('tables', 'Related rows'), activity: t('tables', 'Activity') }[name] ?? name
+			return { relations: t('tables', 'Related rows'), activity: t('tables', 'Activity') }[name] ?? name
+		},
+		/**
+		 * The dialog's Escape key ignores key presses in an input, so a switch with focus closes it here.
+		 *
+		 * @param {KeyboardEvent} event the key that was pressed
+		 */
+		closeFromSwitch(event) {
+			if (event.target?.type === 'checkbox') {
+				this.$emit('close')
+			}
 		},
 		move(index, step) {
 			const tabs = [...this.tabs]
