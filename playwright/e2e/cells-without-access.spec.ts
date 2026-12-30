@@ -108,7 +108,7 @@ test.describe('A cell whose file or contact the reader may not see', () => {
 		expect(ownerRow.data.find(cell => cell.columnId === shared.documentId).value.name).toBe('private-scan.txt')
 	})
 
-	test('the application dialog warns that files in rows need their own share', async ({ browser, baseURL, userPage: { page, user: owner } }) => {
+	test('the application dialog warns that files in rows need their own share', async ({ baseURL, userPage: { page, user: owner } }) => {
 		const adminRequest = await apiRequest.newContext({ baseURL })
 		const reader = await createRandomUser(adminRequest)
 		await adminRequest.dispose()
