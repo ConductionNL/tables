@@ -102,7 +102,56 @@
             "settings": {
                 "usergroupSelectGroups": true
             }
+        },
+        {
+            "technicalName": "description",
+            "title": "Description",
+            "type": "text",
+            "subtype": "long",
+            "mandatory": false,
+            "description": "What happened, in the words of whoever reported it.",
+            "settings": {}
+        },
+        {
+            "technicalName": "reporter_email",
+            "title": "Reporter's email",
+            "type": "text",
+            "subtype": "line",
+            "mandatory": false,
+            "description": "Where to reach the person who reported the case.",
+            "settings": {}
         }
     ],
-    "views": []
+    "views": [
+        {
+            "technicalName": "my_department",
+            "title": "My department's cases",
+            "emoji": "🏢",
+            "description": "The cases of the departments you belong to.",
+            "columns": [
+                "title",
+                "case_type",
+                "handler",
+                "deadline",
+                "status",
+                "documents",
+                "department"
+            ],
+            "filter": [
+                [
+                    {
+                        "column": "department",
+                        "operator": "contains",
+                        "value": "@me"
+                    }
+                ]
+            ],
+            "sort": [
+                {
+                    "column": "deadline",
+                    "mode": "ASC"
+                }
+            ]
+        }
+    ]
 }

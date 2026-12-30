@@ -56,7 +56,8 @@
                     },
                     "settings": {
                         "titleField": "name",
-                        "subtitleField": "serial"
+                        "subtitleField": "serial",
+                        "imageField": "photo"
                     },
                     "source": {
                         "table": "assets"
