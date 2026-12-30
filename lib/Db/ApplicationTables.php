@@ -20,6 +20,7 @@ final class ApplicationTables {
 	public const NODE_RELATION = 'tables_applications_rel_application_node';
 	public const WIDGET = 'tables_applications_widget';
 	public const MENU_ITEM = 'tables_applications_menu_item';
+	public const SETTINGS = 'tables_applications_settings';
 
 	/**
 	 * Names these tables had before 3.0, keyed by the old name.
@@ -32,5 +33,12 @@ final class ApplicationTables {
 		'tables_contexts_rel_context_node' => self::NODE_RELATION,
 		'tables_contexts_widget' => self::WIDGET,
 		'tables_contexts_menu_item' => self::MENU_ITEM,
+	];
+
+	/**
+	 * The settings table, added after the rename above, by its old name.
+	 */
+	public const SETTINGS_RENAMED_FROM = [
+		'tables_context_settings' => self::SETTINGS,
 	];
 }
