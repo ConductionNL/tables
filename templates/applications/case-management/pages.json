@@ -25,13 +25,32 @@
                     "source": null
                 },
                 {
-                    "type": "data",
+                    "type": "stat",
                     "title": "Cases",
                     "icon": null,
                     "description": null,
                     "layout": {
                         "x": 0,
                         "y": 2,
+                        "width": 3,
+                        "height": 2
+                    },
+                    "settings": {
+                        "aggregate": "count",
+                        "field": ""
+                    },
+                    "source": {
+                        "table": "cases"
+                    }
+                },
+                {
+                    "type": "data",
+                    "title": "Cases",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 4,
                         "width": 12,
                         "height": 8
                     },

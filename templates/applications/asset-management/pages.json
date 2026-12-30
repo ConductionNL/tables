@@ -25,13 +25,32 @@
                     "source": null
                 },
                 {
+                    "type": "stat",
+                    "title": "Total value",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 2,
+                        "width": 3,
+                        "height": 2
+                    },
+                    "settings": {
+                        "aggregate": "sum",
+                        "field": "value"
+                    },
+                    "source": {
+                        "table": "assets"
+                    }
+                },
+                {
                     "type": "cardgrid",
                     "title": "Assets",
                     "icon": null,
                     "description": null,
                     "layout": {
                         "x": 0,
-                        "y": 2,
+                        "y": 4,
                         "width": 12,
                         "height": 8
                     },
