@@ -1286,7 +1286,7 @@ class ApplicationService {
 			if (count($widgets) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 				$this->logger->warning('Skipping ' . (count($widgets) - GridWidgetTypes::MAX_WIDGETS_PER_PAGE) . ' imported widgets: a page holds at most ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . '.');
 			}
-			$this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap, $tableIds, $viewIds);
+			$this->importWidgets($page->getId(), array_slice($widgets, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE), $nodeRelMap, $tableIds, $viewIds, $columnIds);
 		}
 
 		if ($startPageId === null) {
@@ -1605,13 +1605,19 @@ class ApplicationService {
 	 * @param array<array-key, ApplicationNodeRelation> $nodeRelMap new node relations by exported id
 	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
 	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
+	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
-	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap, array $tableIds = [], array $viewIds = []): void {
+	private function importWidgets(int $pageId, array $widgets, array $nodeRelMap, array $tableIds = [], array $viewIds = [], array $columnIds = []): void {
 		$inputs = [];
 		foreach ($widgets as $index => $widgetArr) {
 			try {
+				if (is_array($widgetArr)) {
+					$exportedSource = $widgetArr['source']['nodeRelId'] ?? null;
+					$importedSource = is_int($exportedSource) ? ($nodeRelMap[$exportedSource] ?? null)?->getId() : null;
+					$widgetArr = $this->gridWidgetTypes->withImportedFilter($widgetArr, $importedSource, $columnIds, fn (string $reason) => $this->logger->warning('Dropping the filter of imported widget ' . $index . ': ' . $reason));
+				}
 				$input = $this->gridWidgetTypes->readWidget($index, is_array($widgetArr) ? $this->importedLinks($this->prepareImportedWidget($widgetArr), $tableIds, $viewIds) : $widgetArr);
 			} catch (BadRequestError $e) {
 				$this->logger->warning('Skipping an imported widget: ' . $e->getMessage());

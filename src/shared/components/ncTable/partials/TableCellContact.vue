@@ -10,9 +10,12 @@
 				<AccountIcon :size="16" />
 				<span class="cell-contact__title">{{ item.displayName || t('tables', 'No name') }}</span>
 			</span>
-			<span v-else class="cell-contact__unavailable">
-				<AccountOffIcon :size="16" />
-				{{ t('tables', 'Unavailable') }}
+			<span v-else
+				class="cell-contact__unavailable"
+				data-cy="cellNoAccess"
+				:title="t('tables', 'You have no access to this contact in Contacts')">
+				<LockIcon :size="16" />
+				{{ t('tables', 'No access') }}
 			</span>
 		</template>
 	</div>
@@ -20,7 +23,7 @@
 
 <script>
 import AccountIcon from 'vue-material-design-icons/AccountOutline.vue'
-import AccountOffIcon from 'vue-material-design-icons/AccountOffOutline.vue'
+import LockIcon from 'vue-material-design-icons/LockOutline.vue'
 import { translate as t } from '@nextcloud/l10n'
 import { contactDetails, fetchContact } from '../../../utils/contacts.js'
 
@@ -29,7 +32,7 @@ export default {
 
 	components: {
 		AccountIcon,
-		AccountOffIcon,
+		LockIcon,
 	},
 
 	props: {

@@ -36,6 +36,18 @@ export default class TextContactColumn extends AbstractTextColumn {
 		return value ? String(value) : ''
 	}
 
+	/**
+	 * @param {object} valueObject the cell
+	 * @return {string} the displayName of the item, or its uid when it has none
+	 */
+	getDisplayString(valueObject) {
+		const value = valueObject?.value
+		if (value && typeof value === 'object') {
+			return String(value.displayName || value.uid || '')
+		}
+		return value ? String(value) : ''
+	}
+
 	isSearchStringFound(cell, searchString) {
 		return super.isSearchStringFound(this.getValueString(cell), cell, searchString)
 	}

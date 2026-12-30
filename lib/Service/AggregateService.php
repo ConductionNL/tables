@@ -54,13 +54,14 @@ class AggregateService {
 	/**
 	 * @param mixed $filter as the filter parameter of the rows listing
 	 * @param string|null $field technical name or column id, required for every aggregate but count
+	 * @param mixed $filterGroups as the filterGroups parameter of the rows listing
 	 * @return array{aggregate: string, field: ?string, value: int|float|null, rows: int, format: ?array{prefix: string, suffix: string, decimals: ?int}}
 	 * @throws BadRequestError
 	 * @throws InternalError
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 */
-	public function value(?int $tableId, ?int $viewId, mixed $filter, ?string $search, string $userId, string $aggregate, ?string $field): array {
+	public function value(?int $tableId, ?int $viewId, mixed $filter, ?string $search, string $userId, string $aggregate, ?string $field, mixed $filterGroups = null): array {
 		if (!in_array($aggregate, self::AGGREGATES, true)) {
 			throw new BadRequestError('aggregate must be one of: ' . implode(', ', self::AGGREGATES) . '.');
 		}
@@ -69,7 +70,7 @@ class AggregateService {
 			throw new BadRequestError('The ' . $aggregate . ' aggregate needs a field.');
 		}
 
-		$target = $this->aggregationService->resolveTarget($tableId, $viewId, $filter, $search, $userId);
+		$target = $this->aggregationService->resolveTarget($tableId, $viewId, $filter, $search, $userId, $filterGroups);
 		if ($aggregate === self::COUNT) {
 			$rows = $this->aggregationService->value($target, [])['rows'];
 			return ['aggregate' => $aggregate, 'field' => $field, 'value' => $rows, 'rows' => $rows, 'format' => null];
@@ -101,13 +102,14 @@ class AggregateService {
 	 *
 	 * @param mixed $filter as the filter parameter of the rows listing
 	 * @param list<string> $groupBy technical names, column ids or meta fields
+	 * @param mixed $filterGroups as the filterGroups parameter of the rows listing
 	 * @return array{aggregate: string, field: ?string, groupBy: list<string>, bucket: ?string, groups: list<array{keys: list<?string>, labels: list<?string>, value: int|float|null}>, rows: int}
 	 * @throws BadRequestError
 	 * @throws InternalError
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 */
-	public function grouped(?int $tableId, ?int $viewId, mixed $filter, ?string $search, string $userId, string $aggregate, ?string $field, array $groupBy, ?string $bucket): array {
+	public function grouped(?int $tableId, ?int $viewId, mixed $filter, ?string $search, string $userId, string $aggregate, ?string $field, array $groupBy, ?string $bucket, mixed $filterGroups = null): array {
 		if (!in_array($aggregate, self::AGGREGATES, true)) {
 			throw new BadRequestError('aggregate must be one of: ' . implode(', ', self::AGGREGATES) . '.');
 		}
@@ -123,7 +125,7 @@ class AggregateService {
 			throw new BadRequestError('bucket must be one of: ' . implode(', ', self::BUCKETS) . '.');
 		}
 
-		$target = $this->aggregationService->resolveTarget($tableId, $viewId, $filter, $search, $userId);
+		$target = $this->aggregationService->resolveTarget($tableId, $viewId, $filter, $search, $userId, $filterGroups);
 		$columns = array_values($target->columns);
 		$groupIds = array_map(fn (string $name): int => $this->rowQueryResolver->resolveField($name, $columns), $groupBy);
 		$measured = $field === null ? null : self::findColumn($target, $field);
@@ -144,7 +146,7 @@ class AggregateService {
 		}
 
 		try {
-			$query = RowListQuery::createFromRequest(null, null, null, null, $search, null, $filter);
+			$query = RowListQuery::createFromRequest(null, null, null, null, $search, null, $filter, null, $filterGroups);
 		} catch (\InvalidArgumentException $e) {
 			throw new BadRequestError($e->getMessage());
 		}
@@ -441,6 +443,6 @@ class AggregateService {
 	 * @param list<string> $fields
 	 */
 	private function page(RowListQuery $query, array $fields, int $limit, int $offset): RowListQuery {
-		return new RowListQuery($limit, $offset, [], $query->search, $fields, $query->filters);
+		return new RowListQuery($limit, $offset, [], $query->search, $fields, $query->filters, filterGroups: $query->filterGroups);
 	}
 }

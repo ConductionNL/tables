@@ -126,6 +126,23 @@ class WidgetMapper extends QBMapper {
 	}
 
 	/**
+	 * @param list<string> $types widget types
+	 * @return Widget[]
+	 * @throws Exception
+	 */
+	public function findByTypes(array $types): array {
+		if ($types === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->in('type', $qb->createNamedParameter($types, IQueryBuilder::PARAM_STR_ARRAY)))
+			->orderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * The widgets, of any application, whose groups may name a group. The JSON list is
 	 * matched as text, so callers check the decoded list.
 	 *

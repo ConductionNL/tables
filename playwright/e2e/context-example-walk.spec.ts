@@ -30,6 +30,13 @@ async function createExample(request: APIRequestContext, user: TestUser, slug: s
 	return { contextId: result.context, pages, tables: result.tables }
 }
 
+/**
+ * The case types table of the example, whose slug was written with a dash before.
+ */
+function caseTypesTable(example: Example): number {
+	return example.tables.case_types ?? example.tables['case-types']
+}
+
 async function columnsByTitle(request: APIRequestContext, user: TestUser, tableId: number): Promise<Record<string, { id: number, selectionDefault?: string }>> {
 	const columns = await (await ocsRequest(request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${tableId}/columns` })).json()
 	return Object.fromEntries(columns.map(column => [column.title, column]))
@@ -76,7 +83,7 @@ test.describe('An example application keeps the user inside the application', ()
 	test('A detail page shows the fields of its row and reads it from its own table only', async ({ userPage: { page, user } }) => {
 		const example = await createExample(page.request, user, 'case-management')
 		const cases = (await (await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${example.tables.cases}/rows` })).json())
-		const caseTypes = (await (await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${example.tables['case-types']}/rows` })).json())
+		const caseTypes = (await (await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${caseTypesTable(example)}/rows` })).json())
 		const rowReads: string[] = []
 		page.on('request', request => {
 			const match = request.url().match(/api\/2\/tables\/(\d+)\/rows\/(\d+)/)
@@ -92,12 +99,12 @@ test.describe('An example application keeps the user inside the application', ()
 
 		await page.goto(`/index.php/apps/tables/#/application/${example.contextId}/page/${example.pages.case_type}/row/${caseTypes[0].id}`)
 		await expect(page.locator('[data-cy="relatedRow"]').first()).toBeVisible({ timeout: 30000 })
-		expect(rowReads.filter(read => read !== `${example.tables.cases}:${cases[0].id}` && read !== `${example.tables['case-types']}:${caseTypes[0].id}`)).toEqual([])
+		expect(rowReads.filter(read => read !== `${example.tables.cases}:${cases[0].id}` && read !== `${caseTypesTable(example)}:${caseTypes[0].id}`)).toEqual([])
 	})
 
 	test('A related row opens on the detail page of its own table', async ({ userPage: { page, user } }) => {
 		const example = await createExample(page.request, user, 'case-management')
-		const caseTypes = (await (await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${example.tables['case-types']}/rows` })).json())
+		const caseTypes = (await (await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${caseTypesTable(example)}/rows` })).json())
 
 		await page.goto(`/index.php/apps/tables/#/application/${example.contextId}/page/${example.pages.case_type}/row/${caseTypes[0].id}`)
 		const related = page.locator('[data-cy="relatedRow"]').first()

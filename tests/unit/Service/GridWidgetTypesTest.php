@@ -557,7 +557,7 @@ class GridWidgetTypesTest extends TestCase {
 		foreach (GridWidgetTypes::AGGREGATE_TYPES as $type) {
 			$schema = $this->types->get($type);
 			$this->assertTrue($schema['hasSource'], $type);
-			$this->assertSame('filter', $schema['settings']['filter']['type'], $type);
+			$this->assertSame('filterGroups', $schema['settings']['filter']['type'], $type);
 		}
 		foreach ([GridWidgetTypes::TYPE_STAT, GridWidgetTypes::TYPE_DELTA, GridWidgetTypes::TYPE_GAUGE] as $type) {
 			$settings = $this->types->get($type)['settings'];
@@ -574,8 +574,8 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testAStatOverAColumnNeedsTheColumn(): void {
 		$this->assertSame(
-			['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']], 'pageFilter' => 'ignore'],
-			$this->types->sanitizeSettings('stat', ['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open', 'extra' => 1]]]),
+			['aggregate' => 'sum', 'field' => 'price', 'filter' => [[['columnId' => 4, 'operator' => 'is-equal', 'value' => 'open']]], 'pageFilter' => 'ignore'],
+			$this->types->sanitizeSettings('stat', ['aggregate' => 'sum', 'field' => 'price', 'filter' => [[['columnId' => 4, 'operator' => 'is-equal', 'value' => 'open']]]]),
 		);
 		$this->expectException(BadRequestError::class);
 		$this->types->sanitizeSettings('stat', ['aggregate' => 'sum']);
@@ -583,7 +583,7 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testAFilterNeedsAKnownOperator(): void {
 		$this->expectException(BadRequestError::class);
-		$this->types->sanitizeSettings('stat', ['filter' => [['field' => 'status', 'operator' => 'like', 'value' => 'open']]]);
+		$this->types->sanitizeSettings('stat', ['filter' => [[['columnId' => 4, 'operator' => 'like', 'value' => 'open']]]]);
 	}
 
 	public function testAFilterValueIsText(): void {
@@ -929,14 +929,42 @@ class GridWidgetTypesTest extends TestCase {
 	}
 
 	public function testNamedFieldsListsTheFieldsOfSettingsFiltersAndStats(): void {
-		$chart = $this->types->sanitizeSettings('chart', ['groupBy' => 'status', 'aggregate' => 'sum', 'field' => 'amount', 'filter' => [['field' => 'owner', 'operator' => 'is-equal', 'value' => 'x']]]);
-		$this->assertSame([['groupBy', 'status'], ['field', 'amount'], ['filter', 'owner']], $this->types->namedFields('chart', $chart));
+		$chart = $this->types->sanitizeSettings('chart', ['groupBy' => 'status', 'aggregate' => 'sum', 'field' => 'amount', 'filter' => [[['columnId' => 4, 'operator' => 'is-equal', 'value' => 'x']]]]);
+		$this->assertSame([['groupBy', 'status'], ['field', 'amount']], $this->types->namedFields('chart', $chart));
 
 		$block = $this->types->sanitizeSettings('statsblock', ['stats' => [['label' => 'All', 'aggregate' => 'count'], ['label' => 'Sum', 'aggregate' => 'sum', 'field' => 'amount']]]);
 		$this->assertSame([['stats', 'amount']], $this->types->namedFields('statsblock', $block));
 
 		$this->assertSame([], $this->types->namedFields('related', ['relationField' => 'case']));
 		$this->assertSame([], $this->types->namedFields('relatedrows', $this->types->sanitizeSettings('relatedrows', ['relationField' => 'case'])));
+	}
+
+	public function testAFlatFilterIsReadAsOneGroupAgainstTheColumnsOfTheSource(): void {
+		$status = new \OCA\Tables\Db\Column();
+		$status->setId(41);
+		$status->setTechnicalName('status');
+		$status->setType('text');
+		$status->setSubtype('line');
+		$converter = $this->createMock(\OCA\Tables\Service\WidgetFilterConverter::class);
+		$converter->method('columnsOf')->with(7)->willReturn([$status]);
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnArgument(0);
+		$types = new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class), $converter);
+
+		$input = $types->readWidget(0, ['type' => 'stat', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 3, 'gridHeight' => 2, 'source' => ['nodeRelId' => 7], 'settings' => ['filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']]]]);
+
+		$this->assertSame([[['columnId' => 41, 'operator' => 'is-equal', 'value' => 'open']]], $input->settings['filter']);
+	}
+
+	public function testAnImportedFilterGetsTheIdsOfTheImportedColumnsOrIsDropped(): void {
+		$widget = ['type' => 'chart', 'settings' => ['filter' => [[['columnId' => 5, 'operator' => 'is-equal', 'value' => 'x'], ['columnId' => -1, 'operator' => 'is-greater-than', 'value' => '2']]]]];
+
+		$this->assertSame([[['columnId' => 50, 'operator' => 'is-equal', 'value' => 'x'], ['columnId' => -1, 'operator' => 'is-greater-than', 'value' => '2']]], $this->types->withImportedFilter($widget, 3, [5 => 50])['settings']['filter']);
+		$reasons = [];
+		$this->assertArrayNotHasKey('filter', $this->types->withImportedFilter($widget, 3, [6 => 60], function (string $reason) use (&$reasons): void {
+			$reasons[] = $reason;
+		})['settings']);
+		$this->assertCount(1, $reasons);
 	}
 
 	public function testWidgetsThatShowAFileAreLeftOutAndTheirTabsRenumbered(): void {
