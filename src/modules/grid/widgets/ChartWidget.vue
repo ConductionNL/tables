@@ -78,7 +78,7 @@
 import { NcEmptyContent, NcLoadingIcon, NcRadioGroup, NcRadioGroupButton } from '@nextcloud/vue'
 import NcTable from '../../../shared/components/ncVue/NcTable.vue'
 import { translate as t } from '@nextcloud/l10n'
-import { fetchGrouped } from './aggregate.js'
+import { fetchGrouped, withPageFilter } from './aggregate.js'
 
 // Theme colours, so the bars follow light, dark and high contrast
 const SVG_WIDTH = 100
@@ -117,6 +117,9 @@ const COLORS = [
 export default {
 	name: 'ChartWidget',
 	components: { NcEmptyContent, NcLoadingIcon, NcRadioGroup, NcRadioGroupButton, NcTable },
+	inject: {
+		pageFilter: { default: null },
+	},
 	props: {
 		type: {
 			type: String,
@@ -133,6 +136,7 @@ export default {
 	},
 	data() {
 		return {
+			request: 0,
 			SVG_WIDTH,
 			SVG_HEIGHT,
 			loading: false,
@@ -142,6 +146,9 @@ export default {
 		}
 	},
 	computed: {
+		effectiveSettings() {
+			return withPageFilter(this.settings, this.pageFilter)
+		},
 		/**
 		 * How the values are drawn: bars (also stacked), a line through the groups in their
 		 * order, or a pie of the parts of the total. A stacked bar is always bars.
@@ -217,7 +224,7 @@ export default {
 	},
 	watch: {
 		target: 'load',
-		settings: { handler: 'load', deep: true },
+		effectiveSettings: { handler: 'load', deep: true },
 	},
 	mounted() {
 		this.load()
@@ -249,8 +256,14 @@ export default {
 			const bucket = this.settings.bucket && this.settings.bucket !== 'none' ? this.settings.bucket : null
 			this.loading = true
 			this.unavailable = false
+			const request = ++this.request
 			try {
-				this.groups = await fetchGrouped(this.target, this.settings, groupBy, bucket)
+				const groups = await fetchGrouped(this.target, this.effectiveSettings, groupBy, bucket)
+				// an answer to an earlier request, overtaken by a newer one, is dropped
+				if (request !== this.request) {
+					return
+				}
+				this.groups = groups
 			} catch (e) {
 				this.unavailable = true
 			} finally {

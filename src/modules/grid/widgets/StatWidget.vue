@@ -33,12 +33,15 @@
 <script>
 import { NcEmptyContent, NcLoadingIcon, NcProgressBar } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
-import { fetchAggregate, periodBounds } from './aggregate.js'
+import { fetchAggregate, periodBounds, withPageFilter } from './aggregate.js'
 import { formatStatValue } from './statFormat.js'
 
 export default {
 	name: 'StatWidget',
 	components: { NcEmptyContent, NcLoadingIcon, NcProgressBar },
+	inject: {
+		pageFilter: { default: null },
+	},
 	props: {
 		type: {
 			type: String,
@@ -55,6 +58,7 @@ export default {
 	},
 	data() {
 		return {
+			request: 0,
 			loading: false,
 			unavailable: false,
 			values: [],
@@ -63,6 +67,9 @@ export default {
 		}
 	},
 	computed: {
+		effectiveSettings() {
+			return withPageFilter(this.settings, this.pageFilter)
+		},
 		gaugePercent() {
 			const target = Number(this.settings.target)
 			return target > 0 ? Math.max(0, Math.min(100, Math.round(100 * (this.values[0] ?? 0) / target))) : 0
@@ -80,7 +87,7 @@ export default {
 	},
 	watch: {
 		target: 'load',
-		settings: { handler: 'load', deep: true },
+		effectiveSettings: { handler: 'load', deep: true },
 	},
 	mounted() {
 		this.load()
@@ -92,23 +99,23 @@ export default {
 		},
 		requests() {
 			if (this.type === 'statsblock') {
-				return (this.settings.stats ?? []).map(stat => fetchAggregate(this.target, { ...stat, filter: this.settings.filter }))
+				return (this.settings.stats ?? []).map(stat => fetchAggregate(this.target, { ...stat, filter: this.effectiveSettings.filter }))
 			}
 			if (this.type === 'delta') {
 				const bounds = periodBounds(this.settings.period)
 				const field = this.settings.dateField || 'createdAt'
 				return [
-					fetchAggregate(this.target, this.settings, [
+					fetchAggregate(this.target, this.effectiveSettings, [
 						{ field, operator: 'is-greater-than-or-equal', value: bounds.currentStart },
 						{ field, operator: 'is-lower-than', value: bounds.nextStart },
 					]),
-					fetchAggregate(this.target, this.settings, [
+					fetchAggregate(this.target, this.effectiveSettings, [
 						{ field, operator: 'is-greater-than-or-equal', value: bounds.previousStart },
 						{ field, operator: 'is-lower-than', value: bounds.currentStart },
 					]),
 				]
 			}
-			return [fetchAggregate(this.target, this.settings)]
+			return [fetchAggregate(this.target, this.effectiveSettings)]
 		},
 		async load() {
 			if (!this.target) {
@@ -117,8 +124,13 @@ export default {
 			}
 			this.loading = true
 			this.unavailable = false
+			const request = ++this.request
 			try {
 				const results = await Promise.all(this.requests())
+				// an answer to an earlier request, overtaken by a newer one, is dropped
+				if (request !== this.request) {
+					return
+				}
 				this.values = results.map(result => result.value)
 				this.formats = results.map(result => result.format)
 			} catch (e) {

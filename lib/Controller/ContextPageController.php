@@ -16,6 +16,7 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\GridWidgetTypes;
+use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -40,8 +41,61 @@ class ContextPageController extends AOCSController {
 		string $userId,
 		private readonly PageService $pageService,
 		private readonly GridWidgetTypes $gridWidgetTypes,
+		private readonly PageFilterService $pageFilterService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
+	}
+
+	/**
+	 * [api v2] Get the page filter the user picked on a page
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the page
+	 * @return DataResponse<Http::STATUS_OK, list<array{field: string, operator: string, value: string}>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 *
+	 * 200: Filter returned, an empty list when none is kept
+	 * 404: Not found, also when the user has no access to the application
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{pageId}/filter', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	public function showFilter(int $contextId, int $pageId): DataResponse {
+		try {
+			return new DataResponse($this->pageFilterService->get($contextId, $pageId, $this->userId));
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (\Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Keep the page filter the user picked on a page
+	 *
+	 * Kept for this user only, never in the page. An empty list forgets it.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the page
+	 * @param list<array{field: string, operator?: string, value: string}> $filters Field, operator and value of each filter, as for the rows listing
+	 * @return DataResponse<Http::STATUS_OK, list<array{field: string, operator: string, value: string}>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 *
+	 * 200: Filter kept
+	 * 400: Invalid filter
+	 * 404: Not found, also when the user has no access to the application
+	 */
+	#[NoAdminRequired]
+	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/filter', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	public function updateFilter(int $contextId, int $pageId, array $filters = []): DataResponse {
+		try {
+			return new DataResponse($this->pageFilterService->set($contextId, $pageId, $this->userId, $filters));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (\Exception $e) {
+			return $this->handleError($e);
+		}
 	}
 
 	/**

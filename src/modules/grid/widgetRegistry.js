@@ -9,6 +9,7 @@ import TablesWidget from './widgets/TablesWidget.vue'
 import TabsWidget from './widgets/TabsWidget.vue'
 import StatWidget from './widgets/StatWidget.vue'
 import ChartWidget from './widgets/ChartWidget.vue'
+import PageFilterWidget from './widgets/PageFilterWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -33,6 +34,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_TABS]: TabsWidget,
 	...Object.fromEntries(STAT_WIDGET_TYPES.map(type => [type, StatWidget])),
 	...Object.fromEntries(CHART_WIDGET_TYPES.map(type => [type, ChartWidget])),
+	pagefilter: PageFilterWidget,
 }
 
 /**
