@@ -14,6 +14,7 @@ use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCP\IL10N;
 use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class GridWidgetTypesTest extends TestCase {
@@ -76,9 +77,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidSettings
-	 */
+	#[DataProvider('invalidSettings')]
 	public function testSanitizeRejectsInvalidSettings(string $type, mixed $settings, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -105,9 +104,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidPositions
-	 */
+	#[DataProvider('invalidPositions')]
 	public function testAPositionOffTheGridIsRefused(array $widget, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Widget 3 ' . $message);
@@ -156,9 +153,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider unreadableWidgets
-	 */
+	#[DataProvider('unreadableWidgets')]
 	public function testAWidgetThatBreaksARuleIsRefused(mixed $widget, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -212,9 +207,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidTabs
-	 */
+	#[DataProvider('invalidTabs')]
 	public function testTabsThatBreakARuleAreRefused(mixed $tabs, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -256,9 +249,9 @@ class GridWidgetTypesTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider misplacedWidgets
 	 * @param list<WidgetInput> $widgets
 	 */
+	#[DataProvider('misplacedWidgets')]
 	public function testAWidgetThatSitsWhereItCannotIsRefused(array $widgets, int $index, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -288,5 +281,170 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Widget 1 names a tabs widget that is not in the list');
 		GridWidgetTypes::resolveParents([self::widget('tabs', null, null, 10), self::widget('text', null, 'a', null, 11)]);
+	}
+
+	public function testALinkKeepsAPageSlugATableIdOrAUrl(): void {
+		foreach ([['page', 'start'], ['table', '12'], ['view', '7'], ['url', 'https://example.org/a?b=c']] as [$kind, $target]) {
+			$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => $kind, 'target' => $target]]);
+			$this->assertSame(['kind' => $kind, 'target' => $target], $settings['link']);
+			$this->assertSame('secondary', $settings['variant']);
+		}
+	}
+
+	public function testABrokenLinkKeepsItsMarkAndAnEmptyRequiredLinkIsStillRefused(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'gone', 'broken' => true]]);
+		$this->assertSame(['kind' => 'page', 'target' => 'gone', 'broken' => true], $settings['link']);
+		$this->assertTrue(GridWidgetTypes::isBroken($settings['link']));
+
+		$this->assertSame(['kind' => 'page', 'target' => 'start'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'start', 'broken' => false]])['link']);
+
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => []]);
+	}
+
+	public function testMapLinksKeepsTheBrokenMarkOfAStoredLink(): void {
+		$this->assertSame(
+			[['kind' => 'page', 'target' => 'gone', 'broken' => true], ['kind' => 'table', 'target' => '3']],
+			GridWidgetTypes::linksOf(['items' => [
+				['label' => 'Gone', 'link' => ['kind' => 'page', 'target' => 'gone', 'broken' => true]],
+				['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => 3]],
+			]]),
+		);
+	}
+
+	/**
+	 * @dataProvider invalidLinks
+	 */
+	public function testALinkWithoutAValidTargetIsRefused(mixed $link): void {
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => $link]);
+	}
+
+	public static function invalidLinks(): array {
+		return [
+			'none' => [[]],
+			'unknown kind' => [['kind' => 'app', 'target' => 'files']],
+			'javascript url' => [['kind' => 'url', 'target' => 'javascript:alert(1)']],
+			'protocol-relative url' => [['kind' => 'url', 'target' => '//example.org']],
+			'table by name' => [['kind' => 'table', 'target' => 'Projects']],
+			'page with capitals' => [['kind' => 'page', 'target' => 'Start Page']],
+			'not an object' => ['https://example.org'],
+		];
+	}
+
+	public function testALinksWidgetKeepsEachItemWithItsLabelAndLink(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINKS, ['items' => [
+			['label' => ' Projects ', 'link' => ['kind' => 'table', 'target' => '12']],
+			['label' => 'Handbook', 'link' => ['kind' => 'url', 'target' => 'https://example.org/handbook']],
+		]]);
+		$this->assertSame('', $settings['heading']);
+		$this->assertSame([
+			['label' => 'Projects', 'link' => ['kind' => 'table', 'target' => '12']],
+			['label' => 'Handbook', 'link' => ['kind' => 'url', 'target' => 'https://example.org/handbook']],
+		], $settings['items']);
+	}
+
+	/**
+	 * @dataProvider invalidLinkItems
+	 */
+	public function testALinksWidgetWithABadItemIsRefused(mixed $items, string $message): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($message);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINKS, ['items' => $items]);
+	}
+
+	public static function invalidLinkItems(): array {
+		$item = ['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'start']];
+		return [
+			'no items' => [[], 'needs at least one link'],
+			'not a list' => [['a' => $item], 'must be a list of links'],
+			'too many' => [array_fill(0, GridWidgetTypes::MAX_LINK_ITEMS + 1, $item), 'holds at most'],
+			'item without label' => [[['link' => $item['link']]], 'links.items.0.label'],
+			'item without link' => [[['label' => 'Open']], 'links.items.0.link needs a target'],
+			'javascript url' => [[['label' => 'Open', 'link' => ['kind' => 'url', 'target' => 'javascript:alert(1)']]], 'no valid url target'],
+		];
+	}
+
+	public function testLinksOfReadsALinkSettingAndEveryLinkOfALinksSetting(): void {
+		$one = ['kind' => 'view', 'target' => '7'];
+		$two = ['kind' => 'page', 'target' => 'start'];
+		$this->assertSame([$one], GridWidgetTypes::linksOf(['label' => 'Open', 'link' => $one]));
+		$this->assertSame([$one, $two], GridWidgetTypes::linksOf(
+			['items' => [['label' => 'A', 'link' => $one], ['label' => 'B', 'link' => $two]]],
+		));
+		$this->assertSame([], GridWidgetTypes::linksOf(['text' => 'Hello', 'tabs' => [['key' => 'a', 'title' => 'A']]]));
+	}
+
+	public function testMapLinksEmptiesALinkSettingAndDropsAnEmptiedItem(): void {
+		$dropTables = static fn (array $link): array => $link['kind'] === 'table' ? [] : $link;
+		$this->assertSame(
+			['label' => 'Open', 'link' => []],
+			GridWidgetTypes::mapLinks(['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '3']], $dropTables),
+		);
+		$this->assertSame(
+			['heading' => 'Go', 'items' => [['label' => 'B', 'link' => ['kind' => 'view', 'target' => '4']]]],
+			GridWidgetTypes::mapLinks(['heading' => 'Go', 'items' => [
+				['label' => 'A', 'link' => ['kind' => 'table', 'target' => '3']],
+				['label' => 'B', 'link' => ['kind' => 'view', 'target' => '4']],
+			]], $dropTables),
+		);
+	}
+
+	public function testAQuickLinkKeepsItsIconAndAnEmptyIconIsAllowed(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_QUICKLINKS, ['items' => [
+			['label' => 'Requests', 'icon' => ' account ', 'link' => ['kind' => 'table', 'target' => '3']],
+			['label' => 'Help', 'link' => ['kind' => 'url', 'target' => 'https://example.org']],
+		]]);
+		$this->assertSame(['account', ''], array_column($settings['items'], 'icon'));
+	}
+
+	public function testAQuickLinkWithAnUnknownIconIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('quicklinks.items.0.icon must be the name of an icon');
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_QUICKLINKS, ['items' => [['label' => 'Go', 'icon' => '../etc', 'link' => ['kind' => 'page', 'target' => 'start']]]]);
+	}
+
+	public function testALinksWidgetItemHasNoIcon(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINKS, ['items' => [['label' => 'Go', 'icon' => 'table', 'link' => ['kind' => 'page', 'target' => 'start']]]]);
+		$this->assertSame([['label' => 'Go', 'link' => ['kind' => 'page', 'target' => 'start']]], $settings['items']);
+	}
+
+	public function testMapLinksKeepsTheOtherKeysOfAnItem(): void {
+		$this->assertSame(
+			['items' => [['label' => 'A', 'icon' => 'table', 'link' => ['kind' => 'table', 'target' => '8']]]],
+			GridWidgetTypes::mapLinks(['items' => [['label' => 'A', 'icon' => 'table', 'link' => ['kind' => 'table', 'target' => '3']]]], static fn (array $link): array => ['kind' => 'table', 'target' => '8']),
+		);
+	}
+
+	public function testATileKeepsItsTitleIconAndLink(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_TILE, ['heading' => 'Requests', 'icon' => ' account ', 'link' => ['kind' => 'view', 'target' => '4']]);
+		$this->assertSame(['heading' => 'Requests', 'text' => '', 'icon' => 'account', 'link' => ['kind' => 'view', 'target' => '4']], $settings);
+		$this->assertSame([['kind' => 'view', 'target' => '4']], GridWidgetTypes::linksOf($settings));
+	}
+
+	/**
+	 * @dataProvider invalidTiles
+	 */
+	public function testATileThatBreaksARuleIsRefused(array $settings, string $message): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($message);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_TILE, $settings);
+	}
+
+	public static function invalidTiles(): array {
+		$link = ['kind' => 'page', 'target' => 'start'];
+		return [
+			'no title' => [['link' => $link], 'tile.heading is required'],
+			'no link' => [['heading' => 'Go'], 'tile.link needs a target'],
+			'unknown icon' => [['heading' => 'Go', 'icon' => 'no-such-icon', 'link' => $link], 'tile.icon must be the name of an icon'],
+			'icon not text' => [['heading' => 'Go', 'icon' => 5, 'link' => $link], 'tile.icon must be the name of an icon'],
+		];
+	}
+
+	public function testAMenuWidgetShowsTheMenuAsAListUnlessItAsksForButtons(): void {
+		$this->assertSame(['layout' => 'list'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, []));
+		$this->assertSame(['layout' => 'buttons'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'buttons']));
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'mega']);
 	}
 }

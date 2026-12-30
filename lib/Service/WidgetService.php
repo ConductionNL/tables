@@ -27,7 +27,6 @@ use OCP\IDBConnection;
  * Callers check permissions; {@see self::insertAll()} and {@see self::syncPage()} run
  * in their own transaction.
  *
- * @psalm-import-type TablesWidgetSettingValue from Widget
  * @psalm-import-type TablesWidget from ResponseDefinitions
  */
 class WidgetService {
@@ -195,6 +194,33 @@ class WidgetService {
 	public function deleteSourcesByNodeRelIds(array $nodeRelIds): void {
 		$this->nodeRelMapper->lockByIds($nodeRelIds);
 		$this->widgetMapper->clearNodeRelIds($nodeRelIds);
+	}
+
+	/**
+	 * Marks every link on the given pages that points at the given target as broken, so
+	 * no widget opens a page, table or view that is gone from the application, and the
+	 * page can still be saved while its owner repairs the link.
+	 *
+	 * @param int[] $pageIds the pages of the application
+	 * @param 'page'|'table'|'view' $kind
+	 * @throws Exception
+	 */
+	public function removeLinksTo(array $pageIds, string $kind, string $target): void {
+		foreach ($this->widgetMapper->findByPageIds($pageIds, true) as $widget) {
+			$settings = $widget->getSettingsArray();
+			$hasRemoved = false;
+			$settings = GridWidgetTypes::mapLinks($settings, static function (array $link) use ($kind, $target, &$hasRemoved): array {
+				if ($link['kind'] !== $kind || $link['target'] !== $target || GridWidgetTypes::isBroken($link)) {
+					return $link;
+				}
+				$hasRemoved = true;
+				return GridWidgetTypes::broken($link);
+			});
+			if ($hasRemoved) {
+				$widget->setSettingsArray($settings);
+				$this->widgetMapper->update($widget);
+			}
+		}
 	}
 
 	/**

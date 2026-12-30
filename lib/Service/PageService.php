@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
@@ -296,7 +297,7 @@ class PageService {
 			throw new BadRequestError('The start page of an application cannot be deleted.');
 		}
 
-		$widgets = $this->atomic(function () use ($contextId, $pageId): array {
+		$widgets = $this->atomic(function () use ($contextId, $pageId, $page): array {
 			$this->lockApplication($contextId);
 			if (!$this->pageMapper->raiseVersion($pageId, null)) {
 				throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
@@ -306,6 +307,10 @@ class PageService {
 			$this->menuItemMapper->deleteByPageIds([$pageId]);
 			$this->pageContentMapper->deleteByPageId($pageId);
 			$this->pageMapper->deleteByPageId($pageId);
+			$slug = $page->getSlug();
+			if ($slug !== null) {
+				$this->widgetService->removeLinksTo($this->pageMapper->getPageIdsForContext($contextId), 'page', $slug);
+			}
 			return $widgets;
 		}, $this->dbc);
 
@@ -380,11 +385,66 @@ class PageService {
 			if ($input->nodeRelId !== null && !isset($nodes[$input->nodeRelId])) {
 				throw new BadRequestError('The source of widget ' . $index . ' must be {nodeRelId} of a table or view of this application.');
 			}
-			$inputs[] = $input;
+			$inputs[] = $input->withSettings($this->validateLinks($index, $input->settings, $contextId, $nodes));
 		}
 		$inputs = GridWidgetTypes::resolveParents($inputs);
 		GridWidgetTypes::validateParents($inputs);
 		return $inputs;
+	}
+
+	/**
+	 * Refuses a link whose page, table or view is not part of the application. A link
+	 * marked as broken is kept as it is, so a page whose link target was deleted can still
+	 * be saved; a broken link to a page that exists again is repaired.
+	 *
+	 * @param array<string, mixed> $settings
+	 * @param array<array-key, array<string, mixed>> $nodes
+	 * @return array<string, mixed> the settings, with repaired links
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function validateLinks(int $index, array $settings, int $contextId, array $nodes): array {
+		/** @var array<string, mixed> */
+		return GridWidgetTypes::mapLinks($settings, function (array $link) use ($index, $contextId, $nodes): array {
+			$isPart = match ($link['kind']) {
+				'page' => $this->hasPage($contextId, $link['target']),
+				'table' => $this->hasNode($nodes, Application::NODE_TYPE_TABLE, (int)$link['target']),
+				'view' => $this->hasNode($nodes, Application::NODE_TYPE_VIEW, (int)$link['target']),
+				default => true,
+			};
+			if (GridWidgetTypes::isBroken($link)) {
+				// ids of tables and views are per instance, so only a page slug is trusted again
+				return $isPart && $link['kind'] === 'page' ? ['kind' => $link['kind'], 'target' => $link['target']] : $link;
+			}
+			if (!$isPart) {
+				throw new BadRequestError('Widget ' . $index . ' links to a ' . $link['kind'] . ' that is not part of this application.');
+			}
+			return $link;
+		});
+	}
+
+	/**
+	 * @param array<array-key, array<string, mixed>> $nodes
+	 */
+	private function hasNode(array $nodes, int $nodeType, int $nodeId): bool {
+		foreach ($nodes as $node) {
+			if (($node['node_type'] ?? null) === $nodeType && ($node['node_id'] ?? null) === $nodeId) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @throws Exception
+	 */
+	private function hasPage(int $contextId, string $slug): bool {
+		try {
+			$this->pageMapper->findBySlug($contextId, $slug);
+			return true;
+		} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+			return false;
+		}
 	}
 
 	/**

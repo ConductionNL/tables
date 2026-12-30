@@ -15,6 +15,7 @@ use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\IL10N;
 use OCP\Security\ISecureRandom;
 
@@ -26,6 +27,8 @@ use OCP\Security\ISecureRandom;
  * @psalm-import-type TablesWidgetValue from ResponseDefinitions
  * @psalm-import-type TablesWidgetSettingSchema from ResponseDefinitions
  * @psalm-import-type TablesWidgetType from ResponseDefinitions
+ * @psalm-import-type TablesWidgetLink from ResponseDefinitions
+ * @psalm-import-type TablesWidgetLinkItem from ResponseDefinitions
  */
 class GridWidgetTypes {
 	public const TYPE_HEADER = 'header';
@@ -33,6 +36,18 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_LINK = 'link';
+	public const TYPE_LINKS = 'links';
+	public const TYPE_QUICKLINKS = 'quicklinks';
+	public const TYPE_TILE = 'tile';
+	public const TYPE_MENU = 'menu';
+	public const LINK_KINDS = ['page', 'table', 'view', 'url'];
+	public const LINK_HEIGHT = 1;
+	public const LINKS_HEIGHT = 4;
+	public const QUICKLINKS_HEIGHT = 2;
+	public const MAX_QUICKLINKS = 12;
+	public const TILE_HEIGHT = 3;
+	public const MAX_LINK_ITEMS = 50;
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -121,6 +136,69 @@ class GridWidgetTypes {
 					'tabs' => ['type' => 'tabs', 'title' => $this->l10n->t('Tabs'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_TABS],
 				],
 			],
+			self::TYPE_LINK => [
+				'type' => self::TYPE_LINK,
+				'title' => $this->l10n->t('Link'),
+				'defaultWidth' => 3,
+				'defaultHeight' => self::LINK_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'label' => ['type' => 'string', 'title' => $this->l10n->t('Label'), 'default' => '', 'required' => true],
+					'link' => ['type' => 'link', 'title' => $this->l10n->t('Opens'), 'default' => [], 'required' => true],
+					'variant' => ['type' => 'enum', 'title' => $this->l10n->t('Style'), 'default' => 'secondary', 'options' => [
+						['value' => 'primary', 'label' => $this->l10n->t('Primary')],
+						['value' => 'secondary', 'label' => $this->l10n->t('Secondary')],
+						['value' => 'tertiary', 'label' => $this->l10n->t('Tertiary')],
+					]],
+				],
+			],
+			self::TYPE_LINKS => [
+				'type' => self::TYPE_LINKS,
+				'title' => $this->l10n->t('Links'),
+				'defaultWidth' => 4,
+				'defaultHeight' => self::LINKS_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'heading' => ['type' => 'string', 'title' => $this->l10n->t('Heading'), 'default' => ''],
+					'items' => ['type' => 'links', 'title' => $this->l10n->t('Links'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_LINK_ITEMS],
+				],
+			],
+			self::TYPE_QUICKLINKS => [
+				'type' => self::TYPE_QUICKLINKS,
+				'title' => $this->l10n->t('Quick links'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => self::QUICKLINKS_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'items' => ['type' => 'links', 'title' => $this->l10n->t('Quick links'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_QUICKLINKS, 'withIcon' => true],
+				],
+			],
+			self::TYPE_TILE => [
+				'type' => self::TYPE_TILE,
+				'title' => $this->l10n->t('Tile'),
+				'defaultWidth' => 3,
+				'defaultHeight' => self::TILE_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'heading' => ['type' => 'string', 'title' => $this->l10n->t('Title'), 'default' => '', 'required' => true],
+					'text' => ['type' => 'string', 'title' => $this->l10n->t('Text'), 'default' => ''],
+					'icon' => ['type' => 'icon', 'title' => $this->l10n->t('Icon'), 'default' => '', 'hint' => $this->l10n->t('The name of an icon, for example account')],
+					'link' => ['type' => 'link', 'title' => $this->l10n->t('Opens'), 'default' => [], 'required' => true],
+				],
+			],
+			self::TYPE_MENU => [
+				'type' => self::TYPE_MENU,
+				'title' => $this->l10n->t('Menu'),
+				'defaultWidth' => 4,
+				'defaultHeight' => 6,
+				'hasSource' => false,
+				'settings' => [
+					'layout' => ['type' => 'enum', 'title' => $this->l10n->t('Layout'), 'default' => 'list', 'options' => [
+						['value' => 'list', 'label' => $this->l10n->t('List')],
+						['value' => 'buttons', 'label' => $this->l10n->t('Buttons')],
+					]],
+				],
+			],
 		];
 	}
 
@@ -196,7 +274,215 @@ class GridWidgetTypes {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
+			'link' => $this->sanitizeLink($label, $value, $property['required'] ?? false),
+			'icon' => $this->sanitizeIcon($label, $value),
+			'links' => $this->sanitizeLinkItems($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_LINK_ITEMS, $property['withIcon'] ?? false),
 		};
+	}
+
+	/**
+	 * The name of an icon, or empty for none.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeIcon(string $label, mixed $value): string {
+		$icon = is_string($value) ? TextHelper::trim($value) : $value;
+		if ($icon === null || $icon === '') {
+			return '';
+		}
+		if (!is_string($icon) || !IconHelper::isValid($icon)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be the name of an icon.');
+		}
+		return $icon;
+	}
+
+	/**
+	 * A list of link items, each a `label` and a `link` with the shape of a link setting,
+	 * and with `$hasIcon` an `icon`, the name of an icon, which may be empty.
+	 *
+	 * @return list<TablesWidgetLinkItem>
+	 * @throws BadRequestError
+	 */
+	private function sanitizeLinkItems(string $label, mixed $value, bool $isRequired, int $maxItems, bool $hasIcon): array {
+		$value ??= [];
+		if (!is_array($value) || !array_is_list($value)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be a list of links.');
+		}
+		if ($isRequired && $value === []) {
+			throw new BadRequestError('Widget setting ' . $label . ' needs at least one link.');
+		}
+		if (count($value) > $maxItems) {
+			throw new BadRequestError('Widget setting ' . $label . ' holds at most ' . $maxItems . ' links.');
+		}
+		$items = [];
+		foreach ($value as $position => $item) {
+			$itemLabel = $label . '.' . $position;
+			if (!is_array($item)) {
+				throw new BadRequestError('Widget setting ' . $itemLabel . ' must be {label, link}.');
+			}
+			$itemText = is_string($item['label'] ?? null) ? TextHelper::trim($item['label']) : '';
+			if ($itemText === '' || mb_strlen($itemText) > TextHelper::TITLE_MAX_LENGTH) {
+				throw new BadRequestError('Widget setting ' . $itemLabel . '.label needs a label of at most ' . TextHelper::TITLE_MAX_LENGTH . ' characters.');
+			}
+			$link = $item['link'] ?? null;
+			if ($link === null || $link === []) {
+				throw new BadRequestError('Widget setting ' . $itemLabel . '.link needs a target.');
+			}
+			$sanitized = ['label' => $itemText, 'link' => $this->sanitizeLinkTarget($itemLabel . '.link', $link)];
+			if ($hasIcon) {
+				$icon = is_string($item['icon'] ?? null) ? TextHelper::trim($item['icon']) : '';
+				if ($icon !== '' && !IconHelper::isValid($icon)) {
+					throw new BadRequestError('Widget setting ' . $itemLabel . '.icon must be the name of an icon.');
+				}
+				$sanitized['icon'] = $icon;
+			}
+			$items[] = $sanitized;
+		}
+		return $items;
+	}
+
+	/**
+	 * Every link in the settings of a widget: a setting that is a link, and the link of
+	 * every item of a setting that is a list of link items. The paths that check, rewrite
+	 * or hide links read them through here, so a new widget type that holds links in
+	 * either shape needs no change there.
+	 *
+	 * @param array<array-key, mixed> $settings
+	 * @return list<TablesWidgetLink>
+	 */
+	public static function linksOf(array $settings): array {
+		$links = [];
+		self::mapLinks($settings, static function (array $link) use (&$links): array {
+			$links[] = $link;
+			return $link;
+		});
+		return $links;
+	}
+
+	/**
+	 * The settings with every link replaced by what `$replace` returns for it. An empty
+	 * array empties a link setting and drops the item from a list of link items.
+	 *
+	 * @param array<array-key, mixed> $settings
+	 * @param callable(TablesWidgetLink): (TablesWidgetLink|array<empty, empty>) $replace
+	 * @return array<array-key, mixed>
+	 */
+	public static function mapLinks(array $settings, callable $replace): array {
+		foreach ($settings as $name => $value) {
+			if (self::isLink($value)) {
+				$settings[$name] = $replace(self::link($value));
+			} elseif (self::isLinkItemList($value)) {
+				$items = [];
+				foreach ($value as $item) {
+					$link = $replace(self::link($item['link']));
+					if ($link !== []) {
+						$items[] = array_replace($item, ['link' => $link]);
+					}
+				}
+				$settings[$name] = $items;
+			}
+		}
+		return $settings;
+	}
+
+	/**
+	 * @psalm-assert-if-true list<array{label: string, link: array{kind: 'page'|'table'|'view'|'url', target: string|int, broken?: mixed}}> $value
+	 */
+	private static function isLinkItemList(mixed $value): bool {
+		if (!is_array($value) || $value === [] || !array_is_list($value)) {
+			return false;
+		}
+		foreach ($value as $item) {
+			if (!is_array($item) || !is_string($item['label'] ?? null) || !self::isLink($item['link'] ?? null)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * A link setting as stored; settings written before targets were strings may hold an
+	 * integer id.
+	 *
+	 * @psalm-assert-if-true array{kind: 'page'|'table'|'view'|'url', target: string|int, broken?: mixed} $value
+	 */
+	private static function isLink(mixed $value): bool {
+		return is_array($value)
+			&& in_array($value['kind'] ?? null, self::LINK_KINDS, true)
+			&& (is_string($value['target'] ?? null) || is_int($value['target'] ?? null));
+	}
+
+	/**
+	 * @param array{kind: 'page'|'table'|'view'|'url', target: string|int, broken?: mixed} $value
+	 * @return TablesWidgetLink
+	 */
+	private static function link(array $value): array {
+		$link = ['kind' => $value['kind'], 'target' => (string)$value['target']];
+		return ($value['broken'] ?? false) === true ? self::broken($link) : $link;
+	}
+
+	/**
+	 * The link marked as broken: its page, table or view is gone. A broken link is kept,
+	 * so the widget stays valid and its owner sees what to repair, but it opens nothing
+	 * and a viewer who cannot manage the application does not get it.
+	 *
+	 * @param TablesWidgetLink $link
+	 * @return TablesWidgetLink
+	 */
+	public static function broken(array $link): array {
+		return ['kind' => $link['kind'], 'target' => $link['target'], 'broken' => true];
+	}
+
+	/**
+	 * @param TablesWidgetLink $link
+	 */
+	public static function isBroken(array $link): bool {
+		return ($link['broken'] ?? false) === true;
+	}
+
+	/**
+	 * A link target: a page of the application by its slug, a table or a view by its id,
+	 * or an http(s) URL. Whether the target belongs to the application, and whether a
+	 * viewer may open it, is checked when the page is saved and when it is shown.
+	 *
+	 * @return TablesWidgetLink|array<empty, empty>
+	 * @throws BadRequestError
+	 */
+	private function sanitizeLink(string $label, mixed $value, bool $isRequired): array {
+		if ($value === null || $value === []) {
+			if ($isRequired) {
+				throw new BadRequestError('Widget setting ' . $label . ' needs a target.');
+			}
+			return [];
+		}
+		return $this->sanitizeLinkTarget($label, $value);
+	}
+
+	/**
+	 * A link that is set: its kind and a target valid for that kind.
+	 *
+	 * @return TablesWidgetLink
+	 * @throws BadRequestError
+	 */
+	private function sanitizeLinkTarget(string $label, mixed $value): array {
+		$kind = is_array($value) ? ($value['kind'] ?? null) : null;
+		$target = is_array($value) ? ($value['target'] ?? null) : null;
+		if (!in_array($kind, self::LINK_KINDS, true) || !is_string($target) && !is_int($target)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be {kind, target} with kind one of: ' . implode(', ', self::LINK_KINDS) . '.');
+		}
+		$target = trim((string)$target);
+		$valid = match ($kind) {
+			'page' => TechnicalNameValidator::isValid($target),
+			'table', 'view' => preg_match('/^[1-9][0-9]{0,18}\z/', $target) === 1,
+			'url' => preg_match('#^https?://#i', $target) === 1 && filter_var($target, FILTER_VALIDATE_URL) !== false,
+		};
+		if (!$valid) {
+			throw new BadRequestError('Widget setting ' . $label . ' has no valid ' . $kind . ' target.');
+		}
+		if (($value['broken'] ?? false) === true) {
+			return self::broken(['kind' => $kind, 'target' => $target]);
+		}
+		return ['kind' => $kind, 'target' => $target];
 	}
 
 	/**

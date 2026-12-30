@@ -60,7 +60,12 @@ Have a good time and manage whatever you want.
 			<step>OCA\Tables\Migration\DbRowSleeveSequence</step>
 			<step>OCA\Tables\Migration\FixApplicationNodesWithoutPermissions</step>
 			<step>OCA\Tables\Migration\RemoveDeletedGroupsFromVisibility</step>
+			<step>OCA\Tables\Migration\EmptyLinksOutsideTheirApplication</step>
+			<step>OCA\Tables\Migration\SeedCoreFormats</step>
 		</post-migration>
+		<install>
+			<step>OCA\Tables\Migration\SeedCoreFormats</step>
+		</install>
 	</repair-steps>
 	<commands>
 		<command>OCA\Tables\Command\ListTables</command>

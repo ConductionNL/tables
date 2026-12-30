@@ -7,8 +7,8 @@
 
 namespace OCA\Tables\Db;
 
-/** @template-extends RowCellSuper<RowCellNumber> */
-class RowCellNumber extends RowCellSuper {
+/** @template-extends PositionedRowCellSuper<RowCellNumber> */
+class RowCellNumber extends PositionedRowCellSuper {
 	protected ?float $value = null;
 
 	public function jsonSerialize(): array {

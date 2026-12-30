@@ -17,7 +17,7 @@ use OCP\AppFramework\Db\Entity;
  * on the grid, its settings, stored as one JSON object, and for a data widget the node
  * relation of the table or view it shows.
  *
- * @psalm-type TablesWidgetSettingValue = string|list<array{key: string, title: string}>
+ * @psalm-import-type TablesWidgetValue from \OCA\Tables\ResponseDefinitions
  *
  * @method getPageId(): int
  * @method setPageId(int $value): void
@@ -79,7 +79,7 @@ class Widget extends Entity {
 	}
 
 	/**
-	 * @return array<string, TablesWidgetSettingValue>
+	 * @return array<string, TablesWidgetValue>
 	 */
 	public function getSettingsArray(): array {
 		$settings = $this->getSettings();
@@ -87,14 +87,14 @@ class Widget extends Entity {
 			return [];
 		}
 		$decoded = json_decode($settings, true);
-		/** @var array<string, TablesWidgetSettingValue> */
+		/** @var array<string, TablesWidgetValue> */
 		return is_array($decoded) ? $decoded : [];
 	}
 
 	/**
 	 * Stores the settings as one JSON object, `{}` when there are none.
 	 *
-	 * @param array<string, TablesWidgetSettingValue> $settings
+	 * @param array<string, TablesWidgetValue> $settings
 	 * @throws \JsonException
 	 */
 	public function setSettingsArray(array $settings): void {
@@ -105,7 +105,7 @@ class Widget extends Entity {
 	 * The settings for a response, ordered by name: an array, which OCS also renders as
 	 * XML, or an empty object when there are none, so JSON shows `{}` and not `[]`.
 	 *
-	 * @return array<string, TablesWidgetSettingValue>|\stdClass
+	 * @return array<string, TablesWidgetValue>|\stdClass
 	 */
 	public function getSettingsForResponse(): array|\stdClass {
 		$settings = $this->getSettingsArray();
