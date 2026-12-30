@@ -235,6 +235,16 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame('projects', $manifest['dependencies'][0]['slug']);
 	}
 
+	public function testColumnsAreExportedInTheOrderOfTheTable(): void {
+		$this->columns[100] = array_reverse($this->columns[100]);
+
+		$this->assertSame(['name', 'client', 'budget'], array_column($this->service->export(1, self::OWNER)['tables'][0]['columns'], 'technicalName'));
+
+		$this->tables[100]->setColumnOrder(json_encode([1002, 1000]));
+
+		$this->assertSame(['budget', 'name', 'client'], array_column($this->service->export(1, self::OWNER)['tables'][0]['columns'], 'technicalName'));
+	}
+
 	public function testSlugsAreUniqueAndStartWithALetter(): void {
 		$this->assertSame(
 			['a' => 'projects', 'b' => 'projects-2', 'c' => 'table-2026', 'd' => 'table', 'e' => 'cafe-creme'],

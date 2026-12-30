@@ -85,7 +85,7 @@ class ManifestService {
 		$columnsByTable = [];
 		$columnRefs = [];
 		foreach ($tables as $tableId => $table) {
-			$columns = $this->columnMapper->findAllByTable($tableId);
+			$columns = self::inTableOrder($this->columnMapper->findAllByTable($tableId), $table);
 			$names = self::uniqueSlugs(array_map(static fn (Column $column): string => self::givenName($column->getTechnicalName(), 'column_') ?? (string)$column->getTitle(), $columns), 'column', '_');
 			foreach ($columns as $index => $column) {
 				$columnRefs[$column->getId()] = ['table' => $tableSlugs[$tableId], 'column' => $names[$index]];
@@ -145,6 +145,21 @@ class ManifestService {
 			throw new InternalError('Exported manifest does not match its schema: ' . implode('; ', $errors));
 		}
 		return $manifest;
+	}
+
+	/**
+	 * The columns in the order the table shows them: the ones its column order lists
+	 * first, then the others in the order they were created.
+	 *
+	 * @param list<Column> $columns
+	 * @return list<Column>
+	 */
+	private static function inTableOrder(array $columns, Table $table): array {
+		$position = array_flip($table->getColumnOrderArray());
+		usort($columns, static fn (Column $a, Column $b): int
+			=> [isset($position[$a->getId()]) ? 0 : 1, $position[$a->getId()] ?? 0, $a->getId()]
+			<=> [isset($position[$b->getId()]) ? 0 : 1, $position[$b->getId()] ?? 0, $b->getId()]);
+		return $columns;
 	}
 
 	/**
