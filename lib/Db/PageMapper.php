@@ -232,6 +232,21 @@ class PageMapper extends QBMapper {
 	}
 
 	/**
+	 * The pages of an application that are limited to groups.
+	 *
+	 * @return list<Page>
+	 * @throws Exception
+	 */
+	public function findLimitedByContextId(int $contextId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNotNull('visible_groups'));
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * The stored groups of the pages of an application that are limited to groups.
 	 *
 	 * @return array<int, string> stored JSON list by page id

@@ -30,7 +30,7 @@ class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
 		parent::tearDown();
 	}
 
-	public function testLinksOutsideTheApplicationAreEmptiedAndTheRestIsKept(): void {
+	public function testLinksOutsideTheApplicationAreMarkedBrokenAndTheRestIsKept(): void {
 		$contextId = $this->insert('context', ['name' => 'Intake portal', 'slug' => 'intake_portal', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
 		$otherId = $this->insert('context', ['name' => 'Other', 'slug' => 'other', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
 		$this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 11, 'permissions' => 1, 'slug' => 'table_11']);
@@ -45,7 +45,7 @@ class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
 			$this->link($pageId, ['kind' => 'view', 'target' => '12']),
 			$this->link($pageId, ['kind' => 'url', 'target' => 'https://example.org']),
 		];
-		$emptied = [
+		$broken = [
 			$this->link($pageId, ['kind' => 'page', 'target' => 'elsewhere']),
 			$this->link($pageId, ['kind' => 'table', 'target' => 21]),
 			$this->link($pageId, ['kind' => 'view', 'target' => 11]),
@@ -60,20 +60,27 @@ class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
 		]);
 
 		$output = $this->createMock(IOutput::class);
-		$output->expects($this->once())->method('info')->with('4 widgets had a link outside their application emptied.');
+		$output->expects($this->once())->method('info')->with('4 widgets had a link outside their application marked as broken.');
 		$this->step->run($output);
 
-		$this->assertSame(['Ours'], array_column($this->settingsOf($list)['items'], 'label'), 'a links widget loses only the item outside');
+		$this->assertSame(
+			[['kind' => 'table', 'target' => '11'], ['kind' => 'table', 'target' => '21', 'broken' => true]],
+			array_column($this->settingsOf($list)['items'], 'link'),
+			'a links widget marks only the item outside',
+		);
 
 		foreach ($kept as $id) {
 			$this->assertNotSame([], $this->linkOf($id), 'widget ' . $id . ' keeps its link');
 		}
-		foreach ($emptied as $id) {
-			$this->assertSame([], $this->linkOf($id), 'widget ' . $id . ' has its link emptied');
+		foreach ($kept as $id) {
+			$this->assertArrayNotHasKey('broken', $this->linkOf($id), 'widget ' . $id . ' keeps its link whole');
+		}
+		foreach ($broken as $id) {
+			$this->assertTrue($this->linkOf($id)['broken'] ?? false, 'widget ' . $id . ' has its link marked as broken');
 		}
 
 		$again = $this->createMock(IOutput::class);
-		$again->expects($this->once())->method('info')->with('0 widgets had a link outside their application emptied.');
+		$again->expects($this->once())->method('info')->with('0 widgets had a link outside their application marked as broken.');
 		$this->step->run($again);
 	}
 

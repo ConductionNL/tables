@@ -1688,7 +1688,7 @@ class ApplicationService {
 	/**
 	 * A scheme widget whose links to a table or view name the one here with their
 	 * `targetUuid`. Ids are per instance, so a link without a uuid of a node of the
-	 * application after the import is emptied. A node whose id is not known yet, in a
+	 * application after the import is marked as broken. A node whose id is not known yet, in a
 	 * preview of an import that adds it, keeps the exported id, which is never written.
 	 *
 	 * @param array<string, ?int> $nodes the nodes of the application after the import, by `<type>:<uuid>`
@@ -1705,7 +1705,7 @@ class ApplicationService {
 			}
 			$key = ($link['kind'] === 'table' ? AppInfo::NODE_TYPE_TABLE : AppInfo::NODE_TYPE_VIEW) . ':' . ($uuids[$link['kind'] . ':' . $link['target']] ?? '');
 			if (!array_key_exists($key, $nodes)) {
-				return [];
+				return GridWidgetTypes::broken($link);
 			}
 			return $nodes[$key] === null ? $link : ['kind' => $link['kind'], 'target' => (string)$nodes[$key]];
 		});
@@ -1765,7 +1765,7 @@ class ApplicationService {
 	/**
 	 * An exported widget whose link settings to a table or view name the table or view it
 	 * was imported as. Ids are per instance, so a link to one that was not imported is
-	 * emptied rather than kept: kept, it could open an unrelated table of the importer.
+	 * marked as broken: it opens nothing, so it cannot open an unrelated table of the importer.
 	 *
 	 * @param array<array-key, mixed> $widgetArr
 	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
@@ -1783,8 +1783,8 @@ class ApplicationService {
 			$ids = $link['kind'] === 'table' ? $tableIds : $viewIds;
 			$newId = ctype_digit($link['target']) ? ($ids[(int)$link['target']] ?? null) : null;
 			if ($newId === null) {
-				$this->logger->warning('Emptying an imported link: its ' . $link['kind'] . ' was not imported.');
-				return [];
+				$this->logger->warning('Marking an imported link as broken: its ' . $link['kind'] . ' was not imported.');
+				return GridWidgetTypes::broken($link);
 			}
 			return ['kind' => $link['kind'], 'target' => (string)$newId];
 		});

@@ -538,6 +538,9 @@ class ContextPageController extends AOCSController {
 	 * @psalm-param TablesWidgetLink $link
 	 */
 	private function canOpen(array $link): bool {
+		if (GridWidgetTypes::isBroken($link)) {
+			return false;
+		}
 		if ($link['kind'] !== 'table' && $link['kind'] !== 'view') {
 			return true;
 		}

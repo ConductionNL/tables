@@ -993,7 +993,7 @@ final class ContextServiceTest extends TestCase {
 		self::assertNotContains('image', $types, 'the file id of another instance never reaches this one');
 	}
 
-	public function testAnImportedLinkLeadsToTheTableOrViewItWasImportedAsAndOneThatDidNotComeAlongIsSkipped(): void {
+	public function testAnImportedLinkLeadsToTheTableOrViewItWasImportedAsAndOneThatDidNotComeAlongIsKeptBroken(): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 8;
 			return $context;
@@ -1038,10 +1038,11 @@ final class ContextServiceTest extends TestCase {
 			[
 				['Tasks', ['kind' => 'table', 'target' => '77']],
 				['Open tasks', ['kind' => 'view', 'target' => '88']],
+				['Gone', ['kind' => 'table', 'target' => '6', 'broken' => true]],
 				['Site', ['kind' => 'url', 'target' => 'https://example.com']],
 			],
 			array_map(static fn (array $widget): array => [$widget[4]['label'], $widget[4]['link']], $inserted),
-			'the link to table 6, which was not imported, is skipped rather than kept on an id of this instance',
+			'the link to table 6, which was not imported, is kept but broken, so it opens no table of this instance',
 		);
 	}
 

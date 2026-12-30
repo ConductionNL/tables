@@ -66,7 +66,7 @@ class ContextPageControllerTest extends TestCase {
 	public static function viewers(): array {
 		return [
 			'a reader sees links to what they can read only' => [false, ['Tasks', 'Overview', 'Site', 'Note']],
-			'a manager sees every link, so a save keeps them' => [true, ['Tasks', 'Hidden', 'Overview', 'Site', 'Note']],
+			'a manager sees every link, broken ones too, so a save keeps them' => [true, ['Tasks', 'Hidden', 'Overview', 'Gone', 'Site', 'Note']],
 		];
 	}
 
@@ -80,6 +80,7 @@ class ContextPageControllerTest extends TestCase {
 			$link('Tasks', 'table', '5'),
 			$link('Hidden', 'view', '9'),
 			$link('Overview', 'page', 'overview'),
+			['type' => 'link', 'settings' => ['label' => 'Gone', 'link' => ['kind' => 'page', 'target' => 'deleted', 'broken' => true]]],
 			$link('Site', 'url', 'https://example.com'),
 			['type' => 'text', 'settings' => ['label' => 'Note', 'text' => 'Hi']],
 		]];
