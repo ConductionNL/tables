@@ -35,6 +35,7 @@ class GridWidgetTypes {
 	public const TYPE_TABS = 'tabs';
 	public const TYPE_STAGES = 'stages';
 	public const TYPE_WEEK_STRIP = 'weekStrip';
+	public const TYPE_TIMELINE = 'timeline';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -42,6 +43,7 @@ class GridWidgetTypes {
 	public const TABLES_HEIGHT = 8;
 	public const STAGES_HEIGHT = 2;
 	public const WEEK_STRIP_HEIGHT = 4;
+	public const TIMELINE_HEIGHT = 4;
 	public const GRID_MAX_HEIGHT = 100;
 	public const GRID_MAX_Y = 10000;
 	public const MAX_WIDGETS_PER_PAGE = 100;
@@ -153,6 +155,18 @@ class GridWidgetTypes {
 						['value' => '5', 'label' => $this->l10n->t('Monday to Friday')],
 						['value' => '7', 'label' => $this->l10n->t('The whole week')],
 					]],
+				],
+			],
+			self::TYPE_TIMELINE => [
+				'type' => self::TYPE_TIMELINE,
+				'title' => $this->l10n->t('Timeline'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => self::TIMELINE_HEIGHT,
+				'hasSource' => true,
+				'settings' => [
+					'startColumn' => ['type' => 'column', 'title' => $this->l10n->t('Start column'), 'default' => null, 'required' => true, 'columnType' => 'datetime', 'columnSubtypes' => ['', 'date']],
+					'endColumn' => ['type' => 'column', 'title' => $this->l10n->t('End column'), 'default' => null, 'hint' => $this->l10n->t('Leave empty to show each row on its start day only'), 'columnType' => 'datetime', 'columnSubtypes' => ['', 'date']],
+					'titleColumn' => ['type' => 'column', 'title' => $this->l10n->t('Title column'), 'default' => null, 'hint' => $this->l10n->t('Leave empty to show the first column')],
 				],
 			],
 		];

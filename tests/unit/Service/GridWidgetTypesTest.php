@@ -63,6 +63,21 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['dateColumn' => 3, 'titleColumn' => 1, 'days' => '7'], $this->types->sanitizeSettings('weekStrip', ['dateColumn' => 3, 'titleColumn' => 1, 'days' => '7']));
 	}
 
+	public function testTheTimelineNamesAStartColumnAndOptionallyAnEndAndATitleColumn(): void {
+		$type = $this->types->get('timeline');
+		$this->assertTrue($type['hasSource']);
+		$this->assertSame('datetime', $type['settings']['startColumn']['columnType']);
+		$this->assertSame('datetime', $type['settings']['endColumn']['columnType']);
+		$this->assertSame(['startColumn' => 4, 'endColumn' => null, 'titleColumn' => null], $this->types->sanitizeSettings('timeline', ['startColumn' => 4]));
+		$this->assertSame(['startColumn' => 4, 'endColumn' => 5, 'titleColumn' => 1], $this->types->sanitizeSettings('timeline', ['startColumn' => 4, 'endColumn' => 5, 'titleColumn' => 1]));
+	}
+
+	public function testTheTimelineNeedsItsStartColumn(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget setting timeline.startColumn is required.');
+		$this->types->sanitizeSettings('timeline', ['endColumn' => 5]);
+	}
+
 	public function testTheWeekStripNeedsItsDateColumn(): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Widget setting weekStrip.dateColumn is required.');
