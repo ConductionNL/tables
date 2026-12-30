@@ -35,7 +35,7 @@ async function createTwoStepForm(request: APIRequestContext, user: TestUser): Pr
 		url: `${API}/contexts/${contextId}/form-pages?format=json`,
 		data: {
 			title: 'Request access',
-			nodeRelId: nodes[0].id,
+			nodeRelId: (Object.values(nodes) as Array<{ id: number }>)[0].id,
 			form: {
 				steps: [{ title: 'About you', columns: [name, email] }, { title: 'Your request', columns: [reason] }],
 				confirmation: 'Thanks, we got your request.',

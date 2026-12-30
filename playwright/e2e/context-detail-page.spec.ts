@@ -33,7 +33,7 @@ async function createApplication(request: APIRequestContext, user: TestUser, nam
 		data: { name, iconName: 'equalizer', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
 	})
 	const context = (await res.json()).ocs.data
-	return { contextId: context.id, nodeRelId: context.nodes[0].id }
+	return { contextId: context.id, nodeRelId: (Object.values(context.nodes) as Array<{ id: number }>)[0].id }
 }
 
 async function openApplication(page: Page, contextId: number, path = '') {
