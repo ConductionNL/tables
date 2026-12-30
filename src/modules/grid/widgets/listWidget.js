@@ -8,6 +8,7 @@ import { emit } from '@nextcloud/event-bus'
 import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 import { useTablesStore } from '../../../store/store.js'
 import { parseCol } from '../../../shared/components/ncTable/mixins/columnParser.js'
+import { defaultColumns, defaultTitleColumn } from './titleColumn.js'
 
 /**
  * @param {{type: string, id: number}} target the table or view
@@ -21,7 +22,8 @@ export async function fetchColumns(target) {
 
 /**
  * The columns a list widget shows: those named in its settings, in that order, or the first
- * few when it names none. A name the viewer cannot read is left out.
+ * few when it names none, led by the column that names a row. A name the viewer cannot read
+ * is left out.
  *
  * @param {Array} columns the columns of the source
  * @param {string} names technical names or column ids, separated by commas
@@ -31,7 +33,7 @@ export async function fetchColumns(target) {
 export function chosenColumns(columns, names, fallback) {
 	const wanted = String(names ?? '').split(',').map(name => name.trim()).filter(Boolean)
 	if (wanted.length === 0) {
-		return columns.slice(0, fallback)
+		return defaultColumns(columns, fallback)
 	}
 	return wanted
 		.map(name => columns.find(column => column.technicalName === name || String(column.id) === name))
@@ -139,7 +141,7 @@ function filePreviewUrl(fileId) {
 
 /**
  * The title, subtitle and image of a card for a row, from the columns its settings name. The
- * title falls back to the first column. The image is the address in a link column, kept only
+ * title falls back to the column that names a row, see defaultTitleColumn. The image is the address in a link column, kept only
  * when it is an http(s) or a relative address, or the preview of the file in a file column.
  *
  * @param {object} row a row of the listing
@@ -149,7 +151,7 @@ function filePreviewUrl(fileId) {
  */
 export function cardOf(row, columns, settings) {
 	const named = name => chosenColumns(columns, name, 0)[0] ?? null
-	const titleColumn = named(settings.titleField) ?? columns[0] ?? null
+	const titleColumn = named(settings.titleField) ?? defaultTitleColumn(columns)
 	const subtitleColumn = named(settings.subtitleField)
 	const imageColumn = named(settings.imageField)
 	const image = imageColumn ? cellText(row, imageColumn) : ''
