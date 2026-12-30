@@ -11,11 +11,11 @@ namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\Api\V1Api;
 use OCA\Tables\Controller\Api1Controller;
+use OCA\Tables\Db\RowLock;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Errors\RowLockedError;
-use OCA\Tables\Db\RowLock;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\ImportService;

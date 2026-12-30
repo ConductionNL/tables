@@ -10,8 +10,8 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application as AppInfo;
-use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\NotFoundError;

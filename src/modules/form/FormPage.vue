@@ -82,6 +82,17 @@ import permissionsMixin from '../../shared/components/ncTable/mixins/permissions
 import { NODE_TYPE_TABLE } from '../../shared/constants.ts'
 import { missingColumnDefaults } from '../../shared/utils/columnDefaults.js'
 
+/**
+ * @param {number|string|null|undefined} value the value of a number field
+ * @return {boolean} whether it is empty or a finite number
+ */
+function isNumberOrEmpty(value) {
+	if (value === null || value === undefined || value === '') {
+		return true
+	}
+	return typeof value === 'number' ? Number.isFinite(value) : (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))
+}
+
 export default {
 	name: 'FormPage',
 	components: {
@@ -186,6 +197,9 @@ export default {
 			if (this.isMandatory(column) && !this.isValueValidForColumn(this.row[column.id], column)) {
 				return t('tables', '"{columnTitle}" should not be empty', { columnTitle: column.title })
 			}
+			if (column.type === 'number' && !isNumberOrEmpty(this.row[column.id])) {
+				return t('tables', '"{columnTitle}" needs a number', { columnTitle: column.title })
+			}
 			if (column.type === 'text-link' && this.row[column.id] && !this.isValidUrlProtocol(this.row[column.id])) {
 				return t('tables', 'This link uses a protocol that is not allowed')
 			}
@@ -262,7 +276,9 @@ export default {
 				const response = await axios.post(generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows', { tableId: this.tableId }), { data })
 				created = response.data.ocs.data
 			} catch (e) {
-				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'The form could not be submitted'))
+				showError(e.response?.status === 429
+					? t('tables', 'Too many submissions in a short time. Please try again later.')
+					: (e.response?.data?.ocs?.data?.message ?? t('tables', 'The form could not be submitted')))
 				return
 			} finally {
 				this.sending = false

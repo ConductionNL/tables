@@ -61,8 +61,18 @@ class ApplicationSetting extends Entity implements \JsonSerializable {
 	public function jsonSerialize(): array {
 		return [
 			'contextId' => $this->getContextId(),
-			'schema' => $this->getSchemaArray(),
-			'values' => $this->getValuesArray(),
+			'schema' => self::asObject($this->getSchemaArray()),
+			'values' => self::asObject($this->getValuesArray()),
 		];
+	}
+
+	/**
+	 * An empty map, which JSON would give as an empty list, as an empty object.
+	 *
+	 * @param array<string, mixed> $map
+	 * @return array<string, mixed>|\stdClass
+	 */
+	public static function asObject(array $map): array|\stdClass {
+		return $map === [] ? new \stdClass() : $map;
 	}
 }

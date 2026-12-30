@@ -9,10 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Migration;
 
-use OCA\Tables\Db\ApplicationTables;
-use OCA\Tables\Migration\Version3000Date20261218000000;
 use Doctrine\DBAL\Schema\Schema;
 use OC\DB\SchemaWrapper;
+use OCA\Tables\Db\ApplicationTables;
+use OCA\Tables\Migration\Version3000Date20261218000000;
 use OCP\DB\ISchemaWrapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IConfig;

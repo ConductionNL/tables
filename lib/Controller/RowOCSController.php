@@ -307,15 +307,10 @@ class RowOCSController extends AOCSController {
 			if ($this->isFederated($tableId, $viewId)) {
 				throw new BadRequestError('Aggregating rows is not supported for federated tables and views yet.');
 			}
-			try {
-				$query = RowListQuery::createFromRequest(null, null, null, null, $search, null, $filter, null, $filterGroups);
-			} catch (\InvalidArgumentException $e) {
-				throw new BadRequestError($e->getMessage());
-			}
 			if ($groupBy !== null) {
-				return new DataResponse($this->aggregateService->grouped($query, $tableId, $viewId, $this->userId, $aggregate, $field, explode(',', $groupBy), $bucket));
+				return new DataResponse($this->aggregateService->grouped($tableId, $viewId, $filter, $search, $this->userId, $aggregate, $field, explode(',', $groupBy), $bucket, $filterGroups));
 			}
-			return new DataResponse($this->aggregateService->value($query, $tableId, $viewId, $this->userId, $aggregate, $field));
+			return new DataResponse($this->aggregateService->value($tableId, $viewId, $filter, $search, $this->userId, $aggregate, $field, $filterGroups));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -633,6 +628,7 @@ class RowOCSController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextSlug}/{nodeSlug}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN])]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextSlug}/{nodeSlug}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN], postfix: 'application')]
 	public function indexContextRows(string $contextSlug, string $nodeSlug, ?int $limit = null, ?int $offset = null): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_READ);
@@ -674,6 +670,7 @@ class RowOCSController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'], postfix: 'application')]
 	public function showContextRow(string $contextSlug, string $nodeSlug, int $rowId): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_READ);
@@ -711,6 +708,7 @@ class RowOCSController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextSlug}/{nodeSlug}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN])]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextSlug}/{nodeSlug}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN], postfix: 'application')]
 	public function createContextRow(string $contextSlug, string $nodeSlug, mixed $data): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_CREATE);
@@ -744,6 +742,7 @@ class RowOCSController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'], postfix: 'application')]
 	public function updateContextRow(string $contextSlug, string $nodeSlug, int $rowId, mixed $data): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_UPDATE);
@@ -778,6 +777,7 @@ class RowOCSController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'])]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/applications/{contextSlug}/{nodeSlug}/{rowId}', requirements: ['contextSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'nodeSlug' => TechnicalNameValidator::ROUTE_PATTERN, 'rowId' => '(\d+)'], postfix: 'application')]
 	public function deleteContextRow(string $contextSlug, string $nodeSlug, int $rowId): DataResponse {
 		try {
 			[$nodeType, $nodeId] = $this->resolveContextNode($contextSlug, $nodeSlug, Application::PERMISSION_DELETE);

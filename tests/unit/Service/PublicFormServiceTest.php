@@ -74,6 +74,30 @@ class PublicFormServiceTest extends TestCase {
 		$this->assertSame([7, null, [['columnId' => 5, 'value' => 'Ann'], ['columnId' => 9, 'value' => 'Question']]], $created);
 	}
 
+	public function testTextInANumberFieldIsRefused(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->pageService->method('assertTableNodeOfApplication')->willReturn(7);
+		$amount = $this->column(9, Column::TYPE_NUMBER, '');
+		$amount->setTitle('Amount');
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line'), $amount]);
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('"Amount" needs a number');
+		$this->service->submit($this->share('page', true), ['5' => 'Ann', '9' => 'twelve']);
+	}
+
+	public function testANumberOrAnEmptyNumberFieldIsTaken(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->pageService->method('assertTableNodeOfApplication')->willReturn(7);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_NUMBER, ''), $this->column(9, Column::TYPE_NUMBER, '')]);
+		$this->rowService->expects($this->once())->method('create')->willReturn(new Row2());
+
+		$this->service->submit($this->share('page', true), ['5' => '12.5', '9' => '']);
+	}
+
 	public function testAColumnTheFormDoesNotListIsRefused(): void {
 		$this->enable(true);
 		$this->pageMapper->method('findById')->willReturn($this->formPage());

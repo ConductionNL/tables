@@ -9,8 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;

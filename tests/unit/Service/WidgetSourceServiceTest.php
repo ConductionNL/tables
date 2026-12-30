@@ -10,10 +10,10 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\AppInfo\Application as AppInfo;
-use OCA\Tables\Db\Column;
-use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;

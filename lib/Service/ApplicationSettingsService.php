@@ -44,8 +44,8 @@ class ApplicationSettingsService {
 		$setting = $this->find($contextId);
 		return [
 			'contextId' => $contextId,
-			'schema' => $setting?->getSchemaArray() ?? [],
-			'values' => $setting?->getValuesArray() ?? [],
+			'schema' => ApplicationSetting::asObject($setting?->getSchemaArray() ?? []),
+			'values' => ApplicationSetting::asObject($setting?->getValuesArray() ?? []),
 		];
 	}
 
@@ -61,6 +61,11 @@ class ApplicationSettingsService {
 		$this->assertManager($contextId, $userId);
 		$this->assertValidSchema($schema);
 		$setting = $this->find($contextId) ?? $this->newSetting($contextId);
+		try {
+			$this->assertValuesMatch($setting->getValuesArray(), $schema, false);
+		} catch (BadRequestError $e) {
+			throw new BadRequestError('The schema does not fit the stored settings: ' . $e->getMessage(), 0, $e);
+		}
 		$setting->setSettingsSchema(json_encode($schema, JSON_THROW_ON_ERROR));
 		$setting->setLastEditBy($userId);
 		return $this->save($setting)->jsonSerialize();
@@ -222,14 +227,16 @@ class ApplicationSettingsService {
 
 	/**
 	 * Values are checked against the declared properties: unknown names, wrong types, values
-	 * outside an enum or below the minimum or above the maximum of a number, and missing
-	 * required settings are refused.
+	 * outside an enum or below the minimum or above the maximum of a number, and, when all
+	 * are required, missing required settings are refused. A new schema is checked against
+	 * the stored values without the last rule, so a required setting can be declared before
+	 * it gets its value.
 	 *
 	 * @param array<string, mixed> $values
 	 * @param array<string, mixed> $schema
 	 * @throws BadRequestError
 	 */
-	private function assertValuesMatch(array $values, array $schema): void {
+	private function assertValuesMatch(array $values, array $schema, bool $requireAll = true): void {
 		$properties = $schema['properties'] ?? [];
 		foreach ($values as $name => $value) {
 			if (!isset($properties[$name])) {
@@ -237,7 +244,7 @@ class ApplicationSettingsService {
 			}
 			$this->assertValueMatches((string)$name, $value, $properties[$name]);
 		}
-		foreach ((array)($schema['required'] ?? []) as $required) {
+		foreach ($requireAll ? (array)($schema['required'] ?? []) : [] as $required) {
 			if (!array_key_exists($required, $values)) {
 				throw new BadRequestError('Setting ' . $required . ' is required');
 			}

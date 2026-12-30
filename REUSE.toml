@@ -138,7 +138,7 @@ SPDX-FileCopyrightText = "2024 Apple Inc."
 SPDX-License-Identifier = "LicenseRef-AppleAppStoreBadge"
 
 [[annotations]]
-path = ["examples/*.json", "templates/applications/**/*.json", "lib/Formats/core-formats.json", "tests/formats/format-vectors.json"]
+path = ["examples/*.json", "templates/applications/**/*.json", "screenshots/proto-3438/form-1280.png", "screenshots/proto-3438/form-360.png", "lib/Formats/core-formats.json", "tests/formats/format-vectors.json"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Nextcloud GmbH and Nextcloud contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
