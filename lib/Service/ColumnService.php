@@ -27,6 +27,7 @@ use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\SelectionOptions;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Service\ColumnTypes\JsonSchemaCheck;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\ValueObject\Title;
 use OCA\Tables\Service\ValueObject\ViewColumnInformation;
@@ -60,6 +61,7 @@ class ColumnService extends SuperService {
 		private readonly ColumnDtoValidator $columnDtoValidator,
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly IJobList $jobList,
+		private readonly JsonSchemaCheck $jsonSchemaCheck = new JsonSchemaCheck(),
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -508,6 +510,19 @@ class ColumnService extends SuperService {
 				null,
 				$translatedMessage
 			);
+		}
+
+		if (array_key_exists(JsonSchemaCheck::SETTINGS_KEY, $settings)) {
+			$problem = $this->jsonSchemaCheck->fragmentProblem($settings[JsonSchemaCheck::SETTINGS_KEY]);
+			if ($problem !== null) {
+				$translatedMessage = $this->l->t('The JSON Schema of the column is not usable: %s', [$problem]);
+				throw new BadRequestError(
+					$translatedMessage,
+					0,
+					null,
+					$translatedMessage
+				);
+			}
 		}
 
 		if (isset($settings['imagePreviewSize'])) {

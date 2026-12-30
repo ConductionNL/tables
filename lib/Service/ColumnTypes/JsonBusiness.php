@@ -22,6 +22,7 @@ class JsonBusiness extends SuperBusiness {
 	public function __construct(
 		LoggerInterface $logger,
 		private readonly IL10N $n,
+		private readonly JsonSchemaCheck $schemaCheck = new JsonSchemaCheck(),
 	) {
 		parent::__construct($logger);
 	}
@@ -46,6 +47,14 @@ class JsonBusiness extends SuperBusiness {
 			throw new BadRequestError(
 				'Column "' . $column->getTitle() . '" holds at most ' . self::MAX_BYTES . ' bytes of JSON.',
 				translatedMessage: $this->n->t('Column "%1$s" holds at most %2$s bytes of JSON.', [$column->getTitle(), (string)self::MAX_BYTES]),
+			);
+		}
+
+		$problem = $this->schemaCheck->valueProblem($json, $column);
+		if ($problem !== null) {
+			throw new BadRequestError(
+				'Column "' . $column->getTitle() . '" does not match its JSON Schema: ' . $problem,
+				translatedMessage: $this->n->t('Column "%1$s" does not match its JSON Schema: %2$s', [$column->getTitle(), $problem]),
 			);
 		}
 	}
