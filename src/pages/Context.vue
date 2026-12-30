@@ -194,9 +194,15 @@ export default {
 		canManage() {
 			return this.ownsContext(this.activeContext)
 		},
-		// The row the shown detail page is open on, as {tableId, rowId}; null on any other page
+		// The row the shown detail page is open on, as {tableId, rowId}; null on any other page.
+		// It follows the loaded row, not the route, so a new row address is only read from the
+		// table of the page it belongs to.
 		detailRowOfPage() {
-			return this.detailRow ? detailRowTarget(this.activePage, this.activeContext?.nodes, this.$route.params.rowId) : null
+			if (!this.detailRow) {
+				return null
+			}
+			const target = detailRowTarget(this.activePage, this.activeContext?.nodes, this.detailRow.id)
+			return target?.tableId === this.detailRow.tableId ? target : null
 		},
 		// Readers get no lock button: taking a lock needs the right to change the row
 		canUpdateDetailRow() {
