@@ -17,6 +17,7 @@ use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Service\BuildiqManifestConverter;
 use OCA\Tables\Service\ApplicationArchiveLayout;
 use OCA\Tables\Service\ApplicationArchiveService;
+use OCA\Tables\Service\ApplicationTemplateService;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -321,6 +322,8 @@ class ManifestController extends AOCSController {
 	 * new folder named after the application in that person's home. A refused or failing
 	 * import leaves nothing behind.
 	 *
+	 * @param string $name the name of the new application; empty keeps the name in the file
+	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: what the import did, with the new application's id
@@ -328,12 +331,12 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	public function importArchiveNew(): DataResponse {
+	public function importArchiveNew(string $name = ''): DataResponse {
 		try {
 			return new DataResponse($this->archiveService->import(
 				$this->uploadedArchivePath(),
 				$this->userId,
-				fn (array $manifest): array => $this->importService->importNew($manifest, $this->userId),
+				fn (array $manifest): array => $this->importService->importNew(ApplicationTemplateService::named($manifest, $name), $this->userId),
 			));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
@@ -347,7 +350,8 @@ class ManifestController extends AOCSController {
 	 *
 	 * Reads the uploaded application file (form field `archive`) within the admin's size
 	 * limits and answers what importing it as a new application would create, plus the
-	 * number of rows each table brings. Nothing is written.
+	 * number of rows each table brings and the name of the application in the file.
+	 * Nothing is written.
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -360,7 +364,7 @@ class ManifestController extends AOCSController {
 		try {
 			$manifest = $this->archiveService->read($this->uploadedArchivePath());
 			$rows = array_map(static fn (mixed $tableRows): int => is_array($tableRows) ? count($tableRows) : 0, (array)($manifest['rows'] ?? []));
-			return new DataResponse($this->importService->previewNew($manifest) + ['rowCounts' => $rows]);
+			return new DataResponse($this->importService->previewNew($manifest) + ['rowCounts' => $rows, 'application' => ['name' => (string)($manifest['application']['name'] ?? '')]]);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (\Throwable $e) {

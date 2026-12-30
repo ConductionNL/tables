@@ -125,6 +125,15 @@ class ManifestControllerTest extends TestCase {
 		$this->assertSame(['rows' => []], $response->getData());
 	}
 
+	public function testAnArchiveImportedAsANewApplicationTakesTheGivenName(): void {
+		$this->request->method('getUploadedFile')->with('archive')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
+		$this->archive->expects($this->once())->method('import')
+			->willReturnCallback(static fn (string $path, string $userId, callable $import): mixed => $import(['application' => ['name' => 'Case management']]));
+		$this->importService->expects($this->once())->method('importNew')->with(['application' => ['name' => 'Case management copy']], 'alice')->willReturn(['context' => 9]);
+
+		$this->assertSame(['context' => 9], $this->controller('alice')->importArchiveNew('Case management copy')->getData());
+	}
+
 	public function testAMissingUploadIsABadRequestAndImportsNothing(): void {
 		$this->request->method('getUploadedFile')->willReturn(null);
 		$this->importService->expects($this->never())->method('importNew');
@@ -194,7 +203,7 @@ class ManifestControllerTest extends TestCase {
 
 	public function testAnArchivePreviewReadsTheUploadAndCountsTheRowsWithoutImporting(): void {
 		$this->request->method('getUploadedFile')->with('archive')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
-		$manifest = ['formatVersion' => 1, 'tables' => [['slug' => 'cases']], 'rows' => ['cases' => [['uuid' => 'a'], ['uuid' => 'b']]]];
+		$manifest = ['formatVersion' => 1, 'application' => ['name' => 'Case management'], 'tables' => [['slug' => 'cases']], 'rows' => ['cases' => [['uuid' => 'a'], ['uuid' => 'b']]]];
 		$this->archive->expects($this->once())->method('read')->with('/tmp/upload')->willReturn($manifest);
 		$this->archive->expects($this->never())->method('import');
 		$this->importService->expects($this->once())->method('previewNew')->with($manifest)->willReturn(['tables' => [['slug' => 'cases', 'action' => 'create']]]);
@@ -203,7 +212,7 @@ class ManifestControllerTest extends TestCase {
 		$response = $this->controller('alice')->previewArchiveNew();
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame(['tables' => [['slug' => 'cases', 'action' => 'create']], 'rowCounts' => ['cases' => 2]], $response->getData());
+		$this->assertSame(['tables' => [['slug' => 'cases', 'action' => 'create']], 'rowCounts' => ['cases' => 2], 'application' => ['name' => 'Case management']], $response->getData());
 	}
 
 	public function testAnArchivePreviewWithoutAnUploadIsABadRequest(): void {
