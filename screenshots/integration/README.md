@@ -13,7 +13,7 @@ What was added by hand after the import, because a template cannot carry it:
 
 | Need | File | What it shows |
 | --- | --- | --- |
-| Dashboard of open cases | `case-home` | The Home page: header, the open-case count (cases whose status is not Closed) and the case list. The count reads 3 where 6 cases are not closed: see the last list below. |
+| Dashboard of open cases | `case-home` | The Home page: header, the open-case count (cases whose status is not Closed) and the case list. The count reads 6: the four cases on Open, most of them stored on the column default, and the two In progress. Retaken after ConductionNL/.github#1394 was merged in, on a fresh import, so the handler and department columns are still empty here. |
 | Stages | `case-home-chart` | Lower on Home: cases per status (Open, In progress, Closed) as a pie drawn in plain SVG. |
 | Case list | `case-list` | The cases table with handler, deadline, status, documents, department and case type. |
 | Search | `case-search` | The same list after typing "permit" into the search field: only the four permit requests remain. Filters are the table's own view filters; no saved filter is shown here. |
@@ -38,4 +38,3 @@ What was added by hand after the import, because a template cannot carry it:
 - The photos and documents are generated demo files, not part of the template.
 - Department access: the view narrows what a department sees, but the application share still reaches the whole table (see above).
 - Parties needs the Contacts app.
-- A case whose status equals the column default (Open) is stored without a status cell. Lists show it as Open, but the detail page shows "–" and the stat widget's filter "status is not Closed" does not count it, so Home says 3 open cases instead of 6. Recorded as a defect on the integration story.

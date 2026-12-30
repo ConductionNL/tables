@@ -923,7 +923,9 @@ class Row2Mapper {
 					$filterExpression = 'NOT (' . $this->getUsergroupIsOnlyUserExpression($qb, $column, $value[UsergroupType::USER]) . ')';
 					break;
 				}
-				$includeDefault = $defaultValue === $value;
+				// A row without a cell holds the default, so it is not equal to the value when the
+				// default differs from it. A column without a default keeps such rows out.
+				$includeDefault = $defaultValue !== null && $defaultValue !== '' && $defaultValue !== $value;
 				if ($column->getType() === 'selection' && $column->getSubtype() === 'multi') {
 					$value = str_replace(['"', '\''], '', $value);
 					$filterExpression = $qb->expr()->neq('value', $qb->createNamedParameter('[' . $this->db->escapeLikeParameter($value) . ']', $paramType));
