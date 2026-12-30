@@ -35,7 +35,10 @@ async function pickGroup(page: Page, fieldCy: string, group: string) {
 	await input.fill(group)
 	await page.locator('.vs__dropdown-option', { hasText: group }).click()
 	await expect(page.locator(`[data-cy="${fieldCy}"] .vs__selected`, { hasText: group })).toBeVisible()
-	await page.keyboard.press('Escape')
+	// Escape closes a list that is still open; with the list closed it would discard the dialog
+	if (await page.locator(`[data-cy="${fieldCy}"].vs--open, [data-cy="${fieldCy}"] .vs--open`).count() > 0) {
+		await page.keyboard.press('Escape')
+	}
 }
 
 test.describe('Visibility editor (acceptance path 6)', () => {
