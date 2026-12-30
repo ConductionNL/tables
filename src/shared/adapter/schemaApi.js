@@ -64,6 +64,22 @@ export class SchemaConflictError extends Error {
 	}
 }
 
+/**
+ * Some requests of a save failed; the others were written.
+ */
+export class SchemaSaveError extends Error {
+	/**
+	 * @param {{created: Array, updated: Array, removed: Array}} saved The columns as the server answered the requests that succeeded
+	 * @param {Array<{action: 'created'|'updated'|'removed', column: object, error: Error}>} failed The changes that were not saved
+	 */
+	constructor(saved, failed) {
+		super('Not every change of the columns was saved.')
+		this.name = 'SchemaSaveError'
+		this.saved = saved
+		this.failed = failed
+	}
+}
+
 // Fields the server keeps itself; a save never sends them
 const SERVER_FIELDS = ['id', 'tableId', 'createdAt', 'createdBy', 'createdByDisplayName', 'lastEditAt', 'lastEditBy', 'lastEditByDisplayName', 'type']
 
@@ -90,12 +106,15 @@ function columnUrl(path) {
  * loaded (SchemaConflictError), or when columns would be removed and `confirmRemovals` was
  * not given after the user saw which (ColumnsRemovalError).
  *
+ * Changes are sent in the order update, create, remove, each in its own request. A failed
+ * request does not stop the others; afterwards SchemaSaveError says which were saved and which not.
+ *
  * @param {{id: number}} table The table
  * @param {Array<object>} columns The columns as edited, in the api/2 column shape
  * @param {Array<object>} loaded The columns as they were loaded
  * @param {{confirmRemovals?: boolean}} [options] Options
  * @return {Promise<{created: Array, updated: Array, removed: Array}>} The columns as the server answered
- * @throws {ColumnsRemovalError|SchemaConflictError}
+ * @throws {ColumnsRemovalError|SchemaConflictError|SchemaSaveError}
  */
 export async function saveSchema(table, columns, loaded, options = {}) {
 	const loadedById = new Map(loaded.map(column => [column.id, column]))
@@ -118,18 +137,28 @@ export async function saveSchema(table, columns, loaded, options = {}) {
 		throw new SchemaConflictError(conflicts)
 	}
 
-	const removed = []
-	for (const column of removals) {
-		removed.push((await axios.delete(columnUrl(column.id))).data.ocs.data)
+	const result = { created: [], updated: [], removed: [] }
+	const failed = []
+	const run = async (action, column, request) => {
+		try {
+			result[action].push((await request()).data.ocs.data)
+		} catch (error) {
+			failed.push({ action, column, error })
+		}
 	}
-	const updated = []
+	// Removals go last: a failed removal leaves the other changes saved
 	for (const { column, changes } of updates) {
-		updated.push((await axios.put(columnUrl(`${column.type}/${column.id}`), changes)).data.ocs.data)
+		await run('updated', column, () => axios.put(columnUrl(`${column.type}/${column.id}`), changes))
 	}
-	const created = []
 	for (const column of creations) {
 		const { type, ...fields } = column
-		created.push((await axios.post(columnUrl(type), { ...fields, baseNodeId: table.id, baseNodeType: 'table' })).data.ocs.data)
+		await run('created', column, () => axios.post(columnUrl(type), { ...fields, baseNodeId: table.id, baseNodeType: 'table' }))
 	}
-	return { created, updated, removed }
+	for (const column of removals) {
+		await run('removed', column, () => axios.delete(columnUrl(column.id)))
+	}
+	if (failed.length > 0) {
+		throw new SchemaSaveError(result, failed)
+	}
+	return result
 }
