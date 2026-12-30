@@ -127,6 +127,7 @@ class ImportServiceArrayTest extends TestCase {
 			$appDataFactory,
 			$this->createMock(AuditLogServiceInterface::class),
 			$l10n,
+			new \OCA\Tables\RowAudit\RowAuditScope(),
 		);
 	}
 }

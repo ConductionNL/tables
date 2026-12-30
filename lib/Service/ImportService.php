@@ -107,8 +107,8 @@ class ImportService extends SuperService {
 		private readonly IFilenameValidator $filenameValidator,
 		IAppDataFactory $appDataFactory,
 		private readonly AuditLogServiceInterface $auditLogService,
-		private readonly RowAuditScope $rowAuditScope,
 		private readonly IL10N $l,
+		private readonly RowAuditScope $rowAuditScope,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 		$this->appData = $appDataFactory->get(Application::APP_ID);

@@ -60,8 +60,8 @@ final class ImportServiceAuditLogTest extends TestCase {
 			$this->createMock(IFilenameValidator::class),
 			$appDataFactory,
 			$auditLogService,
-			new RowAuditScope(),
 			$this->createMock(IL10N::class),
+			new RowAuditScope(),
 		);
 	}
 

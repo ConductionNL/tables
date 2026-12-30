@@ -71,6 +71,7 @@ final class ImportServiceInlineStringTest extends TestCase {
 			$appDataFactory,
 			$this->createMock(AuditLogServiceInterface::class),
 			$this->createMock(IL10N::class),
+			new \OCA\Tables\RowAudit\RowAuditScope(),
 		);
 
 		$this->setProperty('tableId', self::TABLE_ID);
