@@ -51,6 +51,22 @@ class ContextSettingsServiceTest extends TestCase {
 		'required' => ['contact'],
 	];
 
+	public function testSettingsWithoutSchemaOrValuesAreEmptyObjectsInJson(): void {
+		$this->allow(true, false);
+		$this->mapper->method('findByContextId')->willReturn(null);
+
+		$result = $this->service->get(3, 'reader');
+
+		$this->assertSame('{"contextId":3,"schema":{},"values":{}}', json_encode($result));
+	}
+
+	public function testStoredEmptySettingsAreEmptyObjectsInJson(): void {
+		$this->allow(true, false);
+		$this->mapper->method('findByContextId')->willReturn($this->stored([], []));
+
+		$this->assertSame('{"contextId":3,"schema":{},"values":{}}', json_encode($this->service->get(3, 'reader')));
+	}
+
 	public function testAMemberReadsTheSettings(): void {
 		$this->allow(true, false);
 		$this->mapper->method('findByContextId')->willReturn($this->stored(self::SCHEMA, ['contact' => 'a@b.nl']));

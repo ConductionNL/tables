@@ -54,7 +54,7 @@ class ContextPreferencesServiceTest extends TestCase {
 		$this->userConfig->expects($this->never())->method('setValueArray');
 		$this->userConfig->expects($this->once())->method('deleteUserConfig')->with('bob', 'tables', 'context_preferences_3');
 
-		$this->assertSame([], $this->service->set(3, [], 'bob')['preferences']);
+		$this->assertSame('{"contextId":3,"preferences":{}}', json_encode($this->service->set(3, [], 'bob')));
 	}
 
 	public function testSomeoneWhoCannotOpenTheApplicationNeitherReadsNorWrites(): void {

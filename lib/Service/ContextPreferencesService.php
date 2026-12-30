@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\ContextSetting;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\ResponseDefinitions;
@@ -41,7 +42,7 @@ class ContextPreferencesService {
 		$this->assertCanOpen($contextId, $userId);
 		return [
 			'contextId' => $contextId,
-			'preferences' => $this->userConfig->getValueArray($userId, Application::APP_ID, self::key($contextId), [], true),
+			'preferences' => ContextSetting::asObject($this->userConfig->getValueArray($userId, Application::APP_ID, self::key($contextId), [], true)),
 		];
 	}
 
@@ -60,13 +61,13 @@ class ContextPreferencesService {
 		}
 		if ($preferences === []) {
 			$this->userConfig->deleteUserConfig($userId, Application::APP_ID, self::key($contextId));
-			return ['contextId' => $contextId, 'preferences' => []];
+			return ['contextId' => $contextId, 'preferences' => new \stdClass()];
 		}
 		if (strlen(json_encode($preferences, JSON_THROW_ON_ERROR)) > self::MAX_BYTES) {
 			throw new BadRequestError('Preferences may take at most ' . self::MAX_BYTES . ' bytes');
 		}
 		$this->userConfig->setValueArray($userId, Application::APP_ID, self::key($contextId), $preferences, true);
-		return ['contextId' => $contextId, 'preferences' => $preferences];
+		return ['contextId' => $contextId, 'preferences' => ContextSetting::asObject($preferences)];
 	}
 
 	/**

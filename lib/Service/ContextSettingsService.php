@@ -44,8 +44,8 @@ class ContextSettingsService {
 		$setting = $this->find($contextId);
 		return [
 			'contextId' => $contextId,
-			'schema' => $setting?->getSchemaArray() ?? [],
-			'values' => $setting?->getValuesArray() ?? [],
+			'schema' => ContextSetting::asObject($setting?->getSchemaArray() ?? []),
+			'values' => ContextSetting::asObject($setting?->getValuesArray() ?? []),
 		];
 	}
 
