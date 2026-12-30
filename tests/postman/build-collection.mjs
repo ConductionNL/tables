@@ -680,7 +680,14 @@ refused([403, 404]);
 
 journeys.push(folder('8 Builder exports the application and imports it as a copy', 'The builder exports the manifest with its rows, previews and imports it as a new application, downloads the application file, and imports an application file.', [
 	whoami('builder'),
-	step('Export the manifest with the rows of both tables', 'builder', 'GET', `${API}/applications/{{appId}}/manifest?format=json&rows[]={{mainTable}}&rows[]={{lookupTable}}`, {
+	step('Read the manifest to learn the slugs of its tables', 'builder', 'GET', `${API}/applications/{{appId}}/manifest?format=json`, {
+		test: `
+status(200);
+pm.test('the manifest carries both tables', () => pm.expect(res.tables.length).to.eql(2));
+set('rowsQuery', res.tables.map(t => 'rows[]=' + encodeURIComponent(t.slug)).join('&'));
+`,
+	}),
+	step('Export the manifest with the rows of both tables', 'builder', 'GET', `${API}/applications/{{appId}}/manifest?format=json&{{rowsQuery}}`, {
 		test: `
 status(200);
 pm.test('the manifest names the application', () => pm.expect(res.application.name).to.eql(pm.collectionVariables.get('appName')));
