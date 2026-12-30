@@ -21,6 +21,7 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -36,7 +37,9 @@ use OCA\Tables\Validation\ColumnDtoValidator;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
+use OCP\AppFramework\Db\TTransactional;
 use OCP\BackgroundJob\IJobList;
+use OCP\IDBConnection;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
 
@@ -44,6 +47,7 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesColumn from ResponseDefinitions
  */
 class ColumnService extends SuperService {
+	use TTransactional;
 	// length of tables_columns.format and tables_formats.technical_name
 	private const FORMAT_NAME_MAX_LENGTH = 64;
 
@@ -69,6 +73,7 @@ class ColumnService extends SuperService {
 		private readonly FormatValueValidator $formatValueValidator,
 		private readonly RowCellRelationMapper $rowCellRelationMapper,
 		private readonly FailingValuesCounter $failingValuesCounter,
+		private readonly IDBConnection $dbc,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -840,6 +845,26 @@ class ColumnService extends SuperService {
 	}
 
 	/**
+	 * Refuses when a relation column labels its rows with this column, so deleting it would leave that relation without labels.
+	 *
+	 * @throws ConflictError
+	 * @throws InternalError
+	 */
+	public function assertNotARelationLabel(int $id): void {
+		try {
+			$relations = $this->mapper->findRelationsLabelledBy($id);
+		} catch (\OCP\DB\Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($relations === []) {
+			return;
+		}
+		$names = array_map(static fn (Column $relation): string => '"' . $relation->getTitle() . '" (column ' . $relation->getId() . ', table ' . $relation->getTableId() . ')', $relations);
+		throw new ConflictError('Column ' . $id . ' labels the rows of the relation column ' . implode(', ', $names) . '. Choose another label column there first.');
+	}
+
+	/**
 	 * @param int $id
 	 * @param bool $skipRowCleanup
 	 * @param null|string $userId
@@ -865,13 +890,8 @@ class ColumnService extends SuperService {
 			throw new PermissionError('delete column id = ' . $id . ' is not allowed.');
 		}
 
+		$table = null;
 		if (!$skipRowCleanup) {
-			try {
-				$this->rowService->deleteColumnDataFromRows($item);
-			} catch (InternalError $e) {
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
 			try {
 				$table = $this->tableMapper->find($item->getTableId());
 			} catch (DoesNotExistException|MultipleObjectsReturnedException|\OCP\DB\Exception $e) {
@@ -880,8 +900,20 @@ class ColumnService extends SuperService {
 			}
 		}
 
+		// the cells, the column and its place in views go together or not at all
 		try {
-			$this->mapper->delete($item);
+			$this->atomic(function () use ($item, $id, $table): void {
+				if ($table !== null) {
+					$this->rowService->deleteColumnDataFromRows($item);
+				}
+				$this->mapper->delete($item);
+				if ($table !== null) {
+					$this->viewService->deleteColumnDataFromViews($id, $table);
+				}
+			}, $this->dbc);
+		} catch (InternalError $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		} catch (\OCP\DB\Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
@@ -900,8 +932,7 @@ class ColumnService extends SuperService {
 			author: $userId ?? $this->userId,
 		);
 
-		if (!$skipRowCleanup) {
-			$this->viewService->deleteColumnDataFromViews($id, $table);
+		if ($table !== null) {
 			$this->auditLogService->log(Operation::ColumnDeleted, 'Column with ID: %s of table with ID: %s was deleted', [
 				'columnId' => $id,
 				'tableId' => $item->getTableId(),

@@ -16,6 +16,8 @@ use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
+use OCA\Tables\Errors\ConflictError;
+use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
@@ -28,6 +30,7 @@ use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\ViewService;
 use OCA\Tables\Validation\ColumnDtoValidator;
 use OCP\BackgroundJob\IJobList;
+use OCP\IDBConnection;
 use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -37,6 +40,9 @@ final class ColumnServiceAuditLogTest extends TestCase {
 	private ColumnMapper&MockObject $mapper;
 	private AuditLogServiceInterface&MockObject $auditLogService;
 	private ColumnService $service;
+	private ViewService&MockObject $viewService;
+	private ActivityManager&MockObject $activityManager;
+	private IDBConnection&MockObject $dbc;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -47,6 +53,9 @@ final class ColumnServiceAuditLogTest extends TestCase {
 		$tableMapper->method('find')->willReturn(new Table());
 		$this->mapper = $this->createMock(ColumnMapper::class);
 		$this->auditLogService = $this->createMock(AuditLogServiceInterface::class);
+		$this->viewService = $this->createMock(ViewService::class);
+		$this->activityManager = $this->createMock(ActivityManager::class);
+		$this->dbc = $this->createMock(IDBConnection::class);
 
 		$this->service = new ColumnService(
 			$permissionsService,
@@ -54,9 +63,9 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			'alice',
 			$this->mapper,
 			$tableMapper,
-			$this->createMock(ViewService::class),
+			$this->viewService,
 			$this->createMock(RowService::class),
-			$this->createMock(ActivityManager::class),
+			$this->activityManager,
 			$this->createMock(NotificationHelper::class),
 			$this->createMock(IL10N::class),
 			$this->createMock(UserHelper::class),
@@ -67,6 +76,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			$this->createMock(FormatValueValidator::class),
 			$this->createMock(RowCellRelationMapper::class),
 			$this->createMock(FailingValuesCounter::class),
+			$this->dbc,
 		);
 
 		$column = new Column();
@@ -93,5 +103,37 @@ final class ColumnServiceAuditLogTest extends TestCase {
 		$this->auditLogService->expects($this->never())->method('log');
 
 		$this->service->delete(9, true, 'alice');
+	}
+
+	public function testAFailedViewCleanUpRollsTheDeleteBackAndAnnouncesNothing(): void {
+		$this->dbc->expects($this->once())->method('beginTransaction');
+		$this->dbc->expects($this->once())->method('rollBack');
+		$this->dbc->expects($this->never())->method('commit');
+		$this->mapper->expects($this->once())->method('delete');
+		$this->viewService->method('deleteColumnDataFromViews')->willThrowException(new \OCP\DB\Exception('view update failed'));
+		$this->activityManager->expects($this->never())->method('triggerEvent');
+		$this->auditLogService->expects($this->never())->method('log');
+
+		$this->expectException(InternalError::class);
+		$this->service->delete(9, false, 'alice');
+	}
+
+	public function testAColumnThatLabelsARelationIsRefusedWithTheRelationNamed(): void {
+		$relation = new Column();
+		$relation->setId(21);
+		$relation->setTableId(4);
+		$relation->setTitle('Customer');
+		$this->mapper->method('findRelationsLabelledBy')->with(9)->willReturn([$relation]);
+
+		$this->expectException(ConflictError::class);
+		$this->expectExceptionMessage('"Customer" (column 21, table 4)');
+
+		$this->service->assertNotARelationLabel(9);
+	}
+
+	public function testAColumnNoRelationUsesAsLabelMayBeDeleted(): void {
+		$this->mapper->expects($this->once())->method('findRelationsLabelledBy')->with(9)->willReturn([]);
+
+		$this->service->assertNotARelationLabel(9);
 	}
 }
