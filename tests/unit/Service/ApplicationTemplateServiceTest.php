@@ -132,6 +132,16 @@ class ApplicationTemplateServiceTest extends TestCase {
 		$this->assertSame('A', $first['a'][0]['cells']['name']);
 	}
 
+	public function testNamedSetsTheApplicationNameAndKeepsTheTemplateNameWhenEmpty(): void {
+		$manifest = ['application' => ['slug' => 'case-management', 'name' => 'Case management'], 'tables' => []];
+
+		$this->assertSame('Complaints', ApplicationTemplateService::named($manifest, ' Complaints ')['application']['name']);
+		$this->assertSame('case-management', ApplicationTemplateService::named($manifest, 'Complaints')['application']['slug']);
+		$this->assertSame($manifest, ApplicationTemplateService::named($manifest, '   '));
+		$this->assertSame($manifest, ApplicationTemplateService::named($manifest, null));
+		$this->assertSame(ApplicationTemplateService::MAX_NAME_LENGTH, mb_strlen(ApplicationTemplateService::named($manifest, str_repeat('é', 300))['application']['name']));
+	}
+
 	public function testATemplateWithoutRowsHasNoRowsKey(): void {
 		$this->assertArrayNotHasKey('rows', (new ApplicationTemplateService())->manifest('meeting-actions'));
 	}

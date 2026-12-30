@@ -52,6 +52,7 @@ class ApplicationTemplateController extends AOCSController {
 	 * requesting person, as for an imported application file.
 	 *
 	 * @param string $slug slug of the template
+	 * @param string|null $name name of the new application; the template's name when empty
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -61,9 +62,10 @@ class ApplicationTemplateController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	public function create(string $slug): DataResponse {
+	public function create(string $slug, ?string $name = null): DataResponse {
 		try {
-			return new DataResponse($this->importService->importNew($this->templateService->manifest($slug), $this->userId));
+			$manifest = ApplicationTemplateService::named($this->templateService->manifest($slug), $name);
+			return new DataResponse($this->importService->importNew($manifest, $this->userId));
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (BadRequestError $e) {

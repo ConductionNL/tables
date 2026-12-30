@@ -12694,7 +12694,17 @@ export interface operations {
             };
             readonly cookie?: never;
         };
-        readonly requestBody?: never;
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * @description name of the new application; the template's name when empty
+                     * @default null
+                     */
+                    readonly name?: string | null;
+                };
+            };
+        };
         readonly responses: {
             /** @description what the import did, with the new application's id */
             readonly 200: {
