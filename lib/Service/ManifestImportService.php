@@ -10,9 +10,9 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application as AppInfo;
-use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\RowSleeve;
 use OCA\Tables\Db\RowSleeveMapper;
@@ -225,7 +225,7 @@ class ManifestImportService {
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
-	 *                                                                                                                                         the plan that was applied, the id of every table of the manifest by slug and the menu items that could not be imported
+	 *                                                                                                                                                                                                                                                                          the plan that was applied, the id of every table of the manifest by slug and the menu items that could not be imported
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError

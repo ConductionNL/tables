@@ -17,8 +17,8 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\ViewUpdateInput;
-use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ApplicationService;
+use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
@@ -132,7 +132,6 @@ class ManifestImportServiceTest extends TestCase {
 
 		$this->assertSame([ManifestImportService::KEEP], array_values(array_unique(self::actions($service->preview(1, $incoming, 'alice')))));
 	}
-
 
 	public function testATableOwnedBySomeoneElseIsRefused(): void {
 		$incoming = $this->example;

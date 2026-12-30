@@ -33,7 +33,6 @@ use OCA\Tables\Service\AggregateService;
 use OCA\Tables\Service\AggregationService;
 use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\CalendarItemService;
-use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ContactService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;

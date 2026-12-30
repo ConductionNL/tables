@@ -9,8 +9,8 @@ namespace OCA\Tables\Controller;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Service\ConfigService;
-use OCA\Tables\Service\MapTileService;
 use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\MapTileService;
 use OCA\Tables\Service\NodeService;
 use OCA\Tables\Service\ShareService;
 use OCA\Text\Event\LoadEditor;
