@@ -33,15 +33,13 @@ Roles: the **builder** owns the application. The **user** is in a group the appl
 
 ## Expected failures
 
-Marks that a fix has since turned green were removed again, all fixed on `proto/integration` on 30 December 2026: #1369 (shipped rows of a new application, the message of a refused import, rows in a copy, also on another account), #1374 (a figure over a column its source lacks), #1377 (file name), #1378 (search, the column default, the new row after the form and a related row opening on their detail page), #1375 (a card opens the detail page, also read only for a reader, and the form tells a reader up front) and #1381 (row update by column id).
+Marks that a fix has since turned green were removed again, all fixed on `proto/integration` on 30 December 2026: #1363 (deleting a column on PostgreSQL), #1398 (a call without sign-in answers 401, a share with an unknown account is refused), #1369 (shipped rows of a new application, the message of a refused import, rows in a copy, also on another account), #1374 (a figure over a column its source lacks), #1377 (file name), #1378 (search, the column default, the new row after the form and a related row opening on their detail page), #1375 (a card opens the detail page, also read only for a reader, and the form tells a reader up front) and #1381 (row update by column id).
 
 A step that an open defect story breaks asserts the correct behaviour. In Newman it shows as a skipped test named `expected failure #<story>: ...` and passes on its own once the fix lands. In Playwright it is a `test.fail` with the story number; once the fix lands Playwright reports it as passing unexpectedly, and the mark is removed.
 
 | Story | Step | Where |
 |---|---|---|
-| #1363 | Deleting a column answers 500 on PostgreSQL, so the column stays | Newman 2 |
 | #1371 | The navigation has no visible "Create application" entry | `journey-builder` |
-| new | A call to api/2 without sign-in answers 500, not 401; a share with an account that does not exist is accepted | Newman 1, 4 |
 
 ## Acceptance paths of the plan
 

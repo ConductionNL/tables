@@ -138,7 +138,12 @@ hasMessage();
 	step('Creating from an example needs a signed in user', null, 'POST', `${API}/application-templates/{{template}}?format=json`, {
 		body: { name: 'Nobody' },
 		test: `
-known('new', 'a call without sign-in answers 401', () => pm.expect(pm.response.code).to.eql(401));
+pm.test('a call without sign-in answers 401', () => pm.expect(pm.response.code).to.eql(401));
+`,
+	}),
+	step('Reading the applications needs a signed in user', null, 'GET', `${API}/applications?format=json`, {
+		test: `
+refused([401]);
 `,
 	}),
 	step('Create the application from the example with its own name', 'builder', 'POST', `${API}/application-templates/{{template}}?format=json`, {
@@ -229,13 +234,13 @@ pm.test('the new title is kept', () => pm.expect(res.title).to.eql('Journey rema
 	}),
 	step('Remove the text column', 'builder', 'DELETE', `${API}/columns/{{noteColumnId}}?format=json`, {
 		test: `
-known('#1363', 'deleting a column answers 200', () => pm.response.to.have.status(200));
+pm.test('deleting a column answers 200', () => pm.response.to.have.status(200));
 `,
 	}),
 	step('The removed column is gone', 'builder', 'GET', `${API}/columns/table/{{mainTableId}}?format=json`, {
 		test: `
 status(200);
-known('#1363', 'the removed column is no longer listed', () => pm.expect(res.map(c => c.id)).to.not.include(Number(pm.collectionVariables.get('noteColumnId'))));
+pm.test('the removed column is no longer listed', () => pm.expect(res.map(c => c.id)).to.not.include(Number(pm.collectionVariables.get('noteColumnId'))));
 `,
 	}),
 	step('Add a lookup row the user can link to', 'builder', 'POST', `${API}/tables/{{lookupTableId}}/rows?format=json&shape=object`, {
@@ -383,7 +388,7 @@ status(200);
 	step('Sharing with a user that does not exist is refused', 'builder', 'POST', `${APP}/share`, {
 		body: { nodeType: 'context', nodeId: '{{appId}}', receiver: 'no-such-user-{{runId}}', receiverType: 'user', permissionRead: true },
 		test: `
-known('new', 'a share with an account that does not exist is refused', () => pm.expect([400, 404]).to.include(pm.response.code));
+pm.test('a share with an account that does not exist is refused', () => pm.expect([400, 404]).to.include(pm.response.code));
 `,
 	}),
 ]))
