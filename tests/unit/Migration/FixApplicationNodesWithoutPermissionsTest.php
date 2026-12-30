@@ -33,11 +33,11 @@ class FixApplicationNodesWithoutPermissionsTest extends DatabaseTestCase {
 	}
 
 	public function testANodeWithoutPermissionsGetsReadAndASecondRunChangesNothing(): void {
-		$contextId = $this->insert('context', ['name' => 'Intake portal', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0]);
-		$none = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 11, 'permissions' => 0]);
-		$noneView = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 1, 'node_id' => 12, 'permissions' => 0]);
-		$read = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 13, 'permissions' => 1]);
-		$all = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 14, 'permissions' => 31]);
+		$contextId = $this->insert('context', ['name' => 'Intake portal', 'icon' => 'apps', 'description' => '', 'owner_id' => 'alice', 'owner_type' => 0, 'slug' => 'intake_portal']);
+		$none = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 11, 'permissions' => 0, 'slug' => 'table_11']);
+		$noneView = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 1, 'node_id' => 12, 'permissions' => 0, 'slug' => 'view_12']);
+		$read = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 13, 'permissions' => 1, 'slug' => 'table_13']);
+		$all = $this->insert('rel_context_node', ['context_id' => $contextId, 'node_type' => 0, 'node_id' => 14, 'permissions' => 31, 'slug' => 'table_14']);
 
 		$this->step->run($this->createMock(IOutput::class));
 

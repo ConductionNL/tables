@@ -14,6 +14,7 @@ use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCP\IL10N;
 use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class GridWidgetTypesTest extends TestCase {
@@ -135,9 +136,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidSettings
-	 */
+	#[DataProvider('invalidSettings')]
 	public function testSanitizeRejectsInvalidSettings(string $type, mixed $settings, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -164,9 +163,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidPositions
-	 */
+	#[DataProvider('invalidPositions')]
 	public function testAPositionOffTheGridIsRefused(array $widget, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Widget 3 ' . $message);
@@ -215,9 +212,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider unreadableWidgets
-	 */
+	#[DataProvider('unreadableWidgets')]
 	public function testAWidgetThatBreaksARuleIsRefused(mixed $widget, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -271,9 +266,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidTabs
-	 */
+	#[DataProvider('invalidTabs')]
 	public function testTabsThatBreakARuleAreRefused(mixed $tabs, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -315,9 +308,9 @@ class GridWidgetTypesTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider misplacedWidgets
 	 * @param list<WidgetInput> $widgets
 	 */
+	#[DataProvider('misplacedWidgets')]
 	public function testAWidgetThatSitsWhereItCannotIsRefused(array $widgets, int $index, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
