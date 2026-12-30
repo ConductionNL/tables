@@ -175,6 +175,7 @@ class MenuControllerTest extends TestCase {
 			'order' => ['order', Application::PERMISSION_MANAGE],
 			'update' => ['update', Application::PERMISSION_MANAGE],
 			'destroy' => ['destroy', Application::PERMISSION_MANAGE],
+			'groups' => ['groups', Application::PERMISSION_MANAGE],
 		];
 	}
 

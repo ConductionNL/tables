@@ -89,6 +89,15 @@ class PermissionsService {
 	}
 
 	/**
+	 * The groups the user is a member of, from the server.
+	 *
+	 * @return array<array-key, string>
+	 */
+	public function getUserGroupIds(string $userId): array {
+		return $this->userHelper->getGroupIdsForUser($userId) ?? [];
+	}
+
+	/**
 	 * @param Table $table
 	 * @param string|null $userId
 	 * @return bool
