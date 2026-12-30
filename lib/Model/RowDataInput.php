@@ -8,11 +8,15 @@
 namespace OCA\Tables\Model;
 
 use ArrayAccess;
+use OCA\Tables\Errors\BadRequestError;
 use Iterator;
+use function array_key_exists;
+use function ctype_digit;
 use function current;
 use function key;
 use function next;
 use function reset;
+use function sprintf;
 
 /**
  * @template-implements ArrayAccess<mixed, array{'columnId': int, 'value': mixed}>
@@ -84,10 +88,23 @@ class RowDataInput implements ArrayAccess, Iterator {
 		reset($this->data);
 	}
 
+	/**
+	 * Takes the cells either as a list of {columnId, value} objects, or keyed by column id
+	 * as row create and the OpenAPI document describe them.
+	 *
+	 * @throws BadRequestError when a key is no column id
+	 */
 	public static function fromArray(array $data): self {
 		$newRowData = new RowDataInput();
-		foreach ($data as $value) {
-			$newRowData->add((int)$value['columnId'], $value['value']);
+		foreach ($data as $key => $value) {
+			if (is_int($key) && is_array($value) && array_key_exists(self::DATA_KEY, $value)) {
+				$newRowData->add((int)$value[self::DATA_KEY], $value[self::DATA_VAL] ?? null);
+				continue;
+			}
+			if (!is_int($key) && !ctype_digit($key)) {
+				throw new BadRequestError(sprintf('%s is not a column id.', $key));
+			}
+			$newRowData->add((int)$key, $value);
 		}
 		return $newRowData;
 	}
