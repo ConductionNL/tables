@@ -99,7 +99,7 @@ describe('GridWidget', () => {
 		mountWidget({ key: 'w2', id: 2, type: 'text', title: '', settings: { text: 'First\n\nSecond' }, nodeRelId: null }, false)
 
 		cy.get('[data-cy="gridWidget"] h2').should('not.exist')
-		cy.get('.text-widget__paragraph').should('have.length', 2)
+		cy.get('.text-widget__text p').should('have.length', 2)
 
 		mountWidget({ key: 'w2', id: 2, type: 'text', title: '', settings: { text: 'First' }, nodeRelId: null }, true)
 		cy.get('[data-cy="gridWidget"] h2').should('not.exist')
