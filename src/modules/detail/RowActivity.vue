@@ -50,6 +50,8 @@ import { NcButton, NcDateTime, NcEmptyContent, NcUserBubble } from '@nextcloud/v
 import { translate as t } from '@nextcloud/l10n'
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
+import { mapActions, mapState } from 'pinia'
+import { useDataStore } from '../../store/data.js'
 import AlertCircleOutline from 'vue-material-design-icons/AlertCircleOutline.vue'
 import LightningBoltOutline from 'vue-material-design-icons/LightningBoltOutline.vue'
 
@@ -100,6 +102,7 @@ export default {
 	},
 
 	computed: {
+		...mapState(useDataStore, ['getRelations']),
 		hasMore() {
 			return this.page < this.pages
 		},
@@ -112,10 +115,19 @@ export default {
 				this.reload()
 			},
 		},
+		tableId: {
+			immediate: true,
+			handler(tableId) {
+				if (this.columns.some(column => column.type === 'relation')) {
+					this.loadRelationsFromBE({ tableId })
+				}
+			},
+		},
 	},
 
 	methods: {
 		t,
+		...mapActions(useDataStore, ['loadRelationsFromBE']),
 		async reload() {
 			this.entries = []
 			this.page = 0
@@ -149,8 +161,8 @@ export default {
 			return this.columns.find(column => column.id === columnId)?.title ?? t('tables', 'Column {id}', { id: columnId })
 		},
 		/**
-		 * A stored value as the row shows it: the label of an option, the name of a file, the
-		 * title of a link, the display name of a user.
+		 * A stored value as the row shows it: the label of the row a relation points at, the label
+		 * of an option, the name of a file, the title of a link, the display name of a user.
 		 *
 		 * @param {string|number|boolean|Array|object|null} value the value as the audit trail stored it
 		 * @param {number} columnId its column
@@ -161,6 +173,12 @@ export default {
 				return t('tables', '(empty)')
 			}
 			const column = this.columns.find(candidate => candidate.id === columnId)
+			if (column?.type === 'relation') {
+				const label = this.getRelations(columnId)?.[value]?.label
+				if (label) {
+					return label
+				}
+			}
 			const shown = column ? activityValueText(value, column, this.row) : ''
 			if (shown) {
 				return shown

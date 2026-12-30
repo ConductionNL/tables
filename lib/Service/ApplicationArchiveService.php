@@ -62,6 +62,21 @@ class ApplicationArchiveService {
 	 * @throws Exception
 	 */
 	public function export(int $contextId, string $userId): string {
+		return $this->exportFile($contextId, $userId)['contents'];
+	}
+
+	/**
+	 * Builds the ZIP of an application and names it after the application.
+	 *
+	 * @return array{name: string, contents: string}
+	 * @throws PermissionError when the user may not manage the application
+	 * @throws InternalError when the ZIP cannot be written
+	 * @throws BadRequestError
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function exportFile(int $contextId, string $userId): array {
 		$structure = $this->manifestService->export($contextId, $userId);
 		$tableSlugs = array_values(array_map('strval', array_column($structure['tables'] ?? [], 'slug')));
 		$manifest = $tableSlugs === [] ? $structure : $this->manifestService->export($contextId, $userId, $tableSlugs);
@@ -79,7 +94,7 @@ class ApplicationArchiveService {
 		foreach ($tableSlugs as $slug) {
 			$entries[self::ROWS_DIRECTORY . $slug . '.json'] = self::encode(array_values($rowsByTable[$slug] ?? []));
 		}
-		return $this->zip($entries + $files);
+		return ['name' => str_replace('"', '', self::folderName((string)($manifest['application']['name'] ?? ''))) . '.' . ApplicationArchiveLayout::EXTENSION, 'contents' => $this->zip($entries + $files)];
 	}
 
 	/**
@@ -135,19 +150,26 @@ class ApplicationArchiveService {
 	}
 
 	/**
-	 * Imports an application ZIP: writes its files into a new folder named after the
-	 * application in the user's home, points the file cells at them and hands the
-	 * manifest to `$import`. When `$import` fails, the folder is removed again.
+	 * Imports an application ZIP: writes the files of the rows the import inserts into a
+	 * new folder named after the application in the user's home, points the file cells at
+	 * them and hands the manifest to `$import`. A row the import keeps brings no file, and
+	 * without any file no folder is made. When `$import` fails, the folder is removed again.
 	 *
 	 * @template T
 	 * @param callable(array<string, mixed>): T $import
+	 * @param (callable(array<string, mixed>): list<string>)|null $keptRows the uuids of the rows the import would keep
 	 * @return T
 	 * @throws BadRequestError when the ZIP exceeds a size limit or is not an application ZIP
 	 */
-	public function import(string $path, string $userId, callable $import): mixed {
+	public function import(string $path, string $userId, callable $import, ?callable $keptRows = null): mixed {
 		$archive = $this->readArchive($path);
 		$manifest = $archive['manifest'];
+		$used = self::filesOfRows($manifest['rows'] ?? [], self::fileColumns($manifest), $keptRows === null ? [] : $keptRows($manifest));
+		$archive['files'] = array_intersect_key($archive['files'], array_flip($used));
 		if ($archive['files'] === []) {
+			if (isset($manifest['rows'])) {
+				$manifest['rows'] = self::unpackFileCells($manifest['rows'], self::fileColumns($manifest), []);
+			}
 			return $import($manifest);
 		}
 
@@ -166,6 +188,34 @@ class ApplicationArchiveService {
 			$folder->delete();
 			throw $e;
 		}
+	}
+
+	/**
+	 * The paths inside the ZIP that the file cells of the rows point at, leaving out the
+	 * rows that are kept.
+	 *
+	 * @param array<array-key, mixed> $rowsByTable
+	 * @param array<string, list<string>> $fileColumns
+	 * @param list<string> $kept uuids of the rows the import keeps
+	 * @return list<string>
+	 */
+	private static function filesOfRows(array $rowsByTable, array $fileColumns, array $kept): array {
+		$kept = array_flip(array_map('strtolower', $kept));
+		$paths = [];
+		foreach ($rowsByTable as $slug => $rows) {
+			foreach (is_array($rows) ? $rows : [] as $row) {
+				if (isset($kept[strtolower((string)($row['uuid'] ?? ''))])) {
+					continue;
+				}
+				foreach ($fileColumns[$slug] ?? [] as $column) {
+					$value = $row['cells'][$column] ?? null;
+					if (is_string($value)) {
+						$paths[] = $value;
+					}
+				}
+			}
+		}
+		return array_values(array_unique($paths));
 	}
 
 	/**

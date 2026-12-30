@@ -21,7 +21,7 @@ use OCP\Config\IUserConfig;
  * `tables`, one key per application), so deleting a user and the user migrator handle them.
  * Only the user reads and writes them, and only for applications they can open.
  */
-class ContextPreferencesService {
+class ApplicationPreferencesService {
 	/** The largest encoded preferences object one user keeps per application */
 	public const MAX_BYTES = 16_384;
 

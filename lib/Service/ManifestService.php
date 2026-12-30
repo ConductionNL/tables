@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\RowSleeveMapper;
@@ -62,6 +63,7 @@ class ManifestService {
 		private RowService $rowService,
 		private RowObjectSerializer $rowSerializer,
 		private RowSleeveMapper $rowSleeveMapper,
+		private ApplicationSettingsService $settingsService,
 	) {
 	}
 
@@ -87,10 +89,11 @@ class ManifestService {
 	/**
 	 * The manifest of an application, with the database id of each exported table by
 	 * slug, of each column and view by table slug and technical name, and of each page
-	 * by slug, for an import.
+	 * by slug, for an import. `names` gives the name each column has in the object shape
+	 * of the rows API, which differs from the manifest's for a column with an automatic name.
 	 *
 	 * @param list<string> $rowsOf slugs of the application's tables whose rows are included
-	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>, pages: array<string, int>}}
+	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, names: array<string, array<string, string>>, views: array<string, array<string, int>>, pages: array<string, int>}}
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError when the export does not validate against the manifest schema
 	 * @throws DoesNotExistException
@@ -106,11 +109,11 @@ class ManifestService {
 		$nodes = $context->getNodes() ?? [];
 		[$tables, $views] = $this->readableNodes($nodes, $userId);
 
-		$tableSlugs = self::uniqueSlugs(array_map(static fn (Table $table): string => (string)$table->getTitle(), $tables), 'table');
+		$tableSlugs = self::tableSlugs($nodes, $tables);
 		$columnsByTable = [];
 		$columnRefs = [];
 		foreach ($tables as $tableId => $table) {
-			$columns = $this->columnMapper->findAllByTable($tableId);
+			$columns = self::inTableOrder($this->columnMapper->findAllByTable($tableId), $table);
 			$names = self::uniqueSlugs(array_map(static fn (Column $column): string => self::givenName($column->getTechnicalName(), 'column_') ?? (string)$column->getTitle(), $columns), 'column', '_');
 			foreach ($columns as $index => $column) {
 				$columnRefs[$column->getId()] = ['table' => $tableSlugs[$tableId], 'column' => $names[$index]];
@@ -118,9 +121,15 @@ class ManifestService {
 			$columnsByTable[$tableId] = $columns;
 		}
 
-		$ids = ['tables' => array_flip($tableSlugs), 'columns' => [], 'views' => [], 'pages' => []];
+		$ids = ['tables' => array_flip($tableSlugs), 'columns' => [], 'names' => [], 'views' => [], 'pages' => []];
 		foreach ($columnRefs as $columnId => $ref) {
 			$ids['columns'][$ref['table']][$ref['column']] = $columnId;
+		}
+		foreach ($columnsByTable as $columns) {
+			foreach ($columns as $column) {
+				$ref = $columnRefs[$column->getId()];
+				$ids['names'][$ref['table']][$ref['column']] = RowObjectInputConverter::nameOf($column);
+			}
 		}
 
 		$manifestTables = [];
@@ -161,11 +170,11 @@ class ManifestService {
 			'format' => self::FORMAT,
 			'formatVersion' => self::FORMAT_VERSION,
 			'application' => [
-				'slug' => self::slugify((string)$context->getName(), 'application'),
+				'slug' => self::givenName($context->getSlug(), Application::DEFAULT_SLUG_PREFIX) ?? self::slugify((string)$context->getName(), 'application', '_'),
 				'name' => (string)$context->getName(),
 				'icon' => $context->getIcon(),
 				'description' => (string)$context->getDescription(),
-			],
+			] + $this->exportSettings($contextId),
 			'tables' => $manifestTables,
 			'dependencies' => $dependencies,
 			'nodes' => array_values(array_map(static fn (int $relId): array => $nodeRefs[$relId] + ['permissions' => (int)$nodes[$relId]['permissions']], array_keys($nodeRefs))),
@@ -183,6 +192,35 @@ class ManifestService {
 			throw new InternalError('Exported manifest does not match its schema: ' . implode('; ', $errors));
 		}
 		return ['manifest' => $manifest, 'ids' => $ids];
+	}
+
+	/**
+	 * The columns in the order the table shows them: the ones its column order lists
+	 * first, then the others in the order they were created.
+	 *
+	 * @param list<Column> $columns
+	 * @return list<Column>
+	 */
+	private static function inTableOrder(array $columns, Table $table): array {
+		$position = array_flip($table->getColumnOrderArray());
+		usort($columns, static fn (Column $a, Column $b): int
+			=> [isset($position[$a->getId()]) ? 0 : 1, $position[$a->getId()] ?? 0, $a->getId()]
+			<=> [isset($position[$b->getId()]) ? 0 : 1, $position[$b->getId()] ?? 0, $b->getId()]);
+		return $columns;
+	}
+
+	/**
+	 * The settings of the application under `settings`, or nothing when it has none.
+	 *
+	 * @return array{settings?: array{schema: object, values: object}}
+	 * @throws InternalError
+	 */
+	private function exportSettings(int $contextId): array {
+		$settings = $this->settingsService->export($contextId);
+		if ($settings['schema'] === [] && $settings['values'] === []) {
+			return [];
+		}
+		return ['settings' => ['schema' => (object)$settings['schema'], 'values' => (object)$settings['values']]];
 	}
 
 	/**
@@ -247,9 +285,21 @@ class ManifestService {
 			if ($value === null || $name === null) {
 				continue;
 			}
-			$cells[$name] = $column->getType() === Column::TYPE_RELATION ? ($uuidOf[(int)$value] ?? null) : $value;
+			$cells[$name] = match (true) {
+				$column->getType() === Column::TYPE_RELATION => $uuidOf[(int)$value] ?? null,
+				self::isReference($column) => $row->getDataByAlias()[$alias]['value'] ?? null,
+				default => $value,
+			};
 		}
 		return array_filter($cells, static fn (mixed $value): bool => $value !== null);
+	}
+
+	/**
+	 * A column whose cell stores the UID of a contact or calendar item, which the object
+	 * shape reads as the item the exporter sees; the manifest carries the UID.
+	 */
+	private static function isReference(Column $column): bool {
+		return $column->getType() === Column::TYPE_TEXT && in_array($column->getSubtype(), [Column::SUBTYPE_TEXT_CONTACT, Column::SUBTYPE_TEXT_CALENDAR], true);
 	}
 
 	/**
@@ -463,6 +513,9 @@ class ManifestService {
 				$bound = $page['node_rel_id'] ?? null;
 				$entry['source'] = $bound !== null && isset($nodeRefs[$bound]) ? array_diff_key($nodeRefs[$bound], ['type' => true]) : null;
 			}
+			if ($entry['type'] === Page::TYPE_DETAIL) {
+				$entry['sidebar'] = self::exportSidebar($page['sidebar'] ?? null, $columnRefs);
+			}
 			if ($entry['type'] === Page::TYPE_FORM) {
 				$entry['form'] = self::exportForm($page['form'] ?? null, $columnRefs);
 			}
@@ -486,6 +539,25 @@ class ManifestService {
 			];
 		}
 		return $exported;
+	}
+
+	/**
+	 * The sidebar tabs of a detail page with their columns by technical name, or null for
+	 * the default sidebar. A column left out of the manifest is left out of its tab.
+	 *
+	 * @param list<array{tab: string, visible: bool, columnIds: list<int>}>|null $tabs
+	 * @param array<int, array{table: string, column: string}> $columnRefs
+	 * @return list<array{tab: string, visible: bool, columns: list<string>}>|null
+	 */
+	private static function exportSidebar(?array $tabs, array $columnRefs): ?array {
+		if ($tabs === null || $tabs === []) {
+			return null;
+		}
+		return array_map(static fn (array $tab): array => [
+			'tab' => $tab['tab'],
+			'visible' => $tab['visible'],
+			'columns' => array_values(array_filter(array_map(static fn (int $id): ?string => $columnRefs[$id]['column'] ?? null, $tab['columnIds']))),
+		], $tabs);
 	}
 
 	/**
@@ -563,6 +635,29 @@ class ManifestService {
 	 */
 	private static function viewName(View $view): string {
 		return self::slugify(self::givenName($view->getTechnicalName(), 'view_') ?? (string)$view->getTitle(), 'view', '_');
+	}
+
+	/**
+	 * The slug of each table: the slug its table node has in the application when
+	 * someone gave one, otherwise one derived from its title that differs from those.
+	 *
+	 * @param array<int, array<string, mixed>> $nodes
+	 * @param array<int, Table> $tables
+	 * @return array<int, string>
+	 */
+	private static function tableSlugs(array $nodes, array $tables): array {
+		$given = [];
+		foreach ($nodes as $node) {
+			$slug = self::givenName(isset($node['slug']) ? (string)$node['slug'] : null, ApplicationNodeRelation::DEFAULT_TABLE_SLUG_PREFIX);
+			if ($node['node_type'] === AppInfo::NODE_TYPE_TABLE && $slug !== null && isset($tables[$node['node_id']])) {
+				$given[$node['node_id']] = $slug;
+			}
+		}
+		$derived = self::uniqueSlugs(
+			array_map(static fn (Table $table): string => (string)$table->getTitle(), array_diff_key($tables, $given)),
+			'table', '_', array_values($given),
+		);
+		return array_replace(array_map(static fn (Table $table): string => '', $tables), $given, $derived);
 	}
 
 	/**

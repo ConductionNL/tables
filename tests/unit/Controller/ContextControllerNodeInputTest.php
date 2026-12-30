@@ -66,11 +66,34 @@ final class ContextControllerNodeInputTest extends TestCase {
 		$this->contextService->expects($this->once())
 			->method('create')
 			->with('Intake', 'star', '', $this->identicalTo([['id' => 5, 'type' => 0]]), 'user-1', 0)
-			->willReturn(new Application());
+			->willReturn(self::application(4));
+		$this->contextService->method('findById')->willReturn(self::application(4));
 
 		$response = $this->controller->create('Intake', 'star', '', [['id' => '5', 'type' => '0']]);
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testCreateAnswersTheApplicationAsTheReadGivesIt(): void {
+		$created = self::application(4);
+		$created->setNodes([['id' => 8, 'contextId' => 4, 'nodeId' => 5, 'nodeType' => 0, 'permissions' => 1, 'slug' => 'table_5']]);
+		$read = self::application(4);
+		$read->setNodes([8 => ['id' => 8, 'node_id' => 5, 'node_type' => 0, 'permissions' => 1, 'slug' => 'table_5']]);
+		$read->setPages([3 => ['content' => [], 'id' => 3, 'page_type' => 'startpage', 'slug' => 'dashboard']]);
+		$this->contextService->method('create')->willReturn($created);
+		$this->contextService->expects($this->once())->method('findById')->with(4, 'user-1')->willReturn($read);
+
+		$response = $this->controller->create('Intake', 'star', '', [['id' => 5, 'type' => 0]]);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($read->jsonSerialize(), $response->getData());
+	}
+
+	private static function application(int $id): Application {
+		$application = new Application();
+		$application->setId($id);
+		$application->setName('Intake');
+		return $application;
 	}
 
 	public function testUpdateAnswers400ForNodesThatAreNotAList(): void {

@@ -32,6 +32,13 @@ describe('columnsToSchema', () => {
 		expect(columnToProperty(columns[6])).to.include({ type: 'integer', minimum: 0, maximum: 5 })
 	})
 
+	it('points a relation column at its target table or view', () => {
+		const relation = { id: 10, title: 'Client', type: 'relation', subtype: '', customSettings: { relationType: 'table', targetId: 4, labelColumn: 12 } }
+		expect(columnToProperty(relation)).to.include({ type: 'integer', $ref: 'table/4' })
+		expect(columnToProperty({ ...relation, customSettings: JSON.stringify({ relationType: 'view', targetId: 6 }) })).to.include({ $ref: 'view/6' })
+		expect(columnToProperty({ ...relation, customSettings: {} })).not.to.have.property('$ref')
+	})
+
 	it('lists the options of a selection with their ids and labels', () => {
 		expect(columnToProperty(columns[4]).oneOf).to.deep.equal([{ const: 7, title: 'Open' }, { const: 8, title: 'Done' }])
 	})

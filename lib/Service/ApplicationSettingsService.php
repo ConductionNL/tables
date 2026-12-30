@@ -8,8 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\Db\ContextSetting;
-use OCA\Tables\Db\ContextSettingMapper;
+use OCA\Tables\Db\ApplicationSetting;
+use OCA\Tables\Db\ApplicationSettingMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -23,11 +23,11 @@ use OCP\DB\Exception;
  * Settings of an application: every member reads them, only its managers write the schema and
  * the values, and values are checked against the schema before they are stored.
  */
-class ContextSettingsService {
+class ApplicationSettingsService {
 	private const SCALAR_TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
 
 	public function __construct(
-		private readonly ContextSettingMapper $mapper,
+		private readonly ApplicationSettingMapper $mapper,
 		private readonly PermissionsService $permissions,
 	) {
 	}
@@ -67,6 +67,10 @@ class ContextSettingsService {
 	}
 
 	/**
+	 * Saves the given values over the stored ones: a setting that is not given keeps its
+	 * value, and a null removes it, so managers who save different settings do not
+	 * overwrite each other.
+	 *
 	 * @param array<string, mixed> $values
 	 * @return TablesContextSettings
 	 * @throws NotFoundError
@@ -77,8 +81,9 @@ class ContextSettingsService {
 	public function setValues(int $contextId, array $values, string $userId): array {
 		$this->assertManager($contextId, $userId);
 		$setting = $this->find($contextId) ?? $this->newSetting($contextId);
+		$values = array_filter(array_replace($setting->getValuesArray(), $values), static fn (mixed $value): bool => $value !== null);
 		$this->assertValuesMatch($values, $setting->getSchemaArray());
-		$setting->setSettingValues(json_encode($values, JSON_THROW_ON_ERROR));
+		$setting->setSettingValues(json_encode((object)$values, JSON_THROW_ON_ERROR));
 		$setting->setLastEditBy($userId);
 		return $this->save($setting)->jsonSerialize();
 	}
@@ -217,7 +222,8 @@ class ContextSettingsService {
 
 	/**
 	 * Values are checked against the declared properties: unknown names, wrong types, values
-	 * outside an enum and missing required settings are refused.
+	 * outside an enum or below the minimum or above the maximum of a number, and missing
+	 * required settings are refused.
 	 *
 	 * @param array<string, mixed> $values
 	 * @param array<string, mixed> $schema
@@ -258,12 +264,18 @@ class ContextSettingsService {
 		if (isset($property['enum']) && is_array($property['enum']) && !in_array($value, $property['enum'], true)) {
 			throw new BadRequestError('Setting ' . $name . ' must be one of the allowed values');
 		}
+		if ((is_int($value) || is_float($value)) && isset($property['minimum']) && is_numeric($property['minimum']) && $value < $property['minimum']) {
+			throw new BadRequestError('Setting ' . $name . ' must be at least ' . $property['minimum']);
+		}
+		if ((is_int($value) || is_float($value)) && isset($property['maximum']) && is_numeric($property['maximum']) && $value > $property['maximum']) {
+			throw new BadRequestError('Setting ' . $name . ' must be at most ' . $property['maximum']);
+		}
 	}
 
 	/**
 	 * @throws InternalError
 	 */
-	private function find(int $contextId): ?ContextSetting {
+	private function find(int $contextId): ?ApplicationSetting {
 		try {
 			return $this->mapper->findByContextId($contextId);
 		} catch (Exception $e) {
@@ -271,8 +283,8 @@ class ContextSettingsService {
 		}
 	}
 
-	private function newSetting(int $contextId): ContextSetting {
-		$setting = new ContextSetting();
+	private function newSetting(int $contextId): ApplicationSetting {
+		$setting = new ApplicationSetting();
 		$setting->setContextId($contextId);
 		return $setting;
 	}
@@ -280,7 +292,7 @@ class ContextSettingsService {
 	/**
 	 * @throws InternalError
 	 */
-	private function save(ContextSetting $setting): ContextSetting {
+	private function save(ApplicationSetting $setting): ApplicationSetting {
 		try {
 			return $setting->getId() === null ? $this->mapper->insert($setting) : $this->mapper->update($setting);
 		} catch (Exception $e) {

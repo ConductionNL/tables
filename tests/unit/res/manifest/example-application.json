@@ -2,7 +2,7 @@
     "format": "nextcloud-tables-application",
     "formatVersion": 1,
     "application": {
-        "slug": "projects-crm",
+        "slug": "projects_crm",
         "name": "Projects CRM",
         "icon": "folder",
         "description": "Tracks projects and clients"
@@ -36,7 +36,7 @@
                     "relation": {
                         "type": "table",
                         "target": {
-                            "table": "clients-contacts"
+                            "table": "clients_contacts"
                         },
                         "labelColumn": "company"
                     }
@@ -86,7 +86,7 @@
     ],
     "dependencies": [
         {
-            "slug": "clients-contacts",
+            "slug": "clients_contacts",
             "title": "Clients & contacts"
         }
     ],
@@ -104,7 +104,7 @@
         },
         {
             "type": "table",
-            "table": "clients-contacts",
+            "table": "clients_contacts",
             "permissions": 1
         }
     ],

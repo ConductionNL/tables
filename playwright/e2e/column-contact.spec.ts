@@ -49,6 +49,8 @@ test.describe('Contact column', () => {
 
 		await page.locator('button').filter({ hasText: 'Create row' }).click()
 		const combobox = page.locator('.contact-select input')
+		// The picker is named by its column, so two contact columns read apart
+		await expect(page.getByRole('combobox', { name: 'Applicant' })).toBeVisible()
 		await combobox.focus()
 		await combobox.fill('jans')
 		const options = page.locator('.vs__dropdown-menu li')
@@ -62,6 +64,12 @@ test.describe('Contact column', () => {
 		await expect(options.filter({ hasText: 'Jan Jansen' })).toBeVisible()
 		await combobox.press('ArrowDown')
 		await combobox.press('Enter')
+		// At phone width the picked contact keeps room next to its details
+		await page.setViewportSize({ width: 360, height: 740 })
+		const picked = page.locator('.contact-option--inline .contact-option__title')
+		await expect(picked).toHaveText('Jan Jansen')
+		expect(await picked.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+		await page.setViewportSize({ width: 1280, height: 720 })
 		await page.locator('.modal-container button').filter({ hasText: 'Save' }).click()
 
 		await expect(page.locator('.custom-table table tr td').filter({ hasText: 'Jan Jansen' }).first()).toBeVisible()

@@ -26,6 +26,39 @@ async function ocsData(request: APIRequestContext, user: TestUser, method: strin
 }
 
 test.describe('Settings page of an application', () => {
+	test('a number outside its range is refused, a list shows its values, and saving one setting keeps the others', async ({ userPage: { page, user } }) => {
+		const app = await ocsData(page.request, user, 'POST', API, { name: 'Range app', iconName: 'equalizer', description: '' })
+		const schema = {
+			type: 'object',
+			properties: {
+				contact: { type: 'string', title: 'Contact address' },
+				maxOpen: { type: 'integer', title: 'Open cases', minimum: 1, maximum: 50 },
+				tags: { type: 'array', title: 'Tags', items: { type: 'string' } },
+			},
+		}
+		await ocsData(page.request, user, 'PUT', `${API}/${app.id}/settings/schema`, { schema })
+		await ocsData(page.request, user, 'PUT', `${API}/${app.id}/settings/values`, { values: { contact: 'desk@example.org', maxOpen: 10, tags: ['urgent', 'intake'] } })
+		const settingsPage = await ocsData(page.request, user, 'POST', `${API}/${app.id}/pages`, { title: 'Settings', slug: 'settings', pageType: 'settings' })
+
+		await page.goto(`/index.php/apps/tables/#/application/${app.id}/page/${settingsPage.id}`)
+		const form = page.locator('[data-cy="settingsPage"]')
+		await expect(form.locator('[data-cy="settingsField-tags"]')).toContainText('urgent')
+		await expect(form.locator('[data-cy="settingsField-tags"]')).toContainText('intake')
+		await expect(form.locator('[data-cy="settingsField-maxOpen"]')).toContainText('From 1 to 50.')
+
+		await form.getByLabel('Open cases').fill('500')
+		await form.getByLabel('Open cases').press('Enter')
+		await expect(form.locator('[data-cy="settingsField-maxOpen"]')).toContainText('must be at most 50')
+
+		// another manager saves the contact meanwhile; saving the number keeps that contact
+		await ocsData(page.request, user, 'PUT', `${API}/${app.id}/settings/values`, { values: { contact: 'other@example.org' } })
+		await form.getByLabel('Open cases').fill('20')
+		await form.getByLabel('Open cases').press('Enter')
+		await expect(form.locator('[data-cy="settingsField-maxOpen"] [aria-label="Saved"]')).toBeVisible()
+		const stored = await ocsData(page.request, user, 'GET', `${API}/${app.id}/settings`)
+		expect(stored.values).toEqual({ contact: 'other@example.org', maxOpen: 20, tags: ['urgent', 'intake'] })
+	})
+
 	test('a manager edits the settings in place, a member sees them read-only and cannot save', async ({ userPage: { page, user }, browser, baseURL, playwright }) => {
 		const app = await ocsData(page.request, user, 'POST', API, { name: 'Settings app', iconName: 'equalizer', description: '' })
 		await ocsData(page.request, user, 'PUT', `${API}/${app.id}/settings/schema`, { schema: SCHEMA })

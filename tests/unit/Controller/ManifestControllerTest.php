@@ -48,15 +48,29 @@ class ManifestControllerTest extends TestCase {
 
 	public function testABuildiqPackageIsMappedBeforeTheImportAndTheResponseListsWhatWasDropped(): void {
 		$package = ['source' => 'buildiq', 'app' => ['name' => 'Desk'], 'schemas' => ['Thing' => ['properties' => ['name' => ['type' => 'string'], 'shape' => ['type' => 'object']]]]];
-		$this->importService->expects($this->once())->method('importNew')
+		$this->importService->expects($this->once())->method('importNewOrUpdate')
 			->with($this->callback(static fn (array $manifest): bool => $manifest['format'] === 'nextcloud-tables-application' && $manifest['tables'][0]['slug'] === 'thing'), 'alice')
-			->willReturn(['context' => 9]);
+			->willReturn(['context' => 9, 'updated' => false]);
 
 		$response = $this->controller('alice')->importNew($package, 'buildiq');
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame(9, $response->getData()['context']);
-		$this->assertSame(['schemas.Thing.properties.shape'], array_column($response->getData()['dropped'], 'path'));
+		$this->assertSame(['schemas.Thing.properties.shape', 'app.icon'], array_column($response->getData()['dropped'], 'path'));
+	}
+
+	public function testABuildiqPackageIsPreviewedAndImportedIntoAnApplicationBehindItsPermissionCheck(): void {
+		$package = ['source' => 'buildiq', 'app' => ['name' => 'Desk', 'icon' => 'folder'], 'schemas' => ['Thing' => ['properties' => ['name' => ['type' => 'string']]]]];
+		$isMapped = static fn (array $manifest): bool => $manifest['format'] === 'nextcloud-tables-application' && $manifest['tables'][0]['slug'] === 'thing';
+		$this->importService->expects($this->once())->method('preview')->with(7, $this->callback($isMapped), 'alice', false)->willReturn(['tables' => []]);
+		$this->importService->expects($this->once())->method('import')->with(7, $this->callback($isMapped), 'alice', false)->willReturn(['tables' => []]);
+
+		$this->assertSame(['tables' => [], 'dropped' => []], $this->controller('alice')->preview(7, $package, false, 'buildiq')->getData());
+		$this->assertSame(['tables' => [], 'dropped' => []], $this->controller('alice')->import(7, $package, false, 'buildiq')->getData());
+		foreach (['preview', 'import'] as $method) {
+			$attributes = (new \ReflectionMethod(ManifestController::class, $method))->getAttributes(RequirePermission::class);
+			$this->assertSame(['permission' => Application::PERMISSION_MANAGE, 'type' => 'context', 'idParam' => 'contextId'], $attributes[0]->getArguments());
+		}
 	}
 
 	public function testATablesManifestIsImportedUnchangedAndReportsNothingDropped(): void {
@@ -79,7 +93,7 @@ class ManifestControllerTest extends TestCase {
 	}
 
 	public function testArchiveExportIsAnApplicationFileDownload(): void {
-		$this->archive->expects($this->once())->method('export')->with(7, 'alice')->willReturn('PK-bytes');
+		$this->archive->expects($this->once())->method('exportFile')->with(7, 'alice')->willReturn(['name' => 'Case management.tablesapp', 'contents' => 'PK-bytes']);
 
 		$response = $this->controller('alice')->exportArchive(7);
 
@@ -88,11 +102,11 @@ class ManifestControllerTest extends TestCase {
 		$this->assertSame('PK-bytes', $response->render());
 		$headers = (new \ReflectionProperty(\OCP\AppFramework\Http\Response::class, 'headers'))->getValue($response);
 		$this->assertSame('application/vnd.nextcloud.tables.app+zip', $headers['Content-Type']);
-		$this->assertStringEndsWith('filename=application-7.tablesapp', $headers['Content-Disposition']);
+		$this->assertStringContainsString('filename="Case management.tablesapp"', $headers['Content-Disposition']);
 	}
 
 	public function testAReaderGetsNoArchive(): void {
-		$this->archive->method('export')->willThrowException(new PermissionError('no'));
+		$this->archive->method('exportFile')->willThrowException(new PermissionError('no'));
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller('reader')->exportArchive(7)->getStatus());
 	}
@@ -123,6 +137,15 @@ class ManifestControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame(['rows' => []], $response->getData());
+	}
+
+	public function testAnArchiveImportedAsANewApplicationTakesTheGivenName(): void {
+		$this->request->method('getUploadedFile')->with('archive')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
+		$this->archive->expects($this->once())->method('import')
+			->willReturnCallback(static fn (string $path, string $userId, callable $import): mixed => $import(['application' => ['name' => 'Case management']]));
+		$this->importService->expects($this->once())->method('importNew')->with(['application' => ['name' => 'Case management copy']], 'alice')->willReturn(['context' => 9]);
+
+		$this->assertSame(['context' => 9], $this->controller('alice')->importArchiveNew('Case management copy')->getData());
 	}
 
 	public function testAMissingUploadIsABadRequestAndImportsNothing(): void {
@@ -194,7 +217,7 @@ class ManifestControllerTest extends TestCase {
 
 	public function testAnArchivePreviewReadsTheUploadAndCountsTheRowsWithoutImporting(): void {
 		$this->request->method('getUploadedFile')->with('archive')->willReturn(['tmp_name' => '/tmp/upload', 'error' => UPLOAD_ERR_OK]);
-		$manifest = ['formatVersion' => 1, 'tables' => [['slug' => 'cases']], 'rows' => ['cases' => [['uuid' => 'a'], ['uuid' => 'b']]]];
+		$manifest = ['formatVersion' => 1, 'application' => ['name' => 'Case management'], 'tables' => [['slug' => 'cases']], 'rows' => ['cases' => [['uuid' => 'a'], ['uuid' => 'b']]]];
 		$this->archive->expects($this->once())->method('read')->with('/tmp/upload')->willReturn($manifest);
 		$this->archive->expects($this->never())->method('import');
 		$this->importService->expects($this->once())->method('previewNew')->with($manifest)->willReturn(['tables' => [['slug' => 'cases', 'action' => 'create']]]);
@@ -203,7 +226,7 @@ class ManifestControllerTest extends TestCase {
 		$response = $this->controller('alice')->previewArchiveNew();
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame(['tables' => [['slug' => 'cases', 'action' => 'create']], 'rowCounts' => ['cases' => 2]], $response->getData());
+		$this->assertSame(['tables' => [['slug' => 'cases', 'action' => 'create']], 'rowCounts' => ['cases' => 2], 'application' => ['name' => 'Case management']], $response->getData());
 	}
 
 	public function testAnArchivePreviewWithoutAnUploadIsABadRequest(): void {

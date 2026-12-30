@@ -215,7 +215,7 @@ class GridWidgetTypesTest extends TestCase {
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);
-		$this->assertSame('Leave an empty line between paragraphs', $text['settings']['text']['hint']);
+		$this->assertSame('Markdown: **bold**, *italic*, lists and links. Leave an empty line between paragraphs.', $text['settings']['text']['hint']);
 		$this->assertArrayNotHasKey('hint', $this->types->get('header')['settings']['heading']);
 	}
 
@@ -315,6 +315,40 @@ class GridWidgetTypesTest extends TestCase {
 			$widget->id, $widget->type, $widget->title, $widget->icon, $widget->description,
 			$widget->gridX, $widget->gridY, $widget->gridWidth, $widget->gridHeight, $widget->settings, $widget->nodeRelId,
 		]);
+	}
+
+	public function testASettingErrorNamesTheWidgetByItsTitleOrType(): void {
+		$base = ['type' => 'map', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 12, 'gridHeight' => 8, 'source' => ['nodeRelId' => 7]];
+		try {
+			$this->types->readWidget(4, $base + ['title' => 'Locations']);
+			$this->fail('A map without columns was accepted');
+		} catch (BadRequestError $e) {
+			$this->assertSame('Widget 4 "Locations": Widget setting map.latitudeField is required.', $e->getMessage());
+		}
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget 2 "Map": Widget setting map.latitudeField is required.');
+		$this->types->readWidget(2, $base);
+	}
+
+	public function testConditionalRequirementsAreInTheSchemaTheDialogReads(): void {
+		$map = $this->types->get('map')['settings'];
+		$this->assertSame(['setting' => 'geometry', 'in' => ['points']], $map['latitudeField']['requiredWhen']);
+		$this->assertSame(['setting' => 'geometry', 'in' => ['points']], $map['longitudeField']['requiredWhen']);
+		$this->assertSame(['setting' => 'geometry', 'in' => ['geojson']], $map['geojsonField']['requiredWhen']);
+		foreach (['stat', 'delta', 'gauge', 'chart', 'stackedbar'] as $type) {
+			$field = $this->types->get($type)['settings']['field'] ?? null;
+			if ($field !== null) {
+				$this->assertSame(['setting' => 'aggregate', 'in' => ['sum', 'avg', 'min', 'max']], $field['requiredWhen'], $type);
+			}
+		}
+	}
+
+	public function testAMapOfTheOtherKindNeedsNoColumnsOfThisKind(): void {
+		$settings = $this->types->sanitizeSettings('map', ['geometry' => 'geojson', 'geojsonField' => 'area']);
+		$this->assertSame('', $settings['latitudeField']);
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget setting map.latitudeField is required.');
+		$this->types->sanitizeSettings('map', ['geometry' => 'points', 'latitudeField' => '  ', 'longitudeField' => 'lng', 'geojsonField' => 'area']);
 	}
 
 	public function testTheStyleOfAWidgetIsReadAndKeptThroughItsCopies(): void {

@@ -10,11 +10,11 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Controller\ContextPreferencesController;
+use OCA\Tables\Controller\ApplicationPreferencesController;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
-use OCA\Tables\Service\ContextPreferencesService;
+use OCA\Tables\Service\ApplicationPreferencesService;
 use OCP\AppFramework\Http;
 use OCP\IL10N;
 use OCP\IRequest;
@@ -23,18 +23,18 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use ReflectionMethod;
 
-class ContextPreferencesControllerTest extends TestCase {
+class ApplicationPreferencesControllerTest extends TestCase {
 	private const PREFERENCES = ['contextId' => 7, 'preferences' => ['menuCollapsed' => true]];
 
-	private ContextPreferencesController $controller;
-	private ContextPreferencesService&MockObject $service;
+	private ApplicationPreferencesController $controller;
+	private ApplicationPreferencesService&MockObject $service;
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->service = $this->createMock(ContextPreferencesService::class);
+		$this->service = $this->createMock(ApplicationPreferencesService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
-		$this->controller = new ContextPreferencesController(
+		$this->controller = new ApplicationPreferencesController(
 			$this->createMock(IRequest::class),
 			$this->createMock(LoggerInterface::class),
 			$l10n,
@@ -54,7 +54,7 @@ class ContextPreferencesControllerTest extends TestCase {
 
 	public function testBothRoutesNeedReadOnTheApplication(): void {
 		foreach (['show', 'update'] as $method) {
-			$attributes = (new ReflectionMethod(ContextPreferencesController::class, $method))->getAttributes(RequirePermission::class);
+			$attributes = (new ReflectionMethod(ApplicationPreferencesController::class, $method))->getAttributes(RequirePermission::class);
 			$this->assertCount(1, $attributes, $method);
 			$arguments = $attributes[0]->getArguments();
 			$this->assertSame([Application::PERMISSION_READ, 'context', 'contextId'], [$arguments['permission'], $arguments['type'], $arguments['idParam']], $method);
