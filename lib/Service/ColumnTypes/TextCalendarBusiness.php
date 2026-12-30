@@ -45,8 +45,8 @@ class TextCalendarBusiness extends SuperBusiness {
 		}
 		if (!CalendarItemService::isWellFormedUid($value)) {
 			throw new BadRequestError(
-				'Column "' . $column->getTitle() . '" expects the UID of a calendar item.',
-				translatedMessage: $this->n->t('Column "%s" expects the UID of a calendar item.', [$column->getTitle()]),
+				'The value of column "' . $column->getTitle() . '" is not a valid UID.',
+				translatedMessage: $this->n->t('The value of column "%s" is not a valid UID.', [$column->getTitle()]),
 			);
 		}
 		$item = $this->calendarItems->find($userId, (string)$value);
