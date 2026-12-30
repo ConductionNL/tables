@@ -15477,6 +15477,11 @@
                                         "type": "boolean",
                                         "default": false,
                                         "description": "whether the import would delete what the manifest lacks"
+                                    },
+                                    "source": {
+                                        "type": "string",
+                                        "default": "",
+                                        "description": "`buildiq` for a buildiq application package, mapped first, empty for a Tables manifest"
                                     }
                                 }
                             }
@@ -15759,6 +15764,11 @@
                                         "type": "boolean",
                                         "default": false,
                                         "description": "whether to delete what the manifest lacks"
+                                    },
+                                    "source": {
+                                        "type": "string",
+                                        "default": "",
+                                        "description": "`buildiq` for a buildiq application package, mapped first, empty for a Tables manifest"
                                     }
                                 }
                             }

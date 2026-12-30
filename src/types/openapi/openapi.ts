@@ -8729,6 +8729,11 @@ export interface operations {
                      * @default false
                      */
                     readonly delete?: boolean;
+                    /**
+                     * @description `buildiq` for a buildiq application package, mapped first, empty for a Tables manifest
+                     * @default
+                     */
+                    readonly source?: string;
                 };
             };
         };
@@ -8853,6 +8858,11 @@ export interface operations {
                      * @default false
                      */
                     readonly delete?: boolean;
+                    /**
+                     * @description `buildiq` for a buildiq application package, mapped first, empty for a Tables manifest
+                     * @default
+                     */
+                    readonly source?: string;
                 };
             };
         };
