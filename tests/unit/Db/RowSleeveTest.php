@@ -70,6 +70,12 @@ class RowSleeveTest extends TestCase {
 	}
 
 	public static function invalidUuids(): array {
-		return [[''], ['invalid'], ['019f90c5-8576-4f0b-9b14-9bf49b2826cf'], ['019f90c5-8576-7f0b-0b14-9bf49b2826cf']];
+		return [[''], ['invalid'], ['019f90c5-8576-7f0b-0b14-9bf49b2826cf'], ['019f90c5-8576-7f0b-9b14-9bf49b2826c']];
+	}
+
+	public function testAnImportedUuidOfAnyVersionIsKept(): void {
+		$sleeve = new RowSleeve();
+		$sleeve->setUuid('6F1C2B0E-3D4A-4B5C-8D6E-7F8091A2B3C4');
+		$this->assertSame('6f1c2b0e-3d4a-4b5c-8d6e-7f8091a2b3c4', $sleeve->getUuid());
 	}
 }

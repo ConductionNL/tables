@@ -522,7 +522,21 @@ class ManifestImportServiceTest extends TestCase {
 		$service->import(1, $incoming, 'alice');
 	}
 
-	public function testARowUuidThatIsNotAUuidV7IsABadRequest(): void {
+	public function testARowWithAVersion4UuidIsImported(): void {
+		$incoming = $this->example;
+		$uuid = '6f1c2b0e-3d4a-4b5c-8d6e-7f8091a2b3c4';
+		$incoming['rows'] = ['projects' => [['uuid' => $uuid, 'cells' => ['name' => 'Apollo']]]];
+		$this->rowSleeveMapper->method('findByUuid')->willThrowException(new \OCP\AppFramework\Db\DoesNotExistException('none'));
+		$this->rowSleeveMapper->expects($this->once())->method('insertImported')->with($this->anything(), $uuid)->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
+			$sleeve->setId(61);
+			return $sleeve;
+		});
+		$this->rowService->method('updateSet')->willReturn(new \OCA\Tables\Db\Row2());
+
+		$this->assertSame(['inserted' => 1, 'kept' => 0, 'unresolved' => []], $this->service->import(1, $incoming, 'alice')['rows']);
+	}
+
+	public function testARowUuidThatIsNotAUuidIsABadRequestNamingTheRow(): void {
 		$incoming = $this->example;
 		$incoming['rows'] = ['projects' => [['uuid' => 'not-a-uuid', 'cells' => []]]];
 		$this->rowSleeveMapper->expects($this->never())->method('insertImported');
