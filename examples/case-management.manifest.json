@@ -93,17 +93,17 @@
                             {
                                 "id": 1,
                                 "label": "Open",
-                                "uuid": "01a2c5b6-f21b-796b-af49-214dece0d537"
+                                "uuid": "01a2c5ba-d05a-783d-9fc2-893e444147d4"
                             },
                             {
                                 "id": 2,
                                 "label": "In progress",
-                                "uuid": "01a2c5b6-f21b-796b-af49-214dedd03bce"
+                                "uuid": "01a2c5ba-d05a-783d-9fc2-893e4446838b"
                             },
                             {
                                 "id": 3,
                                 "label": "Closed",
-                                "uuid": "01a2c5b6-f21b-796b-af49-214dee01946c"
+                                "uuid": "01a2c5ba-d05a-783d-9fc2-893e44fc9583"
                             }
                         ],
                         "selectionDefault": "1"
@@ -181,29 +181,6 @@
         {
             "slug": "dashboard",
             "type": "startpage",
-            "title": null,
-            "icon": null,
-            "description": null,
-            "widgets": [
-                {
-                    "type": "tables",
-                    "title": null,
-                    "icon": null,
-                    "description": null,
-                    "layout": {
-                        "x": 0,
-                        "y": 0,
-                        "width": 12,
-                        "height": 8
-                    },
-                    "settings": {},
-                    "source": null
-                }
-            ]
-        },
-        {
-            "slug": "home",
-            "type": "grid",
             "title": "Home",
             "icon": "home",
             "description": null,
@@ -428,7 +405,7 @@
             "icon": null,
             "description": null,
             "target": {
-                "page": "home"
+                "page": "dashboard"
             }
         },
         {
@@ -456,15 +433,6 @@
             "description": null,
             "target": {
                 "table": "case-types"
-            }
-        },
-        {
-            "parent": null,
-            "title": null,
-            "icon": null,
-            "description": null,
-            "target": {
-                "page": "dashboard"
             }
         }
     ],

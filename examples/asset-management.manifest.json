@@ -133,22 +133,22 @@
                             {
                                 "id": 1,
                                 "label": "Laptop",
-                                "uuid": "01a2c5b6-f3f2-772a-b908-079d68caf72e"
+                                "uuid": "01a2c5bb-1c4b-7d59-981f-5de8c2bee957"
                             },
                             {
                                 "id": 2,
                                 "label": "Phone",
-                                "uuid": "01a2c5b6-f3f2-772a-b908-079d69686d06"
+                                "uuid": "01a2c5bb-1c4b-7d59-981f-5de8c323200a"
                             },
                             {
                                 "id": 3,
                                 "label": "Furniture",
-                                "uuid": "01a2c5b6-f3f2-772a-b908-079d6a5350de"
+                                "uuid": "01a2c5bb-1c4b-7d59-981f-5de8c3f5d3bf"
                             },
                             {
                                 "id": 4,
                                 "label": "Vehicle",
-                                "uuid": "01a2c5b6-f3f2-772a-b908-079d6ac803da"
+                                "uuid": "01a2c5bb-1c4b-7d59-981f-5de8c40a4e27"
                             }
                         ],
                         "selectionDefault": "null"
@@ -191,29 +191,6 @@
         {
             "slug": "dashboard",
             "type": "startpage",
-            "title": null,
-            "icon": null,
-            "description": null,
-            "widgets": [
-                {
-                    "type": "tables",
-                    "title": null,
-                    "icon": null,
-                    "description": null,
-                    "layout": {
-                        "x": 0,
-                        "y": 0,
-                        "width": 12,
-                        "height": 8
-                    },
-                    "settings": {},
-                    "source": null
-                }
-            ]
-        },
-        {
-            "slug": "home",
-            "type": "grid",
             "title": "Home",
             "icon": "home",
             "description": null,
@@ -437,7 +414,7 @@
             "icon": null,
             "description": null,
             "target": {
-                "page": "home"
+                "page": "dashboard"
             }
         },
         {
@@ -465,15 +442,6 @@
             "description": null,
             "target": {
                 "table": "locations"
-            }
-        },
-        {
-            "parent": null,
-            "title": null,
-            "icon": null,
-            "description": null,
-            "target": {
-                "page": "dashboard"
             }
         }
     ],
