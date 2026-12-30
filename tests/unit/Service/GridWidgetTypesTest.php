@@ -491,6 +491,10 @@ class GridWidgetTypesTest extends TestCase {
 		$this->addToAssertionCount(1);
 	}
 
+	public function testTheContainerFrameIsNotASecondBorderField(): void {
+		$this->assertSame('Frame', $this->types->get('container')['settings']['border']['title']);
+	}
+
 	public function testTheContainerHasALineBorderByDefault(): void {
 		$this->assertSame(['border' => 'line'], $this->types->sanitizeSettings('container', []));
 		$this->assertSame(['border' => 'none'], $this->types->sanitizeSettings('container', ['border' => 'none']));

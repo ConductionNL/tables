@@ -334,7 +334,7 @@ class GridWidgetTypes {
 				'defaultHeight' => 8,
 				'hasSource' => false,
 				'settings' => [
-					'border' => ['type' => 'enum', 'title' => $this->l10n->t('Border'), 'default' => 'line', 'options' => [
+					'border' => ['type' => 'enum', 'title' => $this->l10n->t('Frame'), 'default' => 'line', 'options' => [
 						['value' => 'line', 'label' => $this->l10n->t('Line')],
 						['value' => 'none', 'label' => $this->l10n->t('None')],
 					]],
