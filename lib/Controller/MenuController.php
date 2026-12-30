@@ -215,6 +215,7 @@ class MenuController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/menu/{itemId}/groups', requirements: ['contextId' => '\d+', 'itemId' => '\d+'])]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/menu/{itemId}/groups', requirements: ['contextId' => '\d+', 'itemId' => '\d+'], postfix: 'application')]
 	public function groups(int $contextId, int $itemId, ?array $groups = null): DataResponse {
 		try {
 			return new DataResponse($this->menuService->setGroups($contextId, $itemId, $groups, $this->userId));

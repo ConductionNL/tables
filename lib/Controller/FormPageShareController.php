@@ -60,6 +60,7 @@ class FormPageShareController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 600)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/pages/{pageId}/share', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/pages/{pageId}/share', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
 	public function create(int $contextId, int $pageId, ?string $password = null): DataResponse {
 		if ($password !== null) {
 			try {
@@ -101,6 +102,7 @@ class FormPageShareController extends AOCSController {
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{pageId}/shares', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/pages/{pageId}/shares', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
 	public function index(int $contextId, int $pageId): DataResponse {
 		try {
 			$links = array_map(fn ($share) => [
@@ -135,6 +137,7 @@ class FormPageShareController extends AOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextId}/pages/{pageId}/shares/{shareId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+', 'shareId' => '\d+'])]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/applications/{contextId}/pages/{pageId}/shares/{shareId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+', 'shareId' => '\d+'], postfix: 'application')]
 	public function destroy(int $contextId, int $pageId, int $shareId): DataResponse {
 		try {
 			$this->publicFormService->deleteLink($contextId, $pageId, $shareId);
