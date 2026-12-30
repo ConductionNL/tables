@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { menuItemLocation, menuTree, missingApps, shellPhase } from '../../src/modules/application/applicationShell.js'
+import { menuItemLocation, menuTree, missingApps, pageTypeOf, shellPhase } from '../../src/modules/application/applicationShell.js'
 
 describe('shellPhase', () => {
 	const application = { id: 4, name: 'Projects' }
@@ -70,5 +70,13 @@ describe('menuItemLocation', () => {
 
 	it('gives a group no location', () => {
 		expect(menuItemLocation({ target: null }, 4)).to.equal(null)
+	})
+})
+
+describe('pageTypeOf', () => {
+	it('reads either spelling of the page type', () => {
+		expect(pageTypeOf({ page_type: 'grid' })).to.equal('grid')
+		expect(pageTypeOf({ pageType: 'startpage' })).to.equal('startpage')
+		expect(pageTypeOf({})).to.equal('')
 	})
 })

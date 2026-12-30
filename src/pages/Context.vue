@@ -31,7 +31,7 @@
 			<div :id="pagePanelId"
 				role="tabpanel"
 				:aria-labelledby="selectedPageId !== null ? pageTabId(selectedPageId) : undefined">
-				<GridPage v-if="activePage"
+				<ApplicationPageRenderer v-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
 					:context="activeContext"
@@ -67,7 +67,7 @@ import svgHelper from '../shared/components/ncIconPicker/mixins/svgHelper.js'
 import { useTablesStore } from '../store/store.js'
 import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
-import GridPage from '../modules/grid/GridPage.vue'
+import ApplicationPageRenderer from '../modules/application/ApplicationPageRenderer.vue'
 import ApplicationShell from '../modules/application/ApplicationShell.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
 import { contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
@@ -81,7 +81,7 @@ export default {
 		NcIconSvgWrapper,
 		ErrorMessage,
 		ContextPageBar,
-		GridPage,
+		ApplicationPageRenderer,
 		ApplicationShell,
 		ContextPageForm,
 	},

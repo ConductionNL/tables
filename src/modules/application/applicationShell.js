@@ -105,3 +105,13 @@ export function menuItemLocation(item, contextId) {
 	}
 	return null
 }
+
+/**
+ * The type of a page, whichever spelling the API used.
+ *
+ * @param {object} page a page of an application
+ * @return {string} the page type, empty when the page has none
+ */
+export function pageTypeOf(page) {
+	return page?.pageType ?? page?.page_type ?? ''
+}
