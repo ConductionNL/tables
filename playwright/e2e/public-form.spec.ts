@@ -121,8 +121,9 @@ test.describe('A form shared by link', () => {
 		const { contextId, pageId } = await createFormPage(page.request, user)
 
 		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
-		await page.locator('[data-cy="formShareLinkCreate"]').click()
-		await expect(page.locator('[data-cy="formShareLinkUnavailable"]')).toBeVisible()
+		// The capabilities say public forms are off, so the share part warns and offers no new link
+		await expect(page.locator('[data-cy="formShareLinkOff"]')).toBeVisible({ timeout: 30000 })
+		await expect(page.locator('[data-cy="formShareLinkCreate"]')).toHaveCount(0)
 		await expect(page.locator('[data-cy="formShareLinkUrl"]')).toHaveCount(0)
 	})
 
