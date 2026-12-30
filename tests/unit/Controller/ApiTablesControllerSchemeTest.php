@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\Controller\ApiTablesController;
+use OCA\Tables\Db\Table;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\TableScheme;
 use OCA\Tables\Service\ColumnService;
@@ -64,5 +65,18 @@ class ApiTablesControllerSchemeTest extends TestCase {
 		$response = $this->controller->showScheme(7);
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+	}
+
+	public function testAnExportedSchemeWithoutEmojiIsImportedAgain(): void {
+		$table = new Table();
+		$table->setId(12);
+		$table->setTitle('Cases');
+		$this->tableService->expects($this->once())
+			->method('create')
+			->with('Cases', 'custom', null, '')
+			->willReturn($table);
+		$response = $this->controller->createFromScheme('Cases', null, '', [], []);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 	}
 }
