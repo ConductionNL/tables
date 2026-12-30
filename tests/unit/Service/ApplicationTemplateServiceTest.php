@@ -92,7 +92,23 @@ class ApplicationTemplateServiceTest extends TestCase {
 	}
 
 	public function testATemplateWithoutRowsHasNoRowsKey(): void {
-		$this->assertArrayNotHasKey('rows', (new ApplicationTemplateService())->manifest('meeting-actions'));
+		$this->temporary = sys_get_temp_dir() . '/tables-templates-' . bin2hex(random_bytes(4));
+		mkdir($this->temporary . '/empty/tables', 0777, true);
+		file_put_contents($this->temporary . '/empty/application.json', '{"application":{"name":"Empty"},"tables":["a"]}');
+		file_put_contents($this->temporary . '/empty/tables/a.json', '{"slug":"a"}');
+
+		$this->assertArrayNotHasKey('rows', (new ApplicationTemplateService($this->temporary))->manifest('empty'));
+	}
+
+	public function testTheMeetingExampleHasRowsInEveryTableAndAHomePageWithContent(): void {
+		$manifest = (new ApplicationTemplateService())->manifest('meeting-actions');
+
+		foreach ($manifest['tables'] as $table) {
+			$this->assertNotEmpty($manifest['rows'][$table['slug']] ?? [], $table['slug'] . ' has example rows');
+		}
+		$home = array_values(array_filter($manifest['pages'], static fn (array $page): bool => $page['type'] === 'startpage'));
+		$this->assertCount(1, $home);
+		$this->assertNotEmpty($home[0]['widgets']);
 	}
 
 	/**
