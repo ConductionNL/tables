@@ -48,6 +48,7 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		await expect(rowSidebar.getByRole('tab', { name: 'Related rows' })).toBeVisible()
 		await expect(rowSidebar.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true')
 
+		await page.locator('[data-cy="detailPageMore"] button').first().click()
 		await page.locator('[data-cy="detailPageSidebarEditor"]').click()
 		const editor = page.locator('[data-cy="detailSidebarEditor"]')
 		// The editor offers only the tabs the detail page has

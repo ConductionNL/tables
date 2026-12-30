@@ -28,38 +28,23 @@
 			<div :id="pagePanelId"
 				role="tabpanel"
 				:aria-labelledby="selectedPageId !== null ? pageTabId(selectedPageId) : undefined">
-				<NcBreadcrumbs v-if="activePage && detailRow && !detailRowMissing"
-					class="context__breadcrumbs"
-					data-cy="detailPageBreadcrumbs">
-					<NcBreadcrumb :name="activeContext.name" :to="{ name: 'context', params: { contextId: activeContextId } }" />
-					<NcBreadcrumb :name="pageTitle(activePage)" :to="{ name: 'contextPage', params: { contextId: activeContextId, pageId: activePage.id } }" />
-					<NcBreadcrumb :name="detailRowTitle" data-cy="detailPageRowTitle" />
-					<template #actions>
-						<NcButton variant="secondary"
-							:aria-label="isMobile ? t('tables', 'Activity') : undefined"
-							data-cy="detailPageActivity"
-							@click="openRowActivity">
-							<template #icon>
-								<LightningBoltOutline :size="20" />
-							</template>
-							<template v-if="!isMobile" #default>
-								{{ t('tables', 'Activity') }}
-							</template>
-						</NcButton>
-						<NcButton v-if="canManage"
-							variant="secondary"
-							:aria-label="isMobile ? t('tables', 'Sidebar') : undefined"
-							data-cy="detailPageSidebarEditor"
-							@click="sidebarEditorOpen = true">
-							<template #icon>
-								<DockRight :size="20" />
-							</template>
-							<template v-if="!isMobile" #default>
-								{{ t('tables', 'Sidebar') }}
-							</template>
-						</NcButton>
-					</template>
-				</NcBreadcrumbs>
+				<DetailPageHeader v-if="activePage && detailRow && !detailRowMissing"
+					:title="detailRowTitle"
+					:status="detailRowStatus"
+					:can-share="canShareDetailTable"
+					:can-delete="canDeleteDetailRow"
+					:can-manage="canManage"
+					:lock-state="lockState"
+					:table-route="detailTableRoute"
+					:sidebar-open="rowSidebarOpen"
+					@back="goBackToList"
+					@share="shareDetailTable"
+					@lock="$refs.rowLock?.take()"
+					@unlock="$refs.rowLock?.release()"
+					@copy-link="copyRowLink"
+					@edit-sidebar="sidebarEditorOpen = true"
+					@delete="deleteDetailRow"
+					@toggle-sidebar="toggleRowSidebar" />
 				<DetailSidebarEditor v-if="sidebarEditorOpen && activePage"
 					:context-id="activeContextId"
 					:page-id="activePage.id"
@@ -68,10 +53,13 @@
 					@saved="activePage = { ...activePage, sidebar: $event }"
 					@close="sidebarEditorOpen = false" />
 				<DetailRowLock v-if="activePage && detailRow && !detailRowMissing && detailRowOfPage"
+					ref="rowLock"
+					:show-buttons="false"
 					:table-id="detailRowOfPage.tableId"
 					:row-id="detailRowOfPage.rowId"
 					:can-update="canUpdateDetailRow"
-					:can-manage="canManageDetailTable" />
+					:can-manage="canManageDetailTable"
+					@state="state => lockState = state" />
 				<SettingsPage v-if="activePage && activePage.pageType === PAGE_TYPE_SETTINGS"
 					:key="'settings-' + activePage.id"
 					:context="activeContext"
@@ -118,14 +106,13 @@
 <script>
 import MainModals from '../modules/modals/Modals.vue'
 import { mapState, mapActions } from 'pinia'
-import { NcBreadcrumb, NcBreadcrumbs, NcButton, NcIconSvgWrapper } from '@nextcloud/vue'
-import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
-import LightningBoltOutline from 'vue-material-design-icons/LightningBoltOutline.vue'
-import { CLOSE_ROW_ACTIVITY, OPEN_ROW_ACTIVITY } from '../modules/detail/DetailRowSidebar.vue'
+import { NcIconSvgWrapper } from '@nextcloud/vue'
+import { showError, showSuccess } from '@nextcloud/dialogs'
+import { CLOSE_ROW_ACTIVITY, OPEN_ROW_ACTIVITY, ROW_ACTIVITY_CLOSED } from '../modules/detail/DetailRowSidebar.vue'
+import DetailPageHeader from '../modules/detail/DetailPageHeader.vue'
 import DetailRowLock from '../modules/detail/DetailRowLock.vue'
 import DetailSidebarEditor from '../modules/detail/DetailSidebarEditor.vue'
-import DockRight from 'vue-material-design-icons/DockRight.vue'
-import { emit } from '@nextcloud/event-bus'
+import { emit, subscribe, unsubscribe } from '@nextcloud/event-bus'
 import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import svgHelper from '../shared/components/ncIconPicker/mixins/svgHelper.js'
 import { useTablesStore } from '../store/store.js'
@@ -145,13 +132,9 @@ import { getDialogBuilder } from '@nextcloud/dialogs'
 export default {
 	components: {
 		MainModals,
-		NcBreadcrumb,
-		NcBreadcrumbs,
-		NcButton,
-		LightningBoltOutline,
+		DetailPageHeader,
 		DetailRowLock,
 		DetailSidebarEditor,
-		DockRight,
 		NcIconSvgWrapper,
 		ErrorMessage,
 		ContextPageBar,
@@ -163,11 +146,6 @@ export default {
 	},
 
 	mixins: [svgHelper, permissionsMixin],
-
-	setup() {
-		// On a phone the header buttons show only their icon, so the row title keeps its room
-		return { isMobile: useIsMobile() }
-	},
 
 	data() {
 		return {
@@ -190,6 +168,9 @@ export default {
 			pageBeingEdited: null,
 			detailRow: null,
 			detailRowMissing: false,
+			// What the row lock offers, shown in the more menu of the detail page
+			lockState: { canTake: false, lockedByMe: false, canBreak: false, holder: '' },
+			rowSidebarOpen: false,
 		}
 	},
 
@@ -227,6 +208,31 @@ export default {
 			const tableId = this.detailRowOfPage?.tableId
 			const table = this.tables.find(table => table.id === tableId)
 			return !!table && this.canManageTable(table)
+		},
+		detailTable() {
+			const tableId = this.detailRowOfPage?.tableId
+			return this.tables.find(table => table.id === tableId) ?? null
+		},
+		canShareDetailTable() {
+			return !!this.detailTable && this.canShareElement(this.detailTable)
+		},
+		canDeleteDetailRow() {
+			return !!this.detailTable && this.canDeleteData(this.detailTable)
+		},
+		// The row in its table, for those who may open the table itself
+		detailTableRoute() {
+			return this.detailTable && this.detailRowOfPage && !this.detailTable.isShared
+				? { name: 'tableRow', params: { tableId: this.detailRowOfPage.tableId, rowId: this.detailRowOfPage.rowId } }
+				: null
+		},
+		// The status of the row: the label of the first single selection column of its table
+		detailRowStatus() {
+			if (!this.detailRow) {
+				return ''
+			}
+			const column = this.getColumns(false, this.detailRow.tableId).find(candidate => candidate.type === 'selection' && typeof candidate.getValueString === 'function')
+			const cell = column ? (this.detailRow.data ?? []).find(entry => entry?.columnId === column.id) : null
+			return cell && cell.value !== null && cell.value !== '' ? String(column.getValueString(cell) ?? '') : ''
 		},
 		// The header of a detail page names its row by the table's card title column
 		detailRowTitle() {
@@ -277,6 +283,7 @@ export default {
 	created() {
 		// Counts the page loads, so a load that a newer one overtook leaves the page alone
 		this.pageRequest = 0
+		subscribe(ROW_ACTIVITY_CLOSED, this.onRowSidebarClosed)
 	},
 
 	async mounted() {
@@ -287,12 +294,65 @@ export default {
 	},
 
 	beforeUnmount() {
+		unsubscribe(ROW_ACTIVITY_CLOSED, this.onRowSidebarClosed)
 		emit(CLOSE_ROW_ACTIVITY)
 	},
 
 	methods: {
 		pageTabId,
 		pageTitle,
+		onRowSidebarClosed() {
+			this.rowSidebarOpen = false
+		},
+		toggleRowSidebar() {
+			if (this.rowSidebarOpen) {
+				emit(CLOSE_ROW_ACTIVITY)
+				this.rowSidebarOpen = false
+			} else {
+				this.openRowActivity()
+			}
+		},
+		// Back to the list the row was opened from, or to the application's start page
+		goBackToList() {
+			if (window.history.state?.back) {
+				this.$router.back()
+			} else {
+				this.$router.push({ name: 'context', params: { contextId: this.activeContextId } })
+			}
+		},
+		shareDetailTable() {
+			useTablesStore().setActiveTableId(this.detailRowOfPage.tableId)
+			emit('tables:sidebar:sharing', { open: true, tab: 'sharing' })
+		},
+		async copyRowLink() {
+			try {
+				await navigator.clipboard.writeText(window.location.href)
+				showSuccess(t('tables', 'Link copied'))
+			} catch (e) {
+				showError(t('tables', 'The link could not be copied'))
+			}
+		},
+		async deleteDetailRow() {
+			const target = this.detailRowOfPage
+			if (!target) {
+				return
+			}
+			let confirmed = false
+			try {
+				await getDialogBuilder(t('tables', 'Delete this row?'))
+					.setText(t('tables', '"{title}" is deleted for everyone who can see it.', { title: this.detailRowTitle }, undefined, { escape: false }))
+					.setSeverity('warning')
+					.addButton({ label: t('tables', 'Cancel'), callback: () => {} })
+					.addButton({ label: t('tables', 'Delete'), variant: 'error', callback: () => { confirmed = true } })
+					.build()
+					.show()
+			} catch {
+				// Closing the dialog keeps the row
+			}
+			if (confirmed && await useDataStore().removeRow({ rowId: target.rowId, isView: false, elementId: target.tableId })) {
+				this.goBackToList()
+			}
+		},
 		...mapActions(useDataStore, ['loadRowFromBE', 'loadColumnsFromBE']),
 		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'setContextPageGroups', 'deleteContextPage']),
 		contextSignature() {
@@ -400,6 +460,7 @@ export default {
 			if (!target) {
 				return
 			}
+			this.rowSidebarOpen = true
 			emit(OPEN_ROW_ACTIVITY, {
 				tableId: target.tableId,
 				rowId: target.rowId,
@@ -545,11 +606,6 @@ export default {
 </script>
 
 <style scoped lang="scss">
-.context__breadcrumbs {
-	margin-inline: calc(2 * var(--default-grid-baseline));
-	margin-block-end: calc(2 * var(--default-grid-baseline));
-}
-
 .context {
 	.row.first-row {
 		position: sticky;

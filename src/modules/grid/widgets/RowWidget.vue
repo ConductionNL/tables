@@ -14,7 +14,43 @@
 		<dl v-else class="row-widget__list">
 			<div v-for="item in items" :key="item.key" class="row-widget__item">
 				<dt>{{ item.label }}</dt>
-				<dd>
+				<dd v-if="item.column && editingId === item.column.id"
+					class="row-widget__editor"
+					data-cy="rowWidgetEditor"
+					@keydown.esc.stop="cancel"
+					@keydown.enter="onEnter">
+					<ColumnFormComponent v-model:value="draft" :column="item.column" />
+					<div class="row-widget__editor-actions">
+						<NcButton variant="primary"
+							:aria-label="t('tables', 'Save {column}', { column: item.label })"
+							:disabled="saving"
+							data-cy="rowWidgetSave"
+							@click="save">
+							<template #icon>
+								<Check :size="20" />
+							</template>
+						</NcButton>
+						<NcButton variant="tertiary"
+							:aria-label="t('tables', 'Cancel')"
+							:disabled="saving"
+							@click="cancel">
+							<template #icon>
+								<Close :size="20" />
+							</template>
+						</NcButton>
+					</div>
+				</dd>
+				<dd v-else-if="item.column && canEdit && !item.contact">
+					<button :ref="'value-' + item.column.id"
+						type="button"
+						class="row-widget__value"
+						:aria-label="t('tables', 'Change {column}: {value}', { column: item.label, value: item.value || '–' })"
+						data-cy="rowWidgetValue"
+						@click="edit(item.column)">
+						{{ item.value || '–' }}
+					</button>
+				</dd>
+				<dd v-else>
 					<TableCellContact v-if="item.contact" :column="item.column" :value="item.raw" />
 					<template v-else>
 						{{ item.value || '–' }}
@@ -26,11 +62,17 @@
 </template>
 
 <script>
-import { NcLoadingIcon } from '@nextcloud/vue'
+import { NcButton, NcLoadingIcon } from '@nextcloud/vue'
+import { translate as t } from '@nextcloud/l10n'
 import { mapActions, mapState } from 'pinia'
+import Check from 'vue-material-design-icons/Check.vue'
+import Close from 'vue-material-design-icons/Close.vue'
+import ColumnFormComponent from '../../main/partials/ColumnFormComponent.vue'
+import permissionsMixin from '../../../shared/components/ncTable/mixins/permissionsMixin.js'
 import { useDataStore } from '../../../store/data.js'
 import TableCellContact from '../../../shared/components/ncTable/partials/TableCellContact.vue'
 import { ColumnTypes } from '../../../shared/components/ncTable/mixins/columnHandler.js'
+import { useTablesStore } from '../../../store/store.js'
 import { rowFields, rowMetadata } from '../gridLayout.js'
 
 /**
@@ -39,9 +81,14 @@ import { rowFields, rowMetadata } from '../gridLayout.js'
 export default {
 	name: 'RowWidget',
 	components: {
+		Check,
+		Close,
+		ColumnFormComponent,
+		NcButton,
 		NcLoadingIcon,
 		TableCellContact,
 	},
+	mixins: [permissionsMixin],
 	inject: {
 		gridDetailRow: { default: () => () => null },
 	},
@@ -60,10 +107,20 @@ export default {
 		return {
 			loading: false,
 			row: null,
+			// The column whose value is being changed in place, and its new value
+			editingId: null,
+			draft: null,
+			saving: false,
 		}
 	},
 	computed: {
 		...mapState(useDataStore, ['getColumns']),
+		...mapState(useTablesStore, ['tables']),
+		// A user who may change the row changes a field on its value
+		canEdit() {
+			const table = this.tables.find(candidate => candidate.id === this.target?.tableId)
+			return this.settings.part !== 'metadata' && !!table && this.canUpdateData(table)
+		},
 		target() {
 			return this.gridDetailRow()
 		},
@@ -77,10 +134,10 @@ export default {
 			const columns = this.getColumns(false, this.target.tableId) ?? []
 			const cells = new Map((this.row?.data ?? []).map(cell => [cell.columnId, cell.value]))
 			// A contact is looked up as the viewer sees it, so one they may not see says so
-			return rowFields(this.row, columns).map((item, index) => {
-				const column = columns.filter(candidate => candidate.id > 0)[index]
+			return rowFields(this.row, columns).map(item => {
+				const column = columns.find(candidate => 'column-' + candidate.id === item.key) ?? null
 				const raw = cells.get(column?.id)
-				return column?.type === ColumnTypes.TextContact && raw ? { ...item, contact: true, column, raw } : item
+				return column?.type === ColumnTypes.TextContact && raw ? { ...item, contact: true, column, raw } : { ...item, column }
 			})
 		},
 	},
@@ -93,7 +150,47 @@ export default {
 		},
 	},
 	methods: {
-		...mapActions(useDataStore, ['loadRowFromBE']),
+		t,
+		...mapActions(useDataStore, ['loadRowFromBE', 'updateRow']),
+		edit(column) {
+			const cell = (this.row?.data ?? []).find(entry => entry?.columnId === column.id)
+			this.draft = cell?.value ?? null
+			this.editingId = column.id
+		},
+		cancel() {
+			const columnId = this.editingId
+			this.editingId = null
+			this.draft = null
+			this.focusValue(columnId)
+		},
+		// Enter saves from a one-line field; in a longer text it starts a new line
+		onEnter(event) {
+			if (event.target?.tagName === 'INPUT') {
+				event.preventDefault()
+				this.save()
+			}
+		},
+		async save() {
+			const columnId = this.editingId
+			this.saving = true
+			try {
+				const saved = await this.updateRow({ id: this.row.id, isView: false, elementId: this.target.tableId, data: { [columnId]: this.draft } })
+				if (saved) {
+					this.editingId = null
+					this.draft = null
+					await this.load()
+					this.focusValue(columnId)
+				}
+			} finally {
+				this.saving = false
+			}
+		},
+		focusValue(columnId) {
+			this.$nextTick(() => {
+				const button = this.$refs['value-' + columnId]
+				;(Array.isArray(button) ? button[0] : button)?.focus()
+			})
+		},
 		/**
 		 * Reads the row the detail page is open on.
 		 */
@@ -147,6 +244,35 @@ export default {
 	&__item dt {
 		flex: 0 0 10em;
 		color: var(--color-text-maxcontrast);
+	}
+
+	&__value {
+		all: unset;
+		cursor: text;
+		border-radius: var(--border-radius);
+		padding-inline: var(--default-grid-baseline);
+		margin-inline: calc(-1 * var(--default-grid-baseline));
+		overflow-wrap: anywhere;
+
+		&:hover {
+			background-color: var(--color-background-hover);
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--color-main-text);
+		}
+	}
+
+	&__editor {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: var(--default-grid-baseline);
+	}
+
+	&__editor-actions {
+		display: flex;
+		gap: var(--default-grid-baseline);
 	}
 
 	&__item dd {
