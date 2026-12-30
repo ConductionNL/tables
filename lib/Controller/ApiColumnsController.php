@@ -385,13 +385,69 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	}
 
 	/**
-	 * Updates a column through the route of its own type; a route of another type is refused.
-	 * A field the request leaves out keeps its stored value.
+	 * [api v2] Update a json column
+	 *
+	 * @param int $id Column ID
+	 * @param string|null $title Title
+	 * @param string|null $technicalName Technical name of the column
+	 * @param string|null $description Description
+	 * @param bool|null $mandatory Is mandatory
+	 * @param array<string, mixed> $customSettings Custom settings for the column
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
 	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
 	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column updated
+	 * 400: Invalid request data, or the column is not a json column
+	 * 403: No permissions
+	 * 404: Not found
 	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function updateJsonColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $description = null, ?bool $mandatory = null, ?array $customSettings = null): DataResponse {
+		return $this->updateOfType($id, ColumnType::JSON, new ColumnDto(
+			title: $title,
+			technicalName: $technicalName,
+			mandatory: $mandatory,
+			description: $description,
+			customSettings: $customSettings === null ? null : json_encode($customSettings),
+		));
+	}
+
+	/**
+	 * [api v2] Update a file column
+	 *
+	 * @param int $id Column ID
+	 * @param string|null $title Title
+	 * @param string|null $technicalName Technical name of the column
+	 * @param string|null $description Description
+	 * @param bool|null $mandatory Is mandatory
+	 * @param array<string, mixed> $customSettings Custom settings for the column
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 *
+	 * 200: Column updated
+	 * 400: Invalid request data, or the column is not a file column
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
+	public function updateFileColumn(int $id, ?string $title = null, ?string $technicalName = null, ?string $description = null, ?bool $mandatory = null, ?array $customSettings = null): DataResponse {
+		return $this->updateOfType($id, ColumnType::FILE, new ColumnDto(
+			title: $title,
+			technicalName: $technicalName,
+			mandatory: $mandatory,
+			description: $description,
+			customSettings: $customSettings === null ? null : json_encode($customSettings),
+		));
+	}
+
 	/**
 	 * The first number setting the request sends that is not a number, or null. The framework
 	 * casts such a value to 0 before the controller sees it, so the raw request is read.
@@ -410,6 +466,14 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 		return null;
 	}
 
+	/**
+	 * Updates a column through the route of its own type; a route of another type is refused.
+	 * A field the request leaves out keeps its stored value.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
+	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
+	 *     array{message: string}, array{}>
+	 */
 	private function updateOfType(int $id, ColumnType $type, ColumnDto $columnDto): DataResponse {
 		try {
 			$column = $this->service->find($id);

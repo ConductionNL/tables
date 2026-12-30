@@ -38,6 +38,13 @@ final class CapabilitiesTest extends TestCase {
 		$this->assertContains('applications', $features);
 	}
 
+	public function testEveryColumnTypeWithACreateRouteIsListed(): void {
+		$types = $this->capabilities()['tables']['column_types'];
+
+		$this->assertContains('json', $types);
+		$this->assertContains('file', $types);
+	}
+
 	public function testExistingFeaturesStayListed(): void {
 		$features = $this->capabilities()['tables']['features'];
 
