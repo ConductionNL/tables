@@ -9,6 +9,7 @@ import DataWidget from './widgets/DataWidget.vue'
 import TablesWidget from './widgets/TablesWidget.vue'
 import TabsWidget from './widgets/TabsWidget.vue'
 import StagesWidget from './widgets/StagesWidget.vue'
+import WeekStripWidget from './widgets/WeekStripWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -16,6 +17,7 @@ export const WIDGET_TYPE_DATA = 'data'
 export const WIDGET_TYPE_TABLES = 'tables'
 export const WIDGET_TYPE_TABS = 'tabs'
 export const WIDGET_TYPE_STAGES = 'stages'
+export const WIDGET_TYPE_WEEK_STRIP = 'weekStrip'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -29,6 +31,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_TABLES]: TablesWidget,
 	[WIDGET_TYPE_TABS]: TabsWidget,
 	[WIDGET_TYPE_STAGES]: StagesWidget,
+	[WIDGET_TYPE_WEEK_STRIP]: WeekStripWidget,
 }
 
 /**
