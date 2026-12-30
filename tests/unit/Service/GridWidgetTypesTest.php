@@ -45,6 +45,32 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
 	}
 
+	public function testTheStagesWidgetNamesASelectionColumnOfItsSource(): void {
+		$type = $this->types->get('stages');
+		$this->assertTrue($type['hasSource']);
+		$this->assertSame('column', $type['settings']['column']['type']);
+		$this->assertSame('selection', $type['settings']['column']['columnType']);
+		$this->assertSame(['column' => 7, 'order' => 'options'], $this->types->sanitizeSettings('stages', ['column' => 7, 'pageSize' => 10]));
+		$this->assertSame(['column' => 7, 'order' => 'reversed'], $this->types->sanitizeSettings('stages', ['column' => 7, 'order' => 'reversed']));
+	}
+
+	public static function invalidStageColumns(): array {
+		return [
+			'missing' => [[], 'Widget setting stages.column is required.'],
+			'empty' => [['column' => ''], 'Widget setting stages.column is required.'],
+			'a label' => [['column' => 'Status'], 'Widget setting stages.column must be the id of a column.'],
+			'a numeric string' => [['column' => '7'], 'Widget setting stages.column must be the id of a column.'],
+			'zero' => [['column' => 0], 'Widget setting stages.column must be the id of a column.'],
+		];
+	}
+
+	#[DataProvider('invalidStageColumns')]
+	public function testTheStagesWidgetRefusesAnythingButAColumnId(array $settings, string $message): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($message);
+		$this->types->sanitizeSettings('stages', $settings);
+	}
+
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);

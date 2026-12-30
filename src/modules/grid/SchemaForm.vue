@@ -41,6 +41,15 @@
 					<SelectOptionLabel :label="label" />
 				</template>
 			</NcSelect>
+			<NcSelect v-else-if="property.type === 'column'"
+				class="schema-form__input"
+				:model-value="columnOption(property, value(name))"
+				:input-label="property.title"
+				:required="!!property.required"
+				:options="columnOptions(property)"
+				:placeholder="t('tables', 'Pick a column of the table or view')"
+				label="label"
+				@update:model-value="option => set(name, option?.id ?? null)" />
 			<TabsEditor v-else-if="property.type === 'tabs'"
 				:model-value="value(name) ?? []"
 				:label="property.title"
@@ -53,6 +62,7 @@
 
 <script>
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
+import { translate as t } from '@nextcloud/l10n'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import TabsEditor from './TabsEditor.vue'
 
@@ -78,9 +88,32 @@ export default {
 			type: Object,
 			required: true,
 		},
+		// The columns of the widget's source, for settings of type column
+		columns: {
+			type: Array,
+			default: () => [],
+		},
 	},
 	emits: ['update:modelValue'],
 	methods: {
+		t,
+		/**
+		 * @param {object} property the column property
+		 * @return {Array} the columns of the source of the type the property accepts
+		 */
+		columnOptions(property) {
+			return this.columns
+				.filter(column => !property.columnType || (column.type === property.columnType && !column.subtype))
+				.map(column => ({ id: column.id, label: column.title }))
+		},
+		/**
+		 * @param {object} property the column property
+		 * @param {number|null} value the stored column id
+		 * @return {object|null} the option of the column, null when the source has no such column
+		 */
+		columnOption(property, value) {
+			return this.columnOptions(property).find(option => option.id === value) ?? null
+		},
 		/**
 		 * @param {string} name property name
 		 * @return {string} the data-cy of the field, in camelCase
