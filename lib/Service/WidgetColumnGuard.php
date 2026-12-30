@@ -104,6 +104,8 @@ class WidgetColumnGuard {
 				if ($widget->nodeRelId === null || !is_array($groups) || $groups === []) {
 					continue;
 				}
+				// The widget types have checked the shape of a filter setting before this guard runs
+				/** @var list<list<array{columnId: int, operator: string, value: mixed}>> $groups */
 				try {
 					$this->resolver->assertFilterGroupsFit($groups, $this->columnsOf($widget->nodeRelId));
 				} catch (BadRequestError $e) {
