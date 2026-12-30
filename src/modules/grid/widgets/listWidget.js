@@ -208,7 +208,7 @@ export function rowDestination(route, target, rowId, rowLink = null) {
  * @param {Array} columns the columns of the source
  * @param {((row: {isView: boolean, elementId: number, rowId: number}) => object|null)|null} rowLink the detail page route of a row, as the grid page provides it
  */
-export function openRow(router, route, target, row, columns, rowLink = null) {
+export async function openRow(router, route, target, row, columns, rowLink = null) {
 	const { location, isDetailPage } = rowDestination(route, target, row.id, rowLink)
 	router.push(location).catch(() => {})
 	if (isDetailPage) {
@@ -216,6 +216,12 @@ export function openRow(router, route, target, row, columns, rowLink = null) {
 	}
 	const store = useTablesStore()
 	const isView = target.type === 'view'
+	// The dialog reads the user's rights from the table or view, so it is in the store first
+	try {
+		await (isView ? store.loadContextView({ id: target.id }) : store.loadContextTable({ id: target.id }))
+	} catch (e) {
+		// without it the dialog shows the row read only
+	}
 	emit('tables:row:edit', {
 		row,
 		columns: columns.map(parseCol),
