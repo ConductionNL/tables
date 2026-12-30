@@ -19,6 +19,9 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class TextContactBusinessTest extends TestCase {
+	/** A vCard UID from another system: free text with spaces and angle brackets. */
+	private const FREE_FORM_UID = '<crm contact 42>@example.com';
+
 	private ContactService&MockObject $contacts;
 	private TextContactBusiness $business;
 	private Column $column;
@@ -27,7 +30,7 @@ final class TextContactBusinessTest extends TestCase {
 		$this->contacts = $this->createMock(ContactService::class);
 		$this->contacts->method('find')->willReturnCallback(fn (string $userId, string $uid): array => [
 			'uid' => $uid,
-			'available' => $userId === 'alice' && $uid === 'c-1',
+			'available' => $userId === 'alice' && in_array($uid, ['c-1', self::FREE_FORM_UID], true),
 			'displayName' => null,
 			'organisation' => null,
 			'email' => null,
@@ -44,7 +47,25 @@ final class TextContactBusinessTest extends TestCase {
 	public function testTheUidIsStoredAsText(): void {
 		$this->assertSame('"c-1"', $this->business->parseValue('c-1', $this->column));
 		$this->assertSame('""', $this->business->parseValue(null, $this->column));
-		$this->assertSame('""', $this->business->parseValue("bad\nuid", $this->column));
+		$this->assertSame('""', $this->business->parseValue(str_repeat('x', 256), $this->column));
+	}
+
+	public function testAUidOfAnyShapeIsWrittenThroughTheApi(): void {
+		$this->business->validateValue(self::FREE_FORM_UID, $this->column, 'alice', 3, 7);
+		$this->assertSame(json_encode(self::FREE_FORM_UID), $this->business->parseValue(self::FREE_FORM_UID, $this->column));
+	}
+
+	public function testAUidOfAnyShapeIsKeptOnARowImport(): void {
+		$this->assertTrue($this->business->canBeParsedDisplayValue(self::FREE_FORM_UID, $this->column));
+		$this->assertSame(json_encode(self::FREE_FORM_UID), $this->business->parseDisplayValue(self::FREE_FORM_UID, $this->column));
+	}
+
+	public function testATooLongUidIsRefusedWithTheLimit(): void {
+		$this->contacts->expects($this->never())->method('find');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('must be a UID of at most 255 characters');
+		$this->business->validateValue(str_repeat('x', 256), $this->column, 'alice', 3, 7);
 	}
 
 	public function testAReadableContactIsAccepted(): void {

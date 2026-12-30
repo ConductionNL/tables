@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use OCA\Tables\Service\CalendarItemService;
 use OCA\Tables\Service\ContactService;
 use OCP\Contacts\IManager;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -133,7 +134,7 @@ final class ContactServiceTest extends TestCase {
 	 * @return list<array{0: mixed, 1: bool}>
 	 */
 	public static function uids(): array {
-		return [['4f1c-aa@example.com', true], ['', false], [str_repeat('a', 256), false], ["a\nb", false], [42, false], ['urn:uuid:0f2c4a1e-9b1d-4c6e-8a3f-5d7e9b1c2a4f', true], ['bad uid with spaces <x>', false], ['<abc>', false]];
+		return [['4f1c-aa@example.com', true], ['', false], [str_repeat('a', 256), false], [str_repeat('a', 255), true], ["a\nb", true], [42, false], [null, false], ['urn:uuid:0f2c4a1e-9b1d-4c6e-8a3f-5d7e9b1c2a4f', true], ['uid with spaces <x>', true], ['<abc>', true], ['https://crm.example.com/people/42?v=1', true]];
 	}
 
 	/**
@@ -141,5 +142,12 @@ final class ContactServiceTest extends TestCase {
 	 */
 	public function testWellFormedUids(mixed $uid, bool $expected): void {
 		$this->assertSame($expected, ContactService::isWellFormedUid($uid));
+	}
+
+	/**
+	 * @dataProvider uids
+	 */
+	public function testAContactUidFollowsTheCalendarUidRule(mixed $uid): void {
+		$this->assertSame(CalendarItemService::isWellFormedUid($uid), ContactService::isWellFormedUid($uid));
 	}
 }
