@@ -26,6 +26,9 @@ final class RowListQuery {
 	 * @param list<array{field: string, mode: 'ASC'|'DESC'}> $sort
 	 * @param list<string>|null $fields
 	 * @param list<array{field: string, operator: ?FilterOperator, value: string}> $filters
+	 * @param list<list<array{columnId: int, operator: string, value: string|int|float}>> $filterGroups
+	 *                                                                                                  groups of conditions in the shape of a view filter: the conditions of a group all
+	 *                                                                                                  hold, and a row matches when one group does
 	 */
 	public function __construct(
 		public readonly int $limit,
@@ -35,6 +38,7 @@ final class RowListQuery {
 		public readonly ?array $fields,
 		public readonly array $filters,
 		public readonly RowExtension $extend = new RowExtension(),
+		public readonly array $filterGroups = [],
 	) {
 	}
 
@@ -58,6 +62,7 @@ final class RowListQuery {
 		?string $fields,
 		mixed $filter,
 		?string $extend = null,
+		mixed $filterGroups = null,
 	): self {
 		if ($page !== null && $offset !== null) {
 			throw new InvalidArgumentException('Use either page or offset, not both.');
@@ -82,7 +87,43 @@ final class RowListQuery {
 			$fields === null ? null : self::parseList('fields', $fields),
 			$filter === null ? [] : self::parseFilters($filter),
 			RowExtension::createFromRequest($extend),
+			$filterGroups === null ? [] : self::parseFilterGroups($filterGroups),
 		);
+	}
+
+	/**
+	 * Groups of conditions as a view stores its filter, given as JSON text or as a list.
+	 *
+	 * @return list<list<array{columnId: int, operator: string, value: string|int|float}>>
+	 * @throws InvalidArgumentException
+	 */
+	public static function parseFilterGroups(mixed $filterGroups): array {
+		if (is_string($filterGroups)) {
+			$filterGroups = $filterGroups === '' ? [] : json_decode($filterGroups, true);
+		}
+		if (!is_array($filterGroups) || !array_is_list($filterGroups)) {
+			throw new InvalidArgumentException('filterGroups must be a list of groups, each a list of conditions with columnId, operator and value.');
+		}
+		$groups = [];
+		foreach ($filterGroups as $group) {
+			if (!is_array($group) || !array_is_list($group)) {
+				throw new InvalidArgumentException('filterGroups must be a list of groups, each a list of conditions with columnId, operator and value.');
+			}
+			$conditions = [];
+			foreach ($group as $condition) {
+				$columnId = is_array($condition) ? ($condition['columnId'] ?? null) : null;
+				$operator = is_array($condition) ? ($condition['operator'] ?? null) : null;
+				$value = is_array($condition) ? ($condition['value'] ?? '') : null;
+				if (!is_int($columnId) || !is_string($operator) || FilterOperator::tryFrom($operator) === null || !(is_string($value) || is_int($value) || is_float($value))) {
+					throw new InvalidArgumentException('Each condition of filterGroups needs an integer columnId, a filter operator and a text or number value.');
+				}
+				$conditions[] = ['columnId' => $columnId, 'operator' => $operator, 'value' => $value];
+			}
+			if ($conditions !== []) {
+				$groups[] = $conditions;
+			}
+		}
+		return $groups;
 	}
 
 	/**

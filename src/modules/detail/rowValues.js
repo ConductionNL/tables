@@ -9,13 +9,13 @@ import { generateUrl } from '@nextcloud/router'
 const PREVIEW_SIZE = 128
 
 /**
- * The files of a row, one per file column with a file the reader may read, in the order of
- * the columns. A cell the reader may not read holds null and is left out.
+ * The files of a row, one per filled file column, in the order of the columns. A file the
+ * reader may not open reads as {accessible: false} and is listed as such, without name or id.
  *
  * @param {object|null} row the row as api/2 returns it, with data as a list of {columnId, value}
  * @param {Array} columns the columns of its table
  * @param {Array<number>} columnIds the file columns to show, all when empty
- * @return {Array<{key: string, name: string, column: string, url: string, preview: string}>} the files
+ * @return {Array<{key: string, name: string, column: string, url: string, preview: string, noAccess: boolean}>} the files
  */
 export function rowFiles(row, columns, columnIds = []) {
 	const cells = new Map((row?.data ?? []).map(cell => [cell?.columnId, cell?.value]))
@@ -23,6 +23,9 @@ export function rowFiles(row, columns, columnIds = []) {
 		.filter(column => column.type === 'file' && (columnIds.length === 0 || columnIds.includes(column.id)))
 		.flatMap(column => {
 			const value = cells.get(column.id)
+			if (value?.accessible === false) {
+				return [{ key: column.id + ':no-access', name: t('tables', 'No access'), column: column.title, url: '', preview: '', noAccess: true }]
+			}
 			const id = typeof value === 'number' ? value : value?.id
 			if (!/^\d+$/.test(String(id ?? ''))) {
 				return []
@@ -33,6 +36,7 @@ export function rowFiles(row, columns, columnIds = []) {
 				column: column.title,
 				url: generateUrl('/f/{id}', { id }),
 				preview: generateUrl('/core/preview?fileId={id}&x={size}&y={size}&a=1', { id, size: PREVIEW_SIZE }),
+				noAccess: false,
 			}]
 		})
 }

@@ -202,4 +202,21 @@ class RowListQueryTest extends TestCase {
 		$this->expectException(InvalidArgumentException::class);
 		$this->query(filter: $filter);
 	}
+
+	public function testFilterGroupsAreReadFromJson(): void {
+		$query = RowListQuery::createFromRequest(null, null, null, null, null, null, null, null, '[[{"columnId":3,"operator":"is-equal","value":"x"}],[]]');
+
+		$this->assertSame([[['columnId' => 3, 'operator' => 'is-equal', 'value' => 'x']]], $query->filterGroups);
+	}
+
+	public function testInvalidFilterGroupsAreRejected(): void {
+		foreach (['{"a":1}', '[[{"columnId":"3","operator":"is-equal","value":"x"}]]', '[[{"columnId":3,"operator":"like","value":"x"}]]', 'not json'] as $groups) {
+			try {
+				RowListQuery::createFromRequest(null, null, null, null, null, null, null, null, $groups);
+				$this->fail('accepted ' . $groups);
+			} catch (InvalidArgumentException) {
+				$this->addToAssertionCount(1);
+			}
+		}
+	}
 }

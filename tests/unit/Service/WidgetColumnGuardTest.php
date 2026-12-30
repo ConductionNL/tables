@@ -103,6 +103,7 @@ class WidgetColumnGuardTest extends TestCase {
 	public function testAFilterOnColumnsOfTheSourceAndOnMetaColumnsIsAccepted(): void {
 		$this->source(5, AppInfo::NODE_TYPE_TABLE, 30);
 		$this->columnMapper->method('findAllIdsByTable')->willReturn([11, 12]);
+		$this->columnMapper->method('findAllByTable')->willReturn([self::column(11, 'name'), self::column(12, 'status')]);
 
 		$this->guard->assertColumnsOfSources([self::widget('stat', ['filter' => [[['columnId' => 11, 'operator' => 'is-equal', 'value' => 'x']], [['columnId' => -3, 'operator' => 'is-not-empty', 'value' => '']]]], 5)]);
 		$this->addToAssertionCount(1);
@@ -121,6 +122,8 @@ class WidgetColumnGuardTest extends TestCase {
 		$column = new Column();
 		$column->setId($id);
 		$column->setTechnicalName($technicalName);
+		$column->setType(Column::TYPE_TEXT);
+		$column->setSubtype('line');
 		return $column;
 	}
 
@@ -155,5 +158,18 @@ class WidgetColumnGuardTest extends TestCase {
 
 		$this->expectException(BadRequestError::class);
 		$this->guard->assertColumnsOfSources([self::widget('stat', ['field' => 'status'], 6)]);
+	}
+
+	public function testAFilterWithAnOperatorItsColumnLacksIsRefusedNamingTheWidget(): void {
+		$this->source(5, AppInfo::NODE_TYPE_TABLE, 30);
+		$this->columnMapper->method('findAllIdsByTable')->willReturn([11]);
+		$amount = self::column(11, 'amount');
+		$amount->setType(Column::TYPE_NUMBER);
+		$amount->setSubtype('');
+		$this->columnMapper->method('findAllByTable')->willReturn([$amount]);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget "Open orders", filter:');
+		$this->guard->assertColumnsOfSources([new WidgetInput(null, 'stat', 'Open orders', null, null, 0, 0, 4, 2, ['filter' => [[['columnId' => 11, 'operator' => 'begins-with', 'value' => 'x']]]], 5)]);
 	}
 }

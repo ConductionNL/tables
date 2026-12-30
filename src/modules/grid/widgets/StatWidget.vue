@@ -108,7 +108,7 @@ export default {
 		},
 		requests() {
 			if (this.type === 'statsblock') {
-				return (this.settings.stats ?? []).map(stat => fetchAggregate(this.target, { ...stat, filter: this.effectiveSettings.filter }))
+				return (this.settings.stats ?? []).map(stat => fetchAggregate(this.target, { ...stat, filter: this.effectiveSettings.filter, pageFilters: this.effectiveSettings.pageFilters }))
 			}
 			if (this.type === 'delta') {
 				const bounds = periodBounds(this.settings.period)
