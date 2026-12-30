@@ -76,7 +76,7 @@ import { mapActions, mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetTarget } from './gridLayout.js'
-import { WIDGET_TYPE_DATA, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
+import { WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_DATA, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
 
 /**
  * The card around one widget: its optional title, icon and description, its edit actions and the
@@ -156,9 +156,9 @@ export default {
 		hasHeading() {
 			return !!this.widget.title || !!this.sourceTitle
 		},
-		// A data widget without a title of its own takes the title of its table or view
+		// A data or list widget without a title of its own takes the title of its table or view
 		sourceTitle() {
-			if (this.widget.type !== WIDGET_TYPE_DATA) {
+			if (![WIDGET_TYPE_DATA, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_CARD_GRID].includes(this.widget.type)) {
 				return ''
 			}
 			const target = widgetTarget(this.widget, this.nodes)
@@ -182,6 +182,9 @@ export default {
 					showTitle: !this.sourceTitle,
 					pageSize: Number(this.widget.settings?.pageSize) || undefined,
 				}
+			}
+			if (this.widget.type === WIDGET_TYPE_OBJECT_TABLE || this.widget.type === WIDGET_TYPE_CARD_GRID) {
+				return { target: widgetTarget(this.widget, this.nodes), settings: this.widget.settings ?? {} }
 			}
 			if (this.widget.type === WIDGET_TYPE_TABLES) {
 				return { nodes: this.nodes, content: this.startPageContent }

@@ -33,6 +33,8 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_OBJECT_TABLE = 'objecttable';
+	public const TYPE_CARD_GRID = 'cardgrid';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -110,6 +112,32 @@ class GridWidgetTypes {
 					]],
 				],
 			],
+			self::TYPE_OBJECT_TABLE => [
+				'type' => self::TYPE_OBJECT_TABLE,
+				'title' => $this->l10n->t('Object table'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => self::DATA_HEIGHT,
+				'hasSource' => true,
+				'settings' => [
+					'columns' => ['type' => 'string', 'title' => $this->l10n->t('Columns'), 'default' => '', 'hint' => $this->l10n->t('Technical names, separated by commas. Empty shows the first three columns.')],
+					'sort' => ['type' => 'string', 'title' => $this->l10n->t('Sort'), 'default' => '', 'hint' => $this->l10n->t('A technical name, with a minus in front to sort descending')],
+					'pageSize' => $this->listPageSize(),
+				],
+			],
+			self::TYPE_CARD_GRID => [
+				'type' => self::TYPE_CARD_GRID,
+				'title' => $this->l10n->t('Card grid'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => 8,
+				'hasSource' => true,
+				'settings' => [
+					'titleField' => ['type' => 'string', 'title' => $this->l10n->t('Title column'), 'default' => '', 'hint' => $this->l10n->t('Technical name. Empty uses the first column.')],
+					'subtitleField' => ['type' => 'string', 'title' => $this->l10n->t('Subtitle column'), 'default' => ''],
+					'imageField' => ['type' => 'string', 'title' => $this->l10n->t('Image column'), 'default' => '', 'hint' => $this->l10n->t('A link column whose value is the address of an image')],
+					'sort' => ['type' => 'string', 'title' => $this->l10n->t('Sort'), 'default' => '', 'hint' => $this->l10n->t('A technical name, with a minus in front to sort descending')],
+					'pageSize' => $this->listPageSize(),
+				],
+			],
 			self::TYPE_TABLES => [
 				'type' => self::TYPE_TABLES,
 				'title' => $this->l10n->t('Tables and views'),
@@ -129,6 +157,19 @@ class GridWidgetTypes {
 				],
 			],
 		];
+	}
+
+	/**
+	 * The rows per page of a list widget; an enum because the settings schema has no number type.
+	 *
+	 * @return array{type: 'enum', title: string, default: string, options: list<array{value: string, label: string}>}
+	 */
+	private function listPageSize(): array {
+		return ['type' => 'enum', 'title' => $this->l10n->t('Rows per page'), 'default' => '10', 'options' => [
+			['value' => '10', 'label' => '10'],
+			['value' => '25', 'label' => '25'],
+			['value' => '50', 'label' => '50'],
+		]];
 	}
 
 	/**
