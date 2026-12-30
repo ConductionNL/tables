@@ -58,12 +58,14 @@ import displayError from '../../shared/utils/displayError.js'
 import { useEventBusSubscriptions } from '../../shared/composables/useEventBusSubscriptions.js'
 
 export const LOCK_POLL_MS = 15000
+// A value of the row is being changed on the page, as in the fields widget
+export const EDIT_IN_PLACE = 'tables:row:edit-in-place'
 
 /**
  * The lock state of the row a detail page shows: who holds the lock, and a button to take or
  * release it for users who may change the row. The state is polled while the page is open.
  *
- * Opening the row for editing takes the lock when nobody holds it; that lock is released again
+ * Opening the row for editing, in the row dialog or on a value of the page, takes the lock when nobody holds it; that lock is released again
  * when the editor closes (saved or cancelled) or the page is left. A lock taken with the button
  * stays until the button releases it.
  */
@@ -164,6 +166,7 @@ export default {
 	mounted() {
 		this.timer = setInterval(this.refresh, LOCK_POLL_MS)
 		this.subscribeToEventBus('tables:row:edit', this.onEditStarted)
+		this.subscribeToEventBus(EDIT_IN_PLACE, this.onEditStarted)
 		this.subscribeToEventBus('tables:row:edit:closed', this.onEditClosed)
 	},
 

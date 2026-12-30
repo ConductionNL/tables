@@ -73,6 +73,8 @@ import { useDataStore } from '../../../store/data.js'
 import TableCellContact from '../../../shared/components/ncTable/partials/TableCellContact.vue'
 import { ColumnTypes } from '../../../shared/components/ncTable/mixins/columnHandler.js'
 import { useTablesStore } from '../../../store/store.js'
+import { emit } from '@nextcloud/event-bus'
+import { EDIT_IN_PLACE } from '../../detail/DetailRowLock.vue'
 import { rowFields, rowMetadata } from '../gridLayout.js'
 
 /**
@@ -156,11 +158,15 @@ export default {
 			const cell = (this.row?.data ?? []).find(entry => entry?.columnId === column.id)
 			this.draft = cell?.value ?? null
 			this.editingId = column.id
+			// The row is locked while it is changed, as in the row dialog
+			emit(EDIT_IN_PLACE, { row: { id: this.row.id } })
+			this.$nextTick(() => this.$el.querySelector('[data-cy="rowWidgetEditor"] input, [data-cy="rowWidgetEditor"] textarea, [data-cy="rowWidgetEditor"] [contenteditable="true"]')?.focus())
 		},
 		cancel() {
 			const columnId = this.editingId
 			this.editingId = null
 			this.draft = null
+			emit('tables:row:edit:closed', { rowId: this.row?.id })
 			this.focusValue(columnId)
 		},
 		// Enter saves from a one-line field; in a longer text it starts a new line
@@ -178,6 +184,7 @@ export default {
 				if (saved) {
 					this.editingId = null
 					this.draft = null
+					emit('tables:row:edit:closed', { rowId: this.row.id })
 					await this.load()
 					this.focusValue(columnId)
 				}

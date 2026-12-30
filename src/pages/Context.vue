@@ -51,7 +51,7 @@
 					:sidebar="activePage.sidebar ?? null"
 					:columns="detailRowOfPage ? getColumns(false, detailRowOfPage.tableId) : []"
 					@saved="activePage = { ...activePage, sidebar: $event }"
-					@close="sidebarEditorOpen = false" />
+					@close="closeSidebarEditor" />
 				<DetailRowLock v-if="activePage && detailRow && !detailRowMissing && detailRowOfPage"
 					ref="rowLock"
 					:show-buttons="false"
@@ -301,6 +301,11 @@ export default {
 	methods: {
 		pageTabId,
 		pageTitle,
+		// The editor opened from the more menu, whose item is gone by now, so focus returns to the menu
+		closeSidebarEditor() {
+			this.sidebarEditorOpen = false
+			this.$nextTick(() => setTimeout(() => document.querySelector('[data-cy="detailPageMore"] button')?.focus()))
+		},
 		onRowSidebarClosed() {
 			this.rowSidebarOpen = false
 		},

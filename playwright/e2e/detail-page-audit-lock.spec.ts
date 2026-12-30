@@ -49,6 +49,8 @@ async function ocs(baseURL: string | undefined, user: TestUser, method: string, 
 
 test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 	test('two users see the lock, a refused save and the activity', async ({ browser, baseURL, userPage: { page, user: owner } }) => {
+		// two browsers and two logins take longer than one
+		test.setTimeout(150000)
 		// API calls run outside the browsers, so no session cookie overrides the basic auth.
 		const adminRequest = await apiRequest.newContext({ baseURL })
 		const other = await createRandomUser(adminRequest)
@@ -113,6 +115,8 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 	})
 
 	test('editing takes the lock, readers get no button, a manager releases a lock', async ({ browser, baseURL, userPage: { page, user: owner } }) => {
+		// two browsers and two logins take longer than one
+		test.setTimeout(150000)
 		// Users are created with the admin's session; the calls as the owner use a context without it.
 		const adminRequest = await apiRequest.newContext({ baseURL })
 		const reader = await createRandomUser(adminRequest)
@@ -147,9 +151,9 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await openMore(page)
 		await expect(page.locator('[data-cy="detailRowLockButton"]')).toBeVisible()
 		await page.keyboard.press('Escape')
-		const tableRow = page.locator('[data-cy="gridWidget"] tr', { hasText: 'parking permit' })
-		await tableRow.locator('[data-cy="rowActionMenu"] button').click()
-		await page.locator('[data-cy="editRowBtn"]').click()
+		// The data widget on the detail page of its table shows the fields of the row, which change in place
+		const value = page.locator('[data-cy="rowWidgetValue"]', { hasText: 'parking permit' })
+		await value.click()
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
 		expect((await lockOf())?.userId).toBe(owner.userId)
 		await page.keyboard.press('Escape')
@@ -163,8 +167,7 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await openMore(page)
 		await page.locator('[data-cy="detailRowLockButton"]').click()
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
-		await tableRow.locator('[data-cy="rowActionMenu"] button').click()
-		await page.locator('[data-cy="editRowBtn"]').click()
+		await value.click()
 		await page.keyboard.press('Escape')
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
 		expect((await lockOf())?.userId).toBe(owner.userId)

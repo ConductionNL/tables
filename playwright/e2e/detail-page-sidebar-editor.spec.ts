@@ -65,6 +65,8 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		const saved = await ocs('GET', `/contexts/${context.id}/pages/${casePage.id}`)
 		expect(saved.sidebar.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])).toEqual([['relations', true], ['activity', false], ['files', true]])
 
+		// the sidebar opened before the editor saved; closing and opening it again reads the new tabs
+		await page.locator('[data-cy="detailPageActivity"]').click()
 		await page.locator('[data-cy="detailPageActivity"]').click()
 		const sidebar = page.locator('[data-cy="detailRowSidebar"]')
 		await expect(sidebar.locator('[data-cy="rowRelation"]')).toHaveText(['Photo of the light'])
@@ -83,6 +85,7 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		const itemPage = await ocs('POST', `/contexts/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${itemPage.id}/row/${row.id}`)
+		const more = page.locator('[data-cy="detailPageMore"] button').first()
 		const opener = page.locator('[data-cy="detailPageSidebarEditor"]')
 		const editor = page.locator('[data-cy="detailSidebarEditor"]')
 		// Tab moves focus until the given element has it; fails when it is not reachable
@@ -96,8 +99,12 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 			throw new Error('not reachable with Tab')
 		}
 
-		// Escape closes the dialog without saving, and focus returns to the button that opened it
-		await opener.focus()
+		// The editor opens from the more menu of the header; Escape closes it without saving, and
+		// focus returns to the menu it came from
+		await more.focus()
+		await page.keyboard.press('Enter')
+		await expect(opener).toBeVisible()
+		await opener.locator('button').focus()
 		await page.keyboard.press('Enter')
 		await expect(editor).toBeVisible()
 		await expect.poll(() => editor.evaluate(element => element.contains(document.activeElement))).toBe(true)
@@ -105,9 +112,12 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		await expect(editor.getByRole('checkbox').first()).toBeFocused()
 		await page.keyboard.press('Escape')
 		await expect(editor).toHaveCount(0)
-		await expect(opener).toBeFocused()
+		await expect(more).toBeFocused()
 
 		// Space on the switch hides a tab, Enter on a move button moves one, Enter on Save saves
+		await page.keyboard.press('Enter')
+		await expect(opener).toBeVisible()
+		await opener.locator('button').focus()
 		await page.keyboard.press('Enter')
 		await expect(editor).toBeVisible()
 		const activity = editor.getByRole('checkbox', { name: 'Activity' })

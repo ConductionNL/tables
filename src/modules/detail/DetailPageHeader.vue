@@ -33,7 +33,7 @@
 					{{ t('tables', 'Share') }}
 				</template>
 			</NcButton>
-			<NcActions :aria-label="t('tables', 'More actions')" data-cy="detailPageMore">
+			<NcActions :aria-label="t('tables', 'More actions')" force-menu data-cy="detailPageMore">
 				<NcActionButton v-if="lockState.canTake"
 					:close-after-click="true"
 					data-cy="detailRowLockButton"
