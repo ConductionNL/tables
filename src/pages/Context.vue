@@ -4,9 +4,12 @@
 -->
 <template>
 	<div class="row main-context-view">
-		<div v-if="loading" class="icon-loading loading-placeholder" />
-
-		<div v-else-if="activeContext">
+		<ApplicationShell v-if="loading || activeContext"
+			:loading="loading"
+			:application="activeContext"
+			:enabled-apps="enabledApps"
+			:setup-done="setupDone"
+			@setup-done="setupDone = true">
 			<div class="content context">
 				<div class="row first-row">
 					<h1 class="context__title" data-cy="context-title">
@@ -40,7 +43,7 @@
 				<div v-else-if="pageLoading" class="icon-loading" />
 				<ErrorMessage v-else :message="t('tables', 'This page could not be found')" />
 			</div>
-		</div>
+		</ApplicationShell>
 
 		<ErrorMessage v-else-if="errorMessage" :message="errorMessage" />
 
@@ -64,6 +67,7 @@ import { useTablesStore } from '../store/store.js'
 import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
+import ApplicationShell from '../modules/application/ApplicationShell.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
 import { contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
@@ -77,6 +81,7 @@ export default {
 		ErrorMessage,
 		ContextPageBar,
 		GridPage,
+		ApplicationShell,
 		ContextPageForm,
 	},
 
@@ -85,6 +90,7 @@ export default {
 	data() {
 		return {
 			loading: true,
+			setupDone: false,
 			icon: null,
 			context: null,
 			errorMessage: null,
@@ -102,6 +108,9 @@ export default {
 	},
 
 	computed: {
+		enabledApps() {
+			return Object.keys(window.OC?.appswebroots ?? {})
+		},
 		...mapState(useTablesStore, ['contexts', 'activeContextId', 'activeContext']),
 		// The page shown: the grid page in the route, else the start page
 		selectedPageId() {
