@@ -110,7 +110,6 @@ class ColumnServiceFormatTest extends TestCase {
 			$formatValueValidator,
 			$this->createMock(RowCellRelationMapper::class),
 			new FailingValuesCounter($this->columnMapper, $jobList),
-			$this->createMock(\OCP\IDBConnection::class),
 		);
 	}
 

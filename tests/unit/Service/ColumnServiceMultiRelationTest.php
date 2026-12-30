@@ -86,7 +86,6 @@ class ColumnServiceMultiRelationTest extends TestCase {
 			$this->createMock(FormatValueValidator::class),
 			$this->rowCellRelationMapper,
 			$this->createMock(FailingValuesCounter::class),
-			$this->createMock(\OCP\IDBConnection::class),
 		);
 	}
 
