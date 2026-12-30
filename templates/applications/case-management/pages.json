@@ -118,7 +118,7 @@
             ]
         },
         {
-            "slug": "new-case",
+            "slug": "new_case",
             "type": "form",
             "title": "New case",
             "icon": null,
@@ -157,7 +157,7 @@
             "widgets": []
         },
         {
-            "slug": "case-type",
+            "slug": "case_type",
             "type": "detail",
             "title": "Case type",
             "icon": null,
@@ -221,7 +221,7 @@
             "icon": null,
             "description": null,
             "target": {
-                "page": "new-case"
+                "page": "new_case"
             }
         },
         {

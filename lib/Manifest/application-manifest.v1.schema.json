@@ -190,7 +190,7 @@
 			"required": ["slug", "type", "title", "icon", "description", "widgets"],
 			"additionalProperties": false,
 			"properties": {
-				"slug": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "maxLength": 200 },
+				"slug": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 200 },
 				"type": { "type": "string" },
 				"title": { "type": ["string", "null"] },
 				"icon": { "type": ["string", "null"] },

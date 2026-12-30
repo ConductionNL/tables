@@ -114,7 +114,7 @@
             ]
         },
         {
-            "slug": "new-asset",
+            "slug": "new_asset",
             "type": "form",
             "title": "New asset",
             "icon": null,
@@ -219,7 +219,7 @@
             "icon": null,
             "description": null,
             "target": {
-                "page": "new-asset"
+                "page": "new_asset"
             }
         },
         {
