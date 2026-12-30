@@ -203,7 +203,7 @@ trait Row2MapperTestDependencies {
 	 */
 	protected function setupRealColumnMapper(int $tableId): void {
 		$qb = $this->connection->getQueryBuilder();
-		$result = $qb->select('id', 'title', 'type', 'subtype', 'table_id', 'usergroup_default')
+		$result = $qb->select('id', 'title', 'type', 'subtype', 'table_id', 'usergroup_default', 'selection_default')
 			->from('tables_columns')
 			->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId)))
 			->executeQuery();
@@ -218,6 +218,7 @@ trait Row2MapperTestDependencies {
 			$column->setSubtype($row['subtype']);
 			$column->setTableId($row['table_id']);
 			$column->setUsergroupDefault($row['usergroup_default']);
+			$column->setSelectionDefault($row['selection_default']);
 			$columns[$row['id']] = $column;
 			$columnTypes[$row['id']] = $row['type'];
 		}

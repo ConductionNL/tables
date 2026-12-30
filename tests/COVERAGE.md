@@ -33,18 +33,15 @@ Roles: the **builder** owns the application. The **user** is in a group the appl
 
 ## Expected failures
 
-Marks that a fix has since turned green were removed again: #1377 (file name), #1381 (row update by column id), and the #1378 steps for search, opening the new row after the form and following a related row, all fixed on `proto/integration` on 30 December 2026.
+Marks that a fix has since turned green were removed again, all fixed on `proto/integration` on 30 December 2026: #1369 (shipped rows of a new application, the message of a refused import, rows in a copy, also on another account), #1374 (a figure over a column its source lacks), #1377 (file name), #1378 (search, the column default, the new row after the form and a related row opening on their detail page) and #1381 (row update by column id).
 
 A step that an open defect story breaks asserts the correct behaviour. In Newman it shows as a skipped test named `expected failure #<story>: ...` and passes on its own once the fix lands. In Playwright it is a `test.fail` with the story number; once the fix lands Playwright reports it as passing unexpectedly, and the mark is removed.
 
 | Story | Step | Where |
 |---|---|---|
 | #1363 | Deleting a column answers 500 on PostgreSQL, so the column stays | Newman 2 |
-| #1369 | A copy imported from the application file by another account holds no rows | `journey-builder` |
 | #1371 | The navigation has no visible "Create application" entry | `journey-builder` |
-| #1374 | A figure over a column its source does not have is saved | Newman 3 |
 | #1375 | A card opens a row dialog instead of the detail page, also for a reader (asset management); the form is offered to a reader and refused at Submit | `journey-user`, `journey-reader` |
-| #1378 | The column default is not stored when a row is created through api/2 without it | Newman 5 |
 | new | A call to api/2 without sign-in answers 500, not 401; a share with an account that does not exist is accepted | Newman 1, 4 |
 
 ## Acceptance paths of the plan
