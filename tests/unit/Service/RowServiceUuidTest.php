@@ -19,6 +19,7 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
@@ -41,7 +42,8 @@ class RowServiceUuidTest extends TestCase {
 			$this->createMock(ColumnsHelper::class), $this->createMock(ActivityManager::class), $this->createMock(NotificationHelper::class),
 			$this->createMock(RowVisibilityService::class), $this->createMock(RowQueryResolver::class), $this->createMock(RowObjectInputConverter::class), $this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(SearchIndexService::class),
-			$this->createMock(\OCA\Tables\Service\RowLockService::class), );
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
+			$this->createMock(FormatValueValidator::class));
 	}
 
 	private function row(): Row2 {

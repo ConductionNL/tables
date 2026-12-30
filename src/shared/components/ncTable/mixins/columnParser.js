@@ -24,9 +24,11 @@ import RelationColumn from './columnsTypes/relation.js'
 import TagColumn from './columnsTypes/tag.js'
 import JsonColumn from './columnsTypes/json.js'
 import FileColumn from './columnsTypes/file.js'
+import { getFormatDefinition } from '../../../utils/formatDefinitions.js'
 
 export function parseCol(col) {
 	const columnType = col.type + (col.subtype === '' ? '' : '-' + col.subtype)
+	col = { ...col, formatDefinition: col.format ? getFormatDefinition(col.format) : null }
 	switch (columnType) {
 	case ColumnTypes.TextLine: return new TextLineColumn(col)
 	case ColumnTypes.TextLink: return new TextLinkColumn(col)

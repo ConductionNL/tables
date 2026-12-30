@@ -10,6 +10,7 @@ namespace OCA\Tables\Controller;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Service\ConfigService;
 use OCA\Tables\Service\MapTileService;
+use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\NodeService;
 use OCA\Tables\Service\ShareService;
 use OCA\Text\Event\LoadEditor;
@@ -37,6 +38,7 @@ class PageController extends Controller {
 		protected NodeService $nodeService,
 		protected ConfigService $configService,
 		protected MapTileService $mapTileService,
+		protected FormatService $formatService,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -51,6 +53,7 @@ class PageController extends Controller {
 		Util::addScript(Application::APP_ID, 'tables-main');
 		$this->loadStyles();
 		$this->initialState->provideInitialState('rowsPagingThreshold', $this->configService->getRowsPagingThreshold());
+		$this->initialState->provideLazyInitialState('formats', fn () => $this->formatService->getEnabledDefinitions());
 
 		if (class_exists(LoadViewer::class)) {
 			$this->eventDispatcher->dispatchTyped(new LoadViewer());

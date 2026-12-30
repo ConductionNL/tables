@@ -52,6 +52,7 @@ class Capabilities implements ICapability {
 					'favorite',
 					'archive',
 					'applications',
+					'formats',
 				],
 				'isCirclesEnabled' => $this->circleHelper->isCirclesEnabled(),
 				'column_types' => [
@@ -70,6 +71,11 @@ class Capabilities implements ICapability {
 					'usergroup',
 					'tag',
 					'file',
+					'array-text-line',
+					'array-number',
+					'array-datetime',
+					'array-datetime-date',
+					'array-datetime-time',
 				]
 			],
 		];

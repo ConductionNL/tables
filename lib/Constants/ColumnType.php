@@ -19,4 +19,5 @@ enum ColumnType: string {
 	case TAG = 'tag';
 	case JSON = 'json';
 	case FILE = 'file';
+	case ARRAY = 'array';
 }
