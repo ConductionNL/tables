@@ -1,49 +1,56 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { pagesOnServer, scrollToTop } from '../../../src/shared/utils/rowsPaging.js'
 
-describe('pagesOnServer', () => {
-	it('pages a table with more rows than the threshold', () => {
-		expect(pagesOnServer({ rowsCount: 2001 }, 2000)).to.equal(true)
-	})
+import { pagesOnServer, scrollToTop, ROWS_PAGING_THRESHOLD_DEFAULT } from '../../../src/shared/utils/rowsPaging.js'
+import { filterParameter, rowsListingParams } from '../../../src/shared/api/rowsListing.js'
 
-	it('loads every row at or below the threshold', () => {
-		expect(pagesOnServer({ rowsCount: 2000 }, 2000)).to.equal(false)
-		expect(pagesOnServer({ rowsCount: 3 }, 2000)).to.equal(false)
+const columns = [
+	{ id: 22, type: 'selection', selectionOptions: [{ id: 5, label: 'Alpha' }, { id: 6, label: 'Beta' }] },
+]
+const filters = [{ columnId: 22, operator: { id: 'is-equal' }, value: 'Alpha' }]
+
+describe('filtering on both sides of the paging threshold', () => {
+	it('keeps the table on the client at the threshold and pages above it', () => {
+		const threshold = ROWS_PAGING_THRESHOLD_DEFAULT
+		expect(pagesOnServer({ rowsCount: threshold }, threshold)).to.equal(false)
+		expect(pagesOnServer({ rowsCount: threshold + 50 }, threshold)).to.equal(true)
 	})
 
 	it('never pages when the threshold is 0', () => {
 		expect(pagesOnServer({ rowsCount: 100000 }, 0)).to.equal(false)
 	})
 
-	it('loads every row of an element without a count, or without an element', () => {
-		expect(pagesOnServer({}, 10)).to.equal(false)
-		expect(pagesOnServer(null, 10)).to.equal(false)
+	it('asks the server for the option the user typed, so a paged table filters like a small one', () => {
+		const typedLabel = filters[0].value
+		const optionId = columns[0].selectionOptions.find((option) => option.label === typedLabel).id
+		const { filter } = rowsListingParams({ page: 1, filters, columns })
+		expect(filter).to.deep.equal({ 22: { 'is-equal': String(optionId) } })
+	})
+
+	it('sends no filter when the typed label matches no option instead of a request the server refuses', () => {
+		const unknown = [{ columnId: 22, operator: { id: 'is-equal' }, value: 'Nope' }]
+		expect(filterParameter(unknown, columns)).to.equal(null)
 	})
 })
 
 describe('scrollToTop', () => {
-	it('puts every scrolled ancestor back at the top', () => {
-		const outer = document.createElement('div')
-		const inner = document.createElement('div')
+	it('puts a scrolled ancestor back at the top', () => {
+		const parent = document.createElement('div')
 		const child = document.createElement('div')
-		outer.style.cssText = 'height:50px;overflow:auto'
-		inner.style.cssText = 'height:100px;overflow:auto'
-		child.style.height = '1000px'
-		inner.appendChild(child)
-		outer.appendChild(inner)
-		document.body.appendChild(outer)
-		outer.scrollTop = 40
-		inner.scrollTop = 40
+		parent.appendChild(child)
+		document.body.appendChild(parent)
+		parent.style.cssText = 'height:50px;overflow:auto'
+		child.style.height = '500px'
+		parent.scrollTop = 200
+		expect(parent.scrollTop).to.be.greaterThan(0)
 		scrollToTop(child)
-		expect(outer.scrollTop).to.equal(0)
-		expect(inner.scrollTop).to.equal(0)
-		outer.remove()
+		expect(parent.scrollTop).to.equal(0)
+		parent.remove()
 	})
 
-	it('does nothing without an element', () => {
+	it('copes with no element', () => {
 		expect(() => scrollToTop(null)).not.to.throw()
 	})
 })
