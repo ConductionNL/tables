@@ -12,6 +12,7 @@ use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\Cache\CappedMemoryCache;
 use OCP\DB\Exception;
+use OCP\DB\QueryBuilder\ICompositeExpression;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use Psr\Log\LoggerInterface;
@@ -233,5 +234,110 @@ class ColumnMapper extends QBMapper {
 			->from($this->table)
 			->where($qb->expr()->eq('uuid', $qb->createNamedParameter($uuid)));
 		return $this->findEntity($qb);
+	}
+
+	/**
+	 * Reads the column from the database, past the cache, for processes such as background jobs
+	 * that outlive a request.
+	 *
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function findUncached(int $id): Column {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+		return $this->findEntity($qb);
+	}
+
+	/**
+	 * Clears the failing-values count of every column of this type, or array column with elements
+	 * of this type, that uses the format, marks it pending and raises its generation, so a count
+	 * that is still running for it is not stored.
+	 *
+	 * The columns are marked before they are listed: a column that starts using the format in
+	 * between marks itself, and one that stops using it is still counted once more.
+	 *
+	 * @return list<int> the ids of those columns
+	 * @throws Exception
+	 */
+	public function markFailingValuesCountPendingForFormat(string $type, string $technicalName): array {
+		$update = $this->db->getQueryBuilder();
+		$generation = $update->getColumnName('failing_values_count_generation');
+		$update->update($this->table)
+			->set('failing_values_count', $update->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->set('failing_values_count_pending', $update->createNamedParameter(true, IQueryBuilder::PARAM_BOOL))
+			->set('failing_values_count_generation', $update->createFunction('COALESCE(' . $generation . ', 0) + 1'))
+			->where($this->usesFormat($update, $type, $technicalName));
+		$update->executeStatement();
+
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')
+			->from($this->table)
+			->where($this->usesFormat($qb, $type, $technicalName));
+		$result = $qb->executeQuery();
+		$ids = [];
+		try {
+			while (($id = $result->fetchOne()) !== false) {
+				$ids[] = (int)$id;
+			}
+		} finally {
+			$result->closeCursor();
+		}
+		return $ids;
+	}
+
+	/**
+	 * Stores the failing-values count of a column and clears its pending mark, but only while the
+	 * column still checks its values the way it did when they were counted: its type, subtype,
+	 * format and allowed pattern are unchanged, and it was not marked pending again (for a change of
+	 * its format) since. Otherwise a newer count is queued and the column stays pending.
+	 *
+	 * @throws Exception
+	 */
+	public function storeFailingValuesCount(Column $countedColumn, ?int $count): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->table)
+			->set('failing_values_count', $count === null
+				? $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL)
+				: $qb->createNamedParameter($count, IQueryBuilder::PARAM_INT))
+			->set('failing_values_count_pending', $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($countedColumn->getId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('type', $qb->createNamedParameter($countedColumn->getType())));
+		foreach ([
+			'subtype' => $countedColumn->getSubtype(),
+			'format' => $countedColumn->getFormat(),
+			'text_allowed_pattern' => $countedColumn->getTextAllowedPattern(),
+			'failing_values_count_generation' => $countedColumn->getFailingValuesCountGeneration(),
+		] as $field => $value) {
+			$qb->andWhere($value === null
+				? $qb->expr()->isNull($field)
+				: $qb->expr()->eq($field, $qb->createNamedParameter($value, is_int($value) ? IQueryBuilder::PARAM_INT : IQueryBuilder::PARAM_STR)));
+		}
+		$qb->executeStatement();
+	}
+
+	/**
+	 * The condition for the columns that use the format: columns of the format's type and array
+	 * columns whose elements are of that type.
+	 */
+	private function usesFormat(IQueryBuilder $qb, string $type, string $technicalName): ICompositeExpression {
+		$elementSubtypes = array_keys(array_filter(
+			Column::ARRAY_ELEMENT_TYPES,
+			static fn (array $elementType): bool => $elementType[0] === $type,
+		));
+		$ofType = $qb->expr()->eq('type', $qb->createNamedParameter($type));
+		return $qb->expr()->andX(
+			$qb->expr()->eq('format', $qb->createNamedParameter($technicalName)),
+			$elementSubtypes === [] ? $ofType : $qb->expr()->orX(
+				$ofType,
+				$qb->expr()->andX(
+					$qb->expr()->eq('type', $qb->createNamedParameter(Column::TYPE_ARRAY)),
+					$qb->expr()->in('subtype', $qb->createNamedParameter($elementSubtypes, IQueryBuilder::PARAM_STR_ARRAY)),
+				),
+			),
+		);
 	}
 }

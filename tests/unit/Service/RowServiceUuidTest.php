@@ -19,6 +19,7 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
@@ -26,6 +27,7 @@ use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
 use OCA\Tables\Service\SearchIndexService;
 use OCP\EventDispatcher\IEventDispatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
@@ -40,7 +42,9 @@ class RowServiceUuidTest extends TestCase {
 			$this->createMock(ColumnsHelper::class), $this->createMock(ActivityManager::class), $this->createMock(NotificationHelper::class),
 			$this->createMock(RowVisibilityService::class), $this->createMock(RowQueryResolver::class), $this->createMock(RowObjectInputConverter::class), $this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(SearchIndexService::class),
-			$this->createMock(\OCA\Tables\Service\RowLockService::class), );
+			$this->createMock(FormatValueValidator::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
+		);
 	}
 
 	private function row(): Row2 {
@@ -52,7 +56,7 @@ class RowServiceUuidTest extends TestCase {
 		return $row;
 	}
 
-	/** @dataProvider archiveIdentities */
+	#[DataProvider('archiveIdentities')]
 	public function testArchiveIdentityGoesThroughSleeveInsertionBoundary(mixed $uuid, ?string $expected, bool $includeUuid = true): void {
 		$table = new Table();
 		$table->setId(5);
