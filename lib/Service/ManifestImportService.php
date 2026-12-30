@@ -55,6 +55,7 @@ class ManifestImportService {
 		private ViewService $viewService,
 		private PageService $pageService,
 		private MenuService $menuService,
+		private GridWidgetTypes $gridWidgetTypes,
 	) {
 	}
 
@@ -429,7 +430,7 @@ class ManifestImportService {
 			} else {
 				$stored = $this->pageService->find($contextId, $pageIds[$page['slug']]);
 			}
-			$widgets = array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf), $page['widgets']);
+			$widgets = $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf), $page['widgets']));
 			$this->pageService->update($contextId, $stored['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $stored['version']);
 		}
 		return $pageIds;

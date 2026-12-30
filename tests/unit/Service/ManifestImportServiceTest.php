@@ -18,6 +18,7 @@ use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
@@ -26,6 +27,8 @@ use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
 use OCP\IDBConnection;
+use OCP\IL10N;
+use OCP\Security\ISecureRandom;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -57,7 +60,7 @@ class ManifestImportServiceTest extends TestCase {
 		$this->viewService = $this->createMock(ViewService::class);
 		$this->pageService = $this->createMock(PageService::class);
 		$this->menuService = $this->createMock(MenuService::class);
-		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
+		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)));
 	}
 
 	public function testImportingTheSameManifestKeepsEverything(): void {
@@ -116,7 +119,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willThrowException(new PermissionError('no'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)));
 		$this->tableService->expects($this->never())->method('create');
 
 		foreach (['preview', 'import'] as $method) {
@@ -382,7 +385,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->with(9, 'alice')->willThrowException(new \RuntimeException('boom'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)));
 		$this->contextService->expects($this->once())->method('delete')->with(9, 'alice');
 
 		$this->expectException(\RuntimeException::class);
@@ -414,7 +417,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willReturn(['manifest' => $current, 'ids' => self::IDS]);
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)));
 		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Context());
 
 		$this->assertSame([['table' => 'projects', 'column' => 'open_link', 'target' => 'projects/open_projects']], $service->preview(1, $incoming, 'alice', true)['breaks']);
