@@ -155,7 +155,7 @@ class GridWidgetTypes {
 				'defaultHeight' => 2,
 				'hasSource' => false,
 				'settings' => [
-					'text' => ['type' => 'text', 'title' => $this->l10n->t('Text'), 'default' => '', 'hint' => $this->l10n->t('Leave an empty line between paragraphs')],
+					'text' => ['type' => 'text', 'title' => $this->l10n->t('Text'), 'default' => '', 'hint' => $this->l10n->t('Markdown: **bold**, *italic*, lists and links. Leave an empty line between paragraphs.')],
 				],
 			],
 			self::TYPE_DATA => [

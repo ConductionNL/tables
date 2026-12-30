@@ -215,7 +215,7 @@ class GridWidgetTypesTest extends TestCase {
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);
-		$this->assertSame('Leave an empty line between paragraphs', $text['settings']['text']['hint']);
+		$this->assertSame('Markdown: **bold**, *italic*, lists and links. Leave an empty line between paragraphs.', $text['settings']['text']['hint']);
 		$this->assertArrayNotHasKey('hint', $this->types->get('header')['settings']['heading']);
 	}
 
