@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import axios from '@nextcloud/axios'
 import { emit } from '@nextcloud/event-bus'
 import { generateOcsUrl, generateUrl } from '@nextcloud/router'
@@ -110,10 +111,36 @@ export function openRowLocation(route, rowId, detailPage = null) {
 	return { name: 'contextPageRow', params: { contextId, pageId, rowId } }
 }
 
+const CARD_IMAGE_SIZE = 512
+
+/**
+ * @param {object} row a row of the listing
+ * @param {object|null} titleColumn the column of the title
+ * @param {object|null} subtitleColumn the column of the subtitle
+ * @return {{title: string, subtitle: string}} the text of a card
+ */
+function cardText(row, titleColumn, subtitleColumn) {
+	return {
+		title: titleColumn ? cellText(row, titleColumn) : '#' + row.id,
+		subtitle: subtitleColumn ? cellText(row, subtitleColumn) : '',
+	}
+}
+
+/**
+ * @param {string|number|null} fileId the value of a file cell
+ * @return {string} the preview of the file, or an empty string when the cell holds no file id
+ */
+function filePreviewUrl(fileId) {
+	if (!/^\d+$/.test(String(fileId ?? ''))) {
+		return ''
+	}
+	return generateUrl('/core/preview?fileId={fileId}&x={size}&y={size}&a=1', { fileId, size: CARD_IMAGE_SIZE })
+}
+
 /**
  * The title, subtitle and image of a card for a row, from the columns its settings name. The
  * title falls back to the first column. The image is the address in a link column, kept only
- * when it is an http(s) or a relative address.
+ * when it is an http(s) or a relative address, or the preview of the file in a file column.
  *
  * @param {object} row a row of the listing
  * @param {Array} columns the columns of the source
@@ -127,6 +154,9 @@ export function cardOf(row, columns, settings) {
 	const imageColumn = named(settings.imageField)
 	const image = imageColumn ? cellText(row, imageColumn) : ''
 	const rawImage = imageColumn ? (row.data ?? []).find(cell => cell.columnId === imageColumn.id)?.value : null
+	if (imageColumn?.type === 'file') {
+		return { ...cardText(row, titleColumn, subtitleColumn), image: filePreviewUrl(rawImage) }
+	}
 	let address = typeof rawImage === 'string' && rawImage.startsWith('{') ? '' : image
 	if (typeof rawImage === 'string' && rawImage.startsWith('{')) {
 		try {
@@ -136,8 +166,7 @@ export function cardOf(row, columns, settings) {
 		}
 	}
 	return {
-		title: titleColumn ? cellText(row, titleColumn) : '#' + row.id,
-		subtitle: subtitleColumn ? cellText(row, subtitleColumn) : '',
+		...cardText(row, titleColumn, subtitleColumn),
 		image: /^(https?:\/\/|\/)/.test(address) ? address : '',
 	}
 }
