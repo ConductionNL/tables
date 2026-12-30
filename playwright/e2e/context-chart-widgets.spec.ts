@@ -89,17 +89,4 @@ test.describe('Chart widgets', () => {
 		await expect(widget.locator('[data-cy="chartWidgetPie"] path')).toHaveCount(2, { timeout: 30000 })
 		await expect(widget.locator('.chart-widget__legend li')).toHaveText(['closed', 'open'])
 	})
-
-	test('A line chart draws the groups as one line in SVG', async ({ userPage: { page, user } }) => {
-		const widget = await showWidget(page, user, 'line', ({ status }) => ({ type: 'chart', settings: { chartType: 'line', groupBy: String(status) } }))
-		await expect(widget.locator('[data-cy="chartWidgetLine"] polyline')).toHaveCount(1, { timeout: 30000 })
-		await expect(widget.locator('.chart-widget__bar-label')).toHaveCount(0)
-		await expect(widget.locator('.chart-widget__line-labels li')).toHaveText(['closed', 'open'])
-	})
-
-	test('A pie chart draws one slice per group in SVG, with a legend', async ({ userPage: { page, user } }) => {
-		const widget = await showWidget(page, user, 'pie', ({ status }) => ({ type: 'chart', settings: { chartType: 'pie', groupBy: String(status) } }))
-		await expect(widget.locator('[data-cy="chartWidgetPie"] path')).toHaveCount(2, { timeout: 30000 })
-		await expect(widget.locator('.chart-widget__legend li')).toHaveText(['closed', 'open'])
-	})
 })
