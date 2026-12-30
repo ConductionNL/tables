@@ -44,6 +44,7 @@ use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
 use OCP\Files\SimpleFS\ISimpleFolder;
+use OCP\IL10N;
 use OCP\ITempManager;
 use OCP\IUserManager;
 use Psr\Container\ContainerExceptionInterface;
@@ -74,6 +75,8 @@ class ImportService extends SuperService {
 	private int $countUpdatedRows = 0;
 	private int $countErrors = 0;
 	private int $countParsingErrors = 0;
+	/** @var list<array{row: int, message: string}> */
+	private array $rowErrors = [];
 
 	private array $rawColumnTitles = [];
 	private array $rawColumnDataTypes = [];
@@ -85,6 +88,7 @@ class ImportService extends SuperService {
 
 	private const MAX_ROWS_FOR_IMMEDIATE_IMPORT = 200;
 	private const MAX_COLUMNS_FOR_IMMEDIATE_IMPORT = 20;
+	private const MAX_REPORTED_ROW_ERRORS = 100;
 
 	public function __construct(
 		PermissionsService $permissionsService,
@@ -102,6 +106,7 @@ class ImportService extends SuperService {
 		private readonly IFilenameValidator $filenameValidator,
 		IAppDataFactory $appDataFactory,
 		private readonly AuditLogServiceInterface $auditLogService,
+		private readonly IL10N $l,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 		$this->appData = $appDataFactory->get(Application::APP_ID);
@@ -392,6 +397,7 @@ class ImportService extends SuperService {
 			'updated_rows_count' => $this->countUpdatedRows,
 			'errors_parsing_count' => $this->countParsingErrors,
 			'errors_count' => $this->countErrors,
+			'row_errors' => $this->rowErrors,
 		];
 	}
 
@@ -545,7 +551,8 @@ class ImportService extends SuperService {
 			$this->countInsertedRows,
 			$this->countUpdatedRows,
 			$this->countParsingErrors,
-			$this->countErrors
+			$this->countErrors,
+			$this->rowErrors,
 		);
 	}
 
@@ -632,6 +639,7 @@ class ImportService extends SuperService {
 					if ($rowId !== null && !is_numeric($rowId)) {
 						$this->logger->warning('ID column value is not numeric: ' . $rowId);
 						$this->countErrors++;
+						$this->reportRowError($row->getRowIndex(), $this->l->t('The ID %1$s is not a number.', [(string)$rowId]));
 						return;
 					}
 					$rowId = (int)$rowId;
@@ -653,6 +661,7 @@ class ImportService extends SuperService {
 					if ($column->getMandatory()) {
 						$this->logger->warning('Mandatory column "' . $column->getTitle() . '" was not set');
 						$this->countErrors++;
+						$this->reportRowError($row->getRowIndex(), $this->l->t('%1$s is mandatory but has no value.', [$column->getTitle()]));
 						return;
 					}
 					continue;
@@ -707,15 +716,32 @@ class ImportService extends SuperService {
 		} catch (PermissionError $e) {
 			$this->logger->error('Could not create/update row while importing, no permission.', ['exception' => $e]);
 			$this->countErrors++;
-		} catch (BadRequestError|InternalError $e) {
+			$this->reportRowError($row->getRowIndex(), $this->l->t('You are not allowed to store this row.'));
+		} catch (BadRequestError $e) {
+			$this->logger->info('Row ' . $row->getRowIndex() . ' was not imported: ' . $e->getMessage());
+			$this->countErrors++;
+			$this->reportRowError($row->getRowIndex(), $e->translatedMessage ?: $e->getMessage());
+		} catch (InternalError $e) {
 			$this->logger->error('Error while creating/updating  new row for import.', ['exception' => $e]);
 			$this->countErrors++;
+			$this->reportRowError($row->getRowIndex(), $this->l->t('The row could not be stored because of an internal error.'));
 		} catch (NotFoundError $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new NotFoundError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
 		} catch (\Throwable $e) {
 			$this->countErrors++;
 			$this->logger->error('Error while creating/updating new row for import.', ['exception' => $e]);
+			$this->reportRowError($row->getRowIndex(), $this->l->t('The row could not be stored because of an internal error.'));
+		}
+	}
+
+	/**
+	 * Lists why a row of the file was refused, so the rows that were stored can be told apart from
+	 * the ones that need fixing. The list is capped; the error count covers every row.
+	 */
+	private function reportRowError(int $rowIndex, string $message): void {
+		if (count($this->rowErrors) < self::MAX_REPORTED_ROW_ERRORS) {
+			$this->rowErrors[] = ['row' => $rowIndex, 'message' => $message];
 		}
 	}
 

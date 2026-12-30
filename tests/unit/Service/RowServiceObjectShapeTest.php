@@ -11,13 +11,18 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Db\Column;
+use OCA\Tables\Db\Format;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\RowCellUsergroupMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\RowValidationError;
+use OCA\Tables\Event\RowUpdatedEvent;
+use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Model\RowDataInput;
@@ -25,6 +30,8 @@ use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
 use OCA\Tables\Service\ColumnTypes\RelationBusiness;
+use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RelationService;
 use OCA\Tables\Service\RowObjectInputConverter;
@@ -37,6 +44,8 @@ use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IConfig;
+use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -53,6 +62,10 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		'owner' => [Column::TYPE_USERGROUP, ''],
 		'website' => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_LINK],
 		'mentor' => [Column::TYPE_RELATION, ''],
+		'parents' => [Column::TYPE_RELATION, ''],
+		'emails' => [Column::TYPE_ARRAY, 'text-line'],
+		'measures' => [Column::TYPE_ARRAY, 'number'],
+		'meetings' => [Column::TYPE_ARRAY, 'datetime'],
 	];
 
 	/** @var array<string, int> */
@@ -61,6 +74,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 	private RowService $rowService;
 	private RowObjectSerializer $serializer;
 	private ViewMapper&MockObject $viewMapper;
+	private IEventDispatcher&MockObject $eventDispatcher;
 	/** @var array<string, Column> */
 	private array $columnsByName = [];
 
@@ -88,10 +102,18 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->columnsByName['status']->setSelectionOptions(json_encode([['id' => 0, 'label' => 'Active'], ['id' => 1, 'label' => 'Inactive'], ['id' => 2, 'label' => 'Pending']]));
 		$this->columnsByName['skills']->setSelectionOptions(json_encode([['id' => 0, 'label' => 'PHP'], ['id' => 1, 'label' => 'JavaScript'], ['id' => 2, 'label' => 'SQL']]));
 		$this->columnsByName['website']->setTextAllowedPattern('url');
+		$this->columnsByName['score']->setNumberDecimals(1);
+		$this->columnsByName['measures']->setNumberDecimals(1);
 		$this->columnsByName['mentor']->setCustomSettings(json_encode([
 			Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE,
 			Column::RELATION_TARGET_ID => self::$testTableId,
 			Column::RELATION_LABEL_COLUMN => $this->columnsByName['name']->getId(),
+		]));
+		$this->columnsByName['parents']->setCustomSettings(json_encode([
+			Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE,
+			Column::RELATION_TARGET_ID => self::$testTableId,
+			Column::RELATION_LABEL_COLUMN => $this->columnsByName['name']->getId(),
+			Column::RELATION_MULTIPLE_ITEMS => true,
 		]));
 		$columns = array_values($this->columnsByName);
 		$this->columnMapper->method('findAllByTable')->willReturn($columns);
@@ -124,7 +146,8 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		);
 
 		$this->viewMapper = $this->createMock(ViewMapper::class);
-		$this->serializer = new RowObjectSerializer($this->rowSleeveMapper, $instanceTimezone, $this->logger);
+		$this->eventDispatcher = $this->createMock(IEventDispatcher::class);
+		$this->serializer = new RowObjectSerializer($this->rowSleeveMapper, $this->createMock(RowCellUsergroupMapper::class), $this->logger);
 		$this->rowService = new RowService(
 			$this->logger,
 			'test_user',
@@ -133,7 +156,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			$this->viewMapper,
 			$tableMapper,
 			$this->mapper,
-			$this->createMock(IEventDispatcher::class),
+			$this->eventDispatcher,
 			$columnsHelper,
 			$this->createMock(ActivityManager::class),
 			$this->createMock(NotificationHelper::class),
@@ -142,6 +165,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			new RowObjectInputConverter($instanceTimezone, $this->serializer),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(SearchIndexService::class),
+			$this->createFormatValueValidator(),
 		);
 	}
 
@@ -195,9 +219,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider multiSelectionThatIsNotAList
-	 */
+	#[DataProvider('multiSelectionThatIsNotAList')]
 	public function testMultiSelectionThatIsNotAListIsReported(mixed $skills): void {
 		$this->assertArrayHasKey('skills', $this->errorsOfCreating(['name' => 'Zed', 'skills' => $skills]));
 	}
@@ -243,6 +265,16 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 
 		$this->assertEquals($first, $this->storedValue($created->getId(), 'mentor'));
 		$this->assertSame($first, $this->readObject($created->getId())['mentor']);
+	}
+
+	public function testAnEmptyRelationClearsItAlsoWhenATargetHasNoLabel(): void {
+		$this->storeRow(['age' => 1]);
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Vera']));
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Vic', 'mentor' => $target->getId()]));
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['mentor' => '']), 'test_user', self::$testTableId);
+
+		$this->assertNull($this->readObject($created->getId())['mentor']);
 	}
 
 	public function testListForATextColumnIsReported(): void {
@@ -310,7 +342,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		]));
 
 		$read = $this->readObject($created->getId());
-		$this->assertSame('2026-10-16T14:30:00+02:00', $read['birthday']);
+		$this->assertSame('2026-10-16T14:30:00', $read['birthday']);
 		$this->assertTrue($read['is_available']);
 		$this->assertSame([0, 2], $read['skills']);
 		$this->assertSame(1, $read['status']);
@@ -346,32 +378,40 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->assertSameObject($read, $this->readObject($created->getId()));
 	}
 
-	public function testWriteBackAfterTheRelationTargetWasDeletedClearsTheRelation(): void {
+	/**
+	 * A row with a relation to a row that no longer exists, as a relation cell stored without
+	 * a check of its target, and the deleted row.
+	 *
+	 * @return array{Row2, int}
+	 */
+	private function rowWithARelationToADeletedRow(): array {
 		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Gone']));
-		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Ida', 'mentor' => $target->getId()]));
 		$this->mapper->delete($target);
+		return [$target, $this->storeRow(['name' => 'Ida', 'mentor' => $target->getId()])];
+	}
 
-		$read = $this->readObject($created->getId());
+	public function testWriteBackAfterTheRelationTargetWasDeletedClearsTheRelation(): void {
+		[$target, $createdId] = $this->rowWithARelationToADeletedRow();
+
+		$read = $this->readObject($createdId);
 		$this->assertNull($read['mentor']);
-		$this->assertEquals($target->getId(), $this->storedValue($created->getId(), 'mentor'));
+		$this->assertEquals($target->getId(), $this->storedValue($createdId, 'mentor'));
 
-		$this->rowService->updateSet($created->getId(), null, new RowObjectInput($read), 'test_user', self::$testTableId);
+		$this->rowService->updateSet($createdId, null, new RowObjectInput($read), 'test_user', self::$testTableId);
 
-		$this->assertNull($this->readObject($created->getId())['mentor']);
-		$this->assertNull($this->storedValue($created->getId(), 'mentor'));
+		$this->assertNull($this->readObject($createdId)['mentor']);
+		$this->assertNull($this->storedValue($createdId, 'mentor'));
 	}
 
 	public function testWriteBackOfADeletedReadOnlyRelationTargetSucceeds(): void {
-		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Gone']));
-		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Ida', 'mentor' => $target->getId()]));
-		$this->mapper->delete($target);
+		[$target, $createdId] = $this->rowWithARelationToADeletedRow();
 		$this->useView(['mentor']);
 
-		$read = $this->readObject($created->getId());
-		$this->rowService->updateSet($created->getId(), self::VIEW_ID, new RowObjectInput($read), 'test_user', null);
+		$read = $this->readObject($createdId);
+		$this->rowService->updateSet($createdId, self::VIEW_ID, new RowObjectInput($read), 'test_user', null);
 
-		$this->assertNull($this->readObject($created->getId())['mentor']);
-		$this->assertEquals($target->getId(), $this->storedValue($created->getId(), 'mentor'));
+		$this->assertNull($this->readObject($createdId)['mentor']);
+		$this->assertEquals($target->getId(), $this->storedValue($createdId, 'mentor'));
 	}
 
 	/**
@@ -384,28 +424,24 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider mandatoryRelation
-	 */
+	#[DataProvider('mandatoryRelation')]
 	public function testWriteBackOfADeletedMandatoryRelationTargetKeepsTheRelation(bool $mandatoryInTable, bool $mandatoryInView): void {
-		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Gone']));
-		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Ida', 'mentor' => $target->getId()]));
-		$this->mapper->delete($target);
+		[$target, $createdId] = $this->rowWithARelationToADeletedRow();
 		$this->columnsByName['mentor']->setMandatory($mandatoryInTable);
 		$this->useView([], $mandatoryInView ? ['mentor'] : []);
 
-		$read = $this->readObject($created->getId());
+		$read = $this->readObject($createdId);
 		$read['name'] = 'Ida B';
-		$this->rowService->updateSet($created->getId(), self::VIEW_ID, new RowObjectInput($read), 'test_user', null);
+		$this->rowService->updateSet($createdId, self::VIEW_ID, new RowObjectInput($read), 'test_user', null);
 
-		$this->assertSame('Ida B', $this->readObject($created->getId())['name']);
-		$this->assertEquals($target->getId(), $this->storedValue($created->getId(), 'mentor'));
+		$this->assertSame('Ida B', $this->readObject($createdId)['name']);
+		$this->assertEquals($target->getId(), $this->storedValue($createdId, 'mentor'));
 	}
 
 	public function testWriteBackOfALinkStoredAsAPlainUrlLeavesItAsItIs(): void {
 		$rowId = $this->storeRow(['name' => 'Lea', 'website' => 'https://nextcloud.com/legacy']);
 		$read = $this->readObject($rowId);
-		$this->assertSame('https://nextcloud.com/legacy', $read['website']);
+		$this->assertSame(['title' => 'https://nextcloud.com/legacy', 'url' => 'https://nextcloud.com/legacy', 'providerId' => 'url'], $read['website']);
 
 		$updated = $this->rowService->updateSet($rowId, null, new RowObjectInput($read), 'test_user', self::$testTableId);
 
@@ -440,9 +476,9 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider missingCheckboxes
 	 * @param list<string> $readOnlyNames
 	 */
+	#[DataProvider('missingCheckboxes')]
 	public function testMissingCheckboxIsWrittenBackThroughAViewAsItsDefault(array $readOnlyNames, ?string $default, bool $expected): void {
 		$this->columnsByName['is_available']->setSelectionDefault($default);
 		$this->useView($readOnlyNames);
@@ -458,9 +494,9 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider missingCheckboxes
 	 * @param list<string> $readOnlyNames
 	 */
+	#[DataProvider('missingCheckboxes')]
 	public function testMissingCheckboxWrittenAsTheOppositeOfItsDefaultIsAChange(array $readOnlyNames, ?string $default, bool $expected): void {
 		$this->columnsByName['is_available']->setSelectionDefault($default);
 		$this->useView($readOnlyNames);
@@ -484,6 +520,115 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 
 		$this->assertSame($expected ? 'false' : 'true', $this->storedValue($rowId, 'is_available'));
 		$this->assertSame(!$expected, $this->readObject($rowId)['is_available']);
+	}
+
+	public function testTheCreatedAndUpdatedRowsCarryTheirMetadata(): void {
+		$created = $this->serializer->serialize($this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Una'])));
+
+		$this->assertSame('test_user', $created['@self']['createdBy']);
+		$this->assertNotNull($created['@self']['createdAt']);
+		$this->assertSame($this->readObject($created['@self']['id'])['@self'], $created['@self']);
+
+		$updated = $this->serializer->serialize($this->rowService->updateSet($created['@self']['id'], null, new RowObjectInput(['name' => 'Ursula']), 'other_user', self::$testTableId));
+
+		$this->assertSame('other_user', $updated['@self']['updatedBy']);
+		$this->assertSame($this->readObject($created['@self']['id'])['@self'], $updated['@self']);
+	}
+
+	public function testNullForAUniqueTextColumnClearsItWithoutAUniquenessCheck(): void {
+		$this->columnsByName['surname']->setTextUnique(true);
+		$first = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Una', 'surname' => 'Unique-1']));
+		$second = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Vic', 'surname' => 'Unique-2']));
+		$third = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Wes', 'surname' => null]));
+
+		$this->rowService->updateSet($first->getId(), null, new RowObjectInput(['surname' => null]), 'test_user', self::$testTableId);
+		$this->rowService->updateSet($second->getId(), null, new RowObjectInput(['surname' => null]), 'test_user', self::$testTableId);
+
+		$this->assertNull($this->readObject($first->getId())['surname']);
+		$this->assertNull($this->readObject($second->getId())['surname']);
+		$this->assertNull($this->readObject($third->getId())['surname']);
+	}
+
+	public function testATakenValueOfAUniqueTextColumnIsStillReported(): void {
+		$this->columnsByName['surname']->setTextUnique(true);
+		$this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Una', 'surname' => 'Taken']));
+
+		$this->assertArrayHasKey('surname', $this->errorsOfCreating(['name' => 'Vic', 'surname' => 'Taken']));
+	}
+
+	/**
+	 * @return array<string, array{?string, mixed, ?string}>
+	 */
+	public static function checkboxesOnCreate(): array {
+		return [
+			'checked, checked by default' => ['true', true, 'true'],
+			'unchecked, unchecked by default' => ['false', false, 'false'],
+			'unchecked, without a default' => [null, false, 'false'],
+			'checked, unchecked by default' => ['false', true, 'true'],
+			'null, checked by default, an empty cell' => ['true', null, ''],
+		];
+	}
+
+	#[DataProvider('checkboxesOnCreate')]
+	public function testACheckboxGivenOnCreateIsStoredAlsoWhenItIsTheDefault(?string $default, ?bool $given, ?string $stored): void {
+		$this->columnsByName['is_available']->setSelectionDefault($default);
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Una', 'is_available' => $given]));
+
+		$this->assertSame($stored, $this->storedCell($created->getId(), 'is_available')['value'] ?? null);
+		$this->columnsByName['is_available']->setSelectionDefault($default === 'true' ? 'false' : 'true');
+		$this->assertSame($given ?? $default !== 'true', $this->readObject($created->getId())['is_available']);
+	}
+
+	public function testACheckboxGivenAsItsDefaultOnCreateIsLeftOutWhenItIsReadOnlyInTheView(): void {
+		$this->columnsByName['is_available']->setSelectionDefault('true');
+		$this->useView(['is_available']);
+
+		$created = $this->rowService->create(null, self::VIEW_ID, new RowObjectInput(['name' => 'Una', 'is_available' => true]));
+
+		$this->assertNull($this->storedCell($created->getId(), 'is_available'));
+	}
+
+	/**
+	 * @return array<string, array{string, ?array, bool, array}>
+	 */
+	public static function emptyLists(): array {
+		$cases = [];
+		foreach (['skills' => [1], 'owner' => [['id' => 'admin', 'type' => 0]], 'emails' => ['a@example.org']] as $name => $filled) {
+			foreach (['an empty list' => [], 'null' => null] as $emptyName => $empty) {
+				foreach (['object' => true, 'cells' => false] as $shape => $isObject) {
+					$cases["$name, $emptyName, $shape"] = [$name, $empty, $isObject, $filled];
+				}
+			}
+		}
+		return $cases;
+	}
+
+	#[DataProvider('emptyLists')]
+	public function testAListColumnWrittenEmptyIsReadAsAnEmptyList(string $name, ?array $empty, bool $isObject, array $filled): void {
+		$input = fn (mixed $value): RowObjectInput|RowDataInput => $isObject
+			? new RowObjectInput(['name' => 'Una', $name => $value])
+			: (new RowDataInput())->add($this->columnsByName['name']->getId(), 'Una')->add($this->columnsByName[$name]->getId(), $value);
+
+		$created = $this->rowService->create(self::$testTableId, null, $input($empty));
+		$this->assertSame([], $this->readObject($created->getId())[$name]);
+
+		$filledRow = $this->rowService->create(self::$testTableId, null, $input($filled));
+		$this->assertNotSame([], $this->readObject($filledRow->getId())[$name]);
+		$update = $isObject ? new RowObjectInput([$name => $empty]) : [['columnId' => $this->columnsByName[$name]->getId(), 'value' => $empty]];
+		$this->rowService->updateSet($filledRow->getId(), null, $update, 'test_user', self::$testTableId);
+		$this->assertSame([], $this->readObject($filledRow->getId())[$name]);
+	}
+
+	public function testAListColumnWithoutACellIsReadAsAnEmptyList(): void {
+		$rowId = $this->storeRow(['name' => 'Una']);
+
+		$read = $this->readObject($rowId);
+
+		$this->assertSame([], $read['skills']);
+		$this->assertSame([], $read['owner']);
+		$this->assertSame([], $read['emails']);
+		$this->assertSame([], $read['measures']);
 	}
 
 	/**
@@ -521,7 +666,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 	private function useView(array $readOnlyNames, array $mandatoryNames = []): void {
 		$settings = [];
 		foreach (array_values($this->columnsByName) as $index => $column) {
-			$name = RowObjectInputConverter::nameOf($column);
+			$name = $column->objectShapeName();
 			$settings[] = ['columnId' => $column->getId(), 'order' => $index + 1, 'readonly' => in_array($name, $readOnlyNames, true), 'mandatory' => in_array($name, $mandatoryNames, true)];
 		}
 		$view = new View();
@@ -617,16 +762,14 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		return [
 			'a user that no longer exists' => ['owner', [['id' => 'no_such_user', 'type' => 0]], [['id' => 'no_such_user', 'type' => 0, 'displayName' => 'no_such_user']]],
 			'a number above the lowered maximum' => ['age', 500, 500],
-			'a datetime with seconds' => ['birthday', '2026-10-16 14:30:15', '2026-10-16T14:30:15+02:00'],
-			'a datetime in the daylight saving gap' => ['birthday', '2026-03-29 02:30', '2026-03-29T03:30:00+02:00'],
+			'a datetime with seconds' => ['birthday', '2026-10-16 14:30:15', '2026-10-16T14:30:15'],
+			'a datetime in the daylight saving gap' => ['birthday', '2026-03-29 02:30', '2026-03-29T02:30:00'],
 			'a datetime in an unknown format' => ['birthday', 'soon', 'soon'],
 			'a selection option that no longer exists' => ['status', 5, 5],
 		];
 	}
 
-	/**
-	 * @dataProvider staleValue
-	 */
+	#[DataProvider('staleValue')]
 	public function testAStaleValueOfAReadOnlyColumnIsWrittenBackUnchanged(string $technicalName, mixed $stored, mixed $read): void {
 		$rowId = $this->storeRow(['name' => 'Stan', $technicalName => $stored]);
 		$this->columnsByName['age']->setNumberMax(150.0);
@@ -642,9 +785,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->assertSame($storedBefore, $this->storedValue($rowId, $technicalName));
 	}
 
-	/**
-	 * @dataProvider staleValue
-	 */
+	#[DataProvider('staleValue')]
 	public function testAStaleValueOfAWritableColumnIsWrittenBackUnchanged(string $technicalName, mixed $stored): void {
 		$rowId = $this->storeRow(['name' => 'Stan', $technicalName => $stored]);
 		$this->columnsByName['age']->setNumberMax(150.0);
@@ -689,10 +830,506 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		$this->assertEquals(500, $this->storedValue($rowId, 'age'));
 	}
 
+	public function testAValueThatFailsTheFormatIsReportedOnItsProperty(): void {
+		$this->columnsByName['surname']->setFormat('email');
+
+		$errors = $this->errorsOfCreating(['name' => 'Zed', 'surname' => 'not an address']);
+
+		$this->assertSame(['surname' => 'Validation failed: Surname did not match the criteria for Email address, such as jane@example.org'], $errors);
+	}
+
+	public function testAValueThatFailsTheFormatIsRefusedInCells(): void {
+		$this->columnsByName['surname']->setFormat('email');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Validation failed: Surname did not match the criteria for Email address, such as jane@example.org');
+
+		$this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['surname']->getId(), 'not an address'));
+	}
+
+	public function testAValueThatMatchesTheFormatIsStored(): void {
+		$this->columnsByName['surname']->setFormat('email');
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['surname' => 'zed@example.org']));
+
+		$this->assertSame('zed@example.org', $this->readObject($created->getId())['surname']);
+	}
+
+	public function testTheAllowedPatternIsEnforcedOnAFormattedColumn(): void {
+		$this->columnsByName['surname']->setFormat('email');
+		$this->columnsByName['surname']->setTextAllowedPattern('@example\\.org$');
+
+		$errors = $this->errorsOfCreating(['surname' => 'zed@example.com']);
+
+		$this->assertSame(['surname' => 'Validation failed: Surname did not match the pattern @example\\.org$'], $errors);
+	}
+
+	public function testTheAllowedPatternIsNotEnforcedOnABuiltInSubtype(): void {
+		$this->columnsByName['surname']->setTextAllowedPattern('^[0-9]+$');
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['surname' => 'Smith']));
+
+		$this->assertSame('Smith', $this->readObject($created->getId())['surname']);
+	}
+
+	public function testABrokenColumnStoresValuesUnchecked(): void {
+		$this->columnsByName['surname']->setFormat('nl_bsn');
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['surname' => 'anything']));
+
+		$this->assertSame('anything', $this->readObject($created->getId())['surname']);
+	}
+
+	/**
+	 * The cells of a whole row, as the edit form of the web interface sends them.
+	 *
+	 * @param array<string, mixed> $valuesByName
+	 * @return list<array{columnId: int, value: mixed}>
+	 */
+	private function cells(array $valuesByName): array {
+		$cells = [];
+		foreach ($valuesByName as $technicalName => $value) {
+			$cells[] = ['columnId' => $this->columnsByName[$technicalName]->getId(), 'value' => $value];
+		}
+		return $cells;
+	}
+
+	/**
+	 * @return array<string, array{string, string, mixed, mixed}>
+	 */
+	public static function valueThatFailsAFormatGivenLater(): array {
+		return [
+			'text' => ['surname', 'email', 'not an address', 'not an address'],
+			'a number read as an int, sent as a string' => ['age', 'percentage', 500, '500'],
+			'a number read as an int, sent as a float' => ['age', 'percentage', 500, 500.0],
+		];
+	}
+
+	/**
+	 * @dataProvider valueThatFailsAFormatGivenLater
+	 */
+	public function testAnUnchangedValueThatFailsAFormatGivenLaterDoesNotKeepTheRowFromBeingSavedInCells(string $technicalName, string $format, mixed $stored, mixed $sent): void {
+		$rowId = $this->storeRow(['name' => 'Zed', $technicalName => $stored]);
+		$this->columnsByName[$technicalName]->setFormat($format);
+		$storedBefore = $this->storedValue($rowId, $technicalName);
+
+		$updated = $this->rowService->updateSet($rowId, null, $this->cells(['name' => 'Zed B', $technicalName => $sent]), 'test_user', self::$testTableId);
+
+		$this->assertSame([$this->columnsByName['name']->getId()], array_column($updated->getChangedCells(), 'columnId'));
+		$this->assertSame('Zed B', $this->storedValue($rowId, 'name'));
+		$this->assertSame($storedBefore, $this->storedValue($rowId, $technicalName));
+	}
+
+	/**
+	 * @return array<string, array{string, string, mixed, mixed, string}>
+	 */
+	public static function changedValueThatFailsTheFormat(): array {
+		return [
+			'text' => ['surname', 'email', 'not an address', 'still not an address', 'Validation failed: Surname did not match the criteria for Email address, such as jane@example.org'],
+			'a number' => ['age', 'percentage', 500, '501', 'Validation failed: Age did not match the criteria for Percentage, such as 42'],
+		];
+	}
+
+	/**
+	 * @dataProvider changedValueThatFailsTheFormat
+	 */
+	public function testAChangedValueThatFailsTheFormatIsRefusedInCells(string $technicalName, string $format, mixed $stored, mixed $sent, string $message): void {
+		$rowId = $this->storeRow(['name' => 'Zed', $technicalName => $stored]);
+		$this->columnsByName[$technicalName]->setFormat($format);
+		$storedBefore = $this->storedValue($rowId, $technicalName);
+
+		try {
+			$this->rowService->updateSet($rowId, null, $this->cells(['name' => 'Zed B', $technicalName => $sent]), 'test_user', self::$testTableId);
+			$this->fail('A changed value that fails the format was accepted.');
+		} catch (BadRequestError $e) {
+			$this->assertSame($message, $e->getMessage());
+		}
+		$this->assertSame('Zed', $this->storedValue($rowId, 'name'));
+		$this->assertSame($storedBefore, $this->storedValue($rowId, $technicalName));
+	}
+
+	public function testANewRowWithTheFailingValueOfAStoredRowIsRefusedInCells(): void {
+		$this->storeRow(['name' => 'Zed', 'surname' => 'not an address']);
+		$this->columnsByName['surname']->setFormat('email');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Validation failed: Surname did not match the criteria for Email address, such as jane@example.org');
+
+		$this->rowService->create(self::$testTableId, null, RowDataInput::fromArray($this->cells(['name' => 'Zed', 'surname' => 'not an address'])));
+	}
+
+	private function createFormatValueValidator(): FormatValueValidator {
+		$email = new Format();
+		$email->setTechnicalName('email');
+		$email->setLabel('Email address');
+		$email->setExample('jane@example.org');
+		$email->setType(Column::TYPE_TEXT);
+		$email->setRule('{"match":[{"var":"value"},"^[^@ ]+@[^@ ]+$"]}');
+		$percentage = new Format();
+		$percentage->setTechnicalName('percentage');
+		$percentage->setLabel('Percentage');
+		$percentage->setExample('42');
+		$percentage->setType(Column::TYPE_NUMBER);
+		$percentage->setRule('{"<=":[{"var":"value"},100]}');
+		$formats = [Column::TYPE_TEXT => ['email' => $email], Column::TYPE_NUMBER => ['percentage' => $percentage]];
+		$formatService = $this->createMock(FormatService::class);
+		$formatService->method('findUsableFormat')->willReturnCallback(
+			static fn (string $technicalName, string $columnType): ?Format => $formats[$columnType][$technicalName] ?? null,
+		);
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
+
+		return new FormatValueValidator($formatService, new FormatRuleEvaluator(), $this->mapper, $l10n, $this->logger);
+	}
+
+	public function testAWriteBackWithTheUpdatedAtAsReadIsWritten(): void {
+		$rowId = $this->storeRow(['name' => 'Olga', 'age' => 30]);
+		$read = $this->readObject($rowId);
+		$read['age'] = 31;
+
+		$this->rowService->updateSet($rowId, null, new RowObjectInput($read), 'test_user', self::$testTableId);
+
+		$this->assertSame(31, $this->readObject($rowId)['age']);
+	}
+
+	public function testAWriteBackAfterAnotherChangeIsAConflict(): void {
+		$rowId = $this->storeRow(['name' => 'Olga', 'age' => 30]);
+		$read = $this->readObject($rowId);
+		$read['@self']['updatedAt'] = '2000-01-01T00:00:00Z';
+		$read['age'] = 31;
+
+		try {
+			$this->rowService->updateSet($rowId, null, new RowObjectInput($read), 'test_user', self::$testTableId);
+			$this->fail('A write based on an outdated read was accepted.');
+		} catch (ConflictError) {
+		}
+		$this->assertSame('Olga', $this->readObject($rowId)['name']);
+		$this->assertSame(30, $this->readObject($rowId)['age']);
+	}
+
+	public function testTheUpdatedAtIsComparedAsAMoment(): void {
+		$rowId = $this->storeRow(['name' => 'Olga']);
+		$read = $this->readObject($rowId);
+		$updatedAt = new \DateTimeImmutable($read['@self']['updatedAt']);
+		$read['@self']['updatedAt'] = $updatedAt->setTimezone(new \DateTimeZone('Europe/Amsterdam'))->format(\DateTimeInterface::ATOM);
+		$read['name'] = 'Olga B';
+
+		$this->rowService->updateSet($rowId, null, new RowObjectInput($read), 'test_user', self::$testTableId);
+
+		$this->assertSame('Olga B', $this->readObject($rowId)['name']);
+	}
+
+	public function testAWriteWithoutUpdatedAtIsNotChecked(): void {
+		$rowId = $this->storeRow(['name' => 'Olga']);
+		$read = $this->readObject($rowId);
+		unset($read['@self']['updatedAt']);
+		$read['name'] = 'Olga B';
+		$this->rowService->updateSet($rowId, null, new RowObjectInput($read), 'test_user', self::$testTableId);
+		$this->rowService->updateSet($rowId, null, new RowObjectInput(['name' => 'Olga C']), 'test_user', self::$testTableId);
+
+		$this->assertSame('Olga C', $this->readObject($rowId)['name']);
+	}
+
+	public function testAnUpdatedAtThatIsNotADatetimeIsReported(): void {
+		$rowId = $this->storeRow(['name' => 'Olga']);
+
+		try {
+			$this->rowService->updateSet($rowId, null, new RowObjectInput(['@self' => ['updatedAt' => 'yesterday-ish'], 'name' => 'Olga B']), 'test_user', self::$testTableId);
+			$this->fail('An updatedAt that is not a datetime was accepted.');
+		} catch (RowValidationError $e) {
+			$this->assertSame(['@self'], array_keys($e->errors));
+		}
+	}
+
+	public function testAnUnchangedWriteBackSendsNoUpdateEvent(): void {
+		$rowId = $this->storeRow(['name' => 'Emil', 'age' => 30]);
+		$read = $this->readObject($rowId);
+
+		$this->eventDispatcher->expects($this->never())->method('dispatchTyped');
+		$this->rowService->updateSet($rowId, null, new RowObjectInput($read), 'test_user', self::$testTableId);
+	}
+
+	public function testAChangedWriteBackSendsAnUpdateEvent(): void {
+		$rowId = $this->storeRow(['name' => 'Emil', 'age' => 30]);
+		$read = $this->readObject($rowId);
+		$read['age'] = 31;
+
+		$this->eventDispatcher->expects($this->once())->method('dispatchTyped')->with($this->isInstanceOf(RowUpdatedEvent::class));
+		$this->rowService->updateSet($rowId, null, new RowObjectInput($read), 'test_user', self::$testTableId);
+	}
+
+	public function testANumberWithMoreDecimalsThanItsColumnIsReported(): void {
+		$rowId = $this->storeRow(['name' => 'Nina', 'age' => 30]);
+
+		try {
+			$this->rowService->updateSet($rowId, null, new RowObjectInput(['age' => 30.5, 'score' => 7.25]), 'test_user', self::$testTableId);
+			$this->fail('A number with more decimals than its column was accepted.');
+		} catch (RowValidationError $e) {
+			$this->assertSame(['age', 'score'], array_keys($e->errors));
+		}
+		$this->assertSame(30, $this->readObject($rowId)['age']);
+	}
+
 	/**
 	 * @return array<string, mixed>
 	 */
 	private function readObject(int $rowId): array {
 		return $this->serializer->serialize($this->rowService->findInNode($rowId, self::$testTableId, null, 'test_user'));
+	}
+
+	public function testAnArrayKeepsItsOrderAndDuplicatesInTheObjectShape(): void {
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput([
+			'name' => 'Lists',
+			'emails' => ['b@example.org', 'a@example.org', 'b@example.org'],
+			'measures' => [2.5, 1, 2.5],
+			'meetings' => ['2026-10-16T12:30:00Z', '2026-01-01T09:00:00+01:00'],
+		]));
+
+		$read = $this->readObject($created->getId());
+		$this->assertSame(['b@example.org', 'a@example.org', 'b@example.org'], $read['emails']);
+		$this->assertEquals([2.5, 1, 2.5], $read['measures']);
+		$this->assertSame(['2026-10-16T14:30:00', '2026-01-01T09:00:00'], $read['meetings']);
+
+		$unchanged = $this->rowService->updateSet($created->getId(), null, new RowObjectInput($read), 'test_user', self::$testTableId);
+		$this->assertSame([], $unchanged->getChangedCells());
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['emails' => ['a@example.org', 'b@example.org', 'b@example.org']]), 'test_user', self::$testTableId);
+		$this->assertSame(['a@example.org', 'b@example.org', 'b@example.org'], $this->readObject($created->getId())['emails']);
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['emails' => ['a@example.org', 'b@example.org']]), 'test_user', self::$testTableId);
+		$this->assertSame(['a@example.org', 'b@example.org'], $this->readObject($created->getId())['emails']);
+	}
+
+	public function testAnArrayReadsAsAListInTheCellsShapeToo(): void {
+		$created = $this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['emails']->getId(), ['b@example.org', 'b@example.org'])
+			->add($this->columnsByName['meetings']->getId(), ['2026-10-16 14:30', '2026-10-16T09:00:00+02:00']));
+
+		$row = $this->rowService->findInNode($created->getId(), self::$testTableId, null, 'test_user');
+		$this->assertSame(['b@example.org', 'b@example.org'], $this->cellOf($row, 'emails'));
+		$this->assertSame(['2026-10-16 14:30', '2026-10-16 09:00'], $this->cellOf($row, 'meetings'));
+	}
+
+	public function testAnElementThatFailsTheFormatIsReportedWithItsIndex(): void {
+		$this->columnsByName['emails']->setFormat('email');
+
+		$errors = $this->errorsOfCreating(['emails' => ['a@example.org', 'b@example.org', 'not an address']]);
+
+		$this->assertSame(['emails' => 'emails[2]: Validation failed: Emails did not match the criteria for Email address, such as jane@example.org'], $errors);
+	}
+
+	public function testAnElementThatFailsTheFormatIsRefusedInCells(): void {
+		$this->columnsByName['emails']->setFormat('email');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('emails[1]: Validation failed: Emails did not match the criteria for Email address');
+
+		$this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['emails']->getId(), ['a@example.org', 'nope']));
+	}
+
+	/**
+	 * @return array<string, array{string, mixed, string}>
+	 */
+	public static function invalidArrayProvider(): array {
+		return [
+			'no list' => ['emails', 'a@example.org', 'Expected a list.'],
+			'an object' => ['emails', ['first' => 'a@example.org'], 'Expected a list.'],
+			'a null element' => ['emails', ['a@example.org', null], 'emails[1]: An element cannot be null.'],
+			'an empty element' => ['emails', ['', 'a@example.org'], 'emails[0]: Expected a text.'],
+			'a list as an element' => ['emails', [['a@example.org']], 'emails[0]: Expected a text.'],
+			'a number that is no number' => ['measures', [1, 'many'], 'measures[1]: Expected a number.'],
+			'a datetime that is no datetime' => ['meetings', ['2026-10-16T12:30:00Z', 'tomorrow'], 'meetings[1]: Expected an ISO 8601 datetime, such as 2026-10-16T14:30:00+02:00.'],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidArrayProvider
+	 */
+	public function testAnInvalidArrayIsReportedOnItsProperty(string $technicalName, mixed $value, string $expectedError): void {
+		$this->assertSame([$technicalName => $expectedError], $this->errorsOfCreating([$technicalName => $value]));
+	}
+
+	/**
+	 * @return array<string, array{string, mixed, string}>
+	 */
+	public static function invalidArrayCellProvider(): array {
+		return [
+			'no list' => ['emails', 'a@example.org', 'emails takes a list of values.'],
+			'a number that is no number' => ['measures', [1, 'many'], 'measures[1]: Expected a number.'],
+			'a datetime in another format' => ['meetings', ['2026-10-16'], 'meetings[0]: Expected a date and time, such as 2026-10-16 14:30.'],
+		];
+	}
+
+	/**
+	 * @dataProvider invalidArrayCellProvider
+	 */
+	public function testAnInvalidArrayIsRefusedInCells(string $technicalName, mixed $value, string $expectedMessage): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($expectedMessage);
+
+		$this->rowService->create(self::$testTableId, null, (new RowDataInput())->add($this->columnsByName[$technicalName]->getId(), $value));
+	}
+
+	public function testAnArrayHoldsAtMostOneHundredElementsByDefault(): void {
+		$this->assertSame(
+			['emails' => 'emails can hold at most 100 elements.'],
+			$this->errorsOfCreating(['emails' => array_fill(0, 101, 'a@example.org')]),
+		);
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => array_fill(0, 100, 'a@example.org')]));
+		$this->assertCount(100, $this->readObject($created->getId())['emails']);
+	}
+
+	public function testAnArrayHoldsAtMostItsConfiguredNumberOfElements(): void {
+		$this->columnsByName['emails']->setCustomSettings(json_encode([Column::ARRAY_MAX_ITEMS => 2]));
+
+		$this->assertSame(['emails' => 'emails can hold at most 2 elements.'], $this->errorsOfCreating(['emails' => ['a@example.org', 'b@example.org', 'c@example.org']]));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('emails can hold at most 2 elements.');
+		$this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['emails']->getId(), ['a@example.org', 'b@example.org', 'c@example.org']));
+	}
+
+	public function testAMandatoryArrayNeedsAnElement(): void {
+		$this->columnsByName['emails']->setMandatory(true);
+
+		$this->assertArrayHasKey('emails', $this->errorsOfCreating(['name' => 'Zed', 'emails' => []]));
+		$this->assertArrayHasKey('emails', $this->errorsOfCreating(['name' => 'Zed']));
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Zed', 'emails' => ['a@example.org']]));
+		$this->assertSame(['a@example.org'], $this->readObject($created->getId())['emails']);
+	}
+
+	public function testAnEmptyListClearsAnArray(): void {
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => ['a@example.org']]));
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['emails' => []]), 'test_user', self::$testTableId);
+
+		$this->assertSame([], $this->readObject($created->getId())['emails']);
+	}
+
+	public function testAnEmptyStringClearsAnArrayInCells(): void {
+		$created = $this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['emails']->getId(), ['a@example.org'])
+			->add($this->columnsByName['measures']->getId(), ''));
+
+		$row = $this->rowService->findInNode($created->getId(), self::$testTableId, null, 'test_user');
+		$this->assertSame(['a@example.org'], $this->cellOf($row, 'emails'));
+		$this->assertSame([], $this->readObject($created->getId())['measures']);
+	}
+
+	public function testAnObjectGivenForTheStoredListIsReported(): void {
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => ['a@example.org']]));
+
+		try {
+			$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['emails' => ['first' => 'a@example.org']]), 'test_user', self::$testTableId);
+			$this->fail('An object was taken for the stored list.');
+		} catch (RowValidationError $e) {
+			$this->assertSame(['emails' => 'Expected a list.'], $e->errors);
+		}
+	}
+
+	public function testTheStoredElementsThatFailANewFormatAreCounted(): void {
+		$this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => ['a@example.org', 'nope', 'nope either']]));
+		$this->rowService->create(self::$testTableId, null, new RowObjectInput(['emails' => ['b@example.org']]));
+		$this->columnsByName['emails']->setFormat('email');
+
+		$this->assertSame(2, $this->createFormatValueValidator()->countFailingValues($this->columnsByName['emails']));
+	}
+
+	private function cellOf(Row2 $row, string $technicalName): mixed {
+		foreach ($row->getData() as $cell) {
+			if ($cell['columnId'] === $this->columnsByName[$technicalName]->getId()) {
+				return $cell['value'];
+			}
+		}
+		return null;
+	}
+
+	public function testSeveralTargetsKeepTheirOrderInTheObjectShape(): void {
+		$first = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'First']));
+		$second = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Second']));
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Child', 'parents' => ['Second', $first->getId()]]));
+
+		$read = $this->readObject($created->getId());
+		$this->assertSame([$second->getId(), $first->getId()], $read['parents']);
+		$this->assertSame([$second->getId(), $first->getId()], $this->storedValue($created->getId(), 'parents'));
+
+		$unchanged = $this->rowService->updateSet($created->getId(), null, new RowObjectInput($read), 'test_user', self::$testTableId);
+		$this->assertSame([], $unchanged->getChangedCells());
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['parents' => [$first->getId(), $second->getId()]]), 'test_user', self::$testTableId);
+		$this->assertSame([$first->getId(), $second->getId()], $this->readObject($created->getId())['parents']);
+
+		$this->rowService->updateSet($created->getId(), null, new RowObjectInput(['parents' => []]), 'test_user', self::$testTableId);
+		$this->assertSame([], $this->readObject($created->getId())['parents']);
+	}
+
+	public function testARowWithoutTargetsReadsAsAnEmptyList(): void {
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Orphan']));
+
+		$this->assertSame([], $this->readObject($created->getId())['parents']);
+	}
+
+	public function testATargetGivenTwiceIsReported(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Twice']));
+
+		$this->assertSame(
+			['parents' => 'parents[1]: The target is already in the list.'],
+			$this->errorsOfCreating(['parents' => [$target->getId(), 'Twice']]),
+		);
+	}
+
+	public function testATargetOutsideTheTargetTableIsReportedWithItsIndex(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Known']));
+
+		$this->assertSame(
+			['parents' => 'parents[1]: Relation value does not exist in the target table/view'],
+			$this->errorsOfCreating(['parents' => [$target->getId(), 999999]]),
+		);
+	}
+
+	public function testAUuidIsNoTarget(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Known']));
+
+		$this->assertSame(
+			['parents' => 'parents[0]: Relation value does not exist in the target table/view'],
+			$this->errorsOfCreating(['parents' => [$target->getUuid()]]),
+		);
+	}
+
+	public function testSeveralTargetsAreRowIdsInTheCellsShape(): void {
+		$first = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Alpha']));
+		$second = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Beta']));
+
+		$created = $this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['parents']->getId(), [(string)$second->getId(), 'Alpha']));
+
+		$row = $this->rowService->findInNode($created->getId(), self::$testTableId, null, 'test_user');
+		$this->assertSame([$second->getId(), $first->getId()], $this->cellOf($row, 'parents'));
+	}
+
+	public function testADuplicateTargetIsRefusedInCells(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Again']));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parents[1]: The target is already in the list.');
+
+		$this->rowService->create(self::$testTableId, null, (new RowDataInput())
+			->add($this->columnsByName['parents']->getId(), [$target->getId(), $target->getId()]));
+	}
+
+	public function testAMandatoryRelationWithSeveralTargetsNeedsOne(): void {
+		$target = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Parent']));
+		$this->columnsByName['parents']->setMandatory(true);
+
+		$this->assertArrayHasKey('parents', $this->errorsOfCreating(['name' => 'Zed', 'parents' => []]));
+		$this->assertArrayHasKey('parents', $this->errorsOfCreating(['name' => 'Zed']));
+
+		$created = $this->rowService->create(self::$testTableId, null, new RowObjectInput(['name' => 'Zed', 'parents' => [$target->getId()]]));
+		$this->assertSame([$target->getId()], $this->readObject($created->getId())['parents']);
 	}
 }
