@@ -80,7 +80,7 @@ export default {
 	},
 	computed: {
 		sharesUrl() {
-			return generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/shares', { contextId: this.contextId, pageId: this.pageId })
+			return generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}/shares', { contextId: this.contextId, pageId: this.pageId })
 		},
 	},
 	async mounted() {
@@ -97,7 +97,7 @@ export default {
 			this.sharing = true
 			this.unavailable = false
 			try {
-				await axios.post(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/share', { contextId: this.contextId, pageId: this.pageId }))
+				await axios.post(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}/share', { contextId: this.contextId, pageId: this.pageId }))
 				const response = await axios.get(this.sharesUrl)
 				this.links = response.data.ocs.data
 			} catch (e) {
@@ -120,7 +120,7 @@ export default {
 		},
 		async remove(link) {
 			try {
-				await axios.delete(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/shares/{shareId}', { contextId: this.contextId, pageId: this.pageId, shareId: link.id }))
+				await axios.delete(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}/shares/{shareId}', { contextId: this.contextId, pageId: this.pageId, shareId: link.id }))
 				this.links = this.links.filter((other) => other.id !== link.id)
 			} catch (e) {
 				showError(t('tables', 'Could not delete the link'))

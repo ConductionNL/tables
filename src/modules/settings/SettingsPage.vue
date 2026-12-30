@@ -156,7 +156,7 @@ export default {
 		},
 
 		url(suffix = '') {
-			return generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/settings' + suffix, { contextId: this.context.id })
+			return generateOcsUrl('/apps/tables/api/2/applications/{contextId}/settings' + suffix, { contextId: this.context.id })
 		},
 
 		async load() {

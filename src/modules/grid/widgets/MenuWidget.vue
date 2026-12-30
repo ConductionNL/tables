@@ -124,7 +124,7 @@ export default {
 				return
 			}
 			try {
-				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/menu', { contextId: this.activeContextId }))
+				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/menu', { contextId: this.activeContextId }))
 				const data = response.data?.ocs?.data
 				this.items = Array.isArray(data) ? data : (data?.menu ?? [])
 			} catch (e) {

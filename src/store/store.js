@@ -575,8 +575,8 @@ export const useTablesStore = defineStore('store', {
 		async createContextPage({ contextId, data }) {
 			const { pageType, ...fields } = data
 			const paths = {
-				detail: '/apps/tables/api/2/contexts/{contextId}/detail-pages',
-				form: '/apps/tables/api/2/contexts/{contextId}/form-pages',
+				detail: '/apps/tables/api/2/applications/{contextId}/detail-pages',
+				form: '/apps/tables/api/2/applications/{contextId}/form-pages',
 			}
 			const path = paths[pageType] ?? '/apps/tables/api/2/applications/{contextId}/pages'
 			let page
@@ -631,7 +631,7 @@ export const useTablesStore = defineStore('store', {
 		async setContextPageGroups({ contextId, pageId, groups }) {
 			let page
 			try {
-				page = (await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/groups', { contextId, pageId }), { groups })).data.ocs.data
+				page = (await axios.put(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}/groups', { contextId, pageId }), { groups })).data.ocs.data
 			} catch (e) {
 				displayError(e, t('tables', 'Could not save who sees the page.'))
 				return null
@@ -653,7 +653,7 @@ export const useTablesStore = defineStore('store', {
 		 */
 		async setContextWidgetGroups({ contextId, pageId, widgetId, groups }) {
 			try {
-				return (await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', { contextId, pageId, widgetId }), { groups })).data.ocs.data
+				return (await axios.put(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', { contextId, pageId, widgetId }), { groups })).data.ocs.data
 			} catch (e) {
 				displayError(e, t('tables', 'Could not save who sees the widget.'))
 				return null
