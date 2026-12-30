@@ -303,15 +303,10 @@ class RowOCSController extends AOCSController {
 			if ($this->isFederated($tableId, $viewId)) {
 				throw new BadRequestError('Aggregating rows is not supported for federated tables and views yet.');
 			}
-			try {
-				$query = RowListQuery::createFromRequest(null, null, null, null, $search, null, $filter);
-			} catch (\InvalidArgumentException $e) {
-				throw new BadRequestError($e->getMessage());
-			}
 			if ($groupBy !== null) {
-				return new DataResponse($this->aggregateService->grouped($query, $tableId, $viewId, $this->userId, $aggregate, $field, explode(',', $groupBy), $bucket));
+				return new DataResponse($this->aggregateService->grouped($tableId, $viewId, $filter, $search, $this->userId, $aggregate, $field, explode(',', $groupBy), $bucket));
 			}
-			return new DataResponse($this->aggregateService->value($query, $tableId, $viewId, $this->userId, $aggregate, $field));
+			return new DataResponse($this->aggregateService->value($tableId, $viewId, $filter, $search, $this->userId, $aggregate, $field));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {

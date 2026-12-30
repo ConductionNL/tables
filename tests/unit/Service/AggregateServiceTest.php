@@ -9,12 +9,14 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
+use DateTimeZone;
+use OCA\Tables\Constants\AggregateOrder;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
-use OCA\Tables\Model\RowListQuery;
+use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Service\AggregateService;
-use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\AggregationService;
 use OCA\Tables\Service\RelationService;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
@@ -23,132 +25,135 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 final class AggregateServiceTest extends TestCase {
+	private AggregationService&MockObject $aggregationService;
 	private RowService&MockObject $rowService;
-	private ColumnService&MockObject $columnService;
 	private IUserManager&MockObject $userManager;
-	private RelationService&MockObject $relationService;
 	private AggregateService $service;
+	private Column $amount;
+	private Column $status;
+	private Column $due;
+	private AggregateTarget $target;
 
 	protected function setUp(): void {
+		$this->aggregationService = $this->createMock(AggregationService::class);
 		$this->rowService = $this->createMock(RowService::class);
-		$this->columnService = $this->createMock(ColumnService::class);
 		$this->userManager = $this->createMock(IUserManager::class);
-		$this->relationService = $this->createMock(RelationService::class);
-		$this->service = new AggregateService($this->rowService, $this->columnService, new RowQueryResolver(), $this->userManager, $this->relationService);
+		$this->service = new AggregateService($this->aggregationService, $this->rowService, new RowQueryResolver(), $this->userManager, $this->createMock(RelationService::class));
+		$this->amount = new Column();
+		$this->amount->setId(7);
+		$this->amount->setTechnicalName('amount');
+		$this->amount->setType(Column::TYPE_NUMBER);
+		$this->amount->setNumberPrefix('€');
+		$this->amount->setNumberDecimals(2);
+		$this->status = new Column();
+		$this->status->setId(5);
+		$this->status->setTechnicalName('status');
+		$this->status->setType(Column::TYPE_TEXT);
+		$this->due = new Column();
+		$this->due->setId(6);
+		$this->due->setTechnicalName('due');
+		$this->due->setType(Column::TYPE_DATETIME);
+		$this->target = new AggregateTarget(3, [7 => $this->amount], [], 'alice', false, 'alice');
 	}
 
-	private function column(int $id, string $technicalName): Column {
-		$column = new Column();
-		$column->setId($id);
-		$column->setTechnicalName($technicalName);
-		$column->setType('number');
-		return $column;
+	private function groupTarget(): AggregateTarget {
+		return new AggregateTarget(3, [7 => $this->amount, 5 => $this->status, 6 => $this->due], [], 'alice', false, 'alice');
 	}
 
-	/**
-	 * @param list<array{0: ?string, 1: mixed, 2?: string}> $rows status, price, createdAt
-	 * @return list<Row2>
-	 */
-	private function groupRows(array $rows): array {
-		$result = [];
-		foreach ($rows as $index => $row) {
-			$r = new Row2();
-			$r->setId($index + 1);
-			$r->setCreatedAt($row[2] ?? '2026-12-01 10:00:00');
-			$r->setData([['columnId' => 5, 'value' => $row[0]], ['columnId' => 4, 'value' => $row[1]]]);
-			$result[] = $r;
-		}
-		return $result;
-	}
+	public function testOneColumnIsGroupedByTheAggregationServiceAndSumsEachGroup(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->aggregationService->expects($this->once())->method('grouped')
+			->with($this->anything(), $this->status, [$this->amount], AggregateOrder::VALUE_ASC, AggregateService::MAX_GROUPS)
+			->willReturn([
+				['key' => 'closed', 'label' => 'Closed', 'type' => null, 'rows' => 1, 'columns' => [7 => ['count' => 1, 'sum' => 5.0, 'min' => '5', 'max' => '5']]],
+				['key' => 'open', 'label' => null, 'type' => null, 'rows' => 2, 'columns' => [7 => ['count' => 2, 'sum' => 17.0, 'min' => '7', 'max' => '10']]],
+				['key' => null, 'label' => null, 'type' => null, 'rows' => 1, 'columns' => [7 => ['count' => 1, 'sum' => 2.0, 'min' => '2', 'max' => '2']]],
+			]);
+		$this->rowService->expects($this->never())->method('findPage');
 
-	public function testGroupsTheRowsByAColumnAndSumsEachGroup(): void {
-		$this->columnService->method('findAllByTable')->with(3, 'reader')->willReturn([$this->column(4, 'price'), $this->column(5, 'status')]);
-		$this->rowService->expects($this->once())->method('findPage')
-			->with($this->callback(fn (RowListQuery $q): bool => $q->fields === ['status', 'price']), 3, null, 'reader')
-			->willReturn(['rows' => $this->groupRows([['open', 10], ['closed', 5], ['open', '7'], [null, 2]]), 'total' => 4, 'extendColumnIds' => []]);
-
-		$result = $this->service->grouped($this->query(), 3, null, 'reader', 'sum', 'price', ['status'], null);
+		$result = $this->service->grouped(3, null, null, null, 'alice', 'sum', 'amount', ['status'], null);
 
 		$this->assertSame([
-			['keys' => ['closed'], 'labels' => ['closed'], 'value' => 5.0],
+			['keys' => ['closed'], 'labels' => ['Closed'], 'value' => 5.0],
 			['keys' => ['open'], 'labels' => ['open'], 'value' => 17.0],
 			['keys' => [null], 'labels' => [null], 'value' => 2.0],
 		], $result['groups']);
 		$this->assertSame(4, $result['rows']);
 	}
 
-	public function testLabelsARelationGroupByTheLabelOfTheRowItPointsAt(): void {
-		$caseType = $this->column(5, 'case_type');
-		$caseType->setType(Column::TYPE_RELATION);
-		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price'), $caseType]);
-		$this->relationService->expects($this->atLeastOnce())->method('getRelationData')->with($caseType)
-			->willReturn([11 => ['id' => 11, 'label' => 'Complaint'], 12 => ['id' => 12, 'label' => 'Permit request']]);
-		$this->rowService->method('findPage')->willReturn(['rows' => $this->groupRows([[11, 3], [12, 4], [11, 5], [99, 1]]), 'total' => 4, 'extendColumnIds' => []]);
+	public function testADateWithABucketIsATimeseriesKeyedByTheBucket(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->aggregationService->method('timezoneFor')->with('alice', null)->willReturn(new DateTimeZone('Europe/Amsterdam'));
+		$this->aggregationService->expects($this->once())->method('timeseries')
+			->with($this->anything(), Column::TYPE_META_CREATED_AT, 'MONTH', $this->isInstanceOf(DateTimeZone::class), null, null, [])
+			->willReturn([
+				['start' => '2026-11-01', 'end' => '2026-12-01', 'rows' => 2, 'columns' => []],
+				['start' => '2026-12-01', 'end' => '2027-01-01', 'rows' => 0, 'columns' => []],
+			]);
 
-		$result = $this->service->grouped($this->query(), 3, null, 'reader', 'count', null, ['case_type'], null);
-
-		$this->assertSame([
-			['keys' => ['11'], 'labels' => ['Complaint'], 'value' => 2],
-			['keys' => ['12'], 'labels' => ['Permit request'], 'value' => 1],
-			['keys' => ['99'], 'labels' => ['99'], 'value' => 1],
-		], $result['groups']);
-	}
-
-	public function testLabelsASelectionGroupByItsOptionLabel(): void {
-		$status = $this->column(5, 'status');
-		$status->setType(Column::TYPE_SELECTION);
-		$status->setSubtype('');
-		$status->setSelectionOptions(json_encode([['id' => 1, 'label' => 'Open'], ['id' => 2, 'label' => 'Closed']]));
-		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price'), $status]);
-		$this->rowService->method('findPage')->willReturn(['rows' => $this->groupRows([[1, 3], [2, 4], [1, 5], [9, 1]]), 'total' => 4, 'extendColumnIds' => []]);
-
-		$result = $this->service->grouped($this->query(), 3, null, 'reader', 'count', null, ['status'], null);
+		$result = $this->service->grouped(3, null, null, null, 'alice', 'count', null, ['createdAt'], 'month');
 
 		$this->assertSame([
-			['keys' => ['1'], 'labels' => ['Open'], 'value' => 2],
-			['keys' => ['2'], 'labels' => ['Closed'], 'value' => 1],
-			['keys' => ['9'], 'labels' => ['9'], 'value' => 1],
+			['keys' => ['2026-11'], 'labels' => ['2026-11'], 'value' => 2],
+			['keys' => ['2026-12'], 'labels' => ['2026-12'], 'value' => 0],
 		], $result['groups']);
+		$this->assertSame(2, $result['rows']);
 	}
 
-	public function testLabelsAUsergroupGroupByDisplayNameAndTheCreatorByUserName(): void {
-		$owner = $this->column(5, 'owner');
-		$owner->setType(Column::TYPE_USERGROUP);
-		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price'), $owner]);
-		$row = new Row2();
-		$row->setId(1);
-		$row->setCreatedBy('alice');
-		$row->setCreatedAt('2026-12-01 10:00:00');
-		$row->setData([['columnId' => 5, 'value' => [['id' => 'bob', 'type' => 0, 'displayName' => 'Bob Jansen']]], ['columnId' => 4, 'value' => 1]]);
-		$this->rowService->method('findPage')->willReturn(['rows' => [$row], 'total' => 1, 'extendColumnIds' => []]);
-		$this->userManager->method('getDisplayName')->with('alice')->willReturn('Alice de Vries');
+	public function testADateColumnWithABucketIsATimeseriesOverThatColumn(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->aggregationService->method('timezoneFor')->willReturn(new DateTimeZone('UTC'));
+		$this->aggregationService->expects($this->once())->method('timeseries')
+			->with($this->anything(), $this->due, 'WEEK', $this->anything(), null, null, [$this->amount])
+			->willReturn([['start' => '2026-12-14', 'end' => '2026-12-21', 'rows' => 3, 'columns' => [7 => ['count' => 3, 'sum' => 9.0, 'min' => '1', 'max' => '5']]]]);
 
-		$result = $this->service->grouped($this->query(), 3, null, 'reader', 'count', null, ['owner', 'createdBy'], null);
+		$result = $this->service->grouped(3, null, null, null, 'alice', 'max', 'amount', ['due'], 'week');
 
-		$this->assertSame(['Bob Jansen', 'Alice de Vries'], $result['groups'][0]['labels']);
+		$this->assertSame([['keys' => ['2026-W51'], 'labels' => ['2026-W51'], 'value' => 5]], $result['groups']);
 	}
 
-	public function testCountsPerMonthOfCreationAndStatus(): void {
-		$this->columnService->method('findAllByView')->with(8, 'reader')->willReturn([$this->column(4, 'price'), $this->column(5, 'status')]);
-		$this->rowService->method('findPage')->willReturn(['rows' => $this->groupRows([
-			['open', 1, '2026-11-03 08:00:00'],
-			['open', 1, '2026-11-20 08:00:00'],
-			['closed', 1, '2026-12-01 08:00:00'],
-		]), 'total' => 3, 'extendColumnIds' => []]);
+	public function testTwoFieldsAreGroupedOverTheRows(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->aggregationService->expects($this->never())->method('grouped');
+		$rows = [];
+		foreach ([['open', '2026-11-03 08:00:00'], ['open', '2026-11-20 08:00:00'], ['closed', '2026-12-01 08:00:00']] as $index => [$status, $created]) {
+			$row = new Row2();
+			$row->setId($index + 1);
+			$row->setCreatedAt($created);
+			$row->setData([['columnId' => 5, 'value' => $status]]);
+			$rows[] = $row;
+		}
+		$this->rowService->method('findPage')->willReturn(['rows' => $rows, 'total' => 3, 'extendColumnIds' => []]);
 
-		$result = $this->service->grouped($this->query(), null, 8, 'reader', 'count', null, ['createdAt', 'status'], 'month');
+		$result = $this->service->grouped(null, 8, null, null, 'alice', 'count', null, ['createdAt', 'status'], 'month');
 
 		$this->assertSame([
 			['keys' => ['2026-11', 'open'], 'labels' => ['2026-11', 'open'], 'value' => 2],
 			['keys' => ['2026-12', 'closed'], 'labels' => ['2026-12', 'closed'], 'value' => 1],
 		], $result['groups']);
+		$this->assertSame(3, $result['rows']);
+	}
+
+	public function testTheCreatorIsLabelledByUserName(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$row = new Row2();
+		$row->setId(1);
+		$row->setCreatedBy('alice');
+		$row->setCreatedAt('2026-12-01 10:00:00');
+		$row->setData([]);
+		$this->rowService->method('findPage')->willReturn(['rows' => [$row], 'total' => 1, 'extendColumnIds' => []]);
+		$this->userManager->method('getDisplayName')->with('alice')->willReturn('Alice de Vries');
+
+		$result = $this->service->grouped(3, null, null, null, 'alice', 'count', null, ['createdBy'], null);
+
+		$this->assertSame([['keys' => ['alice'], 'labels' => ['Alice de Vries'], 'value' => 1]], $result['groups']);
 	}
 
 	public function testGroupingRefusesAnUnknownFieldABadBucketAndTooManyFields(): void {
-		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price')]);
-		foreach ([[['nope'], null], [['price'], 'hour'], [['price', 'id', 'createdAt'], null], [[], null]] as [$groupBy, $bucket]) {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		foreach ([[['nope'], null], [['amount'], 'hour'], [['amount', 'id', 'createdAt'], null], [[], null]] as [$groupBy, $bucket]) {
 			try {
-				$this->service->grouped($this->query(), 3, null, 'reader', 'count', null, $groupBy, $bucket);
+				$this->service->grouped(3, null, null, null, 'alice', 'count', null, $groupBy, $bucket);
 				$this->fail('accepted ' . json_encode([$groupBy, $bucket]));
 			} catch (BadRequestError) {
 				$this->addToAssertionCount(1);
@@ -164,111 +169,94 @@ final class AggregateServiceTest extends TestCase {
 		$this->assertSame('soon', AggregateService::bucket('soon', 'month'));
 	}
 
-	private function query(): RowListQuery {
-		return RowListQuery::createFromRequest(null, null, null, null, null, null, ['status' => 'open']);
+	public function testCountResolvesTheTargetLikeTheListingAndTakesItsRows(): void {
+		$filter = [[['columnId' => 7, 'operator' => 'is-greater-than', 'value' => 1]]];
+		$this->aggregationService->expects($this->once())->method('resolveTarget')->with(3, null, $filter, 'ap', 'alice')->willReturn($this->target);
+		$this->aggregationService->expects($this->once())->method('value')->with($this->target, [])->willReturn(['rows' => 4, 'columns' => []]);
+
+		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 4, 'rows' => 4, 'format' => null], $this->service->value(3, null, $filter, 'ap', 'alice', 'count', null));
 	}
 
-	/**
-	 * @param list<mixed> $values
-	 * @return list<Row2>
-	 */
-	private function rows(array $values): array {
-		$rows = [];
-		foreach ($values as $index => $value) {
-			$row = new Row2();
-			$row->setId($index + 1);
-			$row->setData([['columnId' => 4, 'value' => $value]]);
-			$rows[] = $row;
-		}
-		return $rows;
+	public function testSumReadsTheNamedColumn(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->target);
+		$this->aggregationService->expects($this->once())->method('value')->with($this->target, [$this->amount])
+			->willReturn(['rows' => 6, 'columns' => [7 => ['count' => 5, 'sum' => 40.0, 'min' => '2', 'max' => '15.5']]]);
+
+		$this->assertSame(['aggregate' => 'sum', 'field' => 'amount', 'value' => 40.0, 'rows' => 6, 'format' => ['prefix' => '€', 'suffix' => '', 'decimals' => 2]], $this->service->value(3, null, null, null, 'alice', 'sum', 'amount'));
 	}
 
-	public function testCountTakesTheTotalOfTheFilteredListingWithoutValues(): void {
-		$this->rowService->expects($this->once())->method('findPage')
-			->with($this->callback(fn (RowListQuery $q): bool => $q->fields === [] && $q->limit === 1 && $q->filters === $this->query()->filters), 3, null, 'reader')
-			->willReturn(['rows' => [], 'total' => 12, 'extendColumnIds' => []]);
+	public function testAColumnCanBeNamedByItsId(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->target);
+		$this->aggregationService->method('value')->willReturn(['rows' => 2, 'columns' => [7 => ['count' => 2, 'sum' => 9.0, 'min' => '4', 'max' => '5']]]);
 
-		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 12, 'rows' => 12, 'format' => null], $this->service->value($this->query(), 3, null, 'reader', 'count', null));
+		$this->assertSame(5, $this->service->value(3, null, null, null, 'alice', 'max', '7')['value']);
 	}
 
-	public function testSumReadsOnlyTheFieldAndSkipsEmptyCells(): void {
-		$price = $this->column(4, 'price');
-		$price->setNumberPrefix('€');
-		$price->setNumberDecimals(2);
-		$this->columnService->method('findAllByView')->with(5, 'reader')->willReturn([$price, $this->column(5, 'status')]);
-		$this->rowService->expects($this->once())->method('findPage')
-			->with($this->callback(fn (RowListQuery $q): bool => $q->fields === ['price']), null, 5, 'reader')
-			->willReturn(['rows' => $this->rows([2, '3.5', null, 'n/a']), 'total' => 4, 'extendColumnIds' => []]);
-
-		$this->assertSame(['aggregate' => 'sum', 'field' => 'price', 'value' => 5.5, 'rows' => 4, 'format' => ['prefix' => '€', 'suffix' => '', 'decimals' => 2]], $this->service->value($this->query(), null, 5, 'reader', 'sum', 'price'));
-	}
-
-	public function testPagesThroughEveryMatchingRow(): void {
-		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price')]);
-		$first = $this->rows(array_fill(0, RowListQuery::MAX_LIMIT, 1));
-		$this->rowService->expects($this->exactly(2))->method('findPage')
-			->willReturnOnConsecutiveCalls(
-				['rows' => $first, 'total' => RowListQuery::MAX_LIMIT + 1, 'extendColumnIds' => []],
-				['rows' => $this->rows([9]), 'total' => RowListQuery::MAX_LIMIT + 1, 'extendColumnIds' => []],
-			);
-
-		$this->assertSame(9.0, $this->service->value($this->query(), 3, null, 'reader', 'max', 'price')['value']);
-	}
-
-	public function testRefusesMoreRowsThanItReads(): void {
-		$this->rowService->method('findPage')->willReturn(['rows' => [], 'total' => AggregateService::MAX_ROWS + 1, 'extendColumnIds' => []]);
+	public function testAnUnknownFieldIsRefused(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->target);
 
 		$this->expectException(BadRequestError::class);
-		$this->service->value($this->query(), 3, null, 'reader', 'sum', 'price');
+		$this->service->value(3, null, null, null, 'alice', 'sum', 'price');
 	}
 
 	public function testAValueOverAColumnNeedsAField(): void {
-		$this->rowService->expects($this->never())->method('findPage');
+		$this->aggregationService->expects($this->never())->method('resolveTarget');
 
 		$this->expectException(BadRequestError::class);
-		$this->service->value($this->query(), 3, null, 'reader', 'avg', ' ');
+		$this->service->value(3, null, null, null, 'alice', 'avg', ' ');
+	}
+
+	public function testASumOverATextColumnIsRefusedBeforeAnyValueIsRead(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->aggregationService->expects($this->never())->method('value');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The sum aggregate needs a number column; status is not one.');
+		$this->service->value(3, null, null, null, 'alice', 'sum', 'status');
+	}
+
+	public function testAGroupedAverageOverATextColumnIsRefused(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->aggregationService->expects($this->never())->method('grouped');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->grouped(3, null, null, null, 'alice', 'avg', 'status', ['due'], 'month');
+	}
+
+	public function testAGroupedCountMayNameAnyColumn(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->aggregationService->method('grouped')->willReturn([]);
+
+		$this->assertSame([], $this->service->grouped(3, null, null, null, 'alice', 'count', 'status', ['status'], null)['groups']);
 	}
 
 	public function testRefusesAnUnknownAggregate(): void {
 		$this->expectException(BadRequestError::class);
-		$this->service->value($this->query(), 3, null, 'reader', 'median', 'price');
+		$this->service->value(3, null, null, null, 'alice', 'median', 'amount');
 	}
 
 	public function testOnlyANumberColumnCarriesAFormat(): void {
-		$weight = $this->column(4, 'weight');
-		$weight->setNumberSuffix(' kg');
-		$this->assertSame(['prefix' => '', 'suffix' => ' kg', 'decimals' => null], AggregateService::format($weight));
+		$this->amount->setNumberSuffix(' kg');
+		$this->assertSame(['prefix' => '€', 'suffix' => ' kg', 'decimals' => 2], AggregateService::format($this->amount));
 
-		$status = $this->column(5, 'status');
+		$this->amount->setNumberDecimals(null);
+		$this->assertNull(AggregateService::format($this->amount)['decimals']);
+
+		$status = new Column();
 		$status->setType(Column::TYPE_SELECTION);
 		$this->assertNull(AggregateService::format($status));
 	}
 
-	public function testReduce(): void {
-		$this->assertSame(0, AggregateService::reduce('sum', []));
-		$this->assertNull(AggregateService::reduce('avg', []));
-		$this->assertSame(2.0, AggregateService::reduce('avg', [1.0, 3.0]));
-		$this->assertSame(1.0, AggregateService::reduce('min', [3.0, 1.0]));
-		$this->assertSame(2, AggregateService::reduce('count', [3.0, 1.0]));
-	}
+	public function testPick(): void {
+		$measured = ['count' => 4, 'sum' => 10.0, 'min' => '1', 'max' => '4.5'];
+		$this->assertSame(10.0, AggregateService::pick('sum', $measured));
+		$this->assertSame(2.5, AggregateService::pick('avg', $measured));
+		$this->assertSame(1, AggregateService::pick('min', $measured));
+		$this->assertSame(4.5, AggregateService::pick('max', $measured));
 
-	public function testASumOverATextColumnIsRefusedBeforeAnyRowIsRead(): void {
-		$title = $this->column(6, 'title');
-		$title->setType(Column::TYPE_TEXT);
-		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price'), $title]);
-		$this->rowService->expects($this->never())->method('findPage');
-
-		foreach ([
-			fn () => $this->service->value($this->query(), 3, null, 'reader', 'sum', 'title'),
-			fn () => $this->service->value($this->query(), 3, null, 'reader', 'avg', '6'),
-			fn () => $this->service->grouped($this->query(), 3, null, 'reader', 'sum', 'title', ['price'], null),
-		] as $call) {
-			try {
-				$call();
-				$this->fail('a calculation over a text column was answered');
-			} catch (BadRequestError $e) {
-				$this->assertStringContainsString('needs a number column', $e->getMessage());
-			}
-		}
+		$empty = ['count' => 0, 'sum' => null, 'min' => null, 'max' => null];
+		$this->assertSame(0, AggregateService::pick('sum', $empty));
+		$this->assertNull(AggregateService::pick('avg', $empty));
+		$this->assertNull(AggregateService::pick('min', $empty));
 	}
 }
