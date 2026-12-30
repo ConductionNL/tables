@@ -155,6 +155,7 @@ export default {
 	},
 	computed: {
 		...mapState(useTablesStore, ['tables', 'views']),
+		...mapState(useDataStore, ['rowRevision']),
 		isView() {
 			return this.target?.type === 'view'
 		},
@@ -205,6 +206,11 @@ export default {
 			}
 			return this.pageRows.filter(row => row.id === detailRow.rowId)
 		},
+		// Changes when a row of the shown table, or of the table under the shown view, is created, changed or deleted
+		rowRevisionKey() {
+			const tableId = this.isView ? (this.element?.tableId ?? null) : this.targetId
+			return tableId === null ? null : this.rowRevision(tableId)
+		},
 		// What the server sorts, searches and filters the page by; the view's own filter and sort are its base
 		pageQueryKey() {
 			return JSON.stringify({
@@ -218,6 +224,12 @@ export default {
 		pageQueryKey(key, previous) {
 			if (key !== previous && this.element) {
 				this.loadPage(1)
+			}
+		},
+		// A row created, changed or deleted elsewhere on the page shows in the page that is shown
+		rowRevisionKey(key, previous) {
+			if (key !== null && previous !== null && key !== previous && this.element) {
+				this.loadPage(this.page).catch(() => {})
 			}
 		},
 		targetKey() {

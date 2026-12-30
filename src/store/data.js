@@ -81,6 +81,10 @@ export const useDataStore = defineStore('data', {
 		loading: {},
 		rows: {},
 		rowPages: {},
+		// How often the rows of a table changed through the store, by table id
+		rowRevisions: {},
+		// How often the rows of an unknown table changed, which touches every table
+		rowRevisionAll: 0,
 		rowItems: {},
 		rowLinks: {},
 		// Columns of a table or view, by source key
@@ -112,6 +116,8 @@ export const useDataStore = defineStore('data', {
 			}
 			return state.relations[columnId]
 		},
+		// Changes when rows of the table change through the store, so a copy of a page knows to read it again
+		rowRevision: (state) => (tableId) => state.rowRevisionAll + ':' + (state.rowRevisions[tableId] ?? 0),
 		getRelationsLoading: (state) => (isView, elementId) => {
 			const stateId = genStateKey(isView, elementId)
 			return state.relationsLoading[stateId] === true
@@ -584,6 +590,7 @@ export const useDataStore = defineStore('data', {
 					rowPageRequests.delete(key)
 				}
 			}
+			this.rowRevisions[tableId] = (this.rowRevisions[tableId] ?? 0) + 1
 		},
 
 		rowPageTableId(key) {
@@ -614,6 +621,7 @@ export const useDataStore = defineStore('data', {
 					delete this.rowPages[key]
 				}
 				rowPageRequests.clear()
+				this.rowRevisionAll++
 				return
 			}
 			this.invalidateRowPages(tableId)
