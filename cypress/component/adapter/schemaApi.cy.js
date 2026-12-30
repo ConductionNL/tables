@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { ColumnsRemovalError, deleteSchema, saveSchema, SchemaConflictError, TableHasRowsError } from '../../../src/shared/adapter/schemaApi.js'
+import { ColumnsRemovalError, deleteSchema, saveSchema, SchemaConflictError, SchemaSaveError, TableHasRowsError } from '../../../src/shared/adapter/schemaApi.js'
 
 describe('deleteSchema', () => {
 	it('refuses a table with rows until deleteRows is given, without a request', async () => {
@@ -84,5 +84,33 @@ describe('saveSchema', () => {
 			})
 		cy.get('@update').should('not.have.been.called')
 		cy.get('@create').should('not.have.been.called')
+	})
+
+	it('sends a removal, a change and a creation in one save, and says which failed', () => {
+		const order = []
+		cy.intercept('GET', '**/api/2/columns/1', ocs(name))
+		cy.intercept('GET', '**/api/2/columns/2', ocs(city))
+		cy.intercept('PUT', '**/api/2/columns/text/1', req => {
+			order.push('update')
+			req.reply(ocs({ ...name, ...req.body }))
+		})
+		cy.intercept('POST', '**/api/2/columns/number', req => {
+			order.push('create')
+			req.reply(ocs({ id: 9, ...req.body }))
+		})
+		cy.intercept('DELETE', '**/api/2/columns/2', req => {
+			order.push('delete')
+			req.reply({ statusCode: 500, body: { ocs: { meta: { status: 'failure', statuscode: 500 }, data: { message: 'An unexpected error occurred.' } } } })
+		})
+
+		cy.then(() => saveSchema(table, [{ ...name, title: 'Full name' }, { type: 'number', title: 'Age', mandatory: false }], [name, city], { confirmRemovals: true }).then(() => null, e => e))
+			.then(error => {
+				expect(order).to.deep.equal(['update', 'create', 'delete'])
+				expect(error).to.be.instanceOf(SchemaSaveError)
+				expect(error.saved.updated.map(c => c.title)).to.deep.equal(['Full name'])
+				expect(error.saved.created.map(c => c.id)).to.deep.equal([9])
+				expect(error.saved.removed).to.have.length(0)
+				expect(error.failed.map(({ action, column }) => [action, column.id])).to.deep.equal([['removed', 2]])
+			})
 	})
 })
