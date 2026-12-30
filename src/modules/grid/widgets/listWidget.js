@@ -174,17 +174,37 @@ export function cardOf(row, columns, settings) {
 }
 
 /**
- * Opens a row of a list widget: at the row's address on the page, in the row modal the table
- * views use. A detail page for the table takes its place once there is one.
+ * Where a row of a list widget opens: its detail page when the application has one for the
+ * row's table, otherwise the row on the current page.
+ *
+ * @param {object} route the current route
+ * @param {{type: string, id: number}} target the table or view
+ * @param {number} rowId the row
+ * @param {((row: {isView: boolean, elementId: number, rowId: number}) => object|null)|null} rowLink the detail page route of a row, as the grid page provides it
+ * @return {{location: object, isDetailPage: boolean}} the route to push, and whether it is a detail page
+ */
+export function rowDestination(route, target, rowId, rowLink = null) {
+	const detail = rowLink?.({ isView: target.type === 'view', elementId: target.id, rowId }) ?? null
+	return detail ? { location: detail, isDetailPage: true } : { location: openRowLocation(route, rowId), isDetailPage: false }
+}
+
+/**
+ * Opens a row of a list widget: in the detail page of its table when the application has one,
+ * otherwise at the row's address on the page, in the row modal the table views use.
  *
  * @param {object} router the router
  * @param {object} route the current route
  * @param {{type: string, id: number}} target the table or view
  * @param {object} row the row of the listing
  * @param {Array} columns the columns of the source
+ * @param {((row: {isView: boolean, elementId: number, rowId: number}) => object|null)|null} rowLink the detail page route of a row, as the grid page provides it
  */
-export function openRow(router, route, target, row, columns) {
-	router.push(openRowLocation(route, row.id)).catch(() => {})
+export function openRow(router, route, target, row, columns, rowLink = null) {
+	const { location, isDetailPage } = rowDestination(route, target, row.id, rowLink)
+	router.push(location).catch(() => {})
+	if (isDetailPage) {
+		return
+	}
 	const store = useTablesStore()
 	const isView = target.type === 'view'
 	emit('tables:row:edit', {

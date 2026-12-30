@@ -52,6 +52,10 @@ const MAX_POINTS = 500
 export default {
 	name: 'MapWidget',
 	components: { NcButton, NcEmptyContent, NcNoteCard },
+	inject: {
+		// The detail page route of a row, when the application has one for its table
+		tablesRowLink: { default: null },
+	},
 	props: {
 		target: {
 			type: Object,
@@ -161,7 +165,7 @@ export default {
 			}
 		},
 		open(row) {
-			openRow(this.$router, this.$route, this.target, row, this.columns)
+			openRow(this.$router, this.$route, this.target, row, this.columns, this.tablesRowLink)
 		},
 	},
 }

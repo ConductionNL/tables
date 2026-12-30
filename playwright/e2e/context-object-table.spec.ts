@@ -104,4 +104,45 @@ test.describe('Object table widget', () => {
 		await expect(page).toHaveURL(new RegExp(`/application/${contextId}/page/${pageId}/row/\\d+$`))
 		await expect(page.locator('[data-cy="editRowModal"]').getByRole('textbox').first()).toHaveValue('Desk')
 	})
+
+	test('A row of an object table or a card grid opens in the detail page of its table', async ({ userPage: { page, user } }) => {
+		const tableId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/tables?format=json`, data: { title: 'detail list cases' } })).json()).ocs.data.id
+		const title = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/columns/text?format=json`, data: { baseNodeId: tableId, baseNodeType: 'table', title: 'Title', subtype: 'line' } })).json()).ocs.data.id
+		const rowId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/tables/${tableId}/rows?format=json`, data: { data: { [title]: 'Leaking roof' } } })).json()).ocs.data.id
+		const contextId = (await (await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `${API}/contexts?format=json`,
+			data: { name: 'detail lists', iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
+		})).json()).ocs.data.id
+		const nodeRelId = Number(Object.keys((await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}?format=json` })).json()).ocs.data.nodes)[0])
+		const detailPageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/detail-pages?format=json`, data: { title: 'Case', nodeRelId } })).json()).ocs.data.id
+		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages?format=json`, data: { title: 'Lists' } })).json()).ocs.data.id
+		const saved = await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'objecttable', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 5, source: { nodeRelId }, settings: { columns: String(title) } },
+					{ type: 'cardgrid', gridX: 0, gridY: 5, gridWidth: 12, gridHeight: 5, source: { nodeRelId }, settings: { titleField: String(title) } },
+				],
+			},
+		})
+		expect(saved.ok()).toBe(true)
+		const detailUrl = new RegExp(`/application/${contextId}/page/${detailPageId}/row/${rowId}$`)
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		const row = page.locator('[data-cy="objectTableRow"]').first()
+		await expect(row).toContainText('Leaking roof', { timeout: 30000 })
+		await row.focus()
+		await page.keyboard.press('Enter')
+		await expect(page).toHaveURL(detailUrl)
+		await expect(page.locator('[data-cy="detailPageRowTitle"]')).toHaveText('Leaking roof')
+		await expect(page.locator('[data-cy="editRowModal"]')).toHaveCount(0)
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		await page.locator('[data-cy="cardGridCard"]').first().click()
+		await expect(page).toHaveURL(detailUrl)
+		await expect(page.locator('[data-cy="editRowModal"]')).toHaveCount(0)
+	})
 })

@@ -43,7 +43,7 @@ import NcCard from '../../../shared/components/ncVue/NcCard.vue'
 import NcPagination from '../../../shared/components/ncVue/NcPagination.vue'
 import { translate as t } from '@nextcloud/l10n'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
-import { cardOf, fetchColumns, openRow, openRowLocation } from './listWidget.js'
+import { cardOf, fetchColumns, openRow, rowDestination } from './listWidget.js'
 
 /**
  * The rows of a table or view as cards with a title, a subtitle and an image, one page at a
@@ -52,6 +52,10 @@ import { cardOf, fetchColumns, openRow, openRowLocation } from './listWidget.js'
 export default {
 	name: 'CardGridWidget',
 	components: { NcCard, NcEmptyContent, NcPagination },
+	inject: {
+		// The detail page route of a row, when the application has one for its table
+		tablesRowLink: { default: null },
+	},
 	props: {
 		target: {
 			type: Object,
@@ -124,10 +128,10 @@ export default {
 			}
 		},
 		rowLocation(row) {
-			return openRowLocation(this.$route, row.id)
+			return rowDestination(this.$route, this.target, row.id, this.tablesRowLink).location
 		},
 		open(row) {
-			openRow(this.$router, this.$route, this.target, row, this.columns)
+			openRow(this.$router, this.$route, this.target, row, this.columns, this.tablesRowLink)
 		},
 	},
 }
