@@ -57,6 +57,7 @@ class ManifestService {
 		private ContextService $contextService,
 		private MenuService $menuService,
 		private ManifestValidator $validator,
+		private GridWidgetTypes $gridWidgetTypes,
 	) {
 	}
 
@@ -160,7 +161,7 @@ class ManifestService {
 			'tables' => $manifestTables,
 			'dependencies' => $dependencies,
 			'nodes' => array_values(array_map(static fn (int $relId): array => $nodeRefs[$relId] + ['permissions' => (int)$nodes[$relId]['permissions']], array_keys($nodeRefs))),
-			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs, self::linkExporter($tableSlugs, $views, $pageSlugByName)),
+			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs, self::linkExporter($tableSlugs, $views, $pageSlugByName), $columnRefs),
 			'menu' => $this->exportMenu($context, $tables, $views, $tableSlugs, $pageSlugByName),
 			'links' => [],
 		];
@@ -357,9 +358,11 @@ class ManifestService {
 	 * @param array<int, string> $pageSlugs the exported slug of each page, by page id
 	 * @param array<array-key, array{type: string, table: string, view?: string}> $nodeRefs
 	 * @param \Closure(array): array $exportLink turns a link setting into its manifest form
+	 * @param array<int, array{table: string, column: string}> $columnRefs the table slug and technical name of each column, by id
 	 * @return list<array<string, mixed>>
 	 */
-	private function exportPages(array $pages, array $pageSlugs, array $nodeRefs, \Closure $exportLink): array {
+	private function exportPages(array $pages, array $pageSlugs, array $nodeRefs, \Closure $exportLink, array $columnRefs): array {
+		$types = $this->gridWidgetTypes->all();
 		$exported = [];
 		foreach ($pages as $pageId => $page) {
 			$widgets = array_values(array_filter(
@@ -376,15 +379,17 @@ class ManifestService {
 				'title' => $page['title'],
 				'icon' => $page['icon'],
 				'description' => $page['description'],
-				'widgets' => array_values(array_map(static function (array $widget) use ($nodeRefs, $positions, $exportLink): array {
+				'widgets' => array_values(array_map(static function (array $widget) use ($nodeRefs, $positions, $exportLink, $columnRefs, $types): array {
 					$source = $widget['source']['nodeRelId'] ?? null;
+					$settings = GridWidgetTypes::mapLinks((array)$widget['settings'], $exportLink);
+					$settings = GridWidgetTypes::mapColumns($settings, $types[$widget['type']]['settings'] ?? [], self::columnExporter($columnRefs, $source !== null ? $nodeRefs[$source]['table'] : null));
 					$out = [
 						'type' => $widget['type'],
 						'title' => $widget['title'],
 						'icon' => $widget['icon'],
 						'description' => $widget['description'],
 						'layout' => ['x' => $widget['gridX'], 'y' => $widget['gridY'], 'width' => $widget['gridWidth'], 'height' => $widget['gridHeight']],
-						'settings' => (object)GridWidgetTypes::mapLinks((array)$widget['settings'], $exportLink),
+						'settings' => (object)$settings,
 						'source' => $source !== null ? array_diff_key($nodeRefs[$source], ['type' => true]) : null,
 					];
 					if ($widget['parentId'] !== null) {
@@ -395,6 +400,23 @@ class ManifestService {
 			];
 		}
 		return $exported;
+	}
+
+	/**
+	 * A function that turns a column setting into its manifest form: the technical name of
+	 * a column of the widget's own source table. A column of another table, or one that is
+	 * gone, is exported as null: a column id is only unique per instance, so after an
+	 * import it could name a column of an unrelated table.
+	 *
+	 * @param array<int, array{table: string, column: string}> $columnRefs
+	 * @param ?string $sourceTable the slug of the table the widget shows, or of its view's table
+	 * @return \Closure(mixed): ?string
+	 */
+	public static function columnExporter(array $columnRefs, ?string $sourceTable): \Closure {
+		return static function (mixed $columnId) use ($columnRefs, $sourceTable): ?string {
+			$ref = is_int($columnId) || is_string($columnId) && ctype_digit($columnId) ? ($columnRefs[(int)$columnId] ?? null) : null;
+			return $ref !== null && $ref['table'] === $sourceTable ? $ref['column'] : null;
+		};
 	}
 
 	/**

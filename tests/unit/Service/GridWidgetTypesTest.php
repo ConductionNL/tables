@@ -469,4 +469,11 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectException(BadRequestError::class);
 		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'mega']);
 	}
+
+	public function testMapColumnsReplacesOnlySetSettingsOfTypeColumn(): void {
+		$schema = ['column' => ['type' => 'column'], 'other' => ['type' => 'column'], 'order' => ['type' => 'enum']];
+		$mapped = GridWidgetTypes::mapColumns(['column' => 7, 'other' => null, 'order' => 7], $schema, static fn (mixed $id): string => 'name-' . $id);
+		$this->assertSame(['column' => 'name-7', 'other' => null, 'order' => 7], $mapped);
+	}
+
 }

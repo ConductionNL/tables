@@ -20,10 +20,13 @@ use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\PermissionsService;
+use OCP\IL10N;
+use OCP\Security\ISecureRandom;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -128,7 +131,7 @@ class ManifestServiceTest extends TestCase {
 			['parent' => null, 'title' => 'Secret', 'displayTitle' => 'Secret', 'icon' => null, 'description' => null, 'target' => ['table' => 'uuid-t-102']],
 		]);
 
-		$this->service = new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $this->permissions, $this->contextService, $this->menuService, new ManifestValidator());
+		$this->service = new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $this->permissions, $this->contextService, $this->menuService, new ManifestValidator(), new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)));
 	}
 
 	public function testExportMatchesTheExampleFixture(): void {
@@ -191,7 +194,7 @@ class ManifestServiceTest extends TestCase {
 	public function testAUserWhoMayNotManageCannotExport(): void {
 		$permissions = $this->createMock(PermissionsService::class);
 		$permissions->method('canManageContext')->willReturn(false);
-		$service = new ManifestService($this->contextMapper, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions, $this->contextService, $this->menuService, new ManifestValidator());
+		$service = new ManifestService($this->contextMapper, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions, $this->contextService, $this->menuService, new ManifestValidator(), new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)));
 
 		$this->expectException(PermissionError::class);
 		$service->export(1, 'reader');
@@ -266,6 +269,17 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame(['kind' => 'view', 'target' => '201', 'broken' => true], $export(['kind' => 'view', 'target' => '201']));
 		$this->assertSame(['kind' => 'page', 'target' => 'gone', 'broken' => true], $export(['kind' => 'page', 'target' => 'gone']));
 		$this->assertSame(['kind' => 'page', 'target' => 'home', 'broken' => true], $export(['kind' => 'page', 'target' => 'home', 'broken' => true]));
+	}
+
+	public function testAColumnSettingExportsAsTheTechnicalNameOfItsSourceTablesColumn(): void {
+		$export = ManifestService::columnExporter([1000 => ['table' => 'projects', 'column' => 'status'], 1100 => ['table' => 'clients', 'column' => 'company']], 'projects');
+
+		$this->assertSame('status', $export(1000));
+		$this->assertSame('status', $export('1000'));
+		// a column of another table, or one that is gone, could name an unrelated column after an import
+		$this->assertNull($export(1100));
+		$this->assertNull($export(1001));
+		$this->assertNull(ManifestService::columnExporter([1000 => ['table' => 'projects', 'column' => 'status']], null)(1000));
 	}
 
 	private static function view(int $id, int $tableId, string $title, string $technicalName, string $uuid, array $columns = [], array $sort = [], array $filter = []): View {

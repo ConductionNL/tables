@@ -222,7 +222,7 @@ class ManifestImportService {
 				$this->importDeferredViewRelations($manifest['tables'], $planBySlug, $deferred, $ids['columns'], $tableIds, $columnIds, $viewIds, $userId);
 			}
 			$nodeRelIdOf = $this->nodeRelIdResolver($contextId, $manifest['nodes'], $tableIds, $viewIds, $userId);
-			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf, self::linkImporter($nodeRelIdOf, $tableIds, $viewIds));
+			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf, self::linkImporter($nodeRelIdOf, $tableIds, $viewIds), $columnIds);
 			$menuSkipped = $this->importMenu($contextId, $manifest['menu'], $plan['menu'], $delete ? [] : $currentMenu, $pageIds, $nodeRelIdOf, $userId, $delete);
 			if ($delete) {
 				$this->deleteAbsent($contextId, $plan, $ids, $userId);
@@ -417,11 +417,13 @@ class ManifestImportService {
 	 * @param array<string, int> $pageIds the id of each existing page by slug
 	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
 	 * @param \Closure(array): array $importLink turns a link of the manifest into a stored link
+	 * @param array<string, array<string, int>> $columnIds the id of each column by table slug and technical name
 	 * @return array<string, int> the id of each page by slug, created ones included
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf, \Closure $importLink): array {
+	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf, \Closure $importLink, array $columnIds): array {
+		$types = $this->gridWidgetTypes->all();
 		$actions = array_column($pagePlan, 'action', 'slug');
 		$stored = [];
 		foreach ($pages as $page) {
@@ -439,10 +441,29 @@ class ManifestImportService {
 				continue;
 			}
 			$current = $stored[$page['slug']] ?? $this->pageService->find($contextId, $pageIds[$page['slug']]);
-			$widgets = $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf, $importLink), $page['widgets']));
+			$widgets = $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf, $importLink, GridWidgetTypes::mapColumns((array)$widget['settings'], $types[$widget['type']]['settings'] ?? [], self::columnImporter($columnIds, $widget['source']['table'] ?? null))), $page['widgets']));
 			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version']);
 		}
 		return $pageIds;
+	}
+
+	/**
+	 * A function that turns a column setting of the manifest, the technical name of a column
+	 * of the widget's source table, into that column's id on this instance.
+	 *
+	 * @param array<string, array<string, int>> $columnIds
+	 * @param ?string $sourceTable the slug of the widget's source table
+	 * @return \Closure(mixed): int
+	 * @throws BadRequestError when the source table has no column by that name
+	 */
+	public static function columnImporter(array $columnIds, ?string $sourceTable): \Closure {
+		return static function (mixed $name) use ($columnIds, $sourceTable): int {
+			$id = is_string($name) && $sourceTable !== null ? ($columnIds[$sourceTable][$name] ?? null) : null;
+			if ($id === null) {
+				throw new BadRequestError('A widget names column ' . (is_scalar($name) ? (string)$name : '?') . ', which its table ' . ($sourceTable ?? '(none)') . ' does not have in the manifest.');
+			}
+			return $id;
+		};
 	}
 
 	/**
@@ -481,9 +502,10 @@ class ManifestImportService {
 	 * @param array<string, mixed> $widget
 	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
 	 * @param \Closure(array): array $importLink
+	 * @param array<string, mixed> $settings the widget's settings with its columns turned into ids
 	 * @return array<string, mixed>
 	 */
-	private static function widgetData(array $widget, \Closure $nodeRelIdOf, \Closure $importLink): array {
+	private static function widgetData(array $widget, \Closure $nodeRelIdOf, \Closure $importLink, array $settings): array {
 		$data = [
 			'type' => $widget['type'],
 			'title' => $widget['title'],
@@ -493,7 +515,7 @@ class ManifestImportService {
 			'gridY' => $widget['layout']['y'],
 			'gridWidth' => $widget['layout']['width'],
 			'gridHeight' => $widget['layout']['height'],
-			'settings' => GridWidgetTypes::mapLinks((array)$widget['settings'], $importLink),
+			'settings' => GridWidgetTypes::mapLinks($settings, $importLink),
 			'source' => $widget['source'] === null ? null : ['nodeRelId' => $nodeRelIdOf($widget['source'])],
 		];
 		if (isset($widget['parent'])) {

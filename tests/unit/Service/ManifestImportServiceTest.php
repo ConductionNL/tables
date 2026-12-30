@@ -315,6 +315,45 @@ class ManifestImportServiceTest extends TestCase {
 		$importLink(['kind' => 'view', 'target' => 'projects']);
 	}
 
+	public function testAColumnSettingImportsAsTheIdOfThatColumnOfTheSourceTable(): void {
+		$types = $this->getMockBuilder(GridWidgetTypes::class)->disableOriginalConstructor()->onlyMethods(['all'])->getMock();
+		$types->method('all')->willReturn(['stages' => ['settings' => [
+			'column' => ['type' => 'column', 'title' => 'Stage column'],
+			'order' => ['type' => 'enum', 'title' => 'Order'],
+		]]]);
+		$service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $types);
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'board', 'type' => 'grid', 'title' => 'Board', 'icon' => null, 'description' => null, 'widgets' => [
+			['type' => 'stages', 'title' => null, 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 12, 'height' => 2], 'settings' => ['column' => 'client', 'order' => 'reversed'], 'source' => ['table' => 'projects', 'view' => 'open_projects']],
+			['type' => 'stages', 'title' => null, 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 2, 'width' => 12, 'height' => 2], 'settings' => ['column' => null], 'source' => ['table' => 'projects']],
+		]];
+		$context = new \OCA\Tables\Db\Context();
+		$context->setNodes([
+			50 => ['node_type' => Application::NODE_TYPE_TABLE, 'node_id' => 100],
+			51 => ['node_type' => Application::NODE_TYPE_VIEW, 'node_id' => 200],
+		]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->method('createGridPage')->willReturn(['id' => 12, 'version' => 1]);
+		$saved = null;
+		$this->pageService->expects($this->once())->method('update')->willReturnCallback(function (int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets) use (&$saved): array {
+			$saved = $widgets;
+			return [];
+		});
+
+		$service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['column' => 1001, 'order' => 'reversed'], $saved[0]['settings']);
+		$this->assertSame(['column' => null], $saved[1]['settings']);
+	}
+
+	public function testAColumnSettingNamingAColumnTheSourceTableLacksIsRefused(): void {
+		$import = ManifestImportService::columnImporter(['projects' => ['client' => 1001]], 'projects');
+		$this->assertSame(1001, $import('client'));
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('A widget names column company, which its table projects does not have in the manifest.');
+		$import('company');
+	}
+
 	public function testImportUpdatesAChangedPageInPlace(): void {
 		$incoming = $this->example;
 		$incoming['pages'][1]['title'] = 'Clients';
