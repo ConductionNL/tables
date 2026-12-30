@@ -11,8 +11,11 @@ namespace OCA\Tables\Tests\Unit;
 
 use OCA\Tables\Capabilities;
 use OCA\Tables\Helper\CircleHelper;
+use OCA\Tables\Service\PublicFormService;
 use OCP\App\IAppManager;
+use OCP\IAppConfig;
 use OCP\IConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -26,7 +29,7 @@ final class CapabilitiesTest extends TestCase {
 		$circleHelper = $this->createMock(CircleHelper::class);
 		$circleHelper->method('isCirclesEnabled')->willReturn(false);
 
-		return (new Capabilities($appManager, $this->createMock(LoggerInterface::class), $config, $circleHelper))->getCapabilities();
+		return (new Capabilities($appManager, $this->createMock(LoggerInterface::class), $config, $circleHelper, $this->createMock(IAppConfig::class)))->getCapabilities();
 	}
 
 	public function testFeaturesAnnounceTheApplicationsRoutes(): void {
@@ -39,5 +42,23 @@ final class CapabilitiesTest extends TestCase {
 		$features = $this->capabilities()['tables']['features'];
 
 		$this->assertSame(['favorite', 'archive', 'applications', 'formats'], $features);
+	}
+
+	/**
+	 * @return array<string, array{bool}>
+	 */
+	public static function publicFormStates(): array {
+		return ['on' => [true], 'off' => [false]];
+	}
+
+	#[DataProvider('publicFormStates')]
+	public function testTheCapabilitiesSayWhetherPublicFormsAreOn(bool $isOn): void {
+		$appConfig = $this->createMock(IAppConfig::class);
+		$appConfig->method('getValueBool')->with('tables', PublicFormService::CONFIG_KEY, false)->willReturn($isOn);
+		$config = $this->createMock(IConfig::class);
+		$config->method('getSystemValueString')->willReturn('35.0.0');
+		$capabilities = new Capabilities($this->createMock(IAppManager::class), $this->createMock(LoggerInterface::class), $config, $this->createMock(CircleHelper::class), $appConfig);
+
+		$this->assertSame($isOn, $capabilities->getCapabilities()['tables']['publicForms']);
 	}
 }

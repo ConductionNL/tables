@@ -4,6 +4,9 @@
 -->
 <template>
 	<div class="form-share-link" data-cy="formShareLink">
+		<NcNoteCard v-if="!enabled" type="warning" data-cy="formShareLinkOff">
+			{{ t('tables', 'Your administrator has turned off forms for people without an account. The links below do not open the form until they are turned on again.') }}
+		</NcNoteCard>
 		<ul v-if="links.length > 0" class="form-share-link__list" :aria-label="t('tables', 'Links of this form')">
 			<li v-for="link in links" :key="link.id" class="form-share-link__item" data-cy="formShareLinkItem">
 				<NcInputField :model-value="link.url"
@@ -26,7 +29,8 @@
 				</NcButton>
 			</li>
 		</ul>
-		<NcButton variant="secondary"
+		<NcButton v-if="enabled"
+			variant="secondary"
 			:disabled="sharing"
 			data-cy="formShareLinkCreate"
 			@click="share">
@@ -47,6 +51,7 @@ import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
+import { getCapabilities } from '@nextcloud/capabilities'
 import ContentCopy from 'vue-material-design-icons/ContentCopy.vue'
 import DeleteOutline from 'vue-material-design-icons/DeleteOutline.vue'
 import LinkIcon from 'vue-material-design-icons/Link.vue'
@@ -76,6 +81,7 @@ export default {
 			links: [],
 			sharing: false,
 			unavailable: false,
+			enabled: getCapabilities()?.tables?.publicForms !== false,
 		}
 	},
 	computed: {

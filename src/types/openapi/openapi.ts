@@ -3119,6 +3119,7 @@ export type components = {
                 readonly apiVersions: readonly string[];
                 readonly features: readonly string[];
                 readonly isCirclesEnabled: boolean;
+                readonly publicForms: boolean;
                 readonly column_types: readonly string[];
             };
         };
