@@ -118,6 +118,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			$this->createMock(ApplicationSettingsService::class),
 			$this->createMock(ApplicationPreferencesService::class),
 			$this->createMock(PageFilterService::class),
+			$this->createMock(\OCA\Tables\Db\ColumnMapper::class),
 		);
 	}
 

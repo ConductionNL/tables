@@ -90,6 +90,7 @@ class ApplicationService {
 		private ApplicationSettingsService $contextSettingsService,
 		private ApplicationPreferencesService $contextPreferencesService,
 		private PageFilterService $pageFilterService,
+		private ColumnMapper $columnMapper,
 	) {
 	}
 
@@ -1894,7 +1895,7 @@ class ApplicationService {
 			$context->getIcon(),
 			$context->getDescription(),
 			array_values($nodes),
-			self::exportPages($this->getPagesWithWidgets($context), $nodes),
+			$this->exportColumnNames(self::exportPages($this->getPagesWithWidgets($context), $nodes)),
 			array_values($tables),
 			$this->menuService->export($context),
 			$context->getSlug(),
@@ -1940,6 +1941,101 @@ class ApplicationService {
 			}
 		}
 		return $pages;
+	}
+
+	/**
+	 * The pages with every column setting of a widget given as the column's technical
+	 * name: ids are per instance, so an import finds the column by its name in the
+	 * table the widget shows. A column that is gone is left empty.
+	 *
+	 * @param array<int, array<string, mixed>> $pages
+	 * @return array<int, array<string, mixed>>
+	 * @throws Exception
+	 */
+	private function exportColumnNames(array $pages): array {
+		foreach ($pages as $pageId => $page) {
+			foreach ($page['widgets'] ?? [] as $index => $widget) {
+				if (!is_array($widget) || !is_array($widget['settings'] ?? null)) {
+					continue;
+				}
+				foreach ($this->columnSettingNames($widget['type'] ?? null) as $name) {
+					$columnId = $widget['settings'][$name] ?? null;
+					if (!is_int($columnId)) {
+						continue;
+					}
+					try {
+						$pages[$pageId]['widgets'][$index]['settings'][$name] = $this->columnMapper->find($columnId)->getTechnicalName();
+					} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+						$pages[$pageId]['widgets'][$index]['settings'][$name] = null;
+					}
+				}
+			}
+		}
+		return $pages;
+	}
+
+	/**
+	 * @return list<string> the settings of a widget type that name a column
+	 */
+	private function columnSettingNames(mixed $type): array {
+		$settings = is_string($type) ? ($this->gridWidgetTypes->all()[$type]['settings'] ?? []) : [];
+		return array_keys(array_filter($settings, static fn (array $property): bool => $property['type'] === 'column'));
+	}
+
+	/**
+	 * An imported widget whose column settings, given by technical name, name the column
+	 * of that name in the table the widget shows here, or are left empty when that table
+	 * has none. An id from another instance is never kept.
+	 *
+	 * @param array<array-key, mixed> $widgetArr
+	 * @param array{0: int, 1: ?int}|null $node the node the widget shows here: its type and id
+	 * @return array<array-key, mixed>
+	 * @throws Exception
+	 */
+	private function importedColumns(array $widgetArr, ?array $node): array {
+		$names = $this->columnSettingNames($widgetArr['type'] ?? null);
+		if ($names === [] || !is_array($widgetArr['settings'] ?? null)) {
+			return $widgetArr;
+		}
+		$columns = null;
+		foreach ($names as $name) {
+			$technicalName = $widgetArr['settings'][$name] ?? null;
+			if (!is_string($technicalName)) {
+				// an id names a column of the exporting instance
+				$widgetArr['settings'][$name] = null;
+				continue;
+			}
+			if ($node !== null && $node[1] === null) {
+				// a preview of an import that adds the table: its columns get ids only when it
+				// is written, and a preview writes nothing, so any id stands for the name
+				$widgetArr['settings'][$name] = PHP_INT_MAX;
+				continue;
+			}
+			$columns ??= $this->columnsByTechnicalName($node);
+			$widgetArr['settings'][$name] = $columns[$technicalName] ?? null;
+		}
+		return $widgetArr;
+	}
+
+	/**
+	 * @param array{0: int, 1: ?int}|null $node
+	 * @return array<string, int> column ids of the node's table by technical name
+	 * @throws Exception
+	 */
+	private function columnsByTechnicalName(?array $node): array {
+		if ($node === null || $node[1] === null) {
+			return [];
+		}
+		try {
+			$tableId = $node[0] === AppInfo::NODE_TYPE_TABLE ? $node[1] : $this->viewMapper->find($node[1])->getTableId();
+		} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+			return [];
+		}
+		$ids = [];
+		foreach ($this->columnMapper->findAllByTable($tableId) as $column) {
+			$ids[$column->getTechnicalName()] = $column->getId();
+		}
+		return $ids;
 	}
 
 	/**
@@ -2268,13 +2364,7 @@ class ApplicationService {
 				$widgetArrs = array_slice($widgetArrs, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE);
 			}
 			foreach ($widgetArrs as $widgetIndex => $widgetArr) {
-				try {
-					$widget = $this->readImportedWidget($widgetIndex, self::schemeLinks($widgetArr, $nodes));
-				} catch (BadRequestError $e) {
-					$skip($pageIndex, $pageArr, $e->getMessage(), $widgetIndex, $widgetArr);
-					continue;
-				}
-				$source = $widget['source'];
+				$source = is_array($widgetArr) ? ($widgetArr['source'] ?? null) : null;
 				$node = null;
 				if ($source !== null) {
 					$targetType = is_array($source) ? ($source['targetType'] ?? null) : null;
@@ -2282,9 +2372,17 @@ class ApplicationService {
 					$nodeType = $targetType === 'table' ? AppInfo::NODE_TYPE_TABLE : AppInfo::NODE_TYPE_VIEW;
 					if (($targetType === 'table' || $targetType === 'view') && is_string($targetUuid) && array_key_exists($nodeType . ':' . $targetUuid, $nodes)) {
 						$node = [$nodeType, $nodes[$nodeType . ':' . $targetUuid]];
-					} else {
-						$unlinked++;
 					}
+				}
+				try {
+					$linked = self::schemeLinks($widgetArr, $nodes);
+					$widget = $this->readImportedWidget($widgetIndex, is_array($linked) ? $this->importedColumns($linked, $node) : $linked);
+				} catch (BadRequestError $e) {
+					$skip($pageIndex, $pageArr, $e->getMessage(), $widgetIndex, $widgetArr);
+					continue;
+				}
+				if ($source !== null && $node === null) {
+					$unlinked++;
 				}
 				$widgets[] = ['widget' => $widget['widget'], 'source' => $node];
 				$keptEntries[] = $widgetArr;

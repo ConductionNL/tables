@@ -78,6 +78,7 @@ class PageServiceGroupsTest extends TestCase {
 			$this->createMock(ColumnMapper::class),
 			$this->createMock(ShareMapper::class),
 			$this->createMock(PageFilterService::class),
+			$this->createMock(\OCA\Tables\Db\ViewMapper::class),
 		);
 	}
 
