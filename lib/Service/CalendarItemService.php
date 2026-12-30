@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\Helper\UidHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCP\Calendar\ICalendar;
 use OCP\Calendar\IManager;
@@ -21,7 +22,7 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesCalendarItem from ResponseDefinitions
  */
 class CalendarItemService {
-	public const MAX_UID_LENGTH = 255;
+	public const MAX_UID_LENGTH = UidHelper::MAX_LENGTH;
 	/** Column setting with the kinds of item a column accepts. */
 	public const SETTING_KINDS = 'calendarKinds';
 	public const KIND_EVENT = 'event';
@@ -38,14 +39,10 @@ class CalendarItemService {
 	}
 
 	/**
-	 * Whether a value can be a UID: a non-empty string of at most MAX_UID_LENGTH bytes.
-	 * RFC 5545 makes a UID free text, so whitespace and angle brackets are allowed; the
-	 * value is escaped wherever it is shown.
+	 * Whether a value can be an iCalendar UID, by the rule of {@see UidHelper::isWellFormed()}.
 	 */
 	public static function isWellFormedUid(mixed $uid): bool {
-		return is_string($uid)
-			&& $uid !== ''
-			&& strlen($uid) <= self::MAX_UID_LENGTH;
+		return UidHelper::isWellFormed($uid);
 	}
 
 	/**

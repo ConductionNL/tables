@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\Helper\UidHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCP\Contacts\IManager;
 use Psr\Log\LoggerInterface;
@@ -24,7 +25,7 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesContact from ResponseDefinitions
  */
 class ContactService {
-	public const MAX_UID_LENGTH = 255;
+	public const MAX_UID_LENGTH = UidHelper::MAX_LENGTH;
 
 	/** @var array<string, TablesContact> */
 	private array $cache = [];
@@ -36,14 +37,10 @@ class ContactService {
 	}
 
 	/**
-	 * Whether a value can be a UID: a string of at most MAX_UID_LENGTH bytes without
-	 * whitespace, control characters or angle brackets.
+	 * Whether a value can be a vCard UID, by the rule of {@see UidHelper::isWellFormed()}.
 	 */
 	public static function isWellFormedUid(mixed $uid): bool {
-		return is_string($uid)
-			&& $uid !== ''
-			&& strlen($uid) <= self::MAX_UID_LENGTH
-			&& preg_match('/[\s<>\x00-\x1F\x7F]/', $uid) !== 1;
+		return UidHelper::isWellFormed($uid);
 	}
 
 	/**
