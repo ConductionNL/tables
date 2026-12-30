@@ -73,6 +73,35 @@
                 ],
                 "selectionDefault": "1"
             }
+        },
+        {
+            "technicalName": "documents",
+            "title": "Documents",
+            "type": "file",
+            "subtype": "",
+            "mandatory": false,
+            "description": "Files that belong to the case.",
+            "settings": {}
+        },
+        {
+            "technicalName": "parties",
+            "title": "Parties",
+            "type": "text",
+            "subtype": "contact",
+            "mandatory": false,
+            "description": "The people and organisations involved in the case.",
+            "settings": {}
+        },
+        {
+            "technicalName": "department",
+            "title": "Department",
+            "type": "usergroup",
+            "subtype": "",
+            "mandatory": false,
+            "description": "The department that handles the case.",
+            "settings": {
+                "usergroupSelectGroups": true
+            }
         }
     ],
     "views": []
