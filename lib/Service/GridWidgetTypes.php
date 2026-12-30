@@ -210,7 +210,7 @@ class GridWidgetTypes {
 				'type' => self::TYPE_PAGE_FILTER,
 				'title' => $this->l10n->t('Page filter'),
 				'defaultWidth' => self::GRID_COLUMNS,
-				'defaultHeight' => 2,
+				'defaultHeight' => 3,
 				'hasSource' => false,
 				'settings' => [
 					'fields' => ['type' => 'string', 'title' => $this->l10n->t('Columns'), 'default' => '', 'required' => false, 'hint' => $this->l10n->t('Comma separated technical names of the columns a viewer can filter on; empty offers every column the following widgets share')],
