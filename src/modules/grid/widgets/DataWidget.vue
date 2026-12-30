@@ -337,6 +337,7 @@ export default {
 						sorting: this.viewSetting?.sorting ?? null,
 						search: this.viewSetting?.searchString ?? '',
 						filters: this.viewSetting?.filter ?? [],
+						columns: this.columns,
 					}),
 					force,
 				})
