@@ -114,10 +114,19 @@ class Application extends App implements IBootstrap {
 
 		$context->registerService(AuditLogServiceInterface::class, fn (ContainerInterface $c) => $c->get(DefaultAuditLogService::class));
 		$context->registerService(ISignatoryManager::class, fn (ContainerInterface $c) => $c->get(OCMSignatoryManager::class));
-		$context->registerService('userId', fn (ContainerInterface $c): ?string => ApiUserId::resolve(
-			$c->get(IUserSession::class)->getUser()?->getUID(),
-			$c->get(IRequest::class)->getPathInfo(),
-		));
+		$context->registerService('userId', function (ContainerInterface $c): ?string {
+			$userId = $c->get(IUserSession::class)->getUser()?->getUID();
+			if ($userId !== null) {
+				return $userId;
+			}
+			try {
+				$path = $c->get(IRequest::class)->getPathInfo();
+			} catch (\Exception) {
+				// No request path on the command line
+				$path = false;
+			}
+			return ApiUserId::resolve(null, $path);
+		});
 
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 		$context->registerEventListener(DatasourceEvent::class, AnalyticsDatasourceListener::class);
