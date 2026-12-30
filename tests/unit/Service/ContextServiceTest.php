@@ -718,15 +718,18 @@ final class ContextServiceTest extends TestCase {
 		$this->assertSame([1, 3], array_keys($this->service->findById(7, 'bob')->getPages()));
 	}
 
-	public function testAManagerGetsEveryPageOfTheApplication(): void {
+	public function testAManagerGetsEveryPageOfTheApplicationWithItsGroups(): void {
 		$context = new Application();
 		$context->id = 7;
 		$context->setPages([1 => ['id' => 1], 2 => ['id' => 2]]);
 		$this->contextMapper->method('findById')->willReturn($context);
 		$this->permissionsService->method('canManageContext')->willReturn(true);
-		$this->pageMapper->expects($this->never())->method('findGroupsByContextId');
+		$this->pageMapper->method('findGroupsByContextId')->with(7)->willReturn([2 => '["managers"]']);
 
-		$this->assertSame([1, 2], array_keys($this->service->findById(7, 'alice')->getPages()));
+		$pages = $this->service->findById(7, 'alice')->getPages();
+		$this->assertSame([1, 2], array_keys($pages));
+		$this->assertArrayNotHasKey('groups', $pages[1]);
+		$this->assertSame(['managers'], $pages[2]['groups']);
 	}
 
 	public function testDeletingAnApplicationDeletesTheLinkSharesOfItsPages(): void {
