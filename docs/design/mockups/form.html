@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Form page sketch</title><link rel="stylesheet" href="mock.css"></head>
+<body>
+<div class="header">Tables · Customer care</div>
+<div class="shell">
+	<nav class="nav"><a href="#">Home</a><a href="#">Cases</a><a href="#">Customers</a><a class="active" href="#">New case</a></nav>
+	<main class="content">
+		<div class="bar"><h1>New case</h1></div>
+		<div class="form">
+			<div class="steps" aria-label="Steps (NcStepper)">
+				<div class="step done"><b>✓</b>Customer</div><div class="step current"><b>2</b>Problem</div><div class="step"><b>3</b>Check</div>
+			</div>
+			<div class="notice" role="alert">Two fields need your attention before you can continue.</div>
+			<label class="input error"><span>Short description (required)</span><div class="focus"><span class="order">1</span></div><span class="msg">Enter a short description.</span></label>
+			<label class="input"><span>Priority</span><div><span class="order">2</span>Normal ▾</div></label>
+			<label class="input error"><span>Reported on</span><div><span class="order">3</span>31-02-2026</div><span class="msg">Enter a date that exists.</span></label>
+			<label class="input"><span>Photos</span><div><span class="order">4</span>Add files</div></label>
+			<div class="actions"><button class="btn"><span class="order">5</span>Back</button><button class="btn primary"><span class="order">6</span>Next</button></div>
+		</div>
+	</main>
+</div>
+</body></html>
