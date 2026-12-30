@@ -30,6 +30,18 @@
 				@download-filtered-csv="downloadFilteredCSV"
 				@toggle-share="toggleShare"
 				@show-integration="showIntegration" />
+			<div v-if="serverPaged && pages > 1"
+				data-cy="tableServerPager"
+				class="server-pager">
+				<NcPagination :page="page"
+					:page-size="pageSize"
+					:total-items="total"
+					:aria-label="t('tables', 'Pages of rows')"
+					@update:page="goToPage" />
+				<span aria-live="polite">
+					{{ n('tables', 'Page {page} of {pages}, {total} row', 'Page {page} of {pages}, {total} rows', total, { page, pages, total }) }}
+				</span>
+			</div>
 		</div>
 	</div>
 </template>
@@ -47,6 +59,9 @@ import { useDataStore } from '../../../store/data.js'
 import { computed } from 'vue'
 import { showError } from '@nextcloud/dialogs'
 import { presetViewSetting } from '../../../shared/utils/viewSetting.js'
+import NcPagination from '../../../shared/components/ncVue/NcPagination.vue'
+import { pagesOnServer, rowsPagingThreshold, scrollToTop } from '../../../shared/utils/rowsPaging.js'
+import { DEFAULT_PAGE_SIZE } from '../../../shared/api/rowsListing.js'
 
 export default {
 	name: 'MainWrapper',
@@ -54,9 +69,17 @@ export default {
 	components: {
 		CustomView,
 		CustomTable,
+		NcPagination,
 	},
 
 	mixins: [permissionsMixin, exportTableMixin],
+
+	// Above the row threshold the table shows the page it is given and this wrapper renders the one pager
+	provide() {
+		return {
+			serverPaging: computed(() => this.serverPaged),
+		}
+	},
 
 	props: {
 		element: {
@@ -85,11 +108,28 @@ export default {
 			localLoading: false,
 			lastActiveElement: null,
 			viewSetting: {},
+			serverPaged: false,
+			page: 1,
+			pages: 0,
+			total: 0,
+			pageLoading: false,
 		}
 	},
 
 	computed: {
+		// Rows per page of the server pager
+		pageSize() {
+			return DEFAULT_PAGE_SIZE
+		},
 		...mapState(useTablesStore, ['activeRowId']),
+		// What the server sorts, searches and filters a page by
+		pageQueryKey() {
+			return JSON.stringify({
+				sorting: this.viewSetting?.sorting ?? null,
+				search: this.viewSetting?.searchString ?? '',
+				filters: this.viewSetting?.filter ?? [],
+			})
+		},
 	},
 
 	watch: {
@@ -104,6 +144,16 @@ export default {
 		activeRowId() {
 			this.openActiveRow()
 		},
+		pageQueryKey(key, previous) {
+			if (this.serverPaged && key !== previous && !this.localLoading) {
+				this.loadPage(1)
+			}
+		},
+	},
+
+	created() {
+		// Counts the page reads, so an overtaken read leaves the pager alone
+		this.pageRequest = 0
 	},
 
 	beforeMount() {
@@ -111,7 +161,7 @@ export default {
 	},
 
 	methods: {
-		...mapActions(useDataStore, ['removeRows', 'clearState', 'loadColumnsFromBE', 'loadRowsFromBE', 'loadRelationsFromBE']),
+		...mapActions(useDataStore, ['removeRows', 'clearState', 'loadColumnsFromBE', 'loadRowsFromBE', 'loadRowsPageFromBE', 'loadRelationsFromBE']),
 		...mapActions(useTablesStore, ['validateExportAccess']),
 		createColumn() {
 			emit('tables:column:create', { isView: this.isView, element: this.element })
@@ -188,7 +238,10 @@ export default {
 					force: true,
 				})
 
-				if (this.canReadData(this.element)) {
+				this.serverPaged = pagesOnServer(this.element, rowsPagingThreshold())
+				if (this.canReadData(this.element) && this.serverPaged) {
+					await this.loadPage(1)
+				} else if (this.canReadData(this.element)) {
 					await this.loadRowsFromBE({
 						viewId: this.isView ? this.element.id : null,
 						tableId: !this.isView ? this.element.id : null,
@@ -207,6 +260,50 @@ export default {
 				this.localLoading = false
 			}
 		},
+		/**
+		 * Reads one page of rows through the api/2 rows listing, sorted, searched and filtered on the server.
+		 *
+		 * @param {number} page The page to read, starting at 1
+		 */
+		async loadPage(page) {
+			if (page < 1 || (this.pages > 0 && page > this.pages)) {
+				return
+			}
+			const request = ++this.pageRequest
+			this.pageLoading = true
+			const result = await this.loadRowsPageFromBE({
+				viewId: this.isView ? this.element.id : null,
+				tableId: !this.isView ? this.element.id : null,
+				request: {
+					page,
+					limit: this.pageSize,
+					sorting: this.viewSetting?.sorting ?? null,
+					search: this.viewSetting?.searchString ?? '',
+					filters: this.viewSetting?.filter ?? [],
+					columns: this.columns,
+				},
+			})
+			if (request !== this.pageRequest) {
+				return
+			}
+			this.pageLoading = false
+			if (result) {
+				this.page = result.page
+				this.pages = Math.max(result.pages, 1)
+				this.total = result.total
+				this.$nextTick(() => scrollToTop(this.$el))
+			}
+		},
+		/**
+		 * Shows another page of rows, unless one is still being read.
+		 *
+		 * @param {number} page the page to show, starting at 1
+		 */
+		goToPage(page) {
+			if (!this.pageLoading) {
+				this.loadPage(page)
+			}
+		},
 		openActiveRow() {
 			if (!this.activeRowId || !this.element) {
 				return
@@ -219,3 +316,14 @@ export default {
 	},
 }
 </script>
+
+<style scoped lang="scss">
+.server-pager {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--default-grid-baseline);
+	padding: calc(2 * var(--default-grid-baseline));
+}
+</style>

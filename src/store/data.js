@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2023 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { fetchRowsPage } from '../shared/api/rowsListing.js'
 import axios from '@nextcloud/axios'
 import { defineStore } from 'pinia'
 import { generateUrl, generateOcsUrl } from '@nextcloud/router'
@@ -294,6 +295,21 @@ export const useDataStore = defineStore('data', {
 				viewCountRefreshTimers.delete(tableId)
 				useTablesStore().refreshViewsRowsCount({ tableId })
 			}, VIEW_COUNT_REFRESH_DELAY))
+		},
+
+		async loadRowsPageFromBE({ tableId, viewId, request }) {
+			const stateId = genStateKey(!!(viewId), viewId ?? tableId)
+			this.loading[stateId] = true
+			try {
+				const result = await fetchRowsPage({ type: viewId ? 'view' : 'table', id: viewId ?? tableId }, request)
+				this.rows[stateId] = result.rows
+				return result
+			} catch (e) {
+				displayError(e, t('tables', 'Could not load rows.'))
+				return null
+			} finally {
+				this.loading[stateId] = false
+			}
 		},
 
 		async loadRowsFromBE({ tableId, viewId }) {
