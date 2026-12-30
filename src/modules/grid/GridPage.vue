@@ -121,7 +121,7 @@ import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, movedItem, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
 import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
-import { applyUserLayout, pageLayoutOf, userLayoutFrom, withPageLayout } from './userLayout.js'
+import { applyUserLayout, pageLayoutOf, preferencesFrom, userLayoutFrom, withPageLayout } from './userLayout.js'
 
 /**
  * A grid page of an application: its widgets on a grid, with an edit mode that saves the
@@ -373,8 +373,7 @@ export default {
 		async loadPreferences() {
 			try {
 				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/preferences', { contextId: this.context.id }))
-				const preferences = response.data.ocs.data
-				this.preferences = preferences && !Array.isArray(preferences) ? preferences : {}
+				this.preferences = preferencesFrom(response.data.ocs.data)
 			} catch (e) {
 				this.preferences = {}
 			}
@@ -387,8 +386,7 @@ export default {
 		async saveUserLayout(userLayout) {
 			const preferences = withPageLayout(this.preferences, this.page.id, userLayout)
 			const response = await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/preferences', { contextId: this.context.id }), { preferences })
-			const stored = response.data.ocs.data
-			this.preferences = stored && !Array.isArray(stored) ? stored : {}
+			this.preferences = preferencesFrom(response.data.ocs.data)
 		},
 		/**
 		 * Hides a widget of the page itself from this user's view, keeping their other changes.

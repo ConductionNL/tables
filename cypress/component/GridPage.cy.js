@@ -68,8 +68,9 @@ describe('GridPage', () => {
 	})
 	it('stores a drag or resize outside edit mode in the view of the user, keeping their hidden widgets', () => {
 		const widget = (id, gridY) => ({ id, type: 'header', title: 'Header ' + id, settings: {}, gridX: 0, gridY, gridWidth: 6, gridHeight: 1 })
-		cy.intercept('GET', '**/api/2/contexts/1/preferences*', { ocs: { meta: {}, data: { pageLayouts: { 5: { positions: {}, hidden: ['w3'] } } } } }).as('preferences')
-		cy.intercept('PUT', '**/api/2/contexts/1/preferences*', req => req.reply({ ocs: { meta: {}, data: req.body.preferences } })).as('save')
+		// The answer as the API gives it: the preferences next to the application id
+		cy.intercept('GET', '**/api/2/contexts/1/preferences*', { ocs: { meta: {}, data: { contextId: 1, preferences: { pageLayouts: { 5: { positions: {}, hidden: ['w3'] } } } } } }).as('preferences')
+		cy.intercept('PUT', '**/api/2/contexts/1/preferences*', req => req.reply({ ocs: { meta: {}, data: { contextId: 1, preferences: req.body.preferences } } })).as('save')
 		mountPage({ id: 5, page_type: 'grid', title: 'Board', slug: 'board', widgets: [widget(1, 0), widget(2, 1), widget(3, 2)] })
 
 		cy.wait('@preferences')

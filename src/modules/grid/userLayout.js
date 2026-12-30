@@ -112,3 +112,15 @@ export function pageLayoutOf(preferences, pageId) {
 function pick(position) {
 	return Object.fromEntries(POSITION_FIELDS.map(field => [field, position[field]]))
 }
+
+/**
+ * The preferences object of an application from the API answer, which carries it as
+ * `preferences` next to the `contextId`. An empty object comes back as an empty list.
+ *
+ * @param {object|Array|null} data the `ocs.data` of a preferences response
+ * @return {object} the preferences, an empty object when there are none
+ */
+export function preferencesFrom(data) {
+	const value = data && !Array.isArray(data) && typeof data === 'object' && 'contextId' in data ? data.preferences : data
+	return value && !Array.isArray(value) && typeof value === 'object' ? value : {}
+}

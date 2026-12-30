@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { applyUserLayout, pageLayoutOf, userLayoutFrom, withPageLayout } from '../../src/modules/grid/userLayout.js'
+import { applyUserLayout, pageLayoutOf, preferencesFrom, userLayoutFrom, withPageLayout } from '../../src/modules/grid/userLayout.js'
 
 const builder = [
 	{ widgetId: 'w1', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 2 },
@@ -73,5 +73,18 @@ describe('withPageLayout', () => {
 
 	it('treats the empty preferences PHP sends as an array as empty', () => {
 		expect(withPageLayout([], 3, null)).to.deep.equal({})
+	})
+})
+
+describe('preferencesFrom', () => {
+	it('takes the preferences out of the answer of the API', () => {
+		expect(preferencesFrom({ contextId: 4, preferences: { pageLayouts: { 5: { positions: {}, hidden: ['w1'] } } } })).to.deep.equal({ pageLayouts: { 5: { positions: {}, hidden: ['w1'] } } })
+	})
+
+	it('reads an empty list, a missing answer and a bare object', () => {
+		expect(preferencesFrom({ contextId: 4, preferences: [] })).to.deep.equal({})
+		expect(preferencesFrom(null)).to.deep.equal({})
+		expect(preferencesFrom([])).to.deep.equal({})
+		expect(preferencesFrom({ theme: 'dark' })).to.deep.equal({ theme: 'dark' })
 	})
 })
