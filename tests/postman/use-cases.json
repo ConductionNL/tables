@@ -34,7 +34,7 @@
 		"lookupDetailPage": "case_type",
 		"formPage": "new_case",
 		"formSteps": 3,
-		"pageCount": 4,
+		"pageCount": 5,
 		"lookupRow": {
 			"name": "Journey type",
 			"days": 14

@@ -182,13 +182,13 @@ set('lookupNodeRelId', String(rel(lookup.id).id));
 	step('The example ships its lookup rows', 'builder', 'GET', `${API}/tables/{{lookupTableId}}/rows?format=json&shape=object&limit=100`, {
 		test: `
 status(200);
-known('#1369', 'a new application from the example holds the shipped rows of ' + useCase('lookupTable'), () => pm.expect(res.total).to.eql(useCase('shippedLookupRows')));
+pm.test('a new application from the example holds the shipped rows of ' + useCase('lookupTable'), () => pm.expect(res.total).to.eql(useCase('shippedLookupRows')));
 `,
 	}),
 	step('The example ships its main rows', 'builder', 'GET', `${API}/tables/{{mainTableId}}/rows?format=json&shape=object&limit=100`, {
 		test: `
 status(200);
-known('#1369', 'a new application from the example holds the shipped rows of ' + useCase('mainTable'), () => pm.expect(res.total).to.eql(useCase('shippedMainRows')));
+pm.test('a new application from the example holds the shipped rows of ' + useCase('mainTable'), () => pm.expect(res.total).to.eql(useCase('shippedMainRows')));
 `,
 	}),
 ]))
@@ -353,7 +353,7 @@ send({
 `,
 		body: 'payload',
 		test: `
-known('#1374', 'a stat on a column its source does not have answers 400', () => pm.expect(pm.response.code).to.eql(400));
+pm.test('a stat on a column its source does not have answers 400', () => pm.expect(pm.response.code).to.eql(400));
 `,
 	}),
 ]))
@@ -439,7 +439,7 @@ set('keptRowId', String(res['@self'].id));
 status(200);
 const column = useCase('defaultColumn');
 if (column) {
-	known('#1378', 'the default of ' + column + ' is stored', () => pm.expect(res[column]).to.eql(useCase('defaultValue')));
+	pm.test('the default of ' + column + ' is stored', () => pm.expect(res[column]).to.eql(useCase('defaultValue')));
 }
 `,
 	}),
@@ -485,7 +485,7 @@ send({ data: cells });
 `,
 		body: 'payload',
 		test: `
-known('#1381', 'a row update keyed by column id answers 200', () => pm.response.to.have.status(200));
+pm.test('a row update keyed by column id answers 200', () => pm.response.to.have.status(200));
 `,
 	}),
 	step('The lookup row lists the row that links to it', 'user', 'GET', `${API}/tables/{{lookupTableId}}/rows/{{lookupRowId}}/relations?format=json`, {
@@ -718,7 +718,7 @@ pm.test('the preview lists what it creates', () => pm.expect(JSON.stringify(res)
 		body: {},
 		test: `
 refused([400]);
-known('#1369', 'the refusal of an import without a manifest carries a message', () => pm.expect(message()).to.be.a('string').and.not.empty);
+pm.test('the refusal of an import without a manifest carries a message', () => pm.expect(message()).to.be.a('string').and.not.empty);
 `,
 	}),
 	step('Import the manifest as a new application', 'builder', 'POST', `${API}/manifest/import?format=json`, {
@@ -754,7 +754,7 @@ const copies = res.filter(t => ids.includes(t.id));
 const counts = get('exportedRowCounts');
 const total = Object.values(counts).reduce((a, b) => a + b, 0);
 const inCopy = copies.reduce((sum, t) => sum + (t.rowsCount ?? t.rows_count ?? 0), 0);
-known('#1369', 'the copy on the same instance holds the ' + total + ' exported rows', () => pm.expect(inCopy).to.eql(total));
+pm.test('the copy on the same instance holds the ' + total + ' exported rows', () => pm.expect(inCopy).to.eql(total));
 `,
 	}),
 	step('Download the application file', 'builder', 'GET', `${API}/applications/{{appId}}/archive`, {
@@ -762,7 +762,7 @@ known('#1369', 'the copy on the same instance holds the ' + total + ' exported r
 status(200);
 pm.test('it is an application file', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/vnd.nextcloud.tables.app+zip'));
 pm.test('it is a ZIP', () => pm.expect(pm.response.stream.slice(0, 2).toString()).to.eql('PK'));
-known('#1377', 'the file is named after the application', () => pm.expect(pm.response.headers.get('Content-Disposition') || '').to.include(pm.collectionVariables.get('appName')));
+pm.test('the file is named after the application', () => pm.expect(pm.response.headers.get('Content-Disposition') || '').to.include(pm.collectionVariables.get('appName')));
 `,
 	}),
 	step('Preview an application file', 'builder', 'POST', `${API}/archive/preview?format=json`, {

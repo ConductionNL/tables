@@ -659,8 +659,14 @@ export function rowTitle(row, columns, titleColumnId) {
 export function rowFields(row, columns) {
 	const cells = new Map((row?.data ?? []).map(cell => [cell?.columnId, cell]))
 	return (columns ?? []).filter(column => column.id > 0).map(column => {
-		const cell = cells.get(column.id)
-		const empty = !cell || cell.value === null || cell.value === undefined || cell.value === ''
+		const stored = cells.get(column.id)
+		const storedEmpty = !stored || stored.value === null || stored.value === undefined || stored.value === ''
+		// A row without a cell holds the column default; for a single selection that is an option id
+		const defaultOption = storedEmpty && column.type === 'selection' && !column.subtype && /^\d+$/.test(String(column.selectionDefault ?? ''))
+			? Number(column.selectionDefault)
+			: null
+		const cell = defaultOption !== null ? { columnId: column.id, value: defaultOption } : stored
+		const empty = storedEmpty && defaultOption === null
 		const value = empty ? '' : String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
 		return { key: 'column-' + column.id, label: column.title, value }
 	})
