@@ -8,9 +8,9 @@
 namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application as AppInfo;
-use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\Table;

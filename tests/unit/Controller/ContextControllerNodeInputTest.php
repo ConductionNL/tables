@@ -11,8 +11,8 @@ namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\Controller\ContextController;
 use OCA\Tables\Db\Application;
-use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ApplicationService;
+use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
 use OCP\AppFramework\Http;
