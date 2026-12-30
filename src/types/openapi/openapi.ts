@@ -23009,6 +23009,12 @@ export interface operations {
                                 readonly value: (number) | null;
                                 /** Format: int64 */
                                 readonly rows: number;
+                                readonly format: {
+                                    readonly prefix: string;
+                                    readonly suffix: string;
+                                    /** Format: int64 */
+                                    readonly decimals: number | null;
+                                } | null;
                             } | {
                                 readonly aggregate: string;
                                 readonly field: string | null;

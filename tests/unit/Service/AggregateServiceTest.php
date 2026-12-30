@@ -168,18 +168,23 @@ final class AggregateServiceTest extends TestCase {
 			->with($this->callback(fn (RowListQuery $q): bool => $q->fields === [] && $q->limit === 1 && $q->filters === $this->query()->filters), 3, null, 'reader')
 			->willReturn(['rows' => [], 'total' => 12, 'extendColumnIds' => []]);
 
-		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 12, 'rows' => 12], $this->service->value($this->query(), 3, null, 'reader', 'count', null));
+		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 12, 'rows' => 12, 'format' => null], $this->service->value($this->query(), 3, null, 'reader', 'count', null));
 	}
 
 	public function testSumReadsOnlyTheFieldAndSkipsEmptyCells(): void {
+		$price = $this->column(4, 'price');
+		$price->setNumberPrefix('€');
+		$price->setNumberDecimals(2);
+		$this->columnService->method('findAllByView')->with(5, 'reader')->willReturn([$price, $this->column(5, 'status')]);
 		$this->rowService->expects($this->once())->method('findPage')
 			->with($this->callback(fn (RowListQuery $q): bool => $q->fields === ['price']), null, 5, 'reader')
 			->willReturn(['rows' => $this->rows([2, '3.5', null, 'n/a']), 'total' => 4, 'extendColumnIds' => []]);
 
-		$this->assertSame(['aggregate' => 'sum', 'field' => 'price', 'value' => 5.5, 'rows' => 4], $this->service->value($this->query(), null, 5, 'reader', 'sum', 'price'));
+		$this->assertSame(['aggregate' => 'sum', 'field' => 'price', 'value' => 5.5, 'rows' => 4, 'format' => ['prefix' => '€', 'suffix' => '', 'decimals' => 2]], $this->service->value($this->query(), null, 5, 'reader', 'sum', 'price'));
 	}
 
 	public function testPagesThroughEveryMatchingRow(): void {
+		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price')]);
 		$first = $this->rows(array_fill(0, RowListQuery::MAX_LIMIT, 1));
 		$this->rowService->expects($this->exactly(2))->method('findPage')
 			->willReturnOnConsecutiveCalls(
@@ -207,6 +212,16 @@ final class AggregateServiceTest extends TestCase {
 	public function testRefusesAnUnknownAggregate(): void {
 		$this->expectException(BadRequestError::class);
 		$this->service->value($this->query(), 3, null, 'reader', 'median', 'price');
+	}
+
+	public function testOnlyANumberColumnCarriesAFormat(): void {
+		$weight = $this->column(4, 'weight');
+		$weight->setNumberSuffix(' kg');
+		$this->assertSame(['prefix' => '', 'suffix' => ' kg', 'decimals' => null], AggregateService::format($weight));
+
+		$status = $this->column(5, 'status');
+		$status->setType(Column::TYPE_SELECTION);
+		$this->assertNull(AggregateService::format($status));
 	}
 
 	public function testReduce(): void {
