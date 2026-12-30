@@ -66,11 +66,12 @@ test.describe('Application shell', () => {
 
 	test('a reader follows the menu but has no edit entry', async ({ userPage: { page, user }, browser, baseURL }) => {
 		const contextId = await createApplication(page.request, user)
-		const reader = await createRandomUser(page.request)
-		await shareReadOnly(page.request, user, contextId, reader)
-
+		// A fresh context: the owner's request carries the owner's session, which may not create users
 		const readerContext = await browser.newContext({ baseURL })
 		const readerPage = await readerContext.newPage()
+		const reader = await createRandomUser(readerPage.request)
+		await shareReadOnly(page.request, user, contextId, reader)
+
 		await login(readerPage, reader)
 		await openStandalone(readerPage, contextId)
 
