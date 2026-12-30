@@ -1,8 +1,8 @@
 {
     "pages": [
         {
-            "slug": "home",
-            "type": "grid",
+            "slug": "dashboard",
+            "type": "startpage",
             "title": "Home",
             "icon": "home",
             "description": null,
@@ -212,7 +212,7 @@
             "icon": null,
             "description": null,
             "target": {
-                "page": "home"
+                "page": "dashboard"
             }
         },
         {
