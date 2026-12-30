@@ -15,6 +15,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\AggregateService;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\RelationService;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
 use OCP\IUserManager;
@@ -25,13 +26,15 @@ final class AggregateServiceTest extends TestCase {
 	private RowService&MockObject $rowService;
 	private ColumnService&MockObject $columnService;
 	private IUserManager&MockObject $userManager;
+	private RelationService&MockObject $relationService;
 	private AggregateService $service;
 
 	protected function setUp(): void {
 		$this->rowService = $this->createMock(RowService::class);
 		$this->columnService = $this->createMock(ColumnService::class);
 		$this->userManager = $this->createMock(IUserManager::class);
-		$this->service = new AggregateService($this->rowService, $this->columnService, new RowQueryResolver(), $this->userManager);
+		$this->relationService = $this->createMock(RelationService::class);
+		$this->service = new AggregateService($this->rowService, $this->columnService, new RowQueryResolver(), $this->userManager, $this->relationService);
 	}
 
 	private function column(int $id, string $technicalName): Column {
@@ -72,6 +75,23 @@ final class AggregateServiceTest extends TestCase {
 			['keys' => [null], 'labels' => [null], 'value' => 2.0],
 		], $result['groups']);
 		$this->assertSame(4, $result['rows']);
+	}
+
+	public function testLabelsARelationGroupByTheLabelOfTheRowItPointsAt(): void {
+		$caseType = $this->column(5, 'case_type');
+		$caseType->setType(Column::TYPE_RELATION);
+		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price'), $caseType]);
+		$this->relationService->expects($this->atLeastOnce())->method('getRelationData')->with($caseType)
+			->willReturn([11 => ['id' => 11, 'label' => 'Complaint'], 12 => ['id' => 12, 'label' => 'Permit request']]);
+		$this->rowService->method('findPage')->willReturn(['rows' => $this->groupRows([[11, 3], [12, 4], [11, 5], [99, 1]]), 'total' => 4, 'extendColumnIds' => []]);
+
+		$result = $this->service->grouped($this->query(), 3, null, 'reader', 'count', null, ['case_type'], null);
+
+		$this->assertSame([
+			['keys' => ['11'], 'labels' => ['Complaint'], 'value' => 2],
+			['keys' => ['12'], 'labels' => ['Permit request'], 'value' => 1],
+			['keys' => ['99'], 'labels' => ['99'], 'value' => 1],
+		], $result['groups']);
 	}
 
 	public function testLabelsASelectionGroupByItsOptionLabel(): void {
@@ -168,18 +188,23 @@ final class AggregateServiceTest extends TestCase {
 			->with($this->callback(fn (RowListQuery $q): bool => $q->fields === [] && $q->limit === 1 && $q->filters === $this->query()->filters), 3, null, 'reader')
 			->willReturn(['rows' => [], 'total' => 12, 'extendColumnIds' => []]);
 
-		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 12, 'rows' => 12], $this->service->value($this->query(), 3, null, 'reader', 'count', null));
+		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 12, 'rows' => 12, 'format' => null], $this->service->value($this->query(), 3, null, 'reader', 'count', null));
 	}
 
 	public function testSumReadsOnlyTheFieldAndSkipsEmptyCells(): void {
+		$price = $this->column(4, 'price');
+		$price->setNumberPrefix('€');
+		$price->setNumberDecimals(2);
+		$this->columnService->method('findAllByView')->with(5, 'reader')->willReturn([$price, $this->column(5, 'status')]);
 		$this->rowService->expects($this->once())->method('findPage')
 			->with($this->callback(fn (RowListQuery $q): bool => $q->fields === ['price']), null, 5, 'reader')
 			->willReturn(['rows' => $this->rows([2, '3.5', null, 'n/a']), 'total' => 4, 'extendColumnIds' => []]);
 
-		$this->assertSame(['aggregate' => 'sum', 'field' => 'price', 'value' => 5.5, 'rows' => 4], $this->service->value($this->query(), null, 5, 'reader', 'sum', 'price'));
+		$this->assertSame(['aggregate' => 'sum', 'field' => 'price', 'value' => 5.5, 'rows' => 4, 'format' => ['prefix' => '€', 'suffix' => '', 'decimals' => 2]], $this->service->value($this->query(), null, 5, 'reader', 'sum', 'price'));
 	}
 
 	public function testPagesThroughEveryMatchingRow(): void {
+		$this->columnService->method('findAllByTable')->willReturn([$this->column(4, 'price')]);
 		$first = $this->rows(array_fill(0, RowListQuery::MAX_LIMIT, 1));
 		$this->rowService->expects($this->exactly(2))->method('findPage')
 			->willReturnOnConsecutiveCalls(
@@ -207,6 +232,16 @@ final class AggregateServiceTest extends TestCase {
 	public function testRefusesAnUnknownAggregate(): void {
 		$this->expectException(BadRequestError::class);
 		$this->service->value($this->query(), 3, null, 'reader', 'median', 'price');
+	}
+
+	public function testOnlyANumberColumnCarriesAFormat(): void {
+		$weight = $this->column(4, 'weight');
+		$weight->setNumberSuffix(' kg');
+		$this->assertSame(['prefix' => '', 'suffix' => ' kg', 'decimals' => null], AggregateService::format($weight));
+
+		$status = $this->column(5, 'status');
+		$status->setType(Column::TYPE_SELECTION);
+		$this->assertNull(AggregateService::format($status));
 	}
 
 	public function testReduce(): void {

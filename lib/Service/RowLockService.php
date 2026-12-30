@@ -13,11 +13,13 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowLock;
 use OCA\Tables\Db\RowLockMapper;
+use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Errors\RowLockedError;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception as DbException;
 use OCP\IAppConfig;
@@ -37,22 +39,25 @@ class RowLockService {
 		private readonly PermissionsService $permissionsService,
 		private readonly ITimeFactory $timeFactory,
 		private readonly IAppConfig $appConfig,
+		private readonly ViewMapper $viewMapper,
 	) {
 	}
 
 	/**
 	 * Takes the lock of a row for the user, or renews it when the user already holds it.
 	 *
+	 * @param int $nodeId the table, or with $nodeType 'view' the view, the row is reached through
 	 * @param int|null $seconds how long the lock holds, capped at the admin maximum
+	 * @param 'table'|'view' $nodeType
 	 * @throws BadRequestError
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws RowLockedError
 	 * @throws DbException
 	 */
-	public function take(int $tableId, int $rowId, string $userId, ?int $seconds): RowLock {
+	public function take(int $nodeId, int $rowId, string $userId, ?int $seconds, string $nodeType = 'table'): RowLock {
 		$expiresAt = $this->expiryFor($seconds);
-		$this->assertCanUpdateRow($tableId, $rowId, $userId);
+		$tableId = $this->assertCanUpdateRow($nodeType, $nodeId, $rowId, $userId);
 
 		$lock = $this->mapper->findForRow($rowId);
 		if ($lock !== null && $this->isHeldByOther($lock, $userId)) {
@@ -82,15 +87,16 @@ class RowLockService {
 	/**
 	 * Extends a lock the user holds.
 	 *
+	 * @param 'table'|'view' $nodeType
 	 * @throws BadRequestError
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws RowLockedError
 	 * @throws DbException
 	 */
-	public function extend(int $tableId, int $rowId, string $userId, ?int $seconds): RowLock {
+	public function extend(int $nodeId, int $rowId, string $userId, ?int $seconds, string $nodeType = 'table'): RowLock {
 		$expiresAt = $this->expiryFor($seconds);
-		$this->assertCanUpdateRow($tableId, $rowId, $userId);
+		$this->assertCanUpdateRow($nodeType, $nodeId, $rowId, $userId);
 
 		$lock = $this->findActive($rowId);
 		if ($lock === null) {
@@ -107,13 +113,14 @@ class RowLockService {
 	 * Releases the lock of a row. Its holder and the managers of the table may release it;
 	 * releasing a row without a lock does nothing.
 	 *
+	 * @param 'table'|'view' $nodeType
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws RowLockedError
 	 * @throws DbException
 	 */
-	public function release(int $tableId, int $rowId, string $userId): void {
-		$this->assertCanUpdateRow($tableId, $rowId, $userId);
+	public function release(int $nodeId, int $rowId, string $userId, string $nodeType = 'table'): void {
+		$tableId = $this->assertCanUpdateRow($nodeType, $nodeId, $rowId, $userId);
 
 		$lock = $this->findActive($rowId);
 		if ($lock === null) {
@@ -137,6 +144,21 @@ class RowLockService {
 			return null;
 		}
 		return $lock;
+	}
+
+	/**
+	 * The locks of the given rows that have not expired, keyed by row id.
+	 *
+	 * @param list<int> $rowIds
+	 * @return array<int, RowLock>
+	 * @throws DbException
+	 */
+	public function findActiveForRows(array $rowIds): array {
+		if ($rowIds === []) {
+			return [];
+		}
+		$now = $this->timeFactory->getDateTime();
+		return array_filter($this->mapper->findForRows($rowIds), static fn (RowLock $lock): bool => !$lock->isExpiredAt($now));
 	}
 
 	/**
@@ -171,20 +193,41 @@ class RowLockService {
 	}
 
 	/**
+	 * Checks that the user may change the row through the table or view, and returns the id of its table.
+	 *
+	 * @param 'table'|'view' $nodeType
 	 * @throws NotFoundError
 	 * @throws PermissionError
+	 * @throws DbException
 	 */
-	private function assertCanUpdateRow(int $tableId, int $rowId, string $userId): void {
+	private function assertCanUpdateRow(string $nodeType, int $nodeId, int $rowId, string $userId): int {
 		try {
 			$rowTableId = $this->row2Mapper->getTableIdForRow($rowId);
 		} catch (DoesNotExistException) {
 			throw new NotFoundError('Row not found.');
 		}
-		if ($rowTableId !== $tableId || !$this->permissionsService->canReadRowsByElementId($tableId, 'table', $userId)) {
+		if ($nodeType === 'view') {
+			try {
+				$view = $this->viewMapper->find($nodeId);
+			} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+				throw new NotFoundError('Row not found.');
+			}
+			if ($view->getTableId() !== $rowTableId
+				|| !$this->permissionsService->canReadRowsByElementId($nodeId, 'view', $userId)
+				|| !$this->row2Mapper->isRowInViewPresent($rowId, $view, $userId)) {
+				throw new NotFoundError('Row not found.');
+			}
+			if (!$this->permissionsService->canUpdateRowsByViewId($nodeId, $userId)) {
+				throw new PermissionError('Locking this row is not allowed.');
+			}
+			return $rowTableId;
+		}
+		if ($rowTableId !== $nodeId || !$this->permissionsService->canReadRowsByElementId($nodeId, 'table', $userId)) {
 			throw new NotFoundError('Row not found.');
 		}
-		if (!$this->permissionsService->canUpdateRowsByTableId($tableId, $userId)) {
+		if (!$this->permissionsService->canUpdateRowsByTableId($nodeId, $userId)) {
 			throw new PermissionError('Locking this row is not allowed.');
 		}
+		return $rowTableId;
 	}
 }

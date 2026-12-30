@@ -49,9 +49,27 @@
 							<strong>{{ template.name }}</strong>
 							<p>{{ template.description }}</p>
 						</div>
-						<NcButton :disabled="loading" @click="createFromTemplate(template)">
+						<NcButton v-if="chosenTemplate !== template"
+							:disabled="loading"
+							data-cy="applicationTemplateChoose"
+							@click="chooseTemplate(template)">
 							{{ t('tables', 'Create') }}
 						</NcButton>
+						<form v-else
+							class="application-file__name"
+							data-cy="applicationTemplateNameForm"
+							@submit.prevent="createFromTemplate(template)">
+							<NcTextField v-model="templateName"
+								:label="t('tables', 'Name of the new application')"
+								:maxlength="200"
+								data-cy="applicationTemplateName" />
+							<NcButton type="submit"
+								variant="primary"
+								:disabled="loading || templateName.trim() === ''"
+								data-cy="applicationTemplateCreate">
+								{{ t('tables', 'Create application') }}
+							</NcButton>
+						</form>
 					</li>
 				</ul>
 			</section>
@@ -71,7 +89,7 @@
 </template>
 
 <script>
-import { NcDialog, NcButton, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
+import { NcDialog, NcButton, NcLoadingIcon, NcNoteCard, NcTextField } from '@nextcloud/vue'
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import { showSuccess } from '@nextcloud/dialogs'
@@ -81,7 +99,7 @@ export const APPLICATION_FILE_EXTENSION = '.tablesapp'
 
 export default {
 	name: 'ImportApplicationFile',
-	components: { NcDialog, NcButton, NcLoadingIcon, NcNoteCard },
+	components: { NcDialog, NcButton, NcLoadingIcon, NcNoteCard, NcTextField },
 	props: {
 		showModal: { type: Boolean, default: false },
 		/** An application file to preview right away, such as one opened from Files. */
@@ -94,6 +112,9 @@ export default {
 			file: null,
 			preview: null,
 			templates: [],
+			// the example the person is naming a new application for, and that name
+			chosenTemplate: null,
+			templateName: '',
 			loading: false,
 			error: null,
 		}
@@ -157,8 +178,13 @@ export default {
 		async importFile() {
 			await this.run(() => axios.post(generateOcsUrl('apps/tables/api/2/archive/import'), this.formData()))
 		},
+		chooseTemplate(template) {
+			this.chosenTemplate = template
+			this.templateName = template.name
+		},
 		async createFromTemplate(template) {
-			await this.run(() => axios.post(generateOcsUrl('apps/tables/api/2/application-templates/' + encodeURIComponent(template.slug))))
+			const name = this.templateName.trim()
+			await this.run(() => axios.post(generateOcsUrl('apps/tables/api/2/application-templates/' + encodeURIComponent(template.slug)), { name }))
 		},
 		async run(request) {
 			this.loading = true
@@ -183,6 +209,8 @@ export default {
 			return e?.response?.data?.ocs?.data?.message ?? fallback
 		},
 		close() {
+			this.chosenTemplate = null
+			this.templateName = ''
 			this.file = null
 			this.preview = null
 			this.error = null
@@ -200,6 +228,12 @@ export default {
 
 	input[type='file'] {
 		max-width: 100%;
+	}
+
+	&__name {
+		display: flex;
+		align-items: flex-end;
+		gap: calc(var(--default-grid-baseline) * 2);
 	}
 
 	&__templates li {

@@ -104,12 +104,28 @@ final class RowAuditListenerTest extends TestCase {
 		$this->assertSame([], $this->inserted);
 	}
 
-	public function testADeleteWritesAnEntryWithoutValues(): void {
-		$this->listener->handle(new RowDeletedEvent($this->row([['columnId' => 1, 'value' => 'a']])));
+	public function testADeleteWritesAnEntryWithTheOldValues(): void {
+		$cells = [['columnId' => 1, 'value' => 'a'], ['columnId' => 2, 'value' => 5]];
+
+		$this->listener->handle(new RowDeletedEvent($this->row($cells), $cells));
 
 		$this->assertCount(1, $this->inserted);
 		$this->assertSame(RowAuditEntry::ACTION_DELETE, $this->inserted[0]->getAction());
-		$this->assertSame([], $this->inserted[0]->getChangeList());
+		$this->assertSame([
+			['columnId' => 1, 'old' => 'a', 'new' => null],
+			['columnId' => 2, 'old' => 5, 'new' => null],
+		], $this->inserted[0]->getChangeList());
+	}
+
+	public function testTheFirstValuesOfARowInsertedEmptyAreItsCreateEntry(): void {
+		$event = new RowUpdatedEvent($this->row([['columnId' => 1, 'value' => 'Jane']]), []);
+
+		$this->scope->asCreation(fn () => $this->listener->handle($event));
+
+		$this->assertCount(1, $this->inserted);
+		$this->assertSame(RowAuditEntry::ACTION_CREATE, $this->inserted[0]->getAction());
+		$this->assertSame([['columnId' => 1, 'old' => null, 'new' => 'Jane']], $this->inserted[0]->getChangeList());
+		$this->assertFalse($this->scope->isCreation());
 	}
 
 	public function testADeletedTableTakesItsEntriesWithIt(): void {

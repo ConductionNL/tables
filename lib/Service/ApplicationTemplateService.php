@@ -23,6 +23,9 @@ use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
  * two applications with their own rows.
  */
 class ApplicationTemplateService {
+	/** The longest name a context (an application) may have. */
+	public const MAX_NAME_LENGTH = 200;
+
 	private readonly string $directory;
 
 	public function __construct(?string $directory = null) {
@@ -53,6 +56,22 @@ class ApplicationTemplateService {
 		}
 		usort($templates, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
 		return $templates;
+	}
+
+	/**
+	 * The manifest with the name the person gave the new application, so a second
+	 * application made from the same template can be told apart. An empty name keeps the
+	 * template's own name; a longer one than an application name may be is cut.
+	 *
+	 * @param array<string, mixed> $manifest a template's manifest
+	 * @return array<string, mixed>
+	 */
+	public static function named(array $manifest, ?string $name): array {
+		$name = trim((string)$name);
+		if ($name !== '' && is_array($manifest['application'] ?? null)) {
+			$manifest['application']['name'] = mb_substr($name, 0, self::MAX_NAME_LENGTH);
+		}
+		return $manifest;
 	}
 
 	/**

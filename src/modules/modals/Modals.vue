@@ -195,9 +195,14 @@ export default {
 			this.editRow = null
 			emit('tables:row:edit:closed', { rowId })
 		},
-		async onApplicationImported() {
+		async onApplicationImported(result) {
 			const store = useTablesStore()
 			await Promise.all([store.getAllContexts(), store.loadTablesFromBE()])
+			// open the application that was just made, rather than leaving the person on the start page
+			const contextId = result?.context ?? result?.contextId
+			if (contextId) {
+				this.$router.push({ name: 'context', params: { contextId } }).catch(() => {})
+			}
 		},
 		onSaveNewColumn(event) {
 			if (this.createColumnInfo?.onSave) {

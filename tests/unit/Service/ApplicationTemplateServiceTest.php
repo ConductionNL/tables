@@ -53,9 +53,29 @@ class ApplicationTemplateServiceTest extends TestCase {
 	public function testATemplateWithRowsCarriesThemByTable(): void {
 		$manifest = (new ApplicationTemplateService())->manifest('case-management');
 
-		$this->assertSame(['case-types'], array_keys($manifest['rows']));
+		$this->assertSame(['case-types', 'cases'], array_keys($manifest['rows']));
 		$this->assertSame(['Complaint', 'Permit request'], array_map(static fn (array $row): string => $row['cells']['name'], $manifest['rows']['case-types']));
 		$this->assertSame(['case-types', 'cases'], array_column($manifest['tables'], 'slug'));
+	}
+
+	public function testTheCaseExampleShipsCasesOfEveryTypeAndStatus(): void {
+		$manifest = (new ApplicationTemplateService())->manifest('case-management');
+		$typeUuids = array_column($manifest['rows']['case-types'], 'uuid');
+		$cases = $manifest['rows']['cases'];
+
+		$this->assertGreaterThanOrEqual(6, count($cases));
+		foreach ($cases as $case) {
+			$this->assertNotSame('', $case['cells']['title']);
+			$this->assertContains($case['cells']['case_type'], $typeUuids, 'every case names a shipped case type');
+			$this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $case['cells']['deadline']);
+		}
+		$this->assertEqualsCanonicalizing($typeUuids, array_values(array_unique(array_column(array_column($cases, 'cells'), 'case_type'))));
+
+		$statusColumn = array_values(array_filter($manifest['tables'][1]['columns'], static fn (array $column): bool => $column['technicalName'] === 'status'))[0];
+		$this->assertEqualsCanonicalizing(
+			array_column($statusColumn['settings']['selectionOptions'], 'id'),
+			array_values(array_unique(array_column(array_column($cases, 'cells'), 'status'))),
+		);
 	}
 
 	/**
@@ -68,6 +88,34 @@ class ApplicationTemplateServiceTest extends TestCase {
 				$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $row['uuid']);
 			}
 		}
+	}
+
+	public function testTheAssetExampleShipsLocationsWithCoordinatesAndAMap(): void {
+		$manifest = (new ApplicationTemplateService())->manifest('asset-management');
+		$locations = array_values(array_filter($manifest['tables'], static fn (array $table): bool => $table['slug'] === 'locations'))[0];
+		$geo = array_values(array_filter($locations['columns'], static fn (array $column): bool => in_array($column['technicalName'], ['latitude', 'longitude'], true)));
+
+		$this->assertSame(['number', 'number'], array_column($geo, 'type'));
+		$this->assertGreaterThanOrEqual(2, count($manifest['rows']['locations']));
+		foreach ($manifest['rows']['locations'] as $row) {
+			$this->assertGreaterThanOrEqual(-90, $row['cells']['latitude']);
+			$this->assertLessThanOrEqual(90, $row['cells']['latitude']);
+			$this->assertGreaterThanOrEqual(-180, $row['cells']['longitude']);
+			$this->assertLessThanOrEqual(180, $row['cells']['longitude']);
+		}
+
+		$locationUuids = array_column($manifest['rows']['locations'], 'uuid');
+		$this->assertGreaterThanOrEqual(6, count($manifest['rows']['assets']));
+		foreach ($manifest['rows']['assets'] as $asset) {
+			$this->assertContains($asset['cells']['location'], $locationUuids, 'every asset stands at a shipped location');
+			$this->assertGreaterThan(0, $asset['cells']['value']);
+		}
+
+		$maps = array_values(array_filter($manifest['pages'][0]['widgets'], static fn (array $widget): bool => $widget['type'] === 'map'));
+		$this->assertCount(1, $maps);
+		$this->assertSame(['table' => 'locations'], $maps[0]['source']);
+		$this->assertSame('latitude', $maps[0]['settings']['latitudeField']);
+		$this->assertSame('longitude', $maps[0]['settings']['longitudeField']);
 	}
 
 	public function testEveryCreateGivesTheRowsNewUuidsAndCellsFollowThem(): void {
@@ -89,6 +137,16 @@ class ApplicationTemplateServiceTest extends TestCase {
 		$this->assertSame($first['a'][0]['uuid'], $first['b'][0]['cells']['link']);
 		$this->assertSame('old-x', $first['b'][0]['cells']['note']);
 		$this->assertSame('A', $first['a'][0]['cells']['name']);
+	}
+
+	public function testNamedSetsTheApplicationNameAndKeepsTheTemplateNameWhenEmpty(): void {
+		$manifest = ['application' => ['slug' => 'case-management', 'name' => 'Case management'], 'tables' => []];
+
+		$this->assertSame('Complaints', ApplicationTemplateService::named($manifest, ' Complaints ')['application']['name']);
+		$this->assertSame('case-management', ApplicationTemplateService::named($manifest, 'Complaints')['application']['slug']);
+		$this->assertSame($manifest, ApplicationTemplateService::named($manifest, '   '));
+		$this->assertSame($manifest, ApplicationTemplateService::named($manifest, null));
+		$this->assertSame(ApplicationTemplateService::MAX_NAME_LENGTH, mb_strlen(ApplicationTemplateService::named($manifest, str_repeat('é', 300))['application']['name']));
 	}
 
 	public function testATemplateWithoutRowsHasNoRowsKey(): void {

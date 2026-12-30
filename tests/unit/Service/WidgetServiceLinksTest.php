@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
+use OCA\Tables\Service\WidgetColumnGuard;
 use OCA\Tables\Service\WidgetService;
 use OCP\IDBConnection;
 use PHPUnit\Framework\TestCase;
@@ -24,6 +25,15 @@ class WidgetServiceLinksTest extends TestCase {
 		return $widget;
 	}
 
+	private function service(WidgetMapper $mapper): WidgetService {
+		return new WidgetService(
+			$mapper,
+			$this->createMock(ApplicationNodeRelationMapper::class),
+			$this->createMock(IDBConnection::class),
+			$this->createMock(WidgetColumnGuard::class),
+		);
+	}
+
 	public function testOnlyTheLinksToTheTargetAreEmptied(): void {
 		$toPage = self::widget(['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'overview']]);
 		$toTable = self::widget(['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '3']]);
@@ -32,7 +42,7 @@ class WidgetServiceLinksTest extends TestCase {
 		$mapper->method('findByPageIds')->with([1, 2], true)->willReturn([$toPage, $toTable, $text]);
 		$mapper->expects($this->once())->method('update')->with($toPage);
 
-		(new WidgetService($mapper, $this->createMock(ApplicationNodeRelationMapper::class), $this->createMock(IDBConnection::class)))
+		$this->service($mapper)
 			->removeLinksTo([1, 2], 'page', 'overview');
 
 		$this->assertSame(['label' => 'Open', 'link' => []], $toPage->getSettingsArray());
@@ -48,7 +58,7 @@ class WidgetServiceLinksTest extends TestCase {
 		$mapper->method('findByPageIds')->willReturn([$list]);
 		$mapper->expects($this->once())->method('update')->with($list);
 
-		(new WidgetService($mapper, $this->createMock(ApplicationNodeRelationMapper::class), $this->createMock(IDBConnection::class)))
+		$this->service($mapper)
 			->removeLinksTo([1], 'table', '3');
 
 		$this->assertSame(['heading' => 'Go to', 'items' => [

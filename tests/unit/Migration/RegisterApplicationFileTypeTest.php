@@ -63,4 +63,17 @@ class RegisterApplicationFileTypeTest extends TestCase {
 
 		$this->assertSame('{broken', file_get_contents($this->directory . '/mimetypemapping.json'));
 	}
+
+	public function testTheStepRunsOnAFreshInstallAndOnEveryUpgrade(): void {
+		$info = simplexml_load_string((string)file_get_contents(__DIR__ . '/../../../appinfo/info.xml'));
+		$this->assertNotFalse($info);
+
+		foreach (['install', 'post-migration'] as $phase) {
+			$steps = [];
+			foreach ($info->{'repair-steps'}->{$phase}->step ?? [] as $step) {
+				$steps[] = (string)$step;
+			}
+			$this->assertContains(RegisterApplicationFileType::class, $steps, $phase);
+		}
+	}
 }

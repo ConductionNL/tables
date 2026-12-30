@@ -67,6 +67,10 @@ class ContextSettingsService {
 	}
 
 	/**
+	 * Saves the given values over the stored ones: a setting that is not given keeps its
+	 * value, and a null removes it, so managers who save different settings do not
+	 * overwrite each other.
+	 *
 	 * @param array<string, mixed> $values
 	 * @return TablesContextSettings
 	 * @throws NotFoundError
@@ -77,8 +81,9 @@ class ContextSettingsService {
 	public function setValues(int $contextId, array $values, string $userId): array {
 		$this->assertManager($contextId, $userId);
 		$setting = $this->find($contextId) ?? $this->newSetting($contextId);
+		$values = array_filter(array_replace($setting->getValuesArray(), $values), static fn (mixed $value): bool => $value !== null);
 		$this->assertValuesMatch($values, $setting->getSchemaArray());
-		$setting->setSettingValues(json_encode($values, JSON_THROW_ON_ERROR));
+		$setting->setSettingValues(json_encode((object)$values, JSON_THROW_ON_ERROR));
 		$setting->setLastEditBy($userId);
 		return $this->save($setting)->jsonSerialize();
 	}
@@ -217,7 +222,8 @@ class ContextSettingsService {
 
 	/**
 	 * Values are checked against the declared properties: unknown names, wrong types, values
-	 * outside an enum and missing required settings are refused.
+	 * outside an enum or below the minimum or above the maximum of a number, and missing
+	 * required settings are refused.
 	 *
 	 * @param array<string, mixed> $values
 	 * @param array<string, mixed> $schema
@@ -257,6 +263,12 @@ class ContextSettingsService {
 		}
 		if (isset($property['enum']) && is_array($property['enum']) && !in_array($value, $property['enum'], true)) {
 			throw new BadRequestError('Setting ' . $name . ' must be one of the allowed values');
+		}
+		if ((is_int($value) || is_float($value)) && isset($property['minimum']) && is_numeric($property['minimum']) && $value < $property['minimum']) {
+			throw new BadRequestError('Setting ' . $name . ' must be at least ' . $property['minimum']);
+		}
+		if ((is_int($value) || is_float($value)) && isset($property['maximum']) && is_numeric($property['maximum']) && $value > $property['maximum']) {
+			throw new BadRequestError('Setting ' . $name . ' must be at most ' . $property['maximum']);
 		}
 	}
 

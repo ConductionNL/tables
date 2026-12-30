@@ -9,14 +9,14 @@
 		data-cy="createContextModal"
 		@closing="actionCancel">
 		<div class="modal__content">
-			<div v-if="appTemplates.length > 0" class="row space-T" data-cy="createContextTemplates">
+			<div v-if="appTemplates.length > 0 || examples.length > 0" class="row space-T" data-cy="createContextTemplates">
 				<div class="col-2 block space-R space-B">
 					<NcTile
 						:title="t('tables', 'Empty application')"
 						:body="t('tables', 'Start without tables or pages.')"
-						:active="templateId === null"
+						:active="templateId === null && exampleSlug === null"
 						:tabbable="true"
-						@set-template="templateId = null" />
+						@set-template="chooseEmpty" />
 				</div>
 				<div v-for="template in appTemplates" :key="template.id" class="col-2 block space-R space-B">
 					<NcTile
@@ -25,7 +25,16 @@
 						:active="templateId === template.id"
 						:tabbable="true"
 						data-cy="createContextTemplate"
-						@set-template="templateId = template.id" />
+						@set-template="chooseTemplate(template)" />
+				</div>
+				<div v-for="example in examples" :key="'example-' + example.slug" class="col-2 block space-R space-B">
+					<NcTile
+						:title="example.name"
+						:body="example.description || t('tables', 'Example application with its tables, pages and example rows.')"
+						:active="exampleSlug === example.slug"
+						:tabbable="true"
+						data-cy="createContextExample"
+						@set-template="chooseExample(example)" />
 				</div>
 			</div>
 			<div class="row space-T">
@@ -55,7 +64,7 @@
 				<input v-model="description" type="text" data-cy="createContextDes"
 					:placeholder="t('tables', 'Description of the new application')">
 			</div>
-			<div v-if="templateId === null" class="col-4 row space-T">
+			<div v-if="templateId === null && exampleSlug === null" class="col-4 row space-T">
 				<div class="col-4">
 					{{ t('tables', 'Resources') }}
 				</div>
@@ -134,6 +143,9 @@ export default {
 			showInNavigationDefault: false,
 			appTemplates: [],
 			templateId: null,
+			// the shipped example applications, and the one chosen
+			examples: [],
+			exampleSlug: null,
 		}
 	},
 	watch: {
@@ -173,7 +185,9 @@ export default {
 				showError(t('tables', 'Cannot create new application. Title is missing.'))
 				this.errorTitle = true
 			} else {
-				const newContextId = this.templateId === null ? await this.sendNewContextToBE() : await this.createFromTemplate()
+				const newContextId = this.exampleSlug !== null
+					? await this.createFromExample()
+					: (this.templateId === null ? await this.sendNewContextToBE() : await this.createFromTemplate())
 				if (newContextId) {
 					await this.$router.push('/application/' + newContextId)
 					this.actionCancel()
@@ -221,6 +235,36 @@ export default {
 			} catch (e) {
 				this.appTemplates = []
 			}
+			try {
+				this.examples = (await axios.get(generateOcsUrl('/apps/tables/api/2/application-templates'))).data.ocs.data ?? []
+			} catch (e) {
+				this.examples = []
+			}
+		},
+		chooseEmpty() {
+			this.templateId = null
+			this.exampleSlug = null
+		},
+		chooseTemplate(template) {
+			this.templateId = template.id
+			this.exampleSlug = null
+		},
+		chooseExample(example) {
+			this.templateId = null
+			this.exampleSlug = example.slug
+			if (!this.customTitleChosen) {
+				this.title = example.name
+			}
+		},
+		async createFromExample() {
+			try {
+				const created = (await axios.post(generateOcsUrl('/apps/tables/api/2/application-templates/{slug}', { slug: this.exampleSlug }), { name: this.title })).data.ocs.data
+				await this.loadContext({ id: created.context })
+				return created.context
+			} catch (e) {
+				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not create the application from the example'))
+				return null
+			}
 		},
 		async createFromTemplate() {
 			try {
@@ -242,6 +286,7 @@ export default {
 			this.customTitleChosen = false
 			this.showInNavigationDefault = false
 			this.templateId = null
+			this.exampleSlug = null
 		},
 	},
 }

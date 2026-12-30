@@ -23,7 +23,7 @@ use Psr\Http\Message\ResponseInterface;
 /**
  * Defines application features from the specific context.
  */
-class FeatureContext implements Application {
+class FeatureContext implements Context {
 	public const TEST_PASSWORD = '123456';
 	public const NON_EXISTING_CONTEXT_ALIAS = 'NON-EXISTENT';
 	public const NON_EXISTING_CONTEXT_ID = 99404;
@@ -520,7 +520,7 @@ class FeatureContext implements Application {
 		$resource = fopen('php://temp', 'rb+');
 		foreach ($node->getRows() as $row) {
 			$fields = array_map(fn ($cell) => str_replace('{rowId}', $this->rowId, $cell), $row);
-			fputcsv($resource, $fields);
+			fputcsv($resource, $fields, escape: '\\');
 		}
 
 		rewind($resource);
@@ -2623,9 +2623,9 @@ class FeatureContext implements Application {
 		Assert::assertCount(1, $newContext['pages'], 'Page count does not match');
 		Assert::assertCount(count($nodes), $newContext['pages'][array_key_first($newContext['pages'])]['content'], 'Page content count does not match');
 
-		foreach ($newContext['nodes'] as $i => $newNode) {
-			Assert::assertSame($newNode['nodeId'], $nodes[$i]['id']);
-			Assert::assertSame($newNode['nodeType'], $nodes[$i]['type']);
+		foreach (array_values($newContext['nodes']) as $i => $newNode) {
+			Assert::assertSame($newNode['node_id'], $nodes[$i]['id']);
+			Assert::assertSame($newNode['node_type'], $nodes[$i]['type']);
 			Assert::assertSame($newNode['permissions'], $nodes[$i]['permissions']);
 		}
 	}

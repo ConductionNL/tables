@@ -99,7 +99,8 @@ class ManifestController extends AOCSController {
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function exportArchive(int $contextId): DataDownloadResponse|DataResponse {
 		try {
-			return new DataDownloadResponse($this->archiveService->export($contextId, $this->userId), 'application-' . $contextId . '.' . ApplicationArchiveLayout::EXTENSION, ApplicationArchiveLayout::MIME_TYPE);
+			['name' => $name, 'contents' => $contents] = $this->archiveService->exportFile($contextId, $this->userId);
+			return new DataDownloadResponse($contents, $name, ApplicationArchiveLayout::MIME_TYPE);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -123,7 +124,7 @@ class ManifestController extends AOCSController {
 	 * deleted and `breaks` lists the relation columns that would lose their target.
 	 *
 	 * @param int $contextId ID of the application
-	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @param bool $delete whether the import would delete what the manifest lacks
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
@@ -135,9 +136,9 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function preview(int $contextId, array $manifest, bool $delete = false): DataResponse {
+	public function preview(int $contextId, ?array $manifest = null, bool $delete = false): DataResponse {
 		try {
-			return new DataResponse($this->importService->preview($contextId, $manifest, $this->userId, $delete));
+			return new DataResponse($this->importService->preview($contextId, self::required($manifest), $this->userId, $delete));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -161,7 +162,7 @@ class ManifestController extends AOCSController {
 	 * not applied.
 	 *
 	 * @param int $contextId ID of the application
-	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @param bool $delete whether to delete what the manifest lacks
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
@@ -173,9 +174,9 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function import(int $contextId, array $manifest, bool $delete = false): DataResponse {
+	public function import(int $contextId, ?array $manifest = null, bool $delete = false): DataResponse {
 		try {
-			return new DataResponse($this->importService->import($contextId, $manifest, $this->userId, $delete));
+			return new DataResponse($this->importService->import($contextId, self::required($manifest), $this->userId, $delete));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -196,7 +197,7 @@ class ManifestController extends AOCSController {
 	 * whose target is not in the manifest. With `source=buildiq` the manifest is a buildiq
 	 * application package, mapped first; `dropped` then lists what Tables leaves out.
 	 *
-	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @param string $source `buildiq` for a buildiq application package, empty for a Tables manifest
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -204,7 +205,7 @@ class ManifestController extends AOCSController {
 	 * 400: The manifest does not match the manifest schema
 	 */
 	#[NoAdminRequired]
-	public function previewNew(array $manifest, string $source = ''): DataResponse {
+	public function previewNew(?array $manifest = null, string $source = ''): DataResponse {
 		try {
 			['manifest' => $manifest, 'dropped' => $dropped] = $this->fromSource($manifest, $source);
 			return new DataResponse($this->importService->previewNew($manifest) + $dropped);
@@ -223,7 +224,7 @@ class ManifestController extends AOCSController {
 	 * refuses an item of creates nothing. With `source=buildiq` the manifest is a buildiq
 	 * application package, mapped first; `dropped` then lists what Tables left out.
 	 *
-	 * @param array<string, mixed> $manifest the manifest to import
+	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
 	 * @param string $source `buildiq` for a buildiq application package, empty for a Tables manifest
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -232,7 +233,7 @@ class ManifestController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	public function importNew(array $manifest, string $source = ''): DataResponse {
+	public function importNew(?array $manifest = null, string $source = ''): DataResponse {
 		try {
 			['manifest' => $manifest, 'dropped' => $dropped] = $this->fromSource($manifest, $source);
 			return new DataResponse($this->importService->importNew($manifest, $this->userId) + $dropped);
@@ -244,11 +245,12 @@ class ManifestController extends AOCSController {
 	}
 
 	/**
-	 * @param array<string, mixed> $manifest
+	 * @param array<string, mixed>|null $manifest
 	 * @return array{manifest: array<string, mixed>, dropped: array{dropped?: list<array{path: string, reason: string}>}}
 	 * @throws BadRequestError for an unknown source
 	 */
-	private function fromSource(array $manifest, string $source): array {
+	private function fromSource(?array $manifest, string $source): array {
+		$manifest = self::required($manifest);
 		if ($source === '') {
 			return ['manifest' => $manifest, 'dropped' => []];
 		}
@@ -257,6 +259,18 @@ class ManifestController extends AOCSController {
 		}
 		$converted = $this->buildiqConverter->convert($manifest);
 		return ['manifest' => $converted['manifest'], 'dropped' => ['dropped' => $converted['dropped']]];
+	}
+
+	/**
+	 * @param array<string, mixed>|null $manifest
+	 * @return array<string, mixed>
+	 * @throws BadRequestError when the request carries no manifest
+	 */
+	private static function required(?array $manifest): array {
+		if ($manifest === null) {
+			throw new BadRequestError('The request has no manifest: send the manifest as the field manifest.');
+		}
+		return $manifest;
 	}
 
 	/**
@@ -286,6 +300,7 @@ class ManifestController extends AOCSController {
 				$this->uploadedArchivePath(),
 				$this->userId,
 				fn (array $manifest): array => $this->importService->import($contextId, $manifest, $this->userId, $delete),
+				fn (array $manifest): array => $this->importService->keptRows($contextId, $manifest, $this->userId),
 			));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);

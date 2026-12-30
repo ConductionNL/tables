@@ -231,11 +231,12 @@ class PublicRowOCSController extends AOCSController {
 	 *
 	 * @param string $token The share token
 	 * @param int $rowId The row identifier
-	 * @return DataResponse<Http::STATUS_OK, TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Row deleted
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by a user
 	 * 500: Internal error
 	 */
 	#[PublicPage]
@@ -262,6 +263,8 @@ class PublicRowOCSController extends AOCSController {
 
 			$row = $this->rowService->delete($rowId, $viewId, '', $tableId);
 			return new DataResponse($this->rowService->formatRowsForPublicShare([$row])[0]);
+		} catch (RowLockedError $e) {
+			return $this->handleRowLockedError($e);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (NotFoundError $e) {

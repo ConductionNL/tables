@@ -19,6 +19,7 @@
 		<p v-else-if="!element" class="data-widget__empty" data-cy="dataWidgetLoadFailed">
 			{{ t('tables', 'This table or view could not be loaded') }}
 		</p>
+		<RowWidget v-else-if="showsDetailRow" :settings="{ part: 'fields' }" />
 		<template v-else>
 			<CustomView v-if="isView"
 				:show-title="showTitle"
@@ -72,6 +73,7 @@ import { mapActions, mapState, storeToRefs } from 'pinia'
 import { emit } from '@nextcloud/event-bus'
 import { showError } from '@nextcloud/dialogs'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
+import RowWidget from './RowWidget.vue'
 import TableWrapper from '../../main/sections/TableWrapper.vue'
 import CustomView from '../../main/sections/View.vue'
 import { useTablesStore } from '../../../store/store.js'
@@ -90,6 +92,7 @@ export default {
 		NcPagination,
 		NcEmptyContent,
 		NcLoadingIcon,
+		RowWidget,
 		TableOff,
 		TableWrapper,
 		CustomView,
@@ -189,6 +192,11 @@ export default {
 				return this.element
 			}
 			return { ...this.element, viewSettings: { ...this.element.viewSettings, cardTitleSource: titleField } }
+		},
+		// On the detail page of its table the widget shows the fields of the page's row
+		showsDetailRow() {
+			const detailRow = this.gridDetailRow()
+			return !this.isView && !!detailRow && detailRow.tableId === this.targetId
 		},
 		rows() {
 			const detailRow = this.gridDetailRow()

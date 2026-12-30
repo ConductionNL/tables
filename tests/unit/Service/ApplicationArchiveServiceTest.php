@@ -201,7 +201,8 @@ class ApplicationArchiveServiceTest extends TestCase {
 
 	public function testAFailedImportRemovesTheFolderItWrote(): void {
 		$path = $this->zipOf([
-			'manifest.json' => json_encode(['formatVersion' => 1, 'application' => ['name' => 'Project office'], 'tables' => []]),
+			'manifest.json' => json_encode(['formatVersion' => 1, 'application' => ['name' => 'Project office'], 'tables' => [['slug' => 'docs', 'columns' => [['technicalName' => 'attachment', 'type' => 'file']]]]]),
+			'rows/docs.json' => json_encode([['uuid' => 'd-1', 'cells' => ['attachment' => 'files/41/plan.pdf']]]),
 			'files/41/plan.pdf' => '%PDF-1.7',
 		]);
 		$newFile = $this->createMock(File::class);
@@ -214,6 +215,20 @@ class ApplicationArchiveServiceTest extends TestCase {
 
 		$this->expectException(\RuntimeException::class);
 		$this->service()->import($path, 'bob', static fn (array $manifest): never => throw new \RuntimeException('import failed'));
+	}
+
+	public function testFilesOfKeptRowsOrOfNoRowAreNotWritten(): void {
+		$path = $this->zipOf([
+			'manifest.json' => json_encode(['formatVersion' => 1, 'application' => ['name' => 'Project office'], 'tables' => [['slug' => 'docs', 'columns' => [['technicalName' => 'attachment', 'type' => 'file']]]]]),
+			'rows/docs.json' => json_encode([['uuid' => 'd-1', 'cells' => ['attachment' => 'files/41/plan.pdf']]]),
+			'files/41/plan.pdf' => '%PDF-1.7',
+			'files/42/loose.txt' => 'loose',
+		]);
+		$this->userFolder->expects($this->never())->method('newFolder');
+
+		$imported = $this->service()->import($path, 'bob', static fn (array $manifest): array => $manifest['rows'], static fn (array $manifest): array => ['D-1']);
+
+		$this->assertSame(['docs' => [['uuid' => 'd-1', 'cells' => []]]], $imported);
 	}
 
 	public function testAnArchiveWithoutFilesWritesNoFolder(): void {

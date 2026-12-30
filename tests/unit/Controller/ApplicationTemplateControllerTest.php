@@ -51,6 +51,15 @@ class ApplicationTemplateControllerTest extends TestCase {
 		$this->assertSame(['contextId' => 12], $response->getData());
 	}
 
+	public function testCreateGivesTheNewApplicationTheNameThePersonChose(): void {
+		$this->templates->method('manifest')->willReturn(['formatVersion' => 1, 'application' => ['slug' => 'case-management', 'name' => 'Case management'], 'tables' => []]);
+		$this->importService->expects($this->once())->method('importNew')
+			->with($this->callback(static fn (array $manifest): bool => $manifest['application']['name'] === 'Complaints 2027'), 'alice')
+			->willReturn(['context' => 13]);
+
+		$this->assertSame(['context' => 13], $this->controller()->create('case-management', '  Complaints 2027 ')->getData());
+	}
+
 	public function testAnUnknownTemplateIsNotFoundAndImportsNothing(): void {
 		$this->templates->method('manifest')->willThrowException(new NotFoundError('There is no application template nope'));
 		$this->importService->expects($this->never())->method('importNew');

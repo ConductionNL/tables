@@ -44,6 +44,7 @@ class AggregateService {
 		private readonly ColumnService $columnService,
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly IUserManager $userManager,
+		private readonly RelationService $relationService,
 	) {
 	}
 
@@ -177,6 +178,13 @@ class AggregateService {
 			$labels = array_map(static fn (mixed $id): string => is_numeric($id) ? ($optionLabels[(int)$id] ?? (string)$id) : (is_scalar($id) ? (string)$id : ''), $ids);
 			return implode(', ', $labels);
 		}
+		if ($column->getType() === Column::TYPE_RELATION) {
+			// a relation cell holds the id of the row it points at; show that row's label
+			$targets = $this->relationService->getRelationData($column);
+			$ids = is_array($value) ? $value : [$value];
+			$labels = array_map(static fn (mixed $id): string => is_numeric($id) ? ($targets[(int)$id]['label'] ?? (string)$id) : (is_scalar($id) ? (string)$id : ''), $ids);
+			return implode(', ', $labels);
+		}
 		if ($column->getType() === Column::TYPE_USERGROUP && is_array($value)) {
 			$names = [];
 			foreach ($value as $entry) {
@@ -219,7 +227,7 @@ class AggregateService {
 	/**
 	 * @param RowListQuery $query filters and search as for the rows listing; its fields, sort and page are ignored
 	 * @param string|null $field technical name or column id, required for every aggregate but count
-	 * @return array{aggregate: string, field: ?string, value: int|float|null, rows: int}
+	 * @return array{aggregate: string, field: ?string, value: int|float|null, rows: int, format: ?array{prefix: string, suffix: string, decimals: ?int}}
 	 * @throws BadRequestError
 	 * @throws InternalError
 	 * @throws NotFoundError
@@ -232,7 +240,7 @@ class AggregateService {
 		$field = $field === null || trim($field) === '' ? null : trim($field);
 		if ($aggregate === self::COUNT) {
 			$found = $this->rowService->findPage($this->page($query, [], 1, 0), $tableId, $viewId, $userId);
-			return ['aggregate' => $aggregate, 'field' => $field, 'value' => $found['total'], 'rows' => $found['total']];
+			return ['aggregate' => $aggregate, 'field' => $field, 'value' => $found['total'], 'rows' => $found['total'], 'format' => null];
 		}
 		if ($field === null) {
 			throw new BadRequestError('The ' . $aggregate . ' aggregate needs a field.');
@@ -255,7 +263,49 @@ class AggregateService {
 			$offset += RowListQuery::MAX_LIMIT;
 		} while ($offset < $found['total']);
 
-		return ['aggregate' => $aggregate, 'field' => $field, 'value' => self::reduce($aggregate, $values), 'rows' => $found['total']];
+		return [
+			'aggregate' => $aggregate,
+			'field' => $field,
+			'value' => self::reduce($aggregate, $values),
+			'rows' => $found['total'],
+			'format' => $this->fieldFormat($field, $tableId, $viewId, $userId),
+		];
+	}
+
+	/**
+	 * The number format of the column a value is computed over, so the value reads as the column's cells do.
+	 *
+	 * @return ?array{prefix: string, suffix: string, decimals: ?int}
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 * @throws NotFoundError
+	 * @throws PermissionError
+	 */
+	private function fieldFormat(string $field, ?int $tableId, ?int $viewId, string $userId): ?array {
+		$columns = $viewId !== null ? $this->columnService->findAllByView($viewId, $userId) : $this->columnService->findAllByTable((int)$tableId, $userId);
+		$columnId = $this->rowQueryResolver->resolveField($field, $columns);
+		foreach ($columns as $column) {
+			if ($column->getId() === $columnId) {
+				return self::format($column);
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The prefix, suffix and decimals a number column shows its values with; null for any other column.
+	 *
+	 * @return ?array{prefix: string, suffix: string, decimals: ?int}
+	 */
+	public static function format(Column $column): ?array {
+		if ($column->getType() !== Column::TYPE_NUMBER) {
+			return null;
+		}
+		return [
+			'prefix' => (string)$column->getNumberPrefix(),
+			'suffix' => (string)$column->getNumberSuffix(),
+			'decimals' => $column->getNumberDecimals(),
+		];
 	}
 
 	/**
