@@ -461,6 +461,7 @@ class ManifestImportServiceTest extends TestCase {
 			}
 			$sleeve = new \OCA\Tables\Db\RowSleeve();
 			$sleeve->setId(50);
+			$sleeve->setTableId(100);
 			return $sleeve;
 		});
 		$inserted = [];
@@ -481,6 +482,54 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame([[100, 'alice', $second], [100, 'alice', $first]], $inserted);
 		$this->assertSame([61 => [['name' => 'Gemini', 'follows' => 62], 100], 62 => [['name' => 'Apollo', 'budget' => 12.5, 'follows' => 50], 100]], $updates);
 		$this->assertSame(['inserted' => 2, 'kept' => 1, 'unresolved' => [['table' => 'projects', 'row' => $second, 'column' => 'client', 'target' => $gone]]], $result['rows']);
+	}
+
+	public function testARowWhoseUuidIsInAnotherTableIsInsertedAsACopy(): void {
+		$incoming = $this->example;
+		$uuid = '01890a5d-ac96-774b-bcce-b302099a8001';
+		$incoming['rows'] = ['projects' => [['uuid' => $uuid, 'cells' => ['name' => 'Apollo']]]];
+		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(function (string $found) {
+			$sleeve = new \OCA\Tables\Db\RowSleeve();
+			$sleeve->setId(50);
+			$sleeve->setTableId(900);
+			return $sleeve;
+		});
+		$this->rowSleeveMapper->expects($this->once())->method('insertImported')->with($this->callback(static fn (\OCA\Tables\Db\RowSleeve $sleeve): bool => $sleeve->getTableId() === 100), $uuid)->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
+			$sleeve->setId(61);
+			return $sleeve;
+		});
+		$this->rowService->expects($this->once())->method('updateSet')->with(61, null, $this->anything(), 'alice', 100)->willReturn(new \OCA\Tables\Db\Row2());
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['inserted' => 1, 'kept' => 0, 'unresolved' => []], $result['rows']);
+	}
+
+	public function testRowCellsAreWrittenUnderTheNameEachColumnHasInTheRowsApi(): void {
+		$manifestService = $this->createMock(ManifestService::class);
+		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
+		$manifestService->method('exportWithIds')->willReturn(['manifest' => $this->example, 'ids' => self::IDS + ['names' => ['projects' => ['name' => 'column_1000', 'client' => 'client', 'budget' => 'column_1002']]]]);
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService);
+		$incoming = $this->example;
+		$incoming['rows'] = ['projects' => [['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'Apollo', 'budget' => 12.5]]]];
+		$this->rowSleeveMapper->method('findByUuid')->willThrowException(new \OCP\AppFramework\Db\DoesNotExistException('none'));
+		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
+			$sleeve->setId(61);
+			return $sleeve;
+		});
+		$this->rowService->expects($this->once())->method('updateSet')->with(61, null, $this->callback(static fn (\OCA\Tables\Model\RowObjectInput $input): bool => $input->values === ['column_1000' => 'Apollo', 'column_1002' => 12.5]), 'alice', 100)->willReturn(new \OCA\Tables\Db\Row2());
+
+		$service->import(1, $incoming, 'alice');
+	}
+
+	public function testARowUuidThatIsNotAUuidV7IsABadRequest(): void {
+		$incoming = $this->example;
+		$incoming['rows'] = ['projects' => [['uuid' => 'not-a-uuid', 'cells' => []]]];
+		$this->rowSleeveMapper->expects($this->never())->method('insertImported');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('/rows/projects/0/uuid: does not match');
+		$this->service->import(1, $incoming, 'alice');
 	}
 
 	public function testAReaderCannotImportRows(): void {

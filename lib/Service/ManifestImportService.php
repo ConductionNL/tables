@@ -219,7 +219,7 @@ class ManifestImportService {
 			if ($deferred !== []) {
 				$this->importDeferredViewRelations($manifest['tables'], $planBySlug, $deferred, $ids['columns'], $tableIds, $columnIds, $viewIds, $userId);
 			}
-			$rowsImported = $this->importRows($manifest['rows'] ?? [], $manifest['tables'], $tableIds, $userId);
+			$rowsImported = $this->importRows($manifest['rows'] ?? [], $manifest['tables'], $tableIds, self::rowNames($ids['names'] ?? []), $userId);
 			$nodeRelIdOf = $this->nodeRelIdResolver($contextId, $manifest['nodes'], $tableIds, $viewIds, $userId);
 			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf);
 			$menuSkipped = $this->importMenu($contextId, $manifest['menu'], $plan['menu'], $delete ? [] : $currentMenu, $pageIds, $nodeRelIdOf, $userId, $delete);
@@ -355,10 +355,12 @@ class ManifestImportService {
 	}
 
 	/**
-	 * Inserts the manifest's rows that are missing by uuid and leaves rows with a known
-	 * uuid alone. A row's uuid cannot change once stored, so each missing row is inserted
-	 * with the manifest's uuid, after checking that the user may create rows in its table,
-	 * and its cells are then written through the rows service, which validates them.
+	 * Inserts the manifest's rows that its table does not hold yet and leaves the rows it
+	 * holds alone, matched by uuid. A row's uuid cannot change once stored, so a missing
+	 * row is inserted with the manifest's uuid, or with a new one when a row of another
+	 * table has it, as when an application is copied on the same instance. The user must
+	 * be allowed to create rows in the table. The cells are then written through the rows
+	 * service, which validates them, under the name each column has in the rows API.
 	 * Relation cells name their target row by uuid, so every row is inserted before any
 	 * cells are written. A target that is neither in the manifest nor on the instance is
 	 * left empty and reported.
@@ -366,11 +368,12 @@ class ManifestImportService {
 	 * @param array<string, list<array{uuid: string, cells: array<string, mixed>}>> $rows the manifest's rows by table slug
 	 * @param list<array<string, mixed>> $tables the manifest's tables
 	 * @param array<string, int> $tableIds
+	 * @param array<string, array<string, string>> $names the name of each column in the rows API by table slug and technical name, where it differs
 	 * @return ?array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>} null when the manifest has no rows
 	 * @throws BadRequestError when the manifest has rows for a table it does not carry
 	 * @throws Exception
 	 */
-	private function importRows(array $rows, array $tables, array $tableIds, string $userId): ?array {
+	private function importRows(array $rows, array $tables, array $tableIds, array $names, string $userId): ?array {
 		if ($rows === []) {
 			return null;
 		}
@@ -390,9 +393,9 @@ class ManifestImportService {
 				throw new PermissionError('User may not create rows in ' . $slug);
 			}
 			foreach ($tableRows as $row) {
-				$existing = $this->rowIdByUuid($row['uuid']);
-				if ($existing !== null) {
-					$idOf[$row['uuid']] = $existing;
+				$existing = $this->rowByUuid($row['uuid']);
+				if ($existing !== null && $existing->getTableId() === $tableIds[$slug]) {
+					$idOf[$row['uuid']] = $existing->getId();
 					$kept++;
 					continue;
 				}
@@ -411,8 +414,9 @@ class ManifestImportService {
 		foreach ($inserted as [$slug, $row, $id]) {
 			$values = [];
 			foreach ((array)$row['cells'] as $column => $value) {
+				$name = $names[$slug][$column] ?? $column;
 				if (!in_array($column, $relationColumns[$slug], true)) {
-					$values[$column] = $value;
+					$values[$name] = $value;
 					continue;
 				}
 				$targetId = $idOf[(string)$value] ?? $this->rowIdByUuid((string)$value);
@@ -420,7 +424,7 @@ class ManifestImportService {
 					$unresolved[] = ['table' => $slug, 'row' => $row['uuid'], 'column' => (string)$column, 'target' => (string)$value];
 					continue;
 				}
-				$values[$column] = $targetId;
+				$values[$name] = $targetId;
 			}
 			if ($values !== []) {
 				$this->rowService->updateSet($id, null, new RowObjectInput($values), $userId, $tableIds[$slug]);
@@ -430,11 +434,34 @@ class ManifestImportService {
 	}
 
 	private function rowIdByUuid(string $uuid): ?int {
+		return $this->rowByUuid($uuid)?->getId();
+	}
+
+	private function rowByUuid(string $uuid): ?RowSleeve {
 		try {
-			return $this->rowSleeveMapper->findByUuid(strtolower($uuid))->getId();
+			return $this->rowSleeveMapper->findByUuid(strtolower($uuid));
 		} catch (DoesNotExistException) {
 			return null;
 		}
+	}
+
+	/**
+	 * The name of each column in the rows API by table slug and technical name, for the
+	 * columns whose name there differs from the manifest's.
+	 *
+	 * @param array<string, array<string, string>> $names the names of the application's columns
+	 * @return array<string, array<string, string>>
+	 */
+	private static function rowNames(array $names): array {
+		$differing = [];
+		foreach ($names as $slug => $byName) {
+			foreach ($byName as $technicalName => $name) {
+				if ($technicalName !== $name) {
+					$differing[$slug][$technicalName] = $name;
+				}
+			}
+		}
+		return $differing;
 	}
 
 	/**
@@ -642,7 +669,7 @@ class ManifestImportService {
 
 	/**
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, breaks?: list<array{table: string, column: string, target: string}>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>, pages: array<string, int>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
+	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, breaks?: list<array{table: string, column: string, target: string}>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, names?: array<string, array<string, string>>, views: array<string, array<string, int>>, pages: array<string, int>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
 	 */
 	private function plan(int $contextId, array $manifest, string $userId, bool $delete = false): array {
 		$manifest = $this->validated($manifest);

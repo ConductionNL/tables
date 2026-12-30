@@ -90,7 +90,7 @@ class ManifestService {
 	 * by slug, for an import.
 	 *
 	 * @param list<string> $rowsOf slugs of the application's tables whose rows are included
-	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, views: array<string, array<string, int>>, pages: array<string, int>}}
+	 * @return array{manifest: array<string, mixed>, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, names: array<string, array<string, string>>, views: array<string, array<string, int>>, pages: array<string, int>}}
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError when the export does not validate against the manifest schema
 	 * @throws DoesNotExistException
@@ -118,9 +118,15 @@ class ManifestService {
 			$columnsByTable[$tableId] = $columns;
 		}
 
-		$ids = ['tables' => array_flip($tableSlugs), 'columns' => [], 'views' => [], 'pages' => []];
+		$ids = ['tables' => array_flip($tableSlugs), 'columns' => [], 'names' => [], 'views' => [], 'pages' => []];
 		foreach ($columnRefs as $columnId => $ref) {
 			$ids['columns'][$ref['table']][$ref['column']] = $columnId;
+		}
+		foreach ($columnsByTable as $columns) {
+			foreach ($columns as $column) {
+				$ref = $columnRefs[$column->getId()];
+				$ids['names'][$ref['table']][$ref['column']] = $column->objectShapeName();
+			}
 		}
 
 		$manifestTables = [];

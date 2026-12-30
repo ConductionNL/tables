@@ -137,6 +137,12 @@ class ManifestServiceTest extends TestCase {
 		$this->service = new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $this->permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper);
 	}
 
+	public function testTheIdsNameEachColumnAsTheRowsApiDoes(): void {
+		$ids = $this->service->exportWithIds(1, self::OWNER)['ids'];
+
+		$this->assertSame(['name' => 'name', 'client' => 'column_1001', 'budget' => 'budget'], $ids['names']['projects']);
+	}
+
 	public function testWithoutRowsTheManifestHasNone(): void {
 		$this->rowService->expects($this->never())->method('findAllByTable');
 
