@@ -262,19 +262,24 @@ export default {
 			}
 			const failure = t('tables', 'Could not add the relation')
 			if (this.direction === 'out') {
-				await this.write(this.rowId, item.row.id, failure)
+				await this.write(this.rowId, { add: item.row.id }, failure)
 			} else {
-				await this.write(item.row.id, this.rowId, failure)
+				await this.write(item.row.id, { add: this.rowId }, failure)
 			}
 			this.choice = null
 		},
 		async remove(row) {
-			await this.write(this.direction === 'out' ? this.rowId : row.id, null, t('tables', 'Could not remove the relation'))
+			const failure = t('tables', 'Could not remove the relation')
+			if (this.direction === 'out') {
+				await this.write(this.rowId, { remove: row.id }, failure)
+			} else {
+				await this.write(row.id, { remove: this.rowId }, failure)
+			}
 		},
-		async write(rowId, targetRowId, failure) {
+		async write(rowId, change, failure) {
 			this.writing = true
 			try {
-				await writeRelation(this.editedColumn, rowId, targetRowId)
+				await writeRelation(this.editedColumn, rowId, change)
 				await (this.direction === 'out' ? this.loadOutgoing() : this.load(this.page))
 			} catch (e) {
 				if (e?.response?.status === 403) {
