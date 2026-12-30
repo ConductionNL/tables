@@ -72,7 +72,7 @@ test.describe('Server-side paging in the table view', () => {
 		expect(pageRequested).toBe(false)
 
 		const searched = page.waitForResponse(r => /\/rows\?/.test(r.url()) && r.url().includes('search=Paged+row+1'))
-		await page.getByLabel('Search', { exact: true }).first().fill('Paged row 1')
+		await page.getByRole('textbox', { name: 'Search in paged table' }).fill('Paged row 1')
 		expect((await searched).ok()).toBe(true)
 		await expect(rows).toHaveCount(10)
 	})
