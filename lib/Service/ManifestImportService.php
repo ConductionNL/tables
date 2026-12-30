@@ -142,7 +142,7 @@ class ManifestImportService {
 			throw new BadRequestError('Relation targets are missing: ' . implode(', ', array_column($plan['relations'], 'target')));
 		}
 		$application = $manifest['application'];
-		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, AppInfo::OWNER_TYPE_USER, self::storableSlug($application['slug'] ?? null));
+		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, AppInfo::OWNER_TYPE_USER, $this->contextService->importableApplicationSlug($application['slug'] ?? null));
 		try {
 			return ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
 		} catch (\Throwable $e) {

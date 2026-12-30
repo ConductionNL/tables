@@ -457,7 +457,8 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming['dependencies'] = [];
 		$context = new \OCA\Tables\Db\Application();
 		$context->setId(9);
-		$this->contextService->expects($this->once())->method('create')->with('Projects CRM', 'folder', 'Tracks projects and clients', [], 'alice', AppInfo::OWNER_TYPE_USER)->willReturn($context);
+		$this->contextService->method('importableApplicationSlug')->with('projects_crm')->willReturn('projects_crm_2');
+		$this->contextService->expects($this->once())->method('create')->with('Projects CRM', 'folder', 'Tracks projects and clients', [], 'alice', AppInfo::OWNER_TYPE_USER, 'projects_crm_2')->willReturn($context);
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->with(9, 'alice')->willThrowException(new \RuntimeException('boom'));
