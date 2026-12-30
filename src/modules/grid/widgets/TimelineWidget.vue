@@ -449,7 +449,12 @@ export default {
 		}
 
 		&__track {
+			flex-basis: 100%;
 			min-height: 1.25em;
+		}
+
+		&__week:nth-child(even) {
+			display: none;
 		}
 	}
 }

@@ -14,3 +14,13 @@ Taken on a Nextcloud 35 sandbox on Wednesday 30 December 2026 with the "Visits" 
 - `week-strip-360.png`: 360 px wide. The days wrap two to a row and the widget scrolls inside its box, like the stages widget.
 
 A save of the widget without a date column is refused with 400 "Widget setting weekStrip.dateColumn is required."
+
+# Timeline widget screenshots
+
+Taken on a Nextcloud 35 sandbox on Wednesday 30 December 2026 with the "Projects" table: a text column "Project" and two date-only columns "Start" and "End", and six rows. "Training new staff" has no end date. The page "Planning" of the application "Permits desk" holds one timeline widget on that table, with the start column on "Start", the end column on "End" and the title column on "Project".
+
+- `timeline-1280.png`: 1280 px wide. Six weeks from Monday 21 December, one week back and five ahead. Each row is a bar from its start to its end, sorted by start. The line marks today. "Year-end report" ended before today and is grey. "Permit portal redesign" started before the range, so its bar has a square left end; "Budget 2027 review" runs past it, so its bar has a square right end. "Training new staff" has no end and fills its start day only.
+- `timeline-1280-later.png`: the same page after "Later": the next six weeks, where only "Budget 2027 review" still runs.
+- `timeline-360.png`: 360 px wide, scrolled inside the widget. The title and dates of each row sit above its bar, and every second week label is left out so the scale stays readable.
+
+A save of the widget without a start column is refused with 400 "Widget setting timeline.startColumn is required."
