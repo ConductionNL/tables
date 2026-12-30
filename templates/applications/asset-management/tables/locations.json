@@ -21,6 +21,32 @@
             "mandatory": false,
             "description": "",
             "settings": {}
+        },
+        {
+            "technicalName": "latitude",
+            "title": "Latitude",
+            "type": "number",
+            "subtype": "",
+            "mandatory": false,
+            "description": "In decimal degrees, for the map.",
+            "settings": {
+                "numberDecimals": 6,
+                "numberMin": -90,
+                "numberMax": 90
+            }
+        },
+        {
+            "technicalName": "longitude",
+            "title": "Longitude",
+            "type": "number",
+            "subtype": "",
+            "mandatory": false,
+            "description": "In decimal degrees, for the map.",
+            "settings": {
+                "numberDecimals": 6,
+                "numberMin": -180,
+                "numberMax": 180
+            }
         }
     ],
     "views": []

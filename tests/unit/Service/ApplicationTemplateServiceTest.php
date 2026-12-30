@@ -90,6 +90,27 @@ class ApplicationTemplateServiceTest extends TestCase {
 		}
 	}
 
+	public function testTheAssetExampleShipsLocationsWithCoordinatesAndAMap(): void {
+		$manifest = (new ApplicationTemplateService())->manifest('asset-management');
+		$locations = array_values(array_filter($manifest['tables'], static fn (array $table): bool => $table['slug'] === 'locations'))[0];
+		$geo = array_values(array_filter($locations['columns'], static fn (array $column): bool => in_array($column['technicalName'], ['latitude', 'longitude'], true)));
+
+		$this->assertSame(['number', 'number'], array_column($geo, 'type'));
+		$this->assertGreaterThanOrEqual(2, count($manifest['rows']['locations']));
+		foreach ($manifest['rows']['locations'] as $row) {
+			$this->assertGreaterThanOrEqual(-90, $row['cells']['latitude']);
+			$this->assertLessThanOrEqual(90, $row['cells']['latitude']);
+			$this->assertGreaterThanOrEqual(-180, $row['cells']['longitude']);
+			$this->assertLessThanOrEqual(180, $row['cells']['longitude']);
+		}
+
+		$maps = array_values(array_filter($manifest['pages'][0]['widgets'], static fn (array $widget): bool => $widget['type'] === 'map'));
+		$this->assertCount(1, $maps);
+		$this->assertSame(['table' => 'locations'], $maps[0]['source']);
+		$this->assertSame('latitude', $maps[0]['settings']['latitudeField']);
+		$this->assertSame('longitude', $maps[0]['settings']['longitudeField']);
+	}
+
 	public function testEveryCreateGivesTheRowsNewUuidsAndCellsFollowThem(): void {
 		$this->temporary = sys_get_temp_dir() . '/tables-templates-' . bin2hex(random_bytes(4));
 		mkdir($this->temporary . '/linked/tables', 0777, true);
