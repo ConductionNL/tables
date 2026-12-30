@@ -19,6 +19,7 @@
 		<p v-else-if="!element" class="data-widget__empty" data-cy="dataWidgetLoadFailed">
 			{{ t('tables', 'This table or view could not be loaded') }}
 		</p>
+		<RowWidget v-else-if="showsDetailRow" :settings="{ part: 'fields' }" />
 		<template v-else>
 			<CustomView v-if="isView"
 				:show-title="showTitle"
@@ -59,6 +60,7 @@ import { mapActions, mapState, storeToRefs } from 'pinia'
 import { emit } from '@nextcloud/event-bus'
 import { showError } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
+import RowWidget from './RowWidget.vue'
 import TableWrapper from '../../main/sections/TableWrapper.vue'
 import CustomView from '../../main/sections/View.vue'
 import { useTablesStore } from '../../../store/store.js'
@@ -75,6 +77,7 @@ export default {
 	components: {
 		NcEmptyContent,
 		NcLoadingIcon,
+		RowWidget,
 		TableOff,
 		TableWrapper,
 		CustomView,
@@ -145,6 +148,11 @@ export default {
 		},
 		columns() {
 			return this.getColumns(this.isView, this.targetId) ?? []
+		},
+		// On the detail page of its table the widget shows the fields of the page's row
+		showsDetailRow() {
+			const detailRow = this.gridDetailRow()
+			return !this.isView && !!detailRow && detailRow.tableId === this.targetId
 		},
 		rows() {
 			const rows = this.getRows(this.isView, this.targetId) ?? []
