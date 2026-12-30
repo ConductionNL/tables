@@ -47,8 +47,6 @@
 .tx
 AGENTS.md
 CLAUDE.md
-phpunit.integration.xml
-phpunit.xml
 psalm.xml
 stylelint.config.cjs
 stylelint.config.js

@@ -8,7 +8,7 @@
 			<NcSelect
 				v-model="selectedColumn"
 				class="select-field"
-				:options="columns"
+				:options="filterableColumns"
 				label="title"
 				:aria-label-combobox="t('tables', 'Column')"
 				:placeholder="t('tables', 'Column')"
@@ -78,6 +78,7 @@ import { FilterIds } from '../../../../../shared/components/ncTable/mixins/filte
 import { useTagsStore } from '../../../../../store/tags.js'
 import TagColumn from '../../../../../shared/components/ncTable/mixins/columnsTypes/tag.js'
 import { useDataStore } from '../../../../../store/data.js'
+import { filterableColumns } from '../../../../../shared/utils/columnUtils.js'
 
 export default {
 
@@ -113,6 +114,9 @@ export default {
 	},
 
 	computed: {
+		filterableColumns() {
+			return filterableColumns(this.columns)
+		},
 		mutableFilterEntry: {
 			get() {
 				return this.filterEntry

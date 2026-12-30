@@ -75,6 +75,7 @@ import ColumnFormComponent from '../main/partials/ColumnFormComponent.vue'
 import rowHelper from '../../shared/components/ncTable/mixins/rowHelper.js'
 import { useDataStore } from '../../store/data.js'
 import { NODE_TYPE_TABLE } from '../../shared/constants.ts'
+import { missingColumnDefaults } from '../../shared/utils/columnDefaults.js'
 
 export default {
 	name: 'FormPage',
@@ -208,7 +209,9 @@ export default {
 					this.submitted = true
 					return
 				}
-				const response = await axios.post(generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows', { tableId: this.tableId }), { data: this.row })
+				// Columns the form does not ask for get their defaults, as in the row dialog
+				const data = { ...missingColumnDefaults(this.columns, this.row), ...this.row }
+				const response = await axios.post(generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows', { tableId: this.tableId }), { data })
 				created = response.data.ocs.data
 			} catch (e) {
 				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'The form could not be submitted'))

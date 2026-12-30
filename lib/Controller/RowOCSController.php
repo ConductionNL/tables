@@ -10,6 +10,7 @@ namespace OCA\Tables\Controller;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\RowLock;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -166,7 +167,8 @@ class RowOCSController extends AOCSController {
 	 * Filters, search and sort apply to the columns the table or view shows and to the meta
 	 * fields, which every row carries; on a view they narrow its own filter, never widen it.
 	 * Filter values and the search term are compared as given, placeholders such as @me only
-	 * work in the view's own filter.
+	 * work in the view's own filter. Each row says who holds its edit lock: lock in the cells
+	 * shape, lockedBy and lockedUntil in @self in the object shape.
 	 *
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to list the rows of a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
@@ -217,10 +219,20 @@ class RowOCSController extends AOCSController {
 
 			$found = $this->rowService->findPage($query, $tableId, $viewId, $this->userId);
 			$targets = $this->rowRelationExtender->findTargets($found['rows'], $found['extendColumnIds'], $this->userId);
+			$rowIds = array_values(array_map(static fn (Row2 $row): int => (int)$row->getId(), $found['rows']));
+			$locks = $this->rowLockService->findActiveForRows($rowIds);
+			$results = [];
+			if ($rowShape === RowShape::Object) {
+				foreach ($this->rowObjects($found['rows'], $targets) as $index => $row) {
+					$results[] = $this->withLockInObject($row, $locks[$rowIds[$index]] ?? null);
+				}
+			} else {
+				foreach ($this->rowsInCells($found['rows'], $targets) as $index => $row) {
+					$results[] = $row + ['lock' => ($locks[$rowIds[$index]] ?? null)?->jsonSerialize()];
+				}
+			}
 			$response = new DataResponse([
-				'results' => $rowShape === RowShape::Object
-					? $this->rowObjects($found['rows'], $targets)
-					: $this->rowsInCells($found['rows'], $targets),
+				'results' => $results,
 				'total' => $found['total'],
 				'limit' => $query->limit,
 				'page' => $query->getPage(),
@@ -336,12 +348,11 @@ class RowOCSController extends AOCSController {
 			$extendColumnIds = $this->rowQueryResolver->resolveExtension($extension, array_values($row->getColumnsByAlias()));
 			$targets = $this->rowRelationExtender->findTargets([$row], $extendColumnIds, $this->userId);
 			$shaped = $this->shapeRow($row, $rowShape, $targets);
-			$lock = $this->rowLockService->findActive($rowId)?->jsonSerialize();
+			$lock = $this->rowLockService->findActive($rowId);
 			if ($rowShape === RowShape::Object) {
-				$shaped['@self']['lockedBy'] = $lock['userId'] ?? null;
-				$shaped['@self']['lockedUntil'] = $lock['expiresAt'] ?? null;
+				$shaped = $this->withLockInObject($shaped, $lock);
 			} else {
-				$shaped['lock'] = $lock;
+				$shaped['lock'] = $lock?->jsonSerialize();
 			}
 			$response = new DataResponse($shaped);
 			return $rowShape === RowShape::Object ? $this->inResponseFormat($response, $this->rowObjectXmlShaper->shapeRow(...)) : $response;
@@ -467,7 +478,8 @@ class RowOCSController extends AOCSController {
 	 * The lock is advisory: other users still read the row, but their saves are refused with 423
 	 * until the lock expires or is released. Taking a lock the user already holds renews it.
 	 *
-	 * @param int $nodeId The identifier of the table
+	 * @param 'tables'|'views' $nodeCollection Indicates whether the row is reached through a table or a view
+	 * @param int $nodeId The identifier of the table or view
 	 * @param int $rowId The identifier of the row
 	 * @param int|null $seconds How long the lock holds, defaults to 300, capped at the admin maximum (app config row_lock_max_seconds, 3600 by default)
 	 * @return DataResponse<Http::STATUS_OK, TablesRowLock, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
@@ -480,17 +492,18 @@ class RowOCSController extends AOCSController {
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_UPDATE, type: Application::NODE_TYPE_TABLE)]
+	#[RequirePermission(permission: Application::PERMISSION_UPDATE, typeParam: 'nodeCollection')]
 	#[UserRateLimit(limit: 60, period: 60)]
-	#[ApiRoute(verb: 'POST', url: '/api/2/tables/{nodeId}/rows/{rowId}/lock', requirements: ['nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
-	public function lockRow(int $nodeId, int $rowId, ?int $seconds = null): DataResponse {
-		return $this->lockResponse(fn () => new DataResponse($this->rowLockService->take($nodeId, $rowId, $this->userId, $seconds)->jsonSerialize()));
+	#[ApiRoute(verb: 'POST', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/lock', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
+	public function lockRow(string $nodeCollection, int $nodeId, int $rowId, ?int $seconds = null): DataResponse {
+		return $this->lockResponse(fn () => new DataResponse($this->rowLockService->take($nodeId, $rowId, $this->userId, $seconds, $this->lockNodeType($nodeCollection))->jsonSerialize()));
 	}
 
 	/**
 	 * [api v2] Extend the edit lock of a row held by the user
 	 *
-	 * @param int $nodeId The identifier of the table
+	 * @param 'tables'|'views' $nodeCollection Indicates whether the row is reached through a table or a view
+	 * @param int $nodeId The identifier of the table or view
 	 * @param int $rowId The identifier of the row
 	 * @param int|null $seconds How long the lock holds from now, defaults to 300, capped at the admin maximum
 	 * @return DataResponse<Http::STATUS_OK, TablesRowLock, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
@@ -503,11 +516,11 @@ class RowOCSController extends AOCSController {
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_UPDATE, type: Application::NODE_TYPE_TABLE)]
+	#[RequirePermission(permission: Application::PERMISSION_UPDATE, typeParam: 'nodeCollection')]
 	#[UserRateLimit(limit: 60, period: 60)]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/tables/{nodeId}/rows/{rowId}/lock', requirements: ['nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
-	public function extendRowLock(int $nodeId, int $rowId, ?int $seconds = null): DataResponse {
-		return $this->lockResponse(fn () => new DataResponse($this->rowLockService->extend($nodeId, $rowId, $this->userId, $seconds)->jsonSerialize()));
+	#[ApiRoute(verb: 'PUT', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/lock', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
+	public function extendRowLock(string $nodeCollection, int $nodeId, int $rowId, ?int $seconds = null): DataResponse {
+		return $this->lockResponse(fn () => new DataResponse($this->rowLockService->extend($nodeId, $rowId, $this->userId, $seconds, $this->lockNodeType($nodeCollection))->jsonSerialize()));
 	}
 
 	/**
@@ -516,7 +529,8 @@ class RowOCSController extends AOCSController {
 	 * The holder and the managers of the table may release a lock. Releasing a row that is not
 	 * locked succeeds.
 	 *
-	 * @param int $nodeId The identifier of the table
+	 * @param 'tables'|'views' $nodeCollection Indicates whether the row is reached through a table or a view
+	 * @param int $nodeId The identifier of the table or view
 	 * @param int $rowId The identifier of the row
 	 * @return DataResponse<Http::STATUS_OK, array{lock: null}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
@@ -528,12 +542,12 @@ class RowOCSController extends AOCSController {
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_UPDATE, type: Application::NODE_TYPE_TABLE)]
+	#[RequirePermission(permission: Application::PERMISSION_UPDATE, typeParam: 'nodeCollection')]
 	#[UserRateLimit(limit: 60, period: 60)]
-	#[ApiRoute(verb: 'DELETE', url: '/api/2/tables/{nodeId}/rows/{rowId}/lock', requirements: ['nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
-	public function unlockRow(int $nodeId, int $rowId): DataResponse {
-		return $this->lockResponse(function () use ($nodeId, $rowId): DataResponse {
-			$this->rowLockService->release($nodeId, $rowId, $this->userId);
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/lock', requirements: ['nodeCollection' => '(tables|views)', 'nodeId' => '(\d+)', 'rowId' => '(\d+)'])]
+	public function unlockRow(string $nodeCollection, int $nodeId, int $rowId): DataResponse {
+		return $this->lockResponse(function () use ($nodeCollection, $nodeId, $rowId): DataResponse {
+			$this->rowLockService->release($nodeId, $rowId, $this->userId, $this->lockNodeType($nodeCollection));
 			return new DataResponse(['lock' => null]);
 		});
 	}
@@ -544,11 +558,12 @@ class RowOCSController extends AOCSController {
 	 * @param 'tables'|'views' $nodeCollection Indicates whether to delete a row on a table or view
 	 * @param int $nodeId The identifier of the targeted table or view
 	 * @param int $rowId The identifier of the row to delete
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Row deleted
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
 	 * 500: Internal error
 	 */
 	#[NoAdminRequired]
@@ -572,6 +587,8 @@ class RowOCSController extends AOCSController {
 				return new DataResponse($this->federationService->deleteRow($view, $rowId) + ['uuid' => null]);
 			}
 			return new DataResponse($this->rowService->delete($rowId, $viewId, $this->userId, $tableId)->jsonSerialize());
+		} catch (RowLockedError $e) {
+			return $this->handleRowLockedError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (PermissionError $e) {
@@ -598,6 +615,26 @@ class RowOCSController extends AOCSController {
 			return $this->rowsInCells([$row], $targets)[0];
 		}
 		return $this->rowRelationExtender->extendObjects([$this->rowObjectSerializer->serialize($row)], [$row], $targets)[0];
+	}
+
+	/**
+	 * @return 'table'|'view'
+	 */
+	private function lockNodeType(string $nodeCollection): string {
+		return $nodeCollection === 'views' ? 'view' : 'table';
+	}
+
+	/**
+	 * A row in the object shape with the holder and end of its lock in @self.
+	 *
+	 * @param TablesRowObject $row
+	 * @return TablesRowObject
+	 */
+	private function withLockInObject(array $row, ?RowLock $lock): array {
+		$serialized = $lock?->jsonSerialize();
+		$row['@self']['lockedBy'] = $serialized['userId'] ?? null;
+		$row['@self']['lockedUntil'] = $serialized['expiresAt'] ?? null;
+		return $row;
 	}
 
 	/**

@@ -7912,6 +7912,28 @@
                             }
                         }
                     },
+                    "423": {
+                        "description": "The row is locked by another user, who is named in lock",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message",
+                                        "lock"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "lock": {
+                                            "$ref": "#/components/schemas/RowLock"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "Current user is not logged in",
                         "content": {
@@ -8015,6 +8037,28 @@
                                     "properties": {
                                         "message": {
                                             "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "423": {
+                        "description": "The row is locked by another user, who is named in lock",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message",
+                                        "lock"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "lock": {
+                                            "$ref": "#/components/schemas/RowLock"
                                         }
                                     }
                                 }
@@ -8136,6 +8180,28 @@
                                     "properties": {
                                         "message": {
                                             "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "423": {
+                        "description": "The row is locked by another user, who is named in lock",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message",
+                                        "lock"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "lock": {
+                                            "$ref": "#/components/schemas/RowLock"
                                         }
                                     }
                                 }
@@ -9898,7 +9964,6 @@
                                 "type": "object",
                                 "required": [
                                     "title",
-                                    "emoji",
                                     "description",
                                     "columns",
                                     "views"
@@ -9910,7 +9975,8 @@
                                     },
                                     "emoji": {
                                         "type": "string",
-                                        "description": "emoji"
+                                        "nullable": true,
+                                        "description": "emoji, null for none as a scheme export gives it"
                                     },
                                     "description": {
                                         "type": "string",
@@ -10693,7 +10759,6 @@
                                 "type": "object",
                                 "required": [
                                     "title",
-                                    "emoji",
                                     "description",
                                     "columns",
                                     "views"
@@ -10705,7 +10770,8 @@
                                     },
                                     "emoji": {
                                         "type": "string",
-                                        "description": "Emoji of the table"
+                                        "nullable": true,
+                                        "description": "Emoji of the table, null for none as a scheme export gives it"
                                     },
                                     "description": {
                                         "type": "string",
@@ -44571,6 +44637,48 @@
                                 }
                             }
                         }
+                    },
+                    "423": {
+                        "description": "The row is locked by a user",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message",
+                                                        "lock"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        },
+                                                        "lock": {
+                                                            "$ref": "#/components/schemas/RowLock"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -44895,7 +45003,7 @@
             "get": {
                 "operationId": "rowocs-get-rows",
                 "summary": "[api v2] List the rows of a table or a view",
-                "description": "Filters, search and sort apply to the columns the table or view shows and to the meta fields, which every row carries; on a view they narrow its own filter, never widen it. Filter values and the search term are compared as given, placeholders such as @me only work in the view's own filter.",
+                "description": "Filters, search and sort apply to the columns the table or view shows and to the meta fields, which every row carries; on a view they narrow its own filter, never widen it. Filter values and the search term are compared as given, placeholders such as @me only work in the view's own filter. Each row says who holds its edit lock: lock in the cells shape, lockedBy and lockedUntil in @self in the object shape.",
                 "tags": [
                     "rowocs"
                 ],
@@ -46604,6 +46712,48 @@
                             }
                         }
                     },
+                    "423": {
+                        "description": "The row is locked by another user, who is named in lock",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message",
+                                                        "lock"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        },
+                                                        "lock": {
+                                                            "$ref": "#/components/schemas/RowLock"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "Current user is not logged in",
                         "content": {
@@ -46930,7 +47080,7 @@
                 }
             }
         },
-        "/ocs/v2.php/apps/tables/api/2/tables/{nodeId}/rows/{rowId}/lock": {
+        "/ocs/v2.php/apps/tables/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/lock": {
             "post": {
                 "operationId": "rowocs-lock-row",
                 "summary": "[api v2] Take the edit lock of a row",
@@ -46967,9 +47117,23 @@
                 },
                 "parameters": [
                     {
+                        "name": "nodeCollection",
+                        "in": "path",
+                        "description": "Indicates whether the row is reached through a table or a view",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "tables",
+                                "views"
+                            ],
+                            "pattern": "^(tables|views)$"
+                        }
+                    },
+                    {
                         "name": "nodeId",
                         "in": "path",
-                        "description": "The identifier of the table",
+                        "description": "The identifier of the table or view",
                         "required": true,
                         "schema": {
                             "type": "integer",
@@ -47287,9 +47451,23 @@
                 },
                 "parameters": [
                     {
+                        "name": "nodeCollection",
+                        "in": "path",
+                        "description": "Indicates whether the row is reached through a table or a view",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "tables",
+                                "views"
+                            ],
+                            "pattern": "^(tables|views)$"
+                        }
+                    },
+                    {
                         "name": "nodeId",
                         "in": "path",
-                        "description": "The identifier of the table",
+                        "description": "The identifier of the table or view",
                         "required": true,
                         "schema": {
                             "type": "integer",
@@ -47589,9 +47767,23 @@
                 ],
                 "parameters": [
                     {
+                        "name": "nodeCollection",
+                        "in": "path",
+                        "description": "Indicates whether the row is reached through a table or a view",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "tables",
+                                "views"
+                            ],
+                            "pattern": "^(tables|views)$"
+                        }
+                    },
+                    {
                         "name": "nodeId",
                         "in": "path",
-                        "description": "The identifier of the table",
+                        "description": "The identifier of the table or view",
                         "required": true,
                         "schema": {
                             "type": "integer",
