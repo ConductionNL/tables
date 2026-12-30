@@ -201,7 +201,7 @@ test.describe('Manage a context', () => {
 		const deleteDialog = page.getByRole('dialog', { name: 'Confirm application deletion' })
 		await expect(deleteDialog).toBeVisible()
 
-		const deleteResponsePromise = page.waitForResponse(r => r.url().includes(`/apps/tables/api/2/contexts/${contextId}`) && r.request().method() === 'DELETE')
+		const deleteResponsePromise = page.waitForResponse(r => r.url().includes(`/apps/tables/api/2/applications/${contextId}`) && r.request().method() === 'DELETE')
 		await deleteDialog.getByRole('button', { name: 'Delete' }).click()
 		const deleteResponse = await deleteResponsePromise
 		expect(deleteResponse.ok()).toBeTruthy()
@@ -231,7 +231,7 @@ test.describe('Manage a context', () => {
 		await openContextEditModal(page, contextTitle)
 		const dialog = page.getByRole('dialog', { name: 'Edit application' })
 		await dialog.getByRole('button', { name: 'Delete', exact: true }).last().click()
-		const deleteResponse = page.waitForResponse(r => r.url().includes('/apps/tables/api/2/contexts/') && r.request().method() === 'DELETE')
+		const deleteResponse = page.waitForResponse(r => r.url().includes('/apps/tables/api/2/applications/') && r.request().method() === 'DELETE')
 		await dialog.getByRole('button', { name: 'I really want to delete this application!' }).click()
 		expect((await deleteResponse).ok()).toBeTruthy()
 

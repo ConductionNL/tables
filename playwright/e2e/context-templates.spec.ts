@@ -9,6 +9,7 @@ import {
 	createTable,
 	ensureNavigationOpen,
 	openContextEditModal,
+	openCreateApplicationEntry,
 } from '../support/commands'
 
 test.describe('Application templates', () => {
@@ -28,7 +29,7 @@ test.describe('Application templates', () => {
 		await expect(page.getByRole('dialog', { name: /^Edit application$/ })).toBeHidden()
 
 		await ensureNavigationOpen(page)
-		await page.getByRole('button', { name: /^Create application$/ }).first().click()
+		await (await openCreateApplicationEntry(page)).click()
 		const modal = page.locator('[data-cy="createContextModal"]')
 		await expect(modal).toBeVisible()
 		const template = modal.locator('[data-cy="createContextTemplate"]').filter({ hasText: sourceTitle })
@@ -55,7 +56,7 @@ test.describe('Application templates', () => {
 		await page.keyboard.press('Escape')
 
 		await ensureNavigationOpen(page)
-		await page.getByRole('button', { name: /^Create application$/ }).first().click()
+		await (await openCreateApplicationEntry(page)).click()
 		const modal = page.locator('[data-cy="createContextModal"]')
 		await expect(modal.locator('[data-cy="createContextTemplate"]').first()).toBeVisible()
 
