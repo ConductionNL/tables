@@ -1,0 +1,12 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "failure",
+      "statuscode": 400,
+      "message": ""
+    },
+    "data": {
+      "message": "The manifest does not match its schema: /: missing application; /: missing tables; /: missing dependencies; /: missing nodes; /: missing pages; /: missing menu; /: missing links; /format: must be \"nextcloud-tables-application\"; /formatVersion: must be 1"
+    }
+  }
+}

@@ -282,4 +282,26 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectExceptionMessage('Widget 1 names a tabs widget that is not in the list');
 		GridWidgetTypes::resolveParents([self::widget('tabs', null, null, 10), self::widget('text', null, 'a', null, 11)]);
 	}
+
+	public function testWidgetsThatShowAFileAreLeftOutAndTheirTabsRenumbered(): void {
+		$types = $this->getMockBuilder(GridWidgetTypes::class)->disableOriginalConstructor()->onlyMethods(['all'])->getMock();
+		$types->method('all')->willReturn([
+			'image' => ['settings' => ['file' => ['type' => 'file', 'title' => 'Image']]],
+			'tabs' => ['settings' => []],
+			'text' => ['settings' => ['text' => ['type' => 'text', 'title' => 'Text']]],
+		]);
+
+		$kept = $types->withoutFileWidgets([
+			['type' => 'image', 'settings' => ['file' => '12']],
+			['type' => 'tabs', 'settings' => []],
+			['type' => 'text', 'settings' => ['text' => 'a'], 'parentIndex' => 1, 'parentTab' => 'one'],
+			['type' => 'image', 'settings' => ['file' => '']],
+		]);
+
+		$this->assertSame([
+			['type' => 'tabs', 'settings' => []],
+			['type' => 'text', 'settings' => ['text' => 'a'], 'parentIndex' => 0, 'parentTab' => 'one'],
+			['type' => 'image', 'settings' => ['file' => '']],
+		], $kept);
+	}
 }
