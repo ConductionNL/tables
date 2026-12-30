@@ -46,6 +46,16 @@ describe('TextWidget in Markdown', () => {
 		cy.get('.text-widget a').should('have.attr', 'href', 'https://example.com/logo.png').and('have.text', 'logo')
 	})
 
+	it('renders a small table', () => {
+		const text = '| Day | Owner |\n| --- | --- |\n| Monday | Anna |\n| Friday | <img src=x onerror="window.markdownTableRan = true"> |'
+		cy.mount(TextWidget, { props: { settings: { text, format: 'markdown' } } })
+
+		cy.get('.text-widget table th').should('have.length', 2)
+		cy.get('.text-widget table tbody tr').should('have.length', 2)
+		cy.get('.text-widget table img').should('not.exist')
+		cy.window().should(win => expect(win.markdownTableRan).to.equal(undefined))
+	})
+
 	it('keeps text stored without a format as plain paragraphs', () => {
 		cy.mount(TextWidget, { props: { settings: { text: '# Not a heading' } } })
 

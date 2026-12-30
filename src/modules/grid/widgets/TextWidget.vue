@@ -8,6 +8,7 @@
 			class="text-widget__markdown"
 			:text="markdownText"
 			use-markdown
+			use-extended-markdown
 			:reference-limit="0" />
 		<p v-for="(paragraph, index) in plainParagraphs" :key="index" class="text-widget__paragraph">
 			{{ paragraph }}
