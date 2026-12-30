@@ -26,7 +26,7 @@
                 },
                 {
                     "type": "stat",
-                    "title": "Cases",
+                    "title": "Open cases",
                     "icon": null,
                     "description": null,
                     "layout": {
@@ -37,7 +37,14 @@
                     },
                     "settings": {
                         "aggregate": "count",
-                        "field": ""
+                        "field": "",
+                        "filter": [
+                            {
+                                "field": "status",
+                                "operator": "is-not-equal",
+                                "value": "3"
+                            }
+                        ]
                     },
                     "source": {
                         "table": "cases"
