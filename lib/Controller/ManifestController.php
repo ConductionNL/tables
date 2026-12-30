@@ -97,7 +97,8 @@ class ManifestController extends AOCSController {
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function exportArchive(int $contextId): DataDownloadResponse|DataResponse {
 		try {
-			return new DataDownloadResponse($this->archiveService->export($contextId, $this->userId), 'application-' . $contextId . '.' . ApplicationArchiveLayout::EXTENSION, ApplicationArchiveLayout::MIME_TYPE);
+			['name' => $name, 'contents' => $contents] = $this->archiveService->exportFile($contextId, $this->userId);
+			return new DataDownloadResponse($contents, $name, ApplicationArchiveLayout::MIME_TYPE);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
