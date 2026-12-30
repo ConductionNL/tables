@@ -38,7 +38,7 @@ The command marks the table indexed, so from then on the search case reads the i
 | open-application | an application over the table with 10 grid pages and 10 menu items (made by the script); the application, its menu, the first page and 50 rows, one request after the other, summed | 1 s |
 | sum | `aggregate=sum` of a number column under a selection and a text filter (about 830 rows) | |
 
-The grouped count and the sum need the `api/2/tables/{id}/aggregate` endpoint of `proto/3431-stat-widgets`; on a branch without it the script skips them. That endpoint has no group-by, so the grouped count is one count per option. Opening an application needs the menu routes of `proto/3444-group-visibility`; on a branch without them the script skips it. Each run creates a new application, so delete the old ones when you run often.
+The grouped count and the sum need the `api/2/tables/{id}/aggregate` endpoint of `proto/3431-stat-widgets`; on a branch without it the script skips them. On `proto/integration` that endpoint takes `groupBy` (one or two fields, and a date `bucket`), so a grouped count is one request; the round 2 figure below was measured before that and is eight counts, one per option. Opening an application needs the menu routes of `proto/3444-group-visibility`; on a branch without them the script skips it. Each run creates a new application, so delete the old ones when you run often.
 
 ## Round 0, 27 December 2026
 
@@ -97,3 +97,9 @@ The same stack with the app at `proto/3444-group-visibility` (cf313a3, three mig
 | open-application (4 requests) | 245 | 1,000 |
 
 The other read cases stayed where they were (page 212, count 112, search 139). A page with data widgets adds one rows request per widget, so ten widgets over this table would be about 1 s on their own.
+
+## Paged tables and the write side, 30 December 2026
+
+A table is read one page at a time from the server once it has more rows than `rowsPagingThreshold` (default 2,000, set by the admin, 0 turns paging off). Every case above runs on a table far over that threshold, so the filtered and sorted page case is the paged read. A filter on a selection column has to name the id of an option on that path (`filter[22][is-equal]=5`); the table sends the id of the option whose label was chosen. A table at or below the threshold loads every row and filters in the browser.
+
+The write side (create, update, import) is recorded in round 0 on PostgreSQL only. Its figures before and after an index change on MariaDB have not been measured: run `rows-api.py` with `--dialect mysql` against a table seeded to 100,000 rows before and after the index change and add the two columns here.
