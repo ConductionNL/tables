@@ -85,6 +85,9 @@ class AggregateService {
 			$columnsById[$column->getId()] = $column;
 		}
 		$fieldId = $field === null ? null : $this->rowQueryResolver->resolveField($field, $columns);
+		if ($fieldId !== null && $aggregate !== self::COUNT) {
+			self::assertNumberField($aggregate, $field, $fieldId, $columnsById);
+		}
 		$fields = array_values(array_filter([...$groupBy, $field], static fn (?string $name): bool => $name !== null));
 
 		/** @var array<string, array{keys: list<?string>, labels: list<?string>, values: list<float>, count: int}> $groups */
@@ -245,6 +248,13 @@ class AggregateService {
 		if ($field === null) {
 			throw new BadRequestError('The ' . $aggregate . ' aggregate needs a field.');
 		}
+		$columns = $viewId !== null ? $this->columnService->findAllByView($viewId, $userId) : $this->columnService->findAllByTable((int)$tableId, $userId);
+		$columnsById = [];
+		foreach ($columns as $column) {
+			$columnsById[$column->getId()] = $column;
+		}
+		$fieldId = $this->rowQueryResolver->resolveField($field, $columns);
+		self::assertNumberField($aggregate, $field, $fieldId, $columnsById);
 
 		$values = [];
 		$offset = 0;
@@ -268,28 +278,21 @@ class AggregateService {
 			'field' => $field,
 			'value' => self::reduce($aggregate, $values),
 			'rows' => $found['total'],
-			'format' => $this->fieldFormat($field, $tableId, $viewId, $userId),
+			'format' => isset($columnsById[$fieldId]) ? self::format($columnsById[$fieldId]) : null,
 		];
 	}
 
 	/**
-	 * The number format of the column a value is computed over, so the value reads as the column's cells do.
+	 * Every calculation but count reads numbers: the field is a number column or the row id.
 	 *
-	 * @return ?array{prefix: string, suffix: string, decimals: ?int}
+	 * @param array<int, Column> $columnsById
 	 * @throws BadRequestError
-	 * @throws InternalError
-	 * @throws NotFoundError
-	 * @throws PermissionError
 	 */
-	private function fieldFormat(string $field, ?int $tableId, ?int $viewId, string $userId): ?array {
-		$columns = $viewId !== null ? $this->columnService->findAllByView($viewId, $userId) : $this->columnService->findAllByTable((int)$tableId, $userId);
-		$columnId = $this->rowQueryResolver->resolveField($field, $columns);
-		foreach ($columns as $column) {
-			if ($column->getId() === $columnId) {
-				return self::format($column);
-			}
+	private static function assertNumberField(string $aggregate, string $field, int $fieldId, array $columnsById): void {
+		if ($fieldId === Column::TYPE_META_ID || ($columnsById[$fieldId] ?? null)?->getType() === Column::TYPE_NUMBER) {
+			return;
 		}
-		return null;
+		throw new BadRequestError('The ' . $aggregate . ' aggregate needs a number column; ' . $field . ' is not one.');
 	}
 
 	/**

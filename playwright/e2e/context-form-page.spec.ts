@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { type APIRequestContext } from '@playwright/test'
+import { request as apiRequest, type APIRequestContext } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
-import { ocsRequest, type TestUser } from '../support/api'
+import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
+import { login } from '../support/login'
 
 const API = '/ocs/v2.php/apps/tables/api/2'
 
@@ -108,5 +109,63 @@ test.describe('Form pages of an application', () => {
 
 		const rows = await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows` })
 		expect(await rows.json()).toHaveLength(1)
+	})
+})
+
+async function createAmountForm(request: APIRequestContext, user: TestUser, name: string, permissions: number) {
+	const tableId = (await (await ocsRequest(request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: name } })).json()).id
+	const amount = (await (await ocsRequest(request, user, {
+		method: 'POST',
+		url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
+		data: { title: 'Amount', type: 'number', numberMin: 0, numberMax: 1000, mandatory: false },
+	})).json()).id
+	const { id: contextId, nodes } = (await (await ocsRequest(request, user, {
+		method: 'POST',
+		url: `${API}/contexts?format=json`,
+		data: { name, iconName: 'equalizer', description: '', nodes: [{ id: tableId, type: 0, permissions }] },
+	})).json()).ocs.data
+	const pageId = (await (await ocsRequest(request, user, {
+		method: 'POST',
+		url: `${API}/contexts/${contextId}/form-pages?format=json`,
+		data: { title: 'Claim', nodeRelId: nodes[0].id, form: { steps: [{ title: 'Amount', columns: [amount] }] } },
+	})).json()).ocs.data.id
+	return { contextId, pageId, tableId }
+}
+
+test.describe('Form page checks', () => {
+	test('A number outside the range of its column is shown before any request', async ({ userPage: { page, user } }) => {
+		const { contextId, pageId } = await createAmountForm(page.request, user, 'form range', 15)
+		const posts: string[] = []
+		page.on('request', request => {
+			if (request.method() === 'POST' && request.url().includes('/rows')) {
+				posts.push(request.url())
+			}
+		})
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		await expect(page.locator('[data-cy="formPage"] form')).toBeVisible({ timeout: 30000 })
+		await page.locator('[data-cy="Amount"] input').fill('-50')
+		await page.locator('[data-cy="formPageSubmit"]').click()
+		await expect(page.getByText('"Amount" should be at least 0')).toBeVisible()
+		expect(posts).toHaveLength(0)
+	})
+
+	test('A reader who may not add rows is told so instead of getting the form', async ({ browser, baseURL, userPage: { page, user } }) => {
+		const adminRequest = await apiRequest.newContext({ baseURL })
+		const reader = await createRandomUser(adminRequest)
+		await adminRequest.dispose()
+		const { contextId, pageId } = await createAmountForm(page.request, user, 'form reader', 1)
+		const share = await page.request.post('/index.php/apps/tables/api/1/shares', {
+			headers: { Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64') },
+			data: { nodeId: contextId, nodeType: 'context', receiver: reader.userId, receiverType: 'user', permissionRead: true, permissionCreate: false, permissionUpdate: false, permissionDelete: false, permissionManage: false },
+		})
+		expect(share.status()).toBe(200)
+
+		const readerContext = await browser.newContext({ baseURL })
+		const readerPage = await readerContext.newPage()
+		await login(readerPage, reader)
+		await readerPage.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		await expect(readerPage.locator('[data-cy="formPageNoPermission"]')).toBeVisible({ timeout: 30000 })
+		await expect(readerPage.locator('[data-cy="formPage"] form')).toHaveCount(0)
+		await readerContext.close()
 	})
 })

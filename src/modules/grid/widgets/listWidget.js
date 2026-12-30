@@ -10,14 +10,23 @@ import { useTablesStore } from '../../../store/store.js'
 import { parseCol } from '../../../shared/components/ncTable/mixins/columnParser.js'
 import { defaultColumns, defaultTitleColumn } from './titleColumn.js'
 
+// Column reads on their way, by source, so widgets on one source that load together read once
+const columnReads = new Map()
+
 /**
  * @param {{type: string, id: number}} target the table or view
  * @return {Promise<Array>} the columns of the table or view the viewer may read
  */
-export async function fetchColumns(target) {
-	const collection = target.type === 'view' ? 'views' : 'tables'
-	const response = await axios.get(generateUrl('/apps/tables/api/1/' + collection + '/' + target.id + '/columns'))
-	return response.data
+export function fetchColumns(target) {
+	const nodeType = target.type === 'view' ? 'view' : 'table'
+	const key = nodeType + '/' + target.id
+	if (!columnReads.has(key)) {
+		const read = axios.get(generateOcsUrl('/apps/tables/api/2/columns/{nodeType}/{nodeId}', { nodeType, nodeId: target.id }))
+			.then(response => response.data.ocs.data)
+			.finally(() => columnReads.delete(key))
+		columnReads.set(key, read)
+	}
+	return columnReads.get(key)
 }
 
 /**
@@ -174,19 +183,45 @@ export function cardOf(row, columns, settings) {
 }
 
 /**
- * Opens a row of a list widget: at the row's address on the page, in the row modal the table
- * views use. A detail page for the table takes its place once there is one.
+ * Where a row of a list widget opens: its detail page when the application has one for the
+ * row's table, otherwise the row on the current page.
+ *
+ * @param {object} route the current route
+ * @param {{type: string, id: number}} target the table or view
+ * @param {number} rowId the row
+ * @param {((row: {isView: boolean, elementId: number, rowId: number}) => object|null)|null} rowLink the detail page route of a row, as the grid page provides it
+ * @return {{location: object, isDetailPage: boolean}} the route to push, and whether it is a detail page
+ */
+export function rowDestination(route, target, rowId, rowLink = null) {
+	const detail = rowLink?.({ isView: target.type === 'view', elementId: target.id, rowId }) ?? null
+	return detail ? { location: detail, isDetailPage: true } : { location: openRowLocation(route, rowId), isDetailPage: false }
+}
+
+/**
+ * Opens a row of a list widget: in the detail page of its table when the application has one,
+ * otherwise at the row's address on the page, in the row modal the table views use.
  *
  * @param {object} router the router
  * @param {object} route the current route
  * @param {{type: string, id: number}} target the table or view
  * @param {object} row the row of the listing
  * @param {Array} columns the columns of the source
+ * @param {((row: {isView: boolean, elementId: number, rowId: number}) => object|null)|null} rowLink the detail page route of a row, as the grid page provides it
  */
-export function openRow(router, route, target, row, columns) {
-	router.push(openRowLocation(route, row.id)).catch(() => {})
+export async function openRow(router, route, target, row, columns, rowLink = null) {
+	const { location, isDetailPage } = rowDestination(route, target, row.id, rowLink)
+	router.push(location).catch(() => {})
+	if (isDetailPage) {
+		return
+	}
 	const store = useTablesStore()
 	const isView = target.type === 'view'
+	// The dialog reads the user's rights from the table or view, so it is in the store first
+	try {
+		await (isView ? store.loadContextView({ id: target.id }) : store.loadContextTable({ id: target.id }))
+	} catch (e) {
+		// without it the dialog shows the row read only
+	}
 	emit('tables:row:edit', {
 		row,
 		columns: columns.map(parseCol),

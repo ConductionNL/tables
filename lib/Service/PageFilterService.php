@@ -11,6 +11,7 @@ namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -27,6 +28,8 @@ class PageFilterService {
 		private readonly PageMapper $pageMapper,
 		private readonly GridWidgetTypes $gridWidgetTypes,
 		private readonly IUserConfig $userConfig,
+		private readonly WidgetMapper $widgetMapper,
+		private readonly WidgetColumnGuard $columnGuard,
 	) {
 	}
 
@@ -45,7 +48,9 @@ class PageFilterService {
 	}
 
 	/**
-	 * Keeps the filter of a user for a page; an empty list forgets it.
+	 * Keeps the filter of a user for a page; an empty list forgets it. Every field must be a
+	 * field of each source the widgets that follow the page filter read, as the page filter
+	 * widget offers them, so a kept filter never leaves a widget without a value.
 	 *
 	 * @return list<array{field: string, operator: string, value: string}>
 	 * @throws BadRequestError
@@ -54,6 +59,7 @@ class PageFilterService {
 	public function set(int $contextId, int $pageId, string $userId, mixed $filters): array {
 		$this->assertPageOfApplication($contextId, $pageId);
 		$sanitized = $this->gridWidgetTypes->sanitizeFilters('page filter', $filters);
+		$this->assertFieldsOfFollowedSources($pageId, $sanitized);
 		if ($sanitized === []) {
 			$this->userConfig->deleteUserConfig($userId, Application::APP_ID, self::key($pageId));
 			return [];
@@ -70,6 +76,33 @@ class PageFilterService {
 	public function deleteForPages(array $pageIds): void {
 		foreach ($pageIds as $pageId) {
 			$this->userConfig->deleteKey(Application::APP_ID, self::key($pageId));
+		}
+	}
+
+	/**
+	 * @param list<array{field: string, operator: string, value: string}> $filters
+	 * @throws BadRequestError
+	 */
+	private function assertFieldsOfFollowedSources(int $pageId, array $filters): void {
+		if ($filters === []) {
+			return;
+		}
+		$sources = [];
+		foreach ($this->widgetMapper->findByPageIds([$pageId]) as $widget) {
+			if (($widget->getSettingsArray()['pageFilter'] ?? null) === 'follow' && $widget->getNodeRelId() !== null) {
+				$sources[$widget->getNodeRelId()] = true;
+			}
+		}
+		if ($sources === []) {
+			throw new BadRequestError('No widget on this page follows the page filter.');
+		}
+		foreach (array_keys($sources) as $nodeRelId) {
+			$fields = $this->columnGuard->fieldsOf($nodeRelId);
+			foreach ($filters as $position => $filter) {
+				if (!in_array($filter['field'], $fields, true)) {
+					throw new BadRequestError('Filter ' . $position . ' of the page filter names ' . $filter['field'] . ', which is not a column every following widget reads.');
+				}
+			}
 		}
 	}
 

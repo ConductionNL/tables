@@ -124,3 +124,19 @@ the bottom right; no horizontal scroll (`screenshots/proto-3434/form-360.png`).
 2. **How does a user change a row on the detail page?** (a) in place, field by field, or (b) through the form page. The sketch takes (a) for changes and the form page for creating. (b) means a second page type for editing and the jump between view and edit mode that #3099 asks to avoid.
 3. **New: what happens with the row modal?** (a) the modal stays for tables and views, the detail page is for applications only, or (b) the detail page replaces the modal everywhere. We would go with (a) for now: tables and views have no grid to lay out a detail page, and replacing the modal is a separate decision.
 4. **New: which column is the title?** The header and sidebar need one. (a) the first text column, (b) a column marked as title in the table settings. We would go with (b) with (a) as the fallback, since #3468's captured summaries need the same choice.
+
+## Where the build differs from this note
+
+The prototypes of #3435, #3436 and #3437 were compared with this note on
+30 December 2026. Each difference stays open until it is built as this note
+says, or decided here.
+
+| Part | This note | Built | Open question |
+|---|---|---|---|
+| Address of a row | `/application/<id>/row/<rowId>` | `/application/<id>/page/<pageId>/row/<rowId>` | Keep the page id, so one table can have a detail page per application, or drop it, since there is one detail page per table |
+| Changing a row | In place, field by field | The fields widget is read only; changes go through the row dialog | Question 2 above |
+| Header | Back, status chip, Share, more menu, sidebar toggle | Breadcrumbs with Activity, Sidebar (the tab editor) and Lock | Which of the note's actions to add, and where the lock sits |
+| Sidebar tabs | Files, Relations, Linked, Activity | Files, Related rows, Activity | Whether Linked (#3468) gets a tab of its own or joins Related rows |
+| Steps of a form | `NcStepper` | A list of the steps above the fields | Copy `NcStepper` from nextcloud-libraries/nextcloud-vue#9162, as `NcCard` and `NcTable` are copied |
+| Errors on a form | A summary at the top and a message per field | A message per field, checked before Next and Submit, also for the range of a number | Whether to add the summary |
+| Confirmation | Open the case, Create another | The confirmation text and Fill in again, or the new row opens when the page says so | Whether to offer both buttons |

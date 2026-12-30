@@ -7,12 +7,13 @@
 		<NcLoadingIcon v-if="loading" :size="32" />
 		<NcEmptyContent v-else-if="unavailable" :name="t('tables', 'This number is not available')" />
 		<template v-else>
-			<ul v-if="type === 'statsblock'" class="stat-widget__block">
-				<li v-for="(stat, index) in settings.stats" :key="index" class="stat-widget__item">
-					<span class="stat-widget__value" data-cy="statWidgetValue">{{ format(values[index], formats[index]) }}</span>
-					<span class="stat-widget__label">{{ stat.label }}</span>
-				</li>
-			</ul>
+			<div v-if="type === 'statsblock'" class="stat-widget__block">
+				<NcStatsBlock v-for="item in statsBlockItems"
+					:key="item.key"
+					:label="item.label"
+					:value="item.value"
+					data-cy="statsBlockItem" />
+			</div>
 			<template v-else>
 				<span class="stat-widget__value" data-cy="statWidgetValue">{{ format(values[0], formats[0]) }}</span>
 				<span v-if="type === 'delta'" class="stat-widget__label">
@@ -32,13 +33,15 @@
 
 <script>
 import { NcEmptyContent, NcLoadingIcon, NcProgressBar } from '@nextcloud/vue'
+import NcStatsBlock from '../../../shared/components/ncVue/NcStatsBlock.vue'
 import { translate as t } from '@nextcloud/l10n'
-import { fetchAggregate, periodBounds, withPageFilter } from './aggregate.js'
+import { fetchAggregate, periodBounds, withPageFilter, awaitsPageFilter } from './aggregate.js'
+import { rowChangesOf } from './rowChanges.js'
 import { formatStatValue } from './statFormat.js'
 
 export default {
 	name: 'StatWidget',
-	components: { NcEmptyContent, NcLoadingIcon, NcProgressBar },
+	components: { NcEmptyContent, NcLoadingIcon, NcProgressBar, NcStatsBlock },
 	inject: {
 		pageFilter: { default: null },
 	},
@@ -70,6 +73,12 @@ export default {
 		effectiveSettings() {
 			return withPageFilter(this.settings, this.pageFilter)
 		},
+		requestKey() {
+			return JSON.stringify([this.type ?? null, this.target, this.effectiveSettings, awaitsPageFilter(this.settings, this.pageFilter), rowChangesOf(this.target)])
+		},
+		statsBlockItems() {
+			return (this.settings.stats ?? []).map((stat, index) => ({ key: String(index), label: stat.label, value: this.format(this.values[index], this.formats[index]) }))
+		},
 		gaugePercent() {
 			const target = Number(this.settings.target)
 			return target > 0 ? Math.max(0, Math.min(100, Math.round(100 * (this.values[0] ?? 0) / target))) : 0
@@ -86,8 +95,8 @@ export default {
 		},
 	},
 	watch: {
-		target: 'load',
-		effectiveSettings: { handler: 'load', deep: true },
+		// Compared as text, so a new but equal target or settings object asks the server nothing
+		requestKey: 'load',
 	},
 	mounted() {
 		this.load()
@@ -124,7 +133,10 @@ export default {
 			}
 			this.loading = true
 			this.unavailable = false
-const request = ++this.request
+			const request = ++this.request
+			if (awaitsPageFilter(this.settings, this.pageFilter)) {
+				return
+			}
 			try {
 				const results = await Promise.all(this.requests())
 				// an answer to an earlier request, overtaken by a newer one, is dropped
@@ -166,15 +178,9 @@ const request = ++this.request
 	}
 
 	&__block {
-		display: flex;
-		flex-wrap: wrap;
-		gap: calc(4 * var(--default-grid-baseline));
-	}
-
-	&__item {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(10em, 1fr));
+		gap: calc(2 * var(--default-grid-baseline));
 	}
 }
 </style>

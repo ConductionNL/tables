@@ -9,7 +9,16 @@
 			class="schema-form__field"
 			:class="{ 'schema-form__field--required': property.required }"
 			:data-cy="fieldDataCy(name)">
-			<NcTextField v-if="property.type === 'string' || property.type === 'url' || property.type === 'icon'"
+			<NcSelect v-if="isFieldName(name, property) && source"
+				class="schema-form__input"
+				:model-value="fieldNameOption(name, value(name))"
+				:input-label="property.title"
+				:required="!!property.required"
+				:options="fieldNameOptions(name)"
+				:loading="fieldsLoading"
+				label="label"
+				@update:model-value="option => set(name, option?.value ?? '')" />
+			<NcTextField v-else-if="property.type === 'string' || property.type === 'url' || property.type === 'icon'"
 				class="schema-form__input"
 				:type="property.type === 'url' ? 'url' : 'text'"
 				:model-value="value(name)"
@@ -134,6 +143,11 @@ import ListEditor from './ListEditor.vue'
 import TextTableEditor from './TextTableEditor.vue'
 import WidgetFilterEditor from './WidgetFilterEditor.vue'
 
+// The text settings that hold one field of the widget's source, as the server checks them
+const FIELD_NAME_SETTINGS = ['field', 'dateField', 'groupBy', 'stackBy', 'titleField', 'subtitleField', 'imageField', 'latitudeField', 'longitudeField', 'geojsonField']
+// The settings among them that may also name when a row was created or last changed
+const DATE_SETTINGS = ['dateField', 'groupBy', 'stackBy']
+
 // The operators of the rows listing a widget filter can use
 const FILTER_OPERATORS = ['is-equal', 'is-not-equal', 'contains', 'begins-with', 'ends-with', 'is-greater-than', 'is-greater-than-or-equal', 'is-lower-than', 'is-lower-than-or-equal', 'is-empty']
 
@@ -184,15 +198,20 @@ export default {
 		}
 	},
 	computed: {
+		// Whether a setting picks from the columns of the source, which are then read
 		hasFieldProperty() {
-			return Object.values(this.properties).some(property => property.type === 'field')
+			return Object.entries(this.properties).some(([name, property]) => property.type === 'field' || property.type === 'filter' || property.type === 'stats' || this.isFieldName(name, property))
+		},
+		// The columns of the source by the name a setting stores: the technical name, else the id
+		columnNameOptions() {
+			return this.fields.map(column => ({ value: column.technicalName || String(column.id), label: column.title }))
 		},
 		fieldOptions() {
 			return this.fields.map(column => ({ value: String(column.id), label: column.title }))
 		},
 		filterFields() {
 			return [
-				{ key: 'field', label: t('tables', 'Column') },
+				{ key: 'field', label: t('tables', 'Column'), options: this.source ? this.columnNameOptions : undefined },
 				{ key: 'operator', label: t('tables', 'Operator'), options: FILTER_OPERATORS.map(value => ({ value, label: value })) },
 				{ key: 'value', label: t('tables', 'Value') },
 			]
@@ -202,7 +221,7 @@ export default {
 			return [
 				{ key: 'label', label: t('tables', 'Label') },
 				{ key: 'aggregate', label: t('tables', 'Calculation'), options: this.calculations },
-				{ key: 'field', label: t('tables', 'Column') },
+				{ key: 'field', label: t('tables', 'Column'), options: this.source ? [{ value: '', label: t('tables', 'None, to count rows') }, ...this.columnNameOptions] : undefined },
 			]
 		},
 		calculations() {
@@ -239,6 +258,37 @@ export default {
 			} finally {
 				this.fieldsLoading = false
 			}
+		},
+		/**
+		 * @param {string} name property name
+		 * @param {object} property the property
+		 * @return {boolean} whether the text setting holds one field of the source
+		 */
+		isFieldName(name, property) {
+			return property.type === 'string' && FIELD_NAME_SETTINGS.includes(name)
+		},
+		/**
+		 * @param {string} name property name
+		 * @return {Array<{value: string, label: string}>} the columns of the source, and for a date the row's own dates
+		 */
+		fieldNameOptions(name) {
+			const dates = DATE_SETTINGS.includes(name)
+				? [{ value: 'createdAt', label: t('tables', 'Created at') }, { value: 'updatedAt', label: t('tables', 'Last edited at') }]
+				: []
+			return [...this.columnNameOptions, ...dates]
+		},
+		/**
+		 * @param {string} name property name
+		 * @param {string} value the stored technical name, column id or meta field
+		 * @return {object|null} its option; a value the source does not have keeps showing as it is
+		 */
+		fieldNameOption(name, value) {
+			if (!value) {
+				return null
+			}
+			const column = this.fields.find(candidate => String(candidate.id) === String(value))
+			const stored = column ? (column.technicalName || String(column.id)) : value
+			return this.fieldNameOptions(name).find(option => option.value === stored) ?? { value, label: value }
 		},
 		/**
 		 * @param {object} property the column property

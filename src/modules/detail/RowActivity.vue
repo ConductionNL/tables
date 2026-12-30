@@ -55,6 +55,8 @@ import { useDataStore } from '../../store/data.js'
 import AlertCircleOutline from 'vue-material-design-icons/AlertCircleOutline.vue'
 import LightningBoltOutline from 'vue-material-design-icons/LightningBoltOutline.vue'
 
+import { activityValueText } from './rowValues.js'
+
 const PAGE_SIZE = 25
 
 export default {
@@ -81,6 +83,11 @@ export default {
 		columns: {
 			type: Array,
 			default: () => [],
+		},
+		// the row as api/2 returns it, for the names of the files it holds now
+		row: {
+			type: Object,
+			default: null,
 		},
 	},
 
@@ -153,16 +160,28 @@ export default {
 		columnTitle(columnId) {
 			return this.columns.find(column => column.id === columnId)?.title ?? t('tables', 'Column {id}', { id: columnId })
 		},
-		// A relation value is shown by the label of the row it points at, as the table shows it
+		/**
+		 * A stored value as the row shows it: the label of the row a relation points at, the label
+		 * of an option, the name of a file, the title of a link, the display name of a user.
+		 *
+		 * @param {string|number|boolean|Array|object|null} value the value as the audit trail stored it
+		 * @param {number} columnId its column
+		 * @return {string} the text
+		 */
 		formatValue(value, columnId) {
-			if (value === null || value === undefined || value === '') {
+			if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) {
 				return t('tables', '(empty)')
 			}
-			if (this.columns.find(column => column.id === columnId)?.type === 'relation') {
+			const column = this.columns.find(candidate => candidate.id === columnId)
+			if (column?.type === 'relation') {
 				const label = this.getRelations(columnId)?.[value]?.label
 				if (label) {
 					return label
 				}
+			}
+			const shown = column ? activityValueText(value, column, this.row) : ''
+			if (shown) {
+				return shown
 			}
 			return typeof value === 'object' ? JSON.stringify(value) : String(value)
 		},

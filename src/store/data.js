@@ -91,6 +91,9 @@ export const useDataStore = defineStore('data', {
 		publicToken: null,
 		relations: {},
 		relationsLoading: {},
+		// How often rows of each table changed through the store, so what shows them reads again
+		rowChanges: {},
+		rowChangesTotal: 0,
 	}),
 
 	getters: {
@@ -112,6 +115,14 @@ export const useDataStore = defineStore('data', {
 			}
 			return state.relations[columnId]
 		},
+		/**
+		 * A number that grows each time a row of the table changes through the store; for an
+		 * unknown table, each time any row changes.
+		 *
+		 * @param {object} state the store state
+		 * @return {(tableId: number|null) => number} the count
+		 */
+		rowChangesOf: (state) => (tableId) => tableId === null || tableId === undefined ? state.rowChangesTotal : (state.rowChanges[tableId] ?? 0),
 		getRelationsLoading: (state) => (isView, elementId) => {
 			const stateId = genStateKey(isView, elementId)
 			return state.relationsLoading[stateId] === true
@@ -603,6 +614,10 @@ export const useDataStore = defineStore('data', {
 		 */
 		rowChanged({ isView, elementId, rowId, row }) {
 			const tableId = row?.tableId ?? (isView ? (useTablesStore().getView(elementId)?.tableId ?? null) : elementId)
+			this.rowChangesTotal++
+			if (tableId !== null) {
+				this.rowChanges[tableId] = (this.rowChanges[tableId] ?? 0) + 1
+			}
 			if (row && rowId != null) {
 				this.rowItems[rowId] = row
 			} else if (!row) {

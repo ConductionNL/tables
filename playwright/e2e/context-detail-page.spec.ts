@@ -81,4 +81,22 @@ test.describe('Detail pages of an application', () => {
 		await expect(page.getByText('This row could not be found')).toBeVisible()
 		await expect(page.locator('[data-cy="detailPageBreadcrumbs"]')).toHaveCount(0)
 	})
+
+	test('The metadata widget shows its five values at its default height', async ({ userPage: { page, user } }) => {
+		const { tableId, rowId } = await createTableWithRow(page.request, user, 'detail metadata', 'Gutter')
+		const { contextId, nodeRelId } = await createApplication(page.request, user, 'detail metadata app', tableId)
+		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/detail-pages?format=json`, data: { title: 'Item', nodeRelId } })).json()).ocs.data.id
+		const types = (await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/widget-types?format=json` })).json()).ocs.data
+		const rowType = (Array.isArray(types) ? types : Object.values(types)).find((type: { type: string }) => type.type === 'row') as { defaultWidth: number, defaultHeight: number }
+		await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: { version: 0, widgets: [{ type: 'row', title: 'About', gridX: 0, gridY: 0, gridWidth: rowType.defaultWidth, gridHeight: rowType.defaultHeight, settings: { part: 'metadata' } }] },
+		})
+
+		await openApplication(page, contextId, `/page/${pageId}/row/${rowId}`)
+		const widget = page.locator('[data-cy="rowWidget"]')
+		await expect(widget.locator('dt')).toHaveText(['ID', 'Created by', 'Created at', 'Last edited by', 'Last edited at'], { timeout: 30000 })
+		expect(await widget.evaluate(element => element.scrollHeight <= element.clientHeight)).toBe(true)
+	})
 })

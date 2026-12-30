@@ -56,6 +56,25 @@ test.describe('Chart widgets', () => {
 		await expect(table.getByRole('columnheader', { name: 'open' })).toBeAttached({ timeout: 30000 })
 		const month = new Date().toISOString().slice(0, 7)
 		await expect(table.getByRole('row', { name: new RegExp('^' + month) })).toHaveText(new RegExp('^' + month + '\\s*1\\s*3$'))
+
+		// every part of a bar stands out against a white page at 3:1 at least
+		const ratios = await widget.locator('.chart-widget__segment').evaluateAll(segments => segments.map(segment => {
+			const channel = (value: number) => {
+				const c = value / 255
+				return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+			}
+			const luminance = (color: string) => {
+				const [r, g, b] = (color.match(/\d+(\.\d+)?/g) ?? ['0', '0', '0']).map(Number)
+				return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+			}
+			const background = 1
+			const part = luminance(getComputedStyle(segment).backgroundColor)
+			return (Math.max(background, part) + 0.05) / (Math.min(background, part) + 0.05)
+		}))
+		expect(ratios.length).toBeGreaterThan(1)
+		for (const ratio of ratios) {
+			expect(ratio).toBeGreaterThanOrEqual(3)
+		}
 	})
 
 	test('A line chart draws the groups as one line in SVG', async ({ userPage: { page, user } }) => {

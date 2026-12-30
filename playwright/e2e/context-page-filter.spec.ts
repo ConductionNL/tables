@@ -109,4 +109,51 @@ test.describe('Page filter', () => {
 		await expect(value).toHaveText('2', { timeout: 30000 })
 		await expect(period.getByRole('radio', { name: 'This month' })).toBeChecked()
 	})
+
+	test('The page filter adds to the own filter of a widget that follows it', async ({ userPage: { page, user } }) => {
+		const ids = await createApplicationWithOrders(page.request, user, 'page filter adds')
+		const saved = await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${ids.contextId}/pages/${ids.pageId}?format=json`,
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'pagefilter', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 2, settings: { fields: String(ids.status) } },
+					{ type: 'stat', title: 'Open orders', gridX: 0, gridY: 2, gridWidth: 4, gridHeight: 2, source: { nodeRelId: ids.nodeRelId }, settings: { aggregate: 'count', filter: [{ field: String(ids.status), operator: 'is-equal', value: 'open' }], pageFilter: 'follow' } },
+				],
+			},
+		})
+		expect(saved.ok()).toBe(true)
+		await page.goto(`/index.php/apps/tables/#/application/${ids.contextId}/page/${ids.pageId}`)
+		const value = page.locator('[data-cy="statWidgetValue"]')
+		await expect(value).toHaveText('3', { timeout: 30000 })
+
+		const filter = page.locator('[data-cy="pageFilterWidget"]')
+		await filter.getByLabel('Status').fill('closed')
+		await filter.getByRole('button', { name: 'Apply' }).click()
+		await expect(value).toHaveText('0')
+
+		await filter.getByLabel('Status').fill('open')
+		await filter.getByRole('button', { name: 'Apply' }).click()
+		await expect(value).toHaveText('3')
+	})
+
+	test('The page filter route refuses an unknown column and a body without filters', async ({ userPage: { page, user } }) => {
+		const ids = await createApplicationWithOrders(page.request, user, 'page filter checks')
+		await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${ids.contextId}/pages/${ids.pageId}?format=json`,
+			data: { version: 0, widgets: [{ type: 'stat', gridX: 0, gridY: 0, gridWidth: 4, gridHeight: 2, source: { nodeRelId: ids.nodeRelId }, settings: { aggregate: 'count', pageFilter: 'follow' } }] },
+		})
+		const put = (data: object) => page.request.fetch(`${API}/contexts/${ids.contextId}/pages/${ids.pageId}/filter?format=json`, {
+			method: 'PUT',
+			headers: { 'OCS-APIRequest': 'true', 'Content-Type': 'application/json', Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64') },
+			data,
+		})
+		expect((await put({ filters: [{ field: String(ids.status), operator: 'is-equal', value: 'open' }] })).status()).toBe(200)
+		expect((await put({ filters: [{ field: 'nosuch', operator: 'is-equal', value: 'open' }] })).status()).toBe(400)
+		expect((await put({ filter: [] })).status()).toBe(400)
+		const kept = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${ids.contextId}/pages/${ids.pageId}/filter?format=json` })
+		expect((await kept.json()).ocs.data).toEqual([{ field: String(ids.status), operator: 'is-equal', value: 'open' }])
+	})
 })

@@ -21,9 +21,10 @@ use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
 
 /**
- * Checks that every `column` setting of a widget, and every condition of its `filter`
- * settings, names a column of the widget's source: a column of its table, or a column
- * its view shows. A filter condition may also name a meta column (id, creator, dates).
+ * Checks that every `column` setting of a widget, every condition of its filter groups, and
+ * every setting or flat filter that names a field by technical name or id, names a column of
+ * the widget's source: a column of its table, or a column its view shows. A filter or field
+ * may also name a meta column (id, creator, dates).
  */
 class WidgetColumnGuard {
 	public function __construct(
@@ -42,6 +43,7 @@ class WidgetColumnGuard {
 	 */
 	public function assertColumnsOfSources(array $widgets): void {
 		$columnsBySource = [];
+		$fieldsBySource = [];
 		foreach ($widgets as $index => $widget) {
 			$named = [];
 			foreach ($this->types->columnSettings($widget->type) as $name) {
@@ -54,6 +56,15 @@ class WidgetColumnGuard {
 					if (!Column::isValidMetaTypeId($columnId)) {
 						$named[] = [$name, $columnId];
 					}
+				}
+			}
+			foreach ($this->types->namedFields($widget->type, $widget->settings) as [$name, $field]) {
+				if ($widget->nodeRelId === null) {
+					throw new BadRequestError('Widget ' . $index . ' names the field ' . $field . ' in ' . $name . ' but has no source.');
+				}
+				$fieldsBySource[$widget->nodeRelId] ??= $this->fieldsOf($widget->nodeRelId);
+				if (!in_array($field, $fieldsBySource[$widget->nodeRelId], true)) {
+					throw new BadRequestError('Widget ' . $index . ' names the field ' . $field . ' in ' . $name . ', which is not a column of its source.');
 				}
 			}
 			foreach ($named as [$name, $columnId]) {
@@ -81,6 +92,32 @@ class WidgetColumnGuard {
 			}
 		}
 		return $ids;
+	}
+
+	/**
+	 * The names a setting may use for a field of the source: the meta fields, and the id and
+	 * technical name of every column of the table, or of every column the view shows.
+	 *
+	 * @return list<string>
+	 * @throws Exception
+	 */
+	public function fieldsOf(int $nodeRelId): array {
+		$fields = array_keys(RowQueryResolver::META_FIELDS);
+		try {
+			$relation = $this->nodeRelMapper->findById($nodeRelId);
+			$columns = $relation->getNodeType() === AppInfo::NODE_TYPE_VIEW
+				? $this->columnMapper->findAll(array_values(array_map('intval', $this->viewMapper->find($relation->getNodeId())->getColumnsArray())))
+				: $this->columnMapper->findAllByTable($relation->getNodeId());
+		} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+			return $fields;
+		}
+		foreach ($columns as $column) {
+			$fields[] = (string)$column->getId();
+			if ((string)$column->getTechnicalName() !== '') {
+				$fields[] = (string)$column->getTechnicalName();
+			}
+		}
+		return $fields;
 	}
 
 	/**

@@ -40,6 +40,7 @@ import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { loadState } from '@nextcloud/initial-state'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
 import { areaFilter, fetchColumns, openRow, pointsOf, shapesOf } from './listWidget.js'
+import { rowChangesOf } from './rowChanges.js'
 
 const MAX_POINTS = 500
 
@@ -52,6 +53,10 @@ const MAX_POINTS = 500
 export default {
 	name: 'MapWidget',
 	components: { NcButton, NcEmptyContent, NcNoteCard },
+	inject: {
+		// The detail page route of a row, when the application has one for its table
+		tablesRowLink: { default: null },
+	},
 	props: {
 		target: {
 			type: Object,
@@ -73,13 +78,16 @@ export default {
 		}
 	},
 	computed: {
+		sourceKey() {
+			return JSON.stringify([this.target, this.settings, rowChangesOf(this.target)])
+		},
 		isGeojson() {
 			return this.settings.geometry === 'geojson'
 		},
 	},
 	watch: {
-		target: 'reload',
-		settings: 'reload',
+		// Compared as text, so a new but equal target or settings object asks the server nothing
+		sourceKey: 'reload',
 	},
 	async mounted() {
 		const [{ default: L }] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')])
@@ -161,7 +169,7 @@ export default {
 			}
 		},
 		open(row) {
-			openRow(this.$router, this.$route, this.target, row, this.columns)
+			openRow(this.$router, this.$route, this.target, row, this.columns, this.tablesRowLink)
 		},
 	},
 }
