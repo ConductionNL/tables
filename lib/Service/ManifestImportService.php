@@ -75,7 +75,7 @@ class ManifestImportService {
 	 * that point at a table or view the import would delete.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, breaks?: list<array{table: string, column: string, target: string}>}
+	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>, breaks?: list<array{table: string, column: string, target: string}>}
 	 * @throws BadRequestError when the manifest does not match the manifest schema
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError
@@ -95,7 +95,7 @@ class ManifestImportService {
 	 * the manifest's dependencies, so a relation to one is a missing target.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>}
+	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>}
 	 * @throws BadRequestError when the manifest does not match the manifest schema
 	 * @throws InternalError
 	 */
@@ -827,7 +827,7 @@ class ManifestImportService {
 
 	/**
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, breaks?: list<array{table: string, column: string, target: string}>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, names?: array<string, array<string, string>>, views: array<string, array<string, int>>, pages: array<string, int>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
+	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>, breaks?: list<array{table: string, column: string, target: string}>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, names?: array<string, array<string, string>>, views: array<string, array<string, int>>, pages: array<string, int>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
 	 */
 	private function plan(int $contextId, array $manifest, string $userId, bool $delete = false): array {
 		$manifest = $this->validated($manifest);
