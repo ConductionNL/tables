@@ -1856,6 +1856,7 @@ export type components = {
             readonly maxItems?: number;
             readonly hint?: string;
             readonly columnType?: string;
+            readonly columnSubtypes?: readonly string[];
         };
         readonly WidgetTab: {
             readonly key: string;

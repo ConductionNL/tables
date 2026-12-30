@@ -58,6 +58,7 @@ class GridWidgetTypesTest extends TestCase {
 		$type = $this->types->get('weekStrip');
 		$this->assertTrue($type['hasSource']);
 		$this->assertSame('datetime', $type['settings']['dateColumn']['columnType']);
+		$this->assertSame(['', 'date'], $type['settings']['dateColumn']['columnSubtypes']);
 		$this->assertSame(['dateColumn' => 3, 'titleColumn' => null, 'days' => '5'], $this->types->sanitizeSettings('weekStrip', ['dateColumn' => 3]));
 		$this->assertSame(['dateColumn' => 3, 'titleColumn' => 1, 'days' => '7'], $this->types->sanitizeSettings('weekStrip', ['dateColumn' => 3, 'titleColumn' => 1, 'days' => '7']));
 	}

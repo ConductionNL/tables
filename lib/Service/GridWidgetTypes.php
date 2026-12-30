@@ -147,7 +147,7 @@ class GridWidgetTypes {
 				'defaultHeight' => self::WEEK_STRIP_HEIGHT,
 				'hasSource' => true,
 				'settings' => [
-					'dateColumn' => ['type' => 'column', 'title' => $this->l10n->t('Date column'), 'default' => null, 'required' => true, 'columnType' => 'datetime'],
+					'dateColumn' => ['type' => 'column', 'title' => $this->l10n->t('Date column'), 'default' => null, 'required' => true, 'columnType' => 'datetime', 'columnSubtypes' => ['', 'date']],
 					'titleColumn' => ['type' => 'column', 'title' => $this->l10n->t('Title column'), 'default' => null, 'hint' => $this->l10n->t('Leave empty to show the first column')],
 					'days' => ['type' => 'enum', 'title' => $this->l10n->t('Days'), 'default' => '5', 'options' => [
 						['value' => '5', 'label' => $this->l10n->t('Monday to Friday')],
