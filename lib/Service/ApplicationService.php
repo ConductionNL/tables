@@ -88,7 +88,7 @@ class ApplicationService {
 		private MenuItemMapper $menuItemMapper,
 		private MenuService $menuService,
 		private ApplicationSettingsService $contextSettingsService,
-		private ContextPreferencesService $contextPreferencesService,
+		private ApplicationPreferencesService $contextPreferencesService,
 		private PageFilterService $pageFilterService,
 	) {
 	}

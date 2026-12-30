@@ -81,7 +81,7 @@ final class ContextServiceSlugTest extends TestCase {
 			$this->createMock(MenuItemMapper::class),
 			$this->createMock(MenuService::class),
 			$this->createMock(ApplicationSettingsService::class),
-			$this->createMock(ContextPreferencesService::class),
+			$this->createMock(ApplicationPreferencesService::class),
 			$this->createMock(PageFilterService::class),
 		);
 	}

@@ -14,7 +14,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
-use OCA\Tables\Service\ContextPreferencesService;
+use OCA\Tables\Service\ApplicationPreferencesService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -27,13 +27,13 @@ use Psr\Log\LoggerInterface;
 /**
  * @psalm-import-type TablesContextPreferences from ResponseDefinitions
  */
-class ContextPreferencesController extends AOCSController {
+class ApplicationPreferencesController extends AOCSController {
 	public function __construct(
 		IRequest $request,
 		LoggerInterface $logger,
 		IL10N $n,
 		string $userId,
-		private readonly ContextPreferencesService $preferencesService,
+		private readonly ApplicationPreferencesService $preferencesService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
