@@ -85,6 +85,22 @@ test.describe('A generated app', () => {
 			await expect(page.getByRole('tab', { name: 'Client report' })).toHaveAttribute('aria-selected', 'true')
 		})
 
+		await test.step('the page tabs are reachable by keyboard', async () => {
+			await page.goto(`/index.php/apps/${appId}/`)
+			await expect(page.getByRole('heading', { name: appName })).toBeVisible()
+			const focusedTab = page.locator('[role="tab"]:focus')
+			for (let presses = 0; presses < 30 && await focusedTab.count() === 0; presses++) {
+				await page.keyboard.press('Tab')
+			}
+			await expect(focusedTab).toHaveCount(1)
+			for (let presses = 0; presses < 5 && (await focusedTab.textContent())?.trim() !== 'Client report'; presses++) {
+				await page.keyboard.press('ArrowRight')
+			}
+			await expect(focusedTab).toHaveText('Client report')
+			await page.keyboard.press('Enter')
+			await expect(page.getByRole('tab', { name: 'Client report' })).toHaveAttribute('aria-selected', 'true')
+		})
+
 		await test.step('a user it is shared with sees it, a user without a share does not', async () => {
 			const reader = `reader_${suffix}`
 			const outsider = `outsider_${suffix}`
