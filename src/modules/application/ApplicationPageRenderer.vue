@@ -20,6 +20,8 @@ import { translate as t } from '@nextcloud/l10n'
 import GridPage from '../grid/GridPage.vue'
 import { PAGE_TYPE_GRID, PAGE_TYPE_START } from '../grid/gridLayout.js'
 import { pageTypeOf } from './applicationShell.js'
+import FeaturesRoadmapPage from './FeaturesRoadmapPage.vue'
+import { PAGE_TYPE_ROADMAP } from './featuresRoadmap.js'
 
 /**
  * The component that renders each page type. A page type that lands later adds its entry here.
@@ -27,6 +29,7 @@ import { pageTypeOf } from './applicationShell.js'
 const PAGE_COMPONENTS = Object.freeze({
 	[PAGE_TYPE_GRID]: GridPage,
 	[PAGE_TYPE_START]: GridPage,
+	[PAGE_TYPE_ROADMAP]: FeaturesRoadmapPage,
 })
 
 export default {
