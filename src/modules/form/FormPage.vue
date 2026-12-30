@@ -14,6 +14,9 @@
 				{{ t('tables', 'Fill in again') }}
 			</NcButton>
 		</div>
+		<NcNoteCard v-else-if="cannotCreate" type="info" data-cy="formPageNoPermission">
+			{{ t('tables', 'You can read this application, but you cannot add rows to it, so this form cannot be sent. Ask its owner for permission to add rows.') }}
+		</NcNoteCard>
 		<form v-else
 			ref="form"
 			class="form-page__form"
@@ -74,6 +77,8 @@ import Check from 'vue-material-design-icons/Check.vue'
 import ColumnFormComponent from '../main/partials/ColumnFormComponent.vue'
 import rowHelper from '../../shared/components/ncTable/mixins/rowHelper.js'
 import { useDataStore } from '../../store/data.js'
+import { useTablesStore } from '../../store/store.js'
+import permissionsMixin from '../../shared/components/ncTable/mixins/permissionsMixin.js'
 import { NODE_TYPE_TABLE } from '../../shared/constants.ts'
 import { missingColumnDefaults } from '../../shared/utils/columnDefaults.js'
 
@@ -86,7 +91,7 @@ export default {
 		NcEmptyContent,
 		NcNoteCard,
 	},
-	mixins: [rowHelper],
+	mixins: [permissionsMixin, rowHelper],
 	props: {
 		context: {
 			type: Object,
@@ -100,6 +105,8 @@ export default {
 	emits: ['open-row'],
 	data() {
 		return {
+			// False when the user may read the table but not add rows to it
+			canCreate: true,
 			loading: true,
 			columns: [],
 			row: {},
@@ -128,6 +135,10 @@ export default {
 		currentColumns() {
 			return this.currentStep.columns
 		},
+		// A form shared by link creates rows through its share, whoever fills it in
+		cannotCreate() {
+			return !this.shareToken && !this.canCreate
+		},
 		isLastStep() {
 			return this.stepIndex >= this.steps.length - 1
 		},
@@ -135,12 +146,26 @@ export default {
 	async mounted() {
 		if (this.tableId) {
 			this.columns = await this.getColumnsFromBE({ tableId: this.tableId })
+			this.canCreate = await this.mayCreateRows()
 		}
 		this.loading = false
 	},
 	methods: {
 		t,
 		...mapActions(useDataStore, ['getColumnsFromBE']),
+		...mapActions(useTablesStore, ['loadContextTable']),
+		/**
+		 * @return {Promise<boolean>} whether the user may add rows to the table; true when that cannot be read, so the server decides
+		 */
+		async mayCreateRows() {
+			try {
+				await this.loadContextTable({ id: this.tableId })
+			} catch (e) {
+				return true
+			}
+			const table = useTablesStore().tables.find(candidate => candidate.id === this.tableId)
+			return table ? this.canCreateRowInElement(table) : true
+		},
 		/**
 		 * @param {object} column a column of the current step
 		 * @return {string} the problem with its value, or an empty string
@@ -151,6 +176,29 @@ export default {
 			}
 			if (column.type === 'text-link' && this.row[column.id] && !this.isValidUrlProtocol(this.row[column.id])) {
 				return t('tables', 'This link uses a protocol that is not allowed')
+			}
+			return this.rangeError(column, this.row[column.id])
+		},
+		/**
+		 * @param {object} column a column of the current step
+		 * @param {number|string|null} value its value
+		 * @return {string} why a number lies outside the range of its column, or an empty string
+		 */
+		rangeError(column, value) {
+			if (!String(column.type).startsWith('number') || value === null || value === undefined || value === '') {
+				return ''
+			}
+			const number = Number(value)
+			if (Number.isNaN(number)) {
+				return t('tables', '"{columnTitle}" should be a number', { columnTitle: column.title })
+			}
+			const min = column.numberMin ?? null
+			const max = column.numberMax ?? null
+			if (min !== null && number < min) {
+				return t('tables', '"{columnTitle}" should be at least {min}', { columnTitle: column.title, min })
+			}
+			if (max !== null && number > max) {
+				return t('tables', '"{columnTitle}" should be at most {max}', { columnTitle: column.title, max })
 			}
 			return ''
 		},
