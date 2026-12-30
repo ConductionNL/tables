@@ -27,4 +27,18 @@ describe('GridPage', () => {
 		cy.get('@wrapper').then(wrapper => wrapper.vm.focusPageActions())
 		cy.focused().should('have.attr', 'aria-label', 'Page actions')
 	})
+
+	it('shows the own layout of a user and resets it to the layout of the builder', () => {
+		const widget = (id, gridY) => ({ id, type: 'header', title: 'Header ' + id, settings: {}, gridX: 0, gridY, gridWidth: 12, gridHeight: 1 })
+		cy.intercept('GET', '**/api/2/contexts/1/preferences*', { ocs: { meta: {}, data: { pageLayouts: { 5: { positions: {}, hidden: ['w2'] } } } } }).as('preferences')
+		cy.intercept('PUT', '**/api/2/contexts/1/preferences*', req => req.reply({ ocs: { meta: {}, data: req.body.preferences } })).as('save')
+		mountPage({ id: 5, page_type: 'grid', title: 'Board', slug: 'board', widgets: [widget(1, 0), widget(2, 1)] })
+
+		cy.wait('@preferences')
+		cy.get('@wrapper').should(wrapper => expect(wrapper.vm.shownLayout().map(item => item.widgetId)).to.deep.equal(['w1']))
+		cy.get('[data-cy="gridPageResetLayout"]').click()
+		cy.wait('@save').its('request.body.preferences').should('deep.equal', {})
+		cy.get('[data-cy="gridPageResetLayout"]').should('not.exist')
+		cy.get('@wrapper').should(wrapper => expect(wrapper.vm.shownLayout().map(item => item.widgetId)).to.deep.equal(['w1', 'w2']))
+	})
 })

@@ -4,7 +4,7 @@
 -->
 <template>
 	<div class="grid-page" :data-cy="isStartPage ? 'startPageGrid' : 'gridPage'">
-		<div v-if="showHeading || canEdit" class="grid-page__header">
+		<div v-if="showHeading || canEdit || hasUserLayout" class="grid-page__header">
 			<div v-if="showHeading" class="grid-page__heading">
 				<h2 class="grid-page__title" data-cy="gridPageTitle">
 					<NamedIcon v-if="page.icon" :name="page.icon" :size="20" />
@@ -14,6 +14,12 @@
 					{{ page.description }}
 				</p>
 			</div>
+			<NcButton v-if="hasUserLayout && !isEditing"
+				variant="tertiary"
+				data-cy="gridPageResetLayout"
+				@click="resetUserLayout">
+				{{ t('tables', 'Reset layout') }}
+			</NcButton>
 			<div v-if="canEdit" class="grid-page__actions">
 				<template v-if="isEditing">
 					<NcButton ref="addWidgetButton"
@@ -97,7 +103,9 @@
 
 <script>
 import { NcActionButton, NcActions, NcButton, NcEmptyContent } from '@nextcloud/vue'
-import { showConfirmation, showSuccess } from '@nextcloud/dialogs'
+import { showConfirmation, showError, showSuccess } from '@nextcloud/dialogs'
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
 import Check from 'vue-material-design-icons/Check.vue'
 import PencilOutline from 'vue-material-design-icons/PencilOutline.vue'
 import Plus from 'vue-material-design-icons/Plus.vue'
@@ -113,6 +121,7 @@ import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
 import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
+import { applyUserLayout, pageLayoutOf, withPageLayout } from './userLayout.js'
 
 /**
  * A grid page of an application: its widgets on a grid, with an edit mode that saves the
@@ -221,6 +230,8 @@ export default {
 			widgetBeingConfigured: null,
 			// The tab a new widget goes into, as {parentKey, tab}; null for the page itself
 			targetTab: null,
+			// The user's own preferences of the application, which hold their layout of this page
+			preferences: {},
 		}
 	},
 	computed: {
@@ -241,6 +252,12 @@ export default {
 		activeGrid() {
 			return this.draftGrid ?? this.storedGrid
 		},
+		userLayout() {
+			return pageLayoutOf(this.preferences, this.page.id)
+		},
+		hasUserLayout() {
+			return this.userLayout !== null
+		},
 		isEditing() {
 			return this.draftGrid !== null
 		},
@@ -260,6 +277,7 @@ export default {
 	},
 	mounted() {
 		window.addEventListener('beforeunload', this.warnBeforeUnload)
+		this.loadPreferences()
 	},
 	beforeUnmount() {
 		window.removeEventListener('beforeunload', this.warnBeforeUnload)
@@ -334,14 +352,49 @@ export default {
 		 * @return {Array} the layout items to show
 		 */
 		shownLayout(parentKey = null, tab = null) {
-			const layout = levelLayout(this.activeGrid, parentKey, tab)
+			const levelItems = levelLayout(this.activeGrid, parentKey, tab)
 			if (this.isEditing) {
-				return layout
+				return levelItems
 			}
+			// The builder edits the builder's layout; everyone else sees their own on the page itself
+			const layout = parentKey === null ? applyUserLayout(levelItems, this.userLayout).layout : levelItems
 			return layout.filter(item => {
 				const widget = this.widgetsById[item.widgetId]
 				return widget?.type !== WIDGET_TYPE_DATA || widgetTarget(widget, this.context.nodes) !== null
 			})
+		},
+		/**
+		 * Reads the user's preferences of the application, which hold their own page layouts.
+		 */
+		async loadPreferences() {
+			try {
+				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/preferences', { contextId: this.context.id }))
+				const preferences = response.data.ocs.data
+				this.preferences = preferences && !Array.isArray(preferences) ? preferences : {}
+			} catch (e) {
+				this.preferences = {}
+			}
+		},
+		/**
+		 * Stores the user's own layout of this page, or removes it for null.
+		 *
+		 * @param {object|null} userLayout the user layout of the page
+		 */
+		async saveUserLayout(userLayout) {
+			const preferences = withPageLayout(this.preferences, this.page.id, userLayout)
+			const response = await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/preferences', { contextId: this.context.id }), { preferences })
+			const stored = response.data.ocs.data
+			this.preferences = stored && !Array.isArray(stored) ? stored : {}
+		},
+		/**
+		 * Returns the page to the builder's layout for this user.
+		 */
+		async resetUserLayout() {
+			try {
+				await this.saveUserLayout(null)
+			} catch (e) {
+				showError(t('tables', 'The layout could not be reset'))
+			}
 		},
 		/**
 		 * Opens the dialog for a new widget.
