@@ -249,6 +249,72 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame([6, 0, 6, 4], [$saved['widgets'][2]['gridX'], $saved['widgets'][2]['gridY'], $saved['widgets'][2]['gridWidth'], $saved['widgets'][2]['gridHeight']]);
 	}
 
+	public function testImportCreatesEveryPageBeforeSavingWidgetsAndRemapsTheirLinks(): void {
+		$incoming = $this->example;
+		$link = static fn (string $kind, string $target): array => ['type' => 'link', 'title' => null, 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 4, 'height' => 1], 'settings' => ['label' => 'Go', 'link' => ['kind' => $kind, 'target' => $target]], 'source' => null];
+		$incoming['pages'][] = ['slug' => 'board', 'type' => 'grid', 'title' => 'Board', 'icon' => null, 'description' => null, 'widgets' => [
+			$link('page', 'later'),
+			$link('table', 'clients_contacts'),
+			$link('view', 'projects/open_projects'),
+			$link('url', 'https://example.org/a'),
+			['type' => 'links', 'title' => null, 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 1, 'width' => 4, 'height' => 2], 'settings' => ['items' => [
+				['label' => 'Gone', 'link' => ['kind' => 'table', 'target' => '999', 'broken' => true]],
+				['label' => 'Clients', 'link' => ['kind' => 'table', 'target' => 'clients_contacts']],
+			]], 'source' => null],
+		]];
+		$incoming['pages'][] = ['slug' => 'later', 'type' => 'grid', 'title' => 'Later', 'icon' => null, 'description' => null, 'widgets' => []];
+		$context = new \OCA\Tables\Db\Context();
+		$context->setNodes([
+			50 => ['node_type' => Application::NODE_TYPE_TABLE, 'node_id' => 100],
+			51 => ['node_type' => Application::NODE_TYPE_VIEW, 'node_id' => 200],
+		]);
+		$this->contextService->method('findById')->willReturn($context);
+		$relation = new \OCA\Tables\Db\ContextNodeRelation();
+		$relation->setId(52);
+		// the linked table is added to the application once, as a widget source would be
+		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 101, Application::NODE_TYPE_TABLE, 1, 100, 'alice')->willReturn([$relation, null]);
+		$calls = [];
+		$this->pageService->method('createGridPage')->willReturnCallback(function (int $contextId, string $title, string $slug) use (&$calls): array {
+			$calls[] = 'create ' . $slug;
+			return ['id' => $slug === 'board' ? 12 : 13, 'version' => 1];
+		});
+		$saved = [];
+		$this->pageService->method('update')->willReturnCallback(function (int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets) use (&$calls, &$saved): array {
+			$calls[] = 'update ' . $pageId;
+			$saved[$pageId] = $widgets;
+			return [];
+		});
+
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['create board', 'create later', 'update 12', 'update 13'], $calls);
+		$this->assertSame([
+			['kind' => 'page', 'target' => 'later'],
+			['kind' => 'table', 'target' => '101'],
+			['kind' => 'view', 'target' => '200'],
+			['kind' => 'url', 'target' => 'https://example.org/a'],
+		], array_map(static fn (array $widget): array => $widget['settings']['link'], array_slice($saved[12], 0, 4)));
+		$this->assertSame([
+			['label' => 'Gone', 'link' => ['kind' => 'table', 'target' => '999', 'broken' => true]],
+			['label' => 'Clients', 'link' => ['kind' => 'table', 'target' => '101']],
+		], $saved[12][4]['settings']['items']);
+	}
+
+	public function testALinkToATableTheManifestLacksIsRefused(): void {
+		$importLink = ManifestImportService::linkImporter(static function (array $source): int {
+			throw new BadRequestError('A widget shows ' . $source['table'] . ', which is not in the manifest.');
+		}, [], []);
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('A widget shows elsewhere, which is not in the manifest.');
+		$importLink(['kind' => 'table', 'target' => 'elsewhere']);
+	}
+
+	public function testALinkToAViewWithoutItsTableIsRefused(): void {
+		$importLink = ManifestImportService::linkImporter(static fn (array $source): int => 1, ['projects' => 101], []);
+		$this->expectException(BadRequestError::class);
+		$importLink(['kind' => 'view', 'target' => 'projects']);
+	}
+
 	public function testImportUpdatesAChangedPageInPlace(): void {
 		$incoming = $this->example;
 		$incoming['pages'][1]['title'] = 'Clients';

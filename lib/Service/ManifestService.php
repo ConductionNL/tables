@@ -160,7 +160,7 @@ class ManifestService {
 			'tables' => $manifestTables,
 			'dependencies' => $dependencies,
 			'nodes' => array_values(array_map(static fn (int $relId): array => $nodeRefs[$relId] + ['permissions' => (int)$nodes[$relId]['permissions']], array_keys($nodeRefs))),
-			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs),
+			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs, self::linkExporter($tableSlugs, $views, $pageSlugByName)),
 			'menu' => $this->exportMenu($context, $tables, $views, $tableSlugs, $pageSlugByName),
 			'links' => [],
 		];
@@ -356,9 +356,10 @@ class ManifestService {
 	 * @param array<int, array<string, mixed>> $pages
 	 * @param array<int, string> $pageSlugs the exported slug of each page, by page id
 	 * @param array<array-key, array{type: string, table: string, view?: string}> $nodeRefs
+	 * @param \Closure(array): array $exportLink turns a link setting into its manifest form
 	 * @return list<array<string, mixed>>
 	 */
-	private function exportPages(array $pages, array $pageSlugs, array $nodeRefs): array {
+	private function exportPages(array $pages, array $pageSlugs, array $nodeRefs, \Closure $exportLink): array {
 		$exported = [];
 		foreach ($pages as $pageId => $page) {
 			$widgets = array_values(array_filter(
@@ -375,7 +376,7 @@ class ManifestService {
 				'title' => $page['title'],
 				'icon' => $page['icon'],
 				'description' => $page['description'],
-				'widgets' => array_values(array_map(static function (array $widget) use ($nodeRefs, $positions): array {
+				'widgets' => array_values(array_map(static function (array $widget) use ($nodeRefs, $positions, $exportLink): array {
 					$source = $widget['source']['nodeRelId'] ?? null;
 					$out = [
 						'type' => $widget['type'],
@@ -383,7 +384,7 @@ class ManifestService {
 						'icon' => $widget['icon'],
 						'description' => $widget['description'],
 						'layout' => ['x' => $widget['gridX'], 'y' => $widget['gridY'], 'width' => $widget['gridWidth'], 'height' => $widget['gridHeight']],
-						'settings' => (object)(array)$widget['settings'],
+						'settings' => (object)GridWidgetTypes::mapLinks((array)$widget['settings'], $exportLink),
 						'source' => $source !== null ? array_diff_key($nodeRefs[$source], ['type' => true]) : null,
 					];
 					if ($widget['parentId'] !== null) {
@@ -394,6 +395,34 @@ class ManifestService {
 			];
 		}
 		return $exported;
+	}
+
+	/**
+	 * A function that turns a link setting into its manifest form: a page by its exported
+	 * slug, a table by its slug and a view by `<table slug>/<view technical name>`, so the
+	 * import can remap them. A link whose page, table or view is not in the manifest is
+	 * exported as broken, with its stored target, so it opens nothing after the import.
+	 *
+	 * @param array<int, string> $tableSlugs
+	 * @param array<int, View> $views
+	 * @param array<string, string> $pageSlugByName the exported slug of each page, by its stored slug
+	 * @return \Closure(array): array
+	 */
+	public static function linkExporter(array $tableSlugs, array $views, array $pageSlugByName): \Closure {
+		return static function (array $link) use ($tableSlugs, $views, $pageSlugByName): array {
+			if (GridWidgetTypes::isBroken($link)) {
+				return $link;
+			}
+			$target = match ($link['kind']) {
+				'page' => $pageSlugByName[$link['target']] ?? null,
+				'table' => $tableSlugs[(int)$link['target']] ?? null,
+				'view' => isset($views[(int)$link['target']], $tableSlugs[$views[(int)$link['target']]->getTableId()])
+					? $tableSlugs[$views[(int)$link['target']]->getTableId()] . '/' . self::viewName($views[(int)$link['target']])
+					: null,
+				default => $link['target'],
+			};
+			return $target === null ? GridWidgetTypes::broken($link) : ['kind' => $link['kind'], 'target' => $target];
+		};
 	}
 
 	/**

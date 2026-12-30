@@ -254,6 +254,20 @@ class ManifestServiceTest extends TestCase {
 		return $table;
 	}
 
+	public function testLinksExportByTechnicalNameAndUnknownTargetsAsBroken(): void {
+		$export = ManifestService::linkExporter([100 => 'projects'], [200 => self::view(200, 100, 'Open', 'open_projects', 'u-200')], ['home' => 'home', 'page-7' => 'report']);
+
+		$this->assertSame(['kind' => 'table', 'target' => 'projects'], $export(['kind' => 'table', 'target' => '100']));
+		$this->assertSame(['kind' => 'view', 'target' => 'projects/open_projects'], $export(['kind' => 'view', 'target' => '200']));
+		$this->assertSame(['kind' => 'page', 'target' => 'report'], $export(['kind' => 'page', 'target' => 'page-7']));
+		$this->assertSame(['kind' => 'url', 'target' => 'https://example.org'], $export(['kind' => 'url', 'target' => 'https://example.org']));
+		// a table, view or page that the manifest does not carry opens nothing after the import
+		$this->assertSame(['kind' => 'table', 'target' => '101', 'broken' => true], $export(['kind' => 'table', 'target' => '101']));
+		$this->assertSame(['kind' => 'view', 'target' => '201', 'broken' => true], $export(['kind' => 'view', 'target' => '201']));
+		$this->assertSame(['kind' => 'page', 'target' => 'gone', 'broken' => true], $export(['kind' => 'page', 'target' => 'gone']));
+		$this->assertSame(['kind' => 'page', 'target' => 'home', 'broken' => true], $export(['kind' => 'page', 'target' => 'home', 'broken' => true]));
+	}
+
 	private static function view(int $id, int $tableId, string $title, string $technicalName, string $uuid, array $columns = [], array $sort = [], array $filter = []): View {
 		$view = new View();
 		$view->setId($id);

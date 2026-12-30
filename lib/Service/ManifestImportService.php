@@ -222,7 +222,7 @@ class ManifestImportService {
 				$this->importDeferredViewRelations($manifest['tables'], $planBySlug, $deferred, $ids['columns'], $tableIds, $columnIds, $viewIds, $userId);
 			}
 			$nodeRelIdOf = $this->nodeRelIdResolver($contextId, $manifest['nodes'], $tableIds, $viewIds, $userId);
-			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf);
+			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf, self::linkImporter($nodeRelIdOf, $tableIds, $viewIds));
 			$menuSkipped = $this->importMenu($contextId, $manifest['menu'], $plan['menu'], $delete ? [] : $currentMenu, $pageIds, $nodeRelIdOf, $userId, $delete);
 			if ($delete) {
 				$this->deleteAbsent($contextId, $plan, $ids, $userId);
@@ -408,36 +408,69 @@ class ManifestImportService {
 	/**
 	 * Creates the pages of the manifest that are missing and updates the ones that changed,
 	 * making their widgets match the manifest. A page is matched by slug; only grid pages
-	 * can be created, since every application already has its start page.
+	 * can be created, since every application already has its start page. Every missing
+	 * page is created before any widget is saved, so a link may name a page that comes
+	 * later in the manifest.
 	 *
 	 * @param list<array<string, mixed>> $pages
 	 * @param list<array<string, mixed>> $pagePlan
 	 * @param array<string, int> $pageIds the id of each existing page by slug
 	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @param \Closure(array): array $importLink turns a link of the manifest into a stored link
 	 * @return array<string, int> the id of each page by slug, created ones included
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf): array {
+	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf, \Closure $importLink): array {
 		$actions = array_column($pagePlan, 'action', 'slug');
+		$stored = [];
 		foreach ($pages as $page) {
 			$action = $actions[$page['slug']] ?? self::KEEP;
-			if ($action === self::KEEP) {
-				continue;
-			}
 			if ($action === self::CREATE) {
 				if ($page['type'] !== Page::TYPE_GRID) {
 					throw new BadRequestError('Page ' . $page['slug'] . ' cannot be created: an application has one start page.');
 				}
-				$stored = $this->pageService->createGridPage($contextId, (string)$page['title'], $page['slug'], $page['icon'], $page['description']);
-				$pageIds[$page['slug']] = $stored['id'];
-			} else {
-				$stored = $this->pageService->find($contextId, $pageIds[$page['slug']]);
+				$stored[$page['slug']] = $this->pageService->createGridPage($contextId, (string)$page['title'], $page['slug'], $page['icon'], $page['description']);
+				$pageIds[$page['slug']] = $stored[$page['slug']]['id'];
 			}
-			$widgets = $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf), $page['widgets']));
-			$this->pageService->update($contextId, $stored['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $stored['version']);
+		}
+		foreach ($pages as $page) {
+			if (($actions[$page['slug']] ?? self::KEEP) === self::KEEP) {
+				continue;
+			}
+			$current = $stored[$page['slug']] ?? $this->pageService->find($contextId, $pageIds[$page['slug']]);
+			$widgets = $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf, $importLink), $page['widgets']));
+			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version']);
 		}
 		return $pageIds;
+	}
+
+	/**
+	 * A function that turns a link of the manifest into the link the page API stores: a
+	 * table by slug or a view by `<table slug>/<view technical name>` becomes the id of that
+	 * table or view, which is added to the application when it is not there yet. A page
+	 * keeps its slug, an address its URL and a broken link stays broken.
+	 *
+	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @param array<string, int> $tableIds
+	 * @param array<string, array<string, int>> $viewIds
+	 * @return \Closure(array{kind: string, target: string, broken?: true}): array{kind: string, target: string, broken?: true}
+	 */
+	public static function linkImporter(\Closure $nodeRelIdOf, array $tableIds, array $viewIds): \Closure {
+		return static function (array $link) use ($nodeRelIdOf, $tableIds, $viewIds): array {
+			if (GridWidgetTypes::isBroken($link) || !in_array($link['kind'], ['table', 'view'], true)) {
+				return $link;
+			}
+			[$table, $view] = array_pad(explode('/', $link['target'], 2), 2, null);
+			$source = $view === null ? ['table' => $table] : ['table' => $table, 'view' => $view];
+			if ($link['kind'] === 'view' && $view === null) {
+				throw new BadRequestError('A link names view ' . $link['target'] . ' without its table.');
+			}
+			// adds the table or view to the application, and refuses one the manifest does not carry
+			$nodeRelIdOf($source);
+			$id = $view === null ? $tableIds[$table] : $viewIds[$table][$view];
+			return ['kind' => $link['kind'], 'target' => (string)$id];
+		};
 	}
 
 	/**
@@ -447,9 +480,10 @@ class ManifestImportService {
 	 *
 	 * @param array<string, mixed> $widget
 	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @param \Closure(array): array $importLink
 	 * @return array<string, mixed>
 	 */
-	private static function widgetData(array $widget, \Closure $nodeRelIdOf): array {
+	private static function widgetData(array $widget, \Closure $nodeRelIdOf, \Closure $importLink): array {
 		$data = [
 			'type' => $widget['type'],
 			'title' => $widget['title'],
@@ -459,7 +493,7 @@ class ManifestImportService {
 			'gridY' => $widget['layout']['y'],
 			'gridWidth' => $widget['layout']['width'],
 			'gridHeight' => $widget['layout']['height'],
-			'settings' => (array)$widget['settings'],
+			'settings' => GridWidgetTypes::mapLinks((array)$widget['settings'], $importLink),
 			'source' => $widget['source'] === null ? null : ['nodeRelId' => $nodeRelIdOf($widget['source'])],
 		];
 		if (isset($widget['parent'])) {
