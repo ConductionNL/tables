@@ -150,6 +150,11 @@ export default {
 		}
 	},
 	computed: {
+		// On the page of one row (…/row/:rowId) a widget may show that row
+		routeRowId() {
+			const rowId = Number.parseInt(this.$route?.params?.rowId, 10)
+			return Number.isInteger(rowId) ? rowId : null
+		},
 		...mapState(useTablesStore, ['widgetTypes', 'tables', 'views']),
 		// The same in view and edit mode, so the widgets keep their size; without a title the edit
 		// menu floats over the widget
@@ -179,7 +184,7 @@ export default {
 				return { target: widgetTarget(this.widget, this.nodes), editable: this.editable, showTitle: !this.sourceTitle }
 			}
 			if (this.widget.type === WIDGET_TYPE_STAGES) {
-				return { target: widgetTarget(this.widget, this.nodes), settings: this.widget.settings, editable: this.editable }
+				return { target: widgetTarget(this.widget, this.nodes), settings: this.widget.settings, editable: this.editable, rowId: this.routeRowId }
 			}
 			if (this.widget.type === WIDGET_TYPE_TABLES) {
 				return { nodes: this.nodes, content: this.startPageContent }

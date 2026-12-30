@@ -14,6 +14,29 @@
 		<p v-else-if="!stageColumn" class="stages-widget__empty" data-cy="stagesWidgetNoColumn">
 			{{ t('tables', 'Pick a selection column for the stages in the widget settings') }}
 		</p>
+		<p v-else-if="rowId !== null && !currentRow" class="stages-widget__empty" data-cy="stagesWidgetNoRow">
+			{{ t('tables', 'This row is not in the table or view of the widget') }}
+		</p>
+		<ol v-else-if="currentRow"
+			class="stages-widget__steps"
+			:aria-label="t('tables', 'Stage of this row')"
+			data-cy="stagesWidgetSteps">
+			<li v-for="step in steps"
+				:key="step.id"
+				class="stages-widget__step"
+				:class="{ 'stages-widget__step--current': step.current }"
+				:aria-current="step.current ? 'step' : null"
+				data-cy="stagesWidgetStep">
+				<span v-if="step.current || !canMove" class="stages-widget__step-label">{{ step.label }}</span>
+				<NcButton v-else
+					variant="tertiary"
+					:disabled="moving"
+					:aria-label="t('tables', 'Move this row to {stage}', { stage: step.label })"
+					@click="moveTo(step.id)">
+					{{ step.label }}
+				</NcButton>
+			</li>
+		</ol>
 		<ol v-else class="stages-widget__stages" data-cy="stagesWidgetStages">
 			<li v-for="stage in stages"
 				:key="stage.id ?? 'none'"
@@ -34,22 +57,28 @@
 </template>
 
 <script>
-import { NcLoadingIcon } from '@nextcloud/vue'
+import { NcButton, NcLoadingIcon } from '@nextcloud/vue'
 import { mapActions, mapState, storeToRefs } from 'pinia'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { useTablesStore } from '../../../store/store.js'
 import { useDataStore } from '../../../store/data.js'
 import { ColumnTypes } from '../../../shared/components/ncTable/mixins/columnHandler.js'
+import permissionsMixin from '../../../shared/components/ncTable/mixins/permissionsMixin.js'
+import { groupRowsByStage, moveToStageData, rowSteps, stageOptions } from '../stages.js'
 
 /**
  * Shows the rows of a table or view grouped by the options of one selection
  * column, in the order of those options; rows without a value come last.
+ * On the page of one row it shows that row's stage instead, and a user who
+ * may update the rows moves the row to another stage.
  */
 export default {
 	name: 'StagesWidget',
 	components: {
+		NcButton,
 		NcLoadingIcon,
 	},
+	mixins: [permissionsMixin],
 	props: {
 		// The table or view to show, as {type: 'table'|'view', id}; null when the widget has none
 		target: {
@@ -64,6 +93,11 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+		// The row whose stage to show, on the page of one row; null shows all rows by stage
+		rowId: {
+			type: Number,
+			default: null,
+		},
 	},
 	setup() {
 		const store = useDataStore()
@@ -74,10 +108,11 @@ export default {
 		return {
 			loading: false,
 			loadFailed: false,
+			moving: false,
 		}
 	},
 	computed: {
-		...mapState(useTablesStore, ['views']),
+		...mapState(useTablesStore, ['views', 'getTable', 'getView']),
 		isView() {
 			return this.target?.type === 'view'
 		},
@@ -102,18 +137,21 @@ export default {
 			return this.columns.find(column => column.id !== this.stageColumn?.id) ?? null
 		},
 		stages() {
-			const options = (this.stageColumn.selectionOptions ?? []).filter(option => !option.deleted)
-			if (this.settings.order === 'reversed') {
-				options.reverse()
-			}
-			const stages = options.map(option => ({ id: option.id, label: option.label, rows: [] }))
-			const byOption = new Map(stages.map(stage => [stage.id, stage]))
-			const unset = { id: null, label: t('tables', 'No stage'), rows: [] }
-			for (const row of this.rows) {
-				const value = row.data?.find(cell => cell.columnId === this.stageColumn.id)?.value
-				;(byOption.get(value) ?? unset).rows.push(row)
-			}
-			return unset.rows.length > 0 ? [...stages, unset] : stages
+			const stages = stageOptions(this.stageColumn.selectionOptions, this.settings.order)
+			return groupRowsByStage(stages, this.rows, this.stageColumn.id, t('tables', 'No stage'))
+		},
+		currentRow() {
+			return this.rowId === null ? null : (this.rows.find(row => row.id === this.rowId) ?? null)
+		},
+		steps() {
+			return rowSteps(stageOptions(this.stageColumn.selectionOptions, this.settings.order), this.currentRow, this.stageColumn.id)
+		},
+		element() {
+			return this.isView ? this.getView(this.targetId) : this.getTable(this.targetId)
+		},
+		// Moving is a row update, so it takes the same right as editing the row
+		canMove() {
+			return this.canUpdateData(this.element)
 		},
 	},
 	watch: {
@@ -131,7 +169,24 @@ export default {
 		t,
 		n,
 		...mapActions(useTablesStore, ['loadContextTable', 'loadContextView']),
-		...mapActions(useDataStore, ['loadColumnsFromBE', 'loadRowsFromBE']),
+		...mapActions(useDataStore, ['loadColumnsFromBE', 'loadRowsFromBE', 'updateRow']),
+		/**
+		 * Moves the row of this page to another stage.
+		 *
+		 * @param {number} stageId the option id of the stage
+		 */
+		async moveTo(stageId) {
+			const data = moveToStageData(this.currentRow, this.stageColumn.id, stageId)
+			if (!data || !this.canMove || this.moving) {
+				return
+			}
+			this.moving = true
+			try {
+				await this.updateRow({ id: this.currentRow.id, isView: this.isView, elementId: this.targetId, data })
+			} finally {
+				this.moving = false
+			}
+		},
 		/**
 		 * Loads the columns and rows of the source.
 		 */
@@ -223,6 +278,34 @@ export default {
 		margin: var(--default-grid-baseline) 0 0;
 		padding-inline-start: calc(4 * var(--default-grid-baseline));
 		overflow-wrap: anywhere;
+	}
+
+	&__steps {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--default-grid-baseline);
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	&__step {
+		display: flex;
+		align-items: center;
+		min-height: var(--default-clickable-area);
+		border: 1px solid var(--color-border);
+		border-radius: var(--border-radius-element, var(--border-radius-large));
+		padding: 0 var(--default-grid-baseline);
+
+		&--current {
+			border-color: var(--color-primary-element);
+			background-color: var(--color-primary-element-light);
+			font-weight: bold;
+		}
+	}
+
+	&__step-label {
+		padding: 0 var(--default-grid-baseline);
 	}
 
 	&__empty {
