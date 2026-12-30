@@ -26579,6 +26579,10 @@
             "description": "Formats that text line and plain number columns can have. Everyone can read the enabled ones; only administrators can see disabled formats and create, change or delete formats."
         },
         {
+            "name": "public_form_settings",
+            "description": "Turns forms for people without an account on or off. Only administrators may."
+        },
+        {
             "name": "tag",
             "description": "The Nextcloud system tags that tag columns can hold. These routes address no table or view; core decides per tag who may see, assign and create it."
         }
