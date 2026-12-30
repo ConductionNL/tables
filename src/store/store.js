@@ -621,12 +621,16 @@ export const useTablesStore = defineStore('store', {
 		 * @return {Promise<object|null>} the page, or null when the groups could not be saved
 		 */
 		async setContextPageGroups({ contextId, pageId, groups }) {
+			let page
 			try {
-				return (await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/groups', { contextId, pageId }), { groups })).data.ocs.data
+				page = (await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/groups', { contextId, pageId }), { groups })).data.ocs.data
 			} catch (e) {
 				displayError(e, t('tables', 'Could not save who sees the page.'))
 				return null
 			}
+			// The page bar marks the pages that are limited to groups
+			await this.reloadContextQuietly(contextId)
+			return page
 		},
 
 		/**

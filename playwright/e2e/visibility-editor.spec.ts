@@ -79,6 +79,8 @@ test.describe('Visibility editor (acceptance path 6)', () => {
 		await pageDialog.locator('[data-cy="contextPageSubmit"]').click()
 		await expect(pageDialog).toBeHidden()
 		await expect(page.locator('[data-cy="gridPageTitle"] [data-cy="limitedMarker"]')).toBeVisible()
+		// the tab of the page in the page bar carries the same marker
+		await expect(page.locator('[data-cy="contextPageBar"] [role="tab"]', { hasText: 'Handling' }).locator('[data-cy="limitedMarker"]')).toBeVisible()
 
 		// the widget: its configure dialog, saved with the page
 		await page.locator('[data-cy="gridPageEdit"]').click()

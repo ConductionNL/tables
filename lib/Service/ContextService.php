@@ -151,8 +151,29 @@ class ContextService {
 		$context = $this->contextMapper->findById($id, $userId, $withAllPages);
 		if ($userId !== null && !$this->permissionsService->canManageContext($context, $userId)) {
 			$this->leaveOutHiddenPages($context, $userId);
+		} elseif ($userId !== null) {
+			$this->addPageGroups($context);
 		}
 		return $context;
+	}
+
+	/**
+	 * Gives each page of the application the groups it is limited to, for its managers.
+	 *
+	 * @throws Exception
+	 */
+	private function addPageGroups(Context $context): void {
+		$limited = $this->pageMapper->findGroupsByContextId($context->getId());
+		if ($limited === []) {
+			return;
+		}
+		$pages = $context->getPages() ?? [];
+		foreach ($limited as $pageId => $stored) {
+			if (isset($pages[$pageId]) && is_array($pages[$pageId])) {
+				$pages[$pageId]['groups'] = GroupVisibility::decode($stored) ?? [];
+			}
+		}
+		$context->setPages($pages);
 	}
 
 	/**

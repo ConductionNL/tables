@@ -27,6 +27,7 @@
 					<ViewDashboardOutline v-else :size="20" />
 				</span>
 				<span class="context-page-bar__tab-title">{{ pageTitle(page) }}</span>
+				<LimitedMarker :groups="page.groups ?? []" />
 			</button>
 		</div>
 		<NcButton v-if="canManage" variant="tertiary" data-cy="contextPageAdd" @click="$emit('add-page')">
@@ -44,6 +45,7 @@ import HomeOutline from 'vue-material-design-icons/HomeOutline.vue'
 import Plus from 'vue-material-design-icons/Plus.vue'
 import ViewDashboardOutline from 'vue-material-design-icons/ViewDashboardOutline.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
+import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
 import { PAGE_TYPE_START, contextPages, pageTabId, pageTitle } from './gridLayout.js'
 import { eventTabIndex, rovingTabTarget } from '../../shared/utils/rovingTabs.js'
 
@@ -56,6 +58,7 @@ export default {
 	name: 'ContextPageBar',
 	components: {
 		HomeOutline,
+		LimitedMarker,
 		NamedIcon,
 		NcButton,
 		Plus,
