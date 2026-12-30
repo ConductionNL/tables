@@ -72,4 +72,17 @@ class PermissionMiddlewareTest extends TestCase {
 		$this->middleware->beforeController($this->controller, 'changeApplication');
 		$this->addToAssertionCount(1);
 	}
+
+	public function testARefusalOfAnOcsControllerCarriesAMessage(): void {
+		$controller = new class('tables', $this->createMock(IRequest::class)) extends \OCP\AppFramework\OCSController {
+		};
+
+		$notFound = $this->middleware->afterException($controller, 'index', new \OCA\Tables\Errors\NotFoundError());
+		$this->assertSame(404, $notFound->getStatus());
+		$this->assertStringContainsString('Not found, or you have no access to it.', $notFound->render());
+
+		$outOfRange = $this->middleware->afterException($controller, 'index', new \OCP\AppFramework\Http\ParameterOutOfRangeException('limit', 0, 1, 100));
+		$this->assertSame(400, $outOfRange->getStatus());
+		$this->assertNotSame('', $outOfRange->render());
+	}
 }
