@@ -7564,8 +7564,8 @@ export interface operations {
                 readonly "application/json": {
                     /** @description title of new table */
                     readonly title: string;
-                    /** @description emoji */
-                    readonly emoji: string;
+                    /** @description emoji, null for none as a scheme export gives it */
+                    readonly emoji?: string | null;
                     /** @description description */
                     readonly description: string;
                     /** @description columns */
@@ -7899,8 +7899,8 @@ export interface operations {
                 readonly "application/json": {
                     /** @description Title of the table */
                     readonly title: string;
-                    /** @description Emoji of the table */
-                    readonly emoji: string;
+                    /** @description Emoji of the table, null for none as a scheme export gives it */
+                    readonly emoji?: string | null;
                     /** @description description of the table */
                     readonly description: string;
                     /** @description definitions of columns to add, remove or modify */

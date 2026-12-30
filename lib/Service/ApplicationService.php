@@ -1096,7 +1096,7 @@ class ApplicationService {
 	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids ids of the tables and views this import created, by kind and exported uuid
 	 * @param array<int, int> $columnIds ids of the columns this import created, by exported id
-	 * @return Context the imported application
+	 * @return Application the imported application
 	 *
 	 * @throws \Exception
 	 */
@@ -1853,7 +1853,7 @@ class ApplicationService {
 			}
 		}
 		foreach ($pages as $pageId => $page) {
-			$bound = $targets[$page['node_rel_id'] ?? null] ?? null;
+			$bound = isset($page['node_rel_id']) ? ($targets[$page['node_rel_id']] ?? null) : null;
 			if (($page['page_type'] ?? null) === Page::TYPE_DETAIL && $bound !== null && $bound['targetType'] === 'table') {
 				$pages[$pageId] += $bound;
 			}

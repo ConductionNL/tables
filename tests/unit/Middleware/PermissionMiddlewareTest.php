@@ -107,6 +107,8 @@ class PermissionMiddlewareTest extends TestCase {
 			$this->createMock(\OCA\Tables\Service\PermissionsService::class),
 			$this->createMock(\OCA\Tables\Service\PageSidebarService::class),
 			$this->createMock(PageFilterService::class),
+
+			$this->createMock(\OCA\Tables\Service\WidgetSourceService::class),
 		);
 
 		$this->expectException(PermissionError::class);
@@ -129,6 +131,8 @@ class PermissionMiddlewareTest extends TestCase {
 			$this->createMock(\OCA\Tables\Service\PermissionsService::class),
 			$this->createMock(\OCA\Tables\Service\PageSidebarService::class),
 			$pageFilterService,
+
+			$this->createMock(\OCA\Tables\Service\WidgetSourceService::class),
 		);
 
 		try {

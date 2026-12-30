@@ -20,8 +20,10 @@ use OCP\IDBConnection;
 class AppTemplateMapper extends QBMapper {
 	public const TABLE = 'tables_app_templates';
 
+	protected string $table = self::TABLE;
+
 	public function __construct(IDBConnection $db) {
-		parent::__construct($db, self::TABLE, AppTemplate::class);
+		parent::__construct($db, $this->table, AppTemplate::class);
 	}
 
 	/**
