@@ -150,12 +150,13 @@ for (const useCase of USE_CASES) {
 				const builder = await Account.open(baseURL, journey.builder)
 				const archive = await builder.request.get(`/ocs/v2.php/apps/tables/api/2/applications/${journey.appId}/archive`, { headers: builder.headers() })
 				expect(archive.ok()).toBe(true)
+				const file = await archive.body()
 				await builder.close()
 
 				const other = await Account.open(baseURL, journey.user)
 				const imported = await other.request.post('/ocs/v2.php/apps/tables/api/2/archive/import?format=json', {
 					headers: other.headers(),
-					multipart: { archive: { name: 'application.tablesapp', mimeType: 'application/vnd.nextcloud.tables.app+zip', buffer: await archive.body() } },
+					multipart: { archive: { name: 'application.tablesapp', mimeType: 'application/vnd.nextcloud.tables.app+zip', buffer: file } },
 				})
 				expect(imported.ok()).toBe(true)
 				const copyId: number = (await imported.json()).ocs.data.context
