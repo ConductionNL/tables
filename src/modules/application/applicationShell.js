@@ -115,3 +115,28 @@ export function menuItemLocation(item, contextId) {
 export function pageTypeOf(page) {
 	return page?.pageType ?? page?.page_type ?? ''
 }
+
+/**
+ * The table or view whose rows a menu item counts, from the nodes of its application.
+ * A menu item counts rows only when it leads to a table or view of the application.
+ *
+ * @param {object} item a menu item
+ * @param {object} nodes the nodes of the application, keyed by relation id
+ * @return {{collection: string, id: number}|null} the rows listing to count, or null
+ */
+export function countTarget(item, nodes = {}) {
+	const relId = item?.target?.nodeRelId
+	if (relId === undefined || relId === null) {
+		return null
+	}
+	const node = nodes?.[relId] ?? Object.values(nodes ?? {}).find((candidate) => Number(candidate?.id) === Number(relId))
+	if (!node) {
+		return null
+	}
+	const nodeType = parseInt(node.node_type ?? node.nodeType)
+	const collection = nodeType === 0 ? 'tables' : (nodeType === 1 ? 'views' : null)
+	if (collection === null) {
+		return null
+	}
+	return { collection, id: Number(node.node_id ?? node.nodeId) }
+}

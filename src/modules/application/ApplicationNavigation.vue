@@ -16,11 +16,18 @@
 				<template v-if="isStartPage(item)" #icon>
 					<HomeOutline :size="20" />
 				</template>
+				<template v-if="counts[item.id] !== undefined" #counter>
+					<NcCounterBubble :count="counts[item.id]" :data-cy="'application-menu-count-' + item.id" />
+				</template>
 				<template v-for="child in item.children" :key="child.id">
 					<NcAppNavigationItem :name="itemName(child)"
 						:to="location(child).to"
 						:href="location(child).href"
-						:data-cy="'application-menu-item-' + child.id" />
+						:data-cy="'application-menu-item-' + child.id">
+						<template v-if="counts[child.id] !== undefined" #counter>
+							<NcCounterBubble :count="counts[child.id]" :data-cy="'application-menu-count-' + child.id" />
+						</template>
+					</NcAppNavigationItem>
 				</template>
 			</NcAppNavigationItem>
 			<NcAppNavigationItem v-if="loadFailed"
@@ -41,14 +48,14 @@
 </template>
 
 <script>
-import { NcAppNavigation, NcAppNavigationItem } from '@nextcloud/vue'
+import { NcAppNavigation, NcAppNavigationItem, NcCounterBubble } from '@nextcloud/vue'
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import { translate as t } from '@nextcloud/l10n'
 import { emit } from '@nextcloud/event-bus'
 import HomeOutline from 'vue-material-design-icons/HomeOutline.vue'
 import PencilOutline from 'vue-material-design-icons/PencilOutline.vue'
-import { menuItemLocation, menuTree } from './applicationShell.js'
+import { countTarget, menuItemLocation, menuTree } from './applicationShell.js'
 
 export default {
 	name: 'ApplicationNavigation',
@@ -56,6 +63,7 @@ export default {
 	components: {
 		NcAppNavigation,
 		NcAppNavigationItem,
+		NcCounterBubble,
 		HomeOutline,
 		PencilOutline,
 	},
@@ -77,12 +85,21 @@ export default {
 			type: Array,
 			default: null,
 		},
+		/**
+		 * The nodes of the application, keyed by relation id. A menu item that leads
+		 * to one of its tables or views shows how many rows the user may read there.
+		 */
+		nodes: {
+			type: Object,
+			default: () => ({}),
+		},
 	},
 
 	data() {
 		return {
 			fetchedItems: [],
 			loadFailed: false,
+			counts: {},
 		}
 	},
 
@@ -93,6 +110,15 @@ export default {
 	},
 
 	watch: {
+		tree: {
+			handler() {
+				this.loadCounts()
+			},
+			immediate: true,
+		},
+		nodes() {
+			this.loadCounts()
+		},
 		contextId: {
 			handler() {
 				if (this.items === null) {
@@ -122,6 +148,24 @@ export default {
 				this.fetchedItems = []
 				this.loadFailed = true
 			}
+		},
+		async loadCounts() {
+			const items = this.tree.flatMap((item) => [item, ...item.children])
+			const counts = {}
+			await Promise.all(items.map(async (item) => {
+				const target = countTarget(item, this.nodes)
+				if (target === null) {
+					return
+				}
+				try {
+					// The rows listing needs a limit of at least 1; only its total is read.
+					const response = await axios.get(generateOcsUrl('/apps/tables/api/2/{collection}/{id}/rows', target), { params: { limit: 1 } })
+					counts[item.id] = response.data.ocs.data.total
+				} catch (e) {
+					// No count for a node the user cannot read.
+				}
+			}))
+			this.counts = counts
 		},
 		editApplication() {
 			emit('tables:context:edit', this.contextId)

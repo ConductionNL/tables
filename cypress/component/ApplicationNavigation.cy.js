@@ -66,4 +66,23 @@ describe('ApplicationNavigation', () => {
 		cy.location('hash').should('equal', '')
 		cy.then(() => unsubscribe('tables:context:edit', onEdit))
 	})
+
+	it('shows the row count of a table or view the user may read', () => {
+		cy.intercept('GET', '**/api/2/tables/12/rows*', { ocs: { data: { results: [], total: 42, limit: 1, page: 1, pages: 42 } } }).as('tableRows')
+		cy.intercept('GET', '**/api/2/views/30/rows*', { statusCode: 403, body: { ocs: { data: { message: 'No permissions' } } } }).as('viewRows')
+		const withNodes = [
+			...items,
+			{ id: 11, parentId: null, displayTitle: 'Clients table', target: { nodeRelId: 7 } },
+			{ id: 12, parentId: 2, displayTitle: 'Archive', target: { nodeRelId: 8 } },
+		]
+		mountNavigation({
+			items: withNodes,
+			nodes: { 7: { id: 7, node_type: 0, node_id: 12 }, 8: { id: 8, node_type: 1, node_id: 30 } },
+		})
+		cy.wait('@tableRows').its('request.url').should('contain', 'limit=1')
+		cy.wait('@viewRows')
+		cy.get('[data-cy="application-menu-count-11"]').should('contain.text', '42')
+		cy.get('[data-cy="application-menu-count-12"]').should('not.exist')
+		cy.get('[data-cy="application-menu-count-7"]').should('not.exist')
+	})
 })

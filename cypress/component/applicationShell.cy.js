@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { menuItemLocation, menuTree, missingApps, pageTypeOf, shellPhase } from '../../src/modules/application/applicationShell.js'
+import { countTarget, menuItemLocation, menuTree, missingApps, pageTypeOf, shellPhase } from '../../src/modules/application/applicationShell.js'
 
 describe('shellPhase', () => {
 	const application = { id: 4, name: 'Projects' }
@@ -78,5 +78,31 @@ describe('pageTypeOf', () => {
 		expect(pageTypeOf({ page_type: 'grid' })).to.equal('grid')
 		expect(pageTypeOf({ pageType: 'startpage' })).to.equal('startpage')
 		expect(pageTypeOf({})).to.equal('')
+	})
+})
+
+describe('countTarget', () => {
+	const nodes = {
+		7: { id: 7, node_type: 0, node_id: 12 },
+		8: { id: 8, node_type: 1, node_id: 30 },
+	}
+
+	it('counts the rows of the table a menu item leads to', () => {
+		expect(countTarget({ target: { nodeRelId: 7 } }, nodes)).to.deep.equal({ collection: 'tables', id: 12 })
+	})
+
+	it('counts the rows of the view a menu item leads to', () => {
+		expect(countTarget({ target: { nodeRelId: 8 } }, nodes)).to.deep.equal({ collection: 'views', id: 30 })
+	})
+
+	it('finds the node by its id when the nodes are not keyed by it', () => {
+		expect(countTarget({ target: { nodeRelId: 8 } }, Object.values(nodes))).to.deep.equal({ collection: 'views', id: 30 })
+	})
+
+	it('counts nothing for a page, a link, a group or an unknown node', () => {
+		expect(countTarget({ target: { pageId: 3 } }, nodes)).to.equal(null)
+		expect(countTarget({ target: { url: 'https://example.org' } }, nodes)).to.equal(null)
+		expect(countTarget({ target: null }, nodes)).to.equal(null)
+		expect(countTarget({ target: { nodeRelId: 99 } }, nodes)).to.equal(null)
 	})
 })

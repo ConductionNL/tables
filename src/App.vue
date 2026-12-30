@@ -7,7 +7,8 @@
 		<ApplicationNavigation v-if="standaloneContextId !== null"
 			:context-id="Number(standaloneContextId)"
 			:start-page-id="startPageId"
-			:can-manage="ownsContext(activeContext)" />
+			:can-manage="ownsContext(activeContext)"
+			:nodes="activeContext?.nodes" />
 		<Navigation v-else-if="!isPublicShare" />
 		<NcAppContent>
 			<div v-if="isLoadingSomething" class="icon-loading loading-placeholder" />
