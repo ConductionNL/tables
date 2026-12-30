@@ -20,6 +20,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCA\Tables\ResponseDefinitions;
@@ -53,6 +54,7 @@ use ValueError;
  * @psalm-import-type TablesShare from ResponseDefinitions
  * @psalm-import-type TablesColumn from ResponseDefinitions
  * @psalm-import-type TablesRow from ResponseDefinitions
+ * @psalm-import-type TablesRowLock from ResponseDefinitions
  * @psalm-import-type TablesImportState from ResponseDefinitions
  * @psalm-import-type TablesContextNavigation from ResponseDefinitions
  */
@@ -1451,12 +1453,13 @@ class Api1Controller extends ApiController {
 	 * @param int|null $viewId View ID
 	 * @param string|array<string, mixed> $data Data as key - value store
 	 *
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Updated row returned
 	 * 400: Validation error
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1481,6 +1484,8 @@ class Api1Controller extends ApiController {
 
 		try {
 			return new DataResponse($this->rowService->updateSet($rowId, $viewId, $dataNew, $this->userId, null)->jsonSerialize());
+		} catch (RowLockedError $e) {
+			return $this->rowLockedResponse($e);
 		} catch (BadRequestError $e) {
 			$this->logger->warning('An bad request was encountered: ' . $e->getMessage(), ['exception' => $e]);
 			return new DataResponse(['message' => $e->translatedMessage ?: $e->getMessage()], Http::STATUS_BAD_REQUEST);
@@ -1504,11 +1509,12 @@ class Api1Controller extends ApiController {
 	 *
 	 * @param int $rowId Row ID
 	 *
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Deleted row returned
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1517,6 +1523,8 @@ class Api1Controller extends ApiController {
 	public function deleteRow(int $rowId): DataResponse {
 		try {
 			return new DataResponse($this->rowService->delete($rowId, null, $this->userId)->jsonSerialize());
+		} catch (RowLockedError $e) {
+			return $this->rowLockedResponse($e);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1537,11 +1545,12 @@ class Api1Controller extends ApiController {
 	 *
 	 * @param int $rowId Row ID
 	 * @param int $viewId View ID
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Deleted row returned
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1550,6 +1559,8 @@ class Api1Controller extends ApiController {
 	public function deleteRowByView(int $rowId, int $viewId): DataResponse {
 		try {
 			return new DataResponse($this->rowService->delete($rowId, $viewId, $this->userId)->jsonSerialize());
+		} catch (RowLockedError $e) {
+			return $this->rowLockedResponse($e);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1831,5 +1842,16 @@ class Api1Controller extends ApiController {
 			$message = ['message' => $e->getMessage()];
 			return new DataResponse($message, Http::STATUS_BAD_REQUEST);
 		}
+	}
+
+	/**
+	 * @return DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
+	 */
+	private function rowLockedResponse(RowLockedError $e): DataResponse {
+		$this->logger->info('A locked row was encountered: ' . $e->getMessage(), ['exception' => $e]);
+		return new DataResponse([
+			'message' => $this->l10N->t('The row is locked by %s.', [$e->lock->getUserId()]),
+			'lock' => $e->lock->jsonSerialize(),
+		], Http::STATUS_LOCKED);
 	}
 }

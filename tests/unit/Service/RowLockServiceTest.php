@@ -13,6 +13,8 @@ use DateTime;
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowLock;
 use OCA\Tables\Db\RowLockMapper;
+use OCA\Tables\Db\View;
+use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -32,6 +34,7 @@ final class RowLockServiceTest extends TestCase {
 	private Row2Mapper&MockObject $row2Mapper;
 	private PermissionsService&MockObject $permissions;
 	private IAppConfig&MockObject $appConfig;
+	private ViewMapper&MockObject $viewMapper;
 	private RowLockService $service;
 	private ?RowLock $stored = null;
 
@@ -54,7 +57,12 @@ final class RowLockServiceTest extends TestCase {
 		$time->method('getDateTime')->willReturnCallback(fn (string $relative = 'now'): DateTime => (new DateTime(self::NOW))->modify($relative));
 		$this->appConfig = $this->createMock(IAppConfig::class);
 		$this->appConfig->method('getValueInt')->willReturnCallback(fn (string $app, string $key, int $default): int => $default);
-		$this->service = new RowLockService($this->mapper, $this->row2Mapper, $this->permissions, $time, $this->appConfig);
+		$this->viewMapper = $this->createMock(ViewMapper::class);
+		$view = new View();
+		$view->setId(9);
+		$view->setTableId(3);
+		$this->viewMapper->method('find')->willReturnCallback(fn (int $id): View => $id === 9 ? $view : throw new DoesNotExistException(''));
+		$this->service = new RowLockService($this->mapper, $this->row2Mapper, $this->permissions, $time, $this->appConfig, $this->viewMapper);
 	}
 
 	public function testTakeStoresTheHolderAndTheDefaultExpiry(): void {
@@ -185,10 +193,48 @@ final class RowLockServiceTest extends TestCase {
 	public function testAMissingRowIsNotFound(): void {
 		$row2Mapper = $this->createMock(Row2Mapper::class);
 		$row2Mapper->method('getTableIdForRow')->willThrowException(new DoesNotExistException(''));
-		$service = new RowLockService($this->mapper, $row2Mapper, $this->permissions, $this->createMock(ITimeFactory::class), $this->appConfig);
+		$service = new RowLockService($this->mapper, $row2Mapper, $this->permissions, $this->createMock(ITimeFactory::class), $this->appConfig, $this->viewMapper);
 
 		$this->expectException(NotFoundError::class);
 		$service->take(3, 7, 'alice', 60);
+	}
+
+	public function testARowInAViewCanBeLockedAndReleasedThroughTheView(): void {
+		$this->row2Mapper->method('isRowInViewPresent')->willReturn(true);
+		$this->permissions->method('canUpdateRowsByViewId')->willReturn(true);
+		$this->permissions->expects($this->never())->method('canUpdateRowsByTableId');
+
+		$lock = $this->service->take(9, 7, 'alice', 60, 'view');
+		$this->assertSame(3, $lock->getTableId());
+		$this->assertSame('alice', $this->service->extend(9, 7, 'alice', 120, 'view')->getUserId());
+
+		$this->service->release(9, 7, 'alice', 'view');
+		$this->assertNull($this->stored);
+	}
+
+	public function testARowOutsideTheViewIsNotFoundThroughTheView(): void {
+		$this->row2Mapper->method('isRowInViewPresent')->willReturn(false);
+		$this->permissions->method('canUpdateRowsByViewId')->willReturn(true);
+
+		$this->expectException(NotFoundError::class);
+		$this->service->take(9, 7, 'alice', 60, 'view');
+	}
+
+	public function testAViewReaderMayNotLockThroughTheView(): void {
+		$this->row2Mapper->method('isRowInViewPresent')->willReturn(true);
+		$this->permissions->method('canUpdateRowsByViewId')->willReturn(false);
+
+		$this->expectException(PermissionError::class);
+		$this->service->take(9, 7, 'alice', 60, 'view');
+	}
+
+	public function testOnlyActiveLocksAreListedForRows(): void {
+		$this->mapper->method('findForRows')->with([7, 8])->willReturn([
+			7 => $this->lockOf('alice', '2026-12-19T10:05:00+00:00'),
+			8 => $this->lockOf('bob', '2026-12-19T09:00:00+00:00'),
+		]);
+
+		$this->assertSame([7], array_keys($this->service->findActiveForRows([7, 8])));
 	}
 
 	public function testSecondsBelowOneIsABadRequest(): void {
