@@ -96,7 +96,6 @@ import { showError } from '@nextcloud/dialogs'
 import { translate as t } from '@nextcloud/l10n'
 import '@nextcloud/dialogs/style.css'
 import ColumnFormComponent from '../main/partials/ColumnFormComponent.vue'
-import { rowFields } from '../grid/gridLayout.js'
 import permissionsMixin from '../../shared/components/ncTable/mixins/permissionsMixin.js'
 import rowHelper from '../../shared/components/ncTable/mixins/rowHelper.js'
 import { mapActions } from 'pinia'
@@ -165,8 +164,15 @@ export default {
 		canEdit() {
 			return this.canUpdateData(this.element)
 		},
+		// Each value as the table shows it, by the column's own text of its cell
 		readOnlyFields() {
-			return rowFields(this.row, this.nonMetaColumns)
+			const cells = new Map((this.row?.data ?? []).map(cell => [cell?.columnId, cell]))
+			return this.nonMetaColumns.map(column => {
+				const cell = cells.get(column.id)
+				const empty = !cell || cell.value === null || cell.value === undefined || cell.value === ''
+				const value = empty ? '' : String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
+				return { key: 'column-' + column.id, label: column.title, value }
+			})
 		},
 		showDeleteButton() {
 			return this.canDeleteData(this.element) && !this.localLoading
