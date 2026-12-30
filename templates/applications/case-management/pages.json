@@ -60,6 +60,73 @@
                     }
                 }
             ]
+        },
+        {
+            "slug": "case",
+            "type": "detail",
+            "title": "Case",
+            "icon": null,
+            "description": "One case with its type, handler, deadline, parties and documents.",
+            "source": {
+                "table": "cases"
+            },
+            "widgets": [
+                {
+                    "type": "data",
+                    "title": "Case",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 8
+                    },
+                    "settings": {},
+                    "source": {
+                        "table": "cases"
+                    }
+                }
+            ]
+        },
+        {
+            "slug": "new-case",
+            "type": "form",
+            "title": "New case",
+            "icon": null,
+            "description": "Register a case.",
+            "source": {
+                "table": "cases"
+            },
+            "form": {
+                "steps": [
+                    {
+                        "title": "The case",
+                        "columns": [
+                            "title",
+                            "case_type",
+                            "deadline"
+                        ]
+                    },
+                    {
+                        "title": "Who handles it",
+                        "columns": [
+                            "handler",
+                            "department",
+                            "parties"
+                        ]
+                    },
+                    {
+                        "title": "Documents",
+                        "columns": [
+                            "documents"
+                        ]
+                    }
+                ],
+                "afterSubmit": "open",
+                "confirmation": null
+            },
+            "widgets": []
         }
     ],
     "menu": [
@@ -70,6 +137,15 @@
             "description": null,
             "target": {
                 "page": "home"
+            }
+        },
+        {
+            "parent": null,
+            "title": "New case",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "new-case"
             }
         },
         {

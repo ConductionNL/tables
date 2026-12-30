@@ -63,6 +63,75 @@
                     }
                 }
             ]
+        },
+        {
+            "slug": "asset",
+            "type": "detail",
+            "title": "Asset",
+            "icon": null,
+            "description": "One asset with its photo, location, holder and documents.",
+            "source": {
+                "table": "assets"
+            },
+            "widgets": [
+                {
+                    "type": "data",
+                    "title": "Asset",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 8
+                    },
+                    "settings": {},
+                    "source": {
+                        "table": "assets"
+                    }
+                }
+            ]
+        },
+        {
+            "slug": "new-asset",
+            "type": "form",
+            "title": "New asset",
+            "icon": null,
+            "description": "Register an asset.",
+            "source": {
+                "table": "assets"
+            },
+            "form": {
+                "steps": [
+                    {
+                        "title": "The asset",
+                        "columns": [
+                            "name",
+                            "serial",
+                            "category",
+                            "value",
+                            "purchased"
+                        ]
+                    },
+                    {
+                        "title": "Where it is",
+                        "columns": [
+                            "location",
+                            "holder"
+                        ]
+                    },
+                    {
+                        "title": "Photo and documents",
+                        "columns": [
+                            "photo",
+                            "documents"
+                        ]
+                    }
+                ],
+                "afterSubmit": "open",
+                "confirmation": null
+            },
+            "widgets": []
         }
     ],
     "menu": [
@@ -73,6 +142,15 @@
             "description": null,
             "target": {
                 "page": "home"
+            }
+        },
+        {
+            "parent": null,
+            "title": "New asset",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "new-asset"
             }
         },
         {
