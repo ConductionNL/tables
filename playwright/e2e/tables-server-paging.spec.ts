@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import { type APIRequestContext } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
 import { ocsRequest } from '../support/api'
