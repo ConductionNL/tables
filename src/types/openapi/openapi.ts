@@ -2028,9 +2028,22 @@ export type components = {
             readonly parentId?: number;
             readonly parentTab?: string;
         };
+        readonly WidgetLink: {
+            /** @enum {string} */
+            readonly kind: "page" | "table" | "view" | "url";
+            readonly target: string;
+            readonly targetUuid?: string;
+            /** @enum {boolean} */
+            readonly broken?: true;
+        };
+        readonly WidgetLinkItem: {
+            readonly label: string;
+            readonly link: components["schemas"]["WidgetLink"];
+            readonly icon?: string;
+        };
         readonly WidgetSettingSchema: {
             /** @enum {string} */
-            readonly type: "string" | "text" | "enum" | "tabs";
+            readonly type: "string" | "text" | "enum" | "tabs" | "link" | "links" | "icon";
             readonly title: string;
             readonly default: components["schemas"]["WidgetValue"];
             readonly options?: readonly {
@@ -2040,6 +2053,7 @@ export type components = {
             readonly required?: boolean;
             /** Format: int64 */
             readonly maxItems?: number;
+            readonly withIcon?: boolean;
             readonly hint?: string;
         };
         readonly WidgetTab: {
@@ -2058,7 +2072,7 @@ export type components = {
                 readonly [key: string]: components["schemas"]["WidgetSettingSchema"];
             };
         };
-        readonly WidgetValue: string | readonly components["schemas"]["WidgetTab"][];
+        readonly WidgetValue: string | readonly components["schemas"]["WidgetTab"][] | components["schemas"]["WidgetLink"] | readonly components["schemas"]["WidgetLinkItem"][];
     };
     responses: never;
     parameters: never;
