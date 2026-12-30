@@ -69,6 +69,58 @@
                 "numberDecimals": 2,
                 "numberPrefix": "€"
             }
+        },
+        {
+            "technicalName": "photo",
+            "title": "Photo",
+            "type": "file",
+            "subtype": "",
+            "mandatory": false,
+            "description": "A picture of the asset, shown on its card.",
+            "settings": {
+                "customSettings": {
+                    "acceptedMimeTypes": [
+                        "image/*"
+                    ]
+                }
+            }
+        },
+        {
+            "technicalName": "documents",
+            "title": "Documents",
+            "type": "file",
+            "subtype": "",
+            "mandatory": false,
+            "description": "Manuals, invoices and warranties of the asset.",
+            "settings": {}
+        },
+        {
+            "technicalName": "category",
+            "title": "Category",
+            "type": "selection",
+            "subtype": "",
+            "mandatory": false,
+            "description": "The kind of asset, used to total the value per category.",
+            "settings": {
+                "selectionOptions": [
+                    {
+                        "id": 1,
+                        "label": "Laptop"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Phone"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Furniture"
+                    },
+                    {
+                        "id": 4,
+                        "label": "Vehicle"
+                    }
+                ]
+            }
         }
     ],
     "views": []
