@@ -41,7 +41,7 @@ class ManifestImportServiceTest extends TestCase {
 	private ViewService&MockObject $viewService;
 	private PageService&MockObject $pageService;
 	private MenuService&MockObject $menuService;
-	private const IDS = ['tables' => ['projects' => 100, 'clients-contacts' => 101], 'columns' => ['projects' => ['name' => 1000, 'client' => 1001, 'budget' => 1002], 'clients-contacts' => ['company' => 1100]], 'views' => ['projects' => ['open_projects' => 200]], 'pages' => ['home' => 10, 'client_report' => 11]];
+	private const IDS = ['tables' => ['projects' => 100, 'clients_contacts' => 101], 'columns' => ['projects' => ['name' => 1000, 'client' => 1001, 'budget' => 1002], 'clients_contacts' => ['company' => 1100]], 'views' => ['projects' => ['open_projects' => 200]], 'pages' => ['home' => 10, 'client_report' => 11]];
 	/** @var array<string, mixed> */
 	private array $example;
 
@@ -96,11 +96,11 @@ class ManifestImportServiceTest extends TestCase {
 
 	public function testATableOwnedBySomeoneElseIsRefused(): void {
 		$incoming = $this->example;
-		$incoming['tables'][] = ['slug' => 'clients-contacts', 'title' => 'Clients', 'emoji' => null, 'description' => '', 'columns' => [], 'views' => []];
+		$incoming['tables'][] = ['slug' => 'clients_contacts', 'title' => 'Clients', 'emoji' => null, 'description' => '', 'columns' => [], 'views' => []];
 
 		$plan = $this->service->preview(1, $incoming, 'alice');
 
-		$this->assertSame(['slug' => 'clients-contacts', 'action' => 'refuse', 'reason' => 'owned by someone else'], $plan['tables'][1]);
+		$this->assertSame(['slug' => 'clients_contacts', 'action' => 'refuse', 'reason' => 'owned by someone else'], $plan['tables'][1]);
 	}
 
 	public function testAnInvalidManifestIsABadRequest(): void {
@@ -148,7 +148,7 @@ class ManifestImportServiceTest extends TestCase {
 		$this->db->expects($this->never())->method('rollBack');
 		$this->tableService->expects($this->once())->method('create')->with('Invoices', 'custom', null, '', 'alice')->willReturn($created);
 		$this->tableService->expects($this->once())->method('update')->with(100, 'All projects', null, '', null, 'alice');
-		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 300, Application::NODE_TYPE_TABLE, 15, 100, 'alice');
+		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 300, Application::NODE_TYPE_TABLE, 15, 100, 'alice', 'invoices');
 		$this->columnService->expects($this->once())->method('update')->with(1000, 'alice', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTitle() === 'Project name' && $dto->getTechnicalName() === 'name'));
 		$createdColumns = [];
 		$this->columnService->expects($this->exactly(2))->method('create')->willReturnCallback(function (?string $userId, ?int $tableId, ?int $viewId, ColumnDto $dto) use (&$createdColumns) {
@@ -170,7 +170,7 @@ class ManifestImportServiceTest extends TestCase {
 		$result = $this->service->import(1, $incoming, 'alice');
 
 		$this->assertSame([[300, 'amount', null], [300, 'project', '{"relationType":"table","targetId":100,"labelColumn":1000}']], $createdColumns);
-		$this->assertSame(['projects' => 100, 'clients-contacts' => 101, 'invoices' => 300], $result['tables']);
+		$this->assertSame(['projects' => 100, 'clients_contacts' => 101, 'invoices' => 300], $result['tables']);
 		$this->assertSame([200, 400], array_keys($updates));
 		$this->assertSame('Running projects', self::details($updates[200])['title']);
 		$large = self::details($updates[400]);
@@ -184,7 +184,7 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming['pages'][] = ['slug' => 'board', 'type' => 'grid', 'title' => 'Board', 'icon' => null, 'description' => 'Weekly', 'widgets' => [
 			['type' => 'tabs', 'title' => 'Tabs', 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 12, 'height' => 6], 'settings' => ['tabs' => ['Open']], 'source' => null],
 			['type' => 'data', 'title' => 'Open', 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 6, 'height' => 4], 'settings' => [], 'source' => ['table' => 'projects', 'view' => 'open_projects'], 'parent' => ['widget' => 0, 'tab' => 'Open']],
-			['type' => 'data', 'title' => 'Clients', 'icon' => null, 'description' => null, 'layout' => ['x' => 6, 'y' => 0, 'width' => 6, 'height' => 4], 'settings' => [], 'source' => ['table' => 'clients-contacts']],
+			['type' => 'data', 'title' => 'Clients', 'icon' => null, 'description' => null, 'layout' => ['x' => 6, 'y' => 0, 'width' => 6, 'height' => 4], 'settings' => [], 'source' => ['table' => 'clients_contacts']],
 		]];
 		$context = new \OCA\Tables\Db\Context();
 		$context->setNodes([
@@ -359,7 +359,7 @@ class ManifestImportServiceTest extends TestCase {
 
 		$this->assertSame(['create'], array_values(array_unique(array_merge(array_column($plan['tables'], 'action'), array_column($plan['tables'][0]['columns'], 'action'), array_column($plan['tables'][0]['views'], 'action'), array_column($plan['menu'], 'action')))));
 		$this->assertSame([['dashboard', 'change'], ['client_report', 'create']], array_map(static fn (array $page): array => [$page['slug'], $page['action']], $plan['pages']));
-		$this->assertSame([['table' => 'projects', 'column' => 'client', 'target' => 'clients-contacts']], $plan['relations']);
+		$this->assertSame([['table' => 'projects', 'column' => 'client', 'target' => 'clients_contacts']], $plan['relations']);
 	}
 
 	public function testANewApplicationRefusesAStartPageWithAnotherSlug(): void {
