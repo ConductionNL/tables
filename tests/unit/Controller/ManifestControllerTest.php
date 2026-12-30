@@ -79,7 +79,7 @@ class ManifestControllerTest extends TestCase {
 	}
 
 	public function testArchiveExportIsAnApplicationFileDownload(): void {
-		$this->archive->expects($this->once())->method('export')->with(7, 'alice')->willReturn('PK-bytes');
+		$this->archive->expects($this->once())->method('exportFile')->with(7, 'alice')->willReturn(['name' => 'Case management.tablesapp', 'contents' => 'PK-bytes']);
 
 		$response = $this->controller('alice')->exportArchive(7);
 
@@ -88,11 +88,11 @@ class ManifestControllerTest extends TestCase {
 		$this->assertSame('PK-bytes', $response->render());
 		$headers = (new \ReflectionProperty(\OCP\AppFramework\Http\Response::class, 'headers'))->getValue($response);
 		$this->assertSame('application/vnd.nextcloud.tables.app+zip', $headers['Content-Type']);
-		$this->assertStringEndsWith('filename=application-7.tablesapp', $headers['Content-Disposition']);
+		$this->assertStringContainsString('filename="Case management.tablesapp"', $headers['Content-Disposition']);
 	}
 
 	public function testAReaderGetsNoArchive(): void {
-		$this->archive->method('export')->willThrowException(new PermissionError('no'));
+		$this->archive->method('exportFile')->willThrowException(new PermissionError('no'));
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller('reader')->exportArchive(7)->getStatus());
 	}
