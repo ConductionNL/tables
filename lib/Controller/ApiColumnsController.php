@@ -172,6 +172,10 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 	public function updateNumberColumn(int $id, ?string $title = null, ?string $technicalName = null, ?float $numberDefault = null, ?int $numberDecimals = null, ?string $numberPrefix = null, ?string $numberSuffix = null, ?float $numberMin = null, ?float $numberMax = null, ?string $subtype = null, ?string $description = null, ?bool $mandatory = null, array $customSettings = []): DataResponse {
+		$unreadable = $this->unreadableNumberSetting();
+		if ($unreadable !== null) {
+			return $this->handleBadRequestError(new BadRequestError($unreadable . ' must be a number.'));
+		}
 		return $this->updateOfType($id, ColumnType::NUMBER, new ColumnDto(
 			title: $title,
 			technicalName: $technicalName,
@@ -388,6 +392,24 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
 	 *     array{message: string}, array{}>
 	 */
+	/**
+	 * The first number setting the request sends that is not a number, or null. The framework
+	 * casts such a value to 0 before the controller sees it, so the raw request is read.
+	 */
+	private function unreadableNumberSetting(): ?string {
+		foreach (['numberDefault' => false, 'numberMin' => false, 'numberMax' => false, 'numberDecimals' => true] as $name => $wholeNumber) {
+			$value = $this->request->getParam($name);
+			if ($value === null || $value === '') {
+				continue;
+			}
+			$valid = $wholeNumber ? filter_var($value, FILTER_VALIDATE_INT) !== false : is_numeric($value);
+			if (!$valid) {
+				return $name;
+			}
+		}
+		return null;
+	}
+
 	private function updateOfType(int $id, ColumnType $type, ColumnDto $columnDto): DataResponse {
 		try {
 			$column = $this->service->find($id);
