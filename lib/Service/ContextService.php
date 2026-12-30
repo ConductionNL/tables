@@ -29,6 +29,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
@@ -147,7 +148,32 @@ class ContextService {
 			throw new InternalError($error);
 		}
 
-		return $this->contextMapper->findById($id, $userId, $withAllPages);
+		$context = $this->contextMapper->findById($id, $userId, $withAllPages);
+		if ($userId !== null && !$this->permissionsService->canManageContext($context, $userId)) {
+			$this->leaveOutHiddenPages($context, $userId);
+		}
+		return $context;
+	}
+
+	/**
+	 * Leaves the pages limited to groups the member is in none of out of the application.
+	 * The groups never grant access to data; they only keep a role's screen clean.
+	 *
+	 * @throws Exception
+	 */
+	private function leaveOutHiddenPages(Context $context, string $userId): void {
+		$limited = $this->pageMapper->findGroupsByContextId($context->getId());
+		if ($limited === []) {
+			return;
+		}
+		$userGroupIds = $this->permissionsService->getUserGroupIds($userId);
+		$pages = $context->getPages() ?? [];
+		foreach ($limited as $pageId => $stored) {
+			if (!GroupVisibility::allows(GroupVisibility::decode($stored), $userGroupIds)) {
+				unset($pages[$pageId]);
+			}
+		}
+		$context->setPages($pages);
 	}
 
 	/**
