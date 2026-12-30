@@ -228,9 +228,11 @@ export default {
 	border-radius: var(--border-radius-large);
 	display: flex;
 	align-items: center;
-	flex-shrink: 0;
+	flex-shrink: 1;
 	flex-wrap: wrap;
 	justify-content: center;
+	max-width: 100%;
+	box-sizing: border-box;
 	margin-top: 8px;
 	padding: 4px;
 	gap: 4px;

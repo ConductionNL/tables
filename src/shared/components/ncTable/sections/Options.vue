@@ -21,7 +21,7 @@
 					</template>
 				</NcButton>
 				<div class="searchAndFilter">
-					<SearchForm :columns="columns" :search-string="getSearchString"
+					<SearchForm :columns="columns" :search-string="getSearchString" :element-title="elementTitle"
 						@set-search-string="str => $emit('set-search-string', str)" />
 				</div>
 				<PaginationBlock v-if="config.showPagination !== false" :rows="rows" :element-id="elementId" :is-view="isView" />
@@ -115,6 +115,8 @@ import ViewGalleryOutline from 'vue-material-design-icons/ViewGalleryOutline.vue
 import { CARD_LAYOUTS, LAYOUT_GALLERY, LAYOUT_TABLE, LAYOUT_TILES } from '../../../constants.ts'
 import { resolveLayout } from '../../../utils/viewSetting.js'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
+import { mapState } from 'pinia'
+import { useTablesStore } from '../../../../store/store.js'
 
 export default {
 	name: 'Options',
@@ -201,6 +203,11 @@ export default {
 	},
 
 	computed: {
+		...mapState(useTablesStore, ['getTable', 'getView']),
+		elementTitle() {
+			const element = this.isView ? this.getView(this.elementId) : this.getTable(this.elementId)
+			return element?.title ?? ''
+		},
 		LAYOUT_TABLE: () => LAYOUT_TABLE,
 		LAYOUT_TILES: () => LAYOUT_TILES,
 		LAYOUT_GALLERY: () => LAYOUT_GALLERY,
