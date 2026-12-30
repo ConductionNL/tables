@@ -63,7 +63,7 @@ final class ContextServiceTest extends TestCase {
 	private MockObject $permissionsService;
 	private MockObject $tableMapper;
 	private MockObject $viewMapper;
-	private ContextSettingsService&MockObject $contextSettingsService;
+	private ApplicationSettingsService&MockObject $contextSettingsService;
 	private ContextPreferencesService&MockObject $contextPreferencesService;
 	/** @var array<class-string, object> services replaced for a test, with the originals */
 	private array $replacedServices = [];
@@ -96,7 +96,7 @@ final class ContextServiceTest extends TestCase {
 		$urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$this->menuService = $this->createMock(MenuService::class);
-		$this->contextSettingsService = $this->createMock(ContextSettingsService::class);
+		$this->contextSettingsService = $this->createMock(ApplicationSettingsService::class);
 		$this->contextPreferencesService = $this->createMock(ContextPreferencesService::class);
 		$this->pageFilterService = $this->createMock(PageFilterService::class);
 

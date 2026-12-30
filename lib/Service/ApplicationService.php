@@ -87,7 +87,7 @@ class ApplicationService {
 		private GridWidgetTypes $gridWidgetTypes,
 		private MenuItemMapper $menuItemMapper,
 		private MenuService $menuService,
-		private ContextSettingsService $contextSettingsService,
+		private ApplicationSettingsService $contextSettingsService,
 		private ContextPreferencesService $contextPreferencesService,
 		private PageFilterService $pageFilterService,
 	) {

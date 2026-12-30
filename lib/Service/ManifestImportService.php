@@ -66,7 +66,7 @@ class ManifestImportService {
 		private RowSleeveMapper $rowSleeveMapper,
 		private PermissionsService $permissionsService,
 		private RowAuditScope $rowAuditScope,
-		private ContextSettingsService $settingsService,
+		private ApplicationSettingsService $settingsService,
 		private PageSidebarService $sidebarService,
 	) {
 	}

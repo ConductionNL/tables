@@ -63,7 +63,7 @@ class ManifestService {
 		private RowService $rowService,
 		private RowObjectSerializer $rowSerializer,
 		private RowSleeveMapper $rowSleeveMapper,
-		private ContextSettingsService $settingsService,
+		private ApplicationSettingsService $settingsService,
 	) {
 	}
 

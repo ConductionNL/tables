@@ -14,18 +14,18 @@ use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
-/** @template-extends QBMapper<ContextSetting> */
-class ContextSettingMapper extends QBMapper {
+/** @template-extends QBMapper<ApplicationSetting> */
+class ApplicationSettingMapper extends QBMapper {
 	protected string $table = ApplicationTables::SETTINGS;
 
 	public function __construct(IDBConnection $db) {
-		parent::__construct($db, $this->table, ContextSetting::class);
+		parent::__construct($db, $this->table, ApplicationSetting::class);
 	}
 
 	/**
 	 * @throws Exception
 	 */
-	public function findByContextId(int $contextId): ?ContextSetting {
+	public function findByContextId(int $contextId): ?ApplicationSetting {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->table)

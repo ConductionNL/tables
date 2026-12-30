@@ -16,7 +16,7 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
-use OCA\Tables\Service\ContextSettingsService;
+use OCA\Tables\Service\ApplicationSettingsService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -29,13 +29,13 @@ use Psr\Log\LoggerInterface;
 /**
  * @psalm-import-type TablesContextSettings from ResponseDefinitions
  */
-class ContextSettingsController extends AOCSController {
+class ApplicationSettingsController extends AOCSController {
 	public function __construct(
 		IRequest $request,
 		LoggerInterface $logger,
 		IL10N $n,
 		string $userId,
-		private readonly ContextSettingsService $settingsService,
+		private readonly ApplicationSettingsService $settingsService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}

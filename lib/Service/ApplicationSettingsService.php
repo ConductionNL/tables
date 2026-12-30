@@ -8,8 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\Db\ContextSetting;
-use OCA\Tables\Db\ContextSettingMapper;
+use OCA\Tables\Db\ApplicationSetting;
+use OCA\Tables\Db\ApplicationSettingMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -23,11 +23,11 @@ use OCP\DB\Exception;
  * Settings of an application: every member reads them, only its managers write the schema and
  * the values, and values are checked against the schema before they are stored.
  */
-class ContextSettingsService {
+class ApplicationSettingsService {
 	private const SCALAR_TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
 
 	public function __construct(
-		private readonly ContextSettingMapper $mapper,
+		private readonly ApplicationSettingMapper $mapper,
 		private readonly PermissionsService $permissions,
 	) {
 	}
@@ -275,7 +275,7 @@ class ContextSettingsService {
 	/**
 	 * @throws InternalError
 	 */
-	private function find(int $contextId): ?ContextSetting {
+	private function find(int $contextId): ?ApplicationSetting {
 		try {
 			return $this->mapper->findByContextId($contextId);
 		} catch (Exception $e) {
@@ -283,8 +283,8 @@ class ContextSettingsService {
 		}
 	}
 
-	private function newSetting(int $contextId): ContextSetting {
-		$setting = new ContextSetting();
+	private function newSetting(int $contextId): ApplicationSetting {
+		$setting = new ApplicationSetting();
 		$setting->setContextId($contextId);
 		return $setting;
 	}
@@ -292,7 +292,7 @@ class ContextSettingsService {
 	/**
 	 * @throws InternalError
 	 */
-	private function save(ContextSetting $setting): ContextSetting {
+	private function save(ApplicationSetting $setting): ApplicationSetting {
 		try {
 			return $setting->getId() === null ? $this->mapper->insert($setting) : $this->mapper->update($setting);
 		} catch (Exception $e) {

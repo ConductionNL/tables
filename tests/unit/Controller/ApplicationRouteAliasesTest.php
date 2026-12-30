@@ -11,7 +11,7 @@ namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\Controller\ContextPageController;
 use OCA\Tables\Controller\ContextPreferencesController;
-use OCA\Tables\Controller\ContextSettingsController;
+use OCA\Tables\Controller\ApplicationSettingsController;
 use OCA\Tables\Controller\FormPageShareController;
 use OCA\Tables\Controller\MenuController;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
@@ -47,7 +47,7 @@ class ApplicationRouteAliasesTest extends TestCase {
 
 	public function testEveryContextRouteAttributeHasAnApplicationTwinOnTheSameMethod(): void {
 		$checked = 0;
-		foreach ([ContextPageController::class, ContextPreferencesController::class, ContextSettingsController::class, FormPageShareController::class, MenuController::class] as $controller) {
+		foreach ([ContextPageController::class, ContextPreferencesController::class, ApplicationSettingsController::class, FormPageShareController::class, MenuController::class] as $controller) {
 			foreach ((new \ReflectionClass($controller))->getMethods() as $method) {
 				$routes = array_map(static fn (\ReflectionAttribute $attribute): array => $attribute->newInstance()->toArray(), $method->getAttributes(ApiRoute::class));
 				$keys = array_map(static fn (array $route): string => $route['verb'] . ' ' . $route['url'], $routes);

@@ -28,7 +28,7 @@ use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ApplicationService;
-use OCA\Tables\Service\ContextSettingsService;
+use OCA\Tables\Service\ApplicationSettingsService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\RowService;
@@ -73,7 +73,7 @@ class TablesMigratorTest extends TestCase {
 	private $contextService;
 	private $shareService;
 	private $menuService;
-	private ContextSettingsService&MockObject $contextSettingsService;
+	private ApplicationSettingsService&MockObject $contextSettingsService;
 
 	protected function setUp(): void {
 		$this->l10n = $this->createMock(IL10N::class);
@@ -100,7 +100,7 @@ class TablesMigratorTest extends TestCase {
 		$this->shareService = $this->createMock(ShareService::class);
 
 		$this->menuService = $this->createMock(MenuService::class);
-		$this->contextSettingsService = $this->createMock(ContextSettingsService::class);
+		$this->contextSettingsService = $this->createMock(ApplicationSettingsService::class);
 		$this->migrator = new TablesMigrator(
 			$this->l10n,
 			$this->tableMapper,

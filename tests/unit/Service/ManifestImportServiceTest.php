@@ -35,7 +35,7 @@ class ManifestImportServiceTest extends TestCase {
 	private \OCA\Tables\Db\RowSleeveMapper&MockObject $rowSleeveMapper;
 	private \OCA\Tables\Service\PermissionsService&MockObject $permissionsService;
 	private \OCA\Tables\RowAudit\RowAuditScope $rowAuditScope;
-	private \OCA\Tables\Service\ContextSettingsService&MockObject $settingsService;
+	private \OCA\Tables\Service\ApplicationSettingsService&MockObject $settingsService;
 	private \OCA\Tables\Service\PageSidebarService&MockObject $sidebarService;
 	private const FIXTURE = __DIR__ . '/../res/manifest/example-application.json';
 
@@ -68,7 +68,7 @@ class ManifestImportServiceTest extends TestCase {
 		$this->rowSleeveMapper = $this->createMock(\OCA\Tables\Db\RowSleeveMapper::class);
 		$this->permissionsService = $this->createMock(\OCA\Tables\Service\PermissionsService::class);
 		$this->rowAuditScope = new \OCA\Tables\RowAudit\RowAuditScope();
-		$this->settingsService = $this->createMock(\OCA\Tables\Service\ContextSettingsService::class);
+		$this->settingsService = $this->createMock(\OCA\Tables\Service\ApplicationSettingsService::class);
 		$this->sidebarService = $this->createMock(\OCA\Tables\Service\PageSidebarService::class);
 		$this->permissionsService->method('canCreateRowsById')->willReturnCallback(static fn (int $type, int $id, string $userId): bool => $userId !== 'reader');
 		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService);
