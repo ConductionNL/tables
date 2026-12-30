@@ -29,7 +29,7 @@ class EmptyLinksOutsideTheirApplication implements IRepairStep {
 	}
 
 	public function getName(): string {
-		return 'Empty links to pages, tables and views outside their application';
+		return 'Mark links to pages, tables and views outside their application as broken';
 	}
 
 	public function run(IOutput $output): void {
@@ -54,11 +54,11 @@ class EmptyLinksOutsideTheirApplication implements IRepairStep {
 			$allowed = $targets[$contextId] ??= $this->targetsOf($contextId);
 			$hasEmptied = false;
 			$kept = GridWidgetTypes::mapLinks($settings, static function (array $link) use ($allowed, &$hasEmptied): array {
-				if (!isset($allowed[$link['kind']]) || in_array($link['target'], $allowed[$link['kind']], true)) {
+				if (!isset($allowed[$link['kind']]) || GridWidgetTypes::isBroken($link) || in_array($link['target'], $allowed[$link['kind']], true)) {
 					return $link;
 				}
 				$hasEmptied = true;
-				return [];
+				return GridWidgetTypes::broken($link);
 			});
 			if ($hasEmptied) {
 				$update->setParameter('settings', json_encode($kept, JSON_THROW_ON_ERROR));
@@ -69,7 +69,7 @@ class EmptyLinksOutsideTheirApplication implements IRepairStep {
 		}
 		$result->closeCursor();
 
-		$output->info(sprintf('%d widgets had a link outside their application emptied.', $emptied));
+		$output->info(sprintf('%d widgets had a link outside their application marked as broken.', $emptied));
 	}
 
 	/**

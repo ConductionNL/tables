@@ -3235,24 +3235,6 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/ocs/v2.php/apps/tables/api/2/tables/{tableId}/rows/{rowId}/relations/{columnId}": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly get?: never;
-        /** [api v2] Point the relation cell of a row at another row */
-        readonly put: operations["rowocs-set-relation"];
-        readonly post?: never;
-        /** [api v2] Clear the relation cell of a row; neither row is deleted */
-        readonly delete: operations["rowocs-clear-relation"];
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
     readonly "/ocs/v2.php/apps/tables/api/2/{nodeCollection}/{nodeId}/rows/{rowId}/relations": {
         readonly parameters: {
             readonly query?: never;
@@ -4063,6 +4045,8 @@ export type components = {
             readonly kind: "page" | "table" | "view" | "url";
             readonly target: string;
             readonly targetUuid?: string;
+            /** @enum {boolean} */
+            readonly broken?: true;
         };
         readonly WidgetLinkItem: {
             readonly label: string;
@@ -24517,7 +24501,7 @@ export interface operations {
         readonly requestBody: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description The values to change: a list of objects with a columnId and a value, or with shape "object" an object keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first, and an empty string clears it; a datetime as ISO 8601 to the minute, in the instance timezone when it has no offset (as it is read, or as YYYY-MM-DD HH:MM) and converted to it when it has one; a text as a string; a number with at most the decimals of its column (none when it sets none), stars as a whole number from 0 to 5 and progress from 0 to 100; a link as {title, url, providerId}, with the URL as title when it has none or an empty one, or as an http or https URL, with a provider the column allows (a column that allows none takes the provider "url"). A value that is the one its cell is read as is left as it is, so a row can be written back as it was read; to keep a change made by someone else since the row was read, either send only the properties that change, or send the @self block as it was read: when its updatedAt is not the time the row was last changed, nothing is written and the response is 409. The id and uuid in @self are ignored */
+                    /** @description The values to change: an object keyed by column id as for row create, or a list of objects with a columnId and a value, or with shape "object" an object keyed by technical name, as the object shape reads a row: a relation as the row id or the label of its target, where labels are checked before row ids and the first row with a matching label wins, so an integer is always a row id and a numeric string is tried as a label first, and an empty string clears it; a datetime as ISO 8601 to the minute, in the instance timezone when it has no offset (as it is read, or as YYYY-MM-DD HH:MM) and converted to it when it has one; a text as a string; a number with at most the decimals of its column (none when it sets none), stars as a whole number from 0 to 5 and progress from 0 to 100; a link as {title, url, providerId}, with the URL as title when it has none or an empty one, or as an http or https URL, with a provider the column allows (a column that allows none takes the provider "url"). A value that is the one its cell is read as is left as it is, so a row can be written back as it was read; to keep a change made by someone else since the row was read, either send only the properties that change, or send the @self block as it was read: when its updatedAt is not the time the row was last changed, nothing is written and the response is 409. The id and uuid in @self are ignored */
                     readonly data: string | readonly components["schemas"]["RowCellInput"][] | {
                         readonly [key: string]: (components["schemas"]["RowInputValue"] | components["schemas"]["RowSelfInput"]) | null;
                     };
@@ -26453,242 +26437,6 @@ export interface operations {
                             readonly data: {
                                 readonly message: string;
                                 readonly lock: components["schemas"]["RowLock"];
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Internal error */
-            readonly 500: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
-    readonly "rowocs-set-relation": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header: {
-                /** @description Required to be true for the API request to pass */
-                readonly "OCS-APIRequest": boolean;
-            };
-            readonly path: {
-                /** @description The table that holds the row and the relation column */
-                readonly tableId: number;
-                /** @description The row whose relation cell is set */
-                readonly rowId: number;
-                /** @description The relation column */
-                readonly columnId: number;
-            };
-            readonly cookie?: never;
-        };
-        readonly requestBody: {
-            readonly content: {
-                readonly "application/json": {
-                    /**
-                     * Format: int64
-                     * @description The id of the row the cell points at, a row of the column's target
-                     */
-                    readonly target: number;
-                };
-            };
-        };
-        readonly responses: {
-            /** @description Relation set, the row is returned */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["Row"];
-                        };
-                    };
-                };
-            };
-            /** @description Not a relation column, or the target is not a row of its target */
-            readonly 400: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            } | components["schemas"]["RowValidationError"];
-                        };
-                    };
-                };
-            };
-            /** @description Current user is not logged in */
-            readonly 401: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description No permission to update rows of the table */
-            readonly 403: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Not found */
-            readonly 404: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Internal error */
-            readonly 500: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
-    readonly "rowocs-clear-relation": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header: {
-                /** @description Required to be true for the API request to pass */
-                readonly "OCS-APIRequest": boolean;
-            };
-            readonly path: {
-                /** @description The table that holds the row and the relation column */
-                readonly tableId: number;
-                /** @description The row whose relation cell is cleared */
-                readonly rowId: number;
-                /** @description The relation column */
-                readonly columnId: number;
-            };
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            /** @description Relation cleared, the row is returned */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["Row"];
-                        };
-                    };
-                };
-            };
-            /** @description Not a relation column, or the column is mandatory */
-            readonly 400: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            } | components["schemas"]["RowValidationError"];
-                        };
-                    };
-                };
-            };
-            /** @description Current user is not logged in */
-            readonly 401: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description No permission to update rows of the table */
-            readonly 403: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Not found */
-            readonly 404: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": {
-                        readonly ocs: {
-                            readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: {
-                                readonly message: string;
                             };
                         };
                     };

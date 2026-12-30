@@ -19,6 +19,8 @@ use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\ShareMapper;
+use OCA\Tables\Db\View;
+use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
@@ -54,6 +56,7 @@ class PageServiceTest extends TestCase {
 	private WidgetService&MockObject $widgetService;
 	private ColumnMapper&MockObject $columnMapper;
 	private ShareMapper&MockObject $shareMapper;
+	private ViewMapper&MockObject $viewMapper;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -77,6 +80,8 @@ class PageServiceTest extends TestCase {
 		});
 		$this->pageContentMapper = $this->createMock(PageContentMapper::class);
 		$this->widgetService = $this->createMock(WidgetService::class);
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
+		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
@@ -97,6 +102,7 @@ class PageServiceTest extends TestCase {
 			$this->columnMapper,
 			$this->shareMapper,
 			$this->pageFilterService = $this->createMock(PageFilterService::class),
+			$this->viewMapper,
 		);
 	}
 
@@ -254,7 +260,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper->method('findById')->willReturn($context);
 		$contextMapper->method('lock')->willReturn(true);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class));
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class), $this->viewMapper);
 
 		foreach (['a view' => 21, 'a node of another application' => 99] as $case => $nodeRelId) {
 			try {
@@ -391,7 +397,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper->method('lock')->willReturn(false);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class));
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class), $this->viewMapper);
 
 		$this->expectException(NotFoundError::class);
 		$service->createGridPage(7, 'Planning', null, null, null);
@@ -419,7 +425,7 @@ class PageServiceTest extends TestCase {
 		$this->widgetService->expects($this->never())->method($this->anything());
 		$menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$menuItemMapper->expects($this->never())->method($this->anything());
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class));
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class), $this->viewMapper);
 
 		$this->expectException(NotFoundError::class);
 		$this->expectExceptionMessage('Application 7 does not exist');
@@ -518,6 +524,71 @@ class PageServiceTest extends TestCase {
 		$this->assertSame([[1, 'closed'], [null, null]], array_map(static fn (WidgetInput $w): array => [$w->parentIndex, $w->parentTab], $synced));
 	}
 
+	private function sourceColumn(int $id, int $tableId, string $type): Column {
+		$column = new Column();
+		$column->id = $id;
+		$column->setTableId($tableId);
+		$column->setType($type);
+		return $column;
+	}
+
+	private static function stages(int $columnId): array {
+		return self::widget(['type' => 'stages', 'gridWidth' => 12, 'gridHeight' => 2, 'source' => ['nodeRelId' => self::NODE_REL], 'settings' => ['column' => $columnId]]);
+	}
+
+	public function testAStagesWidgetOnASelectionColumnOfItsSourceIsSaved(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->columnMapper->method('find')->with(41)->willReturn($this->sourceColumn(41, 3, 'selection'));
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturn([]);
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::stages(41)], 4);
+	}
+
+	/**
+	 * @dataProvider wrongStageColumns
+	 */
+	public function testAStagesWidgetRefusesAColumnThatIsNoSelectionOfItsSource(int $tableId, string $type, string $message): void {
+		$this->columnMapper->method('find')->willReturn($this->sourceColumn(41, $tableId, $type));
+		$this->widgetService->expects($this->never())->method('syncPage');
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($message);
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::stages(41)], 4);
+	}
+
+	public static function wrongStageColumns(): array {
+		return [
+			'a text column' => [3, 'text', 'stages.column must be a selection column'],
+			'a selection column of another table' => [8, 'selection', 'stages.column is not a column of the source'],
+		];
+	}
+
+	public function testAStagesWidgetRefusesAColumnThatDoesNotExist(): void {
+		$this->columnMapper->method('find')->willThrowException(new DoesNotExistException('gone'));
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('is not a column of the source');
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::stages(41)], 4);
+	}
+
+	public function testAStagesWidgetOnAViewTakesItsColumnFromTheViewsTable(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$view = new View();
+		$view->setTableId(3);
+		$this->viewMapper->method('find')->with(9)->willReturn($view);
+		$this->columnMapper->method('find')->willReturn($this->sourceColumn(41, 3, 'selection'));
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturn([]);
+		$context = new Application();
+		$context->id = 7;
+		$context->setNodes([self::NODE_REL => ['id' => self::NODE_REL, 'node_id' => 9, 'node_type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1]]);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
+		$contextMapper->method('findById')->willReturn($context);
+		$contextMapper->method('lock')->willReturn(true);
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->columnMapper, $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class), $this->viewMapper);
+
+		$service->update(7, self::GRID_PAGE, null, null, null, null, [self::stages(41)], 4);
+	}
+
 	public function testTheStartPageHoldsWidgets(): void {
 		$this->pageMapper->method('raiseVersion')->willReturn(true);
 		$this->widgetService->expects($this->once())->method('syncPage')->with(self::START_PAGE)->willReturn([]);
@@ -547,6 +618,41 @@ class PageServiceTest extends TestCase {
 			['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => '3']],
 			['label' => 'Elsewhere', 'link' => ['kind' => 'table', 'target' => '99']],
 		]]])], 4);
+	}
+
+	private static function brokenLink(string $kind, string $target): array {
+		return self::widget(['type' => 'link', 'gridWidth' => 3, 'gridHeight' => 1, 'settings' => ['label' => 'Open', 'link' => ['kind' => $kind, 'target' => $target, 'broken' => true]]]);
+	}
+
+	public function testAPageWhoseLinkTargetWasDeletedCanStillBeSaved(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findBySlug')->willThrowException(new DoesNotExistException('Page does not exist'));
+		$synced = null;
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturnCallback(static function (int $pageId, array $inputs) use (&$synced): array {
+			$synced = $inputs;
+			return [];
+		});
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::brokenLink('page', 'gone'), self::brokenLink('table', '99')], 4);
+
+		$this->assertSame(['kind' => 'page', 'target' => 'gone', 'broken' => true], $synced[0]->settings['link']);
+		$this->assertSame(['kind' => 'table', 'target' => '99', 'broken' => true], $synced[1]->settings['link']);
+	}
+
+	public function testABrokenLinkToAPageThatExistsAgainIsRepaired(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findBySlug')->with(7, 'overview')->willReturn($this->pages[self::GRID_PAGE]);
+		$synced = null;
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturnCallback(static function (int $pageId, array $inputs) use (&$synced): array {
+			$synced = $inputs;
+			return [];
+		});
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::brokenLink('page', 'overview'), self::brokenLink('table', '3')], 4);
+
+		$this->assertSame(['kind' => 'page', 'target' => 'overview'], $synced[0]->settings['link']);
+		// a table id is per instance, so a broken table link stays broken even when the id is a table here
+		$this->assertSame(['kind' => 'table', 'target' => '3', 'broken' => true], $synced[1]->settings['link']);
 	}
 
 	/**
@@ -716,7 +822,7 @@ class PageServiceTest extends TestCase {
 		$this->assertSame([['id' => 31]], $this->service->delete(7, self::GRID_PAGE)['widgets']);
 	}
 
-	public function testDeletingAPageEmptiesTheLinksToItInTheSameApplication(): void {
+	public function testDeletingAPageMarksTheLinksToItInTheSameApplicationBroken(): void {
 		$this->pageMapper->method('raiseVersion')->willReturn(true);
 		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([self::START_PAGE]);
 		$this->widgetService->expects($this->once())->method('removeLinksTo')->with([self::START_PAGE], 'page', 'overview');

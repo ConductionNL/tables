@@ -36,7 +36,6 @@ use OCA\Tables\Service\CalendarItemService;
 use OCA\Tables\Service\ContactService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;
-use OCA\Tables\Service\RelationCellService;
 use OCA\Tables\Service\RowAuditService;
 use OCA\Tables\Service\RowLockService;
 use OCA\Tables\Service\RowObjectSerializer;
@@ -66,7 +65,6 @@ class RowOCSControllerTest extends TestCase {
 	private ContactService&MockObject $contactService;
 	private RowAuditService&MockObject $rowAuditService;
 	private CalendarItemService&MockObject $calendarItemService;
-	private RelationCellService&MockObject $relationCellService;
 	private ApplicationService&MockObject $contextService;
 	private ViewService&MockObject $viewService;
 	/** @var array<string, bool> */
@@ -85,7 +83,6 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowAuditService = $this->createMock(RowAuditService::class);
 		$this->calendarItemService = $this->createMock(CalendarItemService::class);
 		$this->calendarItemService->method('resolveCells')->willReturnArgument(0);
-		$this->relationCellService = $this->createMock(RelationCellService::class);
 		$this->contextService = $this->createMock(ApplicationService::class);
 		$this->viewService = $this->createMock(ViewService::class);
 		$permissionsService = $this->createMock(PermissionsService::class);
@@ -116,7 +113,6 @@ class RowOCSControllerTest extends TestCase {
 			$this->rowAuditService,
 			$this->calendarItemService,
 			new AggregateService($this->aggregationService = $this->createMock(AggregationService::class), $this->rowService, new RowQueryResolver(), $this->createMock(\OCP\IUserManager::class), $this->createMock(\OCA\Tables\Service\RelationService::class)),
-			$this->relationCellService,
 		);
 	}
 
@@ -829,48 +825,6 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowService->expects($this->never())->method('findPage');
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('tables', 3, extend: ',')->getStatus());
-	}
-
-	public function testSetRelationWritesTheTargetAndReturnsTheRow(): void {
-		$row = new \OCA\Tables\Db\Row2();
-		$row->setId(12);
-		$row->setTableId(3);
-		$row->setData([]);
-		$this->relationCellService->expects($this->once())->method('set')->with(3, 12, 7, 40, 'user1')->willReturn($row);
-
-		$response = $this->controller->setRelation(3, 12, 7, 40);
-
-		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame(12, $response->getData()['id']);
-	}
-
-	public function testClearRelationWritesNull(): void {
-		$row = new \OCA\Tables\Db\Row2();
-		$row->setId(12);
-		$row->setTableId(3);
-		$row->setData([]);
-		$this->relationCellService->expects($this->once())->method('set')->with(3, 12, 7, null, 'user1')->willReturn($row);
-
-		$this->assertSame(Http::STATUS_OK, $this->controller->clearRelation(3, 12, 7)->getStatus());
-	}
-
-	public function testARelationWriteByAReaderIsForbidden(): void {
-		$this->relationCellService->method('set')->willThrowException(new PermissionError('Update row is not allowed.'));
-
-		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->setRelation(3, 12, 7, 40)->getStatus());
-		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->clearRelation(3, 12, 7)->getStatus());
-	}
-
-	public function testARelationWriteOnAnUnknownRowOrColumnIsNotFound(): void {
-		$this->relationCellService->method('set')->willThrowException(new \OCA\Tables\Errors\NotFoundError('Column not found.'));
-
-		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->setRelation(3, 12, 7, 40)->getStatus());
-	}
-
-	public function testARelationToARowOutsideTheTargetIsABadRequest(): void {
-		$this->relationCellService->method('set')->willThrowException(new \OCA\Tables\Errors\BadRequestError('Relation value does not exist in the target table/view'));
-
-		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->setRelation(3, 12, 7, 999)->getStatus());
 	}
 
 	private function contextNode(int $nodeType, int $nodeId): void {

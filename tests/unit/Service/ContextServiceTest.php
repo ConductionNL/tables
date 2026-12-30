@@ -15,6 +15,8 @@ use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Db\ApplicationNodeRelationMapper;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
@@ -30,6 +32,7 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
 use OCP\IL10N;
@@ -57,6 +60,7 @@ final class ContextServiceTest extends TestCase {
 	private MockObject $widgetService;
 	private MockObject $dbConnection;
 	private MockObject $menuItemMapper;
+	private ColumnMapper&MockObject $columnMapper;
 	private MockObject $menuService;
 	private ShareService&MockObject $shareService;
 	private MockObject $pageFilterService;
@@ -95,6 +99,7 @@ final class ContextServiceTest extends TestCase {
 		$navigationManager = $this->createMock(INavigationManager::class);
 		$urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->menuService = $this->createMock(MenuService::class);
 		$this->contextSettingsService = $this->createMock(ApplicationSettingsService::class);
 		$this->contextPreferencesService = $this->createMock(ApplicationPreferencesService::class);
@@ -123,6 +128,7 @@ final class ContextServiceTest extends TestCase {
 			$this->contextSettingsService,
 			$this->contextPreferencesService,
 			$this->pageFilterService,
+			$this->columnMapper,
 		];
 		$this->service = new ApplicationService(...$this->serviceArguments);
 	}
@@ -987,7 +993,7 @@ final class ContextServiceTest extends TestCase {
 		self::assertNotContains('image', $types, 'the file id of another instance never reaches this one');
 	}
 
-	public function testAnImportedLinkLeadsToTheTableOrViewItWasImportedAsAndOneThatDidNotComeAlongIsSkipped(): void {
+	public function testAnImportedLinkLeadsToTheTableOrViewItWasImportedAsAndOneThatDidNotComeAlongIsKeptBroken(): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 8;
 			return $context;
@@ -1032,10 +1038,11 @@ final class ContextServiceTest extends TestCase {
 			[
 				['Tasks', ['kind' => 'table', 'target' => '77']],
 				['Open tasks', ['kind' => 'view', 'target' => '88']],
+				['Gone', ['kind' => 'table', 'target' => '6', 'broken' => true]],
 				['Site', ['kind' => 'url', 'target' => 'https://example.com']],
 			],
 			array_map(static fn (array $widget): array => [$widget[4]['label'], $widget[4]['link']], $inserted),
-			'the link to table 6, which was not imported, is skipped rather than kept on an id of this instance',
+			'the link to table 6, which was not imported, is kept but broken, so it opens no table of this instance',
 		);
 	}
 
@@ -1603,6 +1610,47 @@ final class ContextServiceTest extends TestCase {
 			[502, 501, null, null],
 			[$nodeRelIdOf('view', 'shared-uuid'), $nodeRelIdOf('table', 'table-uuid'), $nodeRelIdOf('table', 'shared-uuid'), $nodeRelIdOf('view', 'unknown-uuid')],
 		);
+	}
+
+	private function callPrivate(string $method, mixed ...$args): mixed {
+		return (new \ReflectionMethod(ApplicationService::class, $method))->invoke($this->service, ...$args);
+	}
+
+	private static function stageColumn(int $id, string $technicalName): Column {
+		$column = new Column();
+		$column->id = $id;
+		$column->setTableId(5);
+		$column->setTechnicalName($technicalName);
+		return $column;
+	}
+
+	public function testAnExportNamesTheStageColumnByItsTechnicalName(): void {
+		$this->columnMapper->method('find')->willReturnCallback(static fn (int $id): Column => $id === 41 ? self::stageColumn(41, 'status') : throw new DoesNotExistException('gone'));
+		$pages = [2 => ['widgets' => [
+			['type' => 'stages', 'settings' => ['column' => 41, 'order' => 'options']],
+			['type' => 'stages', 'settings' => ['column' => 99, 'order' => 'options']],
+			['type' => 'text', 'settings' => ['text' => '41']],
+		]]];
+
+		$exported = $this->callPrivate('exportColumnNames', $pages);
+
+		$this->assertSame('status', $exported[2]['widgets'][0]['settings']['column']);
+		$this->assertNull($exported[2]['widgets'][1]['settings']['column'], 'a column that is gone is left empty');
+		$this->assertSame(['text' => '41'], $exported[2]['widgets'][2]['settings']);
+	}
+
+	public function testAnImportFindsTheStageColumnByItsTechnicalNameInTheTableItShows(): void {
+		$this->columnMapper->method('findAllByTable')->with(5)->willReturn([self::stageColumn(77, 'status'), self::stageColumn(78, 'owner')]);
+		$view = new View();
+		$view->setTableId(5);
+		$this->viewMapper->method('find')->with(9)->willReturn($view);
+		$widget = ['type' => 'stages', 'settings' => ['column' => 'status']];
+
+		$this->assertSame(77, $this->callPrivate('importedColumns', $widget, [AppInfo::NODE_TYPE_TABLE, 5])['settings']['column']);
+		$this->assertSame(77, $this->callPrivate('importedColumns', $widget, [AppInfo::NODE_TYPE_VIEW, 9])['settings']['column'], 'a view takes the column from its table');
+		$this->assertNull($this->callPrivate('importedColumns', ['type' => 'stages', 'settings' => ['column' => 'missing']], [AppInfo::NODE_TYPE_TABLE, 5])['settings']['column']);
+		$this->assertNull($this->callPrivate('importedColumns', ['type' => 'stages', 'settings' => ['column' => 41]], [AppInfo::NODE_TYPE_TABLE, 5])['settings']['column'], 'an id of the exporting instance is never kept');
+		$this->assertNull($this->callPrivate('importedColumns', $widget, null)['settings']['column'], 'without a source there is no column');
 	}
 
 	public function testImportingSchemePagesKeepsWhatCanBeUsedAndSkipsTheRestWithAReason(): void {

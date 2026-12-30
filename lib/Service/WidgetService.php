@@ -203,9 +203,9 @@ class WidgetService {
 	}
 
 	/**
-	 * Empties every link on the given pages that points at the given target, and drops
-	 * such an item from a list of links,
-	 * so no widget keeps a link to a page, table or view that is gone from the application.
+	 * Marks every link on the given pages that points at the given target as broken, so
+	 * no widget opens a page, table or view that is gone from the application, and the
+	 * page can still be saved while its owner repairs the link.
 	 *
 	 * @param int[] $pageIds the pages of the application
 	 * @param 'page'|'table'|'view' $kind
@@ -216,11 +216,11 @@ class WidgetService {
 			$settings = $widget->getSettingsArray();
 			$hasRemoved = false;
 			$settings = GridWidgetTypes::mapLinks($settings, static function (array $link) use ($kind, $target, &$hasRemoved): array {
-				if ($link['kind'] !== $kind || $link['target'] !== $target) {
+				if ($link['kind'] !== $kind || $link['target'] !== $target || GridWidgetTypes::isBroken($link)) {
 					return $link;
 				}
 				$hasRemoved = true;
-				return [];
+				return GridWidgetTypes::broken($link);
 			});
 			if ($hasRemoved) {
 				$widget->setSettingsArray($settings);

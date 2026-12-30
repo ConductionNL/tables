@@ -58,6 +58,8 @@ class AppPackageServiceTest extends TestCase {
 		$this->assertSame([
 			'tables_app_projects_crm/appinfo/info.xml',
 			'tables_app_projects_crm/appinfo/manifest.json',
+			'tables_app_projects_crm/appinfo/routes.php',
+			'tables_app_projects_crm/lib/Controller/PageController.php',
 			'tables_app_projects_crm/lib/Migration/ImportManifest.php',
 		], array_keys($files));
 		$this->assertSame($manifest, json_decode($files['tables_app_projects_crm/appinfo/manifest.json'], true));
@@ -74,6 +76,10 @@ class AppPackageServiceTest extends TestCase {
 		$this->assertSame('36', (string)$info->dependencies->nextcloud['max-version']);
 		$this->assertSame('OCA\\TablesAppProjectsCrm\\Migration\\ImportManifest', (string)$info->{'repair-steps'}->install->step);
 		$this->assertSame('OCA\\TablesAppProjectsCrm\\Migration\\ImportManifest', (string)$info->{'repair-steps'}->{'post-migration'}->step);
+
+		$this->assertSame('Projects & Clients', (string)$info->navigations->navigation->name);
+		$this->assertSame('tables_app_projects_crm.page.index', (string)$info->navigations->navigation->route);
+		$this->assertStringContainsString("->page('tables_app_projects_crm')", $files['tables_app_projects_crm/lib/Controller/PageController.php']);
 
 		$repairStep = $files['tables_app_projects_crm/lib/Migration/ImportManifest.php'];
 		$this->assertStringContainsString('namespace OCA\\TablesAppProjectsCrm\\Migration;', $repairStep);

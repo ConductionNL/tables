@@ -78,6 +78,7 @@ class PageServiceGroupsTest extends TestCase {
 			$this->createMock(ColumnMapper::class),
 			$this->createMock(ShareMapper::class),
 			$this->createMock(PageFilterService::class),
+			$this->createMock(\OCA\Tables\Db\ViewMapper::class),
 		);
 	}
 
@@ -216,6 +217,44 @@ class PageServiceGroupsTest extends TestCase {
 	 * @param list<string>|null $groups
 	 * @return array<string, mixed>
 	 */
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function linkWidget(int $id, string $type, array $settings): array {
+		return ['type' => $type, 'settings' => $settings] + $this->widget($id, null, null);
+	}
+
+	public function testAMemberGetsNoLinkToAPageLimitedToOtherGroups(): void {
+		$this->userHelper->method('getGroupIdsForUser')->willReturn(['managers']);
+		$secret = $this->page(6, ['board']);
+		$secret->setSlug('salaries');
+		$open = $this->page(7, ['managers']);
+		$open->setSlug('targets');
+		$this->pageMapper->method('findLimitedByContextId')->with(3)->willReturn([$secret, $open]);
+		$this->widgets = [
+			$this->linkWidget(1, 'link', ['label' => 'Salaries', 'link' => ['kind' => 'page', 'target' => 'salaries']]),
+			$this->linkWidget(2, 'link', ['label' => 'Targets', 'link' => ['kind' => 'page', 'target' => 'targets']]),
+			$this->linkWidget(3, 'links', ['heading' => 'Go to', 'items' => [
+				['label' => 'Salaries', 'link' => ['kind' => 'page', 'target' => 'salaries']],
+				['label' => 'Site', 'link' => ['kind' => 'url', 'target' => 'https://example.org']],
+			]]),
+		];
+
+		$page = $this->service->find(3, 5, 'bob');
+
+		$this->assertSame([2, 3], array_column($page['widgets'], 'id'), 'the link widget to the hidden page is left out');
+		$this->assertSame(['Site'], array_column($page['widgets'][1]['settings']['items'], 'label'));
+		$this->assertStringNotContainsString('salaries', json_encode($page, JSON_THROW_ON_ERROR));
+	}
+
+	public function testAManagerKeepsTheLinksToEveryPage(): void {
+		$this->manager = true;
+		$this->pageMapper->expects($this->never())->method('findLimitedByContextId');
+		$this->widgets = [$this->linkWidget(1, 'link', ['label' => 'Salaries', 'link' => ['kind' => 'page', 'target' => 'salaries']])];
+
+		$this->assertSame('salaries', $this->service->find(3, 5, 'alice')['widgets'][0]['settings']['link']['target']);
+	}
+
 	private function widget(int $id, ?int $parentId, ?array $groups): array {
 		return ['id' => $id, 'type' => 'text', 'title' => null, 'icon' => null, 'description' => null, 'gridX' => 0, 'gridY' => $id, 'gridWidth' => 1, 'gridHeight' => 1, 'settings' => [], 'source' => null, 'parentId' => $parentId, 'parentTab' => null, 'groups' => $groups];
 	}

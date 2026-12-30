@@ -34,7 +34,7 @@ class WidgetServiceLinksTest extends TestCase {
 		);
 	}
 
-	public function testOnlyTheLinksToTheTargetAreEmptied(): void {
+	public function testOnlyTheLinksToTheTargetAreMarkedBroken(): void {
 		$toPage = self::widget(['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'overview']]);
 		$toTable = self::widget(['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '3']]);
 		$text = self::widget(['text' => 'overview']);
@@ -45,11 +45,11 @@ class WidgetServiceLinksTest extends TestCase {
 		$this->service($mapper)
 			->removeLinksTo([1, 2], 'page', 'overview');
 
-		$this->assertSame(['label' => 'Open', 'link' => []], $toPage->getSettingsArray());
+		$this->assertSame(['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'overview', 'broken' => true]], $toPage->getSettingsArray());
 		$this->assertSame(['kind' => 'table', 'target' => '3'], $toTable->getSettingsArray()['link']);
 	}
 
-	public function testAnItemOfALinksWidgetToTheTargetIsDroppedAndTheOthersStay(): void {
+	public function testAnItemOfALinksWidgetToTheTargetIsMarkedBrokenAndTheOthersStay(): void {
 		$list = self::widget(['heading' => 'Go to', 'items' => [
 			['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => '3']],
 			['label' => 'Done', 'link' => ['kind' => 'table', 'target' => '4']],
@@ -62,7 +62,20 @@ class WidgetServiceLinksTest extends TestCase {
 			->removeLinksTo([1], 'table', '3');
 
 		$this->assertSame(['heading' => 'Go to', 'items' => [
+			['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => '3', 'broken' => true]],
 			['label' => 'Done', 'link' => ['kind' => 'table', 'target' => '4']],
 		]], $list->getSettingsArray());
+	}
+
+	public function testALinkAlreadyMarkedBrokenIsNotWrittenAgain(): void {
+		$toPage = self::widget(['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'overview', 'broken' => true]]);
+		$mapper = $this->createMock(WidgetMapper::class);
+		$mapper->method('findByPageIds')->willReturn([$toPage]);
+		$mapper->expects($this->never())->method('update');
+
+		$this->service($mapper)
+			->removeLinksTo([1], 'page', 'overview');
+
+		$this->assertSame(['kind' => 'page', 'target' => 'overview', 'broken' => true], $toPage->getSettingsArray()['link']);
 	}
 }

@@ -690,7 +690,7 @@ export async function createTagColumn(
 		.click()
 
 	await page.locator('[data-cy="createColumnSaveBtn"]').click()
-	await expect(page.locator('[class*="toast_success"]').first()).toBeVisible()
+	await expect(page.locator('.toast-success, [class*="toast_success"]').first()).toBeVisible()
 	await expect(
 		page
 			.locator('[data-cy="ncTable"] table tr th')
