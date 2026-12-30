@@ -52,6 +52,9 @@ async function createSharedForm(request: APIRequestContext, user: TestUser): Pro
 }
 
 test.describe('A form shared by link', () => {
+	// The public forms setting is instance-wide, so no two tests of this spec may run at once.
+	test.describe.configure({ mode: 'serial' })
+
 	test.beforeEach(async ({ request }) => {
 		await setPublicForms(request, true)
 	})
