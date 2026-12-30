@@ -36,10 +36,10 @@ a view mode and an edit mode.
 
 ## Detail page
 
-Address: `/apps/tables/application/<applicationId>/row/<rowId>`. The router
-already has this route (`src/router.js`), today it opens the row modal. The row
-id is enough inside one instance (agreed on #3093), so this address can become
-the row's reference URL.
+Address: `/apps/tables/application/<applicationId>/page/<pageId>/row/<rowId>`.
+The page id stays in the address (decided on 30 December 2026): a table can have
+a detail page in more than one application, and the address names the one the
+row is shown in.
 
 ![Detail page, desktop](../../screenshots/proto-3434/detail-1280.png)
 
@@ -125,18 +125,18 @@ the bottom right; no horizontal scroll (`screenshots/proto-3434/form-360.png`).
 3. **New: what happens with the row modal?** (a) the modal stays for tables and views, the detail page is for applications only, or (b) the detail page replaces the modal everywhere. We would go with (a) for now: tables and views have no grid to lay out a detail page, and replacing the modal is a separate decision.
 4. **New: which column is the title?** The header and sidebar need one. (a) the first text column, (b) a column marked as title in the table settings. We would go with (b) with (a) as the fallback, since #3468's captured summaries need the same choice.
 
-## Where the build differs from this note
+## Where the build differed from this note
 
 The prototypes of #3435, #3436 and #3437 were compared with this note on
-30 December 2026. Each difference stays open until it is built as this note
-says, or decided here.
+30 December 2026, and the note was decided to win on every point but the
+address. The build now follows it:
 
-| Part | This note | Built | Open question |
-|---|---|---|---|
-| Address of a row | `/application/<id>/row/<rowId>` | `/application/<id>/page/<pageId>/row/<rowId>` | Keep the page id, so one table can have a detail page per application, or drop it, since there is one detail page per table |
-| Changing a row | In place, field by field | The fields widget is read only; changes go through the row dialog | Question 2 above |
-| Header | Back, status chip, Share, more menu, sidebar toggle | Breadcrumbs with Activity, Sidebar (the tab editor) and Lock | Which of the note's actions to add, and where the lock sits |
-| Sidebar tabs | Files, Relations, Linked, Activity | Files, Related rows, Activity | Whether Linked (#3468) gets a tab of its own or joins Related rows |
-| Steps of a form | `NcStepper` | A list of the steps above the fields | Copy `NcStepper` from nextcloud-libraries/nextcloud-vue#9162, as `NcCard` and `NcTable` are copied |
-| Errors on a form | A summary at the top and a message per field | A message per field, checked before Next and Submit, also for the range of a number | Whether to add the summary |
-| Confirmation | Open the case, Create another | The confirmation text and Fill in again, or the new row opens when the page says so | Whether to offer both buttons |
+| Part | Now |
+|---|---|
+| Address of a row | Keeps the page id; the note above is amended |
+| Changing a row | In place on the fields widget: a value turns into its input on click or Enter, the checkmark or Enter saves, Escape cancels |
+| Header | Back, the row title, its status as an `NcChip` (the first single selection column), Share, the `⋯` menu (lock, Copy link, Open in table, the sidebar editor, Delete) and the sidebar toggle |
+| Sidebar tabs | Files, Related rows and Activity. Linked gets its own tab once #3468 is on `proto/integration`; it is not yet, so this row is open |
+| Steps of a form | `NcStepper` of @nextcloud/vue 9.15, which has it since nextcloud-libraries/nextcloud-vue#9162 |
+| Errors on a form | A summary at the top (`NcNoteCard`, `role="alert"`) and a message per field |
+| Confirmation | `NcEmptyContent` with a checkmark, Open and Create another; a public form offers only Create another |
