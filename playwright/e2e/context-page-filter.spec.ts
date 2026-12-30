@@ -25,7 +25,7 @@ async function createApplicationWithOrders(request: APIRequestContext, user: Tes
 	const contextId = (await context.json()).ocs.data.id
 	const contextData = (await (await ocsRequest(request, user, { method: 'GET', url: `${API}/contexts/${contextId}?format=json` })).json()).ocs.data
 	const page = await ocsRequest(request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages?format=json`, data: { title: 'Numbers' } })
-	return { contextId, pageId: (await page.json()).ocs.data.id, nodeRelId: Number(Object.keys(contextData.nodes)[0]), price, status }
+	return { contextId, pageId: (await page.json()).ocs.data.id, nodeRelId: Number(Object.keys(contextData.nodes)[0]), price, status, tableId }
 }
 
 test.describe('Page filter', () => {
@@ -97,7 +97,8 @@ test.describe('Page filter', () => {
 		await expect(value).toHaveText('3', { timeout: 30000 })
 
 		const period = page.locator('[data-cy="pageFilterPeriod"]')
-		await period.getByText('This month', { exact: true }).click()
+		await period.getByRole('combobox').click()
+		await page.getByRole('option', { name: 'This month', exact: true }).click()
 		await page.locator('[data-cy="pageFilterWidget"]').getByRole('button', { name: 'Apply' }).click()
 		await expect(value).toHaveText('2')
 
@@ -107,7 +108,7 @@ test.describe('Page filter', () => {
 
 		await page.reload()
 		await expect(value).toHaveText('2', { timeout: 30000 })
-		await expect(period.getByRole('radio', { name: 'This month' })).toBeChecked()
+		await expect(period).toContainText('This month')
 	})
 
 	test('The page filter adds to the own filter of a widget that follows it', async ({ userPage: { page, user } }) => {
@@ -155,5 +156,45 @@ test.describe('Page filter', () => {
 		expect((await put({ filter: [] })).status()).toBe(400)
 		const kept = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${ids.contextId}/pages/${ids.pageId}/filter?format=json` })
 		expect((await kept.json()).ocs.data).toEqual([{ field: String(ids.status), operator: 'is-equal', value: 'open' }])
+	})
+
+	test('The filter widget shows every control at its default size, and on a phone opens them in a dialog', async ({ userPage: { page, user } }) => {
+		const ids = await createApplicationWithOrders(page.request, user, 'page filter size')
+		const ordered = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/columns/datetime?format=json`, data: { baseNodeId: ids.tableId, baseNodeType: 'table', title: 'Ordered', subtype: 'date' } })).json()).ocs.data.id
+		const types = (await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/widget-types?format=json` })).json()).ocs.data
+		const filterType = (Array.isArray(types) ? types : Object.values(types)).find((type: { type: string }) => type.type === 'pagefilter') as { defaultHeight: number }
+		expect(filterType.defaultHeight).toBe(3)
+		await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${ids.contextId}/pages/${ids.pageId}?format=json`,
+			data: {
+				version: 0,
+				widgets: [
+					{ type: 'pagefilter', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: filterType.defaultHeight, settings: { fields: `${ids.price},${ids.status},${ordered}` } },
+					{ type: 'stat', title: 'Following', gridX: 0, gridY: 3, gridWidth: 4, gridHeight: 2, source: { nodeRelId: ids.nodeRelId }, settings: { aggregate: 'count', pageFilter: 'follow' } },
+				],
+			},
+		})
+		const widget = page.locator('[data-cy="pageFilterWidget"]')
+		const fitsWithoutScrolling = () => widget.evaluate(element => element.scrollHeight <= element.clientHeight + 1)
+
+		await page.setViewportSize({ width: 1280, height: 900 })
+		await page.goto(`/index.php/apps/tables/#/application/${ids.contextId}/page/${ids.pageId}`)
+		await expect(widget.getByRole('button', { name: 'Apply' })).toBeVisible({ timeout: 30000 })
+		await expect(widget.getByRole('button', { name: 'Clear' })).toBeVisible()
+		await expect(widget.locator('[data-cy="pageFilterPeriod"]')).toBeVisible()
+		expect(await fitsWithoutScrolling()).toBe(true)
+
+		await page.setViewportSize({ width: 360, height: 800 })
+		const open = widget.locator('[data-cy="pageFilterOpen"]')
+		await expect(open).toBeVisible()
+		expect(await fitsWithoutScrolling()).toBe(true)
+		await open.click()
+		const dialog = page.locator('[data-cy="pageFilterDialog"]')
+		await dialog.getByLabel('Status').fill('closed')
+		await dialog.getByRole('button', { name: 'Apply' }).click()
+		await expect(dialog).toBeHidden()
+		await expect(page.locator('[data-cy="statWidgetValue"]')).toHaveText('1')
+		await expect(open).toContainText('1 set')
 	})
 })

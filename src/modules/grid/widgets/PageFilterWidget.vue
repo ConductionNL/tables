@@ -3,54 +3,47 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<form class="page-filter-widget" data-cy="pageFilterWidget" @submit.prevent="apply">
-		<template v-for="field in fields" :key="field.field">
-			<div v-if="field.isDate" class="page-filter-widget__period" data-cy="pageFilterPeriod">
-				<NcRadioGroup :model-value="periodOf(field.field).preset"
-					:label="field.title"
-					@update:model-value="preset => setPreset(field.field, preset)">
-					<NcRadioGroupButton v-for="choice in periodChoices"
-						:key="choice.value"
-						:label="choice.label"
-						:value="choice.value" />
-				</NcRadioGroup>
-				<NcDateTimePicker v-if="periodOf(field.field).preset === 'custom'"
-					:model-value="rangeOf(field.field)"
-					type="date-range"
-					:aria-label="t('tables', 'Dates of {column}', { column: field.title })"
-					:presets="rangePresets"
-					clearable
-					@update:model-value="range => setRange(field.field, range)" />
-			</div>
-			<NcSelect v-else-if="field.options"
-				v-model="values[field.field]"
-				class="page-filter-widget__input"
-				:input-label="field.title"
-				:options="field.options"
-				label="label"
-				:reduce="option => String(option.id)" />
-			<NcTextField v-else
-				v-model="values[field.field]"
-				class="page-filter-widget__input"
-				:label="field.title" />
-		</template>
-		<div class="page-filter-widget__actions">
-			<NcButton type="submit" variant="primary" :disabled="!pageFilter || saving">
-				{{ t('tables', 'Apply') }}
-			</NcButton>
-			<NcButton :disabled="!pageFilter || saving" @click="clear">
-				{{ t('tables', 'Clear') }}
-			</NcButton>
-		</div>
-	</form>
+	<div ref="root" class="page-filter-widget" data-cy="pageFilterWidget">
+		<PageFilterFields v-if="!narrow"
+			v-model:values="values"
+			v-model:periods="periods"
+			:fields="fields"
+			:disabled="!pageFilter || saving"
+			@apply="apply"
+			@clear="clear" />
+		<NcButton v-else
+			class="page-filter-widget__open"
+			wide
+			data-cy="pageFilterOpen"
+			@click="dialogOpen = true">
+			<template #icon>
+				<FilterOutline :size="20" />
+			</template>
+			{{ activeCount > 0 ? n('tables', 'Filter, {count} set', 'Filter, {count} set', activeCount, { count: activeCount }) : t('tables', 'Filter') }}
+		</NcButton>
+		<PageFilterDialog v-if="dialogOpen" @close="dialogOpen = false">
+			<PageFilterFields v-model:values="values"
+				v-model:periods="periods"
+				:fields="fields"
+				:disabled="!pageFilter || saving"
+				@apply="applyAndClose"
+				@clear="clearAndClose" />
+		</PageFilterDialog>
+	</div>
 </template>
 
 <script>
-import { NcButton, NcDateTimePicker, NcRadioGroup, NcRadioGroupButton, NcSelect, NcTextField } from '@nextcloud/vue'
-import { translate as t } from '@nextcloud/l10n'
+import { NcButton } from '@nextcloud/vue'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
+import FilterOutline from 'vue-material-design-icons/FilterOutline.vue'
+import PageFilterDialog from '../../modals/PageFilterDialog.vue'
+import PageFilterFields from './PageFilterFields.vue'
 import { showError } from '@nextcloud/dialogs'
 import { fetchColumns, fetchPageFilter, periodFilters, periodOf, savePageFilter, sharedFilterFields } from './aggregate.js'
 import { widgetTarget } from '../gridLayout.js'
+
+// The width, in pixels, below which the fields do not fit next to each other
+const NARROW_WIDTH = 560
 
 /**
  * Sets a filter that the widgets of the same page follow when their settings say so. The
@@ -59,7 +52,7 @@ import { widgetTarget } from '../gridLayout.js'
  */
 export default {
 	name: 'PageFilterWidget',
-	components: { NcButton, NcDateTimePicker, NcRadioGroup, NcRadioGroupButton, NcSelect, NcTextField },
+	components: { FilterOutline, NcButton, PageFilterDialog, PageFilterFields },
 	inject: {
 		pageFilter: { default: null },
 		gridLevel: { default: null },
@@ -76,6 +69,9 @@ export default {
 			periods: {},
 			saving: false,
 			columnLists: [],
+			// Below this width the fields open in a dialog from one button
+			narrow: false,
+			dialogOpen: false,
 		}
 	},
 	computed: {
@@ -97,29 +93,19 @@ export default {
 		fields() {
 			return sharedFilterFields(this.columnLists, this.names)
 		},
-		periodChoices() {
-			return [
-				{ value: 'any', label: t('tables', 'Any time') },
-				{ value: 'week', label: t('tables', 'This week') },
-				{ value: 'month', label: t('tables', 'This month') },
-				{ value: 'quarter', label: t('tables', 'This quarter') },
-				{ value: 'custom', label: t('tables', 'Dates') },
-			]
-		},
-		rangePresets() {
-			const today = new Date()
-			const daysAgo = days => new Date(today.getFullYear(), today.getMonth(), today.getDate() - days)
-			return [
-				{ label: t('tables', 'Last 7 days'), value: [daysAgo(6), daysAgo(0)] },
-				{ label: t('tables', 'Last 30 days'), value: [daysAgo(29), daysAgo(0)] },
-				{ label: t('tables', 'This year'), value: [new Date(today.getFullYear(), 0, 1), daysAgo(0)] },
-			]
+		// The columns the kept filter narrows
+		activeCount() {
+			return new Set((this.pageFilter?.filters ?? []).map(filter => filter.field)).size
 		},
 	},
 	watch: {
 		followedTargets: 'loadColumns',
 	},
 	async mounted() {
+		this.resizeObserver = new ResizeObserver(entries => {
+			this.narrow = (entries[0]?.contentRect.width ?? 0) < NARROW_WIDTH
+		})
+		this.resizeObserver.observe(this.$refs.root)
 		this.loadColumns()
 		if (!this.pageFilter) {
 			return
@@ -132,8 +118,12 @@ export default {
 			this.pageFilter.ready = true
 		}
 	},
+	beforeUnmount() {
+		this.resizeObserver?.disconnect()
+	},
 	methods: {
 		t,
+		n,
 		async loadColumns() {
 			const targets = this.followedTargets
 			try {
@@ -153,22 +143,6 @@ export default {
 		},
 		periodOf(field) {
 			return this.periods[field] ?? { preset: 'any', from: '', to: '' }
-		},
-		setPreset(field, preset) {
-			this.periods = { ...this.periods, [field]: { ...this.periodOf(field), preset } }
-		},
-		rangeOf(field) {
-			const { from, to } = this.periodOf(field)
-			const toDate = value => {
-				const [y, m, d] = value.split('-').map(Number)
-				return new Date(y, m - 1, d)
-			}
-			return from && to ? [toDate(from), toDate(to)] : null
-		},
-		setRange(field, range) {
-			const day = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
-			const [from, to] = Array.isArray(range) ? range.map(day) : ['', '']
-			this.periods = { ...this.periods, [field]: { preset: 'custom', from, to } }
 		},
 		async save(filters) {
 			this.saving = true
@@ -193,47 +167,23 @@ export default {
 		clear() {
 			return this.save([])
 		},
+		async applyAndClose() {
+			await this.apply()
+			this.dialogOpen = false
+		},
+		async clearAndClose() {
+			await this.clear()
+			this.dialogOpen = false
+		},
 	},
 }
 </script>
 
 <style lang="scss" scoped>
 .page-filter-widget {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	gap: calc(2 * var(--default-grid-baseline));
 	height: 100%;
 	padding: calc(3 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
 	min-width: 0;
-	// a grid cell keeps its height when the page reflows on a narrow screen
-	overflow-y: auto;
-
-	&__input {
-		flex: 1 1 12em;
-		min-width: 0;
-	}
-
-	&__period {
-		display: flex;
-		flex-direction: column;
-		gap: var(--default-grid-baseline);
-		flex: 1 1 100%;
-		min-width: 0;
-
-		// the bar of periods wraps instead of overflowing the widget on a narrow screen
-		:deep([class*="ncFormBox_row"]) {
-			flex-wrap: wrap;
-		}
-
-		:deep([class*="radioGroupButton_"]) {
-			flex: 1 1 auto;
-		}
-	}
-
-	&__actions {
-		display: flex;
-		gap: var(--default-grid-baseline);
-	}
+	box-sizing: border-box;
 }
 </style>
