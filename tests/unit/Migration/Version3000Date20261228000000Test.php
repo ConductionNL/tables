@@ -11,6 +11,8 @@ namespace OCA\Tables\Tests\Unit\Migration;
 
 use OC\DB\SchemaWrapper;
 use OC\Migration\NullOutput;
+use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\ContextNodeRelation;
 use OCA\Tables\Migration\Version3000Date20261228000000;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -93,6 +95,7 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 				'node_type' => $qb->createNamedParameter($nodeType, IQueryBuilder::PARAM_INT),
 				'node_id' => $qb->createNamedParameter($nodeId, IQueryBuilder::PARAM_INT),
 				'permissions' => $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT),
+				'slug' => $qb->createNamedParameter(($nodeType === Application::NODE_TYPE_VIEW ? ContextNodeRelation::DEFAULT_VIEW_SLUG_PREFIX : ContextNodeRelation::DEFAULT_TABLE_SLUG_PREFIX) . $nodeId),
 			])
 			->executeStatement();
 		return $qb->getLastInsertId();
