@@ -1,4 +1,75 @@
 {
-    "pages": [],
-    "menu": []
+    "pages": [
+        {
+            "slug": "home",
+            "type": "grid",
+            "title": "Home",
+            "icon": "home",
+            "description": null,
+            "widgets": [
+                {
+                    "type": "header",
+                    "title": null,
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 2
+                    },
+                    "settings": {
+                        "heading": "Cases",
+                        "subheading": "Every open case, its type, handler and deadline."
+                    },
+                    "source": null
+                },
+                {
+                    "type": "data",
+                    "title": "Cases",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 2,
+                        "width": 12,
+                        "height": 8
+                    },
+                    "settings": {},
+                    "source": {
+                        "table": "cases"
+                    }
+                }
+            ]
+        }
+    ],
+    "menu": [
+        {
+            "parent": null,
+            "title": "Home",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "home"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "cases"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "case-types"
+            }
+        }
+    ]
 }
