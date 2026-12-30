@@ -46,6 +46,9 @@ class GridWidgetTypes {
 	private const TAB_KEY_PATTERN = '/^[A-Za-z0-9_-]+\z/';
 	/** Bytes of the settings as stored JSON. */
 	public const SETTINGS_MAX_BYTES = 60000;
+	public const LINK_MAX_LENGTH = 2000;
+	// An address inside this Nextcloud (a path from its root) or a web address; nothing that runs code
+	private const LINK_PATTERN = '#^(https?://[^\s]+|/(?!/)[^\s]*)\z#i';
 
 	/** @var array<string, TablesWidgetType>|null */
 	private ?array $types = null;
@@ -83,6 +86,9 @@ class GridWidgetTypes {
 						['value' => 'warning', 'label' => $this->l10n->t('Warning')],
 						['value' => 'error', 'label' => $this->l10n->t('Error')],
 					]],
+					// one call to action; shown as a button when both are set
+					'linkLabel' => ['type' => 'string', 'title' => $this->l10n->t('Button text'), 'default' => ''],
+					'linkUrl' => ['type' => 'url', 'title' => $this->l10n->t('Button link'), 'default' => '', 'hint' => $this->l10n->t('A web address, or a path in this Nextcloud starting with /')],
 				],
 			],
 			self::TYPE_TEXT => [
@@ -194,6 +200,7 @@ class GridWidgetTypes {
 	private function sanitizeValue(string $label, array $property, mixed $value): string|array {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
+			'url' => $this->sanitizeLink($label, $value),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 		};
@@ -250,6 +257,22 @@ class GridWidgetTypes {
 		}
 		if ($isRequired && TextHelper::trim($value) === '') {
 			throw new BadRequestError('Widget setting ' . $label . ' is required.');
+		}
+		return $value;
+	}
+
+	/**
+	 * An empty value, a web address or a path in this Nextcloud; `javascript:` and other schemes are refused.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeLink(string $label, mixed $value): string {
+		$value = TextHelper::trim($this->sanitizeText($label, $value, false));
+		if ($value === '') {
+			return '';
+		}
+		if (strlen($value) > self::LINK_MAX_LENGTH || preg_match(self::LINK_PATTERN, $value) !== 1) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be a web address or a path starting with /.');
 		}
 		return $value;
 	}

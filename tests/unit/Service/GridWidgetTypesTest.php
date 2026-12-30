@@ -35,10 +35,10 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testSanitizeFillsDefaultsAndDropsUnknownSettings(): void {
 		$this->assertSame(
-			['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'center', 'color' => 'warning'],
+			['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'center', 'color' => 'warning', 'linkLabel' => '', 'linkUrl' => ''],
 			$this->types->sanitizeSettings('header', ['heading' => 'Welcome', 'textAlign' => 'center', 'color' => 'warning', 'script' => '<b>']),
 		);
-		$this->assertSame(['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'start', 'color' => 'primary'], $this->types->sanitizeSettings('header', ['heading' => 'Welcome']));
+		$this->assertSame(['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'start', 'color' => 'primary', 'linkLabel' => '', 'linkUrl' => ''], $this->types->sanitizeSettings('header', ['heading' => 'Welcome']));
 		$this->assertSame([], $this->types->sanitizeSettings('tables', null));
 		$this->assertSame(['text' => ''], $this->types->sanitizeSettings('text', null));
 		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
@@ -73,7 +73,17 @@ class GridWidgetTypesTest extends TestCase {
 			'alignment unknown' => ['header', ['heading' => 'A', 'textAlign' => 'left'], 'header.textAlign must be one of'],
 			'settings too large' => ['text', ['text' => str_repeat('a', 60000)], 'take more than 60000 bytes'],
 			'text not utf-8' => ['text', ['text' => "\xff"], 'must be valid UTF-8 text'],
+			'link that runs script' => ['header', ['heading' => 'Hi', 'linkUrl' => 'javascript:alert(1)'], 'must be a web address or a path starting with /'],
+			'link to another host without a scheme' => ['header', ['heading' => 'Hi', 'linkUrl' => '//evil.example'], 'must be a web address or a path starting with /'],
+			'link with a data scheme' => ['header', ['heading' => 'Hi', 'linkUrl' => 'data:text/html,x'], 'must be a web address or a path starting with /'],
+			'link not a string' => ['header', ['heading' => 'Hi', 'linkUrl' => 5], 'must be a string'],
 		];
+	}
+
+	public function testAHeaderLinkIsAWebAddressOrAPathInThisNextcloud(): void {
+		$this->assertSame('', $this->types->sanitizeSettings('header', ['heading' => 'Hi'])['linkUrl']);
+		$this->assertSame('https://example.com/a?b=1', $this->types->sanitizeSettings('header', ['heading' => 'Hi', 'linkUrl' => ' https://example.com/a?b=1 '])['linkUrl']);
+		$this->assertSame('/apps/tables/#/application/3', $this->types->sanitizeSettings('header', ['heading' => 'Hi', 'linkUrl' => '/apps/tables/#/application/3', 'linkLabel' => 'Open'])['linkUrl']);
 	}
 
 	/**

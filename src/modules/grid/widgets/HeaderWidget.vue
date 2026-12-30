@@ -10,10 +10,21 @@
 		<p v-if="settings.subheading" class="header-widget__subtitle">
 			{{ settings.subheading }}
 		</p>
+		<div v-if="link" class="header-widget__action">
+			<NcButton :href="link.href" variant="primary">
+				{{ link.label }}
+			</NcButton>
+		</div>
 	</div>
 </template>
 
 <script>
+import { NcButton } from '@nextcloud/vue'
+import { generateUrl } from '@nextcloud/router'
+
+// The server accepts only these; checked again here so a stored value can never run script
+const LINK_PATTERN = /^(https?:\/\/\S+|\/(?!\/)\S*)$/i
+
 // Start and end follow the reading direction
 const TEXT_ALIGN = ['start', 'center', 'end']
 // Color pairs of the theme, so the text stays readable in light, dark and high contrast
@@ -21,6 +32,9 @@ const COLORS = ['primary', 'neutral', 'success', 'warning', 'error']
 
 export default {
 	name: 'HeaderWidget',
+	components: {
+		NcButton,
+	},
 	inject: {
 		widgetHeadingLevel: { default: 2 },
 	},
@@ -40,6 +54,15 @@ export default {
 			return {
 				textAlign: TEXT_ALIGN.includes(this.settings.textAlign) ? this.settings.textAlign : 'start',
 			}
+		},
+		// The call to action, when it has both a label and a safe address; a path is inside this Nextcloud
+		link() {
+			const label = String(this.settings.linkLabel ?? '').trim()
+			const url = String(this.settings.linkUrl ?? '').trim()
+			if (label === '' || !LINK_PATTERN.test(url)) {
+				return null
+			}
+			return { label, href: url.startsWith('/') ? generateUrl(url) : url }
 		},
 		color() {
 			return COLORS.includes(this.settings.color) ? this.settings.color : 'primary'
@@ -70,6 +93,10 @@ export default {
 			color: var(--color-main-text);
 			border-inline-start: 4px solid var(--color-#{$status});
 		}
+	}
+
+	&__action {
+		margin-top: calc(2 * var(--default-grid-baseline));
 	}
 
 	&__title {
