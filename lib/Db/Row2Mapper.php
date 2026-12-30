@@ -152,7 +152,7 @@ class Row2Mapper {
 	 * @return int[]
 	 * @throws InternalError
 	 */
-	private function getWantedRowIds(string $userId, int $tableId, ?array $filter = null, ?array $sort = null, ?int $limit = null, ?int $offset = null, ?RowSearch $search = null): array {
+	private function getWantedRowIds(string $userId, int $tableId, ?array $filter = null, ?array $sort = null, ?int $limit = null, ?int $offset = null, ?RowSearch $search = null, ?int $viewId = null): array {
 		$qb = $this->db->getQueryBuilder();
 
 		$qb->select('sleeves.id')
@@ -160,7 +160,7 @@ class Row2Mapper {
 			->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
 
 		if ($filter) {
-			$this->addFilterToQuery($qb, $filter, $userId);
+			$this->addFilterToQuery($qb, $filter, $userId, $viewId);
 		}
 		if ($search !== null) {
 			$this->addSearchToQuery($qb, $tableId, $search);
@@ -199,14 +199,15 @@ class Row2Mapper {
 	 * @param array|null $sort
 	 * @param string|null $userId
 	 * @param RowSearch|null $search the search the rows have to match as well as the filter
+	 * @param int|null $viewId the view the filter belongs to, named in the log when the filter is invalid
 	 * @return Row2[]
 	 * @throws InternalError
 	 */
-	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null, ?RowSearch $search = null): array {
+	public function findAll(array $showColumnIds, int $tableId, ?int $limit = null, ?int $offset = null, ?array $filter = null, ?array $sort = null, ?string $userId = null, ?RowSearch $search = null, ?int $viewId = null): array {
 		try {
 			$this->columnMapper->preloadColumns($showColumnIds, [...($filter ?? []), ...$this->searchFilterGroups($search)], $sort);
 
-			$wantedRowIdsArray = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $search);
+			$wantedRowIdsArray = $this->getWantedRowIds($userId, $tableId, $filter, $sort, $limit, $offset, $search, $viewId);
 
 			// Get rows without SQL sorting
 			$rows = $this->getRows($wantedRowIdsArray, $showColumnIds);
@@ -342,14 +343,22 @@ class Row2Mapper {
 	/**
 	 * @throws InternalError
 	 */
-	private function addFilterToQuery(IQueryBuilder $qb, array $filters, string $userId, ?int $rowId = null): void {
+	private function addFilterToQuery(IQueryBuilder $qb, array $filters, string $userId, ?int $viewId, ?int $rowId = null): void {
+		// A malformed stored filter must never broaden access to a shared view.
+		if (!ColumnsHelper::areFilterValuesValid($filters)) {
+			if ($viewId !== null) {
+				$this->logger->warning('View {viewId} has an invalid filter and will return no rows', ['viewId' => $viewId]);
+			}
+			$qb->andWhere('1 = 0');
+			return;
+		}
 		if (count($filters) > 0) {
 			$qb->andWhere($this->getFilterCondition($qb, $filters, $userId, $rowId));
 		}
 	}
 
 	/**
-	 * The condition on `sleeves.id` that a filter of OR groups puts on a query, with its
+	 * The condition on `sleeves.id` that a valid filter of OR groups puts on a query, with its
 	 * placeholders resolved for the user and its parameters created on $qb.
 	 *
 	 * @throws InternalError
@@ -564,6 +573,9 @@ class Row2Mapper {
 			->from('tables_row_sleeves', 'sleeves')
 			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($view->getTableId(), IQueryBuilder::PARAM_INT)));
 		$filter = $view->getFilterArray();
+		if (!ColumnsHelper::areFilterValuesValid($filter)) {
+			return $qb->expr()->isNull($rowIdColumn);
+		}
 		if ($filter !== []) {
 			$rowsInView->andWhere($this->getFilterCondition($qb, $filter, $userId));
 		}
@@ -1122,39 +1134,35 @@ class Row2Mapper {
 		}
 
 		$rowValues = [];
-		$keyToColumnId = [];
-		$keyToRowId = [];
-		$cellMapperCache = [];
+		$columns = [];
+		$cellMappers = [];
 
 		while ($rowData = $result->fetchAssociative()) {
-			if (!isset($rowData['row_id'], $rows[$rowData['row_id']])) {
+			$rowId = $rowData['row_id'] ?? null;
+			if ($rowId === null || !isset($rows[$rowId])) {
 				break;
 			}
 
-			$column = $this->columnMapper->find($rowData['column_id']);
-			$columnType = $column->getType();
-			$cellMapperCache[$columnType] ??= $this->getCellMapperFromType($columnType);
-			$value = $cellMapperCache[$columnType]->formatRowData($column, $rowData);
-			if ($value === null && $columnType === Column::TYPE_TAG) {
+			$columnId = $rowData['column_id'];
+			$column = $columns[$columnId] ??= $this->columnMapper->find($columnId);
+			$mapper = $cellMappers[$columnId] ??= $this->getCellMapper($column);
+			$value = $mapper->formatRowData($column, $rowData);
+			if ($value === null && $column->getType() === Column::TYPE_TAG) {
 				// a tag the user cannot see
 				continue;
 			}
-			$compositeKey = (string)$rowData['row_id'] . ',' . (string)$rowData['column_id'];
-			if ($cellMapperCache[$columnType]->hasMultipleValues()) {
-				if (array_key_exists($compositeKey, $rowValues)) {
-					$rowValues[$compositeKey][] = $value;
-				} else {
-					$rowValues[$compositeKey] = [$value];
-				}
+			if ($mapper->hasMultipleValues()) {
+				$rowValues[$rowId][$columnId][] = $value;
 			} else {
-				$rowValues[$compositeKey] = $value;
+				$rowValues[$rowId][$columnId] = $value;
 			}
-			$keyToColumnId[$compositeKey] = $rowData['column_id'];
-			$keyToRowId[$compositeKey] = $rowData['row_id'];
 		}
 
-		foreach ($rowValues as $compositeKey => $value) {
-			$rows[$keyToRowId[$compositeKey]]->addCell($keyToColumnId[$compositeKey], $value);
+		foreach ($rows as $rowId => $row) {
+			foreach ($rowValues[$rowId] ?? [] as $columnId => $value) {
+				$row->addCell($columnId, $value);
+			}
+			unset($rowValues[$rowId]);
 		}
 
 		return array_values($rows);
@@ -1186,7 +1194,7 @@ class Row2Mapper {
 			->setMaxResults(1);
 
 		if ($filter) {
-			$this->addFilterToQuery($qb, $filter, $userId, $rowId);
+			$this->addFilterToQuery($qb, $filter, $userId, $view->getId(), $rowId);
 		}
 
 		try {
@@ -1238,7 +1246,7 @@ class Row2Mapper {
 			->where($qb->expr()->eq('sleeves.table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->in('sleeves.id', $qb->createParameter('chunk')));
 		if ($filter) {
-			$this->addFilterToQuery($qb, $filter, $userId);
+			$this->addFilterToQuery($qb, $filter, $userId, null);
 		}
 
 		$foundIds = [];
@@ -1652,7 +1660,7 @@ class Row2Mapper {
 				->from('tables_row_sleeves', 'sleeves')
 				->where($qb->expr()->eq('table_id', $qb->createNamedParameter($tableId, IQueryBuilder::PARAM_INT)));
 			if ($filter !== []) {
-				$this->addFilterToQuery($qb, $filter, $userId);
+				$this->addFilterToQuery($qb, $filter, $userId, null);
 			}
 			if ($search !== null) {
 				$this->addSearchToQuery($qb, $tableId, $search);
