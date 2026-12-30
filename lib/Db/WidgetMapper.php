@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace OCA\Tables\Db;
 
 use OCA\Tables\AppInfo\Application;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -108,5 +110,33 @@ class WidgetMapper extends QBMapper {
 			$qb->setParameter('nodeRelIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
 			$qb->executeStatement();
 		}
+	}
+
+	/**
+	 * @throws DoesNotExistException
+	 * @throws MultipleObjectsReturnedException
+	 * @throws Exception
+	 */
+	public function findById(int $widgetId): Widget {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($widgetId, IQueryBuilder::PARAM_INT)));
+		return $this->findEntity($qb);
+	}
+
+	/**
+	 * The widgets, of any application, whose groups may name a group. The JSON list is
+	 * matched as text, so callers check the decoded list.
+	 *
+	 * @return list<Widget>
+	 * @throws Exception
+	 */
+	public function findLimitedToGroup(string $groupId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->like('visible_groups', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter(json_encode($groupId, JSON_THROW_ON_ERROR)) . '%')));
+		return $this->findEntities($qb);
 	}
 }

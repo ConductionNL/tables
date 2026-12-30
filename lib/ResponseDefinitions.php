@@ -343,15 +343,20 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesWidgetTab = array{key: string, title: string}
  *
- * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>
+ * @psalm-type TablesWidgetLink = array{kind: 'page'|'table'|'view'|'url', target: string, targetUuid?: string, broken?: true}
+ *
+ * @psalm-type TablesWidgetLinkItem = array{label: string, link: TablesWidgetLink, icon?: string}
+ *
+ * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>|TablesWidgetLink|list<TablesWidgetLinkItem>
  *
  * @psalm-type TablesWidgetSettingSchema = array{
- *   type: 'string'|'text'|'enum'|'tabs',
+ *   type: 'string'|'text'|'enum'|'tabs'|'link'|'links'|'icon',
  *   title: string,
  *   default: TablesWidgetValue,
  *   options?: list<array{value: string, label: string}>,
  *   required?: bool,
  *   maxItems?: int,
+ *   withIcon?: bool,
  *   hint?: string,
  * }
  *
@@ -395,6 +400,7 @@ namespace OCA\Tables;
  *   source: ?array{nodeRelId: int},
  *   parentId: ?int,
  *   parentTab: ?string,
+ *   groups?: list<string>|null,
  * }
  *
  * @psalm-type TablesPage = array{
@@ -407,6 +413,7 @@ namespace OCA\Tables;
  *   description: ?string,
  *   version: int,
  *   widgets: list<TablesWidget>,
+ *   groups?: list<string>|null,
  * }
  *
  * @psalm-type TablesMenuTarget = array{pageId: int}|array{nodeRelId: int}|array{url: string}
@@ -420,6 +427,7 @@ namespace OCA\Tables;
  *   icon: ?string,
  *   description: ?string,
  *   target: TablesMenuTarget|null,
+ *   groups?: list<string>|null,
  * }
  *
  * @psalm-type TablesMenuSchemeTarget = array{page: string}|array{table: string}|array{view: string}|array{url: string}

@@ -42,6 +42,7 @@ use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\INavigationManager;
 use OCP\IURLGenerator;
@@ -73,6 +74,8 @@ class MenuServiceTest extends DatabaseTestCase {
 	private LoggerInterface&MockObject $logger;
 	private PermissionsService&MockObject $permissionsService;
 	private IL10N&MockObject $l10n;
+	private IGroupManager&MockObject $groupManager;
+	private UserHelper&MockObject $userHelper;
 	private bool $canManage = true;
 	/** @var int[] */
 	private array $contextIds = [];
@@ -107,9 +110,12 @@ class MenuServiceTest extends DatabaseTestCase {
 		$tableMapper->method('findByUuid')->willReturnCallback(static fn (string $uuid): Table => [self::TABLE_UUID => $table, self::OTHER_TABLE_UUID => $otherTable][$uuid] ?? throw new DoesNotExistException('No table'));
 		$tableMapper->method('findAllByUuids')->willReturnCallback(static fn (array $uuids): array => array_values(array_intersect_key([self::TABLE_UUID => $table, self::OTHER_TABLE_UUID => $otherTable], array_flip($uuids))));
 		$this->viewMapper = $viewMapper;
+		$this->groupManager = $this->createMock(IGroupManager::class);
+		$this->userHelper = $this->createMock(UserHelper::class);
+		$this->userHelper->method('getGroupIdsForUser')->willReturn([]);
 		$this->l10n = $this->createMock(IL10N::class);
 		$this->l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
-		$this->menuService = new MenuService($contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $this->viewMapper, $this->connectionAdapter, $this->l10n);
+		$this->menuService = new MenuService($contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $this->viewMapper, $this->connectionAdapter, $this->l10n, $this->groupManager, $this->userHelper);
 
 		$this->contextService = new ContextService(
 			$contextMapper,
@@ -132,7 +138,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			$this->menuItemMapper,
 			$this->menuService,
 		);
-		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper);
+		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class));
 	}
 
 	protected function tearDown(): void {
@@ -156,6 +162,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			'icon' => null,
 			'description' => null,
 			'target' => ['pageId' => $startPageId],
+			'groups' => null,
 		]], $menu);
 	}
 
@@ -531,7 +538,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		$viewMapper = $this->createMock(ViewMapper::class);
 		$viewMapper->expects($this->once())->method('findMany')->with([])->willReturn([]);
 		$viewMapper->expects($this->never())->method('findIdToTitleMap');
-		$menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $viewMapper, $this->connectionAdapter, $this->l10n);
+		$menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $viewMapper, $this->connectionAdapter, $this->l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
 
 		$exported = $menuService->export($this->contextService->findById($contextId, self::OWNER));
 
@@ -751,7 +758,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		[$contextId] = $this->createApplication();
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => '[' . vsprintf($text, $parameters) . ']');
-		$menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $this->createMock(TableMapper::class), $this->viewMapper, $this->connectionAdapter, $l10n);
+		$menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $this->createMock(TableMapper::class), $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
 		$context = $this->contextService->findById($contextId, self::OWNER);
 		$menu = [
 			['title' => null, 'displayTitle' => 'Elsewhere', 'target' => ['table' => self::OTHER_TABLE_UUID]],
@@ -872,6 +879,24 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->assertSame([null, null, 'star', null], array_column($menu, 'icon'));
 		$this->assertSame([null, null, null, null], array_column($menu, 'description'));
 		$this->assertSame([null, $menu[0]['id'], $menu[0]['id'], null], array_column($menu, 'parentId'));
+	}
+
+	public function testAnImportedItemKeepsItsGroupsEvenOnesThisInstanceLacksAndTheExportCarriesThem(): void {
+		[$contextId, $startPageId] = $this->createApplication();
+		$exported = [
+			['title' => null, 'target' => ['page' => 'start']],
+			['title' => 'Staff site', 'target' => ['url' => 'https://nextcloud.com'], 'groups' => ['no-such-group-' . $contextId, 'admin']],
+			['title' => 'Bad groups', 'target' => ['url' => 'https://docs.nextcloud.com'], 'groups' => 'admin'],
+		];
+
+		$skipped = $this->menuService->import($this->contextService->findById($contextId, self::OWNER), $exported, static fn (): ?int => null, static fn (): ?int => $startPageId);
+
+		// a group the instance lacks stays, so the item is hidden rather than shown to everyone
+		$this->assertSame([null, ['admin', 'no-such-group-' . $contextId]], array_column($this->menu($contextId), 'groups'));
+		$this->assertSame([2], array_column($skipped, 'index'));
+		$export = $this->menuService->export($this->contextService->findById($contextId, self::OWNER));
+		$this->assertArrayNotHasKey('groups', $export[0]);
+		$this->assertSame(['admin', 'no-such-group-' . $contextId], $export[1]['groups']);
 	}
 
 	public static function menusWithoutAUsableItem(): array {

@@ -13,10 +13,12 @@ use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -31,6 +33,7 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesPage from ResponseDefinitions
  * @psalm-import-type TablesWidgetType from ResponseDefinitions
  * @psalm-import-type TablesWidgetInput from ResponseDefinitions
+ * @psalm-import-type TablesWidgetLink from ResponseDefinitions
  */
 class ContextPageController extends AOCSController {
 	public function __construct(
@@ -40,6 +43,7 @@ class ContextPageController extends AOCSController {
 		string $userId,
 		private readonly PageService $pageService,
 		private readonly GridWidgetTypes $gridWidgetTypes,
+		private readonly PermissionsService $permissionsService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -52,14 +56,14 @@ class ContextPageController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
 	 * 200: Page returned
-	 * 404: Not found, also when the user has no access to the application
+	 * 404: Not found, also when the user has no access to the application or the page is limited to groups the user is in none of
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function show(int $contextId, int $pageId): DataResponse {
 		try {
-			return new DataResponse($this->pageService->find($contextId, $pageId));
+			return new DataResponse($this->forViewer($contextId, $this->pageService->find($contextId, $pageId, $this->userId)));
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (Exception $e) {
@@ -75,16 +79,85 @@ class ContextPageController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
 	 * 200: Page returned
-	 * 404: Not found, also when the user has no access to the application
+	 * 404: Not found, also when the user has no access to the application or the page is limited to groups the user is in none of
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{slug}', requirements: ['contextId' => '\d+', 'slug' => '[a-z][a-z0-9_]*'])]
 	public function showBySlug(int $contextId, string $slug): DataResponse {
 		try {
-			return new DataResponse($this->pageService->findBySlug($contextId, $slug));
+			return new DataResponse($this->forViewer($contextId, $this->pageService->findBySlug($contextId, $slug, $this->userId)));
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Limit a page of an application to groups
+	 *
+	 * A member in none of the groups does not get the page; opening it answers 404. The
+	 * groups never grant access to the data on the page. Managers always see every page.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the page
+	 * @param list<string>|null $groups Group ids; null or an empty list shows the page to everyone
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Groups stored
+	 * 400: Not a list of existing group ids, or more than 50
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
+	public function groups(int $contextId, int $pageId, ?array $groups = null): DataResponse {
+		try {
+			return new DataResponse($this->pageService->setGroups($contextId, $pageId, $groups, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Limit a widget of a page to groups
+	 *
+	 * A member in none of the groups does not get the widget, nor the widgets inside it.
+	 * The groups never grant access to the data the widget shows.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $pageId ID of the page
+	 * @param int $widgetId ID of the widget
+	 * @param list<string>|null $groups Group ids; null or an empty list shows the widget to everyone
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Groups stored, the page returned with its widgets
+	 * 400: Not a list of existing group ids, or more than 50
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+', 'widgetId' => '\d+'])]
+	public function widgetGroups(int $contextId, int $pageId, int $widgetId, ?array $groups = null): DataResponse {
+		try {
+			return new DataResponse($this->pageService->setWidgetGroups($contextId, $pageId, $widgetId, $groups, $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
 		} catch (Exception $e) {
 			return $this->handleError($e);
 		}
@@ -225,5 +298,50 @@ class ContextPageController extends AOCSController {
 			static fn (array $type): array => $type['settings'] === [] ? ['settings' => new \stdClass()] + $type : $type,
 			$this->gridWidgetTypes->all(),
 		)));
+	}
+
+	/**
+	 * The page as this user may see it. Someone who cannot manage the application does not
+	 * get a link to a table or view they cannot read, so its id and title stay hidden:
+	 * a link widget is left out, a links widget loses that item. A manager gets every widget: a save replaces the widgets of a page, so a
+	 * widget left out of what they loaded would be deleted by their next save.
+	 *
+	 * @psalm-param TablesPage $page
+	 * @psalm-return TablesPage
+	 */
+	private function forViewer(int $contextId, array $page): array {
+		if (!is_array($page['widgets'] ?? null) || $this->permissionsService->canManageContextById($contextId, $this->userId)) {
+			return $page;
+		}
+		$widgets = [];
+		foreach ($page['widgets'] as $widget) {
+			if (!is_array($widget) || !is_array($widget['settings'] ?? null)) {
+				$widgets[] = $widget;
+				continue;
+			}
+			$type = $widget['type'] ?? null;
+			$readable = GridWidgetTypes::mapLinks($widget['settings'], fn (array $link): array => $this->canOpen($link) ? $link : []);
+			if ($type === GridWidgetTypes::TYPE_LINK && ($readable['link'] ?? []) === []) {
+				continue;
+			}
+			$widget['settings'] = $readable;
+			$widgets[] = $widget;
+		}
+		$page['widgets'] = $widgets;
+		return $page;
+	}
+
+	/**
+	 * @psalm-param TablesWidgetLink $link
+	 */
+	private function canOpen(array $link): bool {
+		if (GridWidgetTypes::isBroken($link)) {
+			return false;
+		}
+		if ($link['kind'] !== 'table' && $link['kind'] !== 'view') {
+			return true;
+		}
+		return ctype_digit($link['target'])
+			&& $this->permissionsService->canReadRowsByElementId((int)$link['target'], $link['kind'], $this->userId);
 	}
 }

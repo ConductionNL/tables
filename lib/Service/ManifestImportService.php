@@ -43,7 +43,7 @@ class ManifestImportService {
 	private const TABLE_FIELDS = ['title', 'emoji', 'description'];
 	private const COLUMN_FIELDS = ['title', 'subtype', 'mandatory', 'description', 'settings', 'relation'];
 	private const VIEW_FIELDS = ['title', 'emoji', 'description', 'columns', 'filter', 'sort'];
-	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'widgets'];
+	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'widgets', 'groups'];
 
 	public function __construct(
 		private ManifestService $manifestService,
@@ -114,7 +114,7 @@ class ManifestImportService {
 	 * when the import itself fails, the new application is deleted again.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>}
+	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>}
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws InternalError
 	 * @throws Exception
@@ -148,8 +148,8 @@ class ManifestImportService {
 	 * is not applied.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>}
-	 *                                                                                                                                             the plan that was applied, the id of every table of the manifest by slug and the menu items that could not be imported
+	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>}
+	 *                                                                                                                                                                          the plan that was applied, the id of every table of the manifest by slug and the menu items that could not be imported
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError
@@ -222,7 +222,7 @@ class ManifestImportService {
 				$this->importDeferredViewRelations($manifest['tables'], $planBySlug, $deferred, $ids['columns'], $tableIds, $columnIds, $viewIds, $userId);
 			}
 			$nodeRelIdOf = $this->nodeRelIdResolver($contextId, $manifest['nodes'], $tableIds, $viewIds, $userId);
-			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf);
+			$pageIds = $this->importPages($contextId, $manifest['pages'], $plan['pages'], $ids['pages'] ?? [], $nodeRelIdOf, self::linkImporter($nodeRelIdOf, $tableIds, $viewIds), $columnIds);
 			$menuSkipped = $this->importMenu($contextId, $manifest['menu'], $plan['menu'], $delete ? [] : $currentMenu, $pageIds, $nodeRelIdOf, $userId, $delete);
 			if ($delete) {
 				$this->deleteAbsent($contextId, $plan, $ids, $userId);
@@ -232,7 +232,7 @@ class ManifestImportService {
 			$this->db->rollBack();
 			throw $e;
 		}
-		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped];
+		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped, 'missingGroups' => $this->missingGroups($manifest)];
 	}
 
 	/**
@@ -406,38 +406,111 @@ class ManifestImportService {
 	}
 
 	/**
+	 * The groups that pages and menu items of the manifest are limited to and that this
+	 * instance lacks. Those pages and items are imported hidden from everyone who does not
+	 * manage the application, so the import names the groups to create.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return list<string>
+	 */
+	private function missingGroups(array $manifest): array {
+		$groups = [];
+		foreach ([...$manifest['pages'] ?? [], ...$manifest['menu'] ?? []] as $entry) {
+			if (is_array($entry) && is_array($entry['groups'] ?? null)) {
+				array_push($groups, ...array_filter($entry['groups'], 'is_string'));
+			}
+		}
+		return $groups === [] ? [] : $this->pageService->missingGroups($groups);
+	}
+
+	/**
 	 * Creates the pages of the manifest that are missing and updates the ones that changed,
 	 * making their widgets match the manifest. A page is matched by slug; only grid pages
-	 * can be created, since every application already has its start page.
+	 * can be created, since every application already has its start page. Every missing
+	 * page is created before any widget is saved, so a link may name a page that comes
+	 * later in the manifest.
 	 *
 	 * @param list<array<string, mixed>> $pages
 	 * @param list<array<string, mixed>> $pagePlan
 	 * @param array<string, int> $pageIds the id of each existing page by slug
 	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @param \Closure(array): array $importLink turns a link of the manifest into a stored link
+	 * @param array<string, array<string, int>> $columnIds the id of each column by table slug and technical name
 	 * @return array<string, int> the id of each page by slug, created ones included
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf): array {
+	private function importPages(int $contextId, array $pages, array $pagePlan, array $pageIds, \Closure $nodeRelIdOf, \Closure $importLink, array $columnIds): array {
+		$types = $this->gridWidgetTypes->all();
 		$actions = array_column($pagePlan, 'action', 'slug');
+		$stored = [];
 		foreach ($pages as $page) {
 			$action = $actions[$page['slug']] ?? self::KEEP;
-			if ($action === self::KEEP) {
-				continue;
-			}
 			if ($action === self::CREATE) {
 				if ($page['type'] !== Page::TYPE_GRID) {
 					throw new BadRequestError('Page ' . $page['slug'] . ' cannot be created: an application has one start page.');
 				}
-				$stored = $this->pageService->createGridPage($contextId, (string)$page['title'], $page['slug'], $page['icon'], $page['description']);
-				$pageIds[$page['slug']] = $stored['id'];
-			} else {
-				$stored = $this->pageService->find($contextId, $pageIds[$page['slug']]);
+				$stored[$page['slug']] = $this->pageService->createGridPage($contextId, (string)$page['title'], $page['slug'], $page['icon'], $page['description']);
+				$pageIds[$page['slug']] = $stored[$page['slug']]['id'];
 			}
-			$widgets = $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf), $page['widgets']));
-			$this->pageService->update($contextId, $stored['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $stored['version']);
+		}
+		foreach ($pages as $page) {
+			if (($actions[$page['slug']] ?? self::KEEP) === self::KEEP) {
+				continue;
+			}
+			$current = $stored[$page['slug']] ?? $this->pageService->find($contextId, $pageIds[$page['slug']]);
+			$widgets = $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf, $importLink, GridWidgetTypes::mapColumns((array)$widget['settings'], $types[$widget['type']]['settings'] ?? [], self::columnImporter($columnIds, $widget['source']['table'] ?? null))), $page['widgets']));
+			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version']);
+			$this->pageService->importGroups($contextId, $current['id'], $page['groups'] ?? null);
 		}
 		return $pageIds;
+	}
+
+	/**
+	 * A function that turns a column setting of the manifest, the technical name of a column
+	 * of the widget's source table, into that column's id on this instance.
+	 *
+	 * @param array<string, array<string, int>> $columnIds
+	 * @param ?string $sourceTable the slug of the widget's source table
+	 * @return \Closure(mixed): int
+	 * @throws BadRequestError when the source table has no column by that name
+	 */
+	public static function columnImporter(array $columnIds, ?string $sourceTable): \Closure {
+		return static function (mixed $name) use ($columnIds, $sourceTable): int {
+			$id = is_string($name) && $sourceTable !== null ? ($columnIds[$sourceTable][$name] ?? null) : null;
+			if ($id === null) {
+				throw new BadRequestError('A widget names column ' . (is_scalar($name) ? (string)$name : '?') . ', which its table ' . ($sourceTable ?? '(none)') . ' does not have in the manifest.');
+			}
+			return $id;
+		};
+	}
+
+	/**
+	 * A function that turns a link of the manifest into the link the page API stores: a
+	 * table by slug or a view by `<table slug>/<view technical name>` becomes the id of that
+	 * table or view, which is added to the application when it is not there yet. A page
+	 * keeps its slug, an address its URL and a broken link stays broken.
+	 *
+	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @param array<string, int> $tableIds
+	 * @param array<string, array<string, int>> $viewIds
+	 * @return \Closure(array{kind: string, target: string, broken?: true}): array{kind: string, target: string, broken?: true}
+	 */
+	public static function linkImporter(\Closure $nodeRelIdOf, array $tableIds, array $viewIds): \Closure {
+		return static function (array $link) use ($nodeRelIdOf, $tableIds, $viewIds): array {
+			if (GridWidgetTypes::isBroken($link) || !in_array($link['kind'], ['table', 'view'], true)) {
+				return $link;
+			}
+			[$table, $view] = array_pad(explode('/', $link['target'], 2), 2, null);
+			$source = $view === null ? ['table' => $table] : ['table' => $table, 'view' => $view];
+			if ($link['kind'] === 'view' && $view === null) {
+				throw new BadRequestError('A link names view ' . $link['target'] . ' without its table.');
+			}
+			// adds the table or view to the application, and refuses one the manifest does not carry
+			$nodeRelIdOf($source);
+			$id = $view === null ? $tableIds[$table] : $viewIds[$table][$view];
+			return ['kind' => $link['kind'], 'target' => (string)$id];
+		};
 	}
 
 	/**
@@ -447,9 +520,11 @@ class ManifestImportService {
 	 *
 	 * @param array<string, mixed> $widget
 	 * @param \Closure(array<string, mixed>): int $nodeRelIdOf
+	 * @param \Closure(array): array $importLink
+	 * @param array<string, mixed> $settings the widget's settings with its columns turned into ids
 	 * @return array<string, mixed>
 	 */
-	private static function widgetData(array $widget, \Closure $nodeRelIdOf): array {
+	private static function widgetData(array $widget, \Closure $nodeRelIdOf, \Closure $importLink, array $settings): array {
 		$data = [
 			'type' => $widget['type'],
 			'title' => $widget['title'],
@@ -459,7 +534,7 @@ class ManifestImportService {
 			'gridY' => $widget['layout']['y'],
 			'gridWidth' => $widget['layout']['width'],
 			'gridHeight' => $widget['layout']['height'],
-			'settings' => (array)$widget['settings'],
+			'settings' => GridWidgetTypes::mapLinks($settings, $importLink),
 			'source' => $widget['source'] === null ? null : ['nodeRelId' => $nodeRelIdOf($widget['source'])],
 		];
 		if (isset($widget['parent'])) {

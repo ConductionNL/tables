@@ -19,13 +19,16 @@ use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DbErrorStub;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IDBConnection;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\Security\ISecureRandom;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -77,6 +80,9 @@ class PageServiceTest extends TestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->createMock(IDBConnection::class),
 			$this->createMock(MenuItemMapper::class),
+			$this->createMock(PermissionsService::class),
+			$this->createMock(UserHelper::class),
+			$this->createMock(IGroupManager::class),
 		);
 	}
 
@@ -170,7 +176,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper->method('lock')->willReturn(false);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class));
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class));
 
 		$this->expectException(NotFoundError::class);
 		$service->createGridPage(7, 'Planning', null, null, null);
@@ -198,7 +204,7 @@ class PageServiceTest extends TestCase {
 		$this->widgetService->expects($this->never())->method($this->anything());
 		$menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$menuItemMapper->expects($this->never())->method($this->anything());
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper);
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class));
 
 		$this->expectException(NotFoundError::class);
 		$this->expectExceptionMessage('Application 7 does not exist');
@@ -302,6 +308,84 @@ class PageServiceTest extends TestCase {
 		$this->widgetService->expects($this->once())->method('syncPage')->with(self::START_PAGE)->willReturn([]);
 
 		$this->service->update(7, self::START_PAGE, null, null, null, null, [self::widget()], 4);
+	}
+
+	private static function link(string $kind, string $target): array {
+		return self::widget(['type' => 'link', 'gridWidth' => 3, 'gridHeight' => 1, 'settings' => ['label' => 'Open', 'link' => ['kind' => $kind, 'target' => $target]]]);
+	}
+
+	public function testALinkToAPageOrTableOfTheApplicationIsSaved(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findBySlug')->with(7, 'overview')->willReturn($this->pages[self::GRID_PAGE]);
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturn([]);
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::link('table', '3'), self::link('page', 'overview'), self::link('url', 'https://example.org')], 4);
+	}
+
+	public function testAnItemOfALinksWidgetOutsideTheApplicationIsRefused(): void {
+		$this->pageMapper->method('findBySlug')->willThrowException(new DoesNotExistException('Page does not exist'));
+		$this->widgetService->expects($this->never())->method('syncPage');
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget 0 links to a table that is not part of this application');
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::widget(['type' => 'links', 'gridWidth' => 4, 'gridHeight' => 4, 'settings' => ['items' => [
+			['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => '3']],
+			['label' => 'Elsewhere', 'link' => ['kind' => 'table', 'target' => '99']],
+		]]])], 4);
+	}
+
+	private static function brokenLink(string $kind, string $target): array {
+		return self::widget(['type' => 'link', 'gridWidth' => 3, 'gridHeight' => 1, 'settings' => ['label' => 'Open', 'link' => ['kind' => $kind, 'target' => $target, 'broken' => true]]]);
+	}
+
+	public function testAPageWhoseLinkTargetWasDeletedCanStillBeSaved(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findBySlug')->willThrowException(new DoesNotExistException('Page does not exist'));
+		$synced = null;
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturnCallback(static function (int $pageId, array $inputs) use (&$synced): array {
+			$synced = $inputs;
+			return [];
+		});
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::brokenLink('page', 'gone'), self::brokenLink('table', '99')], 4);
+
+		$this->assertSame(['kind' => 'page', 'target' => 'gone', 'broken' => true], $synced[0]->settings['link']);
+		$this->assertSame(['kind' => 'table', 'target' => '99', 'broken' => true], $synced[1]->settings['link']);
+	}
+
+	public function testABrokenLinkToAPageThatExistsAgainIsRepaired(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('findBySlug')->with(7, 'overview')->willReturn($this->pages[self::GRID_PAGE]);
+		$synced = null;
+		$this->widgetService->expects($this->once())->method('syncPage')->willReturnCallback(static function (int $pageId, array $inputs) use (&$synced): array {
+			$synced = $inputs;
+			return [];
+		});
+
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::brokenLink('page', 'overview'), self::brokenLink('table', '3')], 4);
+
+		$this->assertSame(['kind' => 'page', 'target' => 'overview'], $synced[0]->settings['link']);
+		// a table id is per instance, so a broken table link stays broken even when the id is a table here
+		$this->assertSame(['kind' => 'table', 'target' => '3', 'broken' => true], $synced[1]->settings['link']);
+	}
+
+	/**
+	 * @dataProvider linksOutsideTheApplication
+	 */
+	public function testALinkOutsideTheApplicationIsRefused(string $kind, string $target): void {
+		$this->pageMapper->method('findBySlug')->willThrowException(new DoesNotExistException('Page does not exist'));
+		$this->widgetService->expects($this->never())->method('syncPage');
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('not part of this application');
+		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::link($kind, $target)], 4);
+	}
+
+	public static function linksOutsideTheApplication(): array {
+		return [
+			'another table' => ['table', '4'],
+			'the table as a view' => ['view', '3'],
+			'a page of another application' => ['page', 'elsewhere'],
+		];
 	}
 
 	public function testASaveOfWidgetsNamesTheVersionItIsBasedOn(): void {
@@ -448,6 +532,14 @@ class PageServiceTest extends TestCase {
 		$this->pageMapper->expects($this->once())->method('deleteByPageId')->with(self::GRID_PAGE);
 
 		$this->assertSame([['id' => 31]], $this->service->delete(7, self::GRID_PAGE)['widgets']);
+	}
+
+	public function testDeletingAPageMarksTheLinksToItInTheSameApplicationBroken(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([self::START_PAGE]);
+		$this->widgetService->expects($this->once())->method('removeLinksTo')->with([self::START_PAGE], 'page', 'overview');
+
+		$this->service->delete(7, self::GRID_PAGE);
 	}
 
 	public function testTheStartPageCannotBeDeleted(): void {

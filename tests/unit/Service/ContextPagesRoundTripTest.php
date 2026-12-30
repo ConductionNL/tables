@@ -41,6 +41,7 @@ use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\INavigationManager;
 use OCP\IURLGenerator;
@@ -86,7 +87,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->tableMapper = $this->createMock(TableMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$menuItemMapper = new MenuItemMapper($this->connectionAdapter);
-		$this->menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n);
+		$this->menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
 		$this->service = new ContextService(
 			$this->contextMapper,
 			$this->nodeRelMapper,
@@ -322,6 +323,11 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			new WidgetInput(null, 'header', null, null, null, 0, 0, 12, 2, ['heading' => 'Source'], null),
 			new WidgetInput(null, 'data', 'Tasks', null, null, 0, 2, 12, 5, [], $relationIds[4181]),
 			new WidgetInput(null, 'data', 'Open tasks', null, null, 0, 7, 12, 5, [], $relationIds[4182]),
+			new WidgetInput(null, 'links', null, null, null, 0, 22, 4, 4, ['heading' => '', 'items' => [
+				['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => '4181']],
+				['label' => 'Open tasks', 'link' => ['kind' => 'view', 'target' => '4182']],
+				['label' => 'Site', 'link' => ['kind' => 'url', 'target' => 'https://example.org']],
+			]], null),
 		]);
 		$notes = $this->insertGridPage($source->getId(), null, 'Notes');
 		$this->menuService->create($source->getId(), 'Notes', null, null, MenuTarget::fromArray(['pageId' => $notes->getId()]), self::OWNER);
@@ -339,6 +345,10 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		});
 		$scheme = $this->withServices([TableService::class => $tableService, ViewService::class => $viewService], fn (): array => json_decode(json_encode($this->service->getScheme($source->getId(), self::OWNER)), true));
 		$this->assertSame(['targetType' => 'view', 'targetUuid' => '00000002-0000-4000-8000-000000004182'], array_diff_key(array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))[0]['widgets'][2]['source'], ['nodeRelId' => true]));
+		$this->assertSame(
+			['kind' => 'table', 'target' => '4181', 'targetUuid' => '00000001-0000-4000-8000-000000004181'],
+			array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))[0]['widgets'][3]['settings']['items'][0]['link'],
+		);
 		// the columns of the tables are not under test here
 		$scheme['tables'] = [['uuid' => '00000001-0000-4000-8000-000000004181', 'views' => [['uuid' => '00000002-0000-4000-8000-000000004182']]]];
 		$overviewWidgets = &$scheme['pages'][array_key_first(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))]['widgets'];
@@ -365,7 +375,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 
 		$this->assertSame([], $preview['pages']['skipped']);
 		$this->assertSame(
-			[['update', Page::TYPE_STARTPAGE, 1, 0], ['add', Page::TYPE_GRID, 5, 2], ['add', Page::TYPE_GRID, 0, 0]],
+			[['update', Page::TYPE_STARTPAGE, 1, 0], ['add', Page::TYPE_GRID, 6, 2], ['add', Page::TYPE_GRID, 0, 0]],
 			array_map(static fn (array $page): array => [$page['action'], $page['pageType'], $page['widgetCount'], $page['unlinkedWidgetCount']], $preview['pages']['summary']),
 		);
 		$this->assertSame([], $preview['menu']['skipped']);
@@ -380,8 +390,12 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$byTitle = array_column(array_filter($pages, static fn (array $page): bool => $page['title'] !== null), null, 'title');
 		$this->assertSame('overview', $byTitle['Overview']['slug']);
 		$this->assertSame(
-			[['header', null], ['data', $targetRelationIds[5181]], ['data', $targetRelationIds[5182]], ['data', null], ['data', null]],
+			[['header', null], ['data', $targetRelationIds[5181]], ['data', $targetRelationIds[5182]], ['data', null], ['data', null], ['links', null]],
 			array_map(static fn (array $widget): array => [$widget['type'], $widget['source']['nodeRelId'] ?? null], $byTitle['Overview']['widgets']),
+		);
+		$this->assertSame(
+			[['kind' => 'table', 'target' => '5181'], ['kind' => 'view', 'target' => '5182'], ['kind' => 'url', 'target' => 'https://example.org']],
+			array_column($byTitle['Overview']['widgets'][5]['settings']['items'], 'link'),
 		);
 		$notesId = $byTitle['Notes']['id'];
 		$this->assertSame('page_' . $notesId, $byTitle['Notes']['slug']);

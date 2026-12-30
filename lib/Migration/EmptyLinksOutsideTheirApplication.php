@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Tables\Migration;
+
+use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Service\GridWidgetTypes;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IDBConnection;
+use OCP\Migration\IOutput;
+use OCP\Migration\IRepairStep;
+
+/**
+ * Empties every link setting whose page, table or view is no longer part of the application
+ * of the widget's page. Saving and deleting keep links inside their application; this step
+ * clears the links left behind by data written before those checks existed.
+ */
+class EmptyLinksOutsideTheirApplication implements IRepairStep {
+
+	public function __construct(
+		private readonly IDBConnection $dbc,
+	) {
+	}
+
+	public function getName(): string {
+		return 'Mark links to pages, tables and views outside their application as broken';
+	}
+
+	public function run(IOutput $output): void {
+		$qb = $this->dbc->getQueryBuilder();
+		$qb->select('w.id', 'w.settings', 'p.context_id')
+			->from('tables_contexts_widget', 'w')
+			->innerJoin('w', 'tables_contexts_page', 'p', $qb->expr()->eq('w.page_id', 'p.id'))
+			->where($qb->expr()->like('w.settings', $qb->createNamedParameter('%"kind"%')));
+		$update = $this->dbc->getQueryBuilder();
+		$update->update('tables_contexts_widget')
+			->set('settings', $update->createParameter('settings'))
+			->where($update->expr()->eq('id', $update->createParameter('id')));
+		$result = $qb->executeQuery();
+		$emptied = 0;
+		$targets = [];
+		while ($row = $result->fetch()) {
+			$settings = json_decode((string)$row['settings'], true);
+			if (!is_array($settings)) {
+				continue;
+			}
+			$contextId = (int)$row['context_id'];
+			$allowed = $targets[$contextId] ??= $this->targetsOf($contextId);
+			$hasEmptied = false;
+			$kept = GridWidgetTypes::mapLinks($settings, static function (array $link) use ($allowed, &$hasEmptied): array {
+				if (!isset($allowed[$link['kind']]) || GridWidgetTypes::isBroken($link) || in_array($link['target'], $allowed[$link['kind']], true)) {
+					return $link;
+				}
+				$hasEmptied = true;
+				return GridWidgetTypes::broken($link);
+			});
+			if ($hasEmptied) {
+				$update->setParameter('settings', json_encode($kept, JSON_THROW_ON_ERROR));
+				$update->setParameter('id', (int)$row['id'], IQueryBuilder::PARAM_INT);
+				$update->executeStatement();
+				$emptied++;
+			}
+		}
+		$result->closeCursor();
+
+		$output->info(sprintf('%d widgets had a link outside their application marked as broken.', $emptied));
+	}
+
+	/**
+	 * @return array{page: list<string>, table: list<string>, view: list<string>} what a link in this application may name
+	 */
+	private function targetsOf(int $contextId): array {
+		$pages = $this->dbc->getQueryBuilder();
+		$pages->select('slug')
+			->from('tables_contexts_page')
+			->where($pages->expr()->eq('context_id', $pages->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
+			->andWhere($pages->expr()->isNotNull('slug'));
+		$slugs = array_map('strval', $pages->executeQuery()->fetchAll(\PDO::FETCH_COLUMN));
+
+		$nodes = $this->dbc->getQueryBuilder();
+		$nodes->select('node_id', 'node_type')
+			->from('tables_contexts_rel_context_node')
+			->where($nodes->expr()->eq('context_id', $nodes->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)));
+		$result = $nodes->executeQuery();
+		$tables = [];
+		$views = [];
+		while ($node = $result->fetch()) {
+			if ((int)$node['node_type'] === Application::NODE_TYPE_TABLE) {
+				$tables[] = (string)$node['node_id'];
+			} elseif ((int)$node['node_type'] === Application::NODE_TYPE_VIEW) {
+				$views[] = (string)$node['node_id'];
+			}
+		}
+		$result->closeCursor();
+
+		return ['page' => $slugs, 'table' => $tables, 'view' => $views];
+	}
+}
