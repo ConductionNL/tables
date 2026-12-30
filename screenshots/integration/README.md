@@ -7,7 +7,7 @@ What was added by hand after the import, because a template cannot carry it:
 - the handler (admin) and the department (the groups Complaints and Permits) on every case;
 - a PDF on the first two cases, and a photo and a warranty PDF on every asset (generated demo files in the admin's Files);
 - the link share of the "Report a case" page, with public forms switched on (`public_forms_enabled`);
-- a share of the case application with the group Permits, and a user Pieter Jansen in that group.
+- a share of the case application with the group Permits, and a user Pieter Jansen in that group (`case-department-view` comes from a later import of the same template, with the view).
 
 ## Case management
 
@@ -21,7 +21,7 @@ What was added by hand after the import, because a template cannot carry it:
 | Case type with its cases | `case-type` | The Case type page with every case of that type (related rows). |
 | Internal intake form | `case-form` | The "New case" form in three steps (the case, who handles it, documents), for signed-in staff. |
 | Public intake form | `case-public-form`, `case-public-form-sent` | "Report a case" opened by its link with no session: two steps (what happened, how we reach you), then the confirmation after submitting. The submitted report arrives as a row in Cases. The form holds no user, group or relation column, because a visitor cannot pick those. |
-| Access by department | `case-department-member` | Pieter Jansen, a member of the group Permits, opens the application shared with that group. He reads the cases but has no "Create row" button. The share is per application, not per row: Pieter sees the Complaints cases too. Showing each department only its own cases needs a view filtered on the department, which is not set up here. |
+| Access by department | `case-department-member`, `case-department-view` | Pieter Jansen, a member of the group Permits, opens the application shared with that group: he reads the cases but has no "Create row" button. "My department's cases" is a view the template ships, filtered on Department contains @me, which matches every group of whoever opens it: Pieter sees only the four permit cases, sorted by deadline, and admin (in neither group) sees none. The application share still lets Pieter open the whole Cases table; restricting a department to its own rows would mean sharing the view instead of the table. |
 
 ## Asset management
 
@@ -36,6 +36,6 @@ What was added by hand after the import, because a template cannot carry it:
 ## What is still prototype or faked
 
 - The photos and documents are generated demo files, not part of the template.
-- Department access is the group share of the whole application (see above).
+- Department access: the view narrows what a department sees, but the application share still reaches the whole table (see above).
 - Parties needs the Contacts app.
 - A case whose status equals the column default (Open) is stored without a status cell. Lists show it as Open, but the detail page shows "–" and the stat widget's filter "status is not Closed" does not count it, so Home says 3 open cases instead of 6. Recorded as a defect on the integration story.
