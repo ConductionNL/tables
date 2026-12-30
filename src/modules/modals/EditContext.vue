@@ -53,6 +53,9 @@
 						{{ t('tables', 'I really want to delete this application!') }}
 					</NcButton>
 					<div class="right-additional-button">
+						<NcButton data-cy="saveContextAsTemplateBtn" :disabled="savingTemplate" @click="saveAsTemplate">
+							{{ t('tables', 'Save as template') }}
+						</NcButton>
 						<NcButton v-if="ownsContext(localContext)" data-cy="transferContextSubmitBtn"
 							@click="actionTransfer">
 							{{ t('tables', 'Transfer application') }}
@@ -79,6 +82,8 @@ import { NODE_TYPE_TABLE, NODE_TYPE_VIEW, PERMISSION_READ, PERMISSION_CREATE, PE
 import svgHelper from '../../shared/components/ncIconPicker/mixins/svgHelper.js'
 import permissionBitmask from '../../shared/components/ncContextResource/mixins/permissionBitmask.js'
 import { emit } from '@nextcloud/event-bus'
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
 import permissionsMixin from '../../shared/components/ncTable/mixins/permissionsMixin.js'
 import { useTablesStore } from '../../store/store.js'
 
@@ -108,6 +113,7 @@ export default {
 	],
 	data() {
 		return {
+			savingTemplate: false,
 			title: '',
 			icon: {
 				name: 'equalizer',
@@ -152,6 +158,17 @@ export default {
 	},
 	methods: {
 		...mapActions(useTablesStore, ['updateContext', 'removeContext']),
+		async saveAsTemplate() {
+			this.savingTemplate = true
+			try {
+				await axios.post(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/templates', { contextId: this.contextId }), { name: this.title })
+				showSuccess(t('tables', 'Saved "{name}" as a template', { name: this.title }))
+			} catch (e) {
+				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not save the application as a template'))
+			} finally {
+				this.savingTemplate = false
+			}
+		},
 		async setIcon(iconName) {
 			this.icon.name = iconName
 			this.icon.svg = await this.getContextIcon(iconName)

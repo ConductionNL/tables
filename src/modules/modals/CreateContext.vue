@@ -9,6 +9,25 @@
 		data-cy="createContextModal"
 		@closing="actionCancel">
 		<div class="modal__content">
+			<div v-if="appTemplates.length > 0" class="row space-T" data-cy="createContextTemplates">
+				<div class="col-2 block space-R space-B">
+					<NcTile
+						:title="t('tables', 'Empty application')"
+						:body="t('tables', 'Start without tables or pages.')"
+						:active="templateId === null"
+						:tabbable="true"
+						@set-template="templateId = null" />
+				</div>
+				<div v-for="template in appTemplates" :key="template.id" class="col-2 block space-R space-B">
+					<NcTile
+						:title="template.name"
+						:body="template.instanceWide ? t('tables', 'Template for everyone, with its tables, pages and menu.') : t('tables', 'Template with its tables, pages and menu.')"
+						:active="templateId === template.id"
+						:tabbable="true"
+						data-cy="createContextTemplate"
+						@set-template="templateId = template.id" />
+				</div>
+			</div>
 			<div class="row space-T">
 				<div class="col-4 mandatory">
 					{{ t('tables', 'Title') }}
@@ -36,7 +55,7 @@
 				<input v-model="description" type="text" data-cy="createContextDes"
 					:placeholder="t('tables', 'Description of the new application')">
 			</div>
-			<div class="col-4 row space-T">
+			<div v-if="templateId === null" class="col-4 row space-T">
 				<div class="col-4">
 					{{ t('tables', 'Resources') }}
 				</div>
@@ -66,6 +85,9 @@
 <script>
 import { NcDialog, NcButton, NcIconSvgWrapper, NcActionCheckbox } from '@nextcloud/vue'
 import { showError } from '@nextcloud/dialogs'
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
+import NcTile from '../../shared/components/ncTile/NcTile.vue'
 import '@nextcloud/dialogs/style.css'
 import NcContextResource from '../../shared/components/ncContextResource/NcContextResource.vue'
 import NcIconPicker from '../../shared/components/ncIconPicker/NcIconPicker.vue'
@@ -85,6 +107,7 @@ export default {
 		NcIconSvgWrapper,
 		NcContextResource,
 		NcActionCheckbox,
+		NcTile,
 	},
 	mixins: [svgHelper, permissionBitmask],
 	props: {
@@ -109,6 +132,8 @@ export default {
 			resources: [],
 			receivers: [],
 			showInNavigationDefault: false,
+			appTemplates: [],
+			templateId: null,
 		}
 	},
 	watch: {
@@ -122,13 +147,16 @@ export default {
 			// every time when the modal opens chose a new icon
 			this.setIcon(this.randomIcon())
 			// this.$nextTick(() => this.$refs.titleInput?.focus())
+			if (this.showModal) {
+				this.loadAppTemplates()
+			}
 		},
 	},
 	async mounted() {
 		await this.setIcon(this.randomIcon())
 	},
 	methods: {
-		...mapActions(useTablesStore, ['insertNewContext']),
+		...mapActions(useTablesStore, ['insertNewContext', 'loadContext']),
 		titleChangedManually() {
 			this.customTitleChosen = true
 		},
@@ -145,7 +173,7 @@ export default {
 				showError(t('tables', 'Cannot create new application. Title is missing.'))
 				this.errorTitle = true
 			} else {
-				const newContextId = await this.sendNewContextToBE()
+				const newContextId = this.templateId === null ? await this.sendNewContextToBE() : await this.createFromTemplate()
 				if (newContextId) {
 					await this.$router.push('/application/' + newContextId)
 					this.actionCancel()
@@ -187,6 +215,23 @@ export default {
 				showError(t('tables', 'Could not create new application'))
 			}
 		},
+		async loadAppTemplates() {
+			try {
+				this.appTemplates = (await axios.get(generateOcsUrl('/apps/tables/api/2/templates'))).data.ocs.data
+			} catch (e) {
+				this.appTemplates = []
+			}
+		},
+		async createFromTemplate() {
+			try {
+				const created = (await axios.post(generateOcsUrl('/apps/tables/api/2/templates/{templateId}/applications', { templateId: this.templateId }), { name: this.title })).data.ocs.data
+				await this.loadContext({ id: created.context })
+				return created.context
+			} catch (e) {
+				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not create the application from the template'))
+				return null
+			}
+		},
 		changeDisplayMode() {
 			this.showInNavigation = !this.showInNavigation
 		},
@@ -196,6 +241,7 @@ export default {
 			this.setIcon(this.randomIcon())
 			this.customTitleChosen = false
 			this.showInNavigationDefault = false
+			this.templateId = null
 		},
 	},
 }

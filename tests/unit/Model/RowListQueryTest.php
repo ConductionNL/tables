@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Model;
 use InvalidArgumentException;
 use OCA\Tables\Constants\FilterOperator;
 use OCA\Tables\Model\RowListQuery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class RowListQueryTest extends TestCase {
@@ -101,9 +102,7 @@ class RowListQueryTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidPagingProvider
-	 */
+	#[DataProvider('invalidPagingProvider')]
 	public function testInvalidPagingIsRejected(?string $page, ?string $offset, ?string $limit): void {
 		$this->expectException(InvalidArgumentException::class);
 		$this->query(page: $page, offset: $offset, limit: $limit);
@@ -144,6 +143,15 @@ class RowListQueryTest extends TestCase {
 		$this->query(sort: '-');
 	}
 
+	public function testSortWithTheMaximumNumberOfFieldsIsAccepted(): void {
+		$this->assertCount(10, $this->query(sort: 'a,b,c,d,e,f,g,h,i,j')->sort);
+	}
+
+	public function testSortWithMoreThanTheMaximumNumberOfFieldsIsRejected(): void {
+		$this->expectException(InvalidArgumentException::class);
+		$this->query(sort: 'a,b,c,d,e,f,g,h,i,j,k');
+	}
+
 	public function testFieldsAreParsed(): void {
 		$this->assertSame(['name', '12'], $this->query(fields: 'name, 12')->fields);
 	}
@@ -178,9 +186,7 @@ class RowListQueryTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidFilterProvider
-	 */
+	#[DataProvider('invalidFilterProvider')]
 	public function testInvalidFiltersAreRejected(mixed $filter): void {
 		$this->expectException(InvalidArgumentException::class);
 		$this->query(filter: $filter);

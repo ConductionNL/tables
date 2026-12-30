@@ -9,6 +9,7 @@ namespace OCA\Tables\Listener;
 
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\TableMapper;
+use OCA\Tables\Service\AppTemplateService;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\TableService;
 use OCP\DB\Exception;
@@ -27,6 +28,7 @@ class UserDeletedListener implements IEventListener {
 		private readonly ContextService $contextService,
 		private readonly ContextMapper $contextMapper,
 		private readonly LoggerInterface $logger,
+		private readonly AppTemplateService $templateService,
 	) {
 	}
 
@@ -41,6 +43,7 @@ class UserDeletedListener implements IEventListener {
 		// applications first, so deleting the tables does not detach them from applications that go anyway
 		$applicationFailure = $this->deleteApplications($userId);
 		$tableFailure = $this->deleteTables($userId);
+		$this->templateService->deleteForUser($userId);
 
 		// the server keeps the user marked as deleted and runs the deletion again later
 		$failure = $applicationFailure ?? $tableFailure;
