@@ -181,6 +181,66 @@ class ShareService extends SuperService {
 	 * @throws PermissionError
 	 */
 	public function createLinkShare(Table|View $node, ?string $password = null): Share {
+		return $this->createLinkShareOfNode($node->getId(), ConversionHelper::object2String($node), true, false, $password);
+	}
+
+	/**
+	 * A link share of a form page. It allows submitting the form only, never reading
+	 * the rows of its table.
+	 *
+	 * @throws InternalError
+	 * @throws PermissionError
+	 */
+	public function createFormLinkShare(int $pageId, ?string $password = null): Share {
+		return $this->createLinkShareOfNode($pageId, PublicFormService::SHARE_NODE_TYPE, false, true, $password);
+	}
+
+	/**
+	 * The link shares of a form page.
+	 *
+	 * @return Share[]
+	 * @throws InternalError
+	 */
+	public function findFormLinkShares(int $pageId): array {
+		try {
+			return $this->mapper->findAllSharesForNode(PublicFormService::SHARE_NODE_TYPE, $pageId);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+	}
+
+	/**
+	 * Deletes one link share of a form page. A share of any other node is not found.
+	 *
+	 * @throws NotFoundError
+	 * @throws InternalError
+	 */
+	public function deleteFormLinkShare(int $pageId, int $shareId): void {
+		try {
+			$share = $this->mapper->find($shareId);
+		} catch (DoesNotExistException $e) {
+			throw new NotFoundError('Share ' . $shareId . ' not found');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($share->getNodeType() !== PublicFormService::SHARE_NODE_TYPE || $share->getNodeId() !== $pageId) {
+			throw new NotFoundError('Share ' . $shareId . ' is no link of page ' . $pageId);
+		}
+		try {
+			$this->mapper->delete($share);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws PermissionError
+	 */
+	private function createLinkShareOfNode(int $nodeId, string $nodeType, bool $permissionRead, bool $permissionCreate, ?string $password): Share {
 		$this->assertPublicLinkSharingAllowed();
 
 		$lastError = null;
@@ -189,12 +249,12 @@ class ShareService extends SuperService {
 			// so we take up to three attempts to try to generate it.
 			try {
 				return $this->create(new ShareCreate(
-					$node->getId(),
-					ConversionHelper::object2String($node),
+					$nodeId,
+					$nodeType,
 					'',
 					ShareReceiverType::LINK,
-					true,
-					false,
+					$permissionRead,
+					$permissionCreate,
 					false,
 					false,
 					false,
@@ -864,6 +924,17 @@ class ShareService extends SuperService {
 		} catch (Exception) {
 			$this->logger->error('something went wrong while deleting shares for view: ' . $view->getId());
 		}
+	}
+
+	/**
+	 * Deletes the link shares of form pages. Runs inside the caller's transaction, so a
+	 * failure rolls the caller back instead of leaving shares of deleted pages.
+	 *
+	 * @param list<int> $pageIds
+	 * @throws Exception
+	 */
+	public function deleteAllForPages(array $pageIds): void {
+		$this->mapper->deleteByNodeIds($pageIds, PublicFormService::SHARE_NODE_TYPE);
 	}
 
 	public function deleteAllForContext(Context $context): void {

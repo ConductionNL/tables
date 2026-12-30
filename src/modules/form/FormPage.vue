@@ -5,7 +5,7 @@
 <template>
 	<div class="form-page" data-cy="formPage">
 		<div v-if="loading" class="icon-loading" />
-		<NcEmptyContent v-else-if="!tableId || !page.form || steps.length === 0"
+		<NcEmptyContent v-else-if="(!tableId && !shareToken) || !page.form || steps.length === 0"
 			:name="t('tables', 'This form has no fields')"
 			:description="t('tables', 'Ask the person who builds this application to choose the fields of the form.')" />
 		<div v-else-if="submitted" class="form-page__done" role="status" data-cy="formPageConfirmation">
@@ -76,6 +76,17 @@ import rowHelper from '../../shared/components/ncTable/mixins/rowHelper.js'
 import { useDataStore } from '../../store/data.js'
 import { NODE_TYPE_TABLE } from '../../shared/constants.ts'
 
+/**
+ * @param {number|string|null|undefined} value the value of a number field
+ * @return {boolean} whether it is empty or a finite number
+ */
+function isNumberOrEmpty(value) {
+	if (value === null || value === undefined || value === '') {
+		return true
+	}
+	return typeof value === 'number' ? Number.isFinite(value) : (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))
+}
+
 export default {
 	name: 'FormPage',
 	components: {
@@ -94,6 +105,16 @@ export default {
 		page: {
 			type: Object,
 			required: true,
+		},
+		// The token of a form shared by link: the form then submits through the public route
+		shareToken: {
+			type: String,
+			default: null,
+		},
+		// The form's columns as the public form page receives them, instead of loading the table's
+		presetColumns: {
+			type: Array,
+			default: null,
 		},
 	},
 	emits: ['open-row'],
@@ -132,7 +153,9 @@ export default {
 		},
 	},
 	async mounted() {
-		if (this.tableId) {
+		if (this.presetColumns) {
+			this.columns = this.presetColumns
+		} else if (this.tableId) {
 			this.columns = await this.getColumnsFromBE({ tableId: this.tableId })
 		}
 		this.loading = false
@@ -147,6 +170,9 @@ export default {
 		fieldError(column) {
 			if (this.isMandatory(column) && !this.isValueValidForColumn(this.row[column.id], column)) {
 				return t('tables', '"{columnTitle}" should not be empty', { columnTitle: column.title })
+			}
+			if (column.type === 'number' && !isNumberOrEmpty(this.row[column.id])) {
+				return t('tables', '"{columnTitle}" needs a number', { columnTitle: column.title })
 			}
 			if (column.type === 'text-link' && this.row[column.id] && !this.isValidUrlProtocol(this.row[column.id])) {
 				return t('tables', 'This link uses a protocol that is not allowed')
@@ -191,10 +217,17 @@ export default {
 			this.sending = true
 			let created
 			try {
+				if (this.shareToken) {
+					await axios.post(generateOcsUrl('/apps/tables/api/2/public/{token}/form', { token: this.shareToken }), { data: this.row })
+					this.submitted = true
+					return
+				}
 				const response = await axios.post(generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows', { tableId: this.tableId }), { data: this.row })
 				created = response.data.ocs.data
 			} catch (e) {
-				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'The form could not be submitted'))
+				showError(e.response?.status === 429
+					? t('tables', 'Too many submissions in a short time. Please try again later.')
+					: (e.response?.data?.ocs?.data?.message ?? t('tables', 'The form could not be submitted')))
 				return
 			} finally {
 				this.sending = false

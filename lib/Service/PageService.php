@@ -17,6 +17,7 @@ use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
+use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
@@ -57,6 +58,7 @@ class PageService {
 		private readonly IDBConnection $dbc,
 		private readonly MenuItemMapper $menuItemMapper,
 		private readonly ColumnMapper $columnMapper,
+		private readonly ShareMapper $shareMapper,
 	) {
 	}
 
@@ -202,7 +204,7 @@ class PageService {
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function assertTableNodeOfApplication(int $contextId, int $nodeRelId): int {
+	public function assertTableNodeOfApplication(int $contextId, int $nodeRelId): int {
 		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
 		$node = $nodes[$nodeRelId] ?? null;
 		if ($node === null || (int)$node['node_type'] !== Application::NODE_TYPE_TABLE) {
@@ -324,6 +326,7 @@ class PageService {
 			$this->menuItemMapper->deleteByPageIds([$pageId]);
 			$this->pageContentMapper->deleteByPageId($pageId);
 			$this->pageMapper->deleteByPageId($pageId);
+			$this->shareMapper->deleteByNode($pageId, PublicFormService::SHARE_NODE_TYPE);
 			return $widgets;
 		}, $this->dbc);
 

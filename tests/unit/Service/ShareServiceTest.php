@@ -18,6 +18,7 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\InternalError;
+use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
@@ -254,6 +255,31 @@ class ShareServiceTest extends TestCase {
 		$this->shareService->createLinkShare($table);
 	}
 
+	public function testAFormLinkShareAllowsSubmittingOnly(): void {
+		$this->shareManager->method('sharingDisabledForUser')->willReturn(false);
+		$this->shareManager->method('shareApiAllowLinks')->willReturn(true);
+		$this->secureRandom->method('generate')->willReturn('formLinkToken123');
+		$this->mapper->method('insert')->willReturnCallback(fn (Share $share) => $share);
+
+		$share = $this->shareService->createFormLinkShare(12);
+
+		$this->assertSame('page', $share->getNodeType());
+		$this->assertSame(12, $share->getNodeId());
+		$this->assertSame('link', $share->getReceiverType());
+		$this->assertSame('formLinkToken123', $share->getToken());
+		$this->assertFalse($share->getPermissionRead());
+		$this->assertTrue($share->getPermissionCreate());
+		$this->assertFalse($share->getPermissionUpdate());
+		$this->assertFalse($share->getPermissionDelete());
+		$this->assertFalse($share->getPermissionManage());
+	}
+
+	public function testTheLinkSharesOfDeletedPagesGo(): void {
+		$this->mapper->expects($this->once())->method('deleteByNodeIds')->with([301, 302], 'page');
+
+		$this->shareService->deleteAllForPages([301, 302]);
+	}
+
 	public function testCreateThrowsWhenPublicLinksDisabledForGenericLinkShare(): void {
 		$this->shareManager->method('sharingDisabledForUser')->willReturn(false);
 		$this->shareManager->method('shareApiAllowLinks')->willReturn(false);
@@ -389,5 +415,36 @@ class ShareServiceTest extends TestCase {
 			$this->federationService,
 			$this->auditLogService,
 		);
+	}
+
+	public function testAFormLinkIsDeletedOnlyFromItsOwnPage(): void {
+		$link = new Share();
+		$link->setNodeType('page');
+		$link->setNodeId(12);
+		$this->mapper->method('find')->with(30)->willReturn($link);
+		$this->mapper->expects($this->once())->method('delete')->with($link);
+
+		$this->shareService->deleteFormLinkShare(12, 30);
+	}
+
+	public function testAFormLinkOfAnotherPageIsNotDeleted(): void {
+		$link = new Share();
+		$link->setNodeType('page');
+		$link->setNodeId(13);
+		$this->mapper->method('find')->with(30)->willReturn($link);
+		$this->mapper->expects($this->never())->method('delete');
+
+		$this->expectException(NotFoundError::class);
+		$this->shareService->deleteFormLinkShare(12, 30);
+	}
+
+	public function testATableShareIsNotDeletedAsAFormLink(): void {
+		$share = $this->createTableShare();
+		$share->setNodeId(12);
+		$this->mapper->method('find')->with(30)->willReturn($share);
+		$this->mapper->expects($this->never())->method('delete');
+
+		$this->expectException(NotFoundError::class);
+		$this->shareService->deleteFormLinkShare(12, 30);
 	}
 }

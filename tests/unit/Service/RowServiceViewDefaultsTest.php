@@ -20,10 +20,12 @@ use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\RowVisibilityService;
 use OCP\EventDispatcher\IEventDispatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -72,6 +74,7 @@ final class RowServiceViewDefaultsTest extends TestCase {
 			$this->createMock(\OCA\Tables\Service\RowObjectInputConverter::class),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
+			$this->createMock(FormatValueValidator::class),
 		);
 	}
 
@@ -114,9 +117,7 @@ final class RowServiceViewDefaultsTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider presetOperators
-	 */
+	#[DataProvider('presetOperators')]
 	public function testMeFilterOnHiddenUsergroupColumnPresetsCreatingUser(string $operator): void {
 		$this->mockView($operator, '@me');
 		$this->mockMemberColumn();
@@ -138,9 +139,7 @@ final class RowServiceViewDefaultsTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider notPresetCases
-	 */
+	#[DataProvider('notPresetCases')]
 	public function testMeFilterIsNotPresetWhenUnsuitable(string $operator, string $value, int $tableId, string $type, bool $selectUsers): void {
 		$this->mockView($operator, $value);
 		$this->mockMemberColumn($tableId, $type, $selectUsers);
@@ -158,9 +157,7 @@ final class RowServiceViewDefaultsTest extends TestCase {
 		);
 	}
 
-	/**
-	 * @dataProvider presetOperators
-	 */
+	#[DataProvider('presetOperators')]
 	public function testMeFilterIsNotPresetWithoutUser(string $operator): void {
 		$this->mockView($operator, '@me');
 		$this->mockMemberColumn();

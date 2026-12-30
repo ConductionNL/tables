@@ -36,11 +36,16 @@
 					<NcBreadcrumb :name="detailRowTitle" data-cy="detailPageRowTitle" />
 				</NcBreadcrumbs>
 				<ErrorMessage v-if="activePage && detailRowMissing" :message="t('tables', 'This row could not be found')" />
-				<FormPage v-else-if="activePage && activePage.pageType === pageTypeForm"
-					:key="'form-' + activePage.id"
-					:context="activeContext"
-					:page="activePage"
-					@open-row="openCreatedRow" />
+				<div v-else-if="activePage && activePage.pageType === pageTypeForm">
+					<FormShareLink v-if="canManage"
+						:key="'share-' + activePage.id"
+						:context-id="activeContextId"
+						:page-id="activePage.id" />
+					<FormPage :key="'form-' + activePage.id"
+						:context="activeContext"
+						:page="activePage"
+						@open-row="openCreatedRow" />
+				</div>
 				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
@@ -80,6 +85,7 @@ import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
 import FormPage from '../modules/form/FormPage.vue'
+import FormShareLink from '../modules/form/FormShareLink.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
 import { PAGE_TYPE_FORM, contextPages, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
 import { useDataStore } from '../store/data.js'
@@ -97,6 +103,7 @@ export default {
 		ContextPageBar,
 		GridPage,
 		FormPage,
+		FormShareLink,
 		ContextPageForm,
 	},
 
