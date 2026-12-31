@@ -62,6 +62,6 @@ class ApplicationRouteAliasesTest extends TestCase {
 				}
 			}
 		}
-		$this->assertSame(28, $checked);
+		$this->assertSame(30, $checked);
 	}
 }
