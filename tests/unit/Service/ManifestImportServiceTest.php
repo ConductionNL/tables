@@ -485,6 +485,53 @@ class ManifestImportServiceTest extends TestCase {
 		$service->importNew($incoming, 'alice');
 	}
 
+	public function testANewApplicationFromATemplateGetsTheRowsOfTheApplicationItWasSavedFrom(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['columns'] = array_values(array_filter($incoming['tables'][0]['columns'], static fn (array $column): bool => $column['type'] !== 'relation'));
+		$incoming['dependencies'] = [];
+		$incoming['pages'] = [];
+		$incoming['menu'] = [];
+		$incoming['rows'] = ['projects' => [
+			['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'Apollo']],
+			['uuid' => '01890a5d-ac96-774b-bcce-b302099a8002', 'cells' => ['name' => 'Gemini']],
+			['uuid' => '01890a5d-ac96-774b-bcce-b302099a8003', 'cells' => ['name' => 'Mercury']],
+		]];
+		$context = new \OCA\Tables\Db\Application();
+		$context->setId(9);
+		$this->contextService->method('create')->willReturn($context);
+		$manifestService = $this->createMock(ManifestService::class);
+		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
+		$manifestService->method('exportWithIds')->with(9, 'alice')->willReturn(['manifest' => ['tables' => [], 'dependencies' => [], 'pages' => [], 'menu' => []] + $incoming, 'ids' => ['tables' => [], 'columns' => [], 'views' => [], 'pages' => []]]);
+		$table = new \OCA\Tables\Db\Table();
+		$table->setId(300);
+		$this->tableService->method('create')->willReturn($table);
+		$this->tableService->method('find')->willReturn($table);
+		$this->columnService->method('create')->willReturn(new \OCA\Tables\Db\Column());
+		$view = new \OCA\Tables\Db\View();
+		$view->setId(400);
+		$this->viewService->method('create')->willReturn($view);
+		// The source application still holds every row of the template, in its own table 100.
+		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(static function (string $uuid): \OCA\Tables\Db\RowSleeve {
+			$sleeve = new \OCA\Tables\Db\RowSleeve();
+			$sleeve->setId(50);
+			$sleeve->setTableId(100);
+			return $sleeve;
+		});
+		$inserted = [];
+		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve) use (&$inserted): \OCA\Tables\Db\RowSleeve {
+			$inserted[] = $sleeve->getTableId();
+			$sleeve->setId(60 + count($inserted));
+			return $sleeve;
+		});
+		$this->rowService->method('updateSet')->willReturn(new \OCA\Tables\Db\Row2());
+		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)));
+
+		$result = $service->importNew($incoming, 'alice');
+
+		$this->assertSame(['inserted' => 3, 'kept' => 0, 'unresolved' => []], $result['rows']);
+		$this->assertSame([300, 300, 300], $inserted);
+	}
+
 	public function testAManifestImportedAgainUpdatesTheApplicationTheUserOwns(): void {
 		$own = new \OCA\Tables\Db\Application();
 		$own->setId(1);
