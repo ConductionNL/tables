@@ -70,7 +70,8 @@
 					"title": { "type": ["string", "null"] },
 					"icon": { "type": ["string", "null"] },
 					"description": { "type": ["string", "null"] },
-					"target": { "$ref": "#/$defs/menuTarget" }
+					"target": { "$ref": "#/$defs/menuTarget" },
+					"groups": { "description": "The groups that see it; left out for everyone. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
 				}
 			}
 		},
@@ -265,7 +266,8 @@
 						}
 					]
 				},
-				"widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } }
+				"widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
+				"groups": { "description": "The groups that see it; left out for everyone. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
 			}
 		},
 		"widget": {

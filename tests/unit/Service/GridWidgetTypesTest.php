@@ -1009,4 +1009,11 @@ class GridWidgetTypesTest extends TestCase {
 			['type' => 'image', 'settings' => ['file' => '']],
 		], $kept);
 	}
+
+	public function testMapColumnsReplacesOnlySetSettingsOfTypeColumn(): void {
+		$schema = ['column' => ['type' => 'column'], 'other' => ['type' => 'column'], 'order' => ['type' => 'enum']];
+		$mapped = GridWidgetTypes::mapColumns(['column' => 7, 'other' => null, 'order' => 7], $schema, static fn (mixed $id): string => 'name-' . $id);
+		$this->assertSame(['column' => 'name-7', 'other' => null, 'order' => 7], $mapped);
+	}
+
 }

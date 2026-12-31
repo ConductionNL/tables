@@ -49,7 +49,7 @@ use OCP\IL10N;
  *
  * @psalm-import-type TablesMenuItem from ResponseDefinitions
  * @psalm-import-type TablesMenuSchemeTarget from ResponseDefinitions
- * @psalm-type TablesMenuExportItem = array{parent: ?int, title: ?string, displayTitle: string, icon: ?string, description: ?string, target: TablesMenuSchemeTarget|null}
+ * @psalm-type TablesMenuExportItem = array{parent: ?int, title: ?string, displayTitle: string, icon: ?string, description: ?string, target: TablesMenuSchemeTarget|null, groups?: list<string>}
  */
 class MenuService {
 	use TTransactional;
@@ -393,7 +393,7 @@ class MenuService {
 				'icon' => $item['icon'],
 				'description' => $item['description'],
 				'target' => $target,
-			];
+			] + (($item['groups'] ?? null) !== null ? ['groups' => $item['groups']] : []);
 		}
 		return $exported;
 	}
@@ -486,6 +486,8 @@ class MenuService {
 					throw new BadRequestError('A group needs a title.', 0, null, $this->l10n->t('A group needs a title.'));
 				}
 				$item = $this->newItem($context, $title, self::importedIcon($this->importedText($entry, 'icon')), self::importedOptional($this->importedText($entry, 'description'), TextHelper::DESCRIPTION_MAX_LENGTH), $target);
+				// a group this instance lacks is kept: the item stays hidden rather than shown to all
+				$item->setGroupsList(GroupVisibility::normalize($entry['groups'] ?? null));
 			} catch (BadRequestError $e) {
 				$skipped[] = ['index' => $index, 'title' => is_array($entry) ? self::importedTitle($entry) : null, 'reason' => $e->translatedMessage ?? $e->getMessage()];
 				continue;

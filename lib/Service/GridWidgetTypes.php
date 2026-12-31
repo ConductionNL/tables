@@ -1012,6 +1012,24 @@ class GridWidgetTypes {
 	}
 
 	/**
+	 * Replaces the value of every setting that the widget type declares as a column
+	 * (`type: column`) and that is set; other settings are kept as they are.
+	 *
+	 * @param array<string, mixed> $settings the settings of one widget
+	 * @param array<string, array<string, mixed>> $schema the settings schema of its type
+	 * @param callable(mixed): mixed $replace gives the new value for a set column setting
+	 * @return array<string, mixed>
+	 */
+	public static function mapColumns(array $settings, array $schema, callable $replace): array {
+		foreach ($schema as $name => $property) {
+			if (($property['type'] ?? null) === 'column' && isset($settings[$name]) && $settings[$name] !== '') {
+				$settings[$name] = $replace($settings[$name]);
+			}
+		}
+		return $settings;
+	}
+
+	/**
 	 * @psalm-assert-if-true list<array{label: string, link: array{kind: 'page'|'table'|'view'|'url', target: string|int, broken?: mixed}}> $value
 	 */
 	private static function isLinkItemList(mixed $value): bool {

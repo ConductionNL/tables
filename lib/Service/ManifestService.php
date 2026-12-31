@@ -16,6 +16,7 @@ use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Page;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Db\Table;
@@ -25,6 +26,7 @@ use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -64,6 +66,8 @@ class ManifestService {
 		private RowObjectSerializer $rowSerializer,
 		private RowSleeveMapper $rowSleeveMapper,
 		private ApplicationSettingsService $settingsService,
+		private GridWidgetTypes $gridWidgetTypes,
+		private PageMapper $pageMapper,
 	) {
 	}
 
@@ -178,7 +182,7 @@ class ManifestService {
 			'tables' => $manifestTables,
 			'dependencies' => $dependencies,
 			'nodes' => array_values(array_map(static fn (int $relId): array => $nodeRefs[$relId] + ['permissions' => (int)$nodes[$relId]['permissions']], array_keys($nodeRefs))),
-			'pages' => self::exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs, $columnRefs),
+			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs, self::linkExporter($tableSlugs, $views, $pageSlugByName), $columnRefs, $this->pageMapper->findGroupsByContextId($contextId)),
 			'menu' => $this->exportMenu($context, $tables, $views, $tableSlugs, $pageSlugByName),
 			'links' => [],
 		];
@@ -488,10 +492,13 @@ class ManifestService {
 	 * @param array<int, array<string, mixed>> $pages
 	 * @param array<int, string> $pageSlugs the exported slug of each page, by page id
 	 * @param array<array-key, array{type: string, table: string, view?: string}> $nodeRefs
-	 * @param array<int, array{table: string, column: string}> $columnRefs
+	 * @param \Closure(array): array $exportLink turns a link setting into its manifest form
+	 * @param array<int, array{table: string, column: string}> $columnRefs the table slug and technical name of each column, by id
+	 * @param array<int, string> $pageGroups the stored groups of each page limited to groups, by page id
 	 * @return list<array<string, mixed>>
 	 */
-	private static function exportPages(array $pages, array $pageSlugs, array $nodeRefs, array $columnRefs): array {
+	private function exportPages(array $pages, array $pageSlugs, array $nodeRefs, \Closure $exportLink, array $columnRefs, array $pageGroups): array {
+		$types = $this->gridWidgetTypes->all();
 		$exported = [];
 		foreach ($pages as $pageId => $page) {
 			$widgets = array_values(array_filter(
@@ -520,9 +527,10 @@ class ManifestService {
 				$entry['form'] = self::exportForm($page['form'] ?? null, $columnRefs);
 			}
 			$exported[] = $entry + [
-				'widgets' => array_values(array_map(static function (array $widget) use ($nodeRefs, $positions, $columnRefs): array {
+				'widgets' => array_values(array_map(static function (array $widget) use ($nodeRefs, $positions, $exportLink, $columnRefs, $types): array {
 					$source = $widget['source']['nodeRelId'] ?? null;
-					$settings = (array)$widget['settings'];
+					$settings = GridWidgetTypes::mapLinks((array)$widget['settings'], $exportLink);
+					$settings = GridWidgetTypes::mapColumns($settings, $types[$widget['type']]['settings'] ?? [], self::columnExporter($columnRefs, $source !== null ? $nodeRefs[$source]['table'] : null));
 					// the filter of a stat or chart names its columns by technical name, as the manifest does
 					if (in_array($widget['type'], GridWidgetTypes::AGGREGATE_TYPES, true) && is_array($settings['filter'] ?? null)) {
 						$settings['filter'] = WidgetFilterConverter::toPortable($settings['filter'], array_map(static fn (array $ref): string => $ref['column'], $columnRefs));
@@ -542,6 +550,10 @@ class ManifestService {
 					return $out;
 				}, $widgets)),
 			];
+			$groups = GroupVisibility::decode($pageGroups[$pageId] ?? null);
+			if ($groups !== null) {
+				$exported[array_key_last($exported)]['groups'] = $groups;
+			}
 		}
 		return $exported;
 	}
@@ -589,6 +601,51 @@ class ManifestService {
 	}
 
 	/**
+	 * A function that turns a column setting into its manifest form: the technical name of
+	 * a column of the widget's own source table. A column of another table, or one that is
+	 * gone, is exported as null: a column id is only unique per instance, so after an
+	 * import it could name a column of an unrelated table.
+	 *
+	 * @param array<int, array{table: string, column: string}> $columnRefs
+	 * @param ?string $sourceTable the slug of the table the widget shows, or of its view's table
+	 * @return \Closure(mixed): ?string
+	 */
+	public static function columnExporter(array $columnRefs, ?string $sourceTable): \Closure {
+		return static function (mixed $columnId) use ($columnRefs, $sourceTable): ?string {
+			$ref = is_int($columnId) || is_string($columnId) && ctype_digit($columnId) ? ($columnRefs[(int)$columnId] ?? null) : null;
+			return $ref !== null && $ref['table'] === $sourceTable ? $ref['column'] : null;
+		};
+	}
+
+	/**
+	 * A function that turns a link setting into its manifest form: a page by its exported
+	 * slug, a table by its slug and a view by `<table slug>/<view technical name>`, so the
+	 * import can remap them. A link whose page, table or view is not in the manifest is
+	 * exported as broken, with its stored target, so it opens nothing after the import.
+	 *
+	 * @param array<int, string> $tableSlugs
+	 * @param array<int, View> $views
+	 * @param array<string, string> $pageSlugByName the exported slug of each page, by its stored slug
+	 * @return \Closure(array): array
+	 */
+	public static function linkExporter(array $tableSlugs, array $views, array $pageSlugByName): \Closure {
+		return static function (array $link) use ($tableSlugs, $views, $pageSlugByName): array {
+			if (GridWidgetTypes::isBroken($link)) {
+				return $link;
+			}
+			$target = match ($link['kind']) {
+				'page' => $pageSlugByName[$link['target']] ?? null,
+				'table' => $tableSlugs[(int)$link['target']] ?? null,
+				'view' => isset($views[(int)$link['target']], $tableSlugs[$views[(int)$link['target']]->getTableId()])
+					? $tableSlugs[$views[(int)$link['target']]->getTableId()] . '/' . self::viewName($views[(int)$link['target']])
+					: null,
+				default => $link['target'],
+			};
+			return $target === null ? GridWidgetTypes::broken($link) : ['kind' => $link['kind'], 'target' => $target];
+		};
+	}
+
+	/**
 	 * The menu as the scheme export gives it, with table and view targets turned from
 	 * uuid into slug and technical name. Items whose target is left out are dropped.
 	 *
@@ -629,7 +686,7 @@ class ManifestService {
 				'icon' => $item['icon'],
 				'description' => $item['description'],
 				'target' => $target,
-			];
+			] + (isset($item['groups']) ? ['groups' => $item['groups']] : []);
 		}
 		return $menu;
 	}

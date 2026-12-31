@@ -890,6 +890,24 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->assertSame([null, $menu[0]['id'], $menu[0]['id'], null], array_column($menu, 'parentId'));
 	}
 
+	public function testAnImportedItemKeepsItsGroupsEvenOnesThisInstanceLacksAndTheExportCarriesThem(): void {
+		[$contextId, $startPageId] = $this->createApplication();
+		$exported = [
+			['title' => null, 'target' => ['page' => 'start']],
+			['title' => 'Staff site', 'target' => ['url' => 'https://nextcloud.com'], 'groups' => ['no-such-group-' . $contextId, 'admin']],
+			['title' => 'Bad groups', 'target' => ['url' => 'https://docs.nextcloud.com'], 'groups' => 'admin'],
+		];
+
+		$skipped = $this->menuService->import($this->contextService->findById($contextId, self::OWNER), $exported, static fn (): ?int => null, static fn (): ?int => $startPageId);
+
+		// a group the instance lacks stays, so the item is hidden rather than shown to everyone
+		$this->assertSame([null, ['admin', 'no-such-group-' . $contextId]], array_column($this->menu($contextId), 'groups'));
+		$this->assertSame([2], array_column($skipped, 'index'));
+		$export = $this->menuService->export($this->contextService->findById($contextId, self::OWNER));
+		$this->assertArrayNotHasKey('groups', $export[0]);
+		$this->assertSame(['admin', 'no-such-group-' . $contextId], $export[1]['groups']);
+	}
+
 	public static function menusWithoutAUsableItem(): array {
 		return [
 			'an empty menu' => [[], 0],

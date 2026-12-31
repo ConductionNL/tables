@@ -309,6 +309,133 @@ class ManifestImportServiceTest extends TestCase {
 		$this->service->import(1, $incoming, 'alice');
 	}
 
+	public function testImportCreatesEveryPageBeforeSavingWidgetsAndRemapsTheirLinks(): void {
+		$incoming = $this->example;
+		$link = static fn (string $kind, string $target): array => ['type' => 'link', 'title' => null, 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 4, 'height' => 1], 'settings' => ['label' => 'Go', 'link' => ['kind' => $kind, 'target' => $target]], 'source' => null];
+		$incoming['pages'][] = ['slug' => 'board', 'type' => 'grid', 'title' => 'Board', 'icon' => null, 'description' => null, 'widgets' => [
+			$link('page', 'later'),
+			$link('table', 'clients_contacts'),
+			$link('view', 'projects/open_projects'),
+			$link('url', 'https://example.org/a'),
+			['type' => 'links', 'title' => null, 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 1, 'width' => 4, 'height' => 2], 'settings' => ['items' => [
+				['label' => 'Gone', 'link' => ['kind' => 'table', 'target' => '999', 'broken' => true]],
+				['label' => 'Clients', 'link' => ['kind' => 'table', 'target' => 'clients_contacts']],
+			]], 'source' => null],
+		]];
+		$incoming['pages'][] = ['slug' => 'later', 'type' => 'grid', 'title' => 'Later', 'icon' => null, 'description' => null, 'widgets' => []];
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([
+			50 => ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_id' => 100],
+			51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200],
+		]);
+		$this->contextService->method('findById')->willReturn($context);
+		$relation = new \OCA\Tables\Db\ApplicationNodeRelation();
+		$relation->setId(52);
+		// the linked table is added to the application once, as a widget source would be
+		$this->contextService->expects($this->once())->method('addNodeToContextAndStartpage')->with(1, 101, AppInfo::NODE_TYPE_TABLE, 1, 100, 'alice')->willReturn([$relation, null]);
+		$calls = [];
+		$this->pageService->method('createGridPage')->willReturnCallback(function (int $contextId, string $title, string $slug) use (&$calls): array {
+			$calls[] = 'create ' . $slug;
+			return ['id' => $slug === 'board' ? 12 : 13, 'version' => 1];
+		});
+		$saved = [];
+		$this->pageService->method('update')->willReturnCallback(function (int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets) use (&$calls, &$saved): array {
+			$calls[] = 'update ' . $pageId;
+			$saved[$pageId] = $widgets;
+			return [];
+		});
+
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['create board', 'create later', 'update 12', 'update 13'], $calls);
+		$this->assertSame([
+			['kind' => 'page', 'target' => 'later'],
+			['kind' => 'table', 'target' => '101'],
+			['kind' => 'view', 'target' => '200'],
+			['kind' => 'url', 'target' => 'https://example.org/a'],
+		], array_map(static fn (array $widget): array => $widget['settings']['link'], array_slice($saved[12], 0, 4)));
+		$this->assertSame([
+			['label' => 'Gone', 'link' => ['kind' => 'table', 'target' => '999', 'broken' => true]],
+			['label' => 'Clients', 'link' => ['kind' => 'table', 'target' => '101']],
+		], $saved[12][4]['settings']['items']);
+	}
+
+	public function testALinkToATableTheManifestLacksIsRefused(): void {
+		$importLink = ManifestImportService::linkImporter(static function (array $source): int {
+			throw new BadRequestError('A widget shows ' . $source['table'] . ', which is not in the manifest.');
+		}, [], []);
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('A widget shows elsewhere, which is not in the manifest.');
+		$importLink(['kind' => 'table', 'target' => 'elsewhere']);
+	}
+
+	public function testALinkToAViewWithoutItsTableIsRefused(): void {
+		$importLink = ManifestImportService::linkImporter(static fn (array $source): int => 1, ['projects' => 101], []);
+		$this->expectException(BadRequestError::class);
+		$importLink(['kind' => 'view', 'target' => 'projects']);
+	}
+
+	public function testAColumnSettingImportsAsTheIdOfThatColumnOfTheSourceTable(): void {
+		$types = $this->getMockBuilder(GridWidgetTypes::class)->disableOriginalConstructor()->onlyMethods(['all'])->getMock();
+		$types->method('all')->willReturn(['stages' => ['settings' => [
+			'column' => ['type' => 'column', 'title' => 'Stage column'],
+			'order' => ['type' => 'enum', 'title' => 'Order'],
+		]]]);
+		$service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, $types);
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'board', 'type' => 'grid', 'title' => 'Board', 'icon' => null, 'description' => null, 'widgets' => [
+			['type' => 'stages', 'title' => null, 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 12, 'height' => 2], 'settings' => ['column' => 'client', 'order' => 'reversed'], 'source' => ['table' => 'projects', 'view' => 'open_projects']],
+			['type' => 'stages', 'title' => null, 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 2, 'width' => 12, 'height' => 2], 'settings' => ['column' => null], 'source' => ['table' => 'projects']],
+		]];
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([
+			50 => ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_id' => 100],
+			51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200],
+		]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->method('createGridPage')->willReturn(['id' => 12, 'version' => 1]);
+		$saved = null;
+		$this->pageService->expects($this->once())->method('update')->willReturnCallback(function (int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets) use (&$saved): array {
+			$saved = $widgets;
+			return [];
+		});
+
+		$service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['column' => 1001, 'order' => 'reversed'], $saved[0]['settings']);
+		$this->assertSame(['column' => null], $saved[1]['settings']);
+	}
+
+	public function testAColumnSettingNamingAColumnTheSourceTableLacksIsRefused(): void {
+		$import = ManifestImportService::columnImporter(['projects' => ['client' => 1001]], 'projects');
+		$this->assertSame(1001, $import('client'));
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('A widget names column company, which its table projects does not have in the manifest.');
+		$import('company');
+	}
+
+	public function testPageGroupsAreImportedAndTheGroupsThisInstanceLacksAreNamed(): void {
+		$incoming = $this->example;
+		$incoming['pages'][1]['groups'] = ['staff', 'board'];
+		$incoming['menu'][] = ['parent' => null, 'title' => 'Board only', 'icon' => null, 'description' => null, 'target' => ['page' => 'client_report'], 'groups' => ['board', 'auditors']];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->pageService->method('find')->willReturn(['id' => 11, 'version' => 4]);
+		$this->pageService->expects($this->once())->method('importGroups')->with(1, 11, ['staff', 'board']);
+		$this->pageService->expects($this->once())->method('missingGroups')->with(['staff', 'board', 'board', 'auditors'])->willReturn(['auditors', 'board']);
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['groups'], array_column($result['plan']['pages'], 'changed', 'slug')['client_report']);
+		$this->assertSame(['auditors', 'board'], $result['missingGroups']);
+	}
+
+	public function testAManifestWithoutGroupsNamesNoMissingGroups(): void {
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->pageService->expects($this->never())->method('missingGroups');
+
+		$this->assertSame([], $this->service->import(1, $this->example, 'alice')['missingGroups']);
+	}
+
 	public function testImportUpdatesAChangedPageInPlace(): void {
 		$incoming = $this->example;
 		$incoming['pages'][1]['title'] = 'Clients';
