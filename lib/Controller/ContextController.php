@@ -124,7 +124,7 @@ class ContextController extends AOCSController {
 			} catch (InvalidArgumentException $e) {
 				return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 			}
-			return new DataResponse($this->contextService->create(
+			$context = $this->contextService->create(
 				$name,
 				$iconName,
 				$description,
@@ -132,8 +132,10 @@ class ContextController extends AOCSController {
 				$this->userId,
 				0,
 				$slug,
-			)->jsonSerialize());
-		} catch (Exception $e) {
+			);
+			// The answer has the shape of the read, so a client reads both the same way
+			return new DataResponse($this->contextService->findById($context->getId(), $this->userId)->jsonSerialize());
+		} catch (Exception|InternalError|NotFoundError $e) {
 			return $this->handleError($e);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);

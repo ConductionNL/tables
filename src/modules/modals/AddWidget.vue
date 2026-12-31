@@ -78,8 +78,9 @@
 			</div>
 
 			<SchemaForm v-if="widgetType"
-				v-model="settings"
-				:properties="widgetType.settings" />
+				v-model="form.settings"
+				:properties="widgetType.settings"
+				:source="widgetSource" />
 
 			<p v-if="missingFields.length > 0" class="add-widget__hint" data-cy="addWidgetMissing">
 				{{ t('tables', 'Still needed: {fields}', { fields: missingFields.join(', ') }, undefined, { escape: false, sanitize: false }) }}
@@ -101,7 +102,8 @@ import SchemaForm from '../grid/SchemaForm.vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, defaultSettings, findWidgetType, isMissingSetting, trimText } from '../grid/gridLayout.js'
+import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, applicationNodeOptions, findWidgetType, isMissingSetting, trimText, widgetTarget } from '../grid/gridLayout.js'
+import { useWidgetForm } from '../../shared/adapter/useWidgetForm.js'
 import { WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
 /**
@@ -149,7 +151,8 @@ export default {
 			title: '',
 			icon: null,
 			description: '',
-			settings: {},
+			// The type's settings; the type itself stays in selectedType for the select
+			form: useWidgetForm(() => this.widgetTypes),
 			nodeRelId: null,
 			// False until the form is filled, so nothing typed early gets overwritten
 			ready: false,
@@ -185,6 +188,10 @@ export default {
 		nodeOptions() {
 			return applicationNodeOptions(this.nodes, this.tables, this.views)
 		},
+		// The table or view picked for the widget, {type, id}, or null
+		widgetSource() {
+			return this.hasSource ? widgetTarget({ nodeRelId: this.nodeRelId }, this.nodes) : null
+		},
 		nodeOption() {
 			return this.nodeOptions.find(option => option.id === this.nodeRelId) ?? null
 		},
@@ -195,7 +202,7 @@ export default {
 			}
 			const missing = this.hasSource && !this.nodeOption ? [t('tables', 'Table or view')] : []
 			for (const [name, setting] of Object.entries(this.widgetType.settings)) {
-				if (setting.required && isMissingSetting(setting, this.settings[name])) {
+				if (setting.required && isMissingSetting(setting, this.form.settings[name])) {
 					missing.push(setting.title)
 				}
 			}
@@ -231,7 +238,7 @@ export default {
 				this.title = this.editingWidget.title ?? ''
 				this.icon = this.editingWidget.icon ?? null
 				this.description = this.editingWidget.description ?? ''
-				this.settings = { ...defaultSettings(this.widgetType), ...JSON.parse(JSON.stringify(this.editingWidget.settings ?? {})) }
+				this.form.prefill(this.editingWidget)
 				this.nodeRelId = this.editingWidget.nodeRelId ?? null
 			} else {
 				this.title = ''
@@ -249,7 +256,7 @@ export default {
 		 */
 		selectType(option) {
 			this.selectedType = option
-			this.settings = defaultSettings(this.widgetType)
+			this.form.setType(option?.id ?? null)
 			this.nodeRelId = null
 		},
 		/**
@@ -264,7 +271,7 @@ export default {
 				title: trimText(this.title),
 				icon: this.icon,
 				description: trimText(this.description),
-				settings: JSON.parse(JSON.stringify(this.settings)),
+				settings: this.form.toWidget().settings,
 				nodeRelId: this.hasSource ? this.nodeRelId : null,
 			})
 		},

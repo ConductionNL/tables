@@ -77,4 +77,20 @@ describe('DataWidget', () => {
 		})
 		cy.get('.data-widget__loading').should('not.exist')
 	})
+
+	it('names its cards by the title field of the widget when it is a column of the table', () => {
+		const element = { id: 40, viewSettings: { cardTitleSource: 3, cardBackgroundSource: 2 } }
+		const shown = DataWidget.computed.shownElement.call({ element, columns: [{ id: 2 }, { id: 3 }, { id: 5 }], settings: { titleField: '5' } })
+		expect(shown.viewSettings).to.deep.equal({ cardTitleSource: 5, cardBackgroundSource: 2 })
+		expect(element.viewSettings.cardTitleSource).to.equal(3)
+	})
+
+	it('keeps the card title source of the table for an empty title field or one that is not its column', () => {
+		const element = { id: 40, viewSettings: { cardTitleSource: 3 } }
+		for (const titleField of ['', '99', undefined]) {
+			const shown = DataWidget.computed.shownElement.call({ element, columns: [{ id: 2 }, { id: 3 }], settings: { titleField } })
+			expect(shown).to.equal(element)
+		}
+		expect(DataWidget.computed.shownElement.call({ element: null, columns: [], settings: { titleField: '3' } })).to.equal(null)
+	})
 })

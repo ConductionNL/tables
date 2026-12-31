@@ -41,6 +41,17 @@
 					<SelectOptionLabel :label="label" />
 				</template>
 			</NcSelect>
+			<NcSelect v-else-if="property.type === 'field'"
+				class="schema-form__input"
+				:model-value="fieldOption(value(name))"
+				:input-label="property.title"
+				:required="!!property.required"
+				:options="fieldOptions"
+				:loading="fieldsLoading"
+				:disabled="!source"
+				:placeholder="source ? '' : t('tables', 'Pick a table or view first')"
+				label="label"
+				@update:model-value="option => set(name, option?.value ?? '')" />
 			<TabsEditor v-else-if="property.type === 'tabs'"
 				:model-value="value(name) ?? []"
 				:label="property.title"
@@ -53,6 +64,8 @@
 
 <script>
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
+import { translate as t } from '@nextcloud/l10n'
+import { listFields } from '../../shared/adapter/tablesSchema.js'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import TabsEditor from './TabsEditor.vue'
 
@@ -78,9 +91,65 @@ export default {
 			type: Object,
 			required: true,
 		},
+		// The table or view of the widget, {type, id}; a field setting lists its columns
+		source: {
+			type: Object,
+			default: null,
+		},
 	},
 	emits: ['update:modelValue'],
+	data() {
+		return {
+			fields: [],
+			fieldsLoading: false,
+		}
+	},
+	computed: {
+		hasFieldProperty() {
+			return Object.values(this.properties).some(property => property.type === 'field')
+		},
+		fieldOptions() {
+			return this.fields.map(column => ({ value: String(column.id), label: column.title }))
+		},
+	},
+	watch: {
+		source: {
+			handler: 'loadFields',
+			immediate: true,
+		},
+		hasFieldProperty: 'loadFields',
+	},
 	methods: {
+		t,
+		/**
+		 * Reads the columns of the source for the field settings, without reading a row
+		 */
+		async loadFields() {
+			const source = this.source
+			if (!source || !this.hasFieldProperty) {
+				this.fields = []
+				return
+			}
+			this.fieldsLoading = true
+			try {
+				const fields = await listFields(source)
+				if (this.source === source) {
+					this.fields = fields
+				}
+			} catch (error) {
+				console.error('Could not load the fields of the source', error)
+				this.fields = []
+			} finally {
+				this.fieldsLoading = false
+			}
+		},
+		/**
+		 * @param {string} value the stored column id
+		 * @return {object|null} the option of the column, null when empty or not a column of the source
+		 */
+		fieldOption(value) {
+			return this.fieldOptions.find(option => option.value === value) ?? null
+		},
 		/**
 		 * @param {string} name property name
 		 * @return {string} the data-cy of the field, in camelCase

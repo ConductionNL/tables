@@ -124,6 +124,7 @@ import { translate as t } from '@nextcloud/l10n'
 import { getCurrentUser } from '@nextcloud/auth'
 import { LAYOUT_GALLERY, LAYOUT_TABLE } from '../../../constants.ts'
 import { resolveLayout } from '../../../utils/viewSetting.js'
+import { titleColumn } from '../../../adapter/tablesSchema.js'
 import { buildPreviewUrl, findLocalFileId, isFileId } from '../../../utils/filePreview.js'
 
 // Share of the card image the title banner may cover before the text is ellipsized.
@@ -492,10 +493,7 @@ export default {
 			return String(column.getValueString(valueObject) ?? '')
 		},
 		getTitleColumn() {
-			const preferredColumnId = this.viewSettings?.cardTitleSource
-			// Without a configured source the second column is the better guess: the first one
-			// commonly holds the image a card shows as its background.
-			return this.columns.find(column => column.id === preferredColumnId) ?? this.columns[1] ?? this.columns[0] ?? null
+			return titleColumn(this.columns, this.viewSettings)
 		},
 		getBackgroundColumn() {
 			// No fallback: a card without a configured background shows no image, and its title

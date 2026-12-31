@@ -22,7 +22,7 @@
 		<template v-else>
 			<CustomView v-if="isView"
 				:show-title="showTitle"
-				:view="element"
+				:view="shownElement"
 				:columns="columns"
 				:rows="rows"
 				:view-setting="viewSetting"
@@ -36,7 +36,7 @@
 				@update:view-setting="setting => viewSetting = setting" />
 			<TableWrapper v-else
 				:show-title="showTitle"
-				:table="element"
+				:table="shownElement"
 				:columns="columns"
 				:rows="rows"
 				:view-setting="viewSetting"
@@ -97,6 +97,11 @@ export default {
 			type: Boolean,
 			default: true,
 		},
+		// The settings of the widget; titleField names the column that names a card
+		settings: {
+			type: Object,
+			default: () => ({}),
+		},
 	},
 	setup() {
 		const store = useDataStore()
@@ -142,6 +147,15 @@ export default {
 		},
 		columns() {
 			return this.getColumns(this.isView, this.targetId) ?? []
+		},
+		// The table or view as the widget shows it: a title field of the widget that is a column of
+		// it replaces the card title source; any other value leaves the element's own setting
+		shownElement() {
+			const titleField = parseInt(this.settings?.titleField ?? '')
+			if (!this.element || !this.columns.some(column => column.id === titleField)) {
+				return this.element
+			}
+			return { ...this.element, viewSettings: { ...this.element.viewSettings, cardTitleSource: titleField } }
 		},
 		rows() {
 			return this.getRows(this.isView, this.targetId) ?? []

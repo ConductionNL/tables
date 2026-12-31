@@ -33,6 +33,7 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	private const FIELD_MAX_LENGTH = 20;
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -101,7 +102,9 @@ class GridWidgetTypes {
 				'defaultWidth' => self::GRID_COLUMNS,
 				'defaultHeight' => self::DATA_HEIGHT,
 				'hasSource' => true,
-				'settings' => [],
+				'settings' => [
+					'titleField' => ['type' => 'field', 'title' => $this->l10n->t('Name rows by'), 'default' => '', 'hint' => $this->l10n->t('The column that names a card. Leave empty to use the setting of the table or view.')],
+				],
 			],
 			self::TYPE_TABLES => [
 				'type' => self::TYPE_TABLES,
@@ -195,6 +198,7 @@ class GridWidgetTypes {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
+			'field' => $this->sanitizeField($label, $value),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 		};
 	}
@@ -250,6 +254,24 @@ class GridWidgetTypes {
 		}
 		if ($isRequired && TextHelper::trim($value) === '') {
 			throw new BadRequestError('Widget setting ' . $label . ' is required.');
+		}
+		return $value;
+	}
+
+	/**
+	 * A column of the widget's source by its id, as text, or empty for none. Whether the
+	 * column belongs to the source is not checked: a column that leaves the source names
+	 * no row and the view's own setting applies, as for a card source.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeField(string $label, mixed $value): string {
+		$value ??= '';
+		if (is_int($value) && $value > 0) {
+			return (string)$value;
+		}
+		if (!is_string($value) || ($value !== '' && (strlen($value) > self::FIELD_MAX_LENGTH || preg_match('/^[1-9][0-9]*$/', $value) !== 1))) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be the id of a column.');
 		}
 		return $value;
 	}
