@@ -28,9 +28,8 @@
 				:is-view="isView"
 				:can-edit="config.canEditRows" />
 		</td>
-		<td v-if="config.showActions && (config.canEditRows || config.canDeleteRows || config.canCreateRows)"
-			:class="{sticky: config.showActions}">
-			<NcActions data-cy="rowActionMenu">
+		<td v-if="config.showActions" :class="{sticky: config.showActions}">
+			<NcActions v-if="config.canEditRows || config.canDeleteRows || config.canCreateRows" data-cy="rowActionMenu">
 				<NcActionButton v-if="config.canEditRows"
 					data-cy="editRowBtn"
 					:close-after-click="true"
