@@ -7,7 +7,7 @@
 		<ApplicationNavigation v-if="standaloneContextId !== null"
 			:context-id="Number(standaloneContextId)"
 			:start-page-id="startPageId"
-			:can-manage="ownsContext(activeContext)"
+			:can-manage="canEditApplication"
 			:nodes="activeContext?.nodes" />
 		<Navigation v-else-if="!isPublicShare" />
 		<NcAppContent>
@@ -70,6 +70,10 @@ export default {
 		},
 		isPublicShare() {
 			return !!this.shareToken
+		},
+		// The editor lives on the application page, so the edit entry waits until that page is shown
+		canEditApplication() {
+			return !this.isLoadingSomething && this.ownsContext(this.activeContext)
 		},
 	},
 	watch: {
