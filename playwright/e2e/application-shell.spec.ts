@@ -61,7 +61,8 @@ test.describe('Application shell', () => {
 		await expect(edit).toBeVisible()
 		await edit.getByRole('button').or(edit.getByRole('link')).first().focus()
 		await page.keyboard.press('Enter')
-		await expect(page.getByRole('dialog')).toBeVisible()
+		// The first activation opens the editor, also when the menu showed before the page did
+		await expect(page.getByRole('dialog', { name: 'Edit application' })).toBeVisible()
 	})
 
 	test('a reader follows the menu but has no edit entry', async ({ userPage: { page, user }, browser, baseURL }) => {
