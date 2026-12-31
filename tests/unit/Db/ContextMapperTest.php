@@ -80,6 +80,7 @@ class ContextMapperTest extends DatabaseTestCase {
 			'icon' => 'star',
 			'description' => 'Open work at a glance',
 			'node_rel_id' => null,
+			'settings' => null,
 		], $pages[$gridPage->getId()]);
 		$this->assertNull($pages[$startPage->getId()]['title']);
 		$this->assertSame('dashboard', $pages[$startPage->getId()]['slug']);

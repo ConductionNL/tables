@@ -57,6 +57,7 @@ class PageTest extends DatabaseTestCase {
 			'title' => 'Overview',
 			'icon' => 'star',
 			'description' => 'Open tasks by team',
+			'settings' => null,
 			'version' => 0,
 			'nodeRelId' => null,
 			'sidebar' => [
