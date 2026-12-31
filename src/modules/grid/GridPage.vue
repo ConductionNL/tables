@@ -449,11 +449,16 @@ export default {
 			}
 		},
 		/**
-		 * Removes a widget and its place on the grid; a tabs widget takes the widgets in its tabs along.
+		 * Removes a widget and its place on the grid; a tabs widget or a container takes the widgets in it along,
+		 * after the user confirms that.
 		 *
 		 * @param {object} widget the widget to remove
 		 */
-		removeWidget(widget) {
+		async removeWidget(widget) {
+			const held = this.draftGrid.widgets.filter(item => item.parentKey === widget.key).length
+			if (held > 0 && !(await this.confirmRemoveHeld(held))) {
+				return
+			}
 			// The focus goes to the widget after it in reading order on its level, else the one before
 			const order = sortedLayout(levelLayout(this.draftGrid, widget.parentKey ?? null, widget.parentTab ?? null))
 			const index = order.findIndex(item => item.widgetId === widget.key)
@@ -465,6 +470,25 @@ export default {
 			this.draftGrid = {
 				widgets: this.draftGrid.widgets.filter(item => !removed.has(item.key)),
 				layout: this.draftGrid.layout.filter(item => !removed.has(item.widgetId)),
+			}
+		},
+		/**
+		 * Asks whether a widget may be removed together with the widgets it holds.
+		 *
+		 * @param {number} held how many widgets sit in it
+		 * @return {Promise<boolean>} true when the user agrees
+		 */
+		async confirmRemoveHeld(held) {
+			try {
+				return await showConfirmation({
+					name: t('tables', 'Remove this widget and what it holds?'),
+					text: n('tables', 'The widget inside it is removed too.', 'The %n widgets inside it are removed too.', held),
+					labelConfirm: t('tables', 'Remove all'),
+					labelReject: t('tables', 'Keep them'),
+				})
+			} catch {
+				// Closing the dialog keeps everything
+				return false
 			}
 		},
 		/**

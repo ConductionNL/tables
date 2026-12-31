@@ -3,7 +3,10 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<GridCanvas :layout="layout" :editable="grid.editable()" @layout-change="grid.changeLayout">
+	<GridCanvas :layout="layout"
+		:editable="grid.editable()"
+		:frameless-ids="framelessIds"
+		@layout-change="grid.changeLayout">
 		<template #widget="{ item, narrow }">
 			<GridWidget :widget="grid.widgetsByKey()[item.widgetId]"
 				:nodes="grid.nodes()"
@@ -50,6 +53,13 @@ export default {
 	computed: {
 		layout() {
 			return this.grid.shownLayout(this.parentKey, this.tab)
+		},
+		// A container's border setting switches its card's own frame, so no second frame is drawn inside it
+		framelessIds() {
+			const widgets = this.grid.widgetsByKey()
+			return this.layout
+				.filter(item => widgets[item.widgetId]?.type === 'container' && widgets[item.widgetId]?.settings?.border === 'none')
+				.map(item => item.widgetId)
 		},
 	},
 }
