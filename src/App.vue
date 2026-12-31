@@ -176,25 +176,6 @@ export default {
 		isOnContext(route, contextId) {
 			return !!route?.path.startsWith('/application/') && String(route.params.contextId) === String(contextId)
 		},
-		tablesPageTitle(serverTitle) {
-			const appTitle = t('tables', 'Tables')
-			let pageTitle = serverTitle
-			if (pageTitle.indexOf(` - ${appTitle} - `) !== -1) {
-				pageTitle = pageTitle.substring(pageTitle.indexOf(` - ${appTitle} - `) + 3)
-			}
-			if (pageTitle.indexOf(`${appTitle} - `) !== 0) {
-				pageTitle = `${appTitle} - ` + pageTitle
-			}
-			return pageTitle
-		},
-		isStandaloneContext() {
-			try {
-				loadState('tables', 'contextId')
-				return true
-			} catch (e) {
-				return false
-			}
-		},
 		switchActiveMenuEntry(targetElement) {
 			targetElement = targetElement?.tagName?.toLowerCase() === 'a' ? targetElement.parentElement : targetElement
 			const currentlyActive = document.querySelector('header .header-start .app-menu li.app-menu-entry--active') || document.querySelector('header .header-left .app-menu li.app-menu-entry--active')
@@ -203,13 +184,17 @@ export default {
 		},
 		setPageTitle(title) {
 			if (this.defaultPageTitle === false) {
-				this.defaultPageTitle = this.isStandaloneContext()
-					// an application opened from its own app menu entry keeps the server's title, without Tables
-					? window.document.title
-					: this.tablesPageTitle(window.document.title)
+				const appTitle = t('tables', 'Tables')
+				this.defaultPageTitle = window.document.title
+				if (this.defaultPageTitle.indexOf(` - ${appTitle} - `) !== -1) {
+					this.defaultPageTitle = this.defaultPageTitle.substring(this.defaultPageTitle.indexOf(` - ${appTitle} - `) + 3)
+				}
+				if (this.defaultPageTitle.indexOf(`${appTitle} - `) !== 0) {
+					this.defaultPageTitle = `${appTitle} - ` + this.defaultPageTitle
+				}
 			}
 			let newTitle = this.defaultPageTitle
-			if (title !== '' && !newTitle.startsWith(`${title} - `)) {
+			if (title !== '') {
 				newTitle = `${title} - ${newTitle}`
 			}
 			window.document.title = newTitle
