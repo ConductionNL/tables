@@ -33,6 +33,7 @@ class WidgetService {
 		private readonly WidgetMapper $widgetMapper,
 		private readonly ContextNodeRelationMapper $nodeRelMapper,
 		private readonly IDBConnection $db,
+		private readonly WidgetColumnGuard $columnGuard,
 	) {
 	}
 
@@ -60,6 +61,7 @@ class WidgetService {
 				'source' => $widget->getNodeRelId() !== null ? ['nodeRelId' => $widget->getNodeRelId()] : null,
 				'parentId' => $widget->getParentId(),
 				'parentTab' => $widget->getParentTab(),
+				'style' => $widget->getStyleForResponse(),
 			];
 		}
 		return $byPage;
@@ -71,7 +73,8 @@ class WidgetService {
 	 *
 	 * @param list<WidgetInput> $widgets
 	 * @return list<Widget>
-	 * @throws BadRequestError when a widget names a tab it can't sit in
+	 * @throws BadRequestError when a widget names a tab it can't sit in, or a column
+	 *                         setting names a column outside the widget's source
 	 * @throws \InvalidArgumentException when a source is not a node of the application of the page
 	 * @throws Exception
 	 * @throws \JsonException
@@ -80,6 +83,7 @@ class WidgetService {
 		GridWidgetTypes::validateParents($widgets);
 		return $this->atomic(function () use ($pageId, $widgets): array {
 			$this->assertSourcesOfPage($pageId, $widgets);
+			$this->columnGuard->assertColumnsOfSources($widgets);
 			return $this->saveAll($pageId, $widgets, []);
 		}, $this->db);
 	}
@@ -100,7 +104,8 @@ class WidgetService {
 	 *
 	 * @param list<WidgetInput> $widgets
 	 * @return list<TablesWidget> the widgets of the page as stored, in grid order
-	 * @throws BadRequestError when a widget names a tab it can't sit in
+	 * @throws BadRequestError when a widget names a tab it can't sit in, or a column
+	 *                         setting names a column outside the widget's source
 	 * @throws \InvalidArgumentException when an id is not one of a widget of the page, or a
 	 *                                   source is not a node of the application of the page
 	 * @throws Exception
@@ -114,6 +119,7 @@ class WidgetService {
 				$existing[$widget->getId()] = $widget;
 			}
 			$this->assertSourcesOfPage($pageId, $widgets);
+			$this->columnGuard->assertColumnsOfSources($widgets);
 			$listedIds = [];
 			foreach ($widgets as $input) {
 				if ($input->id === null) {
@@ -219,5 +225,6 @@ class WidgetService {
 		$widget->setGridHeight($input->gridHeight);
 		$widget->setSettingsArray($input->settings);
 		$widget->setNodeRelId($input->nodeRelId);
+		$widget->setStyle($input->style === null ? null : json_encode($input->style, JSON_THROW_ON_ERROR));
 	}
 }

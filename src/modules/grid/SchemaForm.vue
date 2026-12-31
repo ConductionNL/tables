@@ -47,6 +47,23 @@
 				:required="!!property.required"
 				:max-items="property.maxItems"
 				@update:model-value="tabs => set(name, tabs)" />
+			<ColumnPicker v-else-if="property.type === 'column' && contextId !== null"
+				:context-id="contextId"
+				:node-rel-id="nodeRelId"
+				:model-value="value(name) ?? null"
+				:label="property.title"
+				:required="!!property.required"
+				@update:model-value="column => set(name, column)" />
+			<WidgetFilterEditor v-else-if="property.type === 'filter'"
+				:target="sourceTarget"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				@update:model-value="filter => set(name, filter)" />
+			<TextTableEditor v-else-if="property.type === 'table'"
+				:model-value="value(name) ?? null"
+				:label="property.title"
+				:required="!!property.required"
+				@update:model-value="table => set(name, table)" />
 		</div>
 	</div>
 </template>
@@ -54,7 +71,10 @@
 <script>
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
+import ColumnPicker from './ColumnPicker.vue'
 import TabsEditor from './TabsEditor.vue'
+import TextTableEditor from './TextTableEditor.vue'
+import WidgetFilterEditor from './WidgetFilterEditor.vue'
 
 /**
  * Renders the settings form of a widget from the schema of its type, so a
@@ -63,11 +83,14 @@ import TabsEditor from './TabsEditor.vue'
 export default {
 	name: 'SchemaForm',
 	components: {
+		ColumnPicker,
 		NcSelect,
 		NcTextArea,
 		NcTextField,
 		SelectOptionLabel,
 		TabsEditor,
+		TextTableEditor,
+		WidgetFilterEditor,
 	},
 	props: {
 		properties: {
@@ -77,6 +100,20 @@ export default {
 		modelValue: {
 			type: Object,
 			required: true,
+		},
+		// The application and the widget's source, for a column setting
+		contextId: {
+			type: Number,
+			default: null,
+		},
+		nodeRelId: {
+			type: Number,
+			default: null,
+		},
+		// The widget's source as { type: 'table' | 'view', id }, for a filter setting
+		sourceTarget: {
+			type: Object,
+			default: null,
 		},
 	},
 	emits: ['update:modelValue'],

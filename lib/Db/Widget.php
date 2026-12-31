@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Model\WidgetStyle;
 use OCP\AppFramework\Db\Entity;
 
 /**
@@ -16,7 +17,7 @@ use OCP\AppFramework\Db\Entity;
  * on the grid, its settings, stored as one JSON object, and for a data widget the node
  * relation of the table or view it shows.
  *
- * @psalm-type TablesWidgetSettingValue = string|list<array{key: string, title: string}>
+ * @psalm-type TablesWidgetSettingValue = string|int|null|list<array{key: string, title: string}>|list<list<array{columnId: int, operator: string, value: mixed}>>|array{headers: list<string>, rows: list<list<string>>}
  *
  * @method getPageId(): int
  * @method setPageId(int $value): void
@@ -44,6 +45,8 @@ use OCP\AppFramework\Db\Entity;
  * @method setParentId(?int $value): void
  * @method getParentTab(): ?string
  * @method setParentTab(?string $value): void
+ * @method getStyle(): ?string
+ * @method setStyle(?string $value): void
  */
 class Widget extends Entity {
 	/** Non-ASCII text and slashes are stored as written, so limits count the text itself. */
@@ -62,6 +65,7 @@ class Widget extends Entity {
 	protected ?int $nodeRelId = null;
 	protected ?int $parentId = null;
 	protected ?string $parentTab = null;
+	protected ?string $style = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -107,5 +111,15 @@ class Widget extends Entity {
 		$settings = $this->getSettingsArray();
 		ksort($settings);
 		return $settings === [] ? new \stdClass() : $settings;
+	}
+
+	/**
+	 * The style for a response: the theme colours, or null when the widget has none.
+	 *
+	 * @return ?array{background: ?string, border: ?string}
+	 */
+	public function getStyleForResponse(): ?array {
+		$style = WidgetStyle::fromStored($this->getStyle());
+		return $style->isEmpty() ? null : $style->jsonSerialize();
 	}
 }

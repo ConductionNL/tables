@@ -17,7 +17,7 @@ use OCA\Tables\Db\Widget;
  * widget in a tab names its tabs widget by its position in the same list (`parentIndex`),
  * or by the id of a widget in the list (`parentId`) until
  * {@see \OCA\Tables\Service\GridWidgetTypes::resolveParents()} turns it into a position,
- * and the tab by its key (`parentTab`).
+ * and the tab by its key (`parentTab`). `style` is the widget's theme colours, null for none.
  *
  * @psalm-import-type TablesWidgetSettingValue from Widget
  */
@@ -40,15 +40,16 @@ final class WidgetInput {
 		public readonly ?int $parentIndex = null,
 		public readonly ?string $parentTab = null,
 		public readonly ?int $parentId = null,
+		public readonly ?WidgetStyle $style = null,
 	) {
 	}
 
 	public function withNodeRelId(?int $nodeRelId): self {
-		return new self($this->id, $this->type, $this->title, $this->icon, $this->description, $this->gridX, $this->gridY, $this->gridWidth, $this->gridHeight, $this->settings, $nodeRelId, $this->parentIndex, $this->parentTab, $this->parentId);
+		return new self($this->id, $this->type, $this->title, $this->icon, $this->description, $this->gridX, $this->gridY, $this->gridWidth, $this->gridHeight, $this->settings, $nodeRelId, $this->parentIndex, $this->parentTab, $this->parentId, $this->style);
 	}
 
 	public function withId(?int $id): self {
-		return new self($id, $this->type, $this->title, $this->icon, $this->description, $this->gridX, $this->gridY, $this->gridWidth, $this->gridHeight, $this->settings, $this->nodeRelId, $this->parentIndex, $this->parentTab, $this->parentId);
+		return new self($id, $this->type, $this->title, $this->icon, $this->description, $this->gridX, $this->gridY, $this->gridWidth, $this->gridHeight, $this->settings, $this->nodeRelId, $this->parentIndex, $this->parentTab, $this->parentId, $this->style);
 	}
 
 	/**
@@ -56,6 +57,6 @@ final class WidgetInput {
 	 * page when `$parentIndex` is null.
 	 */
 	public function withParent(?int $parentIndex, ?string $parentTab): self {
-		return new self($this->id, $this->type, $this->title, $this->icon, $this->description, $this->gridX, $this->gridY, $this->gridWidth, $this->gridHeight, $this->settings, $this->nodeRelId, $parentIndex, $parentTab);
+		return new self($this->id, $this->type, $this->title, $this->icon, $this->description, $this->gridX, $this->gridY, $this->gridWidth, $this->gridHeight, $this->settings, $this->nodeRelId, $parentIndex, $parentTab, null, $this->style);
 	}
 }

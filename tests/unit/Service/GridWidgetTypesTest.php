@@ -48,7 +48,7 @@ class GridWidgetTypesTest extends TestCase {
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
 		$text = $this->types->get('text');
 		$this->assertSame('Text', $text['title']);
-		$this->assertSame('Leave an empty line between paragraphs', $text['settings']['text']['hint']);
+		$this->assertSame('Markdown: **bold**, *italic*, lists and links. Leave an empty line between paragraphs.', $text['settings']['text']['hint']);
 		$this->assertArrayNotHasKey('hint', $this->types->get('header')['settings']['heading']);
 	}
 
@@ -123,6 +123,20 @@ class GridWidgetTypesTest extends TestCase {
 		]);
 	}
 
+	public function testTheStyleOfAWidgetIsReadAndKeptThroughItsCopies(): void {
+		$widget = $this->types->readWidget(0, ['type' => 'text', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'style' => ['background' => 'primary', 'border' => null]]);
+
+		$this->assertSame(['background' => 'primary', 'border' => null], $widget->style?->jsonSerialize());
+		$this->assertSame($widget->style, $widget->withId(4)->withNodeRelId(null)->withParent(0, 'tab-1')->style);
+	}
+
+	public function testAWidgetWithoutColoursHasNoStyle(): void {
+		$base = ['type' => 'text', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2];
+
+		$this->assertNull($this->types->readWidget(0, $base)->style);
+		$this->assertNull($this->types->readWidget(0, $base + ['style' => ['background' => '', 'border' => null]])->style);
+	}
+
 	public static function icons(): array {
 		return [
 			'trimmed' => [' star ', 'star'],
@@ -150,6 +164,9 @@ class GridWidgetTypesTest extends TestCase {
 			'unknown icon' => [['icon' => 'no-such-icon'] + $widget, 'The icon of widget 1'],
 			'source on a type without one' => [['source' => ['nodeRelId' => 7]] + $widget, 'Widget 1 is a text widget'],
 			'source without a number' => [['type' => 'data', 'source' => ['nodeRelId' => '7']] + $widget, 'The source of widget 1'],
+			'free colour as style' => [['style' => ['background' => '#ff0000']] + $widget, 'Widget 1: The widget background must be one of the theme colours'],
+			'unknown style part' => [['style' => ['padding' => 'primary']] + $widget, 'Widget 1: A widget style has no part padding'],
+			'style not an object' => [['style' => 'primary'] + $widget, 'Widget 1: A widget style must be an object'],
 		];
 	}
 
@@ -281,5 +298,128 @@ class GridWidgetTypesTest extends TestCase {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Widget 1 names a tabs widget that is not in the list');
 		GridWidgetTypes::resolveParents([self::widget('tabs', null, null, 10), self::widget('text', null, 'a', null, 11)]);
+	}
+
+	private function sanitizeColumn(mixed $value, bool $isRequired = false): mixed {
+		$method = new \ReflectionMethod(GridWidgetTypes::class, 'sanitizeValue');
+		return $method->invoke($this->types, 'chart.column', ['type' => 'column', 'title' => 'Column', 'default' => null, 'required' => $isRequired], $value);
+	}
+
+	public function testAColumnSettingKeepsAColumnIdAndAcceptsItAsDigits(): void {
+		$this->assertSame(12, $this->sanitizeColumn(12));
+		$this->assertSame(12, $this->sanitizeColumn('12'));
+	}
+
+	public function testAnEmptyColumnSettingIsNullUnlessRequired(): void {
+		$this->assertNull($this->sanitizeColumn(null));
+		$this->assertNull($this->sanitizeColumn(''));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget setting chart.column needs a column.');
+		$this->sanitizeColumn(null, true);
+	}
+
+	/** @return array<string, array{0: mixed}> */
+	public static function notAColumnId(): array {
+		return ['zero' => [0], 'negative' => [-3], 'a name' => ['status'], 'a float' => [1.5], 'an object' => [['id' => 3]]];
+	}
+
+	/** @dataProvider notAColumnId */
+	public function testAColumnSettingThatIsNotAColumnIdIsRefused(mixed $value): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Widget setting chart.column must be the id of a column.');
+		$this->sanitizeColumn($value);
+	}
+
+	public function testTheCurrentTypesHaveNoColumnSettingsAndAnUnknownTypeHasNone(): void {
+		foreach (array_keys($this->types->all()) as $type) {
+			$this->assertSame([], $this->types->columnSettings($type));
+		}
+		$this->assertSame([], $this->types->columnSettings('no-such-type'));
+	}
+
+	private function sanitizeFilter(mixed $value): mixed {
+		$method = new \ReflectionMethod(GridWidgetTypes::class, 'sanitizeValue');
+		return $method->invoke($this->types, 'chart.filter', ['type' => 'filter', 'title' => 'Filter', 'default' => []], $value);
+	}
+
+	public function testAFilterWithEveryOperatorRoundTripsUnchanged(): void {
+		$filter = [];
+		foreach (\OCA\Tables\Constants\FilterOperator::cases() as $index => $operator) {
+			$filter[] = [['columnId' => $index + 1, 'operator' => $operator->value, 'value' => 'v' . $index]];
+		}
+
+		$stored = $this->sanitizeFilter($filter);
+
+		$this->assertSame($filter, $stored);
+		$this->assertSame($stored, \OCA\Tables\Model\FilterSet::createFromInputArray($stored)->jsonSerialize());
+	}
+
+	public function testAnEmptyFilterIsAnEmptyList(): void {
+		$this->assertSame([], $this->sanitizeFilter(null));
+		$this->assertSame([], $this->sanitizeFilter([]));
+	}
+
+	/** @return array<string, array{0: mixed}> */
+	public static function invalidFilters(): array {
+		return [
+			'not a list' => [['a' => 1]],
+			'a group that is not a list' => [[['columnId' => 1, 'operator' => 'is-equal', 'value' => 1]]],
+			'an empty group' => [[[]]],
+			'an unknown operator' => [[[['columnId' => 1, 'operator' => 'is-similar', 'value' => 1]]]],
+			'a condition without a value' => [[[['columnId' => 1, 'operator' => 'is-equal']]]],
+		];
+	}
+
+	/** @dataProvider invalidFilters */
+	public function testAnInvalidFilterIsRefused(mixed $value): void {
+		$this->expectException(BadRequestError::class);
+		$this->sanitizeFilter($value);
+	}
+
+	private function sanitizeTextTable(mixed $value, bool $isRequired = false): mixed {
+		$method = new \ReflectionMethod(GridWidgetTypes::class, 'sanitizeValue');
+		return $method->invoke($this->types, 'text.table', ['type' => 'table', 'title' => 'Table', 'default' => null, 'required' => $isRequired], $value);
+	}
+
+	public function testATextTableKeepsItsCellsAndTrimsItsColumnTitles(): void {
+		$this->assertSame(
+			['headers' => ['Day', 'Opening hours'], 'rows' => [['Monday', ' 9 to 17 '], ['Sunday', '']]],
+			$this->sanitizeTextTable(['headers' => [' Day ', "Opening hours\u{00A0}"], 'rows' => [['Monday', ' 9 to 17 '], ['Sunday', null]]]),
+		);
+	}
+
+	public function testAnEmptyTextTableHasNoColumnsAndNoRows(): void {
+		$this->assertSame(['headers' => [], 'rows' => []], $this->sanitizeTextTable(null));
+		$this->assertSame(['headers' => [], 'rows' => []], $this->sanitizeTextTable(['headers' => []]));
+	}
+
+	public function testARequiredTextTableNeedsAColumn(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('needs at least one column');
+		$this->sanitizeTextTable(null, true);
+	}
+
+	/** @return array<string, array{0: mixed, 1: string}> */
+	public static function invalidTextTables(): array {
+		return [
+			'not an object' => ['a|b', 'must be a table of headers and rows'],
+			'an unknown part' => [['headers' => ['A'], 'rows' => [], 'style' => 'x'], 'must be a table of headers and rows'],
+			'headers not a list' => [['headers' => ['a' => 'A'], 'rows' => []], 'a list of headers and a list of rows'],
+			'a column without a title' => [['headers' => ['A', ' '], 'rows' => []], 'Column 1 of widget setting text.table needs a title'],
+			'rows without columns' => [['headers' => [], 'rows' => [[]]], 'has rows but no columns'],
+			'a row of the wrong width' => [['headers' => ['A', 'B'], 'rows' => [['a']]], 'Row 0 of widget setting text.table must hold one text per column'],
+			'a cell that is not text' => [['headers' => ['A'], 'rows' => [[3]]], 'holds a cell that is not a text'],
+			'a cell too long' => [['headers' => ['A'], 'rows' => [[str_repeat('a', GridWidgetTypes::TEXT_TABLE_CELL_MAX_LENGTH + 1)]]], 'holds a cell that is not a text'],
+			'too many columns' => [['headers' => array_fill(0, GridWidgetTypes::TEXT_TABLE_MAX_COLUMNS + 1, 'A'), 'rows' => []], 'holds at most'],
+			'too many rows' => [['headers' => ['A'], 'rows' => array_fill(0, GridWidgetTypes::TEXT_TABLE_MAX_ROWS + 1, ['a'])], 'holds at most'],
+		];
+	}
+
+	/** @dataProvider invalidTextTables */
+	public function testAnInvalidTextTableIsRefused(mixed $value, string $message): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage($message);
+		$this->sanitizeTextTable($value);
 	}
 }

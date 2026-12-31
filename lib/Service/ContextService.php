@@ -37,6 +37,7 @@ use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\WidgetInput;
+use OCA\Tables\Model\WidgetStyle;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\ValueObject\ContextNodeInput;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -1590,6 +1591,9 @@ class ContextService {
 		if (isset($widgetArr['icon'])) {
 			$widgetArr['icon'] = $this->importedIcon($widgetArr['icon']);
 		}
+		if (array_key_exists('style', $widgetArr)) {
+			$widgetArr['style'] = $this->importedStyle($widgetArr['style']);
+		}
 		if (is_string($widgetArr['type'] ?? null) && !($this->gridWidgetTypes->all()[$widgetArr['type']]['hasSource'] ?? true)) {
 			$widgetArr['source'] = null;
 		}
@@ -1634,6 +1638,21 @@ class ContextService {
 	 */
 	private function importedIcon(mixed $icon): ?string {
 		return is_string($icon) && IconHelper::isValid($icon) ? $icon : null;
+	}
+
+	/**
+	 * An exported widget style, or null when it is not one this instance accepts: a style
+	 * only changes how a widget is drawn, so the widget is imported without it.
+	 *
+	 * @return ?array{background: ?string, border: ?string}
+	 */
+	private function importedStyle(mixed $style): ?array {
+		try {
+			return WidgetStyle::createFromInputArray($style)->jsonSerialize();
+		} catch (\InvalidArgumentException $e) {
+			$this->logger->warning('Dropping an imported widget style: ' . $e->getMessage());
+			return null;
+		}
 	}
 
 	/**

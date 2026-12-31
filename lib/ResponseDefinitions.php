@@ -343,10 +343,12 @@ namespace OCA\Tables;
  *
  * @psalm-type TablesWidgetTab = array{key: string, title: string}
  *
- * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>
+ * @psalm-type TablesWidgetTextTable = array{headers: list<string>, rows: list<list<string>>}
+ *
+ * @psalm-type TablesWidgetValue = string|int|null|list<TablesWidgetTab>|list<list<array{columnId: int, operator: string, value: mixed}>>|TablesWidgetTextTable
  *
  * @psalm-type TablesWidgetSettingSchema = array{
- *   type: 'string'|'text'|'enum'|'tabs',
+ *   type: 'string'|'text'|'enum'|'tabs'|'column'|'filter'|'table',
  *   title: string,
  *   default: TablesWidgetValue,
  *   options?: list<array{value: string, label: string}>,
@@ -379,6 +381,7 @@ namespace OCA\Tables;
  *   parentIndex?: int,
  *   parentId?: int,
  *   parentTab?: string,
+ *   style?: ?array{background?: ?string, border?: ?string},
  * }
  *
  * @psalm-type TablesWidget = array{
@@ -395,6 +398,7 @@ namespace OCA\Tables;
  *   source: ?array{nodeRelId: int},
  *   parentId: ?int,
  *   parentTab: ?string,
+ *   style: ?array{background: ?string, border: ?string},
  * }
  *
  * @psalm-type TablesPage = array{

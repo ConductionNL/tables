@@ -40,6 +40,21 @@ export const TITLE_MAX_LENGTH = 200
 /** Longest description of a widget, as TextHelper::DESCRIPTION_MAX_LENGTH on the server. */
 export const DESCRIPTION_MAX_LENGTH = 2000
 
+/** The theme colours a widget's background and border may take, as the server accepts them. */
+export const WIDGET_THEME_COLORS = ['primary', 'success', 'warning', 'error', 'background-dark']
+
+/**
+ * A widget style as the API takes it: the theme colours set, or null when none is.
+ *
+ * @param {{background?: string|null, border?: string|null}|null|undefined} style the style
+ * @return {{background: string|null, border: string|null}|null} the style to save
+ */
+export function widgetStyle(style) {
+	const background = WIDGET_THEME_COLORS.includes(style?.background) ? style.background : null
+	const border = WIDGET_THEME_COLORS.includes(style?.border) ? style.border : null
+	return background === null && border === null ? null : { background, border }
+}
+
 /** Blanks at either end of a text, the ones TextHelper::trim() removes on the server. */
 const EDGE_BLANKS = /^[\s\p{Z}\u0085\u200B\uFEFF]+|[\s\p{Z}\u0085\u200B\uFEFF]+$/gu
 
@@ -199,6 +214,7 @@ export function pageToGrid(page) {
 			nodeRelId: widget.source?.nodeRelId ?? null,
 			parentKey: widget.parentId ? 'w' + widget.parentId : null,
 			parentTab: widget.parentTab ?? null,
+			style: widgetStyle(widget.style),
 		})),
 		layout: widgets.map(widget => ({
 			widgetId: 'w' + widget.id,
@@ -310,6 +326,7 @@ export function gridToWidgets(grid) {
 			gridHeight,
 			settings: copy(widget.settings ?? {}),
 			source: widget.nodeRelId ? { nodeRelId: widget.nodeRelId } : null,
+			style: widgetStyle(widget.style),
 		}
 		if (widget.id) {
 			saved.id = widget.id
@@ -350,7 +367,8 @@ export function newTabKey(tabs = []) {
 
 /**
  * Whether a required setting still needs a value, by the same rule as the server: a list of
- * tabs needs at least one tab and a title for each, any other setting a text that is not blank.
+ * tabs needs at least one tab and a title for each, a list of numbers or links at least one
+ * item, a link a target, any other setting a text that is not blank.
  *
  * @param {object} setting the schema of the setting
  * @param {Array|string|null|undefined} value its value
@@ -360,7 +378,87 @@ export function isMissingSetting(setting, value) {
 	if (setting.type === 'tabs') {
 		return !Array.isArray(value) || value.length === 0 || value.some(tab => isBlank(tab?.title))
 	}
+	if (setting.type === 'table') {
+		const headers = value?.headers ?? []
+		return headers.length === 0 || headers.some(header => isBlank(header))
+	}
+	if (setting.type === 'stats' || setting.type === 'links') {
+		return !Array.isArray(value) || value.length === 0
+	}
+	if (setting.type === 'link') {
+		return !isLinkSet(value)
+	}
 	return isBlank(value)
+}
+
+/**
+ * @param {object|null|undefined} link a link setting
+ * @return {boolean} whether it names a kind and a target
+ */
+function isLinkSet(link) {
+	return !!link && typeof link === 'object' && !Array.isArray(link) && !!link.kind && !isBlank(link.target)
+}
+
+/**
+ * Whether a setting must have a value: it is required, or its `requiredWhen` names another
+ * setting that has one of the listed values, as the server checks it.
+ *
+ * @param {object} setting the schema of the setting
+ * @param {object} settings the values of every setting of the widget
+ * @param {object} schema the schema of every setting of the widget
+ * @return {boolean} whether it is required now
+ */
+export function isRequiredSetting(setting, settings, schema) {
+	if (setting.required) {
+		return true
+	}
+	const condition = setting.requiredWhen
+	if (!condition) {
+		return false
+	}
+	const other = settings?.[condition.setting] ?? schema?.[condition.setting]?.default
+	return (condition.in ?? []).includes(other)
+}
+
+/**
+ * Whether an item of a list setting misses what the server needs: each number a label of at
+ * most TITLE_MAX_LENGTH characters and a column for a calculation that is not a count, each
+ * link a label of at most TITLE_MAX_LENGTH characters and a target.
+ *
+ * @param {object} setting the schema of the setting
+ * @param {unknown} value its value
+ * @return {boolean} whether an item is incomplete
+ */
+export function hasIncompleteItem(setting, value) {
+	if (!Array.isArray(value)) {
+		return false
+	}
+	const badLabel = label => isBlank(label) || trimText(label).length > TITLE_MAX_LENGTH
+	if (setting.type === 'stats') {
+		return value.some(stat => badLabel(stat?.label) || ((stat?.aggregate ?? 'count') !== 'count' && isBlank(stat?.field)))
+	}
+	if (setting.type === 'links') {
+		return value.some(item => badLabel(item?.label) || !isLinkSet(item?.link))
+	}
+	return false
+}
+
+/**
+ * The titles of the settings a widget still needs before the server accepts it.
+ *
+ * @param {object} schema the schema of every setting of the widget type
+ * @param {object} settings the values of the settings
+ * @return {string[]} the titles of the incomplete settings
+ */
+export function missingSettings(schema, settings) {
+	const missing = []
+	for (const [name, setting] of Object.entries(schema ?? {})) {
+		const value = settings?.[name]
+		if ((isRequiredSetting(setting, settings, schema) && isMissingSetting(setting, value)) || hasIncompleteItem(setting, value)) {
+			missing.push(setting.title)
+		}
+	}
+	return missing
 }
 
 /**
