@@ -39,18 +39,20 @@
 			</section>
 		</template>
 
-		<NcAppSidebar v-if="selected"
-			:name="selected.title"
-			:subname="selected.status ? statusLabel(selected.status) : ''"
-			data-cy="features-roadmap-sidebar"
-			@close="selected = null">
-			<p v-if="selected.description" class="features-roadmap__description">
-				{{ selected.description }}
-			</p>
-			<p v-else class="features-roadmap__description">
-				{{ t('tables', 'No description.') }}
-			</p>
-		</NcAppSidebar>
+		<Teleport :to="sidebarTarget ?? 'body'" :disabled="sidebarTarget === null">
+			<NcAppSidebar v-if="selected"
+				:name="selected.title"
+				:subname="selected.status ? statusLabel(selected.status) : ''"
+				data-cy="features-roadmap-sidebar"
+				@close="selected = null">
+				<p v-if="selected.description" class="features-roadmap__description">
+					{{ selected.description }}
+				</p>
+				<p v-else class="features-roadmap__description">
+					{{ t('tables', 'No description.') }}
+				</p>
+			</NcAppSidebar>
+		</Teleport>
 	</div>
 </template>
 
@@ -81,6 +83,7 @@ export default {
 	data() {
 		return {
 			selected: null,
+			sidebarTarget: null,
 		}
 	},
 
@@ -94,6 +97,11 @@ export default {
 		isEmpty() {
 			return this.content.features.length === 0 && this.content.roadmap.length === 0
 		},
+	},
+
+	mounted() {
+		// NcAppSidebar sits beside the app content, so it goes next to it in NcContent
+		this.sidebarTarget = document.querySelector('#content-vue') ? '#content-vue' : null
 	},
 
 	methods: {
