@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\Controller\ApplicationTemplateController;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Service\ApplicationArchiveService;
 use OCA\Tables\Service\ApplicationTemplateService;
 use OCA\Tables\Service\ManifestImportService;
 use OCP\AppFramework\Http;
@@ -24,10 +25,15 @@ use Psr\Log\LoggerInterface;
 class ApplicationTemplateControllerTest extends TestCase {
 	private ApplicationTemplateService&MockObject $templates;
 	private ManifestImportService&MockObject $importService;
+	private ApplicationArchiveService&MockObject $archiveService;
 
 	protected function setUp(): void {
 		$this->templates = $this->createMock(ApplicationTemplateService::class);
 		$this->importService = $this->createMock(ManifestImportService::class);
+		$this->archiveService = $this->createMock(ApplicationArchiveService::class);
+		$this->archiveService->method('importWithFiles')->willReturnCallback(
+			static fn (array $manifest, array $files, string $userId, callable $import): mixed => $import($manifest)
+		);
 	}
 
 	public function testIndexListsTheTemplates(): void {
@@ -60,6 +66,19 @@ class ApplicationTemplateControllerTest extends TestCase {
 		$this->assertSame(['context' => 13], $this->controller()->create('case-management', '  Complaints 2027 ')->getData());
 	}
 
+	public function testCreateHandsTheTemplateFilesToTheImportOfTheRequestingPerson(): void {
+		$manifest = ['formatVersion' => 1, 'tables' => []];
+		$files = ['files/photos/van.png' => 'PNG'];
+		$this->templates->method('manifest')->willReturn($manifest);
+		$this->templates->expects($this->once())->method('files')->with('asset-management')->willReturn($files);
+		$this->archiveService = $this->createMock(ApplicationArchiveService::class);
+		$this->archiveService->expects($this->once())->method('importWithFiles')
+			->with($manifest, $files, 'alice', $this->isType('callable'))
+			->willReturn(['contextId' => 14]);
+
+		$this->assertSame(['contextId' => 14], $this->controller()->create('asset-management')->getData());
+	}
+
 	public function testAnUnknownTemplateIsNotFoundAndImportsNothing(): void {
 		$this->templates->method('manifest')->willThrowException(new NotFoundError('There is no application template nope'));
 		$this->importService->expects($this->never())->method('importNew');
@@ -79,6 +98,7 @@ class ApplicationTemplateControllerTest extends TestCase {
 			'alice',
 			$this->templates,
 			$this->importService,
+			$this->archiveService,
 		);
 	}
 }

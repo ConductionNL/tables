@@ -11,6 +11,7 @@ namespace OCA\Tables\Controller;
 
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Service\ApplicationArchiveService;
 use OCA\Tables\Service\ApplicationTemplateService;
 use OCA\Tables\Service\ManifestImportService;
 use OCP\AppFramework\Http;
@@ -29,6 +30,7 @@ class ApplicationTemplateController extends AOCSController {
 		string $userId,
 		private readonly ApplicationTemplateService $templateService,
 		private readonly ManifestImportService $importService,
+		private readonly ApplicationArchiveService $archiveService,
 	) {
 		parent::__construct($request, $logger, $n, $userId);
 	}
@@ -65,7 +67,12 @@ class ApplicationTemplateController extends AOCSController {
 	public function create(string $slug, ?string $name = null): DataResponse {
 		try {
 			$manifest = ApplicationTemplateService::named($this->templateService->manifest($slug), $name);
-			return new DataResponse($this->importService->importNew($manifest, $this->userId));
+			return new DataResponse($this->archiveService->importWithFiles(
+				$manifest,
+				$this->templateService->files($slug),
+				$this->userId,
+				fn (array $withFiles): array => $this->importService->importNew($withFiles, $this->userId),
+			));
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (BadRequestError $e) {

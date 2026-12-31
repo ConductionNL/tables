@@ -163,7 +163,24 @@ class ApplicationArchiveService {
 	 */
 	public function import(string $path, string $userId, callable $import, ?callable $keptRows = null): mixed {
 		$archive = $this->readArchive($path);
-		$manifest = $archive['manifest'];
+		return $this->importWithFiles($archive['manifest'], $archive['files'], $userId, $import, $keptRows);
+	}
+
+	/**
+	 * Imports a manifest whose file cells hold paths into `$files`, as an application ZIP
+	 * does: the files the inserted rows point at are written into a new folder named after
+	 * the application in the user's home and the cells point at them. An example
+	 * application ships its files this way.
+	 *
+	 * @template T
+	 * @param array<string, mixed> $manifest
+	 * @param array<string, string> $files file contents by path, as a file cell names it
+	 * @param callable(array<string, mixed>): T $import
+	 * @param (callable(array<string, mixed>): list<string>)|null $keptRows the uuids of the rows the import would keep
+	 * @return T
+	 */
+	public function importWithFiles(array $manifest, array $files, string $userId, callable $import, ?callable $keptRows = null): mixed {
+		$archive = ['manifest' => $manifest, 'files' => $files];
 		$used = self::filesOfRows($manifest['rows'] ?? [], self::fileColumns($manifest), $keptRows === null ? [] : $keptRows($manifest));
 		$archive['files'] = array_intersect_key($archive['files'], array_flip($used));
 		if ($archive['files'] === []) {

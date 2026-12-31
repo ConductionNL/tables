@@ -109,6 +109,38 @@ class ApplicationTemplateService {
 	}
 
 	/**
+	 * The files a template ships under `files/`, by the path a file cell of its rows
+	 * names (`files/photos/laptop.png`). Empty for a template without files.
+	 *
+	 * @return array<string, string>
+	 * @throws NotFoundError when no template has that slug
+	 */
+	public function files(string $slug): array {
+		$folder = $this->directory . '/' . $slug;
+		if (!self::isSlug($slug) || !is_file($folder . '/' . ApplicationArchiveLayout::METADATA_PATH)) {
+			throw new NotFoundError('There is no application template ' . $slug);
+		}
+		$root = $folder . '/' . ApplicationArchiveService::FILES_DIRECTORY;
+		if (!is_dir($root)) {
+			return [];
+		}
+		$files = [];
+		$entries = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+		foreach ($entries as $entry) {
+			if (!$entry instanceof \SplFileInfo || !$entry->isFile() || $entry->isLink()) {
+				continue;
+			}
+			$relative = str_replace(DIRECTORY_SEPARATOR, '/', substr($entry->getPathname(), strlen($root)));
+			$contents = file_get_contents($entry->getPathname());
+			if ($contents !== false) {
+				$files[ApplicationArchiveService::FILES_DIRECTORY . $relative] = $contents;
+			}
+		}
+		ksort($files);
+		return $files;
+	}
+
+	/**
 	 * @param array<string, list<mixed>> $rowsByTable
 	 * @return array<string, list<mixed>>
 	 */
