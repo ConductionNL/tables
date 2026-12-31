@@ -17,6 +17,8 @@ const config = createAppConfig({
                    chunk.fileName.includes('tables-main') ||
                    chunk.name === 'reference' ||
                    chunk.fileName.includes('reference') ||
+                   chunk.name === 'settings-admin' ||
+                   chunk.fileName.includes('settings-admin') ||
                    chunk.fileName.includes('SmartPicker');
         }
     },
