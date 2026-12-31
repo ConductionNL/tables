@@ -174,6 +174,44 @@ class PageServiceTest extends TestCase {
 		$this->service->createRoadmapPage(7, 'Roadmap', null, null, null, ['roadmap' => [['title' => 'Maps', 'status' => 'later']]]);
 	}
 
+	public function testUpdateReplacesTheEntriesOfARoadmapPage(): void {
+		$this->pages[3] = $this->page(3, Page::TYPE_ROADMAP, 'roadmap', 'Roadmap');
+		$this->pageMapper->expects($this->once())->method('raiseVersion')->with(3, 4)->willReturn(true);
+		$this->pageMapper->method('findVersion')->willReturn(5);
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+		$updated = [];
+		$this->pageMapper->expects($this->once())->method('update')->willReturnCallback(static function (Page $page) use (&$updated): Page {
+			$updated = array_keys($page->getUpdatedFields());
+			return $page;
+		});
+
+		$page = $this->service->update(7, 3, null, null, null, null, null, 4, ['roadmap' => [['title' => ' Maps ', 'status' => 'inProgress']]]);
+
+		$this->assertSame(['settings'], $updated);
+		$this->assertSame(['features' => [], 'roadmap' => [['title' => 'Maps', 'description' => '', 'status' => 'inProgress']]], $page['settings']);
+		$this->assertSame(5, $page['version']);
+	}
+
+	public static function refusedSettingsUpdates(): array {
+		return [
+			'a grid page has no settings' => [self::GRID_PAGE, 4, ['features' => []]],
+			'without the version it is based on' => [3, null, ['features' => []]],
+			'invalid entries' => [3, 4, ['roadmap' => [['title' => 'Maps', 'status' => 'later']]]],
+		];
+	}
+
+	/**
+	 * @dataProvider refusedSettingsUpdates
+	 */
+	public function testUpdateRefusesSettingsItCannotStoreBeforeAnyWrite(int $pageId, ?int $version, array $settings): void {
+		$this->pages[3] = $this->page(3, Page::TYPE_ROADMAP, 'roadmap', 'Roadmap');
+		$this->pageMapper->expects($this->never())->method('raiseVersion');
+		$this->pageMapper->expects($this->never())->method('update');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->update(7, $pageId, null, null, null, null, null, $version, $settings);
+	}
+
 	public function testCreateKeepsAGivenSlugAndReportsATakenOne(): void {
 		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page): Page {
 			if ($page->getSlug() === 'taken') {

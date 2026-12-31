@@ -145,17 +145,19 @@ class PageService {
 	 * widget's `source` is `{nodeRelId}` of a table or view of this application, or null.
 	 * A slug other than the one of the page is refused.
 	 *
-	 * A save with widgets names the version of the page it was based on, and is refused
-	 * when another save raised it since.
+	 * A save with widgets or settings names the version of the page it was based on, and
+	 * is refused when another save raised it since. Only a roadmap page has settings: its
+	 * lists `features` and `roadmap`, replaced as a whole.
 	 *
 	 * @param list<mixed>|null $widgets
+	 * @param array<array-key, mixed>|null $settings
 	 * @return TablesPage
 	 * @throws BadRequestError
 	 * @throws ConflictError
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version): array {
+	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?array $settings = null): array {
 		$page = $this->getPage($contextId, $pageId);
 		$page->resetUpdatedFields();
 		if ($title !== null) {
@@ -177,6 +179,15 @@ class PageService {
 				throw new BadRequestError('A save of the widgets of a page names the version of the page it is based on.');
 			}
 			$inputs = $this->readWidgets($widgets, $contextId);
+		}
+		if ($settings !== null) {
+			if ($page->getPageType() !== Page::TYPE_ROADMAP) {
+				throw new BadRequestError('Only a roadmap page has settings.');
+			}
+			if ($version === null) {
+				throw new BadRequestError('A save of the settings of a page names the version of the page it is based on.');
+			}
+			$page->setSettings(json_encode(RoadmapSettings::normalize($settings), JSON_THROW_ON_ERROR));
 		}
 
 		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs): ?array {

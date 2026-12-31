@@ -18217,7 +18217,16 @@
                                         "format": "int64",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "The version of the page the widgets were edited from, needed with widgets"
+                                        "description": "The version of the page the widgets or settings were edited from, needed with either"
+                                    },
+                                    "settings": {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "All entries of a roadmap page: the lists `features` and `roadmap`, as for a new roadmap page",
+                                        "additionalProperties": {
+                                            "type": "object"
+                                        }
                                     }
                                 }
                             }
@@ -18288,7 +18297,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
+                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19304,7 +19313,16 @@
                                         "format": "int64",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "The version of the page the widgets were edited from, needed with widgets"
+                                        "description": "The version of the page the widgets or settings were edited from, needed with either"
+                                    },
+                                    "settings": {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "All entries of a roadmap page: the lists `features` and `roadmap`, as for a new roadmap page",
+                                        "additionalProperties": {
+                                            "type": "object"
+                                        }
                                     }
                                 }
                             }
@@ -19375,7 +19393,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
+                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a slug other than the one of the page, a widget id that is not on the page, or too many widgets",
                         "content": {
                             "application/json": {
                                 "schema": {

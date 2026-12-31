@@ -10069,10 +10069,17 @@ export interface operations {
                     readonly widgets?: readonly components["schemas"]["WidgetInput"][] | null;
                     /**
                      * Format: int64
-                     * @description The version of the page the widgets were edited from, needed with widgets
+                     * @description The version of the page the widgets or settings were edited from, needed with either
                      * @default null
                      */
                     readonly version?: number | null;
+                    /**
+                     * @description All entries of a roadmap page: the lists `features` and `roadmap`, as for a new roadmap page
+                     * @default null
+                     */
+                    readonly settings?: {
+                        readonly [key: string]: Record<string, never>;
+                    } | null;
                 };
             };
         };
@@ -10091,7 +10098,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
+            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -10541,10 +10548,17 @@ export interface operations {
                     readonly widgets?: readonly components["schemas"]["WidgetInput"][] | null;
                     /**
                      * Format: int64
-                     * @description The version of the page the widgets were edited from, needed with widgets
+                     * @description The version of the page the widgets or settings were edited from, needed with either
                      * @default null
                      */
                     readonly version?: number | null;
+                    /**
+                     * @description All entries of a roadmap page: the lists `features` and `roadmap`, as for a new roadmap page
+                     * @default null
+                     */
+                    readonly settings?: {
+                        readonly [key: string]: Record<string, never>;
+                    } | null;
                 };
             };
         };
@@ -10563,7 +10577,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
+            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
