@@ -299,6 +299,16 @@ class ManifestServiceTest extends TestCase {
 		$this->assertEquals((object)[], $columns['raw']['settings']);
 	}
 
+	public function testUniqueIsLeftOutWhenItIsOff(): void {
+		$this->columns[100][] = self::column(1007, 100, 'Code', 'code', Column::TYPE_TEXT, 'line', ['textUnique' => false]);
+		$this->columns[100][] = self::column(1008, 100, 'Key', 'key', Column::TYPE_TEXT, 'line', ['textUnique' => true]);
+
+		$columns = array_column($this->service->export(1, self::OWNER)['tables'][0]['columns'], null, 'technicalName');
+
+		$this->assertEquals((object)[], $columns['code']['settings']);
+		$this->assertEquals((object)['textUnique' => true], $columns['key']['settings']);
+	}
+
 	public function testATableOwnedBySomeoneElseIsADependency(): void {
 		$manifest = $this->service->export(1, self::OWNER);
 
