@@ -76,6 +76,14 @@
 						:page="activePage"
 						@open-row="openCreatedRow" />
 				</div>
+				<ListPage v-else-if="activePage && isListPage(activePage)"
+					:key="activePage.id"
+					:context="activeContext"
+					:page="activePage"
+					:can-edit="canManage"
+					@edit-details="openPageForm"
+					@delete="deletePage"
+					@saved="page => activePage = page" />
 				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
@@ -122,8 +130,9 @@ import GridPage from '../modules/grid/GridPage.vue'
 import SettingsPage from '../modules/settings/SettingsPage.vue'
 import FormPage from '../modules/form/FormPage.vue'
 import FormShareLink from '../modules/form/FormShareLink.vue'
+import ListPage from '../modules/grid/ListPage.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { PAGE_TYPE_FORM, PAGE_TYPE_SETTINGS, contextPages, detailPageForTable, detailRowTarget, isDetailPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
+import { PAGE_TYPE_FORM, PAGE_TYPE_SETTINGS, contextPages, detailPageForTable, detailRowTarget, isDetailPage, isListPage, isStartPage, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
 import { useDataStore } from '../store/data.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
@@ -141,6 +150,7 @@ export default {
 		GridPage,
 		FormPage,
 		FormShareLink,
+		ListPage,
 		SettingsPage,
 		ContextPageForm,
 	},
@@ -300,6 +310,7 @@ export default {
 
 	methods: {
 		pageTabId,
+		isListPage,
 		pageTitle,
 		// The editor opened from the more menu, whose item is gone by now, so focus returns to the menu
 		closeSidebarEditor() {

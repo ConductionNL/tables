@@ -1719,8 +1719,9 @@ final class ContextServiceTest extends TestCase {
 				['type' => 'radar', 'title' => 'Unknown type', 'gridX' => 0, 'gridY' => 12, 'gridWidth' => 12, 'gridHeight' => 5],
 			]],
 			['page_type' => Page::TYPE_GRID, 'slug' => 'overview', 'title' => '   '],
-			['page_type' => 'list'],
+			['page_type' => 'kanban'],
 			['page_type' => Page::TYPE_GRID, 'slug' => 'reports', 'title' => 'Reports', 'widgets' => array_fill(0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE + 50, $text(null))],
+			['page_type' => Page::TYPE_LIST, 'slug' => 'cases', 'title' => 'Cases', 'targetType' => 'view', 'targetUuid' => 'elsewhere'],
 		]);
 
 		$this->assertSame([[301, null], [302, null]], $raised);
@@ -1736,8 +1737,9 @@ final class ContextServiceTest extends TestCase {
 			'Dropping an imported widget style: The widget background must be one of the theme colours primary, success, warning, error, background-dark.',
 			'Skipping page 1 of an imported scheme: an application has one start page',
 			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "radar", expected one of: header, text, data, objecttable, cardgrid, map, relatedrows, tables, banner, label, divider, row, tabs, container, image, video, stages, stat, delta, gauge, statsblock, chart, stackedbar, pagefilter, link, links, quicklinks, tile, menu',
-			'Skipping page 4 of an imported scheme: its type is not startpage, grid or detail',
+			'Skipping page 4 of an imported scheme: its type is not startpage, grid, detail or list',
 			'Skipping page 5 of an imported scheme: 50 widgets past the limit of 100 widgets of a page',
+			'Skipping page 6 of an imported scheme: the table or view of a list page is not in the application',
 		], $warnings);
 	}
 

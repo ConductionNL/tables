@@ -79,7 +79,8 @@ import CustomView from '../../main/sections/View.vue'
 import { useTablesStore } from '../../../store/store.js'
 import { useDataStore } from '../../../store/data.js'
 import exportTableMixin from '../../../shared/components/ncTable/mixins/exportTableMixin.js'
-import { presetViewSetting } from '../../../shared/utils/viewSetting.js'
+import { Filters } from '../../../shared/components/ncTable/mixins/filter.js'
+import { presetViewSetting, withQuickFilters } from '../../../shared/utils/viewSetting.js'
 import { DEFAULT_PAGE_SIZE, rowsListingParams } from '../../../shared/api/rowsListing.js'
 import { rowChangesOf } from './rowChanges.js'
 
@@ -130,6 +131,23 @@ export default {
 		},
 		// The settings of the widget; titleField names the column that names a card
 		settings: {
+			type: Object,
+			default: () => ({}),
+		},
+		// Sort rules of a list page, as [{columnId, mode}], used in place of the sort of the
+		// table or view; empty keeps that sort
+		sort: {
+			type: Array,
+			default: () => [],
+		},
+		// Column ids a list page shows; the other columns are hidden. Empty shows them all
+		shownColumns: {
+			type: Array,
+			default: () => [],
+		},
+		// Text typed in the quick filters of a list page, by column id; a row is shown when
+		// its cell in each of those columns contains the text
+		quickFilterValues: {
 			type: Object,
 			default: () => ({}),
 		},
@@ -237,6 +255,9 @@ export default {
 			this.total = 0
 			this.load()
 		},
+		columns() {
+			this.hideUnlistedColumns()
+		},
 		// A view saved from inside the widget, for example with a new filter, shows its new rows
 		viewQueryKey(key) {
 			if (key !== null && this.loadedViewQueryKey !== null && key !== this.loadedViewQueryKey) {
@@ -249,9 +270,15 @@ export default {
 		element() {
 			this.seedViewSetting()
 		},
+		quickFilterValues: {
+			handler() {
+				this.applyQuickFilters()
+			},
+			deep: true,
+		},
 		'element.sort'(sort, previous) {
 			// A table that failed to load has no element; what the viewer did stays until it loads again
-			if (!this.element || this.seededFor !== this.targetKey || JSON.stringify(sort ?? []) === JSON.stringify(previous ?? [])) {
+			if (!this.element || this.seededFor !== this.targetKey || this.sort.length > 0 || JSON.stringify(sort ?? []) === JSON.stringify(previous ?? [])) {
 				return
 			}
 			const { presetSorting, ...viewSetting } = this.viewSetting
@@ -395,7 +422,29 @@ export default {
 				return
 			}
 			this.seededFor = this.targetKey
-			this.viewSetting = presetViewSetting(this.element)
+			this.viewSetting = this.sort.length > 0 ? { presetSorting: [...this.sort] } : presetViewSetting(this.element)
+			this.hideUnlistedColumns()
+			this.applyQuickFilters()
+		},
+		/**
+		 * Filters the rows by the text typed in the quick filters of a list page.
+		 */
+		applyQuickFilters() {
+			const typed = Object.keys(this.quickFilterValues).length > 0
+			if (!typed && !(this.viewSetting.filter ?? []).some(filter => filter.quick)) {
+				return
+			}
+			this.viewSetting = withQuickFilters(this.viewSetting, this.quickFilterValues, Filters.Contains)
+		},
+		/**
+		 * Hides the columns a list page does not show, once the columns are loaded.
+		 */
+		hideUnlistedColumns() {
+			if (this.shownColumns.length === 0 || this.columns.length === 0) {
+				return
+			}
+			const hiddenColumns = this.columns.map(column => column.id).filter(id => !this.shownColumns.includes(id))
+			this.viewSetting = { ...this.viewSetting, hiddenColumns }
 		},
 		/**
 		 * Asks the app to open the create column dialog for the shown table or view.

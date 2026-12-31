@@ -79,6 +79,7 @@ class ColumnService extends SuperService {
 		private readonly FormatValueValidator $formatValueValidator,
 		private readonly RowCellRelationMapper $rowCellRelationMapper,
 		private readonly FailingValuesCounter $failingValuesCounter,
+		private readonly PageListService $pageListService,
 		private readonly JsonSchemaCheck $jsonSchemaCheck = new JsonSchemaCheck(),
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
@@ -962,6 +963,7 @@ class ColumnService extends SuperService {
 				}
 				$this->deleteColumnFromPageSidebars($item->getId());
 				$this->pageMapper->removeColumnFromForms($id);
+				$this->pageListService->removeColumn($id);
 			}, $this->db);
 		} catch (InternalError $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);

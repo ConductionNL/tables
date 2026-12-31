@@ -207,6 +207,22 @@ class PageMapper extends QBMapper {
 		}
 	}
 
+	/**
+	 * List pages that have list settings of their own.
+	 *
+	 * @return list<Page>
+	 * @throws Exception
+	 */
+	public function findListPagesWithSettings(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('page_type', $qb->createNamedParameter(Page::TYPE_LIST)))
+			->andWhere($qb->expr()->isNotNull('list_settings'));
+
+		return $this->findEntities($qb);
+	}
+
 	public function deleteByPageId(int $pageId): int {
 		$qb = $this->db->getQueryBuilder();
 

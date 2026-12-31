@@ -996,6 +996,7 @@
                     "nodeRelId",
                     "sidebar",
                     "form",
+                    "listSettings",
                     "widgets"
                 ],
                 "properties": {
@@ -1048,6 +1049,14 @@
                             }
                         ]
                     },
+                    "listSettings": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PageList"
+                            }
+                        ]
+                    },
                     "widgets": {
                         "type": "array",
                         "items": {
@@ -1060,6 +1069,60 @@
                         "items": {
                             "type": "string"
                         }
+                    }
+                }
+            },
+            "PageList": {
+                "type": "object",
+                "required": [
+                    "columns",
+                    "sort",
+                    "quickFilters",
+                    "opensDetail"
+                ],
+                "properties": {
+                    "columns": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    "sort": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PageListSort"
+                        }
+                    },
+                    "quickFilters": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    "opensDetail": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "PageListSort": {
+                "type": "object",
+                "required": [
+                    "columnId",
+                    "mode"
+                ],
+                "properties": {
+                    "columnId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": [
+                            "ASC",
+                            "DESC"
+                        ]
                     }
                 }
             },
@@ -18083,7 +18146,7 @@
             "get": {
                 "operationId": "context-index",
                 "summary": "[api v2] Get all contexts available to the requesting person",
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications (context-index-application).\nReturn an empty array if no contexts were found",
+                "description": "Return an empty array if no contexts were found",
                 "tags": [
                     "context"
                 ],
@@ -18207,8 +18270,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             },
             "post": {
                 "operationId": "context-create",
@@ -18473,9 +18535,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications (context-create-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications": {
@@ -19046,9 +19106,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId} (context-show-application)."
+                }
             },
             "put": {
                 "operationId": "context-update",
@@ -19363,9 +19421,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId} (context-update-application)."
+                }
             },
             "delete": {
                 "operationId": "context-destroy",
@@ -19576,9 +19632,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId} (context-destroy-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}": {
@@ -20495,16 +20549,14 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/export (context-export-scheme-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/manifest": {
             "get": {
                 "operationId": "manifest-export",
                 "summary": "[api v2] Export an application as a manifest",
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/manifest (manifest-export-application).\nThe manifest names tables and pages by slug and columns and views by technical name, carries its format version and validates against the manifest JSON Schema. It holds only the tables and views the requesting person may read. The rows of the tables named in `rows` go along under `rows`, keyed by row uuid, with relation cells naming their target row by uuid; only rows the requesting person may read.",
+                "description": "The manifest names tables and pages by slug and columns and views by technical name, carries its format version and validates against the manifest JSON Schema. It holds only the tables and views the requesting person may read. The rows of the tables named in `rows` go along under `rows`, keyed by row uuid, with relation cells naming their target row by uuid; only rows the requesting person may read.",
                 "tags": [
                     "manifest"
                 ],
@@ -20764,8 +20816,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/manifest": {
@@ -21039,7 +21090,7 @@
             "get": {
                 "operationId": "manifest-export-archive",
                 "summary": "[api v2] Export an application as a ZIP file with its rows",
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/archive (manifest-export-archive-application).\nThe ZIP holds `manifest.json`, the manifest without rows, and one `rows/<table slug>.json` per exported table with the rows the requesting person may read, each with its uuid and its cells; relation cells name their target row by uuid.",
+                "description": "The ZIP holds `manifest.json`, the manifest without rows, and one `rows/<table slug>.json` per exported table with the rows the requesting person may read, each with its uuid and its cells; relation cells name their target row by uuid.",
                 "tags": [
                     "manifest"
                 ],
@@ -21265,8 +21316,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/archive": {
@@ -21506,7 +21556,7 @@
             "post": {
                 "operationId": "manifest-import-archive",
                 "summary": "[api v2] Import an application ZIP into an application",
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/archive/import (manifest-import-archive-application).\nReads the uploaded ZIP (form field `archive`) as written by the ZIP export, within the size limits the admin configured, and imports it like a manifest with rows. Its files go into a new folder named after the application in the requesting person's home, and file cells point at them; a failed import removes that folder.",
+                "description": "Reads the uploaded ZIP (form field `archive`) as written by the ZIP export, within the size limits the admin configured, and imports it like a manifest with rows. Its files go into a new folder named after the application in the requesting person's home, and file cells point at them; a failed import removes that folder.",
                 "tags": [
                     "manifest"
                 ],
@@ -21771,8 +21821,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/archive/import": {
@@ -22760,7 +22809,7 @@
             "post": {
                 "operationId": "manifest-preview",
                 "summary": "[api v2] Preview importing a manifest into an application",
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/manifest/preview (manifest-preview-application).\nA dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.",
+                "description": "A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.",
                 "tags": [
                     "manifest"
                 ],
@@ -23039,8 +23088,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/manifest/preview": {
@@ -23333,7 +23381,7 @@
             "post": {
                 "operationId": "manifest-import",
                 "summary": "[api v2] Import a manifest into an application",
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/manifest/import (manifest-import-application).\nCreates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them. A manifest the preview refuses an item of is not applied.",
+                "description": "Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them. A manifest the preview refuses an item of is not applied.",
                 "tags": [
                     "manifest"
                 ],
@@ -23612,8 +23660,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/manifest/import": {
@@ -23906,7 +23953,7 @@
             "post": {
                 "operationId": "app_template-save",
                 "summary": "[api v2] Save an application as a template",
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/templates (app_template-save-application).\nThe template is the manifest of the application as it is now, owned by the user who saves it. Rows are left out unless their tables are named.",
+                "description": "The template is the manifest of the application as it is now, owned by the user who saves it. Rows are left out unless their tables are named.",
                 "tags": [
                     "app_template"
                 ],
@@ -24178,8 +24225,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/templates": {
@@ -25730,7 +25776,7 @@
             "get": {
                 "operationId": "app_package-generate",
                 "summary": "[api v2] Generate an installable Nextcloud app from an application",
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/app-package (app_package-generate-application).\nThe ZIP holds one app directory with its own id, name and version and the application's manifest, and supports the same Nextcloud versions as Tables.",
+                "description": "The ZIP holds one app directory with its own id, name and version and the application's manifest, and supports the same Nextcloud versions as Tables.",
                 "tags": [
                     "app_package"
                 ],
@@ -25965,8 +26011,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/app-package": {
@@ -26431,7 +26476,7 @@
             "post": {
                 "operationId": "context-preview-scheme-changes",
                 "summary": "[api v2] Preview the changes that would be applied to a context scheme",
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/preview-changes (context-preview-scheme-changes-application).\nWhen the scheme carries a `menu` with items, the changes hold `menu` with the current menu under `from`, the items an import would save under `to` and the items it would skip, with the reason, under `skipped`. `withCurrentNodes` holds `to` and `skipped` for an import that keeps the current tables and views of the context.",
+                "description": "When the scheme carries a `menu` with items, the changes hold `menu` with the current menu under `from`, the items an import would save under `to` and the items it would skip, with the reason, under `skipped`. `withCurrentNodes` holds `to` and `skipped` for an import that keeps the current tables and views of the context.",
                 "tags": [
                     "context"
                 ],
@@ -26698,8 +26743,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/preview-changes": {
@@ -27349,9 +27393,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/import (context-import-scheme-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/import": {
@@ -28006,9 +28048,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/transfer (context-transfer-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/transfer": {
@@ -28581,9 +28621,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context-update-content-order-application)."
+                }
             },
             "get": {
                 "operationId": "context_page-show",
@@ -28766,14 +28804,12 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context_page-show-application)."
+                }
             },
             "patch": {
                 "operationId": "context_page-update",
                 "summary": "[api v2] Change a page or its widgets",
-                "description": "Deprecated: use PATCH /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context_page-update-application).\nFields left out keep their value; an empty icon or description removes it. A given `widgets` list replaces the widgets of the page, a grid page or the start page: listed widgets with an `id` are updated, others are added, and widgets not listed are deleted.\nA widget has a `type`, `gridX`, `gridY`, `gridWidth` and `gridHeight` on a grid of 12 columns, `settings` following the schema of its type, and optionally an `id`, `title`, `icon` and `description`. A data widget's `source` is `{nodeRelId}` of a table or view of this application, or null.\nA widget in a tab of a tabs widget names that tabs widget by `parentIndex`, its position in `widgets`, or by `parentId`, the `id` of a widget listed in the same request, so a page read from the API can be sent back as it is. `parentTab` is the `key` of the tab in the tabs widget's `tabs` setting. A widget in a tab is placed on the tab's own grid of 12 columns, with rows counted from the top of the tab. Tabs go one level deep: a tabs widget sits on the page itself and holds no tabs widget.\nThe response lists the widgets of the page and of all its tabs in one list, ordered by row, so a widget can come before its tabs widget.",
+                "description": "Fields left out keep their value; an empty icon or description removes it. A given `widgets` list replaces the widgets of the page, a grid page or the start page: listed widgets with an `id` are updated, others are added, and widgets not listed are deleted.\nA widget has a `type`, `gridX`, `gridY`, `gridWidth` and `gridHeight` on a grid of 12 columns, `settings` following the schema of its type, and optionally an `id`, `title`, `icon` and `description`. A data widget's `source` is `{nodeRelId}` of a table or view of this application, or null.\nA widget in a tab of a tabs widget names that tabs widget by `parentIndex`, its position in `widgets`, or by `parentId`, the `id` of a widget listed in the same request, so a page read from the API can be sent back as it is. `parentTab` is the `key` of the tab in the tabs widget's `tabs` setting. A widget in a tab is placed on the tab's own grid of 12 columns, with rows counted from the top of the tab. Tabs go one level deep: a tabs widget sits on the page itself and holds no tabs widget.\nThe response lists the widgets of the page and of all its tabs in one list, ordered by row, so a widget can come before its tabs widget.",
                 "tags": [
                     "context_page"
                 ],
@@ -28837,7 +28873,7 @@
                                         "format": "int64",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "Node relation ID of the table in this application a detail page shows rows of, or a form page creates rows in; only for detail and form pages"
+                                        "description": "Node relation ID of the table in this application a detail page shows rows of or a form page creates rows in, or of the table or view a list page lists; only for detail, form and list pages. A list page bound again loses its list settings"
                                     },
                                     "form": {
                                         "nullable": true,
@@ -29135,13 +29171,12 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             },
             "delete": {
                 "operationId": "context_page-destroy",
                 "summary": "[api v2] Delete a page with its widgets",
-                "description": "Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context_page-destroy-application).\nThe start page of an application cannot be deleted.",
+                "description": "The start page of an application cannot be deleted.",
                 "tags": [
                     "context_page"
                 ],
@@ -29396,8 +29431,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}": {
@@ -29943,7 +29977,7 @@
                                         "format": "int64",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "Node relation ID of the table in this application a detail page shows rows of, or a form page creates rows in; only for detail and form pages"
+                                        "description": "Node relation ID of the table in this application a detail page shows rows of or a form page creates rows in, or of the table or view a list page lists; only for detail, form and list pages. A list page bound again loses its list settings"
                                     },
                                     "form": {
                                         "nullable": true,
@@ -31601,14 +31635,12 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/preferences (application_preferences-show-application)."
+                }
             },
             "put": {
                 "operationId": "application_preferences-update",
                 "summary": "[api v2] Replace the own preferences in an application",
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/preferences (application_preferences-update-application).\nAn empty object removes them. Other users never see them and export leaves them out.",
+                "description": "An empty object removes them. Other users never see them and export leaves them out.",
                 "tags": [
                     "application_preferences"
                 ],
@@ -31835,8 +31867,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/preferences": {
@@ -32456,9 +32487,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/settings (application_settings-show-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/settings": {
@@ -32678,7 +32707,7 @@
             "put": {
                 "operationId": "application_settings-update-schema",
                 "summary": "[api v2] Declare the settings schema of an application",
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/settings/schema (application_settings-update-schema-application).\nThe schema is an object schema: `{type: \"object\", properties: {<name>: {type, enum?}}, required?}`, with types string, integer, number, boolean, array and object.",
+                "description": "The schema is an object schema: `{type: \"object\", properties: {<name>: {type, enum?}}, required?}`, with types string, integer, number, boolean, array and object.",
                 "tags": [
                     "application_settings"
                 ],
@@ -32945,8 +32974,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/settings/schema": {
@@ -33227,7 +33255,7 @@
             "put": {
                 "operationId": "application_settings-update-values",
                 "summary": "[api v2] Change the settings of an application",
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/settings/values (application_settings-update-values-application).\nThe values replace the stored ones and must match the declared schema.",
+                "description": "The values replace the stored ones and must match the declared schema.",
                 "tags": [
                     "application_settings"
                 ],
@@ -33494,8 +33522,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/settings/values": {
@@ -34476,14 +34503,12 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/filter (context_page-show-filter-application)."
+                }
             },
             "put": {
                 "operationId": "context_page-update-filter",
                 "summary": "[api v2] Keep the page filter the user picked on a page",
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/filter (context_page-update-filter-application).\nKept for this user only, never in the page. An empty list forgets it.",
+                "description": "Kept for this user only, never in the page. An empty list forgets it.",
                 "tags": [
                     "context_page"
                 ],
@@ -34755,8 +34780,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/filter": {
@@ -35422,9 +35446,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{slug} (context_page-show-by-slug-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{slug}": {
@@ -35616,7 +35638,7 @@
             "put": {
                 "operationId": "context_page-groups",
                 "summary": "[api v2] Limit a page of an application to groups",
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/groups (context_page-groups-application).\nA member in none of the groups does not get the page; opening it answers 404. The groups never grant access to the data on the page. Managers always see every page.",
+                "description": "A member in none of the groups does not get the page; opening it answers 404. The groups never grant access to the data on the page. Managers always see every page.",
                 "tags": [
                     "context_page"
                 ],
@@ -35892,8 +35914,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/groups": {
@@ -36183,7 +36204,7 @@
             "put": {
                 "operationId": "context_page-widget-groups",
                 "summary": "[api v2] Limit a widget of a page to groups",
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/widgets/{widgetId}/groups (context_page-widget-groups-application).\nA member in none of the groups does not get the widget, nor the widgets inside it. The groups never grant access to the data the widget shows.",
+                "description": "A member in none of the groups does not get the widget, nor the widgets inside it. The groups never grant access to the data the widget shows.",
                 "tags": [
                     "context_page"
                 ],
@@ -36469,8 +36490,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/widgets/{widgetId}/groups": {
@@ -37059,9 +37079,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages (context_page-create-grid-page-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages": {
@@ -37364,7 +37382,7 @@
             "post": {
                 "operationId": "context_page-create-detail-page",
                 "summary": "[api v2] Add a detail page to an application",
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/detail-pages (context_page-create-detail-page-application).\nA detail page shows one row of a table of the application. An application has at most one detail page per table.",
+                "description": "A detail page shows one row of a table of the application. An application has at most one detail page per table.",
                 "tags": [
                     "context_page"
                 ],
@@ -37652,8 +37670,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/detail-pages": {
@@ -37955,7 +37972,7 @@
             "post": {
                 "operationId": "context_page-create-form-page",
                 "summary": "[api v2] Add a form page to an application",
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/form-pages (context_page-create-form-page-application).\nA form page creates one row of a table of the application. `form` lists the columns of that table it asks for, grouped into `steps` in the order they are shown, and `afterSubmit`: `confirm` to show `confirmation`, or `open` to open the new row. The row is created through the row routes of the table, which check the right to create rows there.",
+                "description": "A form page creates one row of a table of the application. `form` lists the columns of that table it asks for, grouped into `steps` in the order they are shown, and `afterSubmit`: `confirm` to show `confirmation`, or `open` to open the new row. The row is created through the row routes of the table, which check the right to create rows there.",
                 "tags": [
                     "context_page"
                 ],
@@ -38248,8 +38265,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/form-pages": {
@@ -38552,11 +38568,601 @@
                 }
             }
         },
+        "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/list-pages": {
+            "post": {
+                "operationId": "context_page-create-list-page",
+                "summary": "[api v2] Add a list page to an application",
+                "description": "A list page lists the rows of one table or view of the application, with list settings of its own, so one view can look different on two pages.",
+                "tags": [
+                    "context_page"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "title",
+                                    "nodeRelId"
+                                ],
+                                "properties": {
+                                    "title": {
+                                        "type": "string",
+                                        "description": "Title of the page"
+                                    },
+                                    "nodeRelId": {
+                                        "type": "integer",
+                                        "format": "int64",
+                                        "description": "Node relation ID of the table or view in this application whose rows the page lists"
+                                    },
+                                    "slug": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names"
+                                    },
+                                    "icon": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Name of the icon shown with the title"
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Description of the page"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "contextId",
+                        "in": "path",
+                        "description": "ID of the application",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Page created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Page"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid title, icon or description, an invalid or taken slug, or a node that is not a table or view of the application",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "No permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/list-pages": {
+            "post": {
+                "operationId": "context_page-create-list-page-application",
+                "summary": "[api v2] Add a list page to an application",
+                "description": "A list page lists the rows of one table or view of the application, with list settings of its own, so one view can look different on two pages.",
+                "tags": [
+                    "context_page"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "title",
+                                    "nodeRelId"
+                                ],
+                                "properties": {
+                                    "title": {
+                                        "type": "string",
+                                        "description": "Title of the page"
+                                    },
+                                    "nodeRelId": {
+                                        "type": "integer",
+                                        "format": "int64",
+                                        "description": "Node relation ID of the table or view in this application whose rows the page lists"
+                                    },
+                                    "slug": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names"
+                                    },
+                                    "icon": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Name of the icon shown with the title"
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Description of the page"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "contextId",
+                        "in": "path",
+                        "description": "ID of the application",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Page created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Page"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid title, icon or description, an invalid or taken slug, or a node that is not a table or view of the application",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "No permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/sidebar": {
             "put": {
                 "operationId": "context_page-update-sidebar",
                 "summary": "[api v2] Set the sidebar tabs of a detail page",
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/sidebar (context_page-update-sidebar-application).\nTabs that are not listed follow in the default order. An empty list restores the default sidebar.",
+                "description": "Tabs that are not listed follow in the default order. An empty list restores the default sidebar.",
                 "tags": [
                     "context_page"
                 ],
@@ -38852,8 +39458,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/sidebar": {
@@ -39159,6 +39764,574 @@
                 }
             }
         },
+        "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/list": {
+            "put": {
+                "operationId": "context_page-update-list-settings",
+                "summary": "[api v2] Set the list settings of a list page",
+                "description": "The settings choose the columns the list shows, up to three sort rules, the columns offered as quick filters and whether a row opens its detail page. Every column must be one the page's table or view shows. Null or an empty object returns the page to the list of its table or view.",
+                "tags": [
+                    "context_page"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "listSettings": {
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "The list settings, or null for the list of the table or view",
+                                        "allOf": [
+                                            {
+                                                "$ref": "#/components/schemas/PageList"
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "contextId",
+                        "in": "path",
+                        "description": "ID of the application",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "pageId",
+                        "in": "path",
+                        "description": "ID of the list page",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List settings saved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Page"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Not a list page, or invalid settings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "No permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/list": {
+            "put": {
+                "operationId": "context_page-update-list-settings-application",
+                "summary": "[api v2] Set the list settings of a list page",
+                "description": "The settings choose the columns the list shows, up to three sort rules, the columns offered as quick filters and whether a row opens its detail page. Every column must be one the page's table or view shows. Null or an empty object returns the page to the list of its table or view.",
+                "tags": [
+                    "context_page"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "listSettings": {
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "The list settings, or null for the list of the table or view",
+                                        "allOf": [
+                                            {
+                                                "$ref": "#/components/schemas/PageList"
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "contextId",
+                        "in": "path",
+                        "description": "ID of the application",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "pageId",
+                        "in": "path",
+                        "description": "ID of the list page",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List settings saved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Page"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Not a list page, or invalid settings",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "No permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/ocs/v2.php/apps/tables/api/2/widget-types": {
             "get": {
                 "operationId": "context_page-widget-types",
@@ -39256,7 +40429,7 @@
             "get": {
                 "operationId": "context_page-widget-sources",
                 "summary": "[api v2] List the tables and views a widget of the application may show",
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/widget-sources (context_page-widget-sources-application).\nOnly the tables and views of the application the requesting person may read.",
+                "description": "Only the tables and views of the application the requesting person may read.",
                 "tags": [
                     "context_page"
                 ],
@@ -39492,8 +40665,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/widget-sources": {
@@ -39983,9 +41155,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/widget-sources/{nodeRelId}/columns (context_page-widget-source-columns-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/widget-sources/{nodeRelId}/columns": {
@@ -40523,9 +41693,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/share (form_page_share-create-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/share": {
@@ -41063,9 +42231,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/shares (form_page_share-index-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/shares": {
@@ -41545,9 +42711,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true,
-                "description": "Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/shares/{shareId} (form_page_share-destroy-application)."
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/shares/{shareId}": {
@@ -41995,7 +43159,7 @@
             "get": {
                 "operationId": "menu-index",
                 "summary": "[api v2] Get the menu of an application",
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu (menu-index-application).\nA flat list in display order; the items of a group carry its id as `parentId`. Readers who cannot manage the application do not get empty groups, nor items whose table or view the application does not let them read. The `ETag` is the version of the order, which a save of the order sends back as `If-Match`.",
+                "description": "A flat list in display order; the items of a group carry its id as `parentId`. Readers who cannot manage the application do not get empty groups, nor items whose table or view the application does not let them read. The `ETag` is the version of the order, which a save of the order sends back as `If-Match`.",
                 "tags": [
                     "menu"
                 ],
@@ -42174,13 +43338,12 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             },
             "post": {
                 "operationId": "menu-create",
                 "summary": "[api v2] Add an item to the end of the menu of an application",
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu (menu-create-application).\nThe `target` is `{pageId}` of a page or `{nodeRelId}` of a table or view of the application, or `{url}` of an http or https link. Without a target the item is a group, which needs a title. Without a title an item shows the title of what it opens.",
+                "description": "The `target` is `{pageId}` of a page or `{nodeRelId}` of a table or view of the application, or `{url}` of an http or https link. Without a target the item is a group, which needs a title. Without a title an item shows the title of what it opens.",
                 "tags": [
                     "menu"
                 ],
@@ -42465,8 +43628,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu": {
@@ -42949,7 +44111,7 @@
             "put": {
                 "operationId": "menu-order",
                 "summary": "[api v2] Save the order and grouping of the menu of an application",
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/order (menu-order-application).\n`items` lists every item of the menu exactly once, in display order, as `{id, parentId}`; `parentId` is a group at the top level listed earlier, or null. The `If-Match` header holds the `ETag` of the menu the list was built from. Either all of it is saved or nothing; the `ETag` of the answer is the new version.",
+                "description": "`items` lists every item of the menu exactly once, in display order, as `{id, parentId}`; `parentId` is a group at the top level listed earlier, or null. The `If-Match` header holds the `ETag` of the menu the list was built from. Either all of it is saved or nothing; the `ETag` of the answer is the new version.",
                 "tags": [
                     "menu"
                 ],
@@ -43287,8 +44449,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/order": {
@@ -43640,7 +44801,7 @@
             "patch": {
                 "operationId": "menu-update",
                 "summary": "[api v2] Change an item of a menu",
-                "description": "Deprecated: use PATCH /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId} (menu-update-application).\nFields left out keep their value; an empty title, icon or description removes it. A target replaces the previous one, except on the only item that opens the start page. Position and group change only through the order.",
+                "description": "Fields left out keep their value; an empty title, icon or description removes it. A target replaces the previous one, except on the only item that opens the start page. Position and group change only through the order.",
                 "tags": [
                     "menu"
                 ],
@@ -43935,13 +45096,12 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             },
             "delete": {
                 "operationId": "menu-destroy",
                 "summary": "[api v2] Delete an item of a menu",
-                "description": "Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId} (menu-destroy-application).\nThe items of a deleted group move to the top level. The only item that opens the start page cannot be deleted; it can be moved and renamed.",
+                "description": "The items of a deleted group move to the top level. The only item that opens the start page cannot be deleted; it can be moved and renamed.",
                 "tags": [
                     "menu"
                 ],
@@ -44196,8 +45356,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId}": {
@@ -44766,7 +45925,7 @@
             "put": {
                 "operationId": "menu-groups",
                 "summary": "[api v2] Limit an item of a menu to groups",
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId}/groups (menu-groups-application).\nWho is in none of the groups does not see the item, nor the items of a group item. The groups never grant access to what the item opens; table and view permissions still apply. Managers of the application always see every item with its groups.",
+                "description": "Who is in none of the groups does not see the item, nor the items of a group item. The groups never grant access to what the item opens; table and view permissions still apply. Managers of the application always see every item with its groups.",
                 "tags": [
                     "menu"
                 ],
@@ -45042,8 +46201,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId}/groups": {
@@ -50096,7 +51254,7 @@
             "get": {
                 "operationId": "rowocs-index-context-rows",
                 "summary": "[api v2] List the rows of a table or view of a context, both addressed by slug",
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug} (rowocs-index-context-rows-application).\nThe user needs read access to the table or view, directly or through a context.",
+                "description": "The user needs read access to the table or view, directly or through a context.",
                 "tags": [
                     "rowocs"
                 ],
@@ -50346,13 +51504,12 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             },
             "post": {
                 "operationId": "rowocs-create-context-row",
                 "summary": "[api v2] Create a row in a table or view of a context, both addressed by slug",
-                "description": "Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug} (rowocs-create-context-row-application).\nThe user needs create access to the table or view, directly or through a context.",
+                "description": "The user needs create access to the table or view, directly or through a context.",
                 "tags": [
                     "rowocs"
                 ],
@@ -50648,8 +51805,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}": {
@@ -51214,7 +52370,7 @@
             "get": {
                 "operationId": "rowocs-show-context-row",
                 "summary": "[api v2] Get a row of a table or view of a context, both addressed by slug",
-                "description": "Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId} (rowocs-show-context-row-application).\nThe user needs read access to the table or view, directly or through a context.",
+                "description": "The user needs read access to the table or view, directly or through a context.",
                 "tags": [
                     "rowocs"
                 ],
@@ -51477,13 +52633,12 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             },
             "put": {
                 "operationId": "rowocs-update-context-row",
                 "summary": "[api v2] Update a row in a table or view of a context, both addressed by slug",
-                "description": "Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId} (rowocs-update-context-row-application).\nThe user needs update access to the table or view, directly or through a context.",
+                "description": "The user needs update access to the table or view, directly or through a context.",
                 "tags": [
                     "rowocs"
                 ],
@@ -51831,13 +52986,12 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             },
             "delete": {
                 "operationId": "rowocs-delete-context-row",
                 "summary": "[api v2] Delete a row in a table or view of a context, both addressed by slug",
-                "description": "Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId} (rowocs-delete-context-row-application).\nThe user needs delete access to the table or view, directly or through a context.",
+                "description": "The user needs delete access to the table or view, directly or through a context.",
                 "tags": [
                     "rowocs"
                 ],
@@ -52111,8 +53265,7 @@
                             }
                         }
                     }
-                },
-                "deprecated": true
+                }
             }
         },
         "/ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId}": {

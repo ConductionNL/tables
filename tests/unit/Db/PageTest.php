@@ -65,6 +65,7 @@ class PageTest extends DatabaseTestCase {
 				['tab' => 'activity', 'visible' => true, 'columnIds' => []],
 			],
 			'form' => null,
+			'listSettings' => null,
 		], $this->load($page->getId())->jsonSerialize());
 	}
 
@@ -108,6 +109,39 @@ class PageTest extends DatabaseTestCase {
 		$page->setTitle(ucfirst($slug));
 		$page->setFormConfig(FormConfig::createFromInputArray($form)->toJson());
 		return $this->mapper->insert($page)->getId();
+	}
+
+	public function testATablePageKeepsItsListSettings(): void {
+		$page = new Page();
+		$page->setContextId(self::CONTEXT);
+		$page->setPageType(Page::TYPE_GRID);
+		$page->setSlug('cases');
+		$settings = ['columns' => [7, 5], 'sort' => [['columnId' => 5, 'mode' => 'DESC']], 'quickFilters' => [7], 'opensDetail' => false];
+		$page->setListSettingsList($settings);
+		$page = $this->mapper->insert($page);
+
+		$this->assertSame($settings, $this->load($page->getId())->getListSettingsList());
+		$this->assertSame($settings, $this->load($page->getId())->jsonSerialize()['listSettings']);
+	}
+
+	public function testOnlyListPagesWithSettingsAreFoundForAColumnCleanup(): void {
+		$settings = ['columns' => [7], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true];
+		$withSettings = $this->insertNamed(self::CONTEXT, 'cases');
+		$withSettings->setPageType(Page::TYPE_LIST);
+		$withSettings->setListSettingsList($settings);
+		$this->mapper->update($withSettings);
+		$withoutSettings = $this->insertNamed(self::CONTEXT, 'all_cases');
+		$withoutSettings->setPageType(Page::TYPE_LIST);
+		$this->mapper->update($withoutSettings);
+		$gridWithSettings = $this->insertNamed(self::OTHER_CONTEXT, 'grid');
+		$gridWithSettings->setListSettingsList($settings);
+		$this->mapper->update($gridWithSettings);
+
+		$found = array_map(static fn (Page $page): int => $page->getId(), $this->mapper->findListPagesWithSettings());
+
+		$this->assertContains($withSettings->getId(), $found);
+		$this->assertNotContains($withoutSettings->getId(), $found);
+		$this->assertNotContains($gridWithSettings->getId(), $found);
 	}
 
 	public function testADetailPageKeepsItsTableUntilTheNodeIsCleared(): void {
