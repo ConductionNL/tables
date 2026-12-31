@@ -1316,6 +1316,23 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/roadmap-pages": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** [api v2] Add a features and roadmap page to an application */
+        readonly post: operations["context_page-create-roadmap-page-application"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/widget-types": {
         readonly parameters: {
             readonly query?: never;
@@ -1786,6 +1803,9 @@ export type components = {
             readonly title: string | null;
             readonly icon: string | null;
             readonly description: string | null;
+            readonly settings: {
+                readonly [key: string]: Record<string, never>;
+            } | null;
             /** Format: int64 */
             readonly version: number;
             readonly widgets: readonly components["schemas"]["Widget"][];
@@ -10111,10 +10131,17 @@ export interface operations {
                     readonly widgets?: readonly components["schemas"]["WidgetInput"][] | null;
                     /**
                      * Format: int64
-                     * @description The version of the page the widgets were edited from, needed with widgets
+                     * @description The version of the page the widgets or settings were edited from, needed with either
                      * @default null
                      */
                     readonly version?: number | null;
+                    /**
+                     * @description All entries of a roadmap page: the lists `features` and `roadmap`, as for a new roadmap page
+                     * @default null
+                     */
+                    readonly settings?: {
+                        readonly [key: string]: Record<string, never>;
+                    } | null;
                 };
             };
         };
@@ -10133,7 +10160,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
+            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -10583,10 +10610,17 @@ export interface operations {
                     readonly widgets?: readonly components["schemas"]["WidgetInput"][] | null;
                     /**
                      * Format: int64
-                     * @description The version of the page the widgets were edited from, needed with widgets
+                     * @description The version of the page the widgets or settings were edited from, needed with either
                      * @default null
                      */
                     readonly version?: number | null;
+                    /**
+                     * @description All entries of a roadmap page: the lists `features` and `roadmap`, as for a new roadmap page
+                     * @default null
+                     */
+                    readonly settings?: {
+                        readonly [key: string]: Record<string, never>;
+                    } | null;
                 };
             };
         };
@@ -10605,7 +10639,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
+            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a slug other than the one of the page, a widget id that is not on the page, or too many widgets */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -11307,6 +11341,143 @@ export interface operations {
                 };
             };
             /** @description Invalid title, icon or description, or an invalid or taken slug */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "context_page-create-roadmap-page-application": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description ID of the application */
+                readonly contextId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @description Title of the page */
+                    readonly title: string;
+                    /**
+                     * @description Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
+                     * @default null
+                     */
+                    readonly slug?: string | null;
+                    /**
+                     * @description Name of the icon shown with the title
+                     * @default null
+                     */
+                    readonly icon?: string | null;
+                    /**
+                     * @description Description of the page
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                    /**
+                     * @description The lists `features` and `roadmap`, each entry with a title, a description and, for roadmap items, a status (inProgress, planned or done)
+                     * @default null
+                     */
+                    readonly settings?: {
+                        readonly [key: string]: Record<string, never>;
+                    } | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Page created */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Page"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid title, icon, description or settings, or an invalid or taken slug */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

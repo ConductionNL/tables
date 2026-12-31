@@ -4,9 +4,12 @@
 -->
 <template>
 	<div class="row main-context-view">
-		<div v-if="loading" class="icon-loading loading-placeholder" />
-
-		<div v-else-if="activeContext">
+		<ApplicationShell v-if="loading || activeContext"
+			:loading="loading"
+			:application="activeContext"
+			:enabled-apps="enabledApps"
+			:setup-done="setupDone"
+			@setup-done="setupDone = true">
 			<div class="content context">
 				<div class="row first-row">
 					<h1 class="context__title" data-cy="context-title">
@@ -28,7 +31,7 @@
 			<div :id="pagePanelId"
 				role="tabpanel"
 				:aria-labelledby="selectedPageId !== null ? pageTabId(selectedPageId) : undefined">
-				<GridPage v-if="activePage"
+				<ApplicationPageRenderer v-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
 					:context="activeContext"
@@ -40,7 +43,7 @@
 				<div v-else-if="pageLoading" class="icon-loading" />
 				<ErrorMessage v-else :message="t('tables', 'This page could not be found')" />
 			</div>
-		</div>
+		</ApplicationShell>
 
 		<ErrorMessage v-else-if="errorMessage" :message="errorMessage" />
 
@@ -58,12 +61,14 @@ import MainModals from '../modules/modals/Modals.vue'
 import { mapState, mapActions } from 'pinia'
 import { NcIconSvgWrapper } from '@nextcloud/vue'
 import { emit } from '@nextcloud/event-bus'
+import { loadState } from '@nextcloud/initial-state'
 import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import svgHelper from '../shared/components/ncIconPicker/mixins/svgHelper.js'
 import { useTablesStore } from '../store/store.js'
 import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
-import GridPage from '../modules/grid/GridPage.vue'
+import ApplicationPageRenderer from '../modules/application/ApplicationPageRenderer.vue'
+import ApplicationShell from '../modules/application/ApplicationShell.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
 import { contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
@@ -76,7 +81,8 @@ export default {
 		NcIconSvgWrapper,
 		ErrorMessage,
 		ContextPageBar,
-		GridPage,
+		ApplicationPageRenderer,
+		ApplicationShell,
 		ContextPageForm,
 	},
 
@@ -85,6 +91,7 @@ export default {
 	data() {
 		return {
 			loading: true,
+			setupDone: false,
 			icon: null,
 			context: null,
 			errorMessage: null,
@@ -102,6 +109,9 @@ export default {
 	},
 
 	computed: {
+		enabledApps() {
+			return Object.keys(window.OC?.appswebroots ?? {})
+		},
 		...mapState(useTablesStore, ['contexts', 'activeContextId', 'activeContext']),
 		// The page shown: the grid page in the route, else the start page
 		selectedPageId() {
@@ -151,9 +161,11 @@ export default {
 	},
 
 	async mounted() {
-		emit('toggle-navigation', {
-			open: false,
-		})
+		if (loadState('tables', 'contextId', null) === null) {
+			emit('toggle-navigation', {
+				open: false,
+			})
+		}
 		await this.reload()
 	},
 

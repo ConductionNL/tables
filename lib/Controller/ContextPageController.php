@@ -125,6 +125,38 @@ class ContextPageController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Add a features and roadmap page to an application
+	 *
+	 * @param int $contextId ID of the application
+	 * @param string $title Title of the page
+	 * @param string|null $slug Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
+	 * @param string|null $icon Name of the icon shown with the title
+	 * @param string|null $description Description of the page
+	 * @param array<string, mixed>|null $settings The lists `features` and `roadmap`, each entry with a title, a description and, for roadmap items, a status (inProgress, planned or done)
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Page created
+	 * 400: Invalid title, icon, description or settings, or an invalid or taken slug
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/roadmap-pages', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	public function createRoadmapPage(int $contextId, string $title, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $settings = null): DataResponse {
+		try {
+			return new DataResponse($this->pageService->createRoadmapPage($contextId, $title, $slug, $icon, $description, $settings));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Change a page or its widgets
 	 *
 	 * Fields left out keep their value; an empty icon or description removes it. A given
@@ -154,11 +186,12 @@ class ContextPageController extends AOCSController {
 	 * @param string|null $icon New icon name, empty to remove it
 	 * @param string|null $description New description, empty to remove it
 	 * @param list<TablesWidgetInput>|null $widgets All widgets of the page
-	 * @param int|null $version The version of the page the widgets were edited from, needed with widgets
+	 * @param int|null $version The version of the page the widgets or settings were edited from, needed with either
+	 * @param array<string, mixed>|null $settings All entries of a roadmap page: the lists `features` and `roadmap`, as for a new roadmap page
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page updated
-	 * 400: Invalid page field or widget, a slug other than the one of the page, a widget id that is not on the page, or too many widgets
+	 * 400: Invalid page field, widget or settings, settings for a page that is not a roadmap page, a slug other than the one of the page, a widget id that is not on the page, or too many widgets
 	 * 403: No permissions
 	 * 404: Not found
 	 * 409: The page was saved by someone else since the given version
@@ -168,9 +201,9 @@ class ContextPageController extends AOCSController {
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'PATCH', url: '/api/2/contexts/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	#[ApiRoute(verb: 'PATCH', url: '/api/2/applications/{contextId}/pages/{pageId}', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
-	public function update(int $contextId, int $pageId, ?string $title = null, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $widgets = null, ?int $version = null): DataResponse {
+	public function update(int $contextId, int $pageId, ?string $title = null, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $widgets = null, ?int $version = null, ?array $settings = null): DataResponse {
 		try {
-			return new DataResponse($this->pageService->update($contextId, $pageId, $title, $slug, $icon, $description, $widgets, $version));
+			return new DataResponse($this->pageService->update($contextId, $pageId, $title, $slug, $icon, $description, $widgets, $version, $settings));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (ConflictError $e) {
