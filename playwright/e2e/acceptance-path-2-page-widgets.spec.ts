@@ -26,12 +26,15 @@ async function data(request: APIRequestContext, user: TestUser, method: string, 
 
 async function seedApplication(request: APIRequestContext, user: TestUser, name: string) {
 	const tableId = (await data(request, user, 'POST', '/tables', { title: name + ' table' })).id
-	const price = (await data(request, user, 'POST', '/columns/number', { baseNodeId: tableId, baseNodeType: 'table', title: 'Price' })).id
+	const priceColumn = await data(request, user, 'POST', '/columns/number', { baseNodeId: tableId, baseNodeType: 'table', title: 'Price' })
+	const price = priceColumn.id
+	// The widget dialog stores the column it picks by its technical name
+	const priceName = priceColumn.technicalName || String(price)
 	for (const value of [3, 4, 5]) {
 		await data(request, user, 'POST', `/tables/${tableId}/rows`, { data: { [price]: value } })
 	}
 	const contextId = (await data(request, user, 'POST', '/contexts', { name, iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] })).id
-	return { tableId, contextId, price, tableTitle: name + ' table' }
+	return { tableId, contextId, price, priceName, tableTitle: name + ' table' }
 }
 
 async function pick(page: Page, scope: Locator, selectCy: string, option: string) {
@@ -60,7 +63,7 @@ function widget(page: Page, title: string) {
 
 test.describe('Acceptance path 2: pages designed with every widget type', () => {
 	test('The owner adds a page and configures one widget of each type on it', async ({ userPage: { page, user } }) => {
-		const { contextId, price, tableTitle } = await seedApplication(page.request, user, 'path2 widgets')
+		const { contextId, priceName, tableTitle } = await seedApplication(page.request, user, 'path2 widgets')
 		await page.goto(`/index.php/apps/tables/app/${contextId}`)
 		await expect(page.locator('[data-cy="contextPageBar"]')).toBeVisible({ timeout: 30000 })
 
@@ -96,13 +99,13 @@ test.describe('Acceptance path 2: pages designed with every widget type', () => 
 			await pickSource(page, dialog, tableTitle)
 			await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill('Total price')
 			await pick(page, dialog, 'widgetFieldAggregate', 'Sum')
-			await dialog.locator('[data-cy="widgetFieldField"] input').fill(String(price))
+			await pick(page, dialog, 'widgetFieldField', 'Price')
 		})
 		await addWidget(page, 'Gauge', async dialog => {
 			await pickSource(page, dialog, tableTitle)
 			await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill('Toward target')
 			await pick(page, dialog, 'widgetFieldAggregate', 'Sum')
-			await dialog.locator('[data-cy="widgetFieldField"] input').fill(String(price))
+			await pick(page, dialog, 'widgetFieldField', 'Price')
 			await dialog.locator('[data-cy="widgetFieldTarget"] input').fill('24')
 		})
 
@@ -130,7 +133,7 @@ test.describe('Acceptance path 2: pages designed with every widget type', () => 
 		const byType = Object.fromEntries((stored.widgets as Array<{ type: string, settings: Record<string, unknown> }>).map(w => [w.type, w.settings]))
 		expect(byType.header).toMatchObject({ heading: 'Sales at a glance', textAlign: 'center' })
 		expect(byType.data).toMatchObject({ pageSize: '10' })
-		expect(byType.stat).toMatchObject({ aggregate: 'sum', field: String(price) })
+		expect(byType.stat).toMatchObject({ aggregate: 'sum', field: priceName })
 		expect(byType.gauge).toMatchObject({ aggregate: 'sum', target: 24 })
 	})
 

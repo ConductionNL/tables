@@ -93,7 +93,7 @@ export default {
 	},
 	data() {
 		return {
-			openedKey: null,
+			openedKey: this.grid.openTabOf?.(this.widget.key) ?? null,
 			focusedTab: null,
 			// A tab is mounted when it is first opened and kept, so its widgets keep their state
 			visitedKeys: [],
@@ -158,6 +158,7 @@ export default {
 		openTab(key) {
 			this.openedKey = key
 			this.focusedTab = null
+			this.grid.rememberOpenTab?.(this.widget.key, key)
 		},
 		/**
 		 * Puts the open tab back in the tab order once the focus leaves the tab list.

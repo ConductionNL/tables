@@ -14,6 +14,7 @@ use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Page;
+use OCA\Tables\Db\RowCellFile;
 use OCA\Tables\Db\RowSleeve;
 use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
@@ -464,8 +465,10 @@ class ManifestImportService {
 			return null;
 		}
 		$relationColumns = [];
+		$fileColumns = [];
 		foreach ($tables as $table) {
 			$relationColumns[$table['slug']] = array_column(array_filter($table['columns'], static fn (array $column): bool => $column['type'] === Column::TYPE_RELATION), 'technicalName');
+			$fileColumns[$table['slug']] = array_column(array_filter($table['columns'], static fn (array $column): bool => $column['type'] === Column::TYPE_FILE), 'technicalName');
 		}
 		$idOf = [];
 		$inserted = [];
@@ -501,6 +504,14 @@ class ManifestImportService {
 			$values = [];
 			foreach ((array)$row['cells'] as $column => $value) {
 				$name = $names[$slug][$column] ?? $column;
+				if (in_array($column, $fileColumns[$slug], true)) {
+					// A file cell is exported as the file the exporter saw; it is written back by its id
+					$fileId = RowCellFile::idOf($value);
+					if (is_int($fileId)) {
+						$values[$name] = $fileId;
+					}
+					continue;
+				}
 				if (!in_array($column, $relationColumns[$slug], true)) {
 					$values[$name] = $value;
 					continue;

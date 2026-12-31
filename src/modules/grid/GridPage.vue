@@ -173,6 +173,9 @@ export default {
 				remove: this.removeWidget,
 				move: this.moveWidget,
 				addToTab: this.openAddWidgetInTab,
+				// The open tab of each tabs widget, so it stays open when the grid is drawn again
+				openTabOf: widgetKey => this.openTabs[widgetKey] ?? null,
+				rememberOpenTab: (widgetKey, tabKey) => { this.openTabs[widgetKey] = tabKey },
 			},
 			pageFilter: this.pageFilterState,
 		}
@@ -245,6 +248,7 @@ export default {
 	data() {
 		return {
 			saving: false,
+			openTabs: {},
 			addWidgetOpen: false,
 			widgetBeingConfigured: null,
 			// The tab a new widget goes into, as {parentKey, tab}; null for the page itself

@@ -831,6 +831,30 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame(['projects' => ['create' => 1, 'keep' => 0]], $this->service->preview(1, $incoming, 'alice')['rows']);
 	}
 
+	public function testAFileCellIsWrittenAsItsFileIdAndACellWithoutAFileIsLeftOut(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['columns'][] = ['technicalName' => 'photo', 'title' => 'Photo', 'type' => 'file', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => []];
+		$incoming['rows'] = ['projects' => [
+			['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'Apollo', 'photo' => ['id' => 512, 'name' => 'van.png', 'mimetype' => 'image/png']]],
+			['uuid' => '01890a5d-ac96-774b-bcce-b302099a8002', 'cells' => ['name' => 'Gemini', 'photo' => ['name' => 'gone.png']]],
+		]];
+		$this->columnService->method('create')->willReturn(new \OCA\Tables\Db\Column());
+		$this->rowSleeveMapper->method('findByUuid')->willThrowException(new \OCP\AppFramework\Db\DoesNotExistException('none'));
+		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve, ?string $uuid): \OCA\Tables\Db\RowSleeve {
+			$sleeve->setId(str_ends_with((string)$uuid, '1') ? 61 : 62);
+			return $sleeve;
+		});
+		$updates = [];
+		$this->rowService->method('updateSet')->willReturnCallback(function (int $id, ?int $viewId, \OCA\Tables\Model\RowObjectInput $input) use (&$updates) {
+			$updates[$id] = $input->values;
+			return new \OCA\Tables\Db\Row2();
+		});
+
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame([61 => ['name' => 'Apollo', 'photo' => 512], 62 => ['name' => 'Gemini']], $updates);
+	}
+
 	public function testRowCellsAreWrittenUnderTheNameEachColumnHasInTheRowsApi(): void {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));

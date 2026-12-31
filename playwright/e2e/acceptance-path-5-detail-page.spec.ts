@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { request as apiRequest, type APIRequestContext } from '@playwright/test'
+import { request as apiRequest, type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
 import { createRandomUser, uploadFile, type TestUser } from '../support/api'
 import { login } from '../support/login'
@@ -12,6 +12,11 @@ import { login } from '../support/login'
 // trail and the rows that relate to it, and two users see the same lock.
 
 const userContexts = new Map<string, APIRequestContext>()
+
+// The lock actions sit in the More actions menu of the detail page header
+async function openMore(page: Page) {
+	await page.locator('[data-cy="detailPageMore"] button').first().click()
+}
 
 // Each user calls through a request context of their own, so no session cookie of another
 // user wins over the basic auth.
@@ -95,6 +100,7 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 		await expect(sidebar.locator('[data-cy="rowRelation"]')).toHaveText(['Called the applicant'])
 
 		// The owner takes the lock; the other user sees who holds it and cannot save
+		await openMore(page)
 		await page.locator('[data-cy="detailRowLockButton"]').click()
 		await expect(page.locator('[data-cy="detailRowLockedByMe"]')).toBeVisible()
 
@@ -103,24 +109,28 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 		await login(otherPage, other)
 		await otherPage.goto(detailUrl)
 		await expect(otherPage.locator('[data-cy="detailRowLockedByOther"]')).toContainText(`Locked by ${owner.userId}`)
+		await openMore(otherPage)
 		await expect(otherPage.locator('[data-cy="detailRowLockButton"]')).toHaveCount(0)
+		await otherPage.keyboard.press('Escape')
 		const refused = await ocs(baseURL, other, 'PUT', `/api/2/tables/${cases.id}/rows/${row.id}`, { data: [{ columnId: subject.id, value: 'Withdrawn' }] })
 		expect(refused.status).toBe(423)
 
-		// The other user reads the same files and activity
+		// The other user reads the same activity; the file is the owner's own, so it shows as No access
 		await otherPage.locator('[data-cy="detailPageActivity"]').click()
 		const otherSidebar = otherPage.locator('[data-cy="detailRowSidebar"]')
 		await expect(otherSidebar.locator('[data-cy="rowActivity"] .row-activity__entry')).toHaveCount(2)
 		await otherSidebar.getByRole('tab', { name: 'Files' }).click()
-		await expect(otherSidebar.locator('[data-cy="rowFiles"] a')).toHaveCount(1)
+		await expect(otherSidebar.locator('[data-cy="rowFileNoAccess"]')).toContainText('Permit')
+		await expect(otherSidebar.locator('[data-cy="rowFiles"] a')).toHaveCount(0)
 
 		// Releasing the lock reaches the other user within one poll
+		await openMore(page)
 		await page.locator('[data-cy="detailRowUnlockButton"]').click()
 		await expect(otherPage.locator('[data-cy="detailRowLockedByOther"]')).toHaveCount(0, { timeout: 20000 })
 		await otherContext.close()
 	})
 
-	test('the files tab hides when the row holds no file', async ({ baseURL, userPage: { page, user } }) => {
+	test('the files tab says so when the row holds no file', async ({ baseURL, userPage: { page, user } }) => {
 		const call = (method: string, path: string, data?: unknown) => ocs(baseURL, user, method, '/api/2' + path, data).then(res => res.data)
 		const table = await call('POST', '/tables', { title: 'Requests' })
 		const title = await call('POST', '/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Title', subtype: 'line' })
@@ -134,6 +144,9 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 		await page.locator('[data-cy="detailPageActivity"]').click()
 		const sidebar = page.locator('[data-cy="detailRowSidebar"]')
 		await expect(sidebar.locator('[data-cy="rowActivity"]')).toBeVisible()
-		await expect(sidebar.getByRole('tab', { name: 'Files' })).toHaveCount(0)
+		// The tab shows for a table with a file column, and names that this row has none
+		await sidebar.getByRole('tab', { name: 'Files' }).click()
+		await expect(sidebar.locator('[data-cy="rowFiles"]')).toHaveText('No files')
+		await expect(sidebar.locator('[data-cy="rowFile"]')).toHaveCount(0)
 	})
 })

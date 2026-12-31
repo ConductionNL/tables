@@ -198,5 +198,6 @@ export async function uploadFile(
 		throw new Error(`Upload failed: ${await res.text()}`)
 	}
 
-	return Number(res.headers()['oc-fileid']?.replace('oc', ''))
+	// OC-FileId is the zero-padded file id followed by the instance id
+	return Number.parseInt(res.headers()['oc-fileid'] ?? '', 10)
 }
