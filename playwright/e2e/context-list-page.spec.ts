@@ -28,7 +28,7 @@ async function createApplicationWithTable(request: APIRequestContext, user: Test
 		data: { name: title + ' app', iconName: 'equalizer', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
 	})
 	const context = (await res.json()).ocs.data
-	return { contextId: context.id, nodeRelId: context.nodes[0].id, columnId: (await column.json()).id, tableId }
+	return { contextId: context.id, nodeRelId: (Object.values(context.nodes) as Array<{ id: number }>)[0].id, columnId: (await column.json()).id, tableId }
 }
 
 test.describe('List pages of an application', () => {
