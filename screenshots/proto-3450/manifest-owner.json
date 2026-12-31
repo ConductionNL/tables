@@ -1,0 +1,142 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": {
+      "format": "nextcloud-tables-application",
+      "formatVersion": 1,
+      "application": {
+        "slug": "project-desk",
+        "name": "Project desk",
+        "icon": "briefcase",
+        "description": "Follow customer projects"
+      },
+      "tables": [
+        {
+          "slug": "customer-projects",
+          "title": "Customer projects",
+          "emoji": "📁",
+          "description": "",
+          "columns": [
+            {
+              "technicalName": "task",
+              "title": "Task",
+              "type": "text",
+              "subtype": "line",
+              "mandatory": true,
+              "description": "",
+              "settings": {
+                "textUnique": false
+              }
+            },
+            {
+              "technicalName": "description",
+              "title": "Description",
+              "type": "text",
+              "subtype": "rich",
+              "mandatory": false,
+              "description": "Title or short description",
+              "settings": {
+                "textUnique": false
+              }
+            },
+            {
+              "technicalName": "target",
+              "title": "Target",
+              "type": "text",
+              "subtype": "rich",
+              "mandatory": false,
+              "description": "Date, time or whatever",
+              "settings": {
+                "textUnique": false
+              }
+            },
+            {
+              "technicalName": "progress",
+              "title": "Progress",
+              "type": "number",
+              "subtype": "progress",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "numberDefault": 0,
+                "numberDecimals": 0
+              }
+            },
+            {
+              "technicalName": "comments",
+              "title": "Comments",
+              "type": "text",
+              "subtype": "rich",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "textUnique": false
+              }
+            },
+            {
+              "technicalName": "proofed",
+              "title": "Proofed",
+              "type": "selection",
+              "subtype": "check",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "selectionDefault": "null"
+              }
+            }
+          ],
+          "views": []
+        }
+      ],
+      "dependencies": [],
+      "nodes": [
+        {
+          "type": "table",
+          "table": "customer-projects",
+          "permissions": 1
+        }
+      ],
+      "pages": [
+        {
+          "slug": "dashboard",
+          "type": "startpage",
+          "title": null,
+          "icon": null,
+          "description": null,
+          "widgets": [
+            {
+              "type": "tables",
+              "title": null,
+              "icon": null,
+              "description": null,
+              "layout": {
+                "x": 0,
+                "y": 0,
+                "width": 12,
+                "height": 8
+              },
+              "settings": {},
+              "source": null
+            }
+          ]
+        }
+      ],
+      "menu": [
+        {
+          "parent": null,
+          "title": null,
+          "icon": null,
+          "description": null,
+          "target": {
+            "page": "dashboard"
+          }
+        }
+      ],
+      "links": []
+    }
+  }
+}
