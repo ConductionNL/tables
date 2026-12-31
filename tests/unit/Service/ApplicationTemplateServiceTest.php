@@ -184,6 +184,42 @@ class ApplicationTemplateServiceTest extends TestCase {
 		$this->assertSame(Column::TYPE_FILE, $photo['type']);
 	}
 
+	public function testEveryExampleAssetHasAPhotoTheTemplateShips(): void {
+		$service = new ApplicationTemplateService();
+		$files = $service->files('asset-management');
+		$assets = $service->manifest('asset-management')['rows']['assets'];
+
+		$this->assertNotEmpty($assets);
+		foreach ($assets as $asset) {
+			$photo = $asset['cells']['photo'] ?? null;
+			$this->assertIsString($photo, $asset['cells']['name'] . ' has a photo');
+			$this->assertArrayHasKey($photo, $files, $photo . ' ships with the template');
+			$this->assertStringStartsWith("\x89PNG", $files[$photo], $photo . ' is a PNG image');
+		}
+	}
+
+	public function testATemplateWithoutAFilesFolderShipsNoFiles(): void {
+		$this->assertSame([], (new ApplicationTemplateService())->files('case-management'));
+	}
+
+	public function testTemplateFilesAreKeyedByThePathAFileCellNames(): void {
+		$this->temporary = sys_get_temp_dir() . '/tables-templates-' . bin2hex(random_bytes(4));
+		mkdir($this->temporary . '/withfiles/files/photos', 0777, true);
+		file_put_contents($this->temporary . '/withfiles/application.json', '{"application":{"name":"With files"},"tables":[]}');
+		file_put_contents($this->temporary . '/withfiles/files/photos/b.png', 'B');
+		file_put_contents($this->temporary . '/withfiles/files/a.txt', 'A');
+
+		$this->assertSame(
+			['files/a.txt' => 'A', 'files/photos/b.png' => 'B'],
+			(new ApplicationTemplateService($this->temporary))->files('withfiles')
+		);
+	}
+
+	public function testTheFilesOfAnUnknownTemplateAreNotFound(): void {
+		$this->expectException(NotFoundError::class);
+		(new ApplicationTemplateService())->files('../applications');
+	}
+
 	public function testCaseManagementHasAViewOfTheViewersOwnDepartments(): void {
 		$manifest = (new ApplicationTemplateService())->manifest('case-management');
 		$cases = array_values(array_filter($manifest['tables'], static fn (array $table): bool => $table['slug'] === 'cases'))[0];
