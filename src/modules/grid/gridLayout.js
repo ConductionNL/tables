@@ -760,3 +760,21 @@ export function changedWidgetGroups(page, grid) {
 function sortedGroups(groups) {
 	return JSON.stringify([...(groups ?? [])].sort())
 }
+
+/**
+ * A layout item moved or resized by one step, kept inside the grid.
+ *
+ * @param {object} item the layout item
+ * @param {{gridX?: number, gridY?: number, gridWidth?: number, gridHeight?: number}} change the step
+ * @return {object} the moved item
+ */
+export function movedItem(item, change) {
+	const gridWidth = Math.min(GRID_COLUMNS, Math.max(GRID_MIN_WIDTH, item.gridWidth + (change.gridWidth ?? 0)))
+	return {
+		...item,
+		gridWidth,
+		gridHeight: Math.max(1, item.gridHeight + (change.gridHeight ?? 0)),
+		gridX: Math.min(GRID_COLUMNS - gridWidth, Math.max(0, item.gridX + (change.gridX ?? 0))),
+		gridY: Math.max(0, item.gridY + (change.gridY ?? 0)),
+	}
+}

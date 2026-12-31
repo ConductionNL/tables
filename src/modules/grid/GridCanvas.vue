@@ -3,8 +3,8 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<div class="grid-canvas" :class="{ 'grid-canvas--editing': isArranging }">
-		<p v-if="editable && isNarrow && !isNested" class="grid-canvas__hint" data-cy="gridNarrowHint">
+	<div class="grid-canvas" :class="{ 'grid-canvas--editing': isArranging && !dragHandle, 'grid-canvas--by-handle': isArranging && dragHandle }">
+		<p v-if="editable && showNarrowHint && isNarrow && !isNested" class="grid-canvas__hint" data-cy="gridNarrowHint">
 			{{ t('tables', 'Widen the window to arrange the widgets. On a narrow screen the page is only shown.') }}
 		</p>
 		<div ref="gridElement" class="grid-stack grid-canvas__stack">
@@ -75,6 +75,16 @@ export default {
 			type: Array,
 			default: () => [],
 		},
+		// Whether a narrow screen explains that widgets are only arranged at full width
+		showNarrowHint: {
+			type: Boolean,
+			default: true,
+		},
+		// A selector inside each widget that starts a drag; empty lets the whole widget drag
+		dragHandle: {
+			type: String,
+			default: '',
+		},
 	},
 	emits: ['layout-change'],
 	data() {
@@ -129,6 +139,7 @@ export default {
 			rtl: isRTL(),
 			disableDrag: !this.isArranging,
 			disableResize: !this.isArranging,
+			...(this.dragHandle ? { handle: this.dragHandle } : {}),
 			minRow: 1,
 		}, this.$refs.gridElement)
 		// GridStack takes a grid inside an item of another grid for its sub grid and hands its
@@ -278,6 +289,11 @@ export default {
 .grid-canvas--editing .grid-stack-item-content {
 	outline: 2px dashed var(--color-border);
 	outline-offset: -2px;
+	cursor: move;
+}
+
+/* A page arranged by handles keeps its look; only the handles show they can move it */
+.grid-canvas--by-handle :deep(.grid-widget__header) {
 	cursor: move;
 }
 </style>

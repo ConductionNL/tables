@@ -3,20 +3,26 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<GridCanvas :layout="layout"
-		:editable="grid.editable()"
+	<!-- GridStack reads its drag handle once, so the canvas is made again when the mode changes -->
+	<GridCanvas :key="ownView ? 'own-view' : 'builder'"
+		:layout="layout"
+		:editable="arrangeable"
 		:frameless-ids="framelessIds"
-		@layout-change="grid.changeLayout">
+		:show-narrow-hint="!ownView"
+		:drag-handle="ownView ? '.grid-widget__header' : ''"
+		@layout-change="onLayoutChange">
 		<template #widget="{ item, narrow }">
 			<GridWidget :widget="grid.widgetsByKey()[item.widgetId]"
 				:nodes="grid.nodes()"
 				:start-page-content="grid.startPageContent()"
 				:layout-item="item"
 				:editable="grid.editable()"
+				:hideable="parentKey === null && grid.hideable()"
 				:arrangeable="!narrow"
 				@configure="grid.configure"
 				@remove="grid.remove"
-				@move="grid.move" />
+				@move="(widget, change) => grid.editable() ? grid.move(widget, change) : grid.moveForUser(widget, change)"
+				@hide="grid.hide" />
 		</template>
 	</GridCanvas>
 </template>
@@ -60,6 +66,22 @@ export default {
 			return this.layout
 				.filter(item => widgets[item.widgetId]?.type === 'container' && widgets[item.widgetId]?.settings?.border === 'none')
 				.map(item => item.widgetId)
+		},
+		// Outside edit mode a user arranges the page itself in their own view; tabs keep the builder's layout
+		ownView() {
+			return !this.grid.editable() && this.parentKey === null && this.grid.hideable()
+		},
+		arrangeable() {
+			return this.grid.editable() || this.ownView
+		},
+	},
+	methods: {
+		onLayoutChange(layout) {
+			if (this.grid.editable()) {
+				this.grid.changeLayout(layout)
+			} else if (this.ownView) {
+				this.grid.changeUserLayout(layout)
+			}
 		},
 	},
 }

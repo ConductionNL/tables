@@ -357,6 +357,13 @@ export default {
 	&__input {
 		width: 100%;
 	}
+
+	&__file-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--default-grid-baseline);
+		margin-top: var(--default-grid-baseline);
+	}
 }
 
 // The mark has an empty alternative text, so it stays out of the accessible name

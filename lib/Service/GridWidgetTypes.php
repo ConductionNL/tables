@@ -150,6 +150,11 @@ class GridWidgetTypes {
 						['value' => 'warning', 'label' => $this->l10n->t('Warning')],
 						['value' => 'error', 'label' => $this->l10n->t('Error')],
 					]],
+					// one call to action; shown as a button when both are set
+					'linkLabel' => ['type' => 'string', 'title' => $this->l10n->t('Button text'), 'default' => ''],
+					'linkUrl' => ['type' => 'url', 'title' => $this->l10n->t('Button link'), 'default' => '', 'hint' => $this->l10n->t('A web address, or a path in this Nextcloud starting with /')],
+					// a file of the one who views the page, by id; shown only where they can read it
+					'backgroundImage' => ['type' => 'file', 'title' => $this->l10n->t('Background image'), 'default' => '', 'mimeTypes' => self::IMAGE_MIME_TYPES, 'hint' => $this->l10n->t('An image from your files. People who cannot open the file see the header without it.')],
 				],
 			],
 			self::TYPE_TEXT => [

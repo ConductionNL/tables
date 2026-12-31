@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import { h, ref } from 'vue'
 import GridCanvas from '../../src/modules/grid/GridCanvas.vue'
 
@@ -45,6 +46,21 @@ describe('GridCanvas', () => {
 
 		cy.get('[data-cy="gridNarrowHint"]').should('be.visible')
 		cy.get('.grid-canvas--editing').should('not.exist')
+	})
+
+	it('keeps a narrow screen free of the arranging hint when a user arranges their own view', () => {
+		cy.viewport(420, 800)
+		mountCanvas({ layout, editable: true, showNarrowHint: false })
+
+		cy.get('[data-cy="gridNarrowHint"]').should('not.exist')
+		cy.get('.grid-canvas--editing').should('not.exist')
+	})
+
+	it('drags only by the handle it is given', () => {
+		cy.viewport(1400, 800)
+		mountCanvas({ layout, editable: true, dragHandle: '.own-view-handle' })
+
+		cy.get('@wrapper').should(wrapper => expect(wrapper.vm.grid.opts.handle).to.equal('.own-view-handle'))
 	})
 
 	it('adds a widget that appears in the layout', () => {
