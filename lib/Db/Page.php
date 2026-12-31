@@ -67,19 +67,18 @@ class Page extends Entity implements \JsonSerializable {
 			'title' => $this->getTitle(),
 			'icon' => $this->getIcon(),
 			'description' => $this->getDescription(),
-			'settings' => $this->decodedSettings(),
+			'settings' => self::decodeSettings($this->getSettings()),
 			'version' => (int)$this->getVersion(),
 		];
 	}
 
 	/**
-	 * The settings of the page as stored: JSON in a text column, null when the page has none.
+	 * Settings as stored: JSON in a text column, null when a page has none or the JSON is not an object.
 	 *
 	 * @return array<string, mixed>|null
 	 */
-	private function decodedSettings(): ?array {
-		$stored = $this->getSettings();
-		if ($stored === null || $stored === '') {
+	public static function decodeSettings(mixed $stored): ?array {
+		if (!is_string($stored) || $stored === '') {
 			return null;
 		}
 		$decoded = json_decode($stored, true);
