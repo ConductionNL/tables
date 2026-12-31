@@ -14,6 +14,8 @@ const sortByName = [{ columnId: 1, mode: 'ASC' }]
  * @param {object} table the table in the store
  */
 function mountWidget(table) {
+	// The widget reads its rows one page at a time through the api/2 rows listing
+	cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', { ocs: { data: { results: [], total: 0, page: 1, pages: 0, limit: 25 } } }).as('tablePage')
 	cy.mount(DataWidget, { props: { target: null } }).then(({ wrapper }) => {
 		const tablesStore = useTablesStore()
 		const dataStore = useDataStore()
@@ -46,6 +48,22 @@ describe('DataWidget', () => {
 		})
 	})
 
+	it('keeps the viewer\'s sorting when loading the table again fails', () => {
+		mountWidget({ id: 40, title: 'Tasks', sort: sortByName })
+
+		cy.get('@wrapper').should(wrapper => {
+			expect(wrapper.vm.viewSetting).to.deep.equal({ presetSorting: sortByName })
+		})
+		cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', { statusCode: 500, body: {} })
+		cy.get('@wrapper').then(wrapper => {
+			wrapper.vm.viewSetting = { ...wrapper.vm.viewSetting, searchString: 'open' }
+			return wrapper.vm.load()
+		})
+		cy.get('@wrapper').should(wrapper => {
+			expect(wrapper.vm.loadFailed).to.equal(true)
+			expect(wrapper.vm.viewSetting).to.deep.equal({ presetSorting: sortByName, searchString: 'open' })
+		})
+	})
 	it('takes over a new saved sorting and keeps the search', () => {
 		mountWidget({ id: 40, title: 'Tasks', sort: [] })
 
@@ -59,7 +77,7 @@ describe('DataWidget', () => {
 		})
 	})
 
-	it('shows the rows the store has while it loads them again', () => {
+	it('shows the page it has while it loads it again', () => {
 		mountWidget({ id: 40, title: 'Tasks', sort: [] })
 		cy.then(() => {
 			useDataStore().loadColumnsFromBE = cy.stub().returns(new Promise(() => {}))
@@ -69,12 +87,33 @@ describe('DataWidget', () => {
 			wrapper.vm.load()
 		})
 		cy.get('.data-widget__loading').should('exist')
-		cy.then(() => {
-			useDataStore().rows = { 40: [] }
-		})
+		cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', { ocs: { data: { results: [{ id: 7, data: [] }], total: 1, page: 1, pages: 1, limit: 25 } } })
+		cy.get('@wrapper').then(wrapper => wrapper.vm.loadPage(1))
 		cy.get('@wrapper').then(wrapper => {
 			wrapper.vm.load()
 		})
 		cy.get('.data-widget__loading').should('not.exist')
+	})
+
+	it('pages through the rows listing with one pager', () => {
+		const pageOf = page => ({ ocs: { data: { results: [{ id: page, data: [] }], total: 120, page, pages: 3, limit: 50 } } })
+		mountWidget({ id: 40, title: 'Tasks', sort: [] })
+		cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', req => {
+			req.reply(pageOf(Number(new URL(req.url).searchParams.get('page') ?? 1)))
+		}).as('rowsPage')
+		cy.get('@wrapper').then(wrapper => wrapper.vm.loadPage(1))
+		cy.wait('@rowsPage')
+
+		cy.get('[data-cy="dataWidgetPager"]').should('have.length', 1).as('pager')
+		cy.get('@pager').should('contain.text', 'Page 1 of 3, 120 rows')
+		cy.get('@pager').find('nav').should('have.length', 1)
+		cy.get('@pager').find('button[aria-label="Previous page"]').should('be.disabled')
+		cy.get('@pager').find('button[aria-label="Page 3"]').should('exist')
+
+		cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows?page=2*', pageOf(2)).as('secondPage')
+		cy.get('@pager').find('button[aria-label="Next page"]').click()
+		cy.wait('@secondPage')
+		cy.get('@pager').should('contain.text', 'Page 2 of 3, 120 rows')
+		cy.get('@pager').find('button[aria-current="page"]').should('have.attr', 'aria-label', 'Page 2')
 	})
 })
