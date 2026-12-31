@@ -21,3 +21,14 @@ The "Could not fetch tables" toasts come from scoped vendor classes this sandbox
 | `admin-section-360.png` | The same section at 360 px: nothing cut off, scrollWidth 360. |
 | `count-badge-1280.png` | The owner of "Projects CRM" at 1280 px. The menu item "All clients" leads to the table Clients and shows its 4 rows as a counter. |
 | `count-badge-360.png` | The same at 360 px with the navigation opened; the counter stays next to the item. |
+
+## Features and roadmap page
+
+The application "Product plans" with a page of type `roadmap` (created with `POST api/2/applications/{id}/roadmap-pages`) behind the menu item "Roadmap".
+
+| File | What it shows |
+| --- | --- |
+| `roadmap-page-1280.png` | The page at 1280 px: two features, then the roadmap grouped as In progress, Planned and Done. |
+| `roadmap-sidebar-1280.png` | The same after choosing "Charts": the entry is marked and the sidebar on the right shows its status and description. |
+| `roadmap-page-360.png` | The page at 360 px with the navigation closed: the entries take the full width, scrollWidth 360. |
+| `roadmap-sidebar-360.png` | The sidebar at 360 px, covering the page as Nextcloud's sidebar does on a phone, with its close button. |
