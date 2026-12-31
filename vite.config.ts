@@ -17,9 +17,10 @@ const config = createAppConfig({
                    chunk.fileName.includes('tables-main') ||
                    chunk.name === 'reference' ||
                    chunk.fileName.includes('reference') ||
-                   chunk.name === 'settings-admin' ||
-                   chunk.fileName.includes('settings-admin') ||
-                   chunk.fileName.includes('SmartPicker');
+                   chunk.fileName.includes('SmartPicker') ||
+                   // the admin settings entries mount components of their own, so they carry their styles too
+                   chunk.name === 'admin' ||
+                   chunk.name === 'settings-admin';
         }
     },
 	config: {
