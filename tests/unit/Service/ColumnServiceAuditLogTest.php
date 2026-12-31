@@ -26,6 +26,7 @@ use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
+use OCA\Tables\Service\PageListService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
@@ -42,6 +43,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 	private ColumnMapper&MockObject $mapper;
 	private PageMapper&MockObject $pageMapper;
 	private AuditLogServiceInterface&MockObject $auditLogService;
+	private PageListService&MockObject $pageListService;
 	private ColumnService $service;
 	private ViewService&MockObject $viewService;
 	private ActivityManager&MockObject $activityManager;
@@ -60,6 +62,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 		$this->viewService = $this->createMock(ViewService::class);
 		$this->activityManager = $this->createMock(ActivityManager::class);
 		$this->dbc = $this->createMock(IDBConnection::class);
+		$this->pageListService = $this->createMock(PageListService::class);
 
 		$this->service = new ColumnService(
 			$permissionsService,
@@ -82,6 +85,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			$this->createMock(FormatValueValidator::class),
 			$this->createMock(RowCellRelationMapper::class),
 			$this->createMock(FailingValuesCounter::class),
+			$this->pageListService,
 		);
 
 		$column = new Column();
@@ -153,5 +157,11 @@ final class ColumnServiceAuditLogTest extends TestCase {
 		$this->mapper->expects($this->once())->method('findRelationsLabelledBy')->with(9)->willReturn([]);
 
 		$this->service->assertNotARelationLabel(9);
+	}
+
+	public function testDeleteTakesTheColumnOutOfListPages(): void {
+		$this->pageListService->expects($this->once())->method('removeColumn')->with(9);
+
+		$this->service->delete(9, false, 'alice');
 	}
 }

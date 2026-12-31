@@ -504,6 +504,15 @@ namespace OCA\Tables;
  *   confirmation: ?string,
  * }
  *
+ * @psalm-type TablesPageListSort = array{columnId: int, mode: 'ASC'|'DESC'}
+ *
+ * @psalm-type TablesPageList = array{
+ *   columns: list<int>,
+ *   sort: list<TablesPageListSort>,
+ *   quickFilters: list<int>,
+ *   opensDetail: bool,
+ * }
+ *
  * @psalm-type TablesPage = array{
  *   id: int,
  *   contextId: int,
@@ -516,6 +525,7 @@ namespace OCA\Tables;
  *   nodeRelId: ?int,
  *   sidebar: list<TablesSidebarTab>,
  *   form: ?TablesFormConfig,
+ *   listSettings: ?TablesPageList,
  *   widgets: list<TablesWidget>,
  *   groups?: list<string>|null,
  * }

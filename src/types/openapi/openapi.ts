@@ -1054,17 +1054,11 @@ export type paths = {
         };
         /**
          * [api v2] Get all contexts available to the requesting person
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications (context-index-application).
-         *     Return an empty array if no contexts were found
+         * @description Return an empty array if no contexts were found
          */
         readonly get: operations["context-index"];
         readonly put?: never;
-        /**
-         * [api v2] Create a new context and return it
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications (context-create-application).
-         */
+        /** [api v2] Create a new context and return it */
         readonly post: operations["context-create"];
         readonly delete?: never;
         readonly options?: never;
@@ -1100,24 +1094,12 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /**
-         * [api v2] Get information about the requests context
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId} (context-show-application).
-         */
+        /** [api v2] Get information about the requests context */
         readonly get: operations["context-show"];
-        /**
-         * [api v2] Update an existing context and return it
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId} (context-update-application).
-         */
+        /** [api v2] Update an existing context and return it */
         readonly put: operations["context-update"];
         readonly post?: never;
-        /**
-         * [api v2] Delete an existing context and return it
-         * @deprecated
-         * @description Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId} (context-destroy-application).
-         */
+        /** [api v2] Delete an existing context and return it */
         readonly delete: operations["context-destroy"];
         readonly options?: never;
         readonly head?: never;
@@ -1150,11 +1132,7 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /**
-         * [api v2] Export the scheme of a context
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/export (context-export-scheme-application).
-         */
+        /** [api v2] Export the scheme of a context */
         readonly get: operations["context-export-scheme"];
         readonly put?: never;
         readonly post?: never;
@@ -1173,9 +1151,7 @@ export type paths = {
         };
         /**
          * [api v2] Export an application as a manifest
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/manifest (manifest-export-application).
-         *     The manifest names tables and pages by slug and columns and views by technical name, carries its format version and validates against the manifest JSON Schema. It holds only the tables and views the requesting person may read. The rows of the tables named in `rows` go along under `rows`, keyed by row uuid, with relation cells naming their target row by uuid; only rows the requesting person may read.
+         * @description The manifest names tables and pages by slug and columns and views by technical name, carries its format version and validates against the manifest JSON Schema. It holds only the tables and views the requesting person may read. The rows of the tables named in `rows` go along under `rows`, keyed by row uuid, with relation cells naming their target row by uuid; only rows the requesting person may read.
          */
         readonly get: operations["manifest-export"];
         readonly put?: never;
@@ -1215,9 +1191,7 @@ export type paths = {
         };
         /**
          * [api v2] Export an application as a ZIP file with its rows
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/archive (manifest-export-archive-application).
-         *     The ZIP holds `manifest.json`, the manifest without rows, and one `rows/<table slug>.json` per exported table with the rows the requesting person may read, each with its uuid and its cells; relation cells name their target row by uuid.
+         * @description The ZIP holds `manifest.json`, the manifest without rows, and one `rows/<table slug>.json` per exported table with the rows the requesting person may read, each with its uuid and its cells; relation cells name their target row by uuid.
          */
         readonly get: operations["manifest-export-archive"];
         readonly put?: never;
@@ -1259,9 +1233,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import an application ZIP into an application
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/archive/import (manifest-import-archive-application).
-         *     Reads the uploaded ZIP (form field `archive`) as written by the ZIP export, within the size limits the admin configured, and imports it like a manifest with rows. Its files go into a new folder named after the application in the requesting person's home, and file cells point at them; a failed import removes that folder.
+         * @description Reads the uploaded ZIP (form field `archive`) as written by the ZIP export, within the size limits the admin configured, and imports it like a manifest with rows. Its files go into a new folder named after the application in the requesting person's home, and file cells point at them; a failed import removes that folder.
          */
         readonly post: operations["manifest-import-archive"];
         readonly delete?: never;
@@ -1378,9 +1350,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a manifest into an application
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/manifest/preview (manifest-preview-application).
-         *     A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.
+         * @description A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.
          */
         readonly post: operations["manifest-preview"];
         readonly delete?: never;
@@ -1420,9 +1390,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a manifest into an application
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/manifest/import (manifest-import-application).
-         *     Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them. A manifest the preview refuses an item of is not applied.
+         * @description Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them. A manifest the preview refuses an item of is not applied.
          */
         readonly post: operations["manifest-import"];
         readonly delete?: never;
@@ -1462,9 +1430,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Save an application as a template
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/templates (app_template-save-application).
-         *     The template is the manifest of the application as it is now, owned by the user who saves it. Rows are left out unless their tables are named.
+         * @description The template is the manifest of the application as it is now, owned by the user who saves it. Rows are left out unless their tables are named.
          */
         readonly post: operations["app_template-save"];
         readonly delete?: never;
@@ -1620,9 +1586,7 @@ export type paths = {
         };
         /**
          * [api v2] Generate an installable Nextcloud app from an application
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/app-package (app_package-generate-application).
-         *     The ZIP holds one app directory with its own id, name and version and the application's manifest, and supports the same Nextcloud versions as Tables.
+         * @description The ZIP holds one app directory with its own id, name and version and the application's manifest, and supports the same Nextcloud versions as Tables.
          */
         readonly get: operations["app_package-generate"];
         readonly put?: never;
@@ -1681,9 +1645,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview the changes that would be applied to a context scheme
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/preview-changes (context-preview-scheme-changes-application).
-         *     When the scheme carries a `menu` with items, the changes hold `menu` with the current menu under `from`, the items an import would save under `to` and the items it would skip, with the reason, under `skipped`. `withCurrentNodes` holds `to` and `skipped` for an import that keeps the current tables and views of the context.
+         * @description When the scheme carries a `menu` with items, the changes hold `menu` with the current menu under `from`, the items an import would save under `to` and the items it would skip, with the reason, under `skipped`. `withCurrentNodes` holds `to` and `skipped` for an import that keeps the current tables and views of the context.
          */
         readonly post: operations["context-preview-scheme-changes"];
         readonly delete?: never;
@@ -1721,11 +1683,7 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /**
-         * [api v2] Import the scheme of a context
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/scheme/import (context-import-scheme-application).
-         */
+        /** [api v2] Import the scheme of a context */
         readonly post: operations["context-import-scheme"];
         readonly delete?: never;
         readonly options?: never;
@@ -1758,11 +1716,7 @@ export type paths = {
             readonly cookie?: never;
         };
         readonly get?: never;
-        /**
-         * [api v2] Transfer the ownership of a context and return it
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/transfer (context-transfer-application).
-         */
+        /** [api v2] Transfer the ownership of a context and return it */
         readonly put: operations["context-transfer"];
         readonly post?: never;
         readonly delete?: never;
@@ -1795,33 +1749,21 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /**
-         * [api v2] Get a page of an application with its widgets
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context_page-show-application).
-         */
+        /** [api v2] Get a page of an application with its widgets */
         readonly get: operations["context_page-show"];
-        /**
-         * [api v2] Update the order on a page of a context
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context-update-content-order-application).
-         */
+        /** [api v2] Update the order on a page of a context */
         readonly put: operations["context-update-content-order"];
         readonly post?: never;
         /**
          * [api v2] Delete a page with its widgets
-         * @deprecated
-         * @description Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context_page-destroy-application).
-         *     The start page of an application cannot be deleted.
+         * @description The start page of an application cannot be deleted.
          */
         readonly delete: operations["context_page-destroy"];
         readonly options?: never;
         readonly head?: never;
         /**
          * [api v2] Change a page or its widgets
-         * @deprecated
-         * @description Deprecated: use PATCH /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId} (context_page-update-application).
-         *     Fields left out keep their value; an empty icon or description removes it. A given `widgets` list replaces the widgets of the page, a grid page or the start page: listed widgets with an `id` are updated, others are added, and widgets not listed are deleted.
+         * @description Fields left out keep their value; an empty icon or description removes it. A given `widgets` list replaces the widgets of the page, a grid page or the start page: listed widgets with an `id` are updated, others are added, and widgets not listed are deleted.
          *     A widget has a `type`, `gridX`, `gridY`, `gridWidth` and `gridHeight` on a grid of 12 columns, `settings` following the schema of its type, and optionally an `id`, `title`, `icon` and `description`. A data widget's `source` is `{nodeRelId}` of a table or view of this application, or null.
          *     A widget in a tab of a tabs widget names that tabs widget by `parentIndex`, its position in `widgets`, or by `parentId`, the `id` of a widget listed in the same request, so a page read from the API can be sent back as it is. `parentTab` is the `key` of the tab in the tabs widget's `tabs` setting. A widget in a tab is placed on the tab's own grid of 12 columns, with rows counted from the top of the tab. Tabs go one level deep: a tabs widget sits on the page itself and holds no tabs widget.
          *     The response lists the widgets of the page and of all its tabs in one list, ordered by row, so a widget can come before its tabs widget.
@@ -1973,17 +1915,11 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /**
-         * [api v2] Get the own preferences in an application
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/preferences (application_preferences-show-application).
-         */
+        /** [api v2] Get the own preferences in an application */
         readonly get: operations["application_preferences-show"];
         /**
          * [api v2] Replace the own preferences in an application
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/preferences (application_preferences-update-application).
-         *     An empty object removes them. Other users never see them and export leaves them out.
+         * @description An empty object removes them. Other users never see them and export leaves them out.
          */
         readonly put: operations["application_preferences-update"];
         readonly post?: never;
@@ -2021,11 +1957,7 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /**
-         * [api v2] Get the settings of an application with their schema
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/settings (application_settings-show-application).
-         */
+        /** [api v2] Get the settings of an application with their schema */
         readonly get: operations["application_settings-show"];
         readonly put?: never;
         readonly post?: never;
@@ -2062,9 +1994,7 @@ export type paths = {
         readonly get?: never;
         /**
          * [api v2] Declare the settings schema of an application
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/settings/schema (application_settings-update-schema-application).
-         *     The schema is an object schema: `{type: "object", properties: {<name>: {type, enum?}}, required?}`, with types string, integer, number, boolean, array and object.
+         * @description The schema is an object schema: `{type: "object", properties: {<name>: {type, enum?}}, required?}`, with types string, integer, number, boolean, array and object.
          */
         readonly put: operations["application_settings-update-schema"];
         readonly post?: never;
@@ -2104,9 +2034,7 @@ export type paths = {
         readonly get?: never;
         /**
          * [api v2] Change the settings of an application
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/settings/values (application_settings-update-values-application).
-         *     The values replace the stored ones and must match the declared schema.
+         * @description The values replace the stored ones and must match the declared schema.
          */
         readonly put: operations["application_settings-update-values"];
         readonly post?: never;
@@ -2211,17 +2139,11 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /**
-         * [api v2] Get the page filter the user picked on a page
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/filter (context_page-show-filter-application).
-         */
+        /** [api v2] Get the page filter the user picked on a page */
         readonly get: operations["context_page-show-filter"];
         /**
          * [api v2] Keep the page filter the user picked on a page
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/filter (context_page-update-filter-application).
-         *     Kept for this user only, never in the page. An empty list forgets it.
+         * @description Kept for this user only, never in the page. An empty list forgets it.
          */
         readonly put: operations["context_page-update-filter"];
         readonly post?: never;
@@ -2259,11 +2181,7 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /**
-         * [api v2] Get a page of an application by its slug
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{slug} (context_page-show-by-slug-application).
-         */
+        /** [api v2] Get a page of an application by its slug */
         readonly get: operations["context_page-show-by-slug"];
         readonly put?: never;
         readonly post?: never;
@@ -2300,9 +2218,7 @@ export type paths = {
         readonly get?: never;
         /**
          * [api v2] Limit a page of an application to groups
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/groups (context_page-groups-application).
-         *     A member in none of the groups does not get the page; opening it answers 404. The groups never grant access to the data on the page. Managers always see every page.
+         * @description A member in none of the groups does not get the page; opening it answers 404. The groups never grant access to the data on the page. Managers always see every page.
          */
         readonly put: operations["context_page-groups"];
         readonly post?: never;
@@ -2342,9 +2258,7 @@ export type paths = {
         readonly get?: never;
         /**
          * [api v2] Limit a widget of a page to groups
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/widgets/{widgetId}/groups (context_page-widget-groups-application).
-         *     A member in none of the groups does not get the widget, nor the widgets inside it. The groups never grant access to the data the widget shows.
+         * @description A member in none of the groups does not get the widget, nor the widgets inside it. The groups never grant access to the data the widget shows.
          */
         readonly put: operations["context_page-widget-groups"];
         readonly post?: never;
@@ -2383,11 +2297,7 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /**
-         * [api v2] Add a grid page or the settings page to an application
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages (context_page-create-grid-page-application).
-         */
+        /** [api v2] Add a grid page or the settings page to an application */
         readonly post: operations["context_page-create-grid-page"];
         readonly delete?: never;
         readonly options?: never;
@@ -2423,9 +2333,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Add a detail page to an application
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/detail-pages (context_page-create-detail-page-application).
-         *     A detail page shows one row of a table of the application. An application has at most one detail page per table.
+         * @description A detail page shows one row of a table of the application. An application has at most one detail page per table.
          */
         readonly post: operations["context_page-create-detail-page"];
         readonly delete?: never;
@@ -2465,9 +2373,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Add a form page to an application
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/form-pages (context_page-create-form-page-application).
-         *     A form page creates one row of a table of the application. `form` lists the columns of that table it asks for, grouped into `steps` in the order they are shown, and `afterSubmit`: `confirm` to show `confirmation`, or `open` to open the new row. The row is created through the row routes of the table, which check the right to create rows there.
+         * @description A form page creates one row of a table of the application. `form` lists the columns of that table it asks for, grouped into `steps` in the order they are shown, and `afterSubmit`: `confirm` to show `confirmation`, or `open` to open the new row. The row is created through the row routes of the table, which check the right to create rows there.
          */
         readonly post: operations["context_page-create-form-page"];
         readonly delete?: never;
@@ -2496,6 +2402,46 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/list-pages": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * [api v2] Add a list page to an application
+         * @description A list page lists the rows of one table or view of the application, with list settings of its own, so one view can look different on two pages.
+         */
+        readonly post: operations["context_page-create-list-page"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/list-pages": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * [api v2] Add a list page to an application
+         * @description A list page lists the rows of one table or view of the application, with list settings of its own, so one view can look different on two pages.
+         */
+        readonly post: operations["context_page-create-list-page-application"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/sidebar": {
         readonly parameters: {
             readonly query?: never;
@@ -2506,9 +2452,7 @@ export type paths = {
         readonly get?: never;
         /**
          * [api v2] Set the sidebar tabs of a detail page
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/sidebar (context_page-update-sidebar-application).
-         *     Tabs that are not listed follow in the default order. An empty list restores the default sidebar.
+         * @description Tabs that are not listed follow in the default order. An empty list restores the default sidebar.
          */
         readonly put: operations["context_page-update-sidebar"];
         readonly post?: never;
@@ -2531,6 +2475,46 @@ export type paths = {
          * @description Tabs that are not listed follow in the default order. An empty list restores the default sidebar.
          */
         readonly put: operations["context_page-update-sidebar-application"];
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/pages/{pageId}/list": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        /**
+         * [api v2] Set the list settings of a list page
+         * @description The settings choose the columns the list shows, up to three sort rules, the columns offered as quick filters and whether a row opens its detail page. Every column must be one the page's table or view shows. Null or an empty object returns the page to the list of its table or view.
+         */
+        readonly put: operations["context_page-update-list-settings"];
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/list": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        /**
+         * [api v2] Set the list settings of a list page
+         * @description The settings choose the columns the list shows, up to three sort rules, the columns offered as quick filters and whether a row opens its detail page. Every column must be one the page's table or view shows. Null or an empty object returns the page to the list of its table or view.
+         */
+        readonly put: operations["context_page-update-list-settings-application"];
         readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
@@ -2567,9 +2551,7 @@ export type paths = {
         };
         /**
          * [api v2] List the tables and views a widget of the application may show
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/widget-sources (context_page-widget-sources-application).
-         *     Only the tables and views of the application the requesting person may read.
+         * @description Only the tables and views of the application the requesting person may read.
          */
         readonly get: operations["context_page-widget-sources"];
         readonly put?: never;
@@ -2607,11 +2589,7 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /**
-         * [api v2] List the columns of one widget source
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/widget-sources/{nodeRelId}/columns (context_page-widget-source-columns-application).
-         */
+        /** [api v2] List the columns of one widget source */
         readonly get: operations["context_page-widget-source-columns"];
         readonly put?: never;
         readonly post?: never;
@@ -2647,11 +2625,7 @@ export type paths = {
         };
         readonly get?: never;
         readonly put?: never;
-        /**
-         * [api v2] Share a form page by link, for submitting only
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/share (form_page_share-create-application).
-         */
+        /** [api v2] Share a form page by link, for submitting only */
         readonly post: operations["form_page_share-create"];
         readonly delete?: never;
         readonly options?: never;
@@ -2683,11 +2657,7 @@ export type paths = {
             readonly path?: never;
             readonly cookie?: never;
         };
-        /**
-         * [api v2] The links of a form page
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/shares (form_page_share-index-application).
-         */
+        /** [api v2] The links of a form page */
         readonly get: operations["form_page_share-index"];
         readonly put?: never;
         readonly post?: never;
@@ -2724,11 +2694,7 @@ export type paths = {
         readonly get?: never;
         readonly put?: never;
         readonly post?: never;
-        /**
-         * [api v2] Delete a link of a form page
-         * @deprecated
-         * @description Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId}/pages/{pageId}/shares/{shareId} (form_page_share-destroy-application).
-         */
+        /** [api v2] Delete a link of a form page */
         readonly delete: operations["form_page_share-destroy"];
         readonly options?: never;
         readonly head?: never;
@@ -2781,17 +2747,13 @@ export type paths = {
         };
         /**
          * [api v2] Get the menu of an application
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu (menu-index-application).
-         *     A flat list in display order; the items of a group carry its id as `parentId`. Readers who cannot manage the application do not get empty groups, nor items whose table or view the application does not let them read. The `ETag` is the version of the order, which a save of the order sends back as `If-Match`.
+         * @description A flat list in display order; the items of a group carry its id as `parentId`. Readers who cannot manage the application do not get empty groups, nor items whose table or view the application does not let them read. The `ETag` is the version of the order, which a save of the order sends back as `If-Match`.
          */
         readonly get: operations["menu-index"];
         readonly put?: never;
         /**
          * [api v2] Add an item to the end of the menu of an application
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu (menu-create-application).
-         *     The `target` is `{pageId}` of a page or `{nodeRelId}` of a table or view of the application, or `{url}` of an http or https link. Without a target the item is a group, which needs a title. Without a title an item shows the title of what it opens.
+         * @description The `target` is `{pageId}` of a page or `{nodeRelId}` of a table or view of the application, or `{url}` of an http or https link. Without a target the item is a group, which needs a title. Without a title an item shows the title of what it opens.
          */
         readonly post: operations["menu-create"];
         readonly delete?: never;
@@ -2834,9 +2796,7 @@ export type paths = {
         readonly get?: never;
         /**
          * [api v2] Save the order and grouping of the menu of an application
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/order (menu-order-application).
-         *     `items` lists every item of the menu exactly once, in display order, as `{id, parentId}`; `parentId` is a group at the top level listed earlier, or null. The `If-Match` header holds the `ETag` of the menu the list was built from. Either all of it is saved or nothing; the `ETag` of the answer is the new version.
+         * @description `items` lists every item of the menu exactly once, in display order, as `{id, parentId}`; `parentId` is a group at the top level listed earlier, or null. The `If-Match` header holds the `ETag` of the menu the list was built from. Either all of it is saved or nothing; the `ETag` of the answer is the new version.
          */
         readonly put: operations["menu-order"];
         readonly post?: never;
@@ -2878,18 +2838,14 @@ export type paths = {
         readonly post?: never;
         /**
          * [api v2] Delete an item of a menu
-         * @deprecated
-         * @description Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId} (menu-destroy-application).
-         *     The items of a deleted group move to the top level. The only item that opens the start page cannot be deleted; it can be moved and renamed.
+         * @description The items of a deleted group move to the top level. The only item that opens the start page cannot be deleted; it can be moved and renamed.
          */
         readonly delete: operations["menu-destroy"];
         readonly options?: never;
         readonly head?: never;
         /**
          * [api v2] Change an item of a menu
-         * @deprecated
-         * @description Deprecated: use PATCH /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId} (menu-update-application).
-         *     Fields left out keep their value; an empty title, icon or description removes it. A target replaces the previous one, except on the only item that opens the start page. Position and group change only through the order.
+         * @description Fields left out keep their value; an empty title, icon or description removes it. A target replaces the previous one, except on the only item that opens the start page. Position and group change only through the order.
          */
         readonly patch: operations["menu-update"];
         readonly trace?: never;
@@ -2928,9 +2884,7 @@ export type paths = {
         readonly get?: never;
         /**
          * [api v2] Limit an item of a menu to groups
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextId}/menu/{itemId}/groups (menu-groups-application).
-         *     Who is in none of the groups does not see the item, nor the items of a group item. The groups never grant access to what the item opens; table and view permissions still apply. Managers of the application always see every item with its groups.
+         * @description Who is in none of the groups does not see the item, nor the items of a group item. The groups never grant access to what the item opens; table and view permissions still apply. Managers of the application always see every item with its groups.
          */
         readonly put: operations["menu-groups"];
         readonly post?: never;
@@ -3130,17 +3084,13 @@ export type paths = {
         };
         /**
          * [api v2] List the rows of a table or view of a context, both addressed by slug
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug} (rowocs-index-context-rows-application).
-         *     The user needs read access to the table or view, directly or through a context.
+         * @description The user needs read access to the table or view, directly or through a context.
          */
         readonly get: operations["rowocs-index-context-rows"];
         readonly put?: never;
         /**
          * [api v2] Create a row in a table or view of a context, both addressed by slug
-         * @deprecated
-         * @description Deprecated: use POST /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug} (rowocs-create-context-row-application).
-         *     The user needs create access to the table or view, directly or through a context.
+         * @description The user needs create access to the table or view, directly or through a context.
          */
         readonly post: operations["rowocs-create-context-row"];
         readonly delete?: never;
@@ -3182,24 +3132,18 @@ export type paths = {
         };
         /**
          * [api v2] Get a row of a table or view of a context, both addressed by slug
-         * @deprecated
-         * @description Deprecated: use GET /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId} (rowocs-show-context-row-application).
-         *     The user needs read access to the table or view, directly or through a context.
+         * @description The user needs read access to the table or view, directly or through a context.
          */
         readonly get: operations["rowocs-show-context-row"];
         /**
          * [api v2] Update a row in a table or view of a context, both addressed by slug
-         * @deprecated
-         * @description Deprecated: use PUT /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId} (rowocs-update-context-row-application).
-         *     The user needs update access to the table or view, directly or through a context.
+         * @description The user needs update access to the table or view, directly or through a context.
          */
         readonly put: operations["rowocs-update-context-row"];
         readonly post?: never;
         /**
          * [api v2] Delete a row in a table or view of a context, both addressed by slug
-         * @deprecated
-         * @description Deprecated: use DELETE /ocs/v2.php/apps/tables/api/2/applications/{contextSlug}/{nodeSlug}/{rowId} (rowocs-delete-context-row-application).
-         *     The user needs delete access to the table or view, directly or through a context.
+         * @description The user needs delete access to the table or view, directly or through a context.
          */
         readonly delete: operations["rowocs-delete-context-row"];
         readonly options?: never;
@@ -3571,8 +3515,21 @@ export type components = {
             readonly nodeRelId: number | null;
             readonly sidebar: readonly components["schemas"]["SidebarTab"][];
             readonly form: components["schemas"]["FormConfig"] | null;
+            readonly listSettings: components["schemas"]["PageList"] | null;
             readonly widgets: readonly components["schemas"]["Widget"][];
             readonly groups?: readonly string[] | null;
+        };
+        readonly PageList: {
+            readonly columns: readonly number[];
+            readonly sort: readonly components["schemas"]["PageListSort"][];
+            readonly quickFilters: readonly number[];
+            readonly opensDetail: boolean;
+        };
+        readonly PageListSort: {
+            /** Format: int64 */
+            readonly columnId: number;
+            /** @enum {string} */
+            readonly mode: "ASC" | "DESC";
         };
         readonly PublicColumn: {
             /** Format: int64 */
@@ -16485,7 +16442,7 @@ export interface operations {
                     readonly version?: number | null;
                     /**
                      * Format: int64
-                     * @description Node relation ID of the table in this application a detail page shows rows of, or a form page creates rows in; only for detail and form pages
+                     * @description Node relation ID of the table in this application a detail page shows rows of or a form page creates rows in, or of the table or view a list page lists; only for detail, form and list pages. A list page bound again loses its list settings
                      * @default null
                      */
                     readonly nodeRelId?: number | null;
@@ -16968,7 +16925,7 @@ export interface operations {
                     readonly version?: number | null;
                     /**
                      * Format: int64
-                     * @description Node relation ID of the table in this application a detail page shows rows of, or a form page creates rows in; only for detail and form pages
+                     * @description Node relation ID of the table in this application a detail page shows rows of or a form page creates rows in, or of the table or view a list page lists; only for detail, form and list pages. A list page bound again loses its list settings
                      * @default null
                      */
                     readonly nodeRelId?: number | null;
@@ -20568,6 +20525,276 @@ export interface operations {
             };
         };
     };
+    readonly "context_page-create-list-page": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description ID of the application */
+                readonly contextId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @description Title of the page */
+                    readonly title: string;
+                    /**
+                     * Format: int64
+                     * @description Node relation ID of the table or view in this application whose rows the page lists
+                     */
+                    readonly nodeRelId: number;
+                    /**
+                     * @description Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
+                     * @default null
+                     */
+                    readonly slug?: string | null;
+                    /**
+                     * @description Name of the icon shown with the title
+                     * @default null
+                     */
+                    readonly icon?: string | null;
+                    /**
+                     * @description Description of the page
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Page created */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Page"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid title, icon or description, an invalid or taken slug, or a node that is not a table or view of the application */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "context_page-create-list-page-application": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description ID of the application */
+                readonly contextId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @description Title of the page */
+                    readonly title: string;
+                    /**
+                     * Format: int64
+                     * @description Node relation ID of the table or view in this application whose rows the page lists
+                     */
+                    readonly nodeRelId: number;
+                    /**
+                     * @description Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names
+                     * @default null
+                     */
+                    readonly slug?: string | null;
+                    /**
+                     * @description Name of the icon shown with the title
+                     * @default null
+                     */
+                    readonly icon?: string | null;
+                    /**
+                     * @description Description of the page
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Page created */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Page"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid title, icon or description, an invalid or taken slug, or a node that is not a table or view of the application */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
     readonly "context_page-update-sidebar": {
         readonly parameters: {
             readonly query?: never;
@@ -20738,6 +20965,246 @@ export interface operations {
                 };
             };
             /** @description A tab or column does not fit the page */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "context_page-update-list-settings": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description ID of the application */
+                readonly contextId: number;
+                /** @description ID of the list page */
+                readonly pageId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * @description The list settings, or null for the list of the table or view
+                     * @default null
+                     */
+                    readonly listSettings?: components["schemas"]["PageList"] | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description List settings saved */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Page"];
+                        };
+                    };
+                };
+            };
+            /** @description Not a list page, or invalid settings */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "context_page-update-list-settings-application": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description ID of the application */
+                readonly contextId: number;
+                /** @description ID of the list page */
+                readonly pageId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: {
+            readonly content: {
+                readonly "application/json": {
+                    /**
+                     * @description The list settings, or null for the list of the table or view
+                     * @default null
+                     */
+                    readonly listSettings?: components["schemas"]["PageList"] | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description List settings saved */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Page"];
+                        };
+                    };
+                };
+            };
+            /** @description Not a list page, or invalid settings */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;

@@ -36,10 +36,10 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testSanitizeFillsDefaultsAndDropsUnknownSettings(): void {
 		$this->assertSame(
-			['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'center', 'color' => 'warning'],
+			['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'center', 'color' => 'warning', 'linkLabel' => '', 'linkUrl' => '', 'backgroundImage' => ''],
 			$this->types->sanitizeSettings('header', ['heading' => 'Welcome', 'textAlign' => 'center', 'color' => 'warning', 'script' => '<b>']),
 		);
-		$this->assertSame(['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'start', 'color' => 'primary'], $this->types->sanitizeSettings('header', ['heading' => 'Welcome']));
+		$this->assertSame(['heading' => 'Welcome', 'subheading' => '', 'textAlign' => 'start', 'color' => 'primary', 'linkLabel' => '', 'linkUrl' => '', 'backgroundImage' => ''], $this->types->sanitizeSettings('header', ['heading' => 'Welcome']));
 		$this->assertSame([], $this->types->sanitizeSettings('tables', null));
 		$this->assertSame(['text' => ''], $this->types->sanitizeSettings('text', null));
 		$this->assertSame(['pageSize' => '25', 'titleField' => ''], $this->types->sanitizeSettings('data', ['pageSize' => '25']));
@@ -230,6 +230,13 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['text' => $text], $this->types->sanitizeSettings('text', ['text' => $text]));
 	}
 
+	public function testTheHeaderKeepsTheFileIdOfItsBackgroundImage(): void {
+		$setting = $this->types->get('header')['settings']['backgroundImage'];
+		$this->assertSame('file', $setting['type']);
+		$this->assertSame(GridWidgetTypes::IMAGE_MIME_TYPES, $setting['mimeTypes']);
+		$this->assertSame('42', $this->types->sanitizeSettings('header', ['heading' => 'Hi', 'backgroundImage' => 42])['backgroundImage']);
+	}
+
 	public function testAPageFilterWithoutColumnsOffersTheSharedOnes(): void {
 		$this->assertSame('', $this->types->sanitizeSettings('pagefilter', [])['fields']);
 	}
@@ -268,7 +275,19 @@ class GridWidgetTypesTest extends TestCase {
 			'field zero' => ['data', ['titleField' => '0'], 'data.titleField must be the id of a column'],
 			'field negative' => ['data', ['titleField' => -3], 'data.titleField must be the id of a column'],
 			'field too long' => ['data', ['titleField' => str_repeat('9', 21)], 'data.titleField must be the id of a column'],
+			'link that runs script' => ['header', ['heading' => 'Hi', 'linkUrl' => 'javascript:alert(1)'], 'must be an http or https address or a path starting with /'],
+			'link to another host without a scheme' => ['header', ['heading' => 'Hi', 'linkUrl' => '//evil.example'], 'must be an http or https address or a path starting with /'],
+			'link with a data scheme' => ['header', ['heading' => 'Hi', 'linkUrl' => 'data:text/html,x'], 'must be an http or https address or a path starting with /'],
+			'link not a string' => ['header', ['heading' => 'Hi', 'linkUrl' => 5], 'must be a string'],
+			'image not a file id' => ['header', ['heading' => 'Hi', 'backgroundImage' => '/Photos/a.jpg'], 'must be the id of a file'],
+			'image as a web address' => ['header', ['heading' => 'Hi', 'backgroundImage' => 'https://evil.example/a.jpg'], 'must be the id of a file'],
 		];
+	}
+
+	public function testAHeaderLinkIsAWebAddressOrAPathInThisNextcloud(): void {
+		$this->assertSame('', $this->types->sanitizeSettings('header', ['heading' => 'Hi'])['linkUrl']);
+		$this->assertSame('https://example.com/a?b=1', $this->types->sanitizeSettings('header', ['heading' => 'Hi', 'linkUrl' => ' https://example.com/a?b=1 '])['linkUrl']);
+		$this->assertSame('/apps/tables/#/application/3', $this->types->sanitizeSettings('header', ['heading' => 'Hi', 'linkUrl' => '/apps/tables/#/application/3', 'linkLabel' => 'Open'])['linkUrl']);
 	}
 
 	#[DataProvider('invalidSettings')]
@@ -1015,5 +1034,4 @@ class GridWidgetTypesTest extends TestCase {
 		$mapped = GridWidgetTypes::mapColumns(['column' => 7, 'other' => null, 'order' => 7], $schema, static fn (mixed $id): string => 'name-' . $id);
 		$this->assertSame(['column' => 'name-7', 'other' => null, 'order' => 7], $mapped);
 	}
-
 }

@@ -20,6 +20,8 @@ export const PAGE_TYPE_DETAIL = 'detail'
 
 /** A page that creates a row of one table from a form in steps */
 export const PAGE_TYPE_FORM = 'form'
+/** A page that lists the rows of the table or view it is bound to. */
+export const PAGE_TYPE_LIST = 'list'
 
 /** Names of this form are kept for the names the server gives pages itself. */
 export const PAGE_SLUG_RESERVED = /^page_\d+$/
@@ -559,8 +561,8 @@ export function mergeLayout(layout, levelItems) {
 }
 
 /**
- * The pages of an application in the order of its page bar: the start page, then the grid
- * pages in the order they were added.
+ * The pages of an application in the order of its page bar: the start page, then the grid,
+ * detail and list pages in the order they were added.
  *
  * @param {object} context an application as the API returns it
  * @return {Array} its pages
@@ -569,7 +571,7 @@ export function contextPages(context) {
 	const pages = Object.values(context?.pages ?? {})
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
-		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_DETAIL, PAGE_TYPE_FORM].includes(page.page_type)).sort((a, b) => a.id - b.id),
+		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_DETAIL, PAGE_TYPE_FORM, PAGE_TYPE_LIST].includes(page.page_type)).sort((a, b) => a.id - b.id),
 		...pages.filter(page => page.page_type === PAGE_TYPE_SETTINGS),
 	]
 }
@@ -588,6 +590,14 @@ export function isStartPage(page) {
  */
 export function isDetailPage(page) {
 	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_DETAIL
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it lists the rows of the table or view it is bound to
+ */
+export function isListPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_LIST
 }
 
 /**
@@ -749,4 +759,22 @@ export function changedWidgetGroups(page, grid) {
  */
 function sortedGroups(groups) {
 	return JSON.stringify([...(groups ?? [])].sort())
+}
+
+/**
+ * A layout item moved or resized by one step, kept inside the grid.
+ *
+ * @param {object} item the layout item
+ * @param {{gridX?: number, gridY?: number, gridWidth?: number, gridHeight?: number}} change the step
+ * @return {object} the moved item
+ */
+export function movedItem(item, change) {
+	const gridWidth = Math.min(GRID_COLUMNS, Math.max(GRID_MIN_WIDTH, item.gridWidth + (change.gridWidth ?? 0)))
+	return {
+		...item,
+		gridWidth,
+		gridHeight: Math.max(1, item.gridHeight + (change.gridHeight ?? 0)),
+		gridX: Math.min(GRID_COLUMNS - gridWidth, Math.max(0, item.gridX + (change.gridX ?? 0))),
+		gridY: Math.max(0, item.gridY + (change.gridY ?? 0)),
+	}
 }

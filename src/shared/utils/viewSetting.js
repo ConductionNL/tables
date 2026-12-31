@@ -52,3 +52,24 @@ export function hasLocalViewAdjustments(viewSetting) {
 export function presetViewSetting(element) {
 	return element?.sort?.length ? { presetSorting: [...element.sort] } : {}
 }
+
+/**
+ * The view setting with the quick filters of a list page applied.
+ *
+ * A quick filter keeps the rows whose cell in its column contains the typed text. The
+ * filters a viewer set in the column menu stay; only earlier quick filters are replaced.
+ * An empty or blank value filters nothing.
+ *
+ * @param {object|null} viewSetting the local view setting of a table or view
+ * @param {object} values the typed text by column id
+ * @param {object} operator the contains operator of the table filters
+ * @return {object} the new view setting
+ */
+export function withQuickFilters(viewSetting, values, operator) {
+	const kept = (viewSetting?.filter ?? []).filter(filter => !filter.quick)
+	const quick = Object.entries(values ?? {})
+		.filter(([, value]) => typeof value === 'string' && value.trim() !== '')
+		.map(([columnId, value]) => ({ columnId: Number(columnId), operator, value: value.trim(), quick: true }))
+
+	return { ...(viewSetting ?? {}), filter: [...kept, ...quick] }
+}

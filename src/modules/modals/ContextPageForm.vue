@@ -18,20 +18,24 @@
 				<NcRadioGroupButton :label="t('tables', 'Grid')" :value="PAGE_TYPE_GRID" data-cy="contextPageTypeGrid" />
 				<NcRadioGroupButton :label="t('tables', 'Detail of one row')" :value="PAGE_TYPE_DETAIL" data-cy="contextPageTypeDetail" />
 				<NcRadioGroupButton :label="t('tables', 'Form')" :value="PAGE_TYPE_FORM" data-cy="contextPageTypeForm" />
+				<NcRadioGroupButton :label="t('tables', 'List of rows')" :value="PAGE_TYPE_LIST" data-cy="contextPageTypeList" />
 			</NcRadioGroup>
-			<template v-if="isDetail || isForm">
-				<NcSelect v-if="tableOptions.length > 0"
-					:model-value="tableOption"
-					:input-label="t('tables', 'Table')"
-					:options="tableOptions"
+			<template v-if="isDetail || isForm || isList">
+				<NcSelect v-if="nodeOptions.length > 0"
+					:model-value="nodeOption"
+					:input-label="isList ? t('tables', 'Table or view') : t('tables', 'Table')"
+					:options="nodeOptions"
 					:clearable="false"
 					:required="true"
-					:placeholder="isForm ? t('tables', 'Pick the table this form adds rows to') : t('tables', 'Pick the table whose rows this page shows')"
+					:placeholder="isList ? t('tables', 'Pick the table or view whose rows this page lists') : isForm ? t('tables', 'Pick the table this form adds rows to') : t('tables', 'Pick the table whose rows this page shows')"
 					label="label"
 					data-cy="contextPageTable"
 					@update:model-value="selectTable" />
 				<NcNoteCard v-else type="info" data-cy="contextPageNoTable">
-					{{ t('tables', 'Add a table to the application first.') }}
+					{{ isList ? t('tables', 'Add a table or view to the application first.') : t('tables', 'Add a table to the application first.') }}
+				</NcNoteCard>
+				<NcNoteCard v-if="isList && page && nodeRelId !== page.nodeRelId" type="warning" data-cy="contextPageListRebind">
+					{{ t('tables', 'The columns, sort and quick filters of this list are reset to those of the new table or view.') }}
 				</NcNoteCard>
 				<FormStepsEditor v-if="isForm && formTableId !== null"
 					:key="formTableId"
@@ -88,7 +92,7 @@ import { useTablesStore } from '../../store/store.js'
 import GroupsField from '../../shared/components/ncGroupsField/GroupsField.vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import FormStepsEditor from '../form/FormStepsEditor.vue'
-import { PAGE_TYPE_DETAIL, PAGE_TYPE_FORM, PAGE_TYPE_GRID, applicationTableOptions, isDetailPage, isStartPage, nodeTarget, pageSlugError } from '../grid/gridLayout.js'
+import { PAGE_TYPE_DETAIL, PAGE_TYPE_FORM, PAGE_TYPE_GRID, PAGE_TYPE_LIST, applicationNodeOptions, applicationTableOptions, isDetailPage, isListPage, isStartPage, nodeTarget, pageSlugError } from '../grid/gridLayout.js'
 
 /**
  * @return {{steps: Array, afterSubmit: string, confirmation: string}} a form with one empty step
@@ -100,9 +104,9 @@ function emptyForm() {
 /**
  * Asks for the type, title, icon, slug and description of a new page, or for the title,
  * icon, description and groups of the page being edited, whose slug and type never
- * change. A detail page also asks for the table whose rows it shows; that table can be
- * changed. A form page asks for its table and the columns of that table it asks for, in
- * steps. A new page is visible to everyone; its groups are set once it exists.
+ * change. A detail page also asks for the table whose rows it shows, a list page for the
+ * table or view whose rows it lists; that table or view can be changed. A form page
+ * asks for its table and the columns of that table it asks for, in steps. A new page is visible to everyone; its groups are set once it exists.
  */
 export default {
 	name: 'ContextPageForm',
@@ -129,7 +133,7 @@ export default {
 			type: Object,
 			default: null,
 		},
-		// The nodes of the application by relation id: the tables a detail page can show
+		// The nodes of the application by relation id: the tables and views a page can show
 		nodes: {
 			type: Object,
 			default: () => ({}),
@@ -146,6 +150,7 @@ export default {
 			PAGE_TYPE_DETAIL,
 			PAGE_TYPE_FORM,
 			PAGE_TYPE_GRID,
+			PAGE_TYPE_LIST,
 			pageType: PAGE_TYPE_GRID,
 			form: emptyForm(),
 			missingMandatory: [],
@@ -158,7 +163,7 @@ export default {
 		}
 	},
 	computed: {
-		...mapState(useTablesStore, ['tables']),
+		...mapState(useTablesStore, ['tables', 'views']),
 		isDetail() {
 			return this.page ? isDetailPage(this.page) : this.pageType === PAGE_TYPE_DETAIL
 		},
@@ -173,11 +178,14 @@ export default {
 		formIsComplete() {
 			return this.form.steps.length > 0 && this.form.steps.every(step => step.columns.length > 0) && this.missingMandatory.length === 0
 		},
-		tableOptions() {
-			return applicationTableOptions(this.nodes, this.tables)
+		isList() {
+			return this.page ? isListPage(this.page) : this.pageType === PAGE_TYPE_LIST
 		},
-		tableOption() {
-			return this.tableOptions.find(option => option.id === this.nodeRelId) ?? null
+		nodeOptions() {
+			return this.isList ? applicationNodeOptions(this.nodes, this.tables, this.views) : applicationTableOptions(this.nodes, this.tables)
+		},
+		nodeOption() {
+			return this.nodeOptions.find(option => option.id === this.nodeRelId) ?? null
 		},
 		slugError() {
 			return this.page ? null : pageSlugError(this.slug.trim())
@@ -189,7 +197,7 @@ export default {
 		canSubmit() {
 			return (this.isStartPage || this.title.trim() !== '')
 				&& this.slugError === null
-				&& (!(this.isDetail || this.isForm) || this.tableOption !== null)
+				&& (!(this.isDetail || this.isForm || this.isList) || this.nodeOption !== null)
 				&& (!this.isForm || this.formIsComplete)
 		},
 	},
@@ -218,7 +226,7 @@ export default {
 		/**
 		 * Hands the fields to the parent. Fields left empty are sent empty, so they are removed.
 		 * A slug and a type go only with a new page; left empty, the server gives a slug.
-		 * A detail page always sends its table.
+		 * A detail or list page always sends its table or view.
 		 */
 		submit() {
 			if (!this.canSubmit || this.pending) {
@@ -232,7 +240,7 @@ export default {
 			if (!this.page) {
 				data.pageType = this.pageType
 			}
-			if (this.isDetail || this.isForm) {
+			if (this.isDetail || this.isForm || this.isList) {
 				data.nodeRelId = this.nodeRelId
 			}
 			if (this.isForm) {
