@@ -8,7 +8,7 @@
 - Since the map was made, two commits landed (head e5663984e): the contact column (#3442) accepts any vCard UID through `lib/Helper/UidHelper.php`, shared with the calendar column (#3441), with tests. These files are now in the sections of #3441 and #3442.
 - #3461 and #3463 (generating an installable app) were cut from the branch on 31 December 2026 in 8b5a0d01c and 3fbefd91e. Five commits that came in through their branches stay, because they fix shared code other issues use: see "Fixes where prototypes meet".
 - Test state, local, Nextcloud 35.0.4 with PostgreSQL 16, all on 7f9aa9ce8 (the head of `proto/review-2026-12-31`: the mapped commit 0f394e2e8 plus four fix commits, 9ba00c60e, ce96d023c, 8c07e6d0a and 7f9aa9ce8, which are not in the sections below):
-  - Playwright, whole suite, 1 worker: 337 passed, 1 failed of 338. The failure is `application-shell.spec.ts:51` (#3476): in the shell, the first "Edit application" does not open the editor, a second one does. Known defect, not fixed on the snapshot.
+  - Playwright, whole suite, 1 worker: 337 passed, 1 failed of 338. The failure was `application-shell.spec.ts:51` (#3476): the first "Edit application" in the shell did not open the editor. Fixed in 91147921b, now the head of the snapshot; on that commit the shell spec and 153 related tests pass (the whole suite was not rerun).
   - Unit suite: 3,814 tests, 0 failures.
   - psalm: 0 issues. Lint (`npm run lint`): clean.
   - Newman: 351 passed, 0 failed.
