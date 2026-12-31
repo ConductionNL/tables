@@ -37,6 +37,7 @@ use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
 use OCA\Tables\Model\FilterSet;
+use OCA\Tables\Model\RoadmapSettings;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\WidgetInput;
@@ -1130,20 +1131,44 @@ class ApplicationService {
 
 	/**
 	 * Why an exported page cannot be imported, or null when it can: it must be a start
-	 * page or a grid page, and an application has one start page.
+	 * page, a grid page or a roadmap page with valid entries, and an application has one
+	 * start page.
 	 *
 	 * @param bool $hasStartPage whether an earlier page of the import is the start page; set when this one is
 	 */
 	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_DETAIL, Page::TYPE_LIST], true)) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_DETAIL . ' or ' . Page::TYPE_LIST;
+		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_DETAIL, Page::TYPE_LIST, Page::TYPE_ROADMAP], true)) {
+			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_DETAIL . ', ' . Page::TYPE_LIST . ' or ' . Page::TYPE_ROADMAP;
+		}
+		if ($type === Page::TYPE_ROADMAP) {
+			try {
+				RoadmapSettings::normalize($pageArr['settings'] ?? []);
+			} catch (BadRequestError $e) {
+				return 'its roadmap entries are not valid: ' . $e->getMessage();
+			}
 		}
 		if ($type === Page::TYPE_STARTPAGE && $hasStartPage) {
 			return 'an application has one start page';
 		}
 		$hasStartPage = $hasStartPage || $type === Page::TYPE_STARTPAGE;
 		return null;
+	}
+
+	/**
+	 * The stored settings of an imported page: the checked entries of a roadmap page as
+	 * JSON, null for the other page types. Only call it for a page that
+	 * {@see self::pageSkipReason()} accepted.
+	 *
+	 * @param array<array-key, mixed> $pageArr
+	 * @throws BadRequestError
+	 * @throws \JsonException
+	 */
+	private static function importedPageSettings(array $pageArr): ?string {
+		if (($pageArr['page_type'] ?? null) !== Page::TYPE_ROADMAP) {
+			return null;
+		}
+		return json_encode(RoadmapSettings::normalize($pageArr['settings'] ?? []), JSON_THROW_ON_ERROR);
 	}
 
 	/**
@@ -1250,6 +1275,7 @@ class ApplicationService {
 				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
 				$page->setNodeRelId($bound?->getId());
 			}
+			$page->setSettings(self::importedPageSettings($pageArr));
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
 			} else {
@@ -1259,8 +1285,8 @@ class ApplicationService {
 			if ($startPageId === null && $page->getPageType() === Page::TYPE_STARTPAGE) {
 				$startPageId = $page->getId();
 			}
-			if ($page->getPageType() === Page::TYPE_GRID && trim((string)$page->getTitle()) === '') {
-				// a grid page is named by its title, so it never stays without one
+			if ($page->getPageType() !== Page::TYPE_STARTPAGE && trim((string)$page->getTitle()) === '') {
+				// a grid or roadmap page is named by its title, so it never stays without one
 				$page->resetUpdatedFields();
 				$page->setTitle((string)$page->getSlug());
 				$this->pageMapper->update($page);
@@ -2289,7 +2315,7 @@ class ApplicationService {
 	 *
 	 * @param list<array<array-key, mixed>> $schemePages
 	 * @param array<string, ?int> $nodes the nodes of the application after the import, by node type and uuid (`<type>:<uuid>`), with their id when it is known
-	 * @return array{pages: list<array{entry: array<array-key, mixed>, exportedSlug: ?string, pageId: ?int, pageType: string, binding: ?array{0: int, 1: ?int}, slug: ?string, title: ?string, currentTitle: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, unlinkedWidgetCount: int}>, skipped: list<array{pageIndex: int, page: mixed, widgetIndex: ?int, widget: mixed, reason: string}>}
+	 * @return array{pages: list<array{entry: array<array-key, mixed>, exportedSlug: ?string, pageId: ?int, pageType: string, binding: ?array{0: int, 1: ?int}, slug: ?string, title: ?string, settings: ?string, currentTitle: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, unlinkedWidgetCount: int}>, skipped: list<array{pageIndex: int, page: mixed, widgetIndex: ?int, widget: mixed, reason: string}>}
 	 */
 	private function resolveSchemePages(Application $context, array $schemePages, array $nodes): array {
 		$startPageId = null;
@@ -2304,7 +2330,7 @@ class ApplicationService {
 			if (is_string($page['slug'] ?? null)) {
 				$takenNames[$page['slug']] = true;
 				if (!$isStartPage) {
-					$pageIdsByName[$page['slug']] = (int)$pageId;
+					$pageIdsByName[($page['page_type'] ?? '') . ':' . $page['slug']] = (int)$pageId;
 				}
 			}
 		}
@@ -2332,7 +2358,7 @@ class ApplicationService {
 				$skip($pageIndex, $pageArr, $reason);
 				continue;
 			}
-			$pageType = in_array($pageArr['page_type'], [Page::TYPE_STARTPAGE, Page::TYPE_DETAIL, Page::TYPE_LIST], true) ? $pageArr['page_type'] : Page::TYPE_GRID;
+			$pageType = in_array($pageArr['page_type'], [Page::TYPE_STARTPAGE, Page::TYPE_DETAIL, Page::TYPE_LIST, Page::TYPE_ROADMAP], true) ? $pageArr['page_type'] : Page::TYPE_GRID;
 			$binding = null;
 			if ($pageType === Page::TYPE_DETAIL) {
 				$targetUuid = $pageArr['targetUuid'] ?? null;
@@ -2346,8 +2372,8 @@ class ApplicationService {
 			if ($pageType === Page::TYPE_LIST) {
 				$targetUuid = $pageArr['targetUuid'] ?? null;
 				$nodeType = match ($pageArr['targetType'] ?? null) {
-					'table' => Application::NODE_TYPE_TABLE,
-					'view' => Application::NODE_TYPE_VIEW,
+					'table' => AppInfo::NODE_TYPE_TABLE,
+					'view' => AppInfo::NODE_TYPE_VIEW,
 					default => null,
 				};
 				$nodeKey = $nodeType . ':' . (is_string($targetUuid) ? $targetUuid : '');
@@ -2367,8 +2393,8 @@ class ApplicationService {
 					continue;
 				}
 				$pageId = $startPageId;
-			} elseif ($name !== null && isset($pageIdsByName[$name]) && ($currentPages[$pageIdsByName[$name]]['page_type'] ?? null) === $pageType) {
-				$pageId = $pageIdsByName[$name];
+			} elseif ($name !== null && isset($pageIdsByName[$pageType . ':' . $name])) {
+				$pageId = $pageIdsByName[$pageType . ':' . $name];
 			} elseif ($name !== null && !Page::isDefaultSlug($name) && !isset($takenNames[$name])) {
 				$slug = $name;
 			}
@@ -2421,7 +2447,8 @@ class ApplicationService {
 				'binding' => $binding,
 				'slug' => $slug,
 				// a grid page is named by its title, so it never stays without one
-				'title' => $title ?? ($pageType === Page::TYPE_GRID ? $slug : null),
+				'title' => $title ?? ($pageType !== Page::TYPE_STARTPAGE ? $slug : null),
+				'settings' => self::importedPageSettings($pageArr),
 				'currentTitle' => $pageId !== null ? ($currentPages[$pageId]['title'] ?? null) : null,
 				'icon' => $this->importedIcon($pageArr['icon'] ?? null),
 				'description' => $this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'),
@@ -2441,7 +2468,7 @@ class ApplicationService {
 	 * based on the version from before the import is refused.
 	 *
 	 * @param Application $context the application, loaded after its nodes were imported
-	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, binding: ?array{0: int, 1: ?int}, slug: ?string, title: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, ...}> $pages
+	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, binding: ?array{0: int, 1: ?int}, slug: ?string, title: ?string, settings: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, ...}> $pages
 	 * @param array<int, int> $columnIdMap imported column ids by the id the scheme names them with
 	 * @return list<int> ids of the pages, in the order of `$pages`
 	 * @throws Exception
@@ -2480,6 +2507,9 @@ class ApplicationService {
 					}
 				}
 				$this->importSchemeSidebar($page, $context, $resolved, $boundRelId, $columnIdMap);
+				if ($resolved['pageType'] === Page::TYPE_ROADMAP) {
+					$page->setSettings($resolved['settings']);
+				}
 				if ($page->getUpdatedFields() !== []) {
 					$this->pageMapper->update($page);
 				}
@@ -2488,11 +2518,12 @@ class ApplicationService {
 				$page = new Page();
 				$page->setContextId($context->getId());
 				$bindsNode = in_array($resolved['pageType'], [Page::TYPE_DETAIL, Page::TYPE_LIST], true);
-				$page->setPageType($bindsNode ? $resolved['pageType'] : Page::TYPE_GRID);
+				$page->setPageType($bindsNode || $resolved['pageType'] === Page::TYPE_ROADMAP ? $resolved['pageType'] : Page::TYPE_GRID);
 				$page->setNodeRelId($bindsNode ? $boundRelId : null);
 				$page->setTitle($resolved['title']);
 				$page->setIcon($resolved['icon']);
 				$page->setDescription($resolved['description']);
+				$page->setSettings($resolved['settings']);
 				$this->importSchemeSidebar($page, $context, $resolved, $boundRelId, $columnIdMap);
 				if ($resolved['slug'] === null) {
 					$page = $this->pageMapper->insertWithDefaultName($page);

@@ -992,6 +992,7 @@
                     "title",
                     "icon",
                     "description",
+                    "settings",
                     "version",
                     "nodeRelId",
                     "sidebar",
@@ -1025,6 +1026,13 @@
                     "description": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "settings": {
+                        "type": "object",
+                        "nullable": true,
+                        "additionalProperties": {
+                            "type": "object"
+                        }
                     },
                     "version": {
                         "type": "integer",
@@ -28866,7 +28874,7 @@
                                         "format": "int64",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "The version of the page the widgets were edited from, needed with widgets"
+                                        "description": "The version of the page the widgets or settings were edited from, needed with either"
                                     },
                                     "nodeRelId": {
                                         "type": "integer",
@@ -28884,6 +28892,15 @@
                                                 "$ref": "#/components/schemas/FormConfig"
                                             }
                                         ]
+                                    },
+                                    "settings": {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "All entries of a roadmap page: the lists `features` and `roadmap`, as for a new roadmap page",
+                                        "additionalProperties": {
+                                            "type": "object"
+                                        }
                                     }
                                 }
                             }
@@ -28954,7 +28971,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field or widget, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
+                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29970,7 +29987,7 @@
                                         "format": "int64",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "The version of the page the widgets were edited from, needed with widgets"
+                                        "description": "The version of the page the widgets or settings were edited from, needed with either"
                                     },
                                     "nodeRelId": {
                                         "type": "integer",
@@ -29988,6 +30005,15 @@
                                                 "$ref": "#/components/schemas/FormConfig"
                                             }
                                         ]
+                                    },
+                                    "settings": {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "All entries of a roadmap page: the lists `features` and `roadmap`, as for a new roadmap page",
+                                        "additionalProperties": {
+                                            "type": "object"
+                                        }
                                     }
                                 }
                             }
@@ -30058,7 +30084,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field or widget, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
+                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -38977,6 +39003,303 @@
                     },
                     "400": {
                         "description": "Invalid title, icon or description, an invalid or taken slug, or a node that is not a table or view of the application",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "No permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tables/api/2/applications/{contextId}/roadmap-pages": {
+            "post": {
+                "operationId": "context_page-create-roadmap-page-application",
+                "summary": "[api v2] Add a features and roadmap page to an application",
+                "tags": [
+                    "context_page"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "title"
+                                ],
+                                "properties": {
+                                    "title": {
+                                        "type": "string",
+                                        "description": "Title of the page"
+                                    },
+                                    "slug": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Slug of the page, unique in the application and never changed; `page_<id>` when left out, a form reserved for automatic names"
+                                    },
+                                    "icon": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Name of the icon shown with the title"
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Description of the page"
+                                    },
+                                    "settings": {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "The lists `features` and `roadmap`, each entry with a title, a description and, for roadmap items, a status (inProgress, planned or done)",
+                                        "additionalProperties": {
+                                            "type": "object"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "contextId",
+                        "in": "path",
+                        "description": "ID of the application",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Page created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/Page"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid title, icon, description or settings, or an invalid or taken slug",
                         "content": {
                             "application/json": {
                                 "schema": {

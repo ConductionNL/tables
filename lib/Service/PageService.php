@@ -28,6 +28,7 @@ use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\FormConfig;
+use OCA\Tables\Model\RoadmapSettings;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -308,6 +309,36 @@ class PageService {
 	}
 
 	/**
+	 * Adds a features and roadmap page to an application. `$settings` holds the lists
+	 * `features` and `roadmap`; they are checked and stored as JSON in a text column.
+	 *
+	 * @param mixed $settings the decoded settings of the page
+	 * @return TablesPage
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function createRoadmapPage(int $contextId, string $title, ?string $slug, ?string $icon, ?string $description, mixed $settings): array {
+		$page = new Page();
+		$page->setContextId($contextId);
+		$page->setPageType(Page::TYPE_ROADMAP);
+		$page->setTitle($this->validateTitle($title, Page::TYPE_ROADMAP));
+		$page->setIcon(IconHelper::optional($icon, 'a page'));
+		$page->setDescription(TextHelper::description($description, 'a page'));
+		$page->setSettings(json_encode(RoadmapSettings::normalize($settings ?? []), JSON_THROW_ON_ERROR));
+		if ($slug !== null) {
+			$page->setSlug($this->validateSlug($slug));
+		}
+
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page): Page {
+			$this->lockApplication($contextId);
+			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
+		}, $this->dbc), $slug);
+
+		return $this->response($page, []);
+	}
+
+	/**
 	 * Adds a form page to an application: a page that creates a row of the table behind
 	 * `$nodeRelId`, a table node of this application, from the columns `$form` lists. The
 	 * row itself is created through the row routes of that table, which check the right to
@@ -342,7 +373,6 @@ class PageService {
 	}
 
 	/**
-	 * /**
 	 * A page that lists the rows of one table or view of the application.
 	 *
 	 * @return array<string, mixed> the page with its (no) widgets
@@ -440,18 +470,21 @@ class PageService {
 	 * widget's `source` is `{nodeRelId}` of a table or view of this application, or null.
 	 * A slug other than the one of the page is refused.
 	 *
-	 * A save with widgets names the version of the page it was based on, and is refused
-	 * when another save raised it since. `$nodeRelId` binds a detail page to another table
-	 * of the application, or binds it again after its table was taken out.
+	 * A save with widgets or settings names the version of the page it was based on, and
+	 * is refused when another save raised it since. `$nodeRelId` binds a detail page to
+	 * another table of the application, or binds it again after its table was taken out.
+	 * Only a roadmap page has settings: its lists `features` and `roadmap`, replaced as a
+	 * whole.
 	 *
 	 * @param list<mixed>|null $widgets
+	 * @param array<array-key, mixed>|null $settings
 	 * @return TablesPage
 	 * @throws BadRequestError
 	 * @throws ConflictError
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?int $nodeRelId = null, ?FormConfig $form = null): array {
+	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?int $nodeRelId = null, ?FormConfig $form = null, ?array $settings = null): array {
 		$page = $this->getPage($contextId, $pageId);
 		$isForm = $page->getPageType() === Page::TYPE_FORM;
 		if ($nodeRelId !== null && !in_array($page->getPageType(), [Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST], true)) {
@@ -489,6 +522,15 @@ class PageService {
 				throw new BadRequestError('A save of the widgets of a page names the version of the page it is based on.');
 			}
 			$inputs = $this->readWidgets($widgets, $contextId, $page->getPageType());
+		}
+		if ($settings !== null) {
+			if ($page->getPageType() !== Page::TYPE_ROADMAP) {
+				throw new BadRequestError('Only a roadmap page has settings.');
+			}
+			if ($version === null) {
+				throw new BadRequestError('A save of the settings of a page names the version of the page it is based on.');
+			}
+			$page->setSettings(json_encode(RoadmapSettings::normalize($settings), JSON_THROW_ON_ERROR));
 		}
 
 		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $nodeRelId, $form, $isForm): ?array {
@@ -570,8 +612,8 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_SETTINGS, Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST], true)) {
-			throw new NotFoundError('Page ' . $pageId . ' is not a grid, settings, start, detail, form or list page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_SETTINGS, Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST, Page::TYPE_ROADMAP], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is not a page type of an application');
 		}
 		return $page;
 	}

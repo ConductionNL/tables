@@ -40,7 +40,7 @@ class ApplicationMapper extends QBMapper {
 		$qb->select(
 			'c.*',
 			'r.id as node_rel_id', 'r.node_id', 'r.node_type', 'r.permissions', 'r.slug as node_slug',
-			'p.id as page_id', 'p.page_type', 'p.slug as page_slug', 'p.title as page_title', 'p.icon as page_icon', 'p.description as page_description',
+			'p.id as page_id', 'p.page_type', 'p.slug as page_slug', 'p.title as page_title', 'p.icon as page_icon', 'p.description as page_description', 'p.settings as page_settings',
 			'pc.id as content_id', 'pc.order',
 			'n.display_mode as display_mode_default',
 			's.id as share_id', 's.receiver', 's.receiver_type'
@@ -156,6 +156,7 @@ class ApplicationMapper extends QBMapper {
 				$formConfig = $item['page_form_config'] ?? null;
 				$carry[$item['page_id']]['form'] = $formConfig === null ? null : FormConfig::fromJson((string)$formConfig)->jsonSerialize();
 			}
+			$carry[$item['page_id']]['settings'] = Page::decodeSettings($item['page_settings'] ?? null);
 			if ($item['node_rel_id'] !== null && $item['content_id'] !== null) {
 				$carry[$item['page_id']]['content'][$item['content_id']] = [
 					'order' => (int)$item['order'],
@@ -436,8 +437,8 @@ class ApplicationMapper extends QBMapper {
 			return $rows;
 		}
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description', 'node_rel_id', 'sidebar', 'form_config')
-			->from('tables_applications_page')
+		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description', 'node_rel_id', 'sidebar', 'form_config', 'settings')
+			->from(ApplicationTables::PAGE)
 			->where($qb->expr()->in('context_id', $qb->createParameter('contextIds')))
 			->andWhere($qb->expr()->neq('page_type', $qb->createNamedParameter(Page::TYPE_STARTPAGE)))
 			->orderBy('id');
@@ -459,6 +460,7 @@ class ApplicationMapper extends QBMapper {
 					'page_node_rel_id' => $page['node_rel_id'],
 					'page_sidebar' => $page['sidebar'],
 					'page_form_config' => $page['form_config'],
+					'page_settings' => $page['settings'],
 				];
 			}
 			$result->closeCursor();

@@ -1153,6 +1153,14 @@ final class ContextServiceTest extends TestCase {
 				[],
 				[80 => [$start, 'dashboard']],
 			],
+			'a roadmap page is imported, one with invalid entries is skipped' => [
+				[
+					['id' => 1, 'page_type' => $start],
+					['id' => 2, 'page_type' => Page::TYPE_ROADMAP, 'slug' => 'roadmap', 'title' => 'Roadmap', 'settings' => ['features' => [['title' => 'Export']]]],
+					['id' => 3, 'page_type' => Page::TYPE_ROADMAP, 'slug' => 'broken', 'title' => 'Broken', 'settings' => ['features' => 'not a list']],
+				],
+				[80 => [$start, 'dashboard'], 81 => [Page::TYPE_ROADMAP, 'roadmap']],
+			],
 		];
 	}
 
@@ -1679,13 +1687,16 @@ final class ContextServiceTest extends TestCase {
 			return $page;
 		});
 		$inserted = [];
-		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page) use (&$inserted): Page {
+		$settings = [];
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page) use (&$inserted, &$settings): Page {
 			$page->id = 400 + count($inserted);
+			$settings[$page->id] = $page->getSettings();
 			$inserted[] = [$page->getSlug(), $page->getTitle(), $page->getPageType()];
 			return $page;
 		});
-		$this->pageMapper->method('insertWithDefaultName')->willReturnCallback(static function (Page $page) use (&$inserted): Page {
+		$this->pageMapper->method('insertWithDefaultName')->willReturnCallback(static function (Page $page) use (&$inserted, &$settings): Page {
 			$page->id = 400 + count($inserted);
+			$settings[$page->id] = $page->getSettings();
 			$page->setSlug('page_' . $page->getId());
 			$inserted[] = ['page_' . $page->getId(), $page->getTitle(), $page->getPageType()];
 			return $page;
@@ -1722,11 +1733,16 @@ final class ContextServiceTest extends TestCase {
 			['page_type' => 'kanban'],
 			['page_type' => Page::TYPE_GRID, 'slug' => 'reports', 'title' => 'Reports', 'widgets' => array_fill(0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE + 50, $text(null))],
 			['page_type' => Page::TYPE_LIST, 'slug' => 'cases', 'title' => 'Cases', 'targetType' => 'view', 'targetUuid' => 'elsewhere'],
+			['page_type' => Page::TYPE_ROADMAP, 'slug' => 'overview', 'title' => 'Roadmap', 'settings' => ['features' => [['title' => 'Export']], 'roadmap' => [['title' => 'Charts', 'status' => 'planned']]]],
+			['page_type' => Page::TYPE_ROADMAP, 'slug' => 'later', 'title' => 'Later', 'settings' => ['features' => [], 'roadmap' => [['title' => 'Charts', 'status' => 'someday']]]],
 		]);
 
 		$this->assertSame([[301, null], [302, null]], $raised);
 		$this->assertSame([[301, 'Home', 'star', ['title', 'icon']], [400, 'page_400', null, ['title']]], $updated);
-		$this->assertSame([['page_400', null, Page::TYPE_GRID], ['reports', 'Reports', Page::TYPE_GRID]], $inserted);
+		$this->assertSame([['page_400', null, Page::TYPE_GRID], ['reports', 'Reports', Page::TYPE_GRID], ['page_402', 'Roadmap', Page::TYPE_ROADMAP]], $inserted);
+		$this->assertNull($settings[400]);
+		$this->assertSame(['features' => [['title' => 'Export', 'description' => '']], 'roadmap' => [['title' => 'Charts', 'description' => '', 'status' => 'planned']]], json_decode((string)$settings[402], true));
+		$this->assertSame([], $synced[402]);
 		$this->assertSame([['text', 'On the start page', null]], $synced[301]);
 		$this->assertSame([['text', 'Kept', null], ['data', 'Without source', null], ['data', 'Old source', null], ['data', 'Not a resource', null]], $synced[302]);
 		$this->assertSame([], $synced[400]);
@@ -1737,9 +1753,10 @@ final class ContextServiceTest extends TestCase {
 			'Dropping an imported widget style: The widget background must be one of the theme colours primary, success, warning, error, background-dark.',
 			'Skipping page 1 of an imported scheme: an application has one start page',
 			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "radar", expected one of: header, text, data, objecttable, cardgrid, map, relatedrows, tables, banner, label, divider, row, tabs, container, image, video, stages, stat, delta, gauge, statsblock, chart, stackedbar, pagefilter, link, links, quicklinks, tile, menu',
-			'Skipping page 4 of an imported scheme: its type is not startpage, grid, detail or list',
+			'Skipping page 4 of an imported scheme: its type is not startpage, grid, detail, list or roadmap',
 			'Skipping page 5 of an imported scheme: 50 widgets past the limit of 100 widgets of a page',
 			'Skipping page 6 of an imported scheme: the table or view of a list page is not in the application',
+			'Skipping page 8 of an imported scheme: its roadmap entries are not valid: A roadmap item has the status inProgress, planned, done.',
 		], $warnings);
 	}
 
