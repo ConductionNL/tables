@@ -126,7 +126,7 @@
 			"properties": {
 				"technicalName": { "$ref": "#/$defs/technicalName" },
 				"title": { "type": "string" },
-				"type": { "enum": ["text", "number", "selection", "datetime", "usergroup", "relation", "tag", "file"] },
+				"type": { "enum": ["text", "number", "selection", "datetime", "usergroup", "relation", "tag", "file", "json"] },
 				"subtype": { "type": "string" },
 				"mandatory": { "type": "boolean" },
 				"description": { "type": "string" },
