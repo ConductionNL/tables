@@ -90,7 +90,7 @@ test.describe('Rights per recipient of an application', () => {
 
 		await page.getByRole('combobox', { name: `Rights of ${reader.userId}` }).click()
 		await page.locator('.vs__dropdown-option', { hasText: 'Read and edit rows' }).first().click()
-		await page.getByRole('button', { name: 'Save' }).click()
+		await page.getByRole('button', { name: 'Save', exact: true }).click()
 		await expect(page.locator('.modal__content')).toBeHidden()
 
 		expect(await statusOf(asReader, 'POST', rows, { data: { [column.id]: 'reader' } })).toBe(200)
