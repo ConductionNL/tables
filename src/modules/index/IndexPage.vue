@@ -4,11 +4,11 @@
 -->
 <template>
 	<div class="index-page" data-cy="indexPage">
-		<div v-if="path" class="index-page__toolbar">
+		<IndexActionsBar v-if="path" :total="total" :shown="rows.length">
 			<NcButton data-cy="indexSidebarToggle" @click="sidebarOpen = !sidebarOpen">
 				{{ t('tables', 'Filters and columns') }}
 			</NcButton>
-		</div>
+		</IndexActionsBar>
 		<IndexSidebar v-if="sidebarOpen && path"
 			:columns="allColumns"
 			:shown="shownKeys"
@@ -43,6 +43,7 @@
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import IndexActionsBar from './IndexActionsBar.vue'
 import IndexSidebar from './IndexSidebar.vue'
 import IndexTable from './IndexTable.vue'
 import { searchTerm, toggleColumn } from './indexSidebarState.js'
@@ -56,7 +57,7 @@ import { columnsPath, listColumns, listingQuery, rowsPath } from './indexListing
  */
 export default {
 	name: 'IndexPage',
-	components: { IndexSidebar, IndexTable, NcButton, NcEmptyContent, NcLoadingIcon },
+	components: { IndexActionsBar, IndexSidebar, IndexTable, NcButton, NcEmptyContent, NcLoadingIcon },
 	props: {
 		context: {
 			type: Object,
@@ -77,6 +78,7 @@ export default {
 			loadedColumnsPath: null,
 			pageNumber: 1,
 			pages: 1,
+			total: undefined,
 			loading: false,
 			errorMessage: null,
 		}
@@ -131,6 +133,7 @@ export default {
 				this.rows = body.results
 				this.pageNumber = body.page
 				this.pages = body.pages
+				this.total = body.total
 			} catch (error) {
 				if (request === this.request) {
 					this.errorMessage = error.response?.data?.ocs?.data?.message ?? error.message
@@ -171,11 +174,6 @@ export default {
 	flex-direction: column;
 	gap: calc(var(--default-grid-baseline) * 2);
 	min-width: 0;
-
-	&__toolbar {
-		display: flex;
-		justify-content: flex-end;
-	}
 
 	&__paging {
 		display: flex;
