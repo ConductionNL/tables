@@ -11,6 +11,7 @@ import displayError from '../shared/utils/displayError.js'
 import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import { getCurrentUser } from '@nextcloud/auth'
 import { translate as t } from '@nextcloud/l10n'
+import { permissionChanges } from '../shared/utils/shareRights.js'
 
 // The one request for the widget types while it runs, so widgets that mount together share it
 let widgetTypesRequest = null
@@ -421,6 +422,7 @@ export const useTablesStore = defineStore('store', {
 						if (createdShare?.data && createdShare?.data?.id) {
 							const shareId = createdShare.data.id
 							await this.updateDisplayMode({ shareId, displayMode, target: 'default' })
+							await this.updateReceiverRights({ shareId, current: createdShare.data.permissions ?? createdShare.data, rights: receiver.rights })
 							if (receiver.id === getCurrentUser().uid) {
 								await this.updateDisplayMode({ shareId, displayMode, target: 'self' })
 							}
@@ -442,10 +444,28 @@ export const useTablesStore = defineStore('store', {
 					} else {
 						const shareId = previousReceiver.share_id
 						await this.updateDisplayMode({ shareId, displayMode, target: 'default' })
+						await this.updateReceiverRights({ shareId, current: previousReceiver.permissions, rights: currentShare.rights })
 					}
 				}
 			} catch (e) {
 				displayError(e, t('tables', 'Could not remove application share.'))
+			}
+		},
+
+		async updateReceiverRights({ shareId, current, rights }) {
+			if (!rights) {
+				return
+			}
+			try {
+				const normalised = current && 'permissionRead' in current
+					? { read: current.permissionRead, create: current.permissionCreate, update: current.permissionUpdate, delete: current.permissionDelete, manage: current.permissionManage }
+					: current
+				const changes = permissionChanges(normalised, rights)
+				for (const [permission, value] of Object.entries(changes)) {
+					await axios.put(generateUrl('/apps/tables/share/' + shareId + '/permission'), { permission, value })
+				}
+			} catch (e) {
+				displayError(e, t('tables', 'Could not update the rights of the share.'))
 			}
 		},
 
