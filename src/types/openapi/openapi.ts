@@ -1147,6 +1147,26 @@ export type paths = {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/ocs/v2.php/apps/tables/api/2/contexts/{contextId}/index-pages": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * [api v2] Add an index page to an application
+         * @description An index page lists the rows of one table or view of the application, page by page.
+         */
+        readonly post: operations["context_page-create-index-page"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/ocs/v2.php/apps/tables/api/2/widget-types": {
         readonly parameters: {
             readonly query?: never;
@@ -1639,6 +1659,11 @@ export type components = {
             readonly title: string | null;
             readonly icon: string | null;
             readonly description: string | null;
+            /** Format: int64 */
+            readonly nodeRelId: number | null;
+            readonly settings: {
+                readonly [key: string]: Record<string, never>;
+            } | null;
             /** Format: int64 */
             readonly version: number;
             readonly widgets: readonly components["schemas"]["Widget"][];
@@ -9899,6 +9924,148 @@ export interface operations {
                 };
             };
             /** @description Invalid title, icon or description, or an invalid or taken slug */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description No permissions */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Not found */
+            readonly 404: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "context_page-create-index-page": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path: {
+                /** @description ID of the application */
+                readonly contextId: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @description Title of the page */
+                    readonly title: string;
+                    /**
+                     * Format: int64
+                     * @description Node relation of the table or view of the application whose rows the page lists
+                     */
+                    readonly nodeRelId: number;
+                    /**
+                     * @description Slug of the page, unique in the application and never changed
+                     * @default null
+                     */
+                    readonly slug?: string | null;
+                    /**
+                     * @description Name of the icon shown with the title
+                     * @default null
+                     */
+                    readonly icon?: string | null;
+                    /**
+                     * @description Description of the page
+                     * @default null
+                     */
+                    readonly description?: string | null;
+                    /**
+                     * @description Columns, default sort and page size of the list
+                     * @default null
+                     */
+                    readonly settings?: {
+                        readonly [key: string]: Record<string, never>;
+                    } | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Page created */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: components["schemas"]["Page"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid title, icon, description, slug, binding or settings */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
