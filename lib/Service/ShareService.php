@@ -481,11 +481,11 @@ class ShareService extends SuperService {
 		int $displayMode,
 	): Share {
 		$item = $this->buildBaseShare($nodeId, 'context', $receiver, $receiverType);
-		$item->setPermissionRead(false);
-		$item->setPermissionCreate(false);
-		$item->setPermissionUpdate(false);
-		$item->setPermissionDelete(false);
-		$item->setPermissionManage(false);
+		$item->setPermissionRead(true);
+		$item->setPermissionCreate(true);
+		$item->setPermissionUpdate(true);
+		$item->setPermissionDelete(true);
+		$item->setPermissionManage(true);
 
 		try {
 			$newShare = $this->mapper->insert($item);
