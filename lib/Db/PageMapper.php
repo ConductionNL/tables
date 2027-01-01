@@ -7,6 +7,7 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Model\FormConfig;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -123,6 +124,34 @@ class PageMapper extends QBMapper {
 			$pageIds[] = (int)$row['id'];
 		}
 		return $pageIds;
+	}
+
+	/**
+	 * The stored form of each of the given pages that has one.
+	 *
+	 * @param list<int> $pageIds
+	 * @return array<int, string> the form as stored, by page id
+	 * @throws Exception
+	 */
+	public function findFormConfigs(array $pageIds): array {
+		$forms = [];
+		if ($pageIds === []) {
+			return $forms;
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'form_config')
+			->from($this->table)
+			->where($qb->expr()->in('id', $qb->createParameter('pageIds')))
+			->andWhere($qb->expr()->isNotNull('form_config'));
+		foreach (array_chunk($pageIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('pageIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$result = $qb->executeQuery();
+			while ($row = $result->fetchAssociative()) {
+				$forms[(int)$row['id']] = (string)$row['form_config'];
+			}
+			$result->closeCursor();
+		}
+		return $forms;
 	}
 
 	/**

@@ -1090,6 +1090,66 @@ final class ContextServiceTest extends TestCase {
 		);
 	}
 
+	public static function importedFormPages(): array {
+		$form = ['steps' => [['title' => 'Who', 'columns' => [5, 6]], ['title' => 'What', 'columns' => [7]]], 'afterSubmit' => 'confirm', 'confirmation' => null];
+		return [
+			'bound to its table, columns mapped' => [1, $form, [5 => 50, 6 => 60, 7 => 70], 501, ['steps' => [['title' => 'Who', 'columns' => [50, 60]], ['title' => 'What', 'columns' => [70]]], 'afterSubmit' => 'confirm', 'confirmation' => null]],
+			'a column that did not come along is left out with its empty step' => [1, $form, [5 => 50], 501, ['steps' => [['title' => 'Who', 'columns' => [50]]], 'afterSubmit' => 'confirm', 'confirmation' => null]],
+			'no column came along' => [1, $form, [], 501, null],
+			'its table did not come along' => [9, $form, [5 => 50, 6 => 60, 7 => 70], null, null],
+			'a form that does not pass' => [1, ['steps' => []], [5 => 50], 501, null],
+		];
+	}
+
+	/**
+	 * @dataProvider importedFormPages
+	 * @param array<int, int> $columnIds
+	 */
+	public function testAFormPageComesAlongBoundToItsTableWithItsColumnsMapped(int $boundRelId, array $form, array $columnIds, ?int $expectedRelId, ?array $expectedForm): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+			$context->id = 9;
+			return $context;
+		});
+		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ContextNodeRelation $relation): ContextNodeRelation {
+			$relation->id = 501;
+			return $relation;
+		});
+		$inserted = [];
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page) use (&$inserted): Page {
+			$page->id = 80 + count($inserted);
+			$inserted[] = $page;
+			return $page;
+		});
+
+		$this->service->importContext(['name' => 'Projects', 'nodes' => [['id' => 1, 'node_id' => 4, 'node_type' => 0]], 'pages' => [
+			['id' => 1, 'page_type' => Page::TYPE_STARTPAGE, 'slug' => 'home'],
+			['id' => 2, 'page_type' => Page::TYPE_FORM, 'slug' => 'apply', 'title' => 'Apply', 'node_rel_id' => $boundRelId, 'form' => $form],
+		]], 'user-1', [4 => 40], [], [], $columnIds);
+
+		$formPage = $inserted[1];
+		self::assertSame(Page::TYPE_FORM, $formPage->getPageType());
+		self::assertSame($expectedRelId, $formPage->getNodeRelId());
+		self::assertSame($expectedForm, $formPage->getFormConfig() === null ? null : json_decode($formPage->getFormConfig(), true));
+	}
+
+	public function testAnExportCarriesTheFormOfEachFormPage(): void {
+		$context = new Context();
+		$context->setPages([
+			80 => ['page_type' => Page::TYPE_STARTPAGE],
+			81 => ['page_type' => Page::TYPE_FORM],
+			82 => ['page_type' => Page::TYPE_FORM],
+		]);
+		$this->pageMapper->expects($this->once())->method('findFormConfigs')->with([81, 82])
+			->willReturn([81 => '{"steps":[{"title":null,"columns":[3]}],"afterSubmit":"open","confirmation":null}']);
+
+		$this->service->addFormsToPages([$context]);
+
+		$pages = $context->getPages();
+		self::assertArrayNotHasKey('form', $pages[80]);
+		self::assertSame(['steps' => [['title' => null, 'columns' => [3]]], 'afterSubmit' => 'open', 'confirmation' => null], $pages[81]['form']);
+		self::assertNull($pages[82]['form']);
+	}
+
 	public static function importedStartPages(): array {
 		return [
 			'an exported start page' => [[['id' => 1, 'page_type' => Page::TYPE_GRID, 'title' => 'Overview'], ['id' => 2, 'page_type' => Page::TYPE_STARTPAGE]], 81],

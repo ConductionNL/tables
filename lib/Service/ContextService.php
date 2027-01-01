@@ -34,6 +34,7 @@ use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
 use OCA\Tables\Model\FilterSet;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\WidgetInput;
@@ -699,15 +700,15 @@ class ContextService {
 	}
 
 	/**
-	 * Why an exported page cannot be imported, or null when it can: it must be a start
-	 * page or a grid page, and an application has one start page.
+	 * Why an exported page cannot be imported, or null when it can: it must be a start,
+	 * grid, detail or form page, and an application has one start page.
 	 *
 	 * @param bool $hasStartPage whether an earlier page of the import is the start page; set when this one is
 	 */
 	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if ($type !== Page::TYPE_STARTPAGE && $type !== Page::TYPE_GRID && $type !== Page::TYPE_DETAIL) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ' or ' . Page::TYPE_DETAIL;
+		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_DETAIL, Page::TYPE_FORM], true)) {
+			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_DETAIL . ' or ' . Page::TYPE_FORM;
 		}
 		if ($type === Page::TYPE_STARTPAGE && $hasStartPage) {
 			return 'an application has one start page';
@@ -730,11 +731,12 @@ class ContextService {
 	 * @param array<int, int> $tableIds ids of the tables this import created, by exported id
 	 * @param array<int, int> $viewIds ids of the views this import created, by exported id
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids ids of the tables and views this import created, by kind and exported uuid
+	 * @param array<array-key, int> $columnIds ids of the columns this import created, by exported id
 	 * @return Context the imported application
 	 *
 	 * @throws \Exception
 	 */
-	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = []): Context {
+	public function importContext(array $context, string $ownerId, array $tableIds, array $viewIds, array $uuids = [], array $columnIds = []): Context {
 		$nodes = [];
 		foreach (is_array($context['nodes'] ?? null) ? $context['nodes'] : [] as $nodeArr) {
 			$node = is_array($nodeArr) ? self::importedNode($nodeArr, $tableIds, $viewIds) : null;
@@ -749,7 +751,7 @@ class ContextService {
 			$nodes[] = $node;
 		}
 
-		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids), $this->dbc);
+		return $this->atomic(fn (): Context => $this->insertImportedContext($context, $ownerId, $nodes, $uuids, $columnIds), $this->dbc);
 	}
 
 	/**
@@ -760,7 +762,7 @@ class ContextService {
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids
 	 * @throws Exception
 	 */
-	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids): Context {
+	private function insertImportedContext(array $context, string $ownerId, array $nodes, array $uuids, array $columnIds = []): Context {
 		$newContext = new Context();
 		$newContext->setName($context['name'] ?? '');
 		$newContext->setIcon($context['iconName'] ?? '');
@@ -791,11 +793,14 @@ class ContextService {
 			$page->setTitle($this->importedText($pageArr['title'] ?? null, TextHelper::TITLE_MAX_LENGTH, 'page title'));
 			$page->setIcon($this->importedIcon($pageArr['icon'] ?? null));
 			$page->setDescription($this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'));
-			if ($page->getPageType() === Page::TYPE_DETAIL) {
-				// a detail page stays bound to its table when that table came along
+			if ($page->getPageType() === Page::TYPE_DETAIL || $page->getPageType() === Page::TYPE_FORM) {
+				// a detail or form page stays bound to its table when that table came along
 				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
 				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
 				$page->setNodeRelId($bound !== null && $bound->getNodeType() === Application::NODE_TYPE_TABLE ? $bound->getId() : null);
+			}
+			if ($page->getPageType() === Page::TYPE_FORM) {
+				$page->setFormConfig($page->getNodeRelId() === null ? null : $this->importedForm($pageArr['form'] ?? null, $columnIds)?->toJson());
 			}
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
@@ -1145,6 +1150,62 @@ class ContextService {
 			}
 			$context->setPages($pages);
 		}
+	}
+
+	/**
+	 * Adds the stored form to every form page of the given applications, under `form`, so
+	 * an export carries it.
+	 *
+	 * @param Context[] $contexts
+	 * @throws Exception
+	 */
+	public function addFormsToPages(array $contexts): void {
+		$pageIds = [];
+		foreach ($contexts as $context) {
+			foreach ($context->getPages() ?? [] as $pageId => $page) {
+				if (($page['page_type'] ?? null) === Page::TYPE_FORM) {
+					$pageIds[] = (int)$pageId;
+				}
+			}
+		}
+		$forms = $this->pageMapper->findFormConfigs($pageIds);
+		foreach ($contexts as $context) {
+			$pages = $context->getPages() ?? [];
+			foreach ($pages as $pageId => $page) {
+				if (($page['page_type'] ?? null) !== Page::TYPE_FORM) {
+					continue;
+				}
+				try {
+					$pages[$pageId]['form'] = isset($forms[(int)$pageId]) ? FormConfig::fromJson($forms[(int)$pageId])->jsonSerialize() : null;
+				} catch (InvalidArgumentException|\JsonException $e) {
+					$this->logger->warning('Exporting form page ' . $pageId . ' without its form: ' . $e->getMessage());
+					$pages[$pageId]['form'] = null;
+				}
+			}
+			$context->setPages($pages);
+		}
+	}
+
+	/**
+	 * The form of an imported form page with its column ids swapped for the ids the import
+	 * gave those columns. Null when the form does not pass or none of its columns came along.
+	 *
+	 * @param array<array-key, int> $columnIds new column ids by exported id
+	 */
+	private function importedForm(mixed $formArr, array $columnIds): ?FormConfig {
+		if ($formArr === null) {
+			return null;
+		}
+		try {
+			$form = FormConfig::createFromInputArray($formArr)->withColumnsMapped($columnIds);
+		} catch (InvalidArgumentException $e) {
+			$this->logger->warning('Importing a form page without its form: ' . $e->getMessage());
+			return null;
+		}
+		if ($form === null) {
+			$this->logger->warning('Importing a form page without its form: none of its columns was imported.');
+		}
+		return $form;
 	}
 
 	/**
@@ -1659,7 +1720,7 @@ class ContextService {
 				$skip($pageIndex, $pageArr, $reason);
 				continue;
 			}
-			$pageType = in_array($pageArr['page_type'], [Page::TYPE_STARTPAGE, Page::TYPE_DETAIL], true) ? $pageArr['page_type'] : Page::TYPE_GRID;
+			$pageType = in_array($pageArr['page_type'], [Page::TYPE_STARTPAGE, Page::TYPE_DETAIL, Page::TYPE_FORM], true) ? $pageArr['page_type'] : Page::TYPE_GRID;
 			$binding = null;
 			if ($pageType === Page::TYPE_DETAIL) {
 				$targetUuid = $pageArr['targetUuid'] ?? null;

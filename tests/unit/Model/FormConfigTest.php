@@ -61,4 +61,14 @@ class FormConfigTest extends TestCase {
 		$this->assertSame([['title' => 'One', 'columns' => [2]]], $form->withoutColumns([1, 3])?->jsonSerialize()['steps']);
 		$this->assertNull($form->withoutColumns([1, 2, 3]));
 	}
+
+	public function testMappingColumnsSwapsTheIdsAndDropsWhatDidNotComeAlong(): void {
+		$form = FormConfig::createFromInputArray(['steps' => [['title' => 'One', 'columns' => [1, 2]], ['title' => 'Two', 'columns' => [3]]], 'afterSubmit' => 'open', 'confirmation' => 'Thanks']);
+
+		$this->assertSame(
+			['steps' => [['title' => 'One', 'columns' => [12, 11]]], 'afterSubmit' => 'open', 'confirmation' => 'Thanks'],
+			$form->withColumnsMapped([2 => 11, 1 => 12])?->jsonSerialize(),
+		);
+		$this->assertNull($form->withColumnsMapped([7 => 70]));
+	}
 }
