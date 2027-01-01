@@ -27,6 +27,10 @@ describe('rowsPath', () => {
 		assert.equal(rowsPath(context, { nodeRelId: null }), null)
 		assert.equal(rowsPath(context, { nodeRelId: 99 }), null)
 	})
+
+	it('reads the binding of a page as the application payload spells it', () => {
+		assert.equal(rowsPath(context, { node_rel_id: 20 }), '/apps/tables/api/2/tables/3/rows')
+	})
 })
 
 describe('listingQuery', () => {

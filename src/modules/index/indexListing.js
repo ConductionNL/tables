@@ -19,7 +19,8 @@ export const DEFAULT_PAGE_SIZE = 25
  * @return {string|null} the path below the OCS base, null while the page has no binding
  */
 export function rowsPath(context, page) {
-	const node = page?.nodeRelId ? context?.nodes?.[page.nodeRelId] : null
+	const nodeRelId = page?.nodeRelId ?? page?.node_rel_id
+	const node = nodeRelId ? context?.nodes?.[nodeRelId] : null
 	if (!node) {
 		return null
 	}

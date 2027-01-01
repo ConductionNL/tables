@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -9,6 +9,9 @@ import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../../shared/constants.ts'
 
 /** The page type of a grid page, as the API returns it. */
 export const PAGE_TYPE_GRID = 'grid'
+
+/** The page type of an index page, which lists the rows of a table or view. */
+const PAGE_TYPE_INDEX = 'index'
 
 /** The page type of the start page of an application. */
 export const PAGE_TYPE_START = 'startpage'
@@ -440,7 +443,7 @@ export function contextPages(context) {
 	const pages = Object.values(context?.pages ?? {})
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
-		...pages.filter(page => page.page_type === PAGE_TYPE_GRID).sort((a, b) => a.id - b.id),
+		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_INDEX].includes(page.page_type)).sort((a, b) => a.id - b.id),
 	]
 }
 
