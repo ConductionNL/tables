@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\TableMapper;
+use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -37,6 +38,7 @@ class RowRelationsService {
 		private readonly RowService $rowService,
 		private readonly ColumnMapper $columnMapper,
 		private readonly TableMapper $tableMapper,
+		private readonly ViewMapper $viewMapper,
 		private readonly LoggerInterface $logger,
 	) {
 	}
@@ -95,8 +97,9 @@ class RowRelationsService {
 	 */
 	private function incoming(Row2 $row, string $userId): array {
 		$groups = [];
+		$viewTables = [];
 		foreach ($this->columnMapper->findAllByType(Column::TYPE_RELATION) as $column) {
-			if ($this->relationTarget($column) !== [(int)$row->getTableId(), null]) {
+			if ($this->targetTableId($column, $viewTables) !== (int)$row->getTableId()) {
 				continue;
 			}
 			try {
@@ -116,6 +119,30 @@ class RowRelationsService {
 			$groups[] = $this->group($column, $column->getTableId(), array_map(fn (Row2 $source): array => $this->entry($source), $page['rows']), $page['total']);
 		}
 		return $groups;
+	}
+
+	/**
+	 * The table a relation column points at, directly or through one of its views.
+	 *
+	 * @param array<int, ?int> $viewTables table id per view id, filled as views are read
+	 */
+	private function targetTableId(Column $column, array &$viewTables): ?int {
+		$target = $this->relationTarget($column);
+		if ($target === null) {
+			return null;
+		}
+		[$tableId, $viewId] = $target;
+		if ($viewId === null) {
+			return $tableId;
+		}
+		if (!array_key_exists($viewId, $viewTables)) {
+			try {
+				$viewTables[$viewId] = (int)$this->viewMapper->find($viewId)->getTableId();
+			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception) {
+				$viewTables[$viewId] = null;
+			}
+		}
+		return $viewTables[$viewId];
 	}
 
 	/**
