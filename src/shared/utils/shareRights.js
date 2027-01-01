@@ -1,0 +1,68 @@
+/*!
+ * SPDX-FileCopyrightText: 2027 Nextcloud GmbH and Nextcloud contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/**
+ * The rights a builder can give one recipient of an application, from the
+ * fewest to the most. Each level carries the rights of the one before it.
+ */
+export const SHARE_RIGHTS = ['read', 'edit', 'full', 'manage']
+
+const FLAGS = {
+	read: { read: true, create: false, update: false, delete: false, manage: false },
+	edit: { read: true, create: true, update: true, delete: false, manage: false },
+	full: { read: true, create: true, update: true, delete: true, manage: false },
+	manage: { read: true, create: true, update: true, delete: true, manage: true },
+}
+
+/**
+ * The share flags of a level.
+ *
+ * @param {string} rights one of SHARE_RIGHTS; anything else gets every right
+ * @return {{read: boolean, create: boolean, update: boolean, delete: boolean, manage: boolean}}
+ */
+export function permissionsForRights(rights) {
+	return { ...(FLAGS[rights] ?? FLAGS.manage) }
+}
+
+/**
+ * The lowest level that holds every right a share has. A share with no
+ * rights counts as read only, the least a recipient can have.
+ *
+ * @param {object|undefined} permissions share flags, as the application lists them
+ * @return {string} one of SHARE_RIGHTS
+ */
+export function rightsForPermissions(permissions) {
+	if (!permissions) {
+		return 'manage'
+	}
+	if (permissions.manage) {
+		return 'manage'
+	}
+	if (permissions.delete) {
+		return 'full'
+	}
+	if (permissions.create || permissions.update) {
+		return 'edit'
+	}
+	return 'read'
+}
+
+/**
+ * The flags that differ between a share's rights and the wanted level.
+ *
+ * @param {object|undefined} current share flags now
+ * @param {string} rights the wanted level
+ * @return {Object<string, boolean>} flag name to its new value; empty when nothing changes
+ */
+export function permissionChanges(current, rights) {
+	const wanted = permissionsForRights(rights)
+	const changes = {}
+	for (const flag of Object.keys(wanted)) {
+		if (!current || Boolean(current[flag]) !== wanted[flag]) {
+			changes[flag] = wanted[flag]
+		}
+	}
+	return changes
+}
