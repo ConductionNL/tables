@@ -582,18 +582,18 @@ class PermissionsService {
 			return 0;
 		}
 		if ($shares === []) {
-			return Application::PERMISSION_ALL;
+			return AppInfo::PERMISSION_ALL;
 		}
 		$permissions = 0;
 		foreach ($shares as $share) {
-			$permissions |= ($share->getPermissionRead() ? Application::PERMISSION_READ : 0)
-				| ($share->getPermissionCreate() ? Application::PERMISSION_CREATE : 0)
-				| ($share->getPermissionUpdate() ? Application::PERMISSION_UPDATE : 0)
-				| ($share->getPermissionDelete() ? Application::PERMISSION_DELETE : 0);
+			$permissions |= ($share->getPermissionRead() ? AppInfo::PERMISSION_READ : 0)
+				| ($share->getPermissionCreate() ? AppInfo::PERMISSION_CREATE : 0)
+				| ($share->getPermissionUpdate() ? AppInfo::PERMISSION_UPDATE : 0)
+				| ($share->getPermissionDelete() ? AppInfo::PERMISSION_DELETE : 0);
 		}
 		// The manage flag of an application share is about the application itself; managing a
 		// node stays with the node's own mask.
-		return $permissions | Application::PERMISSION_MANAGE;
+		return $permissions | AppInfo::PERMISSION_MANAGE;
 	}
 
 	/**

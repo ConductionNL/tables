@@ -10,8 +10,8 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Application as ApplicationEntity;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\TableMapper;
@@ -30,13 +30,13 @@ class PermissionsServiceContextShareTest extends TestCase {
 	private const NODE_ALL_BUT_MANAGE = Application::PERMISSION_READ | Application::PERMISSION_CREATE
 		| Application::PERMISSION_UPDATE | Application::PERMISSION_DELETE;
 
-	private ContextMapper&MockObject $contextMapper;
+	private ApplicationMapper&MockObject $contextMapper;
 	private ShareMapper&MockObject $shareMapper;
 	private UserHelper&MockObject $userHelper;
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->contextMapper = $this->createMock(ContextMapper::class);
+		$this->contextMapper = $this->createMock(ApplicationMapper::class);
 		$this->shareMapper = $this->createMock(ShareMapper::class);
 		$this->userHelper = $this->createMock(UserHelper::class);
 		$this->userHelper->method('getGroupIdsForUser')->willReturn(['editors']);
@@ -56,8 +56,8 @@ class PermissionsServiceContextShareTest extends TestCase {
 		);
 	}
 
-	private function context(int $nodePermissions, string $ownerId = 'builder'): Context {
-		$context = new Context();
+	private function context(int $nodePermissions, string $ownerId = 'builder'): ApplicationEntity {
+		$context = new ApplicationEntity();
 		$context->setId(7);
 		$context->setOwnerType(Application::OWNER_TYPE_USER);
 		$context->setOwnerId($ownerId);

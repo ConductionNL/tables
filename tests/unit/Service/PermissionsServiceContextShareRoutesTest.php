@@ -10,8 +10,8 @@ declare(strict_types=1);
 namespace OCA\Tables\Service;
 
 use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\Application as ApplicationEntity;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\Table;
@@ -55,7 +55,7 @@ class PermissionsServiceContextShareRoutesTest extends TestCase {
 		$viewMapper = $this->createMock(ViewMapper::class);
 		$viewMapper->method('find')->willReturn($view);
 
-		$contextMapper = $this->createMock(ContextMapper::class);
+		$contextMapper = $this->createMock(ApplicationMapper::class);
 
 		$this->shareMapper = $this->createMock(ShareMapper::class);
 		$userHelper = $this->createMock(UserHelper::class);
@@ -69,11 +69,11 @@ class PermissionsServiceContextShareRoutesTest extends TestCase {
 
 	private TableMapper&MockObject $tableMapper;
 	private ViewMapper&MockObject $viewMapper;
-	private ContextMapper&MockObject $contextMapper;
+	private ApplicationMapper&MockObject $contextMapper;
 	private UserHelper&MockObject $userHelper;
 
 	private function service(bool $read, bool $create, bool $update, bool $delete, int $nodePermissions = self::NODE_DATA_ONLY): PermissionsService {
-		$context = new Context();
+		$context = new ApplicationEntity();
 		$context->setId(self::CONTEXT_ID);
 		$context->setOwnerType(Application::OWNER_TYPE_USER);
 		$context->setOwnerId('builder');
