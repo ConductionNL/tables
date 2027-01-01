@@ -25,7 +25,7 @@
 		<NcEmptyContent v-else-if="rows.length === 0"
 			:name="t('tables', 'No rows')" />
 		<template v-else>
-			<IndexTable :column-definitions="shownColumns" :rows="rows" />
+			<IndexTable :column-definitions="shownColumns" :rows="rows" :row-actions="actionsOf" />
 			<nav class="index-page__paging" :aria-label="t('tables', 'Pages of rows')">
 				<NcButton :disabled="pageNumber <= 1 || loading" data-cy="indexPagePrevious" @click="load(pageNumber - 1)">
 					{{ t('tables', 'Previous') }}
@@ -47,6 +47,7 @@ import IndexSidebar from './IndexSidebar.vue'
 import IndexTable from './IndexTable.vue'
 import { searchTerm, toggleColumn } from './indexSidebarState.js'
 import { columnKey, extendParameter } from './indexCells.js'
+import { rowActions } from './indexRowActions.js'
 import { columnsPath, listColumns, listingQuery, rowsPath } from './indexListing.js'
 
 /**
@@ -139,6 +140,9 @@ export default {
 					this.loading = false
 				}
 			}
+		},
+		actionsOf(row) {
+			return rowActions(this.context, this.page, row).map(action => ({ ...action, label: this.t('tables', 'Open row') }))
 		},
 		applySearch(term) {
 			this.search = searchTerm(term)
