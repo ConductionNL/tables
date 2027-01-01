@@ -22,6 +22,39 @@
 					:close-on-select="false"
 					label="label"
 					@update:model-value="options => updateStep(index, { columns: options.map(option => option.id) })" />
+				<ol v-if="step.columns.length > 1"
+					class="form-steps-editor__order"
+					:aria-label="t('tables', 'Order of the fields of step {number}', { number: index + 1 })"
+					:data-cy="'formStepOrder' + index"
+					@dragover.prevent>
+					<li v-for="(option, position) in selectedOptions(step)"
+						:key="option.id"
+						class="form-steps-editor__field"
+						:class="{ 'form-steps-editor__field--dragged': dragging !== null && dragging.step === index && dragging.position === position }"
+						:draggable="true"
+						@dragstart="dragStart(index, position)"
+						@dragenter.prevent="dragOver(index, position)"
+						@dragend="dragging = null">
+						<DragHorizontalVariant class="form-steps-editor__handle" :size="20" />
+						<span class="form-steps-editor__label">{{ option.label }}</span>
+						<NcButton variant="tertiary"
+							:disabled="position === 0"
+							:aria-label="t('tables', 'Move {field} up', { field: option.label })"
+							@click="moveColumn(index, position, position - 1)">
+							<template #icon>
+								<ChevronUp :size="20" />
+							</template>
+						</NcButton>
+						<NcButton variant="tertiary"
+							:disabled="position === step.columns.length - 1"
+							:aria-label="t('tables', 'Move {field} down', { field: option.label })"
+							@click="moveColumn(index, position, position + 1)">
+							<template #icon>
+								<ChevronDown :size="20" />
+							</template>
+						</NcButton>
+					</li>
+				</ol>
 				<NcButton v-if="steps.length > 1"
 					variant="tertiary"
 					:aria-label="t('tables', 'Remove step {number}', { number: index + 1 })"
@@ -60,7 +93,10 @@
 import { NcButton, NcNoteCard, NcRadioGroup, NcRadioGroupButton, NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { mapActions } from 'pinia'
+import ChevronDown from 'vue-material-design-icons/ChevronDown.vue'
+import ChevronUp from 'vue-material-design-icons/ChevronUp.vue'
 import DeleteOutline from 'vue-material-design-icons/DeleteOutline.vue'
+import DragHorizontalVariant from 'vue-material-design-icons/DragHorizontalVariant.vue'
 import Plus from 'vue-material-design-icons/Plus.vue'
 import { useDataStore } from '../../store/data.js'
 
@@ -73,7 +109,10 @@ let nextKey = 0
 export default {
 	name: 'FormStepsEditor',
 	components: {
+		ChevronDown,
+		ChevronUp,
 		DeleteOutline,
+		DragHorizontalVariant,
 		NcButton,
 		NcNoteCard,
 		NcRadioGroup,
@@ -101,6 +140,8 @@ export default {
 			loading: true,
 			columns: [],
 			keys: [],
+			// The field being dragged: its step and its position in that step
+			dragging: null,
 		}
 	},
 	computed: {
@@ -150,6 +191,27 @@ export default {
 			const steps = this.value.steps.map((step, i) => i === index ? { ...step, ...change } : step)
 			this.emitValue({ steps })
 		},
+		// Moves a field of a step to another position in the same step
+		moveColumn(index, from, to) {
+			const columns = [...this.value.steps[index].columns]
+			if (to < 0 || to >= columns.length || from === to) {
+				return
+			}
+			const [column] = columns.splice(from, 1)
+			columns.splice(to, 0, column)
+			this.updateStep(index, { columns })
+		},
+		dragStart(index, position) {
+			this.dragging = { step: index, position }
+		},
+		// A field is only dropped within its own step
+		dragOver(index, position) {
+			if (this.dragging === null || this.dragging.step !== index || this.dragging.position === position) {
+				return
+			}
+			this.moveColumn(index, this.dragging.position, position)
+			this.dragging = { step: index, position }
+		},
 		addStep() {
 			this.keys.push(nextKey++)
 			this.emitValue({ steps: [...this.value.steps, { title: '', columns: [] }] })
@@ -184,5 +246,39 @@ export default {
 	padding: calc(2 * var(--default-grid-baseline));
 	border: 1px solid var(--color-border);
 	border-radius: var(--border-radius-large);
+}
+
+.form-steps-editor__order {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--default-grid-baseline) / 2);
+	padding: 0;
+	margin: 0;
+	list-style: none;
+}
+
+.form-steps-editor__field {
+	display: flex;
+	align-items: center;
+	gap: var(--default-grid-baseline);
+	padding-inline-start: var(--default-grid-baseline);
+	background-color: var(--color-background-hover);
+	border-radius: var(--border-radius-element);
+
+	&--dragged {
+		opacity: .5;
+	}
+}
+
+.form-steps-editor__handle {
+	cursor: grab;
+	color: var(--color-text-maxcontrast);
+}
+
+.form-steps-editor__label {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 </style>

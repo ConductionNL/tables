@@ -102,11 +102,18 @@ test.describe('Form pages of an application', () => {
 		await page.getByRole('listbox').getByRole('option').filter({ hasText: /Name/ }).click()
 		await page.keyboard.press('Escape')
 		await expect(dialog.locator('[data-cy="formMissingMandatory"]')).toHaveCount(0)
+		const order = dialog.locator('[data-cy="formStepOrder0"] li')
+		await expect(order).toHaveText([/Reason/, /Name/])
+		await dialog.getByRole('button', { name: 'Move Name up' }).click()
+		await expect(order).toHaveText([/Name/, /Reason/])
 		await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill('Quick request')
 		await dialog.locator('[data-cy="contextPageSubmit"]').click()
 
 		await expect(page).toHaveURL(/\/application\/\d+\/page\/\d+$/)
 		await expect(page.locator('[data-cy="Reason"] input')).toBeVisible()
+		const nameTop = (await page.locator('[data-cy="Name"]').boundingBox())?.y ?? 0
+		const reasonTop = (await page.locator('[data-cy="Reason"]').boundingBox())?.y ?? 0
+		expect(nameTop).toBeLessThan(reasonTop)
 		await page.locator('[data-cy="Reason"] input').fill('Printer')
 		await page.locator('[data-cy="Name"] input').fill('Grace')
 		await page.locator('[data-cy="formPageSubmit"]').click()
