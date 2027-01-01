@@ -150,6 +150,45 @@ class PageServiceTest extends TestCase {
 		]);
 	}
 
+	public function testCreateIndexPageStoresTheBindingAndTheSettings(): void {
+		$this->pageMapper->expects($this->once())->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 11;
+			$page->setSlug('page_11');
+			return $page;
+		});
+
+		$page = $this->service->createIndexPage(7, 'Cases', self::NODE_REL, null, null, null, ['limit' => 50, 'order' => '-title']);
+
+		$this->assertSame([11, Page::TYPE_INDEX, self::NODE_REL, ['limit' => 50, 'order' => '-title']], [
+			$page['id'], $page['pageType'], $page['nodeRelId'], $page['settings'],
+		]);
+	}
+
+	public function testCreateIndexPageRefusesABindingOutsideTheApplication(): void {
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('must be {nodeRelId} of a table or view of this application');
+		$this->service->createIndexPage(7, 'Cases', 999, null, null, null, null);
+	}
+
+	public function testCreateIndexPageRefusesSettingsThatAreTooLong(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The settings of a page are at most');
+		$this->service->createIndexPage(7, 'Cases', self::NODE_REL, null, null, null, ['note' => str_repeat('x', 17000)]);
+	}
+
+	public function testAnIndexPageCanBeFound(): void {
+		$indexPage = $this->page(5, Page::TYPE_INDEX, 'cases', 'Cases');
+		$indexPage->setNodeRelId(self::NODE_REL);
+		$this->pages[5] = $indexPage;
+		$this->widgetService->method('findByPageIds')->willReturn([]);
+
+		$page = $this->service->find(7, 5);
+
+		$this->assertSame([Page::TYPE_INDEX, self::NODE_REL, null], [$page['pageType'], $page['nodeRelId'], $page['settings']]);
+	}
+
 	public function testCreateKeepsAGivenSlugAndReportsATakenOne(): void {
 		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page): Page {
 			if ($page->getSlug() === 'taken') {

@@ -405,6 +405,8 @@ namespace OCA\Tables;
  *   title: ?string,
  *   icon: ?string,
  *   description: ?string,
+ *   nodeRelId: ?int,
+ *   settings: ?array<string, mixed>,
  *   version: int,
  *   widgets: list<TablesWidget>,
  * }

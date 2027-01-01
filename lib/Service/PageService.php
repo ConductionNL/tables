@@ -42,6 +42,7 @@ use OCP\IDBConnection;
 class PageService {
 	use TTransactional;
 
+	private const MAX_SETTINGS_LENGTH = 16000;
 	private const CHANGED_IN_BETWEEN = 'The page was changed by another save in the meantime. Load it again and retry.';
 
 	public function __construct(
@@ -105,6 +106,57 @@ class PageService {
 		}, $this->dbc), $slug);
 
 		return $this->response($page, []);
+	}
+
+	/**
+	 * Adds an index page to an application: a page that lists the rows of one table or
+	 * view of the application, given as its `nodeRelId`. The settings (columns, default
+	 * sort, page size) are stored as JSON text and are optional.
+	 *
+	 * @param array<string, mixed>|null $settings
+	 * @return TablesPage
+	 * @throws BadRequestError
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function createIndexPage(int $contextId, string $title, int $nodeRelId, ?string $slug, ?string $icon, ?string $description, ?array $settings): array {
+		$page = new Page();
+		$page->setContextId($contextId);
+		$page->setPageType(Page::TYPE_INDEX);
+		$page->setTitle($this->validateTitle($title, Page::TYPE_INDEX));
+		$page->setIcon(IconHelper::optional($icon, 'a page'));
+		$page->setDescription(TextHelper::description($description, 'a page'));
+		$page->setNodeRelId($nodeRelId);
+		$page->setSettings($this->encodeSettings($settings));
+		if ($slug !== null) {
+			$page->setSlug($this->validateSlug($slug));
+		}
+
+		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $nodeRelId, $page): Page {
+			$this->lockApplication($contextId);
+			$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+			if (!isset($nodes[$nodeRelId])) {
+				throw new BadRequestError('The binding of an index page must be {nodeRelId} of a table or view of this application.');
+			}
+			return $page->getSlug() === null ? $this->pageMapper->insertWithDefaultName($page) : $this->pageMapper->insert($page);
+		}, $this->dbc), $slug);
+
+		return $this->response($page, []);
+	}
+
+	/**
+	 * @param array<string, mixed>|null $settings
+	 * @throws BadRequestError
+	 */
+	private function encodeSettings(?array $settings): ?string {
+		if ($settings === null || $settings === []) {
+			return null;
+		}
+		$encoded = json_encode($settings);
+		if ($encoded === false || strlen($encoded) > self::MAX_SETTINGS_LENGTH) {
+			throw new BadRequestError('The settings of a page are at most ' . self::MAX_SETTINGS_LENGTH . ' characters of JSON.');
+		}
+		return $encoded;
 	}
 
 	/**
@@ -207,8 +259,8 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if ($page->getPageType() !== Page::TYPE_GRID && $page->getPageType() !== Page::TYPE_STARTPAGE) {
-			throw new NotFoundError('Page ' . $pageId . ' is neither a grid page nor a start page');
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_INDEX], true)) {
+			throw new NotFoundError('Page ' . $pageId . ' is neither a grid, an index nor a start page');
 		}
 		return $page;
 	}
