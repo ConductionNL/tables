@@ -23,7 +23,6 @@
 		</div>
 		<ul v-if="localSharees.length > 0" class="sharee-rights" data-cy="contextShareeRights">
 			<li v-for="sharee in localSharees" :key="sharee.key" class="sharee-rights__row">
-				<span class="sharee-rights__name">{{ sharee.displayName }}</span>
 				<NcSelect :model-value="rightsOption(sharee.rights)"
 					class="sharee-rights__select"
 					:options="rightsOptions"
@@ -159,21 +158,11 @@ export default {
 	margin-block: 8px 12px;
 
 	&__row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
 		padding-block: 4px;
 	}
 
-	&__name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
 	&__select {
-		min-width: 220px;
+		width: 100%;
 	}
 }
 
