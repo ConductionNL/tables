@@ -82,6 +82,7 @@ test.describe('Detail page sidebar: related rows', () => {
 		const subject = await ocs('POST', '/columns/text', { baseNodeId: cases.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })
 		const light = await ocs('POST', `/tables/${cases.id}/rows`, { data: { [subject.id]: 'Broken street light' } })
 		const openCases = await v1('POST', `/tables/${cases.id}/views`, { title: 'Open cases' })
+		await v1('PUT', `/views/${openCases.id}`, { data: { columns: JSON.stringify([subject.id]) } })
 		const notes = await ocs('POST', '/tables', { title: 'Notes' })
 		const text = await ocs('POST', '/columns/text', { baseNodeId: notes.id, baseNodeType: 'table', title: 'Note', subtype: 'line' })
 		const relation = await v1('POST', '/columns', {
