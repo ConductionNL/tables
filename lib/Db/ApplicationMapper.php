@@ -43,7 +43,8 @@ class ApplicationMapper extends QBMapper {
 			'p.id as page_id', 'p.page_type', 'p.slug as page_slug', 'p.title as page_title', 'p.icon as page_icon', 'p.description as page_description', 'p.settings as page_settings',
 			'pc.id as content_id', 'pc.order',
 			'n.display_mode as display_mode_default',
-			's.id as share_id', 's.receiver', 's.receiver_type'
+			's.id as share_id', 's.receiver', 's.receiver_type',
+			's.permission_read', 's.permission_create', 's.permission_update', 's.permission_delete', 's.permission_manage'
 		)
 			->from($this->table, 'c');
 
@@ -110,6 +111,13 @@ class ApplicationMapper extends QBMapper {
 					default => $item['receiver'],
 				},
 				'display_mode_default' => (int)$item['display_mode_default'],
+				'permissions' => [
+					'read' => (bool)$item['permission_read'],
+					'create' => (bool)$item['permission_create'],
+					'update' => (bool)$item['permission_update'],
+					'delete' => (bool)$item['permission_delete'],
+					'manage' => (bool)$item['permission_manage'],
+				],
 			];
 			if ($userId !== null) {
 				$item['display_mode'] ??= $item['display_mode_default'];

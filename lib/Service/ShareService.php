@@ -544,10 +544,10 @@ class ShareService extends SuperService {
 		int $displayMode,
 	): Share {
 		$item = $this->buildBaseShare($nodeId, 'context', $receiver, $receiverType);
-		$item->setPermissionRead(false);
-		$item->setPermissionCreate(false);
-		$item->setPermissionUpdate(false);
-		$item->setPermissionDelete(false);
+		$item->setPermissionRead(true);
+		$item->setPermissionCreate(true);
+		$item->setPermissionUpdate(true);
+		$item->setPermissionDelete(true);
 		$item->setPermissionManage(false);
 
 		try {
@@ -713,10 +713,6 @@ class ShareService extends SuperService {
 		} catch (MultipleObjectsReturnedException|Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-		}
-
-		if ($item->getNodeType() === 'context') {
-			throw new PermissionError('PermissionError: cannot update permissions on context shares');
 		}
 
 		$this->assertSharePermissionUpdateAllowedWhenSharingRestricted($item, $permissions);
