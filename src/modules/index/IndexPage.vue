@@ -4,6 +4,17 @@
 -->
 <template>
 	<div class="index-page" data-cy="indexPage">
+		<div v-if="path" class="index-page__toolbar">
+			<NcButton data-cy="indexSidebarToggle" @click="sidebarOpen = !sidebarOpen">
+				{{ t('tables', 'Filters and columns') }}
+			</NcButton>
+		</div>
+		<IndexSidebar v-if="sidebarOpen && path"
+			:columns="allColumns"
+			:shown="shownKeys"
+			@close="sidebarOpen = false"
+			@search="applySearch"
+			@toggle="toggle" />
 		<NcEmptyContent v-if="!path"
 			:name="t('tables', 'Nothing to list')"
 			:description="t('tables', 'The table or view of this page is no longer part of the application.')" />
@@ -32,7 +43,9 @@
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import IndexSidebar from './IndexSidebar.vue'
 import IndexTable from './IndexTable.vue'
+import { searchTerm, toggleColumn } from './indexSidebarState.js'
 import { columnKey, extendParameter } from './indexCells.js'
 import { columnsPath, listColumns, listingQuery, rowsPath } from './indexListing.js'
 
@@ -42,7 +55,7 @@ import { columnsPath, listColumns, listingQuery, rowsPath } from './indexListing
  */
 export default {
 	name: 'IndexPage',
-	components: { IndexTable, NcButton, NcEmptyContent, NcLoadingIcon },
+	components: { IndexSidebar, IndexTable, NcButton, NcEmptyContent, NcLoadingIcon },
 	props: {
 		context: {
 			type: Object,
@@ -57,6 +70,9 @@ export default {
 		return {
 			rows: [],
 			tableColumns: [],
+			sidebarOpen: false,
+			search: null,
+			chosenKeys: null,
 			loadedColumnsPath: null,
 			pageNumber: 1,
 			pages: 1,
@@ -75,9 +91,15 @@ export default {
 			}
 			return listColumns(this.page, this.rows)
 		},
+		allColumns() {
+			return this.tableColumns.map(column => ({ key: columnKey(column), title: column.title }))
+		},
+		shownKeys() {
+			return this.chosenKeys ?? this.columns
+		},
 		shownColumns() {
 			const byKey = new Map(this.tableColumns.map(column => [columnKey(column), column]))
-			return this.columns.map(name => byKey.get(name) ?? { id: name, technicalName: name, title: name, type: 'text' })
+			return this.shownKeys.map(name => byKey.get(name) ?? { id: name, technicalName: name, title: name, type: 'text' })
 		},
 	},
 	watch: {
@@ -99,7 +121,7 @@ export default {
 			try {
 				await this.loadColumns()
 				const response = await axios.get(generateOcsUrl(this.path), {
-					params: listingQuery(this.page, pageNumber, extendParameter(this.shownColumns)),
+					params: listingQuery(this.page, pageNumber, extendParameter(this.shownColumns), this.search),
 				})
 				if (request !== this.request) {
 					return
@@ -117,6 +139,14 @@ export default {
 					this.loading = false
 				}
 			}
+		},
+		applySearch(term) {
+			this.search = searchTerm(term)
+			this.load(1)
+		},
+		toggle(key) {
+			this.chosenKeys = toggleColumn(this.columns, this.shownKeys, key)
+			this.load(this.pageNumber)
 		},
 		async loadColumns() {
 			const path = columnsPath(this.context, this.page)
@@ -137,6 +167,11 @@ export default {
 	flex-direction: column;
 	gap: calc(var(--default-grid-baseline) * 2);
 	min-width: 0;
+
+	&__toolbar {
+		display: flex;
+		justify-content: flex-end;
+	}
 
 	&__paging {
 		display: flex;

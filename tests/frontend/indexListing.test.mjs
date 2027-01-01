@@ -70,3 +70,10 @@ describe('columnsPath and the extend parameter', () => {
 		assert.equal('extend' in listingQuery({}, 1), false)
 	})
 })
+
+describe('the search parameter', () => {
+	it('is sent only when there is a term', () => {
+		assert.equal(listingQuery({}, 1, '', 'acme').search, 'acme')
+		assert.equal('search' in listingQuery({}, 1, '', null), false)
+	})
+})

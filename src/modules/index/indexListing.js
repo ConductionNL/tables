@@ -49,9 +49,10 @@ export function columnsPath(context, page) {
  * @param {object} page the index page
  * @param {number} pageNumber the page to load, counted from 1
  * @param {string} extend the relation columns whose target rows come back with the page
+ * @param {string|null} search the words to look for, null for none
  * @return {object} the query parameters
  */
-export function listingQuery(page, pageNumber, extend = '') {
+export function listingQuery(page, pageNumber, extend = '', search = null) {
 	const settings = page?.settings ?? {}
 	const limit = Number.isInteger(settings.limit) && settings.limit > 0 ? settings.limit : DEFAULT_PAGE_SIZE
 	const query = { page: Math.max(1, pageNumber), limit, shape: 'object' }
@@ -60,6 +61,9 @@ export function listingQuery(page, pageNumber, extend = '') {
 	}
 	if (extend !== '') {
 		query.extend = extend
+	}
+	if (search) {
+		query.search = search
 	}
 	return query
 }
