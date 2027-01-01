@@ -689,7 +689,7 @@ class ContextService {
 		$importable = [];
 		$hasStartPage = false;
 		foreach ($pages as $key => $pageArr) {
-			$reason = self::pageSkipReason($pageArr, $hasStartPage);
+			$reason = self::pageSkipReason($pageArr, $hasStartPage, true);
 			if ($reason !== null) {
 				$this->logger->warning('Skipping an imported page: ' . $reason . '.');
 				continue;
@@ -701,14 +701,17 @@ class ContextService {
 
 	/**
 	 * Why an exported page cannot be imported, or null when it can: it must be a start,
-	 * grid, detail or form page, and an application has one start page.
+	 * grid or detail page, or a form page where forms are taken, and an application has
+	 * one start page.
 	 *
 	 * @param bool $hasStartPage whether an earlier page of the import is the start page; set when this one is
+	 * @param bool $formPages whether this import takes form pages
 	 */
-	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
+	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage, bool $formPages = false): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_DETAIL, Page::TYPE_FORM], true)) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_DETAIL . ' or ' . Page::TYPE_FORM;
+		$types = $formPages ? [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_DETAIL, Page::TYPE_FORM] : [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_DETAIL];
+		if (!in_array($type, $types, true)) {
+			return 'its type is not ' . implode(', ', array_slice($types, 0, -1)) . ' or ' . $types[count($types) - 1];
 		}
 		if ($type === Page::TYPE_STARTPAGE && $hasStartPage) {
 			return 'an application has one start page';
@@ -1720,7 +1723,7 @@ class ContextService {
 				$skip($pageIndex, $pageArr, $reason);
 				continue;
 			}
-			$pageType = in_array($pageArr['page_type'], [Page::TYPE_STARTPAGE, Page::TYPE_DETAIL, Page::TYPE_FORM], true) ? $pageArr['page_type'] : Page::TYPE_GRID;
+			$pageType = in_array($pageArr['page_type'], [Page::TYPE_STARTPAGE, Page::TYPE_DETAIL], true) ? $pageArr['page_type'] : Page::TYPE_GRID;
 			$binding = null;
 			if ($pageType === Page::TYPE_DETAIL) {
 				$targetUuid = $pageArr['targetUuid'] ?? null;
