@@ -1,0 +1,164 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<template>
+	<div class="index-page" data-cy="indexPage">
+		<NcEmptyContent v-if="!path"
+			:name="t('tables', 'Nothing to list')"
+			:description="t('tables', 'The table or view of this page is no longer part of the application.')" />
+		<NcLoadingIcon v-else-if="loading && rows.length === 0" :size="32" />
+		<NcEmptyContent v-else-if="errorMessage"
+			:name="t('tables', 'The rows could not be loaded')"
+			:description="errorMessage" />
+		<NcEmptyContent v-else-if="rows.length === 0"
+			:name="t('tables', 'No rows')" />
+		<template v-else>
+			<div class="index-page__scroll">
+				<table class="index-page__table">
+					<thead>
+						<tr>
+							<th v-for="column in columns" :key="column" scope="col">
+								{{ column }}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr v-for="(row, index) in rows" :key="row['@self'] ? row['@self'].id : index">
+							<td v-for="column in columns" :key="column">
+								{{ cellText(row[column]) }}
+							</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+			<nav class="index-page__paging" :aria-label="t('tables', 'Pages of rows')">
+				<NcButton :disabled="pageNumber <= 1 || loading" data-cy="indexPagePrevious" @click="load(pageNumber - 1)">
+					{{ t('tables', 'Previous') }}
+				</NcButton>
+				<span data-cy="indexPagePosition">{{ t('tables', 'Page {page} of {pages}', { page: pageNumber, pages }) }}</span>
+				<NcButton :disabled="pageNumber >= pages || loading" data-cy="indexPageNext" @click="load(pageNumber + 1)">
+					{{ t('tables', 'Next') }}
+				</NcButton>
+			</nav>
+		</template>
+	</div>
+</template>
+
+<script>
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
+import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import { listColumns, listingQuery, rowsPath } from './indexListing.js'
+
+/**
+ * The rows of the table or view an index page is bound to, one page at a time on the api/2
+ * rows listing. A reader sees what the listing answers for them.
+ */
+export default {
+	name: 'IndexPage',
+	components: { NcButton, NcEmptyContent, NcLoadingIcon },
+	props: {
+		context: {
+			type: Object,
+			required: true,
+		},
+		page: {
+			type: Object,
+			required: true,
+		},
+	},
+	data() {
+		return {
+			rows: [],
+			pageNumber: 1,
+			pages: 1,
+			loading: false,
+			errorMessage: null,
+		}
+	},
+	computed: {
+		path() {
+			return rowsPath(this.context, this.page)
+		},
+		columns() {
+			return listColumns(this.page, this.rows)
+		},
+	},
+	watch: {
+		path() {
+			this.load(1)
+		},
+	},
+	mounted() {
+		this.load(1)
+	},
+	methods: {
+		async load(pageNumber) {
+			if (!this.path) {
+				return
+			}
+			const request = (this.request = (this.request ?? 0) + 1)
+			this.loading = true
+			this.errorMessage = null
+			try {
+				const response = await axios.get(generateOcsUrl(this.path), {
+					params: listingQuery(this.page, pageNumber),
+				})
+				if (request !== this.request) {
+					return
+				}
+				const body = response.data.ocs.data
+				this.rows = body.results
+				this.pageNumber = body.page
+				this.pages = body.pages
+			} catch (error) {
+				if (request === this.request) {
+					this.errorMessage = error.response?.data?.ocs?.data?.message ?? error.message
+				}
+			} finally {
+				if (request === this.request) {
+					this.loading = false
+				}
+			}
+		},
+		cellText(value) {
+			if (value === null || value === undefined) {
+				return ''
+			}
+			return typeof value === 'object' ? JSON.stringify(value) : String(value)
+		},
+	},
+}
+</script>
+
+<style lang="scss" scoped>
+.index-page {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--default-grid-baseline) * 2);
+	min-width: 0;
+
+	&__scroll {
+		overflow-x: auto;
+	}
+
+	&__table {
+		width: 100%;
+		border-collapse: collapse;
+
+		th, td {
+			padding: var(--default-grid-baseline) calc(var(--default-grid-baseline) * 2);
+			text-align: start;
+			border-bottom: 1px solid var(--color-border);
+		}
+	}
+
+	&__paging {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: calc(var(--default-grid-baseline) * 2);
+	}
+}
+</style>
