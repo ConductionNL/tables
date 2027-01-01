@@ -5,10 +5,16 @@
 <template>
 	<div class="index-page" data-cy="indexPage">
 		<IndexActionsBar v-if="path" :total="total" :shown="rows.length">
+			<NcButton v-if="stageColumn" data-cy="indexViewToggle" @click="boardView = !boardView">
+				{{ boardView ? t('tables', 'Show as table') : t('tables', 'Show as board') }}
+			</NcButton>
 			<NcButton data-cy="indexSidebarToggle" @click="sidebarOpen = !sidebarOpen">
 				{{ t('tables', 'Filters and columns') }}
 			</NcButton>
 		</IndexActionsBar>
+		<NcNoteCard v-if="moveError" type="error" data-cy="indexMoveError">
+			{{ moveError }}
+		</NcNoteCard>
 		<IndexSidebar v-if="sidebarOpen && path"
 			:columns="allColumns"
 			:shown="shownKeys"
@@ -25,7 +31,12 @@
 		<NcEmptyContent v-else-if="rows.length === 0"
 			:name="t('tables', 'No rows')" />
 		<template v-else>
-			<IndexTable :column-definitions="shownColumns" :rows="rows" :row-actions="actionsOf" />
+			<IndexBoard v-if="boardView && stageColumn"
+				:column="stageColumn"
+				:rows="rows"
+				:can-move="canMove"
+				@move="move" />
+			<IndexTable v-else :column-definitions="shownColumns" :rows="rows" :row-actions="actionsOf" />
 			<nav class="index-page__paging" :aria-label="t('tables', 'Pages of rows')">
 				<NcButton :disabled="pageNumber <= 1 || loading" data-cy="indexPagePrevious" @click="load(pageNumber - 1)">
 					{{ t('tables', 'Previous') }}
@@ -42,12 +53,14 @@
 <script>
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
-import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import { NcButton, NcEmptyContent, NcLoadingIcon, NcNoteCard } from '@nextcloud/vue'
 import IndexActionsBar from './IndexActionsBar.vue'
+import IndexBoard from './IndexBoard.vue'
 import IndexSidebar from './IndexSidebar.vue'
 import IndexTable from './IndexTable.vue'
 import { searchTerm, toggleColumn } from './indexSidebarState.js'
 import { columnKey, extendParameter } from './indexCells.js'
+import { canMoveCards, moveRequest } from './indexBoard.js'
 import { rowActions } from './indexRowActions.js'
 import { columnsPath, listColumns, listingQuery, rowsPath } from './indexListing.js'
 
@@ -57,7 +70,7 @@ import { columnsPath, listColumns, listingQuery, rowsPath } from './indexListing
  */
 export default {
 	name: 'IndexPage',
-	components: { IndexActionsBar, IndexSidebar, IndexTable, NcButton, NcEmptyContent, NcLoadingIcon },
+	components: { IndexActionsBar, IndexBoard, IndexSidebar, IndexTable, NcButton, NcEmptyContent, NcLoadingIcon, NcNoteCard },
 	props: {
 		context: {
 			type: Object,
@@ -73,6 +86,8 @@ export default {
 			rows: [],
 			tableColumns: [],
 			sidebarOpen: false,
+			boardView: false,
+			moveError: null,
 			search: null,
 			chosenKeys: null,
 			loadedColumnsPath: null,
@@ -93,6 +108,14 @@ export default {
 				return this.tableColumns.map(columnKey)
 			}
 			return listColumns(this.page, this.rows)
+		},
+		stageColumn() {
+			const named = this.page?.settings?.stageColumn
+			const candidates = this.tableColumns.filter(column => column.type === 'selection' && (column.subtype ?? '') === '')
+			return candidates.find(column => columnKey(column) === named) ?? candidates[0] ?? null
+		},
+		canMove() {
+			return canMoveCards(this.context?.nodes?.[this.page?.nodeRelId])
 		},
 		allColumns() {
 			return this.tableColumns.map(column => ({ key: columnKey(column), title: column.title }))
@@ -146,6 +169,16 @@ export default {
 		},
 		actionsOf(row) {
 			return rowActions(this.context, this.page, row).map(action => ({ ...action, label: this.t('tables', 'Open row') }))
+		},
+		async move({ row, stageId }) {
+			try {
+				await axios.put(generateOcsUrl(`${this.path}/${row['@self'].id}`), moveRequest(this.stageColumn, row, stageId))
+			} catch (error) {
+				this.moveError = error.response?.data?.ocs?.data?.message ?? error.message
+				return
+			}
+			this.moveError = null
+			await this.load(this.pageNumber)
 		},
 		applySearch(term) {
 			this.search = searchTerm(term)
