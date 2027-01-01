@@ -640,10 +640,6 @@ class ShareService extends SuperService {
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
 
-		if ($item->getNodeType() === 'context') {
-			throw new PermissionError('PermissionError: cannot update permissions on context shares');
-		}
-
 		$this->assertSharePermissionUpdateAllowedWhenSharingRestricted($item, $permissions);
 
 		// security
