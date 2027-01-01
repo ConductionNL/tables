@@ -126,8 +126,9 @@ export default {
 		canEdit() {
 			return !!this.element && this.canUpdateData(this.element)
 		},
+		// Technical names or ids, separated by commas, as the columns setting
 		quickEditFields() {
-			return Array.isArray(this.settings.quickEditColumns) ? this.settings.quickEditColumns.map(Number) : []
+			return String(this.settings.quickEditColumns ?? '').trim() === '' ? [] : chosenColumns(this.columns, this.settings.quickEditColumns, 0).map(column => column.id)
 		},
 		sourceKey() {
 			return JSON.stringify([this.target, this.settings, rowChangesOf(this.target)])
