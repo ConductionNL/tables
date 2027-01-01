@@ -85,7 +85,7 @@ class ShareServiceTest extends TestCase {
 		$this->publicShare->setSender('userA');
 	}
 
-	public function testCreateContextShareSetsAllPermissionsFalse(): void {
+	public function testCreateContextShareGivesTheRecipientAllRights(): void {
 		$this->mapper->method('insert')->willReturnCallback(fn (Share $share) => $share);
 
 		$share = $this->shareService->create(
@@ -99,10 +99,10 @@ class ShareServiceTest extends TestCase {
 			)
 		);
 
-		$this->assertFalse($share->getPermissionRead());
-		$this->assertFalse($share->getPermissionCreate());
-		$this->assertFalse($share->getPermissionUpdate());
-		$this->assertFalse($share->getPermissionDelete());
+		$this->assertTrue($share->getPermissionRead());
+		$this->assertTrue($share->getPermissionCreate());
+		$this->assertTrue($share->getPermissionUpdate());
+		$this->assertTrue($share->getPermissionDelete());
 		$this->assertFalse($share->getPermissionManage());
 	}
 
@@ -148,7 +148,7 @@ class ShareServiceTest extends TestCase {
 				'nodeId' => 1,
 				'receiverType' => 'user',
 				'receiver' => 'user1',
-				'permissions' => ['read' => false, 'create' => false, 'update' => false, 'delete' => false, 'manage' => false],
+				'permissions' => ['read' => true, 'create' => true, 'update' => true, 'delete' => true, 'manage' => false],
 			]);
 
 		$this->shareService->create(new ShareCreate(1, 'context', 'user1', 'user', true, true, true, true, true, 0));
@@ -204,14 +204,41 @@ class ShareServiceTest extends TestCase {
 		$this->shareService->deleteForShareReview(12);
 	}
 
-	public function testUpdatePermissionThrowsOnContextShare(): void {
+	public function testUpdatePermissionOnAContextShareIsRefusedWithoutManageRights(): void {
 		$share = new Share();
 		$share->setNodeType('context');
 		$share->setNodeId(9);
 		$this->mapper->method('find')->willReturn($share);
+		$this->permissionsService->method('canManageElementById')->with(9, 'context')->willReturn(false);
+		$this->mapper->expects($this->never())->method('update');
 
 		$this->expectException(PermissionError::class);
 		$this->shareService->updatePermission(1, ['manage' => true]);
+	}
+
+	public function testAManagerOfTheApplicationNarrowsTheRightsOfOneRecipient(): void {
+		$share = new Share();
+		$share->setId(1);
+		$share->setNodeType('context');
+		$share->setNodeId(9);
+		$share->setReceiver('alice');
+		$share->setReceiverType('user');
+		$share->setPermissionRead(true);
+		$share->setPermissionCreate(true);
+		$share->setPermissionUpdate(true);
+		$share->setPermissionDelete(true);
+		$share->setPermissionManage(true);
+		$this->mapper->method('find')->willReturn($share);
+		$this->mapper->method('update')->willReturnArgument(0);
+		$this->permissionsService->method('canManageElementById')->with(9, 'context')->willReturn(true);
+
+		$updated = $this->shareService->updatePermission(1, ['create' => false, 'update' => false, 'delete' => false, 'manage' => false]);
+
+		self::assertTrue($updated->getPermissionRead());
+		self::assertFalse($updated->getPermissionCreate());
+		self::assertFalse($updated->getPermissionUpdate());
+		self::assertFalse($updated->getPermissionDelete());
+		self::assertFalse($updated->getPermissionManage());
 	}
 
 	public function testIsPublicShareAccessibleReturnsTrueWhenSenderCanShare(): void {

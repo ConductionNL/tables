@@ -546,8 +546,9 @@ class PermissionsService {
 				$this->contextPermissionsByNode[$cacheKey] = Application::PERMISSION_ALL;
 				return Application::PERMISSION_ALL;
 			}
+			$recipientPermissions = $this->getRecipientPermissionsForContext($context->getId(), $userId);
 			foreach ($context->getNodes() as $nodeRelation) {
-				$permissions |= $nodeRelation['permissions'];
+				$permissions |= $nodeRelation['permissions'] & $recipientPermissions;
 			}
 		}
 		if (!$found) {
@@ -556,6 +557,34 @@ class PermissionsService {
 		}
 		$this->contextPermissionsByNode[$cacheKey] = $permissions;
 		return $permissions;
+	}
+
+	/**
+	 * The rights the shares of a context give the user: the union of the
+	 * data flags of every share that reaches them as user, group or team member.
+	 * A user the context reaches by no share keeps every right, so the
+	 * node's own permissions decide.
+	 */
+	private function getRecipientPermissionsForContext(int $contextId, string $userId): int {
+		try {
+			$shares = $this->shareMapper->findAllSharesForNodeTo('context', $contextId, $userId, $this->getGroupIdsForUser($userId), $this->getCircleIdsForUser($userId));
+		} catch (Exception|InternalError $e) {
+			$this->logger->warning('Could not read the shares of context ' . $contextId . ': ' . $e->getMessage());
+			return 0;
+		}
+		if ($shares === []) {
+			return Application::PERMISSION_ALL;
+		}
+		$permissions = 0;
+		foreach ($shares as $share) {
+			$permissions |= ($share->getPermissionRead() ? Application::PERMISSION_READ : 0)
+				| ($share->getPermissionCreate() ? Application::PERMISSION_CREATE : 0)
+				| ($share->getPermissionUpdate() ? Application::PERMISSION_UPDATE : 0)
+				| ($share->getPermissionDelete() ? Application::PERMISSION_DELETE : 0);
+		}
+		// The manage flag of an application share is about the application itself; managing a
+		// node stays with the node's own mask.
+		return $permissions | Application::PERMISSION_MANAGE;
 	}
 
 	/**

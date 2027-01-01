@@ -81,6 +81,7 @@ import permissionBitmask from '../../shared/components/ncContextResource/mixins/
 import { emit } from '@nextcloud/event-bus'
 import permissionsMixin from '../../shared/components/ncTable/mixins/permissionsMixin.js'
 import { useTablesStore } from '../../store/store.js'
+import { rightsForPermissions } from '../../shared/utils/shareRights.js'
 
 export default {
 	name: 'EditContext',
@@ -226,6 +227,7 @@ export default {
 					icon: share.receiver_type === 'user' ? 'icon-user' : 'icon-group',
 					isUser: share.receiver_type === 'user',
 					key: share.receiver_type + '-' + share.receiver,
+					rights: rightsForPermissions(share.permissions),
 				}
 			})
 			return receivers
