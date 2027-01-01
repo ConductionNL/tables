@@ -56,3 +56,17 @@ describe('listColumns', () => {
 		assert.deepEqual(listColumns({ settings: null }, []), [])
 	})
 })
+
+describe('columnsPath and the extend parameter', () => {
+	it('points a table binding at the table columns and a view binding at the view columns', async () => {
+		const { columnsPath } = await import('../../src/modules/index/indexListing.js')
+		assert.equal(columnsPath(context, { nodeRelId: 20 }), '/apps/tables/api/2/columns/table/3')
+		assert.equal(columnsPath(context, { nodeRelId: 21 }), '/apps/tables/api/2/columns/view/8')
+		assert.equal(columnsPath(context, { nodeRelId: 99 }), null)
+	})
+
+	it('sends extend only when a relation column is shown', () => {
+		assert.equal(listingQuery({}, 1, 'customer').extend, 'customer')
+		assert.equal('extend' in listingQuery({}, 1), false)
+	})
+})

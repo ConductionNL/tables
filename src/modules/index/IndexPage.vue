@@ -14,24 +14,7 @@
 		<NcEmptyContent v-else-if="rows.length === 0"
 			:name="t('tables', 'No rows')" />
 		<template v-else>
-			<div class="index-page__scroll">
-				<table class="index-page__table">
-					<thead>
-						<tr>
-							<th v-for="column in columns" :key="column" scope="col">
-								{{ column }}
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						<tr v-for="(row, index) in rows" :key="row['@self'] ? row['@self'].id : index">
-							<td v-for="column in columns" :key="column">
-								{{ cellText(row[column]) }}
-							</td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
+			<IndexTable :column-definitions="shownColumns" :rows="rows" />
 			<nav class="index-page__paging" :aria-label="t('tables', 'Pages of rows')">
 				<NcButton :disabled="pageNumber <= 1 || loading" data-cy="indexPagePrevious" @click="load(pageNumber - 1)">
 					{{ t('tables', 'Previous') }}
@@ -49,7 +32,9 @@
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
-import { listColumns, listingQuery, rowsPath } from './indexListing.js'
+import IndexTable from './IndexTable.vue'
+import { columnKey, extendParameter } from './indexCells.js'
+import { columnsPath, listColumns, listingQuery, rowsPath } from './indexListing.js'
 
 /**
  * The rows of the table or view an index page is bound to, one page at a time on the api/2
@@ -57,7 +42,7 @@ import { listColumns, listingQuery, rowsPath } from './indexListing.js'
  */
 export default {
 	name: 'IndexPage',
-	components: { NcButton, NcEmptyContent, NcLoadingIcon },
+	components: { IndexTable, NcButton, NcEmptyContent, NcLoadingIcon },
 	props: {
 		context: {
 			type: Object,
@@ -71,6 +56,8 @@ export default {
 	data() {
 		return {
 			rows: [],
+			tableColumns: [],
+			loadedColumnsPath: null,
 			pageNumber: 1,
 			pages: 1,
 			loading: false,
@@ -82,7 +69,15 @@ export default {
 			return rowsPath(this.context, this.page)
 		},
 		columns() {
+			const named = this.page?.settings?.columns
+			if (!Array.isArray(named) && this.tableColumns.length > 0) {
+				return this.tableColumns.map(columnKey)
+			}
 			return listColumns(this.page, this.rows)
+		},
+		shownColumns() {
+			const byKey = new Map(this.tableColumns.map(column => [columnKey(column), column]))
+			return this.columns.map(name => byKey.get(name) ?? { id: name, technicalName: name, title: name, type: 'text' })
 		},
 	},
 	watch: {
@@ -102,8 +97,9 @@ export default {
 			this.loading = true
 			this.errorMessage = null
 			try {
+				await this.loadColumns()
 				const response = await axios.get(generateOcsUrl(this.path), {
-					params: listingQuery(this.page, pageNumber),
+					params: listingQuery(this.page, pageNumber, extendParameter(this.shownColumns)),
 				})
 				if (request !== this.request) {
 					return
@@ -122,11 +118,14 @@ export default {
 				}
 			}
 		},
-		cellText(value) {
-			if (value === null || value === undefined) {
-				return ''
+		async loadColumns() {
+			const path = columnsPath(this.context, this.page)
+			if (!path || this.loadedColumnsPath === path) {
+				return
 			}
-			return typeof value === 'object' ? JSON.stringify(value) : String(value)
+			const response = await axios.get(generateOcsUrl(path))
+			this.tableColumns = response.data.ocs.data
+			this.loadedColumnsPath = path
 		},
 	},
 }
@@ -138,21 +137,6 @@ export default {
 	flex-direction: column;
 	gap: calc(var(--default-grid-baseline) * 2);
 	min-width: 0;
-
-	&__scroll {
-		overflow-x: auto;
-	}
-
-	&__table {
-		width: 100%;
-		border-collapse: collapse;
-
-		th, td {
-			padding: var(--default-grid-baseline) calc(var(--default-grid-baseline) * 2);
-			text-align: start;
-			border-bottom: 1px solid var(--color-border);
-		}
-	}
 
 	&__paging {
 		display: flex;
