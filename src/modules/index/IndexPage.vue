@@ -15,22 +15,11 @@
 			:name="t('tables', 'No rows')" />
 		<template v-else>
 			<div class="index-page__scroll">
-				<table class="index-page__table">
-					<thead>
-						<tr>
-							<th v-for="column in columns" :key="column" scope="col">
-								{{ titles[column] ?? column }}
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						<tr v-for="(row, index) in rows" :key="row['@self'] ? row['@self'].id : index">
-							<td v-for="column in columns" :key="column">
-								{{ cellText(row[column]) }}
-							</td>
-						</tr>
-					</tbody>
-				</table>
+				<CnDataTable :columns="tableColumns"
+					:rows="tableRows"
+					:loading="loading"
+					row-key="id"
+					data-cy="indexPageTable" />
 			</div>
 			<nav class="index-page__paging" :aria-label="t('tables', 'Pages of rows')">
 				<NcButton :disabled="pageNumber <= 1 || loading" data-cy="indexPagePrevious" @click="load(pageNumber - 1)">
@@ -47,8 +36,11 @@
 
 <script>
 import axios from '@nextcloud/axios'
+import { getLocale } from '@nextcloud/l10n'
 import { generateOcsUrl, generateUrl } from '@nextcloud/router'
+import { CnDataTable } from '@conduction/nextcloud-vue'
 import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import { cellText, columnsByProperty, relationsPath } from './indexCells.js'
 import { columnsPath, columnTitles, listColumns, listingQuery, rowsPath } from './indexListing.js'
 
 /**
@@ -57,7 +49,7 @@ import { columnsPath, columnTitles, listColumns, listingQuery, rowsPath } from '
  */
 export default {
 	name: 'IndexPage',
-	components: { NcButton, NcEmptyContent, NcLoadingIcon },
+	components: { CnDataTable, NcButton, NcEmptyContent, NcLoadingIcon },
 	props: {
 		context: {
 			type: Object,
@@ -76,6 +68,8 @@ export default {
 			loading: false,
 			errorMessage: null,
 			titles: {},
+			columnDefinitions: {},
+			relationLabels: {},
 		}
 	},
 	computed: {
@@ -84,6 +78,19 @@ export default {
 		},
 		columns() {
 			return listColumns(this.page, this.rows)
+		},
+		tableColumns() {
+			return this.columns.map(column => ({ key: column, label: this.titles[column] ?? column }))
+		},
+		tableRows() {
+			return this.rows.map((row, index) => {
+				const cells = { id: row['@self'] ? row['@self'].id : index }
+				for (const column of this.columns) {
+					const definition = this.columnDefinitions[column]
+					cells[column] = cellText(row[column], definition, this.relationLabels[definition?.id] ?? {}, getLocale())
+				}
+				return cells
+			})
 		},
 	},
 	watch: {
@@ -129,20 +136,33 @@ export default {
 			const route = columnsPath(this.path)
 			if (!route) {
 				this.titles = {}
+				this.columnDefinitions = {}
+				this.relationLabels = {}
 				return
 			}
 			try {
 				const response = await axios.get(generateUrl(route))
 				this.titles = columnTitles(response.data)
+				this.columnDefinitions = columnsByProperty(response.data)
 			} catch (error) {
 				this.titles = {}
+				this.columnDefinitions = {}
 			}
+			await this.loadRelationLabels()
 		},
-		cellText(value) {
-			if (value === null || value === undefined) {
-				return ''
+		async loadRelationLabels() {
+			const route = relationsPath(this.path)
+			const hasRelation = Object.values(this.columnDefinitions).some(column => column.type === 'relation')
+			if (!route || !hasRelation) {
+				this.relationLabels = {}
+				return
 			}
-			return typeof value === 'object' ? JSON.stringify(value) : String(value)
+			try {
+				const response = await axios.get(generateUrl(route))
+				this.relationLabels = response.data ?? {}
+			} catch (error) {
+				this.relationLabels = {}
+			}
 		},
 	},
 }
@@ -157,17 +177,6 @@ export default {
 
 	&__scroll {
 		overflow-x: auto;
-	}
-
-	&__table {
-		width: 100%;
-		border-collapse: collapse;
-
-		th, td {
-			padding: var(--default-grid-baseline) calc(var(--default-grid-baseline) * 2);
-			text-align: start;
-			border-bottom: 1px solid var(--color-border);
-		}
 	}
 
 	&__paging {
