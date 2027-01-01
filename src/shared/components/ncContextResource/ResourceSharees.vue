@@ -79,7 +79,7 @@ export default {
 				icon: obj.icon,
 				isUser: obj.isUser,
 				key: obj.key,
-				rights: obj.rights ?? 'manage',
+				rights: obj.rights ?? 'full',
 			})),
 		}
 	},
@@ -90,7 +90,6 @@ export default {
 				read: t('tables', 'Read only'),
 				edit: t('tables', 'Read and edit rows'),
 				full: t('tables', 'Read, edit and delete rows'),
-				manage: t('tables', 'Manage'),
 			}
 			return SHARE_RIGHTS.map(id => ({ id, label: labels[id] }))
 		},
@@ -106,7 +105,7 @@ export default {
 					icon: obj.icon,
 					isUser: obj.isUser,
 					key: obj.key,
-					rights: obj.rights ?? this.localSharees.find(known => known.key === obj.key)?.rights ?? 'manage',
+					rights: obj.rights ?? this.localSharees.find(known => known.key === obj.key)?.rights ?? 'full',
 				}))
 				this.$emit('update', this.localSharees)
 			},

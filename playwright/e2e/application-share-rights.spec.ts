@@ -45,7 +45,7 @@ test.describe('Rights per recipient of an application', () => {
 			name: 'Rights application',
 			iconName: 'equalizer',
 			description: '',
-			nodes: [{ id: table.id, type: 0, permissions: 31 }],
+			nodes: [{ id: table.id, type: 0, permissions: 15 }],
 		})).ocs.data
 
 		const shares: Record<string, { id: number }> = {}
@@ -58,10 +58,10 @@ test.describe('Rights per recipient of an application', () => {
 			})
 		}
 		const setRight = (recipient: TestUser, permission: string, value: boolean) => json(asBuilder, 'PUT', `/index.php/apps/tables/share/${shares[recipient.userId].id}/permission`, { permission, value })
-		for (const permission of ['create', 'update', 'delete', 'manage']) {
+		for (const permission of ['create', 'update', 'delete']) {
 			await setRight(reader, permission, false)
 		}
-		for (const permission of ['delete', 'manage']) {
+		for (const permission of ['delete']) {
 			await setRight(editor, permission, false)
 		}
 

@@ -7,23 +7,25 @@
  * The rights a builder can give one recipient of an application, from the
  * fewest to the most. Each level carries the rights of the one before it.
  */
-export const SHARE_RIGHTS = ['read', 'edit', 'full', 'manage']
+export const SHARE_RIGHTS = ['read', 'edit', 'full']
 
 const FLAGS = {
 	read: { read: true, create: false, update: false, delete: false, manage: false },
 	edit: { read: true, create: true, update: true, delete: false, manage: false },
 	full: { read: true, create: true, update: true, delete: true, manage: false },
-	manage: { read: true, create: true, update: true, delete: true, manage: true },
 }
+
+// The manage flag of an application share is never set: it would make the
+// recipient a manager of the application, and managing a node stays with the node.
 
 /**
  * The share flags of a level.
  *
- * @param {string} rights one of SHARE_RIGHTS; anything else gets every right
+ * @param {string} rights one of SHARE_RIGHTS; anything else gets every data right
  * @return {{read: boolean, create: boolean, update: boolean, delete: boolean, manage: boolean}}
  */
 export function permissionsForRights(rights) {
-	return { ...(FLAGS[rights] ?? FLAGS.manage) }
+	return { ...(FLAGS[rights] ?? FLAGS.full) }
 }
 
 /**
@@ -35,10 +37,7 @@ export function permissionsForRights(rights) {
  */
 export function rightsForPermissions(permissions) {
 	if (!permissions) {
-		return 'manage'
-	}
-	if (permissions.manage) {
-		return 'manage'
+		return 'full'
 	}
 	if (permissions.delete) {
 		return 'full'

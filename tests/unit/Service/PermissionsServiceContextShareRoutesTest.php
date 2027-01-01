@@ -34,6 +34,7 @@ class PermissionsServiceContextShareRoutesTest extends TestCase {
 	private const TABLE_ID = 3;
 	private const VIEW_ID = 9;
 	private const CONTEXT_ID = 7;
+	private const NODE_DATA_ONLY = Application::PERMISSION_ALL & ~Application::PERMISSION_MANAGE;
 
 	private ShareMapper&MockObject $shareMapper;
 
@@ -54,16 +55,7 @@ class PermissionsServiceContextShareRoutesTest extends TestCase {
 		$viewMapper = $this->createMock(ViewMapper::class);
 		$viewMapper->method('find')->willReturn($view);
 
-		$context = new Context();
-		$context->setId(self::CONTEXT_ID);
-		$context->setOwnerType(Application::OWNER_TYPE_USER);
-		$context->setOwnerId('builder');
-		$context->setNodes([
-			1 => ['id' => 1, 'node_id' => self::TABLE_ID, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_ALL],
-			2 => ['id' => 2, 'node_id' => self::VIEW_ID, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => Application::PERMISSION_ALL],
-		]);
 		$contextMapper = $this->createMock(ContextMapper::class);
-		$contextMapper->method('findAllContainingNode')->willReturn([$context]);
 
 		$this->shareMapper = $this->createMock(ShareMapper::class);
 		$userHelper = $this->createMock(UserHelper::class);
@@ -80,7 +72,17 @@ class PermissionsServiceContextShareRoutesTest extends TestCase {
 	private ContextMapper&MockObject $contextMapper;
 	private UserHelper&MockObject $userHelper;
 
-	private function service(bool $read, bool $create, bool $update, bool $delete, bool $manage): PermissionsService {
+	private function service(bool $read, bool $create, bool $update, bool $delete, int $nodePermissions = self::NODE_DATA_ONLY): PermissionsService {
+		$context = new Context();
+		$context->setId(self::CONTEXT_ID);
+		$context->setOwnerType(Application::OWNER_TYPE_USER);
+		$context->setOwnerId('builder');
+		$context->setNodes([
+			1 => ['id' => 1, 'node_id' => self::TABLE_ID, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => $nodePermissions],
+			2 => ['id' => 2, 'node_id' => self::VIEW_ID, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => $nodePermissions],
+		]);
+		$this->contextMapper->method('findAllContainingNode')->willReturn([$context]);
+
 		$share = new Share();
 		$share->setNodeType('context');
 		$share->setNodeId(self::CONTEXT_ID);
@@ -88,7 +90,7 @@ class PermissionsServiceContextShareRoutesTest extends TestCase {
 		$share->setPermissionCreate($create);
 		$share->setPermissionUpdate($update);
 		$share->setPermissionDelete($delete);
-		$share->setPermissionManage($manage);
+		$share->setPermissionManage(false);
 		$this->shareMapper->method('findAllSharesForNodeTo')->willReturnCallback(
 			static fn (string $nodeType): array => $nodeType === 'context' ? [$share] : [],
 		);
@@ -150,21 +152,21 @@ class PermissionsServiceContextShareRoutesTest extends TestCase {
 
 	#[DataProvider('routeChecks')]
 	public function testAReaderIsRefusedEveryRouteExceptReading(string $right, string $check): void {
-		$service = $this->service(true, false, false, false, false);
+		$service = $this->service(true, false, false, false);
 
 		self::assertSame($right === 'read', $this->check($service, $check));
 	}
 
 	#[DataProvider('routeChecks')]
 	public function testAnEditorMayChangeRowsButNotDeleteOrManage(string $right, string $check): void {
-		$service = $this->service(true, true, true, false, false);
+		$service = $this->service(true, true, true, false);
 
 		self::assertSame(in_array($right, ['read', 'create', 'update'], true), $this->check($service, $check));
 	}
 
 	#[DataProvider('routeChecks')]
-	public function testAManagerPassesEveryRoute(string $right, string $check): void {
-		$service = $this->service(true, true, true, true, true);
+	public function testARecipientOfANodeThatItsBuilderLetsManageKeepsThatRight(string $right, string $check): void {
+		$service = $this->service(true, true, true, true, Application::PERMISSION_ALL);
 
 		self::assertTrue($this->check($service, $check));
 	}

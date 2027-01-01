@@ -123,4 +123,11 @@ class PermissionsServiceContextShareTest extends TestCase {
 
 		self::assertSame(Application::PERMISSION_ALL, $this->service()->getPermissionIfAvailableThroughContext(3, 'table', 'alice'));
 	}
+
+	public function testTheManageFlagOfAShareNeverNarrowsTheManageRightOfANode(): void {
+		$this->contextMapper->method('findAllContainingNode')->willReturn([$this->context(Application::PERMISSION_ALL)]);
+		$this->shareMapper->method('findAllSharesForNodeTo')->willReturn([$this->share(true, false, false, false, false)]);
+
+		self::assertSame(Application::PERMISSION_READ | Application::PERMISSION_MANAGE, $this->service()->getPermissionIfAvailableThroughContext(3, 'table', 'alice'));
+	}
 }

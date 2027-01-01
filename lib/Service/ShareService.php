@@ -485,7 +485,7 @@ class ShareService extends SuperService {
 		$item->setPermissionCreate(true);
 		$item->setPermissionUpdate(true);
 		$item->setPermissionDelete(true);
-		$item->setPermissionManage(true);
+		$item->setPermissionManage(false);
 
 		try {
 			$newShare = $this->mapper->insert($item);

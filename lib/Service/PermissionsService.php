@@ -561,7 +561,7 @@ class PermissionsService {
 
 	/**
 	 * The rights the shares of a context give the user: the union of the
-	 * flags of every share that reaches them as user, group or team member.
+	 * data flags of every share that reaches them as user, group or team member.
 	 * A user the context reaches by no share keeps every right, so the
 	 * node's own permissions decide.
 	 */
@@ -580,10 +580,11 @@ class PermissionsService {
 			$permissions |= ($share->getPermissionRead() ? Application::PERMISSION_READ : 0)
 				| ($share->getPermissionCreate() ? Application::PERMISSION_CREATE : 0)
 				| ($share->getPermissionUpdate() ? Application::PERMISSION_UPDATE : 0)
-				| ($share->getPermissionDelete() ? Application::PERMISSION_DELETE : 0)
-				| ($share->getPermissionManage() ? Application::PERMISSION_MANAGE : 0);
+				| ($share->getPermissionDelete() ? Application::PERMISSION_DELETE : 0);
 		}
-		return $permissions;
+		// The manage flag of an application share is about the application itself; managing a
+		// node stays with the node's own mask.
+		return $permissions | Application::PERMISSION_MANAGE;
 	}
 
 	/**

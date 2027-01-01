@@ -103,7 +103,7 @@ class ShareServiceTest extends TestCase {
 		$this->assertTrue($share->getPermissionCreate());
 		$this->assertTrue($share->getPermissionUpdate());
 		$this->assertTrue($share->getPermissionDelete());
-		$this->assertTrue($share->getPermissionManage());
+		$this->assertFalse($share->getPermissionManage());
 	}
 
 	private function createTableShare(): Share {
@@ -148,7 +148,7 @@ class ShareServiceTest extends TestCase {
 				'nodeId' => 1,
 				'receiverType' => 'user',
 				'receiver' => 'user1',
-				'permissions' => ['read' => true, 'create' => true, 'update' => true, 'delete' => true, 'manage' => true],
+				'permissions' => ['read' => true, 'create' => true, 'update' => true, 'delete' => true, 'manage' => false],
 			]);
 
 		$this->shareService->create(new ShareCreate(1, 'context', 'user1', 'user', true, true, true, true, true, 0));

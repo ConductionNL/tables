@@ -9,7 +9,7 @@ import { permissionChanges, permissionsForRights, rightsForPermissions, SHARE_RI
 
 describe('rights of a recipient of an application', () => {
 	it('gives each level the rights of the one before it', () => {
-		const flagNames = ['read', 'create', 'update', 'delete', 'manage']
+		const flagNames = ['read', 'create', 'update', 'delete']
 		let previousCount = 0
 		for (const level of SHARE_RIGHTS) {
 			const count = flagNames.filter(flag => permissionsForRights(level)[flag]).length
@@ -28,8 +28,8 @@ describe('rights of a recipient of an application', () => {
 		}
 	})
 
-	it('treats a share without flags as holding every right, as the migration does', () => {
-		assert.equal(rightsForPermissions(undefined), 'manage')
+	it('treats a share without flags as holding every data right, as the migration does', () => {
+		assert.equal(rightsForPermissions(undefined), 'full')
 	})
 
 	it('reads a share with no right set as read only', () => {
@@ -37,8 +37,14 @@ describe('rights of a recipient of an application', () => {
 	})
 
 	it('lists only the flags that change', () => {
-		assert.deepEqual(permissionChanges(permissionsForRights('manage'), 'edit'), { delete: false, manage: false })
+		assert.deepEqual(permissionChanges(permissionsForRights('full'), 'edit'), { delete: false })
 		assert.deepEqual(permissionChanges(permissionsForRights('edit'), 'edit'), {})
+	})
+
+	it('never sets the manage flag', () => {
+		for (const level of SHARE_RIGHTS) {
+			assert.equal(permissionsForRights(level).manage, false)
+		}
 	})
 
 	it('lists every flag when the share has none yet', () => {
