@@ -122,6 +122,41 @@ class ContextPageController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] Add an index page to an application
+	 *
+	 * An index page lists the rows of one table or view of the application, page by page.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param string $title Title of the page
+	 * @param int $nodeRelId Node relation of the table or view of the application whose rows the page lists
+	 * @param string|null $slug Slug of the page, unique in the application and never changed
+	 * @param string|null $icon Name of the icon shown with the title
+	 * @param string|null $description Description of the page
+	 * @param array<string, mixed>|null $settings Columns, default sort and page size of the list
+	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Page created
+	 * 400: Invalid title, icon, description, slug, binding or settings
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/index-pages', requirements: ['contextId' => '\d+'])]
+	public function createIndexPage(int $contextId, string $title, int $nodeRelId, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $settings = null): DataResponse {
+		try {
+			return new DataResponse($this->pageService->createIndexPage($contextId, $title, $nodeRelId, $slug, $icon, $description, $settings));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Change a page or its widgets
 	 *
 	 * Fields left out keep their value; an empty icon or description removes it. A given

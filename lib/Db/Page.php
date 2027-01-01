@@ -24,12 +24,17 @@ use OCP\AppFramework\Db\Entity;
  * @method setIcon(?string $value): void
  * @method getDescription(): ?string
  * @method setDescription(?string $value): void
+ * @method getNodeRelId(): ?int
+ * @method setNodeRelId(?int $value): void
+ * @method getSettings(): ?string
+ * @method setSettings(?string $value): void
  * @method getVersion(): int
  * @method setVersion(int $value): void
  */
 class Page extends Entity implements \JsonSerializable {
 	public const TYPE_STARTPAGE = 'startpage';
 	public const TYPE_GRID = 'grid';
+	public const TYPE_INDEX = 'index';
 	public const START_PAGE_SLUG = 'dashboard';
 	public const DEFAULT_SLUG_PREFIX = 'page_';
 
@@ -39,11 +44,14 @@ class Page extends Entity implements \JsonSerializable {
 	protected ?string $title = null;
 	protected ?string $icon = null;
 	protected ?string $description = null;
+	protected ?int $nodeRelId = null;
+	protected ?string $settings = null;
 	protected ?int $version = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
 		$this->addType('contextId', 'integer');
+		$this->addType('nodeRelId', 'integer');
 		$this->addType('version', 'integer');
 	}
 
@@ -63,6 +71,8 @@ class Page extends Entity implements \JsonSerializable {
 			'title' => $this->getTitle(),
 			'icon' => $this->getIcon(),
 			'description' => $this->getDescription(),
+			'nodeRelId' => $this->getNodeRelId(),
+			'settings' => $this->getSettings() === null ? null : json_decode($this->getSettings(), true),
 			'version' => (int)$this->getVersion(),
 		];
 	}

@@ -7,6 +7,7 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
@@ -122,6 +123,26 @@ class PageMapper extends QBMapper {
 			$pageIds[] = (int)$row['id'];
 		}
 		return $pageIds;
+	}
+
+	/**
+	 * Unbinds every index page bound to one of the given node relations. The pages stay.
+	 *
+	 * @param int[] $nodeRelIds
+	 * @throws Exception
+	 */
+	public function clearNodeRelIds(array $nodeRelIds): void {
+		if ($nodeRelIds === []) {
+			return;
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->table)
+			->set('node_rel_id', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
+			->where($qb->expr()->in('node_rel_id', $qb->createParameter('nodeRelIds')));
+		foreach (array_chunk($nodeRelIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('nodeRelIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$qb->executeStatement();
+		}
 	}
 
 	public function deleteByPageId(int $pageId): int {

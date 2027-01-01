@@ -88,6 +88,25 @@ class ContextMapperTest extends DatabaseTestCase {
 		$this->assertSame([$first->getId(), $second->getId()], array_keys($this->mapper->findById($context->getId(), self::OWNER)->getNodes()));
 	}
 
+	public function testAnIndexPageComesWithItsBindingAndSettings(): void {
+		$context = $this->createContext();
+		$node = $this->addNode($context, 11);
+		$startPage = $this->addPage($context, Page::TYPE_STARTPAGE, 'dashboard', null, null, null);
+		$indexPage = $this->addPage($context, Page::TYPE_INDEX, 'rows', 'Rows', null, null);
+		$indexPage->setNodeRelId($node->getId());
+		$indexPage->setSettings('{"limit":25}');
+		$this->pageMapper->update($indexPage);
+		$gridPage = $this->addPage($context, Page::TYPE_GRID, 'overview', 'Overview', null, null);
+
+		$pages = $this->mapper->findById($context->getId(), self::OWNER)->getPages();
+
+		$this->assertSame($node->getId(), $pages[$indexPage->getId()]['node_rel_id']);
+		$this->assertSame(['limit' => 25], $pages[$indexPage->getId()]['settings']);
+		$this->assertArrayNotHasKey('node_rel_id', $pages[$gridPage->getId()]);
+		$this->assertArrayNotHasKey('settings', $pages[$gridPage->getId()]);
+		$this->assertArrayNotHasKey('node_rel_id', $pages[$startPage->getId()]);
+	}
+
 	public function testTheApplicationAndItsNodesComeWithTheirSlugs(): void {
 		$slug = 'mapper_slugs_' . bin2hex(random_bytes(4));
 		$context = $this->createContext($slug);

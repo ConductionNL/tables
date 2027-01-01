@@ -28,7 +28,11 @@
 			<div :id="pagePanelId"
 				role="tabpanel"
 				:aria-labelledby="selectedPageId !== null ? pageTabId(selectedPageId) : undefined">
-				<GridPage v-if="activePage"
+				<IndexPage v-if="activePage && isIndexPage(activePage)"
+					:key="activePage.id"
+					:context="activeContext"
+					:page="activePage" />
+				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
 					:context="activeContext"
@@ -64,6 +68,8 @@ import { useTablesStore } from '../store/store.js'
 import ErrorMessage from '../modules/main/partials/ErrorMessage.vue'
 import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
+import IndexPage from '../modules/index/IndexPage.vue'
+import { PAGE_TYPE_INDEX } from '../modules/index/indexListing.js'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
 import { contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
@@ -77,6 +83,7 @@ export default {
 		ErrorMessage,
 		ContextPageBar,
 		GridPage,
+		IndexPage,
 		ContextPageForm,
 	},
 
@@ -159,6 +166,9 @@ export default {
 
 	methods: {
 		pageTabId,
+		isIndexPage(page) {
+			return (page.pageType ?? page.page_type) === PAGE_TYPE_INDEX
+		},
 		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'deleteContextPage']),
 		contextSignature() {
 			const ctx = this.activeContext
