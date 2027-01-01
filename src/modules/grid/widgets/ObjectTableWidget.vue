@@ -25,6 +25,20 @@
 							{{ value }}
 						</template>
 					</template>
+					<template v-if="canEdit || quickEditFields.length > 0" #rowActions="{ row: item }">
+						<NcButton v-if="canEdit"
+							variant="tertiary"
+							data-cy="objectTableEdit"
+							@click.stop="edit(item.row, [])">
+							{{ t('tables', 'Edit') }}
+						</NcButton>
+						<NcButton v-if="quickEditFields.length > 0"
+							variant="tertiary"
+							data-cy="objectTableQuickEdit"
+							@click.stop="edit(item.row, quickEditFields)">
+							{{ t('tables', 'Quick edit') }}
+						</NcButton>
+					</template>
 					<template #empty>
 						<p class="object-table-widget__empty">
 							{{ t('tables', 'No rows') }}
@@ -39,6 +53,13 @@
 				:page-size="pageSize"
 				:total-items="total"
 				@update:page="go" />
+			<RowFormDialog v-if="editing"
+				:target="target"
+				:row="editing.row"
+				:columns="columns"
+				:fields="editing.fields"
+				:read-only="!canEdit"
+				@close="editing = null" />
 		</template>
 	</div>
 </template>
@@ -51,14 +72,20 @@ import { translate as t } from '@nextcloud/l10n'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
 import { cellText, chosenColumns, fetchColumns, openRow } from './listWidget.js'
 import { rowChangesOf } from './rowChanges.js'
+import RowFormDialog from '../../modals/RowFormDialog.vue'
+import permissionsMixin from '../../../shared/components/ncTable/mixins/permissionsMixin.js'
+import { useTablesStore } from '../../../store/store.js'
 
 /**
  * A light, read-only list of the rows of a table or view with the columns chosen in its
- * settings, one page at a time from the rows listing. A row opens in the row's page.
+ * settings, one page at a time from the rows listing. A row opens in the row's page. A user who
+ * may edit the rows gets an Edit action per row; the quick edit columns of the settings add a
+ * Quick edit action, read-only for a user who may not edit.
  */
 export default {
 	name: 'ObjectTableWidget',
-	components: { NcButton, NcEmptyContent, NcPagination, NcTable },
+	components: { NcButton, NcEmptyContent, NcPagination, NcTable, RowFormDialog },
+	mixins: [permissionsMixin],
 	inject: {
 		// The detail page route of a row, when the application has one for its table
 		tablesRowLink: { default: null },
@@ -84,9 +111,24 @@ export default {
 			loading: false,
 			unavailable: false,
 			request: 0,
+			editing: null,
 		}
 	},
 	computed: {
+		// The table or view of the list as the store knows it, for its permissions
+		element() {
+			if (!this.target) {
+				return null
+			}
+			const store = useTablesStore()
+			return this.target.type === 'view' ? store.getView(this.target.id) : store.tables.find(table => table.id === this.target.id)
+		},
+		canEdit() {
+			return !!this.element && this.canUpdateData(this.element)
+		},
+		quickEditFields() {
+			return Array.isArray(this.settings.quickEditColumns) ? this.settings.quickEditColumns.map(Number) : []
+		},
 		sourceKey() {
 			return JSON.stringify([this.target, this.settings, rowChangesOf(this.target)])
 		},
@@ -173,6 +215,9 @@ export default {
 					this.loading = false
 				}
 			}
+		},
+		edit(row, fields) {
+			this.editing = { row, fields }
 		},
 		open(row) {
 			openRow(this.$router, this.$route, this.target, row, this.columns, this.tablesRowLink)
