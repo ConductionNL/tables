@@ -72,4 +72,33 @@ test.describe('Detail page sidebar: related rows', () => {
 		await expect(sidebar.locator('[data-cy="rowActivity"]')).toBeVisible()
 		await expect(sidebar.getByRole('tab', { name: 'Related rows' })).toHaveCount(0)
 	})
+
+	test('lists a row that points at the open row through a view of its table', async ({ baseURL, userPage: { page, user } }) => {
+		const api = '/ocs/v2.php/apps/tables/api/2'
+		const ocs = (method: string, path: string, data?: unknown) => call(baseURL, user, method, api + path, data)
+		const v1 = (method: string, path: string, data?: unknown) => call(baseURL, user, method, '/index.php/apps/tables/api/1' + path, data, false)
+
+		const cases = await ocs('POST', '/tables', { title: 'Cases' })
+		const subject = await ocs('POST', '/columns/text', { baseNodeId: cases.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })
+		const light = await ocs('POST', `/tables/${cases.id}/rows`, { data: { [subject.id]: 'Broken street light' } })
+		const openCases = await v1('POST', `/tables/${cases.id}/views`, { title: 'Open cases' })
+		await v1('PUT', `/views/${openCases.id}`, { data: { columns: JSON.stringify([subject.id]) } })
+		const notes = await ocs('POST', '/tables', { title: 'Notes' })
+		const text = await ocs('POST', '/columns/text', { baseNodeId: notes.id, baseNodeType: 'table', title: 'Note', subtype: 'line' })
+		const relation = await v1('POST', '/columns', {
+			tableId: notes.id, title: 'Open case', type: 'relation', mandatory: false, customSettings: { relationType: 'view', targetId: openCases.id, labelColumn: subject.id },
+		})
+		await ocs('POST', `/tables/${notes.id}/rows`, { data: { [text.id]: 'Called the council', [relation.id]: light.id } })
+
+		const context = await ocs('POST', '/contexts', { name: 'Notes app', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }, { id: notes.id, type: 0, permissions: 15 }] })
+		const nodes = Object.values((await ocs('GET', `/contexts/${context.id}`)).nodes) as { id: number, node_id: number }[]
+		const casePage = await ocs('POST', `/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })
+
+		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${casePage.id}/row/${light.id}`)
+		await page.locator('[data-cy="detailPageActivity"]').click()
+		const sidebar = page.locator('[data-cy="detailRowSidebar"]')
+		await sidebar.getByRole('tab', { name: 'Related rows' }).click()
+		await expect(sidebar.locator('[data-cy="rowRelationGroup"]')).toContainText('Open case in Notes')
+		await expect(sidebar.locator('[data-cy="rowRelation"]')).toHaveText(['Called the council'])
+	})
 })
