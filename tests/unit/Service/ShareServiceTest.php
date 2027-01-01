@@ -85,7 +85,7 @@ class ShareServiceTest extends TestCase {
 		$this->publicShare->setSender('userA');
 	}
 
-	public function testCreateContextShareSetsAllPermissionsFalse(): void {
+	public function testCreateContextShareGivesTheRecipientAllRights(): void {
 		$this->mapper->method('insert')->willReturnCallback(fn (Share $share) => $share);
 
 		$share = $this->shareService->create(
@@ -99,11 +99,11 @@ class ShareServiceTest extends TestCase {
 			)
 		);
 
-		$this->assertFalse($share->getPermissionRead());
-		$this->assertFalse($share->getPermissionCreate());
-		$this->assertFalse($share->getPermissionUpdate());
-		$this->assertFalse($share->getPermissionDelete());
-		$this->assertFalse($share->getPermissionManage());
+		$this->assertTrue($share->getPermissionRead());
+		$this->assertTrue($share->getPermissionCreate());
+		$this->assertTrue($share->getPermissionUpdate());
+		$this->assertTrue($share->getPermissionDelete());
+		$this->assertTrue($share->getPermissionManage());
 	}
 
 	private function createTableShare(): Share {
