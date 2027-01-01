@@ -19,7 +19,7 @@
 					<thead>
 						<tr>
 							<th v-for="column in columns" :key="column" scope="col">
-								{{ column }}
+								{{ titles[column] ?? column }}
 							</th>
 						</tr>
 					</thead>
@@ -47,9 +47,9 @@
 
 <script>
 import axios from '@nextcloud/axios'
-import { generateOcsUrl } from '@nextcloud/router'
+import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
-import { listColumns, listingQuery, rowsPath } from './indexListing.js'
+import { columnsPath, columnTitles, listColumns, listingQuery, rowsPath } from './indexListing.js'
 
 /**
  * The rows of the table or view an index page is bound to, one page at a time on the api/2
@@ -75,6 +75,7 @@ export default {
 			pages: 1,
 			loading: false,
 			errorMessage: null,
+			titles: {},
 		}
 	},
 	computed: {
@@ -88,10 +89,12 @@ export default {
 	watch: {
 		path() {
 			this.load(1)
+			this.loadTitles()
 		},
 	},
 	mounted() {
 		this.load(1)
+		this.loadTitles()
 	},
 	methods: {
 		async load(pageNumber) {
@@ -120,6 +123,19 @@ export default {
 				if (request === this.request) {
 					this.loading = false
 				}
+			}
+		},
+		async loadTitles() {
+			const route = columnsPath(this.path)
+			if (!route) {
+				this.titles = {}
+				return
+			}
+			try {
+				const response = await axios.get(generateUrl(route))
+				this.titles = columnTitles(response.data)
+			} catch (error) {
+				this.titles = {}
 			}
 		},
 		cellText(value) {

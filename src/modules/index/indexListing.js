@@ -59,3 +59,30 @@ export function listColumns(page, rows) {
 	}
 	return rows.length > 0 ? Object.keys(rows[0]).filter(key => key !== '@self') : []
 }
+
+/**
+ * The labels of the list headers: the title of every column, keyed by the property name
+ * the listing gives its cells (`column_<id>`).
+ *
+ * @param {Array<{id: number, title: string}>} columns the columns of the table or view
+ * @return {object} the titles by property name
+ */
+export function columnTitles(columns) {
+	const titles = {}
+	for (const column of Array.isArray(columns) ? columns : []) {
+		if (Number.isInteger(column?.id) && typeof column.title === 'string' && column.title !== '') {
+			titles['column_' + column.id] = column.title
+		}
+	}
+	return titles
+}
+
+/**
+ * The route that lists the columns of the table or view an index page is bound to.
+ *
+ * @param {string|null} rowsRoute the rows route of the page, see rowsPath
+ * @return {string|null} the columns route, null while the page has no binding
+ */
+export function columnsPath(rowsRoute) {
+	return rowsRoute ? rowsRoute.replace(/\/api\/2\/(tables|views)\/(\d+)\/rows$/, '/api/1/$1/$2/columns') : null
+}

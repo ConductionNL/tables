@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { listColumns, listingQuery, rowsPath } from '../../src/modules/index/indexListing.js'
+import { columnsPath, columnTitles, listColumns, listingQuery, rowsPath } from '../../src/modules/index/indexListing.js'
 
 const context = {
 	nodes: {
@@ -58,5 +58,24 @@ describe('listColumns', () => {
 
 	it('has no columns without rows', () => {
 		assert.deepEqual(listColumns({ settings: null }, []), [])
+	})
+})
+
+describe('columnTitles', () => {
+	it('keys the titles by the property name of the listing', () => {
+		assert.deepEqual(columnTitles([{ id: 1, title: 'Name' }, { id: 4, title: 'Done' }]), { column_1: 'Name', column_4: 'Done' })
+	})
+
+	it('skips a column without a title and survives no columns', () => {
+		assert.deepEqual(columnTitles([{ id: 2, title: '' }, null]), {})
+		assert.deepEqual(columnTitles(undefined), {})
+	})
+})
+
+describe('columnsPath', () => {
+	it('points at the columns of the table or view of the rows route', () => {
+		assert.equal(columnsPath('/apps/tables/api/2/tables/3/rows'), '/apps/tables/api/1/tables/3/columns')
+		assert.equal(columnsPath('/apps/tables/api/2/views/8/rows'), '/apps/tables/api/1/views/8/columns')
+		assert.equal(columnsPath(null), null)
 	})
 })

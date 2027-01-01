@@ -9,4 +9,4 @@ What the API answered while taking them (rows listing, `limit=25`, `shape=object
 
 A reader with a read share on the table gets page 2 of the same listing (25 of 60 rows) and a 403 when they try to create a row; an unknown user gets 401.
 
-The column header shows the column key (`column_1`) and not its title: the object shape of the listing keys cells by column key, so the page needs the column titles to label it.
+The column header shows the column title, read from the columns route of the table.
