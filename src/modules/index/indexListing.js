@@ -33,14 +33,19 @@ export function rowsPath(context, page) {
  *
  * @param {object} page the index page
  * @param {number} pageNumber the page to load, counted from 1
+ * @param {string} [search] the words typed in the search box, sent only when they are not blank
  * @return {object} the query parameters
  */
-export function listingQuery(page, pageNumber) {
+export function listingQuery(page, pageNumber, search = '') {
 	const settings = page?.settings ?? {}
 	const limit = Number.isInteger(settings.limit) && settings.limit > 0 ? settings.limit : DEFAULT_PAGE_SIZE
 	const query = { page: Math.max(1, pageNumber), limit, shape: 'object' }
 	if (typeof settings.order === 'string' && settings.order !== '') {
 		query.sort = settings.order
+	}
+	const words = typeof search === 'string' ? search.trim() : ''
+	if (words !== '') {
+		query.search = words
 	}
 	return query
 }

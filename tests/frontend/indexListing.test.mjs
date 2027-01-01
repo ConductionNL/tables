@@ -79,3 +79,19 @@ describe('columnsPath', () => {
 		assert.equal(columnsPath(null), null)
 	})
 })
+
+describe('listingQuery search', () => {
+	it('sends the trimmed words of the search box', () => {
+		assert.equal(listingQuery({ settings: null }, 1, '  acme  ').search, 'acme')
+	})
+
+	it('sends no search while the box is blank or the value is not text', () => {
+		assert.equal('search' in listingQuery({ settings: null }, 1, '   '), false)
+		assert.equal('search' in listingQuery({ settings: null }, 1), false)
+		assert.equal('search' in listingQuery({ settings: null }, 1, null), false)
+	})
+
+	it('keeps the search when paging on', () => {
+		assert.deepEqual(listingQuery({ settings: null }, 3, 'acme'), { page: 3, limit: 25, shape: 'object', search: 'acme' })
+	})
+})

@@ -4,15 +4,22 @@
 -->
 <template>
 	<div class="index-page" data-cy="indexPage">
+		<NcTextField v-if="path"
+			:value.sync="search"
+			:label="t('tables', 'Search rows')"
+			trailing-button-icon="close"
+			:show-trailing-button="search !== ''"
+			data-cy="indexPageSearch"
+			@trailing-button-click="search = ''" />
 		<NcEmptyContent v-if="!path"
 			:name="t('tables', 'Nothing to list')"
 			:description="t('tables', 'The table or view of this page is no longer part of the application.')" />
-		<NcLoadingIcon v-else-if="loading && rows.length === 0" :size="32" />
+		<NcLoadingIcon v-else-if="loading && rows.length === 0 && search === ''" :size="32" />
 		<NcEmptyContent v-else-if="errorMessage"
 			:name="t('tables', 'The rows could not be loaded')"
 			:description="errorMessage" />
 		<NcEmptyContent v-else-if="rows.length === 0"
-			:name="t('tables', 'No rows')" />
+			:name="search === '' ? t('tables', 'No rows') : t('tables', 'No rows match your search')" />
 		<template v-else>
 			<div class="index-page__scroll">
 				<table class="index-page__table">
@@ -48,7 +55,7 @@
 <script>
 import axios from '@nextcloud/axios'
 import { generateOcsUrl, generateUrl } from '@nextcloud/router'
-import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import { NcButton, NcEmptyContent, NcLoadingIcon, NcTextField } from '@nextcloud/vue'
 import { columnsPath, columnTitles, listColumns, listingQuery, rowsPath } from './indexListing.js'
 
 /**
@@ -57,7 +64,7 @@ import { columnsPath, columnTitles, listColumns, listingQuery, rowsPath } from '
  */
 export default {
 	name: 'IndexPage',
-	components: { NcButton, NcEmptyContent, NcLoadingIcon },
+	components: { NcButton, NcEmptyContent, NcLoadingIcon, NcTextField },
 	props: {
 		context: {
 			type: Object,
@@ -76,6 +83,8 @@ export default {
 			loading: false,
 			errorMessage: null,
 			titles: {},
+			search: '',
+			searchTimer: null,
 		}
 	},
 	computed: {
@@ -87,6 +96,10 @@ export default {
 		},
 	},
 	watch: {
+		search() {
+			clearTimeout(this.searchTimer)
+			this.searchTimer = setTimeout(() => this.load(1), 300)
+		},
 		path() {
 			this.load(1)
 			this.loadTitles()
@@ -95,6 +108,9 @@ export default {
 	mounted() {
 		this.load(1)
 		this.loadTitles()
+	},
+	beforeUnmount() {
+		clearTimeout(this.searchTimer)
 	},
 	methods: {
 		async load(pageNumber) {
@@ -106,7 +122,7 @@ export default {
 			this.errorMessage = null
 			try {
 				const response = await axios.get(generateOcsUrl(this.path), {
-					params: listingQuery(this.page, pageNumber),
+					params: listingQuery(this.page, pageNumber, this.search),
 				})
 				if (request !== this.request) {
 					return
