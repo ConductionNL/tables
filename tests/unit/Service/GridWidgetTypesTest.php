@@ -605,9 +605,13 @@ class GridWidgetTypesTest extends TestCase {
 		$this->types->sanitizeSettings('stat', ['filter' => [[['columnId' => 4, 'operator' => 'like', 'value' => 'open']]]]);
 	}
 
-	public function testAFilterValueIsText(): void {
+	public function testAFilterValueIsTextExceptAListForContainsItem(): void {
+		$listOfItems = [[['columnId' => 4, 'operator' => 'contains-item', 'value' => ['open', 'closed']]]];
+		$this->assertSame($listOfItems, $this->types->sanitizeSettings('stat', ['filter' => $listOfItems])['filter']);
+
 		$this->expectException(BadRequestError::class);
-		$this->types->sanitizeSettings('stat', ['filter' => [['field' => 'status', 'value' => ['open']]]]);
+		$this->expectExceptionMessage('holds a value that does not fit its operator');
+		$this->types->sanitizeSettings('stat', ['filter' => [[['columnId' => 4, 'operator' => 'is-equal', 'value' => ['open']]]]]);
 	}
 
 	public function testAGaugeNeedsANumericTarget(): void {
@@ -991,9 +995,22 @@ class GridWidgetTypesTest extends TestCase {
 		$l10n->method('t')->willReturnArgument(0);
 		$types = new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class), $converter);
 
-		$input = $types->readWidget(0, ['type' => 'stat', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 3, 'gridHeight' => 2, 'source' => ['nodeRelId' => 7], 'settings' => ['filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']]]]);
+		$input = $types->readWidget(0, ['type' => 'stat', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 3, 'gridHeight' => 2, 'source' => ['nodeRelId' => 7], 'settings' => ['filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']]]], [7 => ['id' => 7]]);
 
 		$this->assertSame([[['columnId' => 41, 'operator' => 'is-equal', 'value' => 'open']]], $input->settings['filter']);
+	}
+
+	public function testAFilterIsNotReadAgainstASourceOutsideTheApplication(): void {
+		$converter = $this->createMock(\OCA\Tables\Service\WidgetFilterConverter::class);
+		$converter->expects($this->never())->method('columnsOf');
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnArgument(0);
+		$types = new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class), $converter);
+		$widget = ['type' => 'stat', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 3, 'gridHeight' => 2, 'source' => ['nodeRelId' => 8], 'settings' => ['filter' => [['field' => 'salary', 'operator' => 'is-equal', 'value' => '1']]]];
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The source of widget 0 must be {nodeRelId} of a table or view of this application.');
+		$types->readWidget(0, $widget, [7 => ['id' => 7]]);
 	}
 
 	public function testAnImportedFilterGetsTheIdsOfTheImportedColumnsOrIsDropped(): void {
