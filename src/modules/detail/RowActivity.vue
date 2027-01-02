@@ -179,7 +179,7 @@ export default {
 					return label
 				}
 			}
-			const shown = column ? activityValueText(value, column, this.row) : ''
+			const shown = column ? activityValueText(value, column) : ''
 			if (shown) {
 				return shown
 			}

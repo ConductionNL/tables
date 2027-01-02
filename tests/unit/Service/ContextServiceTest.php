@@ -164,6 +164,22 @@ final class ContextServiceTest extends TestCase {
 		$container->registerService($class, static fn (): object => $service);
 	}
 
+	public function testAnApplicationSaysWhetherTheUserMayManageIt(): void {
+		$managed = new Application();
+		$managed->setId(7);
+		$read = new Application();
+		$read->setId(8);
+		$this->contextMapper->method('findAll')->willReturn([$managed, $read]);
+		$this->contextMapper->method('findById')->willReturnCallback(fn (int $id): Application => $id === 7 ? $managed : $read);
+		$this->pageMapper->method('findGroupsByContextId')->willReturn([]);
+		$this->permissionsService->method('canManageContext')->willReturnCallback(static fn (Application $context, string $userId): bool => $context->getId() === 7 && $userId === 'bob');
+
+		$listed = $this->service->findAll('bob');
+		$this->assertSame([true, false], array_map(static fn (Application $context): ?bool => $context->jsonSerialize()['canManage'] ?? null, $listed));
+		$this->assertTrue($this->service->findById(7, 'bob')->jsonSerialize()['canManage']);
+		$this->assertFalse($this->service->findById(8, 'bob')->jsonSerialize()['canManage']);
+	}
+
 	public function testTransferLogsPreviousAndNewOwner(): void {
 		$context = new Application();
 		$context->setId(7);

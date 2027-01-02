@@ -71,6 +71,16 @@ describe('menuItemLocation', () => {
 	it('gives a group no location', () => {
 		expect(menuItemLocation({ target: null }, 4)).to.equal(null)
 	})
+
+	it('opens a table or view inside the application', () => {
+		expect(menuItemLocation({ target: { nodeRelId: 7 } }, 4)).to.deep.equal({ to: { name: 'context', params: { contextId: '4' }, query: { node: '7' } } })
+	})
+
+	it('gives a stored address that is not a web address no location', () => {
+		for (const url of ['javascript:alert(1)', 'data:text/html,x', 'not a url']) {
+			expect(menuItemLocation({ target: { url } }, 4)).to.equal(null)
+		}
+	})
 })
 
 describe('pageTypeOf', () => {

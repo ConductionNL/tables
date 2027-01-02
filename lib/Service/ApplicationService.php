@@ -178,12 +178,14 @@ class ApplicationService {
 
 	/**
 	 * Managers get every page with the groups it is limited to; anyone else gets only the
-	 * pages their groups let them see.
+	 * pages their groups let them see. The application says which of the two the user is.
 	 *
 	 * @param array<int, string> $limited stored groups of the limited pages, by page id
 	 */
 	private function applyPageGroups(Application $context, string $userId, array $limited): void {
-		if ($this->permissionsService->canManageContext($context, $userId)) {
+		$canManage = $this->permissionsService->canManageContext($context, $userId);
+		$context->setCanManage($canManage);
+		if ($canManage) {
 			$this->addPageGroups($context, $limited);
 		} else {
 			$this->leaveOutHiddenPages($context, $userId, $limited);

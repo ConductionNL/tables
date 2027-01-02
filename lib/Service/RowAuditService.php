@@ -9,15 +9,21 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\RowAuditEntry;
 use OCA\Tables\Db\RowAuditEntryMapper;
+use OCA\Tables\Db\RowCellFile;
+use OCA\Tables\Db\RowCellFileMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\ResponseDefinitions;
+use OCP\DB\Exception;
 
 /**
- * Reads the audit trail of one row for a user who may read the row.
+ * Reads the audit trail of one row for a user who may read the row. A file cell's change
+ * reads as the reader may read the file, as on a read of the row.
  *
  * @psalm-import-type TablesRowAuditEntry from ResponseDefinitions
  */
@@ -29,6 +35,8 @@ class RowAuditService {
 		private readonly RowAuditEntryMapper $mapper,
 		private readonly RowService $rowService,
 		private readonly PermissionsService $permissionsService,
+		private readonly ColumnMapper $columnMapper,
+		private readonly RowCellFileMapper $fileMapper,
 	) {
 	}
 
@@ -59,10 +67,68 @@ class RowAuditService {
 				fn (?array $entry): bool => $entry !== null,
 			));
 			$total = count($visible);
-			return $this->page(array_slice($visible, $offset, $limit), $total, $page, $limit);
+			return $this->page($this->withFilesAsReadBy(array_slice($visible, $offset, $limit), $userId), $total, $page, $limit);
 		}
 
-		return $this->page(array_map(fn (RowAuditEntry $entry): array => $entry->jsonSerialize(), $entries), $total, $page, $limit);
+		return $this->page($this->withFilesAsReadBy(array_map(fn (RowAuditEntry $entry): array => $entry->jsonSerialize(), $entries), $userId), $total, $page, $limit);
+	}
+
+	/**
+	 * Replaces the old and new value of each file cell change by the file as the user reads it:
+	 * {accessible: false}, without name or id, when the user may not read the file.
+	 *
+	 * @param list<TablesRowAuditEntry> $entries
+	 * @return list<TablesRowAuditEntry>
+	 * @throws InternalError
+	 */
+	private function withFilesAsReadBy(array $entries, string $userId): array {
+		$columnIds = [];
+		foreach ($entries as $entry) {
+			foreach ($entry['changes'] as $change) {
+				$columnIds[$change['columnId']] = true;
+			}
+		}
+		if ($columnIds === []) {
+			return $entries;
+		}
+		try {
+			$columns = $this->columnMapper->findAll(array_keys($columnIds));
+		} catch (Exception $e) {
+			throw new InternalError('Could not load the columns of the audit trail', 0, $e);
+		}
+		$fileColumnIds = [];
+		foreach ($columns as $column) {
+			if ($column->getType() === Column::TYPE_FILE) {
+				$fileColumnIds[$column->getId()] = true;
+			}
+		}
+		if ($fileColumnIds === []) {
+			return $entries;
+		}
+		foreach ($entries as &$entry) {
+			foreach ($entry['changes'] as &$change) {
+				if (isset($fileColumnIds[$change['columnId']])) {
+					$change['old'] = $this->fileAsReadBy($change['old'], $userId);
+					$change['new'] = $this->fileAsReadBy($change['new'], $userId);
+				}
+			}
+			unset($change);
+		}
+		unset($entry);
+		return $entries;
+	}
+
+	/**
+	 * A file value of the trail, a node id or a file as it was read when written, as the user reads it now.
+	 *
+	 * @return array{id: int, name: string, mimetype: string}|array{accessible: false}|null
+	 */
+	private function fileAsReadBy(mixed $value, string $userId): ?array {
+		$nodeId = RowCellFile::isNoAccess($value) ? false : RowCellFile::idOf($value);
+		if ($nodeId === null) {
+			return null;
+		}
+		return $nodeId === false ? RowCellFile::NO_ACCESS : $this->fileMapper->present($nodeId, $userId);
 	}
 
 	/**

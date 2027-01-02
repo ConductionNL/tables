@@ -611,7 +611,7 @@ class RowService extends SuperService {
 			$insertedRow = $this->row2Mapper->insert($row2, $this->userId);
 			$this->attachAliasPayload($insertedRow, $columns);
 
-			$this->eventDispatcher->dispatchTyped(new RowAddedEvent($insertedRow));
+			$this->eventDispatcher->dispatchTyped(new RowAddedEvent($this->withStoredFileIds($insertedRow, $this->row2Mapper->findStoredFileIds($insertedRow->getId()))));
 			$this->activityManager->triggerEvent(
 				objectType: ActivityManager::TABLES_OBJECT_ROW,
 				object: $insertedRow,
@@ -1281,6 +1281,7 @@ class RowService extends SuperService {
 		}
 
 		$previousData = $item->getData();
+		$previousFileIds = $this->row2Mapper->findStoredFileIds($id);
 		$isObjectShape = $data instanceof RowObjectInput;
 		if ($data instanceof RowObjectInput) {
 			$this->refuseOutdatedWrite($data, $item);
@@ -1306,7 +1307,10 @@ class RowService extends SuperService {
 			$isChanged = $updatedRow->getData() !== $previousData;
 			// an object-shape write sends the whole row as it was read, mostly unchanged
 			if ($isChanged || !$isObjectShape) {
-				$this->eventDispatcher->dispatchTyped(new RowUpdatedEvent($updatedRow, $previousData));
+				$this->eventDispatcher->dispatchTyped(new RowUpdatedEvent(
+					$this->withStoredFileIds($updatedRow, $this->row2Mapper->findStoredFileIds($id)),
+					self::cellsWithStoredFileIds($previousData ?? [], $previousFileIds),
+				));
 			}
 
 			if ($isChanged) {
@@ -1409,10 +1413,12 @@ class RowService extends SuperService {
 			// Delete activities and notifications only learn their view recipients from this snapshot, because the
 			// row is gone when they are sent. Any other code path deleting rows has to take the snapshot first.
 			$this->activityManager->snapshotRowVisibility($item);
+			$storedFileIds = $this->row2Mapper->findStoredFileIds($id);
 			$deletedRow = $this->row2Mapper->delete($item);
 			$this->attachAliasPayload($item, $columns);
 
-			$event = new RowDeletedEvent($item, $item->getData());
+			$eventRow = $this->withStoredFileIds($item, $storedFileIds);
+			$event = new RowDeletedEvent($eventRow, $eventRow->getData());
 
 			$this->eventDispatcher->dispatchTyped($event);
 			$this->activityManager->triggerEvent(
@@ -1608,6 +1614,35 @@ class RowService extends SuperService {
 	private function attachAliasPayload(Row2 $row, array $columns): void {
 		$aliasByColumnId = $this->buildAliasByColumnId($columns);
 		$this->attachAliasPayloadByAlias($row, $aliasByColumnId, $this->buildColumnsByAlias($columns));
+	}
+
+	/**
+	 * A copy of the row as its events carry it: a file cell holds the stored node id, not the
+	 * file as the writer reads it, so what outlives the request, such as the audit trail, keeps
+	 * no file name and can be shaped for each reader.
+	 *
+	 * @param array<int, int|null> $storedFileIds node ids by column id
+	 */
+	private function withStoredFileIds(Row2 $row, array $storedFileIds): Row2 {
+		$eventRow = clone $row;
+		foreach ($storedFileIds as $columnId => $nodeId) {
+			$eventRow->presentCellValue($columnId, $nodeId);
+		}
+		return $eventRow;
+	}
+
+	/**
+	 * @param list<array{columnId: int, value: mixed}> $cells
+	 * @param array<int, int|null> $storedFileIds node ids by column id
+	 * @return list<array{columnId: int, value: mixed}>
+	 */
+	private static function cellsWithStoredFileIds(array $cells, array $storedFileIds): array {
+		return array_map(
+			static fn (array $cell): array => array_key_exists((int)$cell['columnId'], $storedFileIds)
+				? ['columnId' => $cell['columnId'], 'value' => $storedFileIds[(int)$cell['columnId']]]
+				: $cell,
+			$cells,
+		);
 	}
 
 	/**

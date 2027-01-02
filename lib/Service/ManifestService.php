@@ -273,8 +273,8 @@ class ManifestService {
 			foreach ($rows as $row) {
 				foreach ($row->getColumnsByAlias() as $alias => $column) {
 					$value = $row->getDataByAlias()[$alias]['value'] ?? null;
-					if ($column->getType() === Column::TYPE_RELATION && is_numeric($value)) {
-						$targetIds[] = (int)$value;
+					if ($column->getType() === Column::TYPE_RELATION) {
+						array_push($targetIds, ...RowObjectSerializer::targetRowIdsOf($value));
 					}
 				}
 			}
@@ -308,6 +308,8 @@ class ManifestService {
 				continue;
 			}
 			$cells[$name] = match (true) {
+				// a relation with more than one target goes along as the list of their uuids
+				$column->getType() === Column::TYPE_RELATION && is_array($value) => array_values(array_filter(array_map(static fn (mixed $id): ?string => is_numeric($id) ? ($uuidOf[(int)$id] ?? null) : null, $value), 'is_string')) ?: null,
 				$column->getType() === Column::TYPE_RELATION => $uuidOf[(int)$value] ?? null,
 				self::isReference($column) => $row->getDataByAlias()[$alias]['value'] ?? null,
 				default => $value,

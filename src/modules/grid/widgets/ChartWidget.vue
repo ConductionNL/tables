@@ -80,6 +80,7 @@ import { rowChangesOf } from './rowChanges.js'
 import NcTable from '../../../shared/components/ncVue/NcTable.vue'
 import { translate as t } from '@nextcloud/l10n'
 import { fetchGrouped, withPageFilter, awaitsPageFilter } from './aggregate.js'
+import { loadLatest } from './latestLoad.js'
 
 // Theme colours, so the bars follow light, dark and high contrast
 const SVG_WIDTH = 100
@@ -264,18 +265,18 @@ export default {
 			if (awaitsPageFilter(this.settings, this.pageFilter)) {
 				return
 			}
-			try {
-				const groups = await fetchGrouped(this.target, this.effectiveSettings, groupBy, bucket)
-				// an answer to an earlier request, overtaken by a newer one, is dropped
-				if (request !== this.request) {
-					return
-				}
-				this.groups = groups
-			} catch (e) {
-				this.unavailable = true
-			} finally {
-				this.loading = false
-			}
+			await loadLatest(
+				() => request === this.request,
+				() => [fetchGrouped(this.target, this.effectiveSettings, groupBy, bucket)],
+				({ results, failed }) => {
+					if (failed) {
+						this.unavailable = true
+					} else {
+						this.groups = results[0]
+					}
+					this.loading = false
+				},
+			)
 		},
 	},
 }
