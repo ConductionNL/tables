@@ -13,6 +13,7 @@ use OC\DB\SchemaWrapper;
 use OC\Migration\NullOutput;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Migration\Version3000Date20261228000000;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -24,10 +25,14 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 	private const OLD_APPLICATION = 991201;
 	private const BUILT_MENU = 991202;
 	private const NO_NODES = 991203;
-	private const CONTEXTS = [self::OLD_APPLICATION, self::BUILT_MENU, self::NO_NODES];
+	private const MANY_NODES = 991204;
+	private const CONTEXTS = [self::OLD_APPLICATION, self::BUILT_MENU, self::NO_NODES, self::MANY_NODES];
+	/** @var list<int> applications a test inserted */
+	private array $applications = [];
 
 	protected function tearDown(): void {
-		$pageIds = $this->ids('tables_applications_page', 'context_id', self::CONTEXTS);
+		$contexts = [...self::CONTEXTS, ...$this->applications];
+		$pageIds = $this->ids('tables_applications_page', 'context_id', $contexts);
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->delete('tables_applications_page_content')
 			->where($qb->expr()->in('page_id', $qb->createNamedParameter($pageIds, IQueryBuilder::PARAM_INT_ARRAY)))
@@ -35,9 +40,13 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 		foreach (['tables_applications_page', 'tables_applications_menu_item', 'tables_applications_rel_application_node'] as $table) {
 			$qb = $this->connectionAdapter->getQueryBuilder();
 			$qb->delete($table)
-				->where($qb->expr()->in('context_id', $qb->createNamedParameter(self::CONTEXTS, IQueryBuilder::PARAM_INT_ARRAY)))
+				->where($qb->expr()->in('context_id', $qb->createNamedParameter($contexts, IQueryBuilder::PARAM_INT_ARRAY)))
 				->executeStatement();
 		}
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->delete('tables_applications_application')
+			->where($qb->expr()->in('id', $qb->createNamedParameter($this->applications ?: [0], IQueryBuilder::PARAM_INT_ARRAY)))
+			->executeStatement();
 		parent::tearDown();
 	}
 
@@ -74,6 +83,60 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 
 		$migration->postSchemaChange(new NullOutput(), fn () => new SchemaWrapper($this->connection), []);
 		$this->assertSame($expected, $this->menuItems());
+	}
+
+	public function testTheMenuNeverGetsMoreItemsThanAMenuHolds(): void {
+		$startPage = $this->insertPage(self::MANY_NODES, 'startpage');
+		foreach (range(1, MenuItem::MAX_ITEMS_PER_APPLICATION + 5) as $nodeId) {
+			$this->insertRelation(self::MANY_NODES, 0, 5000 + $nodeId);
+		}
+		$this->insertMenuItem(self::MANY_NODES, null, $startPage);
+
+		(new Version3000Date20261228000000($this->connectionAdapter))->postSchemaChange(new NullOutput(), fn () => new SchemaWrapper($this->connection), []);
+
+		$items = array_filter($this->menuItems([self::MANY_NODES]), static fn (array $item): bool => $item[0] === self::MANY_NODES);
+		$this->assertCount(MenuItem::MAX_ITEMS_PER_APPLICATION, $items);
+	}
+
+	public function testAnApplicationWithoutAMenuGetsAStartPageAndAnItemForEachNode(): void {
+		$withoutPage = $this->insertApplication('migration-no-menu-1');
+		$first = $this->insertRelation($withoutPage, 0, 31);
+		$second = $this->insertRelation($withoutPage, 1, 32);
+		$withPage = $this->insertApplication('migration-no-menu-2');
+		$startPage = $this->insertPage($withPage, 'startpage');
+		$node = $this->insertRelation($withPage, 0, 41);
+
+		$migration = new Version3000Date20261228000000($this->connectionAdapter);
+		$migration->postSchemaChange(new NullOutput(), fn () => new SchemaWrapper($this->connection), []);
+
+		$newStartPages = $this->ids('tables_applications_page', 'context_id', [$withoutPage]);
+		$this->assertCount(1, $newStartPages);
+		$expected = [
+			[$withoutPage, 0, $newStartPages[0], null, null],
+			[$withoutPage, 1, null, $first, null],
+			[$withoutPage, 2, null, $second, null],
+			[$withPage, 0, $startPage, null, null],
+			[$withPage, 1, null, $node, null],
+		];
+		$this->assertSame($expected, $this->menuItems([$withoutPage, $withPage]));
+
+		$migration->postSchemaChange(new NullOutput(), fn () => new SchemaWrapper($this->connection), []);
+		$this->assertSame($expected, $this->menuItems([$withoutPage, $withPage]));
+	}
+
+	private function insertApplication(string $slug): int {
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->insert('tables_applications_application')
+			->values([
+				'name' => $qb->createNamedParameter('Old'),
+				'icon' => $qb->createNamedParameter('apps'),
+				'description' => $qb->createNamedParameter(''),
+				'owner_id' => $qb->createNamedParameter('migration-owner'),
+				'owner_type' => $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT),
+				'slug' => $qb->createNamedParameter($slug),
+			])
+			->executeStatement();
+		return $this->applications[] = $qb->getLastInsertId();
 	}
 
 	private function insertPage(int $contextId, string $pageType): int {
@@ -139,13 +202,14 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 	}
 
 	/**
+	 * @param list<int>|null $contexts the applications, the fixed ones without
 	 * @return list<array{int, int, ?int, ?int, ?string}> application, order, page, node relation and title of every item
 	 */
-	private function menuItems(): array {
+	private function menuItems(?array $contexts = null): array {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->select('context_id', 'order', 'page_id', 'node_rel_id', 'title')
 			->from('tables_applications_menu_item')
-			->where($qb->expr()->in('context_id', $qb->createNamedParameter(self::CONTEXTS, IQueryBuilder::PARAM_INT_ARRAY)))
+			->where($qb->expr()->in('context_id', $qb->createNamedParameter($contexts ?? self::CONTEXTS, IQueryBuilder::PARAM_INT_ARRAY)))
 			->orderBy('context_id')
 			->addOrderBy('order')
 			->addOrderBy('id');
