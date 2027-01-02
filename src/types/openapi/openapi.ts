@@ -2834,6 +2834,23 @@ export type components = {
             readonly instanceWide: boolean;
             readonly hasRows: boolean;
         };
+        readonly ApplicationPreferences: {
+            /** Format: int64 */
+            readonly contextId: number;
+            readonly preferences: {
+                readonly [key: string]: Record<string, never>;
+            };
+        };
+        readonly ApplicationSettings: {
+            /** Format: int64 */
+            readonly contextId: number;
+            readonly schema: {
+                readonly [key: string]: Record<string, never>;
+            };
+            readonly values: {
+                readonly [key: string]: Record<string, never>;
+            };
+        };
         readonly CalendarItem: {
             readonly uid: string;
             readonly available: boolean;
@@ -2958,23 +2975,6 @@ export type components = {
             /** Format: int64 */
             readonly displayMode: number;
             readonly userId: string;
-        };
-        readonly ContextPreferences: {
-            /** Format: int64 */
-            readonly contextId: number;
-            readonly preferences: {
-                readonly [key: string]: Record<string, never>;
-            };
-        };
-        readonly ContextSettings: {
-            /** Format: int64 */
-            readonly contextId: number;
-            readonly schema: {
-                readonly [key: string]: Record<string, never>;
-            };
-            readonly values: {
-                readonly [key: string]: Record<string, never>;
-            };
         };
         readonly FormConfig: {
             readonly steps: readonly components["schemas"]["FormStep"][];
@@ -16149,7 +16149,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["ContextPreferences"];
+                            readonly data: components["schemas"]["ApplicationPreferences"];
                         };
                     };
                 };
@@ -16238,7 +16238,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["ContextPreferences"];
+                            readonly data: components["schemas"]["ApplicationPreferences"];
                         };
                     };
                 };
@@ -16331,7 +16331,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["ContextSettings"];
+                            readonly data: components["schemas"]["ApplicationSettings"];
                         };
                     };
                 };
@@ -16432,7 +16432,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["ContextSettings"];
+                            readonly data: components["schemas"]["ApplicationSettings"];
                         };
                     };
                 };
@@ -16549,7 +16549,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["ContextSettings"];
+                            readonly data: components["schemas"]["ApplicationSettings"];
                         };
                     };
                 };

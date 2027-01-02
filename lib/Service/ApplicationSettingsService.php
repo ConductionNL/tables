@@ -21,7 +21,7 @@ use OCP\DB\Exception;
 use OCP\IDBConnection;
 
 /**
- * @psalm-import-type TablesContextSettings from ResponseDefinitions
+ * @psalm-import-type TablesApplicationSettings from ResponseDefinitions
  *
  * Settings of an application: every member reads them, only its managers write the schema and
  * the values, and values are checked against the schema before they are stored.
@@ -40,7 +40,7 @@ class ApplicationSettingsService {
 	}
 
 	/**
-	 * @return TablesContextSettings
+	 * @return TablesApplicationSettings
 	 * @throws NotFoundError
 	 * @throws InternalError
 	 */
@@ -58,7 +58,7 @@ class ApplicationSettingsService {
 
 	/**
 	 * @param array<string, mixed> $schema
-	 * @return TablesContextSettings
+	 * @return TablesApplicationSettings
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws BadRequestError
@@ -86,7 +86,7 @@ class ApplicationSettingsService {
 	 * overwrite each other.
 	 *
 	 * @param array<string, mixed> $values
-	 * @return TablesContextSettings
+	 * @return TablesApplicationSettings
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws BadRequestError

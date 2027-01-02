@@ -115,6 +115,24 @@ class BuildiqManifestConverterTest extends TestCase {
 		$this->assertSame(['dashboard'], array_column($manifest['pages'], 'slug'));
 	}
 
+	/** @return array<string, array{0: string}> */
+	public static function namesWithoutLetters(): array {
+		return ['empty' => [''], 'punctuation' => ['!!!'], 'Cyrillic' => ['Дела'], 'digits' => ['42'], 'default form' => ['application_7']];
+	}
+
+	/** @dataProvider namesWithoutLetters */
+	public function testANameThatGivesNoSlugNeverGivesTheSlugOfAnApplicationMadeWithoutOne(string $name): void {
+		$package = json_decode((string)file_get_contents(self::FIXTURE), true, 512, JSON_THROW_ON_ERROR);
+		$package['app']['name'] = $name;
+		unset($package['app']['slug']);
+
+		$slug = (new BuildiqManifestConverter())->convert($package)['manifest']['application']['slug'];
+
+		$this->assertDoesNotMatchRegularExpression('/^application(_[0-9]+)?$/', $slug);
+		$this->assertMatchesRegularExpression('/^[a-z][a-z0-9_]*$/', $slug);
+		$this->assertSame($slug, (new BuildiqManifestConverter())->convert($package)['manifest']['application']['slug'], 'the same package gets the same slug');
+	}
+
 	public function testAPackageWithoutSchemasIsRefused(): void {
 		$this->expectException(BadRequestError::class);
 		(new BuildiqManifestConverter())->convert(['app' => ['name' => 'Empty']]);
