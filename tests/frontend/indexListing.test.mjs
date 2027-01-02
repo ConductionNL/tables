@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { columnsPath, columnTitles, listColumns, listingQuery, rowsPath } from '../../src/modules/index/indexListing.js'
+import { columnsPath, columnTitles, listColumns, listingQuery, relationProperties, rowsPath } from '../../src/modules/index/indexListing.js'
 
 const context = {
 	nodes: {
@@ -77,5 +77,19 @@ describe('columnsPath', () => {
 		assert.equal(columnsPath('/apps/tables/api/2/tables/3/rows'), '/apps/tables/api/1/tables/3/columns')
 		assert.equal(columnsPath('/apps/tables/api/2/views/8/rows'), '/apps/tables/api/1/views/8/columns')
 		assert.equal(columnsPath(null), null)
+	})
+})
+
+describe('relation extension', () => {
+	it('asks the listing to extend the relation columns, so their rows come with the page', () => {
+		assert.deepEqual(listingQuery({ settings: null }, 1, ['column_4', 'owner']), { page: 1, limit: 25, shape: 'object', extend: 'column_4,owner' })
+		assert.equal('extend' in listingQuery({ settings: null }, 1, []), false)
+	})
+
+	it('names the relation columns among the column definitions', () => {
+		const definitions = { column_1: { type: 'text' }, column_4: { type: 'relation' }, owner: { type: 'relation' } }
+		assert.deepEqual(relationProperties(definitions), ['column_4', 'owner'])
+		assert.deepEqual(relationProperties({}), [])
+		assert.deepEqual(relationProperties(null), [])
 	})
 })

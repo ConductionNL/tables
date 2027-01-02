@@ -78,19 +78,35 @@ function idOf(value) {
 }
 
 /**
+ * The title of a related row the listing returned in place of its id: its first non-empty text
+ * property, without the metadata.
+ *
+ * @param {object} target the related row, in the object shape with its own `@self`
+ * @return {string|null} the title, null when the row has no text property
+ */
+export function relatedTitle(target) {
+	for (const [key, value] of Object.entries(target)) {
+		if (key !== '@self' && typeof value === 'string' && value.trim() !== '') {
+			return value
+		}
+	}
+	return null
+}
+
+/**
  * The text a cell shows.
  *
  * A number keeps the decimals its column asks for, a date shows its day in the reader's locale,
  * a selection shows the labels of its options and a relation shows the label of the row it points
- * at. A value that cannot be resolved shows as it is, so a cell never hides data.
+ * at, taken from the row the listing returned in place of the id. A value that cannot be resolved
+ * shows as it is, so a cell never hides data.
  *
  * @param {string|number|object|Array|null} value the value of the cell
  * @param {object} column the column of the cell
- * @param {object} relationLabels the labels of the related rows by id, for a relation column
  * @param {string} locale the locale to format dates and numbers in
  * @return {string} the text of the cell, empty for no value
  */
-export function cellText(value, column, relationLabels = {}, locale = 'en') {
+export function cellText(value, column, locale = 'en') {
 	if (value === null || value === undefined || value === '') {
 		return ''
 	}
@@ -117,21 +133,12 @@ export function cellText(value, column, relationLabels = {}, locale = 'en') {
 	}
 	case 'relation':
 		return values.map(item => {
-			const id = idOf(item)
-			const related = relationLabels[id] ?? relationLabels[String(id)]
-			return related?.label ?? String(id)
+			if (item !== null && typeof item === 'object' && '@self' in item) {
+				return relatedTitle(item) ?? String(item['@self']?.id ?? '')
+			}
+			return String(idOf(item))
 		}).join(', ')
 	default:
 		return typeof value === 'object' ? JSON.stringify(value) : String(value)
 	}
-}
-
-/**
- * The route that lists the related rows of the table or view an index page is bound to.
- *
- * @param {string|null} rowsRoute the rows route of the page
- * @return {string|null} the relations route, null while the page has no binding
- */
-export function relationsPath(rowsRoute) {
-	return rowsRoute ? rowsRoute.replace(/\/api\/2\/(tables|views)\/(\d+)\/rows$/, '/api/1/$1/$2/relations') : null
 }

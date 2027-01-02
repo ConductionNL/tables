@@ -40,8 +40,8 @@ import { getLocale } from '@nextcloud/l10n'
 import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 import { CnDataTable } from '@conduction/nextcloud-vue'
 import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
-import { cellText, columnsByProperty, relationsPath } from './indexCells.js'
-import { columnsPath, columnTitles, listColumns, listingQuery, rowsPath } from './indexListing.js'
+import { cellText, columnsByProperty } from './indexCells.js'
+import { columnsPath, columnTitles, listColumns, listingQuery, relationProperties, rowsPath } from './indexListing.js'
 
 /**
  * The rows of the table or view an index page is bound to, one page at a time on the api/2
@@ -69,7 +69,6 @@ export default {
 			errorMessage: null,
 			titles: {},
 			columnDefinitions: {},
-			relationLabels: {},
 		}
 	},
 	computed: {
@@ -87,21 +86,21 @@ export default {
 				const cells = { id: row['@self'] ? row['@self'].id : index }
 				for (const column of this.columns) {
 					const definition = this.columnDefinitions[column]
-					cells[column] = cellText(row[column], definition, this.relationLabels[definition?.id] ?? {}, getLocale())
+					cells[column] = cellText(row[column], definition, getLocale())
 				}
 				return cells
 			})
 		},
 	},
 	watch: {
-		path() {
+		async path() {
+			await this.loadTitles()
 			this.load(1)
-			this.loadTitles()
 		},
 	},
-	mounted() {
+	async mounted() {
+		await this.loadTitles()
 		this.load(1)
-		this.loadTitles()
 	},
 	methods: {
 		async load(pageNumber) {
@@ -113,7 +112,7 @@ export default {
 			this.errorMessage = null
 			try {
 				const response = await axios.get(generateOcsUrl(this.path), {
-					params: listingQuery(this.page, pageNumber),
+					params: listingQuery(this.page, pageNumber, relationProperties(this.columnDefinitions)),
 				})
 				if (request !== this.request) {
 					return
@@ -137,7 +136,6 @@ export default {
 			if (!route) {
 				this.titles = {}
 				this.columnDefinitions = {}
-				this.relationLabels = {}
 				return
 			}
 			try {
@@ -147,21 +145,6 @@ export default {
 			} catch (error) {
 				this.titles = {}
 				this.columnDefinitions = {}
-			}
-			await this.loadRelationLabels()
-		},
-		async loadRelationLabels() {
-			const route = relationsPath(this.path)
-			const hasRelation = Object.values(this.columnDefinitions).some(column => column.type === 'relation')
-			if (!route || !hasRelation) {
-				this.relationLabels = {}
-				return
-			}
-			try {
-				const response = await axios.get(generateUrl(route))
-				this.relationLabels = response.data ?? {}
-			} catch (error) {
-				this.relationLabels = {}
 			}
 		},
 	},

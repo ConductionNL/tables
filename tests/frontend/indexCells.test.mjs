@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { cellKind, cellText, columnsByProperty, relationsPath } from '../../src/modules/index/indexCells.js'
+import { cellKind, cellText, columnsByProperty, relatedTitle } from '../../src/modules/index/indexCells.js'
 
 describe('cellKind', () => {
 	it('gives every column type its own cell kind', () => {
@@ -47,11 +47,16 @@ describe('cellText', () => {
 		assert.equal(cellText(9, column), '9')
 	})
 
-	it('shows the title of the related row in a relation cell', () => {
-		const labels = { 7: { id: 7, label: 'Acme' } }
-		assert.equal(cellText(7, { type: 'relation' }, labels), 'Acme')
-		assert.equal(cellText({ id: 7 }, { type: 'relation' }, labels), 'Acme')
-		assert.equal(cellText(8, { type: 'relation' }, labels), '8')
+	it('shows the title of the related row the listing returned in a relation cell', () => {
+		const acme = { '@self': { id: 7 }, name: 'Acme', size: 12 }
+		assert.equal(cellText(acme, { type: 'relation' }), 'Acme')
+		assert.equal(cellText([acme, { '@self': { id: 8 }, name: 'Globex' }], { type: 'relation' }), 'Acme, Globex')
+	})
+
+	it('keeps the id of a relation the listing did not extend', () => {
+		assert.equal(cellText(8, { type: 'relation' }), '8')
+		assert.equal(cellText({ id: 8 }, { type: 'relation' }), '8')
+		assert.equal(cellText({ '@self': { id: 9 }, size: 3 }, { type: 'relation' }), '9')
 	})
 
 	it('shows nothing for an empty cell and text as it is', () => {
@@ -60,10 +65,12 @@ describe('cellText', () => {
 	})
 })
 
-describe('relationsPath', () => {
-	it('turns a rows route into the relations route of the same table or view', () => {
-		assert.equal(relationsPath('/apps/tables/api/2/tables/3/rows'), '/apps/tables/api/1/tables/3/relations')
-		assert.equal(relationsPath('/apps/tables/api/2/views/8/rows'), '/apps/tables/api/1/views/8/relations')
-		assert.equal(relationsPath(null), null)
+describe('relatedTitle', () => {
+	it('takes the first non-empty text property of the related row', () => {
+		assert.equal(relatedTitle({ '@self': { id: 1 }, size: 3, name: '  ', city: 'Utrecht', note: 'x' }), 'Utrecht')
+	})
+
+	it('gives null for a row without a text property', () => {
+		assert.equal(relatedTitle({ '@self': { id: 1 }, size: 3 }), null)
 	})
 })

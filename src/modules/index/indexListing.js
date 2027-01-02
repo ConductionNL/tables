@@ -33,14 +33,18 @@ export function rowsPath(context, page) {
  *
  * @param {object} page the index page
  * @param {number} pageNumber the page to load, counted from 1
+ * @param {Array<string>} relationProperties the relation columns whose related rows come with the page
  * @return {object} the query parameters
  */
-export function listingQuery(page, pageNumber) {
+export function listingQuery(page, pageNumber, relationProperties = []) {
 	const settings = page?.settings ?? {}
 	const limit = Number.isInteger(settings.limit) && settings.limit > 0 ? settings.limit : DEFAULT_PAGE_SIZE
 	const query = { page: Math.max(1, pageNumber), limit, shape: 'object' }
 	if (typeof settings.order === 'string' && settings.order !== '') {
 		query.sort = settings.order
+	}
+	if (relationProperties.length > 0) {
+		query.extend = relationProperties.join(',')
 	}
 	return query
 }
@@ -85,4 +89,15 @@ export function columnTitles(columns) {
  */
 export function columnsPath(rowsRoute) {
 	return rowsRoute ? rowsRoute.replace(/\/api\/2\/(tables|views)\/(\d+)\/rows$/, '/api/1/$1/$2/columns') : null
+}
+
+/**
+ * The properties of the relation columns: the ones the listing extends, so a relation cell
+ * arrives with the related row and needs no request of its own.
+ *
+ * @param {object} definitions the column definitions by property name, see columnsByProperty
+ * @return {Array<string>} the property names of the relation columns
+ */
+export function relationProperties(definitions) {
+	return Object.keys(definitions ?? {}).filter(property => definitions[property]?.type === 'relation')
 }
