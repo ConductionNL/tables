@@ -167,6 +167,7 @@ final class RowServiceFileCellTest extends TestCase {
 		$this->assertInstanceOf(RowUpdatedEvent::class, $event);
 		$this->assertSame([['columnId' => 1, 'value' => 'a'], ['columnId' => 9, 'value' => 717]], $event->getRow()->previousValues);
 		$this->assertSame([['columnId' => 1, 'value' => 'b'], ['columnId' => 9, 'value' => 717]], $event->getRow()->values);
+		$this->assertFileCellByAliasIsNodeId($event->getRow()->dataByAlias);
 	}
 
 	public function testTheCreateEventCarriesTheStoredNodeIdOfAFileCell(): void {
@@ -186,6 +187,8 @@ final class RowServiceFileCellTest extends TestCase {
 		$this->assertInstanceOf(RowAddedEvent::class, $event);
 		$this->assertStringNotContainsString('contract-smith', json_encode($event->getRow()->values, JSON_THROW_ON_ERROR));
 		$this->assertContains(['columnId' => 9, 'value' => 717], $event->getRow()->values);
+		$this->assertStringNotContainsString('contract-smith', json_encode($event->getRow()->dataByAlias, JSON_THROW_ON_ERROR));
+		$this->assertFileCellByAliasIsNodeId($event->getRow()->dataByAlias);
 	}
 
 	public function testTheDeleteEventCarriesTheStoredNodeIdOfAFileCell(): void {
@@ -194,5 +197,14 @@ final class RowServiceFileCellTest extends TestCase {
 		$event = $this->events[0];
 		$this->assertInstanceOf(RowDeletedEvent::class, $event);
 		$this->assertSame([['columnId' => 1, 'value' => 'a'], ['columnId' => 9, 'value' => 717]], $event->getRow()->values);
+		$this->assertFileCellByAliasIsNodeId($event->getRow()->dataByAlias);
+	}
+
+	/**
+	 * @param array<string, array{columnId: int, value: mixed}>|null $dataByAlias
+	 */
+	private function assertFileCellByAliasIsNodeId(?array $dataByAlias): void {
+		$fileCells = array_values(array_filter($dataByAlias ?? [], static fn (array $cell): bool => $cell['columnId'] === 9));
+		$this->assertSame([['columnId' => 9, 'value' => 717]], $fileCells);
 	}
 }
