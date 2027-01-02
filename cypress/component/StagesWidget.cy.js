@@ -21,8 +21,9 @@ const rowWith = (id, stageId) => ({ id, tableId: 5, data: stageId === undefined 
  * @param {boolean} options.mayUpdate whether the viewer may change the rows
  * @param {object|null|false} options.row what reading the row of the page answers
  * @param {Array|false} options.rows what reading the rows answers
+ * @param {Array} options.columns the columns of the table
  */
-function mountStages({ props, mayUpdate = true, row = null, rows = [] }) {
+function mountStages({ props, mayUpdate = true, row = null, rows = [], columns = [stage, name] }) {
 	const pinia = createPinia()
 	setActivePinia(pinia)
 	const tablesStore = useTablesStore()
@@ -31,7 +32,7 @@ function mountStages({ props, mayUpdate = true, row = null, rows = [] }) {
 	tablesStore.views = [{ id: 9, tableId: 5, title: 'Open cases', isShared: !mayUpdate, onSharePermissions: { read: true, update: mayUpdate } }]
 	tablesStore.loadContextTable = cy.stub().resolves()
 	tablesStore.loadContextView = cy.stub().resolves()
-	dataStore.columns = { 5: [stage, name], 'view-9': [stage, name] }
+	dataStore.columns = { 5: columns, 'view-9': columns }
 	dataStore.rows = {}
 	dataStore.loadColumnsFromBE = cy.stub().resolves(true)
 	dataStore.loadRowsFromBE = cy.stub().as('loadRows').callsFake(async ({ viewId, tableId }) => {
@@ -85,5 +86,12 @@ describe('StagesWidget', () => {
 		mountStages({ props: { target: { type: 'table', id: 5 } }, rows: [rowWith(1, 1), rowWith(2, 3), rowWith(3)] })
 		cy.get('[data-cy="stagesWidgetStage"]').should('have.length', 3)
 		cy.get('[data-cy="stagesWidgetStage"]').eq(1).should('contain.text', 'Case 3')
+	})
+
+	it('names a row as the heading of its detail page does, not by a number column before its title', () => {
+		const amount = parseCol({ id: 6, tableId: 5, type: 'number', subtype: '', title: 'Amount' })
+		const row = { id: 1, tableId: 5, data: [{ columnId: 7, value: 1 }, { columnId: 6, value: 42 }, { columnId: 8, value: 'Case 1' }] }
+		mountStages({ props: { target: { type: 'table', id: 5 } }, rows: [row], columns: [stage, amount, name] })
+		cy.get('[data-cy="stagesWidgetStage"]').eq(0).should('contain.text', 'Case 1').and('not.contain.text', '42')
 	})
 })

@@ -20,13 +20,13 @@
 
 <script>
 import { translate as t } from '@nextcloud/l10n'
-import { generateUrl } from '@nextcloud/router'
+import { generateUrl, getRootUrl } from '@nextcloud/router'
 import { NcButton, NcNoteCard } from '@nextcloud/vue'
 import { mapState } from 'pinia'
 import { useTablesStore } from '../../../store/store.js'
 import { resolveLinkTarget } from '../linkTarget.js'
 import NamedIcon from '../../../shared/components/ncIconPicker/NamedIcon.vue'
-import { widgetLink } from '../widgetLink.js'
+import { serverPath, widgetLink } from '../widgetLink.js'
 
 // The types of a note card, so the banner stays readable in light, dark and high contrast
 const VARIANTS = ['info', 'success', 'warning', 'error', 'neutral']
@@ -92,7 +92,7 @@ export default {
 			if (this.typedLink === null) {
 				return undefined
 			}
-			return this.typedLink.external ? this.typedLink.url : generateUrl(this.typedLink.url)
+			return this.typedLink.external ? this.typedLink.url : generateUrl(serverPath(this.typedLink.url, getRootUrl()))
 		},
 	},
 }

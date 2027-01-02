@@ -5,7 +5,7 @@
 
 import { request as apiRequest, type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
-import { createRandomUser, uploadFile, type TestUser } from '../support/api'
+import { basicAuth, createRandomUser, uploadFile, type TestUser } from '../support/api'
 import { login } from '../support/login'
 import { expectNoSidewaysScroll, expectSidewaysCheckCanFail } from '../support/layout'
 
@@ -35,12 +35,19 @@ async function ocs(baseURL: string | undefined, user: TestUser, method: string, 
 		headers: {
 			'OCS-APIRequest': 'true',
 			Accept: 'application/json',
-			Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64'),
+			Authorization: basicAuth(user),
 		},
 		data,
 	})
 	const body = await res.json().catch(() => null)
 	return { status: res.status(), data: body?.ocs ? body.ocs.data : body }
+}
+
+// A call that prepares a test: the test fails on its status, where it happens
+async function setup(baseURL: string | undefined, user: TestUser, method: string, path: string, data?: unknown, api?: string) {
+	const res = await ocs(baseURL, user, method, path, data, api)
+	expect(res.status, `${method} ${path}`).toBeLessThan(300)
+	return res.data
 }
 
 test.afterAll(async () => {
@@ -56,7 +63,7 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 		const adminRequest = await apiRequest.newContext({ baseURL })
 		const other = await createRandomUser(adminRequest)
 		await adminRequest.dispose()
-		const call = (method: string, path: string, data?: unknown) => ocs(baseURL, owner, method, '/api/2' + path, data).then(res => res.data)
+		const call = (method: string, path: string, data?: unknown) => setup(baseURL, owner, method, '/api/2' + path, data)
 
 		const fileId = await uploadFile(page.request, owner, `permit-${Date.now()}.txt`, 'text/plain', 'the signed permit')
 		const cases = await call('POST', '/tables', { title: 'Cases' })
@@ -67,19 +74,19 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 
 		const notes = await call('POST', '/tables', { title: 'Notes' })
 		const text = await call('POST', '/columns/text', { baseNodeId: notes.id, baseNodeType: 'table', title: 'Note', subtype: 'line' })
-		const relation = (await ocs(baseURL, owner, 'POST', '/columns', {
+		const relation = await setup(baseURL, owner, 'POST', '/columns', {
 			tableId: notes.id,
 			title: 'Case',
 			type: 'relation',
 			mandatory: false,
 			customSettings: { relationType: 'table', targetId: cases.id, labelColumn: subject.id },
-		}, '/index.php/apps/tables/api/1')).data
+		}, '/index.php/apps/tables/api/1')
 		await call('POST', `/tables/${notes.id}/rows`, { data: { [text.id]: 'Called the applicant', [relation.id]: row.id } })
 
 		const context = await call('POST', '/contexts', { name: 'Permits', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }, { id: notes.id, type: 0, permissions: 15 }] })
 		const nodes = Object.values((await call('GET', `/contexts/${context.id}`)).nodes) as { id: number, node_id: number }[]
 		const detailPage = await call('POST', `/applications/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })
-		const share = await ocs(baseURL, owner, 'POST', '/shares', {
+		await setup(baseURL, owner, 'POST', '/shares', {
 			nodeId: context.id,
 			nodeType: 'context',
 			receiver: other.userId,
@@ -90,7 +97,6 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 			permissionDelete: false,
 			permissionManage: false,
 		}, '/index.php/apps/tables/api/1')
-		expect(share.status).toBe(200)
 		const detailUrl = `/index.php/apps/tables/#/application/${context.id}/page/${detailPage.id}/row/${row.id}`
 
 		// The owner opens the row and its sidebar: files, activity and related rows
@@ -147,7 +153,7 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 	})
 
 	test('the files tab says so when the row holds no file', async ({ baseURL, userPage: { page, user } }) => {
-		const call = (method: string, path: string, data?: unknown) => ocs(baseURL, user, method, '/api/2' + path, data).then(res => res.data)
+		const call = (method: string, path: string, data?: unknown) => setup(baseURL, user, method, '/api/2' + path, data)
 		const table = await call('POST', '/tables', { title: 'Requests' })
 		const title = await call('POST', '/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Title', subtype: 'line' })
 		await call('POST', '/columns/file', { baseNodeId: table.id, baseNodeType: 'table', title: 'Attachment' })
@@ -168,16 +174,12 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 
 	test('a reader may not take or release the lock or change the row, and nothing changes', async ({ baseURL, request, userPage: { user: owner } }) => {
 		const reader = await createRandomUser(request)
-		const call = async (method: string, path: string, data?: unknown) => {
-			const res = await ocs(baseURL, owner, method, '/api/2' + path, data)
-			expect(res.status, `${method} ${path}`).toBeLessThan(300)
-			return res.data
-		}
+		const call = (method: string, path: string, data?: unknown) => setup(baseURL, owner, method, '/api/2' + path, data)
 		const table = await call('POST', '/tables', { title: 'Locked cases' })
 		const subject = await call('POST', '/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })
 		const row = await call('POST', `/tables/${table.id}/rows`, { data: { [subject.id]: 'Kept as it is' } })
 		const context = await call('POST', '/contexts', { name: 'Locks', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })
-		const share = await ocs(baseURL, owner, 'POST', '/shares', {
+		await setup(baseURL, owner, 'POST', '/shares', {
 			nodeId: context.id,
 			nodeType: 'context',
 			receiver: reader.userId,
@@ -188,7 +190,6 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 			permissionDelete: false,
 			permissionManage: false,
 		}, '/index.php/apps/tables/api/1')
-		expect(share.status).toBe(200)
 
 		const rowPath = `/api/2/tables/${table.id}/rows/${row.id}`
 		expect((await ocs(baseURL, reader, 'GET', rowPath)).status, 'the reader reads the row').toBe(200)
@@ -207,7 +208,7 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 	})
 
 	test('at 360 px the detail page and its sidebar fit, with nothing scrolling sideways', async ({ browser, baseURL, userPage: { user } }) => {
-		const call = (method: string, path: string, data?: unknown) => ocs(baseURL, user, method, '/api/2' + path, data).then(res => res.data)
+		const call = (method: string, path: string, data?: unknown) => setup(baseURL, user, method, '/api/2' + path, data)
 		const table = await call('POST', '/tables', { title: 'Narrow cases' })
 		const subject = await call('POST', '/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })
 		const row = await call('POST', `/tables/${table.id}/rows`, { data: { [subject.id]: 'A case on a phone' } })
@@ -230,10 +231,7 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 	})
 
 	test('at 360 px the row sidebar of a detail page fits the screen', async ({ browser, baseURL, userPage: { user } }) => {
-		// Known defect: at 360 px the row sidebar opens 486 px wide beside the page and is cut off.
-		// This test turns red as an unexpected pass once the sidebar fits; then remove this line.
-		test.fail(true, 'the row sidebar is cut off at 360 px')
-		const call = (method: string, path: string, data?: unknown) => ocs(baseURL, user, method, '/api/2' + path, data).then(res => res.data)
+		const call = (method: string, path: string, data?: unknown) => setup(baseURL, user, method, '/api/2' + path, data)
 		const table = await call('POST', '/tables', { title: 'Narrow sidebar cases' })
 		const subject = await call('POST', '/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })
 		const row = await call('POST', `/tables/${table.id}/rows`, { data: { [subject.id]: 'A case on a phone' } })
@@ -249,6 +247,8 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 		await narrow.locator('[data-cy="detailPageActivity"]').click()
 		const sidebar = narrow.locator('[data-cy="detailRowSidebar"]')
 		await expect(sidebar.locator('[data-cy="rowActivity"]')).toBeVisible()
+		// The sidebar slides in from the right, so it is measured once the slide has ended
+		await expect(sidebar).not.toHaveClass(/slide-right-enter-active/)
 		const sidebarBox = (await sidebar.boundingBox())!
 		expect(sidebarBox.x).toBeGreaterThanOrEqual(0)
 		expect(sidebarBox.x + sidebarBox.width, 'the sidebar is cut off').toBeLessThanOrEqual(361)

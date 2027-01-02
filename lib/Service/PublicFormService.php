@@ -227,7 +227,7 @@ class PublicFormService {
 				|| ($column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK)) {
 				throw new BadRequestError('Column ' . $column->getId() . ' cannot be on a public form');
 			}
-			if (self::needsVisitorsOwnData($column)) {
+			if ($column->needsWritersOwnData()) {
 				if ($sharing) {
 					throw new BadRequestError('Column ' . $column->getId() . ' cannot be on a public form');
 				}
@@ -236,14 +236,5 @@ class PublicFormService {
 			$byId[$column->getId()] = $column;
 		}
 		return array_values(array_filter(array_map(static fn (int $id): ?Column => $byId[$id] ?? null, $columnIds)));
-	}
-
-	/**
-	 * Whether a visitor could only fill the column from their own files, contacts or
-	 * calendars, which a visitor without an account does not have.
-	 */
-	private static function needsVisitorsOwnData(Column $column): bool {
-		return $column->getType() === Column::TYPE_FILE
-			|| ($column->getType() === Column::TYPE_TEXT && in_array($column->getSubtype(), [Column::SUBTYPE_TEXT_CONTACT, Column::SUBTYPE_TEXT_CALENDAR], true));
 	}
 }

@@ -27,10 +27,10 @@ const rows = [{ id: 7, tableId: 40, createdBy: 'admin', createdAt: '2026-01-01 1
  * and puts both in the store, so the widget renders its table.
  */
 function stubData() {
-	cy.intercept('GET', '**/apps/tables/api/1/tables/40/columns', columns).as('tableColumns')
+	cy.intercept('GET', '**/apps/tables/api/2/columns/table/40*', { ocs: { data: columns } }).as('tableColumns')
 	cy.intercept('GET', '**/apps/tables/row/table/40', rows).as('tableRows')
 	cy.intercept('GET', '**/apps/tables/api/1/tables/40/relations', {})
-	cy.intercept('GET', '**/apps/tables/api/1/views/50/columns', columns).as('viewColumns')
+	cy.intercept('GET', '**/apps/tables/api/2/columns/view/50*', { ocs: { data: columns } }).as('viewColumns')
 	cy.intercept('GET', '**/apps/tables/row/view/50', rows).as('viewRows')
 	cy.intercept('GET', '**/apps/tables/api/1/views/50/relations', {})
 	// The widget reads its rows one page at a time through the api/2 rows listing
