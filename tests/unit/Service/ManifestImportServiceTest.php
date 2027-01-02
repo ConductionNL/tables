@@ -115,6 +115,7 @@ class ManifestImportServiceTest extends TestCase {
 			$this->rowSleeveMapper,
 			$this->permissionsService,
 			$this->rowAuditScope,
+			new \OCA\Tables\RowAudit\RowWriteTransaction($this->createMock(\OCP\IDBConnection::class), $this->createMock(\OCA\Tables\Listener\RowAuditListener::class)),
 			$this->settingsService,
 			$this->sidebarService,
 			$types ?? new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)),

@@ -32,6 +32,7 @@ use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCA\Tables\RowAudit\RowAuditScope;
+use OCA\Tables\RowAudit\RowWriteTransaction;
 use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -77,6 +78,7 @@ class ManifestImportService {
 		private RowSleeveMapper $rowSleeveMapper,
 		private PermissionsService $permissionsService,
 		private RowAuditScope $rowAuditScope,
+		private RowWriteTransaction $rowWrites,
 		private ApplicationSettingsService $settingsService,
 		private PageSidebarService $sidebarService,
 		private GridWidgetTypes $gridWidgetTypes,
@@ -378,8 +380,10 @@ class ManifestImportService {
 			$this->db->commit();
 		} catch (\Throwable $e) {
 			$this->db->rollBack();
+			$this->rowWrites->discard();
 			throw $e;
 		}
+		$this->rowWrites->flush();
 		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped, 'missingGroups' => $this->missingGroups($manifest)]
 			+ ($delete ? ['kept' => $plan['kept']] : [])
 			+ ($rowsImported === null ? [] : ['rows' => $rowsImported]);
