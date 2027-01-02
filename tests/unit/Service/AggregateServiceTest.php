@@ -222,6 +222,30 @@ final class AggregateServiceTest extends TestCase {
 		$this->service->grouped(3, null, null, null, 'alice', 'count', null, ['status', 'amount'], null);
 	}
 
+	public function testATimeseriesWithMoreThanTheGroupLimitIsRefused(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->aggregationService->method('timezoneFor')->willReturn(new DateTimeZone('UTC'));
+		$this->aggregationService->method('timeseries')->willReturn(array_fill(0, AggregateService::MAX_GROUPS + 1, ['start' => '2026-01-01', 'end' => '2026-01-02', 'rows' => 0, 'columns' => []]));
+
+		$this->expectException(BadRequestError::class);
+		$this->service->grouped(3, null, null, null, 'alice', 'count', null, ['createdAt'], 'day');
+	}
+
+	public function testAUsergroupCellIsLabelledByItsDisplayNamesAndKeyedByItsValue(): void {
+		$owner = new Column();
+		$owner->setId(8);
+		$owner->setTechnicalName('owner');
+		$owner->setType(Column::TYPE_USERGROUP);
+		$this->aggregationService->method('resolveTarget')->willReturn(new AggregateTarget(3, [5 => $this->status, 8 => $owner], [], 'alice', false, 'alice'));
+		$value = [['id' => 'bob', 'type' => 0, 'displayName' => 'Bob Builder']];
+		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(1, [8 => $value, 5 => 'open'])], 'total' => 1, 'extendColumnIds' => []]);
+
+		$result = $this->service->grouped(3, null, null, null, 'alice', 'count', null, ['owner', 'status'], null);
+
+		$this->assertSame([[json_encode($value), 'open']], array_column($result['groups'], 'keys'));
+		$this->assertSame([['Bob Builder', 'open']], array_column($result['groups'], 'labels'));
+	}
+
 	public function testBucketsReadTheStoredTimezoneAndCountInTheLocalOne(): void {
 		$this->assertSame('2026-10-03', AggregateService::bucket('2026-10-02 23:30:00', 'day', new DateTimeZone('UTC'), new DateTimeZone('Europe/Amsterdam')));
 		$this->assertSame('2026-10', AggregateService::bucket('2026-10-31 23:30:00', 'month', new DateTimeZone('Europe/Amsterdam'), new DateTimeZone('Europe/Amsterdam')));
