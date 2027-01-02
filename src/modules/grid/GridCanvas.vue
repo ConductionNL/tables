@@ -19,7 +19,8 @@
 				:gs-min-w="minWidth"
 				data-cy="gridItem">
 				<div class="grid-stack-item-content"
-					:class="{ 'grid-stack-item-content--frameless': framelessIds.includes(item.widgetId) }">
+					:class="{ 'grid-stack-item-content--frameless': framelessIds.includes(item.widgetId) }"
+					data-cy="gridItemContent">
 					<slot name="widget" :item="item" :narrow="isNarrow" />
 				</div>
 			</div>

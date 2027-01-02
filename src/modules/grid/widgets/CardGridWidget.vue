@@ -10,7 +10,7 @@
 				<li v-for="card in cards"
 					:key="card.id"
 					data-cy="cardGridCard"
-					@click="open(card.row)">
+					@click.exact="open(card.row)">
 					<NcCard :label="card.title"
 						:description="card.subtitle || undefined"
 						:heading-level="4"
@@ -77,11 +77,16 @@ export default {
 			loading: false,
 			unavailable: false,
 			request: 0,
+			// the target and settings the list was last read for
+			loadedConfig: null,
 		}
 	},
 	computed: {
+		configKey() {
+			return JSON.stringify([this.target, this.settings])
+		},
 		sourceKey() {
-			return JSON.stringify([this.target, this.settings, rowChangesOf(this.target)])
+			return JSON.stringify([this.configKey, rowChangesOf(this.target)])
 		},
 		cards() {
 			return this.rows.map(row => ({ id: row.id, row, ...cardOf(row, this.columns, this.settings) }))
@@ -89,14 +94,19 @@ export default {
 	},
 	watch: {
 		// Compared as text, so a new but equal target or settings object asks the server nothing
-		sourceKey: 'reload',
+		sourceKey: 'refresh',
 	},
 	mounted() {
 		this.reload()
 	},
 	methods: {
 		t,
+		// A changed row keeps the reader on their page; a changed source or setting starts over
+		refresh() {
+			return this.configKey === this.loadedConfig ? this.go(this.page) : this.reload()
+		},
 		async reload() {
+			this.loadedConfig = this.configKey
 			if (!this.target) {
 				this.unavailable = true
 				return
@@ -115,6 +125,10 @@ export default {
 			this.loading = true
 			try {
 				const result = await fetchRowsPage(this.target, { page, limit: Number(this.settings.pageSize) || 10, sortField: this.settings.sort ?? '' })
+				// the page is past the end after rows were deleted, so the last page is read
+				if (request === this.request && result.rows.length === 0 && page > 1 && result.pages < page) {
+					return this.go(Math.max(1, result.pages))
+				}
 				if (request === this.request) {
 					this.rows = result.rows
 					this.page = result.page

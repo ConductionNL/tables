@@ -3,6 +3,34 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { translate as t } from '@nextcloud/l10n'
+
+/**
+ * What a manager sees on a link whose page, table or view is gone.
+ *
+ * @return {string} the text
+ */
+export function brokenLinkText() {
+	return t('tables', 'What this link opened is gone. Choose what it opens now.')
+}
+
+/**
+ * Whether a stored address is an http or https address, the only kind a link may open.
+ *
+ * @param {unknown} value the stored address
+ * @return {boolean} true for an http or https address
+ */
+export function isWebAddress(value) {
+	if (typeof value !== 'string') {
+		return false
+	}
+	try {
+		return ['http:', 'https:'].includes(new URL(value).protocol)
+	} catch {
+		return false
+	}
+}
+
 /**
  * Where a link setting leads the viewer: a route inside the application, a web address,
  * or nothing when the link is broken, its page is not in the application or its table or
@@ -22,7 +50,7 @@ export function resolveLinkTarget(link, { tables, views, context, contextId }) {
 		return null
 	}
 	if (kind === 'url') {
-		return { href: target }
+		return isWebAddress(target) ? { href: target } : null
 	}
 	if (kind === 'table' || kind === 'view') {
 		const list = kind === 'table' ? tables : views
