@@ -37,6 +37,15 @@ async function loaded(component) {
 	return state
 }
 
+const item = (id, displayTitle, parentId = null) => ({ id, displayTitle, parentId, target: parentId === null ? null : { pageId: id } })
+const MENU_OF_GROUPS = [
+	item(1, 'Registers'),
+	item(2, 'Clients', 1),
+	item(3, 'Projects', 1),
+	item(4, 'Other'),
+	item(5, 'Reports', 4),
+]
+
 describe('MenuWidget', () => {
 	it('says the menu could not be loaded when the request fails, and logs the error', async () => {
 		const failure = new Error('offline')
@@ -62,5 +71,18 @@ describe('MenuWidget', () => {
 		assert.equal(state.failed, false)
 		await render({ ...component, data: () => state }, { settings: {} })
 		assert.deepEqual(rendered.map(child => child.props.name), ['This application has no menu yet'])
+	})
+	it('shows a group with its items and keeps the menu when it is made only of groups', async () => {
+		const { component, rendered } = await menuWidget(async () => ({ data: { ocs: { data: MENU_OF_GROUPS } } }))
+		const state = await loaded(component)
+		await render({ ...component, data: () => state }, { settings: {} })
+		assert.deepEqual(rendered.map(child => child.props.name), ['Clients', 'Projects', 'Reports'])
+	})
+
+	it('shows only the group picked in the settings', async () => {
+		const { component, rendered } = await menuWidget(async () => ({ data: { ocs: { data: MENU_OF_GROUPS } } }))
+		const state = await loaded(component)
+		await render({ ...component, data: () => state }, { settings: { group: 'Registers' } })
+		assert.deepEqual(rendered.map(child => child.props.name), ['Clients', 'Projects'])
 	})
 })
