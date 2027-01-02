@@ -39,7 +39,7 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		await ocs('POST', `/tables/${documents.id}/rows`, { data: { [name.id]: 'Photo of the light', [relation.id]: light.id } })
 		const context = await ocs('POST', '/contexts', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }, { id: documents.id, type: 0, permissions: 15 }] })
 		const nodes = Object.values((await ocs('GET', `/contexts/${context.id}`)).nodes) as { id: number, node_id: number }[]
-		const casePage = await ocs('POST', `/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })
+		const casePage = await ocs('POST', `/applications/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${casePage.id}/row/${light.id}`)
 		// The Activity button opens the activity, also when the row has related rows, whose tab comes first
@@ -82,7 +82,7 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		const row = await ocs('POST', `/tables/${items.id}/rows`, { data: { [title.id]: 'First item' } })
 		const context = await ocs('POST', '/contexts', { name: 'Items app', iconName: 'equalizer', nodes: [{ id: items.id, type: 0, permissions: 15 }] })
 		const nodes = Object.values((await ocs('GET', `/contexts/${context.id}`)).nodes) as { id: number }[]
-		const itemPage = await ocs('POST', `/contexts/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
+		const itemPage = await ocs('POST', `/applications/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${itemPage.id}/row/${row.id}`)
 		const more = page.locator('[data-cy="detailPageMore"] button').first()
@@ -141,10 +141,10 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		const foreign = await call(baseURL, user, 'POST', api + '/columns/text', { baseNodeId: other.id, baseNodeType: 'table', title: 'Elsewhere', subtype: 'line' })
 		const context = await call(baseURL, user, 'POST', api + '/contexts', { name: 'Items app', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })
 		const nodes = Object.values((await call(baseURL, user, 'GET', api + `/contexts/${context.id}`)).nodes) as { id: number }[]
-		const detailPage = await call(baseURL, user, 'POST', api + `/contexts/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
+		const detailPage = await call(baseURL, user, 'POST', api + `/applications/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
 
 		const requestContext = await apiRequest.newContext({ baseURL })
-		const res = await requestContext.fetch(api + `/contexts/${context.id}/pages/${detailPage.id}/sidebar`, {
+		const res = await requestContext.fetch(api + `/applications/${context.id}/pages/${detailPage.id}/sidebar`, {
 			method: 'PUT',
 			headers: { 'OCS-APIRequest': 'true', Accept: 'application/json', Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64') },
 			data: { tabs: [{ tab: 'relations', columnIds: [foreign.id] }] },

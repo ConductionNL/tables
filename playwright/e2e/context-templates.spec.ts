@@ -4,6 +4,7 @@
  */
 
 import { test, expect } from '../support/fixtures'
+import { expectNoSidewaysScroll } from '../support/layout'
 import {
 	createContext,
 	createTable,
@@ -49,6 +50,24 @@ test.describe('Application templates', () => {
 		await expect(page.locator('[data-cy="gridWidget"]').getByRole('heading', { name: tableTitle })).toBeVisible()
 	})
 
+	test('Save as template names the template after the stored application, not an unsaved title', async ({ userPage: { page } }) => {
+		const tableTitle = 'stored name table'
+		const storedTitle = 'stored name application'
+
+		await page.goto('/index.php/apps/tables')
+		await createTable(page, tableTitle)
+		await createContext(page, storedTitle, false, [tableTitle])
+
+		await openContextEditModal(page, storedTitle)
+		await page.locator('[data-cy="editContextTitle"]').fill('unsaved title')
+		await page.locator('[data-cy="saveContextAsTemplateBtn"]').click()
+		await expect(page.getByText(`Saved "${storedTitle}" as a template`)).toBeVisible()
+		const templates = await page.request.get('/ocs/v2.php/apps/tables/api/2/templates?format=json', { headers: { 'OCS-APIRequest': 'true' } })
+		const names = (await templates.json()).ocs.data.map((template: { name: string }) => template.name)
+		expect(names).toContain(storedTitle)
+		expect(names).not.toContain('unsaved title')
+	})
+
 	test('The template choice fits a phone screen', async ({ userPage: { page } }) => {
 		const sourceTitle = 'narrow template source'
 
@@ -67,7 +86,6 @@ test.describe('Application templates', () => {
 		await page.setViewportSize({ width: 360, height: 740 })
 		await expect(modal.locator('[data-cy="createContextTemplate"]').first()).toBeInViewport()
 		await expect(modal.locator('[data-cy="createContextSubmitBtn"]')).toBeVisible()
-		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-		expect(overflow).toBeLessThanOrEqual(0)
+		await expectNoSidewaysScroll(page)
 	})
 })

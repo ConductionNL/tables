@@ -120,7 +120,7 @@ test.describe('Object table widget', () => {
 			data: { name: 'detail lists', iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
 		})).json()).ocs.data.id
 		const nodeRelId = Number(Object.keys((await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}?format=json` })).json()).ocs.data.nodes)[0])
-		const detailPageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/detail-pages?format=json`, data: { title: 'Case', nodeRelId } })).json()).ocs.data.id
+		const detailPageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/applications/${contextId}/detail-pages?format=json`, data: { title: 'Case', nodeRelId } })).json()).ocs.data.id
 		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages?format=json`, data: { title: 'Lists' } })).json()).ocs.data.id
 		const saved = await ocsRequest(page.request, user, {
 			method: 'PATCH',

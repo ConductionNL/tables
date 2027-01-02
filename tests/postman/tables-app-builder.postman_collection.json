@@ -5435,15 +5435,6 @@
 									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
 									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
 									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
-									"function known(story, name, fn) {",
-									"\tlet error = null;",
-									"\ttry { fn() } catch (e) { error = e }",
-									"\tif (error === null) {",
-									"\t\tpm.test(name, fn);",
-									"\t} else {",
-									"\t\tpm.test.skip('expected failure ' + story + ': ' + name + ' (' + String(error.message).slice(0, 160) + ')', fn);",
-									"\t}",
-									"}",
 									"",
 									"status(404);"
 								]
@@ -5513,15 +5504,6 @@
 									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
 									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
 									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
-									"function known(story, name, fn) {",
-									"\tlet error = null;",
-									"\ttry { fn() } catch (e) { error = e }",
-									"\tif (error === null) {",
-									"\t\tpm.test(name, fn);",
-									"\t} else {",
-									"\t\tpm.test.skip('expected failure ' + story + ': ' + name + ' (' + String(error.message).slice(0, 160) + ')', fn);",
-									"\t}",
-									"}",
 									"",
 									"status(404);"
 								]
@@ -6181,7 +6163,8 @@
 									"status(200);",
 									"pm.test('it is an application file', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/vnd.nextcloud.tables.app+zip'));",
 									"pm.test('it is a ZIP', () => pm.expect(pm.response.stream.slice(0, 2).toString()).to.eql('PK'));",
-									"pm.test('the file is named after the application', () => pm.expect(pm.response.headers.get('Content-Disposition') || '').to.include(pm.collectionVariables.get('appName')));"
+									"const fileName = pm.collectionVariables.get('appName').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() + '.tablesapp';",
+									"pm.test('the file is named after the application', () => pm.expect(pm.response.headers.get('Content-Disposition') || '').to.include(fileName));"
 								]
 							}
 						}
