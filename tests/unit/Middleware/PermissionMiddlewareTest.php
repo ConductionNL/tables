@@ -29,6 +29,7 @@ use OCP\AppFramework\Utility\IControllerMethodReflector;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -72,9 +73,7 @@ class PermissionMiddlewareTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider typesFromTheRequest
-	 */
+	#[DataProvider('typesFromTheRequest')]
 	public function testAFixedTypeChecksTheApplicationWhateverTheRequestSays(?string $context): void {
 		$this->params = ['contextId' => '42', 'context' => $context];
 		$this->permissionsService->method('canAccessContextById')->with(42, 'alice')->willReturn(true);

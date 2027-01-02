@@ -444,7 +444,7 @@ class ContextPageController extends AOCSController {
 	 * @param string|null $slug Slug of the page; it never changes, so only the current slug is accepted
 	 * @param string|null $icon New icon name, empty to remove it
 	 * @param string|null $description New description, empty to remove it
-	 * @param list<TablesWidgetInput>|null $widgets All widgets of the page
+	 * @param list<TablesWidgetInput>|null $widgets All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups
 	 * @param int|null $version The version of the page the widgets or settings were edited from, needed with either
 	 * @param int|null $nodeRelId Node relation ID of the table in this application a detail page shows rows of or a form page creates rows in, or of the table or view a list page lists; only for detail, form and list pages. A list page bound again loses its list settings
 	 * @param TablesFormConfig|null $form Steps and columns of a form page; only for form pages
@@ -452,7 +452,7 @@ class ContextPageController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page updated
-	 * 400: Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed
+	 * 400: Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed
 	 * 403: No permissions
 	 * 404: Not found
 	 * 409: The page was saved by someone else since the given version
@@ -470,7 +470,7 @@ class ContextPageController extends AOCSController {
 		}
 		try {
 			if ($widgets !== null) {
-				$this->widgetFileTypes->assertFileTypes($widgets, $this->userId);
+				$this->widgetFileTypes->assertFileTypes($widgets, $this->userId, $pageId);
 			}
 			return new DataResponse($this->pageService->update($contextId, $pageId, $title, $slug, $icon, $description, $widgets, $version, $nodeRelId, $formConfig, $settings));
 		} catch (BadRequestError $e) {

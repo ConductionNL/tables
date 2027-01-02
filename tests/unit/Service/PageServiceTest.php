@@ -18,7 +18,6 @@ use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
-use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -31,6 +30,7 @@ use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DbErrorStub;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -55,7 +55,7 @@ class PageServiceTest extends TestCase {
 	private PageContentMapper&MockObject $pageContentMapper;
 	private WidgetService&MockObject $widgetService;
 	private ColumnMapper&MockObject $columnMapper;
-	private ShareMapper&MockObject $shareMapper;
+	private ShareService&MockObject $shareService;
 	private ViewMapper&MockObject $viewMapper;
 
 	protected function setUp(): void {
@@ -84,8 +84,7 @@ class PageServiceTest extends TestCase {
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
-		$this->columnMapper = $this->createMock(ColumnMapper::class);
-		$this->shareMapper = $this->createMock(ShareMapper::class);
+		$this->shareService = $this->createMock(ShareService::class);
 		$this->columnMapper->method('findAllByTable')->with(3)->willReturn([$this->column(31, false), $this->column(32, false), $this->column(33, true)]);
 
 		$this->service = new PageService(
@@ -100,7 +99,7 @@ class PageServiceTest extends TestCase {
 			$this->createMock(UserHelper::class),
 			$this->createMock(IGroupManager::class),
 			$this->columnMapper,
-			$this->shareMapper,
+			$this->shareService,
 			$this->pageFilterService = $this->createMock(PageFilterService::class),
 			$this->viewMapper,
 		);
@@ -270,9 +269,7 @@ class PageServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider refusedSettingsUpdates
-	 */
+	#[DataProvider('refusedSettingsUpdates')]
 	public function testUpdateRefusesSettingsItCannotStoreBeforeAnyWrite(int $pageId, ?int $version, array $settings): void {
 		$this->pages[3] = $this->page(3, Page::TYPE_ROADMAP, 'roadmap', 'Roadmap');
 		$this->pageMapper->expects($this->never())->method('raiseVersion');
@@ -326,7 +323,7 @@ class PageServiceTest extends TestCase {
 			$page->id = 30 + $page->getNodeRelId();
 			return $page;
 		});
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->columnMapper, $this->shareMapper, $this->createMock(PageFilterService::class), $this->viewMapper);
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->columnMapper, $this->shareService, $this->createMock(PageFilterService::class), $this->viewMapper);
 
 		foreach ([self::NODE_REL, 21] as $nodeRelId) {
 			$page = $service->createListPage(7, 'Cases', $nodeRelId, null, null, null);
@@ -348,7 +345,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper->method('findById')->willReturn($context);
 		$contextMapper->method('lock')->willReturn(true);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class), $this->viewMapper);
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareService::class), $this->createMock(PageFilterService::class), $this->viewMapper);
 
 		foreach (['a view' => 21, 'a node of another application' => 99] as $case => $nodeRelId) {
 			try {
@@ -517,7 +514,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper->method('lock')->willReturn(false);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class), $this->viewMapper);
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareService::class), $this->createMock(PageFilterService::class), $this->viewMapper);
 
 		$this->expectException(NotFoundError::class);
 		$service->createGridPage(7, 'Planning', null, null, null);
@@ -545,7 +542,7 @@ class PageServiceTest extends TestCase {
 		$this->widgetService->expects($this->never())->method($this->anything());
 		$menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$menuItemMapper->expects($this->never())->method($this->anything());
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class), $this->viewMapper);
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareService::class), $this->createMock(PageFilterService::class), $this->viewMapper);
 
 		$this->expectException(NotFoundError::class);
 		$this->expectExceptionMessage('Application 7 does not exist');
@@ -664,9 +661,7 @@ class PageServiceTest extends TestCase {
 		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::stages(41)], 4);
 	}
 
-	/**
-	 * @dataProvider wrongStageColumns
-	 */
+	#[DataProvider('wrongStageColumns')]
 	public function testAStagesWidgetRefusesAColumnThatIsNoSelectionOfItsSource(int $tableId, string $type, string $message): void {
 		$this->columnMapper->method('find')->willReturn($this->sourceColumn(41, $tableId, $type));
 		$this->widgetService->expects($this->never())->method('syncPage');
@@ -704,7 +699,7 @@ class PageServiceTest extends TestCase {
 		$contextMapper = $this->createMock(ApplicationMapper::class);
 		$contextMapper->method('findById')->willReturn($context);
 		$contextMapper->method('lock')->willReturn(true);
-		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->columnMapper, $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class), $this->viewMapper);
+		$service = new PageService($contextMapper, $this->pageMapper, $this->pageContentMapper, $this->widgetService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->createMock(IDBConnection::class), $this->createMock(MenuItemMapper::class), $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->columnMapper, $this->createMock(ShareService::class), $this->createMock(PageFilterService::class), $this->viewMapper);
 
 		$service->update(7, self::GRID_PAGE, null, null, null, null, [self::stages(41)], 4);
 	}
@@ -775,9 +770,7 @@ class PageServiceTest extends TestCase {
 		$this->assertSame(['kind' => 'table', 'target' => '3', 'broken' => true], $synced[1]->settings['link']);
 	}
 
-	/**
-	 * @dataProvider linksOutsideTheApplication
-	 */
+	#[DataProvider('linksOutsideTheApplication')]
 	public function testALinkOutsideTheApplicationIsRefused(string $kind, string $target): void {
 		$this->pageMapper->method('findBySlug')->willThrowException(new DoesNotExistException('Page does not exist'));
 		$this->widgetService->expects($this->never())->method('syncPage');
@@ -952,14 +945,14 @@ class PageServiceTest extends TestCase {
 
 	public function testDeletingAPageDeletesItsLinkShares(): void {
 		$this->pageMapper->method('raiseVersion')->willReturn(true);
-		$this->shareMapper->expects($this->once())->method('deleteByNode')->with(self::GRID_PAGE, 'page');
+		$this->shareService->expects($this->once())->method('deleteAllForPages')->with([self::GRID_PAGE]);
 
 		$this->service->delete(7, self::GRID_PAGE);
 	}
 
 	public function testALinkShareStaysWhenThePageIsNotDeleted(): void {
 		$this->pageMapper->method('raiseVersion')->willReturn(false);
-		$this->shareMapper->expects($this->never())->method('deleteByNode');
+		$this->shareService->expects($this->never())->method('deleteAllForPages');
 
 		$this->expectException(NotFoundError::class);
 		$this->service->delete(7, self::GRID_PAGE);

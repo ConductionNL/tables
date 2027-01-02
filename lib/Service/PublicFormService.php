@@ -47,6 +47,7 @@ class PublicFormService {
 		private readonly RowService $rowService,
 		private readonly ShareService $shareService,
 		private readonly IAppConfig $appConfig,
+		private readonly PermissionsService $permissionsService,
 	) {
 	}
 
@@ -58,7 +59,7 @@ class PublicFormService {
 	 * Shares a form page of an application by link, for submitting only.
 	 *
 	 * @throws NotFoundError when public forms are off, or the page is no form page of the application
-	 * @throws BadRequestError when the form lists a column a visitor may not fill
+	 * @throws BadRequestError when the form lists a column a visitor may not fill or cannot fill, or leaves out a mandatory column of its table
 	 * @throws PermissionError when link sharing is not allowed
 	 * @throws InternalError
 	 * @throws Exception
@@ -71,7 +72,12 @@ class PublicFormService {
 		if ($page['pageType'] !== Page::TYPE_FORM) {
 			throw new NotFoundError('Page ' . $pageId . ' is not a form page');
 		}
-		$this->publicColumns($this->pageMapper->findById($pageId)->getFormConfig());
+		$formPage = $this->pageMapper->findById($pageId);
+		$form = FormConfig::decode($formPage->getFormConfig());
+		$this->publicColumns($form, true);
+		if ($formPage->getNodeRelId() !== null && $form !== null) {
+			$this->pageService->assertColumnsOfTable($form, $this->pageService->assertTableNodeOfApplication($contextId, $formPage->getNodeRelId()));
+		}
 		return $this->shareService->createFormLinkShare($pageId, $password);
 	}
 
@@ -125,7 +131,7 @@ class PublicFormService {
 		$tableId = $this->pageService->assertTableNodeOfApplication($page->getContextId(), (int)$page->getNodeRelId());
 
 		$formColumns = [];
-		foreach ($this->publicColumns($page->getFormConfig()) as $column) {
+		foreach ($this->publicColumns(FormConfig::decode($page->getFormConfig())) as $column) {
 			$formColumns[$column->getId()] = $column;
 		}
 		$rowData = new RowDataInput();
@@ -160,21 +166,22 @@ class PublicFormService {
 	 */
 	public function publicForm(Share $share): array {
 		$page = $this->formPageOf($share);
-		$formJson = (string)$page->getFormConfig();
+		$form = FormConfig::decode($page->getFormConfig()) ?? throw new NotFoundError('No public form for this link');
 		$columns = array_map(
 			static fn (Column $column): array => array_intersect_key($column->jsonSerialize(), array_flip(self::PUBLIC_COLUMN_KEYS)),
-			$this->publicColumns($formJson),
+			$this->publicColumns($form),
 		);
 		return [
 			'title' => $page->getTitle(),
 			'description' => $page->getDescription(),
-			'form' => FormConfig::fromJson($formJson)->jsonSerialize(),
+			'form' => $form->jsonSerialize(),
 			'columns' => array_values($columns),
 		];
 	}
 
 	/**
-	 * The form page behind a link share that allows submitting.
+	 * The form page behind a link share that allows submitting. A link works only while its
+	 * creator may still manage the application of the page; otherwise it is not found.
 	 *
 	 * @throws NotFoundError
 	 * @throws PermissionError
@@ -193,7 +200,11 @@ class PublicFormService {
 		} catch (DoesNotExistException) {
 			throw new NotFoundError('No public form for this link');
 		}
-		if ($page->getPageType() !== Page::TYPE_FORM || $page->getFormConfig() === null || $page->getNodeRelId() === null) {
+		if ($page->getPageType() !== Page::TYPE_FORM || FormConfig::decode($page->getFormConfig()) === null || $page->getNodeRelId() === null) {
+			throw new NotFoundError('No public form for this link');
+		}
+		$sender = $share->getSender();
+		if ($sender === null || $sender === '' || !$this->permissionsService->canManageContextById($page->getContextId(), $sender)) {
 			throw new NotFoundError('No public form for this link');
 		}
 		return $page;
@@ -203,21 +214,30 @@ class PublicFormService {
 	 * The form's columns in the order the form shows them, refused when one of them
 	 * points at other rows, other places or other people: a visitor has no user to
 	 * check access to a relation's rows, a link's target or the users and groups to pick.
+	 * A column that needs the visitor's own files, contacts or calendars, and a tag column,
+	 * whose tags a visitor cannot see, is refused when the form is shared, and left out of a
+	 * form that was shared before it was added.
 	 *
 	 * @return list<Column>
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function publicColumns(?string $formJson): array {
-		if ($formJson === null) {
+	private function publicColumns(?FormConfig $form, bool $sharing = false): array {
+		if ($form === null) {
 			throw new BadRequestError('The page has no form');
 		}
-		$columnIds = FormConfig::fromJson($formJson)->getColumnIds();
+		$columnIds = $form->getColumnIds();
 		$byId = [];
 		foreach ($this->columnMapper->findAll($columnIds) as $column) {
 			if (in_array($column->getType(), [Column::TYPE_RELATION, Column::TYPE_USERGROUP], true)
 				|| ($column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK)) {
-				throw new BadRequestError('Column ' . $column->getId() . ' cannot be on a public form');
+				throw new BadRequestError('The field "' . $column->getTitle() . '" cannot be on a public form');
+			}
+			if ($column->needsWritersOwnData() || $column->getType() === Column::TYPE_TAG) {
+				if ($sharing) {
+					throw new BadRequestError('The field "' . $column->getTitle() . '" cannot be on a public form');
+				}
+				continue;
 			}
 			$byId[$column->getId()] = $column;
 		}

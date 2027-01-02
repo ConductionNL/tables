@@ -43,6 +43,7 @@ export const WIDGET_TYPE_STAGES = 'stages'
 export const WIDGET_TYPE_DIVIDER = 'divider'
 export const WIDGET_TYPE_LABEL = 'label'
 export const WIDGET_TYPE_BANNER = 'banner'
+export const WIDGET_TYPE_PAGE_FILTER = 'pagefilter'
 // Widgets that show one or more numbers over the rows of their table or view
 export const STAT_WIDGET_TYPES = ['stat', 'delta', 'gauge', 'statsblock']
 export const CHART_WIDGET_TYPES = ['chart', 'stackedbar']
@@ -78,7 +79,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_BANNER]: BannerWidget,
 	...Object.fromEntries(STAT_WIDGET_TYPES.map(type => [type, StatWidget])),
 	...Object.fromEntries(CHART_WIDGET_TYPES.map(type => [type, ChartWidget])),
-	pagefilter: PageFilterWidget,
+	[WIDGET_TYPE_PAGE_FILTER]: PageFilterWidget,
 	[WIDGET_TYPE_LINK]: LinkWidget,
 	[WIDGET_TYPE_LINKS]: LinksWidget,
 	[WIDGET_TYPE_QUICKLINKS]: QuickLinksWidget,

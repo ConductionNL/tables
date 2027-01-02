@@ -16,7 +16,10 @@
 			{{ settings.subheading }}
 		</p>
 		<div v-if="link" class="header-widget__action">
-			<NcButton :href="link.href" variant="primary">
+			<NcButton :href="link.href"
+				:target="link.external ? '_blank' : undefined"
+				:rel="link.external ? 'noopener noreferrer' : undefined"
+				variant="primary">
 				{{ link.label }}
 			</NcButton>
 		</div>
@@ -25,10 +28,8 @@
 
 <script>
 import { NcButton } from '@nextcloud/vue'
-import { generateUrl } from '@nextcloud/router'
-
-// The server accepts only these; checked again here so a stored value can never run script
-const LINK_PATTERN = /^(https?:\/\/\S+|\/(?!\/)\S*)$/i
+import { generateUrl, getRootUrl } from '@nextcloud/router'
+import { serverPath, widgetLink } from '../widgetLink.js'
 
 // A path in Files, as the server stores it
 
@@ -68,14 +69,14 @@ export default {
 				textAlign: TEXT_ALIGN.includes(this.settings.textAlign) ? this.settings.textAlign : 'start',
 			}
 		},
-		// The call to action, when it has both a label and a safe address; a path is inside this Nextcloud
+		// The call to action, when it has both a label and a safe address; a web address opens in a new tab, as on a banner
 		link() {
 			const label = String(this.settings.linkLabel ?? '').trim()
-			const url = String(this.settings.linkUrl ?? '').trim()
-			if (label === '' || !LINK_PATTERN.test(url)) {
+			const target = widgetLink(this.settings.linkUrl)
+			if (label === '' || target === null) {
 				return null
 			}
-			return { label, href: url.startsWith('/') ? generateUrl(url) : url }
+			return { label, external: target.external, href: target.external ? target.url : generateUrl(serverPath(target.url, getRootUrl())) }
 		},
 		backgroundImage() {
 			return String(this.settings.backgroundImage ?? '').trim()

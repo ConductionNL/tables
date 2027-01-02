@@ -48,6 +48,25 @@ class ApplicationSetting extends Entity implements \JsonSerializable {
 	}
 
 	/**
+	 * The schema as JSON objects, so an empty object in it stays one in the output.
+	 */
+	public function getSchemaObject(): \stdClass {
+		return self::decodeObject($this->getSettingsSchema());
+	}
+
+	/**
+	 * The values as JSON objects, so an empty object in them stays one in the output.
+	 */
+	public function getValuesObject(): \stdClass {
+		return self::decodeObject($this->getSettingValues());
+	}
+
+	private static function decodeObject(?string $json): \stdClass {
+		$decoded = $json === null || $json === '' ? null : json_decode($json);
+		return $decoded instanceof \stdClass ? $decoded : new \stdClass();
+	}
+
+	/**
 	 * @return array<string, mixed>
 	 */
 	private static function decode(?string $json): array {
@@ -61,8 +80,8 @@ class ApplicationSetting extends Entity implements \JsonSerializable {
 	public function jsonSerialize(): array {
 		return [
 			'contextId' => $this->getContextId(),
-			'schema' => self::asObject($this->getSchemaArray()),
-			'values' => self::asObject($this->getValuesArray()),
+			'schema' => $this->getSchemaObject(),
+			'values' => $this->getValuesObject(),
 		];
 	}
 

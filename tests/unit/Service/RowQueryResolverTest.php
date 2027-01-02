@@ -619,9 +619,7 @@ class RowQueryResolverTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider arrayFilterThatDoesNotFitProvider
-	 */
+	#[DataProvider('arrayFilterThatDoesNotFitProvider')]
 	public function testAnArrayFilterThatDoesNotFitItsElementsIsABadRequest(array $filter): void {
 		$this->expectException(BadRequestError::class);
 		$this->resolve(['filter' => $filter], [], [], $this->arrayColumns());
@@ -686,9 +684,7 @@ class RowQueryResolverTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider targetOperatorProvider
-	 */
+	#[DataProvider('targetOperatorProvider')]
 	public function testSeveralTargetsAreFilteredByTheRowIdOfATarget(string $operator): void {
 		$criteria = $this->resolve(['filter' => ['parents' => [$operator => '12']]], [], [], [$this->multiRelationColumn()]);
 
@@ -711,9 +707,7 @@ class RowQueryResolverTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider lackedTargetOperatorProvider
-	 */
+	#[DataProvider('lackedTargetOperatorProvider')]
 	public function testSeveralTargetsHaveNoOperatorForALackedTarget(string $operator): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage(sprintf('parents does not support the %s operator.', $operator));
@@ -731,9 +725,7 @@ class RowQueryResolverTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider noRowIdProvider
-	 */
+	#[DataProvider('noRowIdProvider')]
 	public function testATargetOfSeveralIsARowId(string $value): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('parents can only be filtered by a row id.');

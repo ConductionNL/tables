@@ -59,4 +59,23 @@ describe('FeaturesRoadmapPage', () => {
 		cy.mount(FeaturesRoadmapPage, { props: { page: { id: 8, page_type: 'roadmap' } } })
 		cy.get('[data-cy="features-roadmap-empty"]').should('exist')
 	})
+
+	it('gives a manager the page actions and keeps the props of other pages off the page', () => {
+		const onEditDetails = cy.stub().as('editDetails')
+		const onDelete = cy.stub().as('delete')
+		cy.mount(FeaturesRoadmapPage, { props: { page, canEdit: true, context: { id: 4 }, detailRow: null, onEditDetails, onDelete } })
+		cy.get('[data-cy="features-roadmap"]').should('not.have.attr', 'context')
+		cy.get('[data-cy="roadmapPageActions"] button').first().click()
+		cy.get('[data-cy="roadmapPageEditDetails"]').click()
+		cy.get('@editDetails').should('have.been.calledOnceWith', page)
+		cy.get('[data-cy="roadmapPageActions"] button').first().click()
+		cy.get('[data-cy="roadmapPageDelete"]').click()
+		cy.get('@delete').should('have.been.calledOnceWith', page)
+	})
+
+	it('gives a reader no page actions', () => {
+		cy.mount(FeaturesRoadmapPage, { props: { page, canEdit: false } })
+		cy.get('[data-cy="features-list"]').should('exist')
+		cy.get('[data-cy="roadmapPageActions"]').should('not.exist')
+	})
 })

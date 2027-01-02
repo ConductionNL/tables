@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 use OCA\Tables\Service\MapTileService;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\IAppConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class MapTileServiceTest extends TestCase {
@@ -53,9 +54,7 @@ class MapTileServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider refusedTemplates
-	 */
+	#[DataProvider('refusedTemplates')]
 	public function testATemplateThatIsNotHttpsWithPlaceholdersIsIgnored(string $stored): void {
 		$this->assertSame('', $this->service($stored)->tileUrl());
 	}

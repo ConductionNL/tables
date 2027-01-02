@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use OCA\Tables\Constants\AggregateOrder;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
@@ -16,6 +18,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Model\RowListQuery;
 use OCP\IUserManager;
@@ -48,6 +51,7 @@ class AggregateService {
 		private readonly RowQueryResolver $rowQueryResolver,
 		private readonly IUserManager $userManager,
 		private readonly RelationService $relationService,
+		private readonly InstanceTimezone $instanceTimezone,
 	) {
 	}
 
@@ -236,6 +240,8 @@ class AggregateService {
 		/** @var array<string, array{keys: list<?string>, labels: list<?string>, values: list<float>, count: int}> $groups */
 		$groups = [];
 		$offset = 0;
+		// a bucket is the period in the user's timezone, as a timeseries counts it
+		$zones = $bucket === null ? [] : $this->bucketZones($groupIds[0], $columnsById[$groupIds[0]] ?? null, $userId);
 		do {
 			$found = $this->rowService->findPage($this->page($query, $fields, RowListQuery::MAX_LIMIT, $offset), $tableId, $viewId, $userId);
 			if ($found['total'] > self::MAX_ROWS) {
@@ -252,7 +258,7 @@ class AggregateService {
 					$value = self::fieldValue($row, $columnId, $cells);
 					$key = self::stringKey($value);
 					$isBucket = $position === 0 && $bucket !== null && $key !== null;
-					$keys[] = $isBucket ? self::bucket($key, $bucket) : $key;
+					$keys[] = $isBucket ? self::bucket($key, $bucket, ...$zones) : $key;
 					$values[] = $isBucket ? null : $value;
 				}
 				$hash = json_encode($keys);
@@ -275,7 +281,7 @@ class AggregateService {
 			$offset += RowListQuery::MAX_LIMIT;
 		} while ($offset < $found['total']);
 
-		ksort($groups);
+		uasort($groups, static fn (array $a, array $b): int => self::compareKeys($a['keys'], $b['keys']));
 		return [
 			'groups' => array_values(array_map(static fn (array $group): array => [
 				'keys' => $group['keys'],
@@ -284,6 +290,46 @@ class AggregateService {
 			], $groups)),
 			'rows' => $found['total'],
 		];
+	}
+
+	/**
+	 * The timezone a date field is stored in and the one its buckets are counted in: none for a
+	 * date without a time, the instance's for a date and time column, UTC for createdAt and
+	 * updatedAt, each counted in the user's timezone.
+	 *
+	 * @return list<DateTimeZone> empty, or the stored and the user's timezone
+	 * @throws BadRequestError
+	 */
+	private function bucketZones(int $columnId, ?Column $column, string $userId): array {
+		if ($column !== null && $column->getSubtype() === Column::SUBTYPE_DATETIME_DATE) {
+			return [];
+		}
+		$stored = $columnId < 0 ? new DateTimeZone('UTC') : $this->instanceTimezone->get();
+		return [$stored, $this->aggregationService->timezoneFor($userId, null)];
+	}
+
+	/**
+	 * Orders groups by their keys, field by field: numbers by value, text naturally, and a
+	 * group without a value last, as the grouping over one column orders them.
+	 *
+	 * @param list<?string> $a
+	 * @param list<?string> $b
+	 */
+	private static function compareKeys(array $a, array $b): int {
+		foreach ($a as $position => $left) {
+			$right = $b[$position] ?? null;
+			if ($left === $right) {
+				continue;
+			}
+			if ($left === null || $right === null) {
+				return $left === null ? 1 : -1;
+			}
+			$order = is_numeric($left) && is_numeric($right) ? ((float)$left <=> (float)$right) : strnatcasecmp($left, $right);
+			if ($order !== 0) {
+				return $order;
+			}
+		}
+		return 0;
 	}
 
 	/**
@@ -350,19 +396,22 @@ class AggregateService {
 
 	/**
 	 * The bucket a date falls in: 2026-12-18 for a day, 2026-W51 for a week, 2026-12 for a
-	 * month and 2026 for a year. A value that is no date stays as it is.
+	 * month and 2026 for a year. A value that is no date stays as it is. With a stored and a
+	 * local timezone the date is read in the first and bucketed in the second.
 	 */
-	public static function bucket(string $date, string $bucket): string {
-		$time = strtotime($date);
-		if ($time === false) {
+	public static function bucket(string $date, string $bucket, ?DateTimeZone $stored = null, ?DateTimeZone $local = null): string {
+		$utc = new DateTimeZone('UTC');
+		try {
+			$time = new DateTimeImmutable($date, $stored ?? $utc);
+		} catch (\Exception) {
 			return $date;
 		}
-		return match ($bucket) {
-			'day' => gmdate('Y-m-d', $time),
-			'week' => gmdate('o-\\WW', $time),
-			'month' => gmdate('Y-m', $time),
-			default => gmdate('Y', $time),
-		};
+		return $time->setTimezone($local ?? $stored ?? $utc)->format(match ($bucket) {
+			'day' => 'Y-m-d',
+			'week' => 'o-\\WW',
+			'month' => 'Y-m',
+			default => 'Y',
+		});
 	}
 
 	/**

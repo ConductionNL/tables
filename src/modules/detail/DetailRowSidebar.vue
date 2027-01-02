@@ -19,8 +19,7 @@
 			</template>
 			<RowActivity :table-id="target.tableId"
 				:row-id="target.rowId"
-				:columns="target.columns"
-				:row="target.row" />
+				:columns="target.columns" />
 		</NcAppSidebarTab>
 		<NcAppSidebarTab v-if="tab('files').visible && hasFileColumns"
 			id="files"
@@ -59,7 +58,7 @@ import RowActivity from './RowActivity.vue'
 import RowRelations from './RowRelations.vue'
 
 // The tabs a detail page has, in their default order
-export const SIDEBAR_TABS = ['relations', 'activity']
+export const SIDEBAR_TABS = ['files', 'relations', 'activity']
 
 export const OPEN_ROW_ACTIVITY = 'tables:detail-row:open-activity'
 export const CLOSE_ROW_ACTIVITY = 'tables:detail-row:close-activity'
@@ -105,7 +104,8 @@ export default {
 				return [name, { order, visible: setting?.visible ?? true, columnIds: setting?.columnIds ?? [] }]
 			}))
 		},
-		// A relations tab that names columns shows only the groups of those columns
+		// A relations tab that names columns of the row's table shows only the rows those columns
+		// point at; the rows of other tables that point at this row always show
 		shownRelations() {
 			const columnIds = this.tab('relations').columnIds
 			if (columnIds.length === 0) {

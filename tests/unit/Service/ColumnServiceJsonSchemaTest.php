@@ -9,29 +9,20 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
-use OCA\Tables\Helper\UserHelper;
-use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\PermissionsService;
-use OCA\Tables\Service\RowService;
-use OCA\Tables\Service\Support\AuditLogServiceInterface;
-use OCA\Tables\Service\ViewService;
-use OCA\Tables\Validation\ColumnDtoValidator;
-use OCP\BackgroundJob\IJobList;
-use OCP\IDBConnection;
 use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 
 final class ColumnServiceJsonSchemaTest extends TestCase {
+	use BuildsColumnService;
+
 	private ColumnMapper&MockObject $mapper;
 	private PermissionsService&MockObject $permissionsService;
 	private ColumnService $service;
@@ -50,29 +41,12 @@ final class ColumnServiceJsonSchemaTest extends TestCase {
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
-		$this->service = new ColumnService(
-			$this->permissionsService,
-			$this->createMock(LoggerInterface::class),
-			'alice',
-			$this->mapper,
-			$tableMapper,
-			$this->createMock(ViewService::class),
-			$this->createMock(RowService::class),
-			$this->createMock(ActivityManager::class),
-			$this->createMock(NotificationHelper::class),
-			$l10n,
-			$this->createMock(UserHelper::class),
-			$this->createMock(ColumnDtoValidator::class),
-			$this->createMock(AuditLogServiceInterface::class),
-			$this->createMock(IJobList::class),
-			$this->createMock(PageMapper::class),
-			$this->createMock(IDBConnection::class),
-			$this->createMock(\OCA\Tables\Service\FormatService::class),
-			$this->createMock(\OCA\Tables\Service\FormatValueValidator::class),
-			$this->createMock(\OCA\Tables\Db\RowCellRelationMapper::class),
-			$this->createMock(\OCA\Tables\Service\FailingValuesCounter::class),
-			$this->createMock(\OCA\Tables\Service\PageListService::class),
-		);
+		$this->service = $this->buildColumnService([
+			'permissionsService' => $this->permissionsService,
+			'mapper' => $this->mapper,
+			'tableMapper' => $tableMapper,
+			'l' => $l10n,
+		]);
 	}
 
 	public function testAnUnusableSchemaFragmentIsRefusedBeforeInsert(): void {

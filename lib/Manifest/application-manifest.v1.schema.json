@@ -71,7 +71,7 @@
 					"icon": { "type": ["string", "null"] },
 					"description": { "type": ["string", "null"] },
 					"target": { "$ref": "#/$defs/menuTarget" },
-					"groups": { "description": "The groups that see it; left out for everyone. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
+					"groups": { "description": "The groups that see it; left out for everyone, empty for managers of the application only. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
 				}
 			}
 		},
@@ -207,7 +207,7 @@
 				"icon": { "type": ["string", "null"] },
 				"description": { "type": ["string", "null"] },
 				"source": {
-					"description": "The table (or view) a detail or form page shows one row of; only on detail and form pages.",
+					"description": "The table (or view) a detail or form page shows one row of, or a list page lists the rows of; only on detail, form and list pages.",
 					"oneOf": [
 						{ "type": "null" },
 						{
@@ -266,8 +266,71 @@
 						}
 					]
 				},
+				"listSettings": {
+					"description": "How a list page lists its rows, with its columns by technical name: the columns it shows, its default sort, its quick filters and whether a row opens its detail page; null for the list of its table or view. Only on list pages.",
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "object",
+							"required": ["columns", "sort", "quickFilters", "opensDetail"],
+							"additionalProperties": false,
+							"properties": {
+								"columns": { "type": "array", "items": { "$ref": "#/$defs/technicalName" }, "maxItems": 50, "uniqueItems": true },
+								"sort": {
+									"type": "array",
+									"maxItems": 3,
+									"items": {
+										"type": "object",
+										"required": ["column", "mode"],
+										"additionalProperties": false,
+										"properties": {
+											"column": { "$ref": "#/$defs/technicalName" },
+											"mode": { "enum": ["ASC", "DESC"] }
+										}
+									}
+								},
+								"quickFilters": { "type": "array", "items": { "$ref": "#/$defs/technicalName" }, "maxItems": 10, "uniqueItems": true },
+								"opensDetail": { "type": "boolean" }
+							}
+						}
+					]
+				},
+				"settings": {
+					"description": "The features and roadmap items of a roadmap page. Only on roadmap pages.",
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"features": {
+							"type": "array",
+							"maxItems": 100,
+							"items": {
+								"type": "object",
+								"required": ["title"],
+								"additionalProperties": false,
+								"properties": {
+									"title": { "type": "string", "minLength": 1, "maxLength": 200 },
+									"description": { "type": "string", "maxLength": 2000 }
+								}
+							}
+						},
+						"roadmap": {
+							"type": "array",
+							"maxItems": 100,
+							"items": {
+								"type": "object",
+								"required": ["title"],
+								"additionalProperties": false,
+								"properties": {
+									"title": { "type": "string", "minLength": 1, "maxLength": 200 },
+									"description": { "type": "string", "maxLength": 2000 },
+									"status": { "enum": ["inProgress", "planned", "done"] }
+								}
+							}
+						}
+					}
+				},
 				"widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
-				"groups": { "description": "The groups that see it; left out for everyone. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
+				"groups": { "description": "The groups that see it; left out for everyone, empty for managers of the application only. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
 			}
 		},
 		"widget": {
@@ -313,6 +376,16 @@
 					"properties": {
 						"widget": { "type": ["integer", "null"], "minimum": 0 },
 						"tab": { "type": ["string", "integer", "null"] }
+					}
+				},
+				"groups": { "description": "The groups that see it; left out for everyone, empty for managers of the application only. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true },
+				"style": {
+					"description": "The theme colours of the widget; left out for none.",
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"background": { "enum": ["primary", "success", "warning", "error", "background-dark", null] },
+						"border": { "enum": ["primary", "success", "warning", "error", "background-dark", null] }
 					}
 				}
 			}

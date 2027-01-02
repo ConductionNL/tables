@@ -13,7 +13,9 @@ import {
 	columnsForWidth,
 	gridToWidgets,
 	isBlank,
+	isFormPage,
 	isMissingSetting,
+	isSettingsPage,
 	nextFreeRow,
 	nodeTarget,
 	orderedNodeRelIds,
@@ -58,7 +60,7 @@ describe('grid layout', () => {
 		const grid = pageToGrid(page)
 
 		expect(grid.widgets.map(widget => widget.key)).to.deep.equal(['w11', 'w12', 'w13', 'w14'])
-		expect(grid.widgets[0]).to.deep.equal({ key: 'w11', id: 11, type: 'header', title: '', icon: null, description: '', settings: { heading: 'Hi', textAlign: 'center' }, nodeRelId: null, parentKey: null, parentTab: null, style: null })
+		expect(grid.widgets[0]).to.deep.equal({ key: 'w11', id: 11, type: 'header', title: '', icon: null, description: '', settings: { heading: 'Hi', textAlign: 'center' }, nodeRelId: null, parentKey: null, parentTab: null, groups: null, style: null })
 		expect(grid.widgets[1]).to.deep.include({ title: 'Tasks', icon: 'check', description: 'Open work', settings: {}, nodeRelId: 4 })
 		expect(grid.layout[2]).to.deep.equal({ widgetId: 'w13', gridX: 6, gridY: 2, gridWidth: 6, gridHeight: 5 })
 		expect(widgetTarget(grid.widgets[1], nodes)).to.deep.equal({ type: 'table', id: 40 })
@@ -147,6 +149,15 @@ describe('grid layout', () => {
 		expect(isMissingSetting(setting, { headers: ['Day'], rows: [] })).to.equal(false)
 	})
 
+	it('counts the stage column of a stages widget as missing until a column id is picked', () => {
+		const setting = { type: 'column', required: true }
+
+		for (const value of [null, undefined, '', 0, -1, '7', 2.5]) {
+			expect(isMissingSetting(setting, value), String(value)).to.equal(true)
+		}
+		expect(isMissingSetting(setting, 7)).to.equal(false)
+	})
+
 	it('keeps the table of a data widget when the widget types did not load', () => {
 		const grid = pageToGrid(page)
 
@@ -203,5 +214,10 @@ describe('grid layout', () => {
 
 		expect(updated[0]).to.equal(layout[0])
 		expect(updated[1]).to.deep.equal({ widgetId: 'w2', gridX: 0, gridY: 2, gridWidth: 12, gridHeight: 3 })
+	})
+
+	it('tells a settings page and a form page apart in both spellings of the page type', () => {
+		expect([isSettingsPage({ pageType: 'settings' }), isSettingsPage({ page_type: 'settings' }), isSettingsPage({ pageType: 'form' }), isSettingsPage(null)]).to.deep.equal([true, true, false, false])
+		expect([isFormPage({ pageType: 'form' }), isFormPage({ page_type: 'form' }), isFormPage({ page_type: 'grid' }), isFormPage(undefined)]).to.deep.equal([true, true, false, false])
 	})
 })

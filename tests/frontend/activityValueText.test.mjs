@@ -23,3 +23,19 @@ describe('activityValueText of a file column', () => {
 		assert.ok(!activityValueText({ id: 717 }, file).includes('717'))
 	})
 })
+
+describe('activityValueText of a calendar item or contact column', () => {
+	const contact = { id: 11, type: 'text', subtype: 'contact' }
+	const calendar = { id: 12, type: 'text', subtype: 'calendar' }
+
+	it('shows the name or title of an item the reader may see', () => {
+		assert.equal(activityValueText({ uid: 'c-2', available: true, displayName: 'Jan' }, contact), 'Jan')
+		assert.equal(activityValueText({ uid: 'h-1', available: true, title: 'Hearing' }, calendar), 'Hearing')
+	})
+
+	it('says no access for an item the reader may not see, never its UID', () => {
+		assert.equal(activityValueText({ available: false }, contact), 'No access')
+		assert.equal(activityValueText({ available: false }, calendar), 'No access')
+		assert.equal(activityValueText('c-secret', contact), 'No access')
+	})
+})

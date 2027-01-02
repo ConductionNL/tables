@@ -11,22 +11,12 @@
 			</template>
 		</NcEmptyContent>
 		<NcEmptyContent v-else-if="phase === 'notFound'"
-			:name="t('tables', 'This application could not be found')" />
-		<NcEmptyContent v-else-if="phase === 'missingApps'"
-			:name="t('tables', 'This application needs an app that is not enabled')"
-			:description="missing.join(', ')"
-			data-cy="application-missing-apps">
-			<template v-if="isAdmin" #action>
-				<NcButton :href="appsUrl">
-					{{ t('tables', 'Install or enable in Apps') }}
-				</NcButton>
-			</template>
-		</NcEmptyContent>
-		<NcEmptyContent v-else-if="phase === 'setup'"
-			:name="t('tables', 'This application has to be set up first')">
+			:name="t('tables', 'This application could not be found')"
+			:description="t('tables', 'It does not exist, or you may not open it.')"
+			data-cy="application-not-found">
 			<template #action>
-				<NcButton @click="$emit('setup-done')">
-					{{ t('tables', 'Done') }}
+				<NcButton :href="tablesUrl">
+					{{ t('tables', 'Back to Tables') }}
 				</NcButton>
 			</template>
 		</NcEmptyContent>
@@ -37,8 +27,7 @@
 <script>
 import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
 import { generateUrl } from '@nextcloud/router'
-import { getCurrentUser } from '@nextcloud/auth'
-import { missingApps, shellPhase } from './applicationShell.js'
+import { shellPhase } from './applicationShell.js'
 
 export default {
 	name: 'ApplicationShell',
@@ -58,35 +47,17 @@ export default {
 			type: Object,
 			default: null,
 		},
-		enabledApps: {
-			type: Array,
-			default: () => [],
-		},
-		setupDone: {
-			type: Boolean,
-			default: false,
-		},
 	},
-
-	emits: ['setup-done'],
 
 	computed: {
 		phase() {
 			return shellPhase({
 				loading: this.loading,
 				application: this.application,
-				enabledApps: this.enabledApps,
-				setupDone: this.setupDone,
 			})
 		},
-		missing() {
-			return missingApps(this.application, this.enabledApps)
-		},
-		isAdmin() {
-			return getCurrentUser()?.isAdmin === true
-		},
-		appsUrl() {
-			return generateUrl('/settings/apps')
+		tablesUrl() {
+			return generateUrl('/apps/tables/')
 		},
 	},
 }

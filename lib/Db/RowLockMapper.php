@@ -59,6 +59,32 @@ class RowLockMapper extends QBMapper {
 		return $locks;
 	}
 
+	/**
+	 * Gives the stored lock to the user until the given time, when the user holds it already or
+	 * it has expired. It is one conditional write, so of two users taking over the same expired
+	 * lock only one succeeds.
+	 *
+	 * @return bool whether the lock is now the user's
+	 * @throws \OCP\DB\Exception
+	 */
+	public function takeOver(RowLock $lock, string $userId, \DateTime $expiresAt, \DateTime $now): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->tableName)
+			->set('user_id', $qb->createNamedParameter($userId))
+			->set('expires_at', $qb->createNamedParameter($expiresAt, IQueryBuilder::PARAM_DATETIME_MUTABLE))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($lock->getId(), IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->eq('user_id', $qb->createNamedParameter($userId)),
+				$qb->expr()->lte('expires_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_DATETIME_MUTABLE)),
+			));
+		if ($qb->executeStatement() !== 1) {
+			return false;
+		}
+		$lock->setUserId($userId);
+		$lock->setExpiresAt($expiresAt);
+		return true;
+	}
+
 	public function deleteForRow(int $rowId): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->tableName)

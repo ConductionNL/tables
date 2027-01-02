@@ -43,7 +43,8 @@ export function rowFiles(row, columns, columnIds = []) {
 
 /**
  * The text of a value the audit trail stored, as the row shows it: the label of an option, the
- * name of a file the reader may open ("No access" for any other file, never its id), the title
+ * name of a file the reader may open ("No access" for any other file, never its id), the name
+ * or title of a contact or calendar item the reader may see ("No access" for any other), the title
  * of a link, the display name of a user or group. Empty when the column has no better text than
  * the value itself.
  *
@@ -58,6 +59,14 @@ export function activityValueText(value, column) {
 			return ''
 		}
 		return (typeof value === 'object' ? value?.name : null) ?? t('tables', 'No access')
+	}
+	if (column.type === 'text' && (column.subtype === 'contact' || column.subtype === 'calendar')) {
+		// the trail gives an item as the reader may see it; anything else is not shown
+		if (value === null || value === undefined || value === '') {
+			return ''
+		}
+		const shown = value?.available === true ? (column.subtype === 'contact' ? value.displayName : value.title) : null
+		return shown || (value?.available === true ? t('tables', 'Untitled') : t('tables', 'No access'))
 	}
 	if (column.type === 'selection') {
 		const toId = item => (typeof item === 'string' && /^-?\d+$/.test(item) ? Number(item) : item)

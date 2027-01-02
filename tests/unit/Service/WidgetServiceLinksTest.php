@@ -78,4 +78,18 @@ class WidgetServiceLinksTest extends TestCase {
 
 		$this->assertSame(['kind' => 'page', 'target' => 'overview', 'broken' => true], $toPage->getSettingsArray()['link']);
 	}
+
+	public function testALinkWhoseTargetIsStoredAsAnIntegerIsMarkedBroken(): void {
+		$toTable = self::widget(['label' => 'Open', 'link' => ['kind' => 'table', 'target' => 3]]);
+		$list = self::widget(['heading' => 'Go to', 'items' => [['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => 3]]]]);
+		$mapper = $this->createMock(WidgetMapper::class);
+		$mapper->method('findByPageIds')->willReturn([$toTable, $list]);
+		$mapper->expects($this->exactly(2))->method('update');
+
+		$this->service($mapper)
+			->markLinksBroken([1], 'table', '3');
+
+		$this->assertTrue($toTable->getSettingsArray()['link']['broken'] ?? false);
+		$this->assertTrue($list->getSettingsArray()['items'][0]['link']['broken'] ?? false);
+	}
 }

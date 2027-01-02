@@ -14,6 +14,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Service\ApplicationTemplateService;
 use OCA\Tables\Service\ManifestValidator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ApplicationTemplateServiceTest extends TestCase {
@@ -34,9 +35,7 @@ class ApplicationTemplateServiceTest extends TestCase {
 		$this->assertNotSame('', $templates[0]['description']);
 	}
 
-	/**
-	 * @dataProvider shippedSlugs
-	 */
+	#[DataProvider('shippedSlugs')]
 	public function testEveryShippedTemplateIsAValidManifest(string $slug): void {
 		$schema = json_decode((string)file_get_contents(dirname(__DIR__, 3) . '/lib/Manifest/application-manifest.v1.schema.json'), true);
 
@@ -79,9 +78,7 @@ class ApplicationTemplateServiceTest extends TestCase {
 		);
 	}
 
-	/**
-	 * @dataProvider shippedSlugs
-	 */
+	#[DataProvider('shippedSlugs')]
 	public function testEveryShippedRowHasAUuidV7(string $slug): void {
 		$this->addToAssertionCount(1);
 		foreach ((new ApplicationTemplateService())->manifest($slug)['rows'] ?? [] as $rows) {
@@ -159,9 +156,7 @@ class ApplicationTemplateServiceTest extends TestCase {
 		$this->assertArrayNotHasKey('rows', (new ApplicationTemplateService($this->temporary))->manifest('empty'));
 	}
 
-	/**
-	 * @dataProvider shippedSlugs
-	 */
+	#[DataProvider('shippedSlugs')]
 	public function testEveryShippedTemplateHasRowsInEveryTableAndAHomePageWithContent(string $slug): void {
 		$manifest = (new ApplicationTemplateService())->manifest($slug);
 
@@ -251,9 +246,7 @@ class ApplicationTemplateServiceTest extends TestCase {
 		$this->assertContains('report_a_case', array_filter(array_map(static fn (array $item): ?string => $item['target']['page'] ?? null, $manifest['menu'])));
 	}
 
-	/**
-	 * @dataProvider unknownSlugs
-	 */
+	#[DataProvider('unknownSlugs')]
 	public function testAnUnknownOrUnsafeSlugIsNotFound(string $slug): void {
 		$this->expectException(NotFoundError::class);
 		(new ApplicationTemplateService())->manifest($slug);

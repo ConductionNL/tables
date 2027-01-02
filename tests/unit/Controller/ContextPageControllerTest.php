@@ -14,6 +14,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageListService;
@@ -39,6 +40,7 @@ class ContextPageControllerTest extends TestCase {
 
 	private WidgetFileTypes&MockObject $widgetFileTypes;
 	private PageListService&MockObject $pageListService;
+	private PageFilterService&MockObject $pageFilterService;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -57,7 +59,7 @@ class ContextPageControllerTest extends TestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->permissionsService,
 			$this->pageSidebarService,
-			$this->createMock(PageFilterService::class),
+			$this->pageFilterService = $this->createMock(PageFilterService::class),
 			$this->createMock(\OCA\Tables\Service\WidgetSourceService::class),
 			$this->widgetFileTypes = $this->createMock(WidgetFileTypes::class),
 			$this->pageListService,
@@ -65,42 +67,52 @@ class ContextPageControllerTest extends TestCase {
 	}
 
 	/**
-	 * @return array<string, array{0: bool, 1: list<string>}>
+	 * @return array<string, array{0: bool, 1: string, 2: list<string>}>
 	 */
 	public static function viewers(): array {
+		$reader = ['Tasks', 'Report', 'Overview', 'Site', 'Note'];
+		$manager = ['Tasks', 'Hidden', 'Report', 'Odd', 'Overview', 'Gone', 'Site', 'Note'];
 		return [
-			'a reader sees links to what they can read only' => [false, ['Tasks', 'Overview', 'Site', 'Note']],
-			'a manager sees every link, broken ones too, so a save keeps them' => [true, ['Tasks', 'Hidden', 'Overview', 'Gone', 'Site', 'Note']],
+			'a reader sees links to what they can read only' => [false, 'show', $reader],
+			'a reader sees links to what they can read only, by slug' => [false, 'showBySlug', $reader],
+			'a manager sees every link, broken ones too, so a save keeps them' => [true, 'show', $manager],
+			'a manager sees every link by slug' => [true, 'showBySlug', $manager],
 		];
 	}
 
 	/**
-	 * @dataProvider viewers
+	 * @param 'show'|'showBySlug' $route
 	 * @param list<string> $expected
 	 */
-	public function testALinkToATableOrViewTheViewerCannotReadIsLeftOutForAReader(bool $manager, array $expected): void {
+	#[DataProvider('viewers')]
+	public function testALinkToATableOrViewTheViewerCannotReadIsLeftOutForAReader(bool $manager, string $route, array $expected): void {
 		$link = static fn (string $label, string $kind, string $target): array => ['type' => 'link', 'settings' => ['label' => $label, 'link' => ['kind' => $kind, 'target' => $target]]];
 		$page = ['id' => 2, 'contextId' => 7, 'pageType' => 'grid', 'slug' => 'overview', 'title' => 'Overview', 'icon' => null, 'description' => null, 'widgets' => [
 			$link('Tasks', 'table', '5'),
 			$link('Hidden', 'view', '9'),
+			$link('Report', 'view', '8'),
+			$link('Odd', 'table', '5a'),
 			$link('Overview', 'page', 'overview'),
 			['type' => 'link', 'settings' => ['label' => 'Gone', 'link' => ['kind' => 'page', 'target' => 'deleted', 'broken' => true]]],
 			$link('Site', 'url', 'https://example.com'),
 			['type' => 'text', 'settings' => ['label' => 'Note', 'text' => 'Hi']],
 		]];
-		$this->pageService->method('find')->willReturn($page);
+		$this->pageService->method('find')->with(7, 2, 'alice')->willReturn($page);
+		$this->pageService->method('findBySlug')->with(7, 'overview', 'alice')->willReturn($page);
 		$this->permissionsService->method('canManageContextById')->with(7, 'alice')->willReturn($manager);
-		$this->permissionsService->method('canReadRowsByElementId')->willReturnCallback(static fn (int $id, string $kind, ?string $userId): bool => $kind === 'table' && $id === 5 && $userId === 'alice');
+		$this->permissionsService->method('canReadRowsByElementId')->willReturnCallback(static fn (int $id, string $kind, ?string $userId): bool => $userId === 'alice'
+			&& (($kind === 'table' && $id === 5) || ($kind === 'view' && $id === 8)));
 
-		$widgets = $this->controller->show(7, 2)->getData()['widgets'];
+		$response = $route === 'show' ? $this->controller->show(7, 2) : $this->controller->showBySlug(7, 'overview');
+		$widgets = $response->getData()['widgets'];
 
 		$this->assertSame($expected, array_map(static fn (array $widget): string => $widget['settings']['label'], $widgets));
 	}
 
 	/**
-	 * @dataProvider listViewers
 	 * @param list<string> $expected
 	 */
+	#[DataProvider('listViewers')]
 	public function testALinksWidgetLosesTheItemsAReaderCannotOpen(bool $manager, array $expected): void {
 		$item = static fn (string $label, string $kind, string $target): array => ['label' => $label, 'link' => ['kind' => $kind, 'target' => $target]];
 		$page = ['id' => 2, 'contextId' => 7, 'pageType' => 'grid', 'slug' => 'overview', 'title' => 'Overview', 'icon' => null, 'description' => null, 'widgets' => [
@@ -143,6 +155,11 @@ class ContextPageControllerTest extends TestCase {
 			'create list page' => ['createListPage', [7, 'Cases', 31, null, null, null], static fn (ContextPageController $controller) => $controller->createListPage(7, 'Cases', 31)],
 			'update' => ['update', [7, 2, null, 'overview', '', null, $widgets, 4], static fn (ContextPageController $controller) => $controller->update(7, 2, null, 'overview', '', null, $widgets, 4)],
 			'destroy' => ['delete', [7, 2], static fn (ContextPageController $controller) => $controller->destroy(7, 2)],
+			'groups' => ['setGroups', [7, 2, ['intake'], 'alice'], static fn (ContextPageController $controller) => $controller->groups(7, 2, ['intake'])],
+			'widget groups' => ['setWidgetGroups', [7, 2, 9, ['intake'], 'alice'], static fn (ContextPageController $controller) => $controller->widgetGroups(7, 2, 9, ['intake'])],
+			'create detail page' => ['createDetailPage', [7, 'Case', 31, 'case', null, null], static fn (ContextPageController $controller) => $controller->createDetailPage(7, 'Case', 31, 'case')],
+			'create form page' => ['createFormPage', [7, 'Request', 31, FormConfig::createFromInputArray(['steps' => [['columns' => [5]]]]), null, null, null], static fn (ContextPageController $controller) => $controller->createFormPage(7, 'Request', 31, ['steps' => [['columns' => [5]]]])],
+			'create roadmap page' => ['createRoadmapPage', [7, 'Plans', null, null, null, null], static fn (ContextPageController $controller) => $controller->createRoadmapPage(7, 'Plans')],
 		];
 	}
 
@@ -161,9 +178,12 @@ class ContextPageControllerTest extends TestCase {
 		$cases = [
 			'show' => [new NotFoundError('Page 9 does not belong to application 7'), Http::STATUS_NOT_FOUND],
 		];
-		foreach (['create', 'update', 'destroy'] as $endpoint) {
+		foreach (['create', 'update', 'destroy', 'groups', 'widget groups', 'create detail page', 'create form page', 'create roadmap page'] as $endpoint) {
 			$cases[$endpoint . ', bad request'] = [new BadRequestError('Widget 0 needs a type.'), Http::STATUS_BAD_REQUEST];
 			$cases[$endpoint . ', not found'] = [new NotFoundError('Context does not exist'), Http::STATUS_NOT_FOUND];
+		}
+		foreach (['groups', 'widget groups'] as $endpoint) {
+			$cases[$endpoint . ', not a manager'] = [new PermissionError('Only managers of the application can limit its pages and widgets to groups'), Http::STATUS_FORBIDDEN];
 		}
 		$cases['update, saved by someone else'] = [new ConflictError('The page was changed by another save in the meantime.'), Http::STATUS_CONFLICT];
 		$errors = [];
@@ -182,6 +202,39 @@ class ContextPageControllerTest extends TestCase {
 
 		$this->assertSame($status, $response->getStatus());
 		$this->assertArrayHasKey('message', $response->getData());
+	}
+
+	public function testAFormThatBreaksTheRulesIsABadRequestBeforeTheServiceRuns(): void {
+		$this->pageService->expects($this->never())->method('createFormPage');
+
+		$response = $this->controller->createFormPage(7, 'Request', 31, ['steps' => []]);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertNotSame('', $response->getData()['message']);
+	}
+
+	public function testTheFilterOfAPageIsReadAndKeptForTheUser(): void {
+		$filters = [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']];
+		$this->pageFilterService->expects($this->once())->method('get')->with(7, 2, 'alice')->willReturn($filters);
+		$this->pageFilterService->expects($this->once())->method('set')->with(7, 2, 'alice', $filters)->willReturn($filters);
+
+		$response = $this->controller->showFilter(7, 2);
+		$this->assertSame([Http::STATUS_OK, $filters], [$response->getStatus(), $response->getData()]);
+		$this->assertSame($filters, $this->controller->updateFilter(7, 2, $filters)->getData());
+	}
+
+	public function testAFilterSaveWithoutFiltersIsABadRequest(): void {
+		$this->pageFilterService->expects($this->never())->method('set');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateFilter(7, 2)->getStatus());
+	}
+
+	public function testTheFilterOfAPageTheUserCannotOpenIsNotFound(): void {
+		$this->pageFilterService->method('get')->willThrowException(new NotFoundError('Page 2 does not exist'));
+		$this->pageFilterService->method('set')->willThrowException(new NotFoundError('Page 2 does not exist'));
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->showFilter(7, 2)->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->updateFilter(7, 2, [])->getStatus());
 	}
 
 	public function testABadRequestExplainsWhy(): void {
@@ -211,9 +264,7 @@ class ContextPageControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider listErrors
-	 */
+	#[DataProvider('listErrors')]
 	public function testTheListRouteAnswersAnErrorWithItsStatus(\Exception $error, int $status): void {
 		$this->pageListService->method('setListSettings')->willThrowException($error);
 

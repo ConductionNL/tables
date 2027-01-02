@@ -80,7 +80,7 @@ class PageListService {
 	 * @throws Exception
 	 */
 	public function removeColumn(int $columnId): void {
-		foreach ($this->pageMapper->findListPagesWithSettings() as $page) {
+		foreach ($this->pageMapper->findListPagesWithSettings($columnId) as $page) {
 			$settings = $page->getListSettingsList();
 			if ($settings === null) {
 				continue;

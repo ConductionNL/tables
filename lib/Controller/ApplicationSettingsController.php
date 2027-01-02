@@ -27,7 +27,7 @@ use OCP\IRequest;
 use Psr\Log\LoggerInterface;
 
 /**
- * @psalm-import-type TablesContextSettings from ResponseDefinitions
+ * @psalm-import-type TablesApplicationSettings from ResponseDefinitions
  */
 class ApplicationSettingsController extends AOCSController {
 	public function __construct(
@@ -44,7 +44,7 @@ class ApplicationSettingsController extends AOCSController {
 	 * [api v2] Get the settings of an application with their schema
 	 *
 	 * @param int $contextId ID of the application
-	 * @return DataResponse<Http::STATUS_OK, TablesContextSettings, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesApplicationSettings, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Settings returned, empty when the application declares none
 	 * 403: No permissions
@@ -73,7 +73,7 @@ class ApplicationSettingsController extends AOCSController {
 	 *
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed> $schema The schema of the settings
-	 * @return DataResponse<Http::STATUS_OK, TablesContextSettings, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesApplicationSettings, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Schema stored
 	 * 400: Invalid schema
@@ -105,7 +105,7 @@ class ApplicationSettingsController extends AOCSController {
 	 *
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed> $values Settings to change, by name; null removes one
-	 * @return DataResponse<Http::STATUS_OK, TablesContextSettings, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesApplicationSettings, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Settings stored
 	 * 400: A value that the schema does not declare or allow, or a missing required setting

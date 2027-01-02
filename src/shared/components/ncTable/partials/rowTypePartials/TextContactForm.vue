@@ -24,7 +24,7 @@
 			</template>
 			<template #selected-option="item">
 				<span class="contact-option contact-option--inline">
-					<span class="contact-option__title">{{ item.available === false ? t('tables', 'Unavailable') : (item.displayName || t('tables', 'No name')) }}</span>
+					<span class="contact-option__title">{{ item.available === false ? t('tables', 'No access') : (item.displayName || t('tables', 'No name')) }}</span>
 					<span class="contact-option__meta">{{ meta(item) }}</span>
 				</span>
 			</template>
@@ -43,6 +43,7 @@ import RowFormWrapper from './RowFormWrapper.vue'
 import rowHelper from '../../../../components/ncTable/mixins/rowHelper.js'
 import displayError from '../../../../utils/displayError.js'
 import { contactDetails, fetchContact, searchContacts } from '../../../../utils/contacts.js'
+import { uidOf } from '../../../../utils/uidCell.js'
 
 export default {
 	name: 'TextContactForm',
@@ -59,8 +60,9 @@ export default {
 			type: Object,
 			default: null,
 		},
+		// the UID, or the item as the cell reads it
 		value: {
-			type: String,
+			type: [String, Object],
 			default: null,
 		},
 	},
@@ -90,13 +92,21 @@ export default {
 	watch: {
 		value: {
 			immediate: true,
-			async handler(uid) {
+			async handler(value) {
+				const uid = uidOf(value)
 				if (!uid) {
 					this.current = null
 					return
 				}
+				if (typeof value === 'object') {
+					this.current = value
+					return
+				}
 				if (this.current?.uid !== uid) {
-					this.current = await fetchContact(uid)
+					const item = await fetchContact(uid)
+					if (uidOf(this.value) === uid) {
+						this.current = item
+					}
 				}
 			},
 		},

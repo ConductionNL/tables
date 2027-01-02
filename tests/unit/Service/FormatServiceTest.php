@@ -19,6 +19,7 @@ use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -117,9 +118,9 @@ class FormatServiceTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider invalidDefinitions
 	 * @param array<string, mixed> $rule
 	 */
+	#[DataProvider('invalidDefinitions')]
 	public function testRefusesAnInvalidDefinition(string $technicalName, string $type, array $rule, ?string $example, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -207,8 +208,8 @@ class FormatServiceTest extends TestCase {
 
 	/**
 	 * @param array<string, mixed>|null $rule
-	 * @dataProvider definitionChangesProvider
 	 */
+	#[DataProvider('definitionChangesProvider')]
 	public function testRefusesToChangeTheDefinitionOfAFormatShippedWithTheApp(?string $label, ?array $rule, ?string $example, ?string $version): void {
 		$this->mapper->expects($this->never())->method('update');
 		$this->expectException(BadRequestError::class);

@@ -20,6 +20,7 @@
 
 <script>
 import { NcRichText } from '@nextcloud/vue'
+import { imagesAsLinks } from '../../../shared/utils/markdownText.js'
 
 /**
  * Shows a text the builder writes in Markdown: paragraphs, bold, italic, lists, links and
@@ -46,7 +47,7 @@ export default {
 		},
 		// Images would load from any address the text names, so an image becomes a link to it
 		markdownText() {
-			return this.text.replaceAll('![', '\\![')
+			return imagesAsLinks(this.text)
 		},
 	},
 }

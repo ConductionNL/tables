@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Helper;
 
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\PageListSettings;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class PageListSettingsTest extends TestCase {
@@ -32,9 +33,7 @@ class PageListSettingsTest extends TestCase {
 		);
 	}
 
-	/**
-	 * @dataProvider refusals
-	 */
+	#[DataProvider('refusals')]
 	public function testARequestThatDoesNotFitIsRefused(mixed $settings, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -84,5 +83,18 @@ class PageListSettingsTest extends TestCase {
 			PageListSettings::onlyColumns($settings, [1, 2]),
 		);
 		$this->assertSame($settings, PageListSettings::onlyColumns($settings, [1, 2, 3]));
+	}
+
+	public function testImportedSettingsNameTheirColumnsByTheIdsOfTheTechnicalNames(): void {
+		$manifest = ['columns' => ['budget', 'gone', 'name'], 'sort' => [['column' => 'gone', 'mode' => 'ASC'], ['column' => 'budget', 'mode' => 'DESC']], 'quickFilters' => ['name', 'gone'], 'opensDetail' => false];
+		$map = ['name' => 21, 'budget' => 22];
+
+		$this->assertSame(
+			['columns' => [22, 21], 'sort' => [['columnId' => 22, 'mode' => 'DESC']], 'quickFilters' => [21], 'opensDetail' => false],
+			PageListSettings::forImport($manifest, $map),
+		);
+		$this->assertSame(['gone'], PageListSettings::unknownColumns($manifest, $map));
+		$this->assertNull(PageListSettings::forImport(null, $map));
+		$this->assertNull(PageListSettings::forImport(['opensDetail' => 'yes'], $map));
 	}
 }
