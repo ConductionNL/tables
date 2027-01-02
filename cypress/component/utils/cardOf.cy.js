@@ -30,6 +30,11 @@ describe('cardOf with a file column as the image', () => {
 		expect(cardOf({ id: 9, data: [] }, columns, settings).image).to.equal('')
 	})
 
+	it('shows no image for a file the reader cannot open', () => {
+		expect(cardOf(rowWith({ accessible: false }), columns, settings).image).to.equal('')
+		expect(cardOf(rowWith({ id: 4, accessible: false }), columns, settings).image).to.equal('')
+	})
+
 	it('keeps reading the address of a link column', () => {
 		const row = { id: 9, data: [{ columnId: 1, value: 'Chair' }, { columnId: 3, value: '/index.php/core/preview?fileId=7' }] }
 		expect(cardOf(row, columns, { ...settings, imageField: 'link' }).image).to.equal('/index.php/core/preview?fileId=7')

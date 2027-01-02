@@ -5,6 +5,7 @@
 
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
+import { columnRequestFields } from './columnRequestFields.js'
 
 /**
  * A table still holds rows, so deleting it would delete them too.
@@ -149,11 +150,11 @@ export async function saveSchema(table, columns, loaded, options = {}) {
 	}
 	// Removals go last: a failed removal leaves the other changes saved
 	for (const { column, changes } of updates) {
-		await run('updated', column, () => axios.put(columnUrl(`${column.type}/${column.id}`), changes))
+		await run('updated', column, () => axios.put(columnUrl(`${column.type}/${column.id}`), columnRequestFields(changes)))
 	}
 	for (const column of creations) {
 		const { type, ...fields } = column
-		await run('created', column, () => axios.post(columnUrl(type), { ...fields, baseNodeId: table.id, baseNodeType: 'table' }))
+		await run('created', column, () => axios.post(columnUrl(type), { ...columnRequestFields(fields), baseNodeId: table.id, baseNodeType: 'table' }))
 	}
 	for (const column of removals) {
 		await run('removed', column, () => axios.delete(columnUrl(column.id)))
