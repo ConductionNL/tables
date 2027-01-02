@@ -6,56 +6,21 @@
 import { isWebAddress } from '../grid/linkTarget.js'
 
 /**
- * The phases an application goes through before its pages show, in order.
- */
-export const SHELL_PHASES = Object.freeze(['loading', 'notFound', 'missingApps', 'setup', 'shell'])
-
-/**
  * Pick the phase the application shell shows.
  *
  * @param {object} state what is known about the application
  * @param {boolean} state.loading the application is still being fetched
- * @param {object|null} state.application the application, null when the user cannot read it
- * @param {string[]} state.enabledApps ids of the apps enabled on the instance
- * @param {boolean} state.setupDone the declared setup steps were finished
- * @return {string} one of SHELL_PHASES
+ * @param {object|null} state.application the application, null when it does not exist or the user may not open it
+ * @return {'loading'|'notFound'|'shell'} the phase
  */
-export function shellPhase({ loading, application, enabledApps = [], setupDone = false }) {
+export function shellPhase({ loading, application }) {
 	if (loading) {
 		return 'loading'
 	}
 	if (!application) {
 		return 'notFound'
 	}
-	if (missingApps(application, enabledApps).length > 0) {
-		return 'missingApps'
-	}
-	if (setupSteps(application).length > 0 && !setupDone) {
-		return 'setup'
-	}
 	return 'shell'
-}
-
-/**
- * The apps an application needs that are not enabled.
- *
- * @param {object} application the application, with an optional `requiredApps` list of app ids
- * @param {string[]} enabledApps ids of the apps enabled on the instance
- * @return {string[]} the missing app ids, in the order the application declares them
- */
-export function missingApps(application, enabledApps = []) {
-	const required = Array.isArray(application?.requiredApps) ? application.requiredApps : []
-	return required.filter(appId => !enabledApps.includes(appId))
-}
-
-/**
- * The setup steps an application declares.
- *
- * @param {object} application the application, with an optional `setupSteps` list
- * @return {object[]} the steps, empty when none are declared
- */
-export function setupSteps(application) {
-	return Array.isArray(application?.setupSteps) ? application.setupSteps : []
 }
 
 /**
