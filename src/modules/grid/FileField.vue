@@ -26,13 +26,17 @@
 <script>
 import { NcButton } from '@nextcloud/vue'
 import { getFilePickerBuilder, FilePickerType } from '@nextcloud/dialogs'
+import { translate as t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
+import { loadLatest } from './widgets/latestLoad.js'
+import { findOwnFile } from './widgets/ownFile.js'
 
 /** Side of the thumbnail next to the chosen file, in pixels. */
 const THUMBNAIL_SIZE = 64
 
 /**
- * Picks one file from Files and holds its node id as a string of digits.
+ * Picks one file from Files and holds its node id as a string of digits. A file
+ * chosen before shows its name as the viewer sees it, else its id.
  */
 export default {
 	name: 'FileField',
@@ -57,7 +61,10 @@ export default {
 	data() {
 		return {
 			fileName: '',
+			// the node id the file name belongs to
+			fileNameOf: '',
 			previewFailed: false,
+			request: 0,
 		}
 	},
 	computed: {
@@ -71,15 +78,38 @@ export default {
 			if (!this.modelValue) {
 				return t('tables', 'No file chosen')
 			}
-			return this.fileName || t('tables', 'File {fileId}', { fileId: this.modelValue })
+			return (this.fileNameOf === this.modelValue && this.fileName) || t('tables', 'File {fileId}', { fileId: this.modelValue })
 		},
 	},
 	watch: {
-		modelValue() {
-			this.previewFailed = false
+		modelValue: {
+			immediate: true,
+			handler() {
+				this.previewFailed = false
+				this.lookUpFileName()
+			},
 		},
 	},
 	methods: {
+		t,
+		/**
+		 * Reads the name of the chosen file, unless the picker already gave it
+		 */
+		async lookUpFileName() {
+			const fileId = this.modelValue
+			if (!fileId || this.fileNameOf === fileId) {
+				return
+			}
+			const request = ++this.request
+			await loadLatest(
+				() => request === this.request,
+				() => [findOwnFile(fileId)],
+				({ results }) => {
+					this.fileName = results?.[0]?.name ?? ''
+					this.fileNameOf = fileId
+				},
+			)
+		},
 		async pick() {
 			const picker = getFilePickerBuilder(this.label)
 				.setType(FilePickerType.Custom)
@@ -92,7 +122,9 @@ export default {
 					callback: (nodes) => {
 						const node = nodes[0]
 						if (node?.fileid) {
+							this.request++
 							this.fileName = node.basename
+							this.fileNameOf = String(node.fileid)
 							this.$emit('update:modelValue', String(node.fileid))
 						}
 					},
