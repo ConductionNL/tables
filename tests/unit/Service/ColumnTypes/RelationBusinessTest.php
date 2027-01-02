@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Service\ColumnTypes\RelationBusiness;
 use OCA\Tables\Service\RelationService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -76,9 +77,7 @@ class RelationBusinessTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidTargetsProvider
-	 */
+	#[DataProvider('invalidTargetsProvider')]
 	public function testAnInvalidListOfTargetsIsABadRequest(mixed $value, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);

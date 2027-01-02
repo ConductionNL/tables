@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\ColumnsHelper;
+use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\FilterSet;
@@ -269,6 +270,8 @@ class GridWidgetTypes {
 						['value' => 'neutral', 'label' => $this->l10n->t('Neutral')],
 					]],
 					'linkLabel' => ['type' => 'string', 'title' => $this->l10n->t('Link text'), 'default' => ''],
+					// a page, table or view by slug or id, so an export and import keep the link working
+					'link' => ['type' => 'link', 'title' => $this->l10n->t('Opens'), 'default' => [], 'required' => false],
 					'linkUrl' => ['type' => 'url', 'title' => $this->l10n->t('Link address'), 'default' => '', 'hint' => $this->l10n->t('A web address starting with https://, or a path on this server starting with /')],
 				],
 			],
@@ -535,6 +538,7 @@ class GridWidgetTypes {
 						['value' => 'list', 'label' => $this->l10n->t('List')],
 						['value' => 'buttons', 'label' => $this->l10n->t('Buttons')],
 					]],
+					'group' => ['type' => 'string', 'title' => $this->l10n->t('Only this group'), 'default' => ''],
 				],
 			],
 		];
@@ -1356,7 +1360,9 @@ class GridWidgetTypes {
 		$isPath = str_starts_with($value, '/') && !str_starts_with($value, '//');
 		$scheme = strtolower((string)parse_url($value, PHP_URL_SCHEME));
 		$isWebAddress = in_array($scheme, ['http', 'https'], true) && filter_var($value, FILTER_VALIDATE_URL) !== false;
-		if (strlen($value) > self::URL_MAX_LENGTH || (!$isPath && !$isWebAddress)) {
+		// a browser reads a backslash as a slash and drops tabs and line breaks, so /\host opens another host
+		$hasUnsafeCharacter = preg_match('/[\\\\\s\x00-\x1f\x7f]/', $value) === 1;
+		if (strlen($value) > self::URL_MAX_LENGTH || $hasUnsafeCharacter || (!$isPath && !$isWebAddress)) {
 			throw new BadRequestError('Widget setting ' . $label . ' must be an http or https address or a path starting with /.');
 		}
 		return $value;
@@ -1477,7 +1483,9 @@ class GridWidgetTypes {
 	 * sets. `source` is `{nodeRelId}` as given. With the nodes of the application, a source
 	 * outside them is refused before anything is read from it, and a filter that names its
 	 * columns is read against the columns of the source; without them, whether the source
-	 * belongs to the application is for the caller to check.
+	 * belongs to the application is for the caller to check. `groups`, when given, are read as
+	 * an import keeps them: an empty list limits the widget to no group; whether the groups
+	 * exist is for the caller to check.
 	 *
 	 * @param array<array-key, mixed>|null $applicationNodes the nodes of the application, by node relation id
 	 * @throws BadRequestError
@@ -1544,6 +1552,12 @@ class GridWidgetTypes {
 		} catch (\InvalidArgumentException $e) {
 			throw new BadRequestError('Widget ' . $index . ': ' . $e->getMessage());
 		}
+		$hasGroups = array_key_exists('groups', $widget);
+		try {
+			$groups = $hasGroups ? GroupVisibility::imported($widget['groups']) : null;
+		} catch (BadRequestError $e) {
+			throw new BadRequestError('Widget ' . $index . ': ' . $e->getMessage(), $e->getCode(), $e);
+		}
 
 		return new WidgetInput(
 			$id,
@@ -1561,6 +1575,9 @@ class GridWidgetTypes {
 			$parentTab,
 			$parentId,
 			$style->isEmpty() ? null : $style,
+			$groups,
+			$hasGroups,
+			array_key_exists('style', $widget),
 		);
 	}
 

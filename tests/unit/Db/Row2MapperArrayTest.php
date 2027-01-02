@@ -15,6 +15,7 @@ use OCA\Tables\Db\View;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Array cells keep one row per element in the cell table of their element type, ordered by
@@ -137,9 +138,9 @@ class Row2MapperArrayTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider filterProvider
 	 * @param list<string> $expectedRows
 	 */
+	#[DataProvider('filterProvider')]
 	public function testARowMatchesWhenAnyElementMatches(string $columnName, string $operator, string $value, array $expectedRows): void {
 		$filter = [[['columnId' => $this->columns[$columnName]->getId(), 'operator' => $operator, 'value' => $value, 'literal' => true]]];
 

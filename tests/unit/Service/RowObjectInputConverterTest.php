@@ -89,6 +89,17 @@ class RowObjectInputConverterTest extends TestCase {
 		$this->assertSame([1 => []], $this->convert(['tag' => []], $column)['cells']);
 	}
 
+	public function testACalendarItemOrContactAsItReadsIsWrittenAsItsUid(): void {
+		$contact = $this->column(1, Column::TYPE_TEXT, Column::SUBTYPE_TEXT_CONTACT);
+		$calendar = $this->column(2, Column::TYPE_TEXT, Column::SUBTYPE_TEXT_CALENDAR);
+
+		$this->assertSame(
+			[1 => 'c-1', 2 => 'hearing-1'],
+			$this->convert(['text_contact' => ['uid' => 'c-1', 'available' => true, 'displayName' => 'Jan'], 'text_calendar' => 'hearing-1'], $contact, $calendar)['cells'],
+		);
+		$this->assertSame(['text_contact' => 'Expected a text.'], $this->convert(['text_contact' => ['displayName' => 'Jan']], $contact)['errors']);
+	}
+
 	public function testTagNamesAreReported(): void {
 		$result = $this->convert(['tag' => ['Urgent']], $this->column(1, Column::TYPE_TAG));
 
@@ -598,9 +609,7 @@ class RowObjectInputConverterTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidTargetListProvider
-	 */
+	#[DataProvider('invalidTargetListProvider')]
 	public function testAnInvalidListOfTargetsIsReported(mixed $value, string $error): void {
 		$result = $this->convert(['parents' => $value], $this->multiRelation());
 

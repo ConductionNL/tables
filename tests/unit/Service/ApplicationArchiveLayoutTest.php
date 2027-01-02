@@ -37,6 +37,23 @@ class ApplicationArchiveLayoutTest extends TestCase {
 		$this->assertSame(['pages' => [['slug' => 'home']], 'menu' => [['page' => 'home']]], $entries['pages.json']);
 	}
 
+	public function testTheGroupsOfPagesWidgetsAndMenuItemsTravelThroughTheZip(): void {
+		$manifest = array_replace(self::MANIFEST, [
+			'pages' => [
+				['slug' => 'home'],
+				['slug' => 'staff', 'groups' => ['hr', 'group-of-another-instance'], 'widgets' => [['type' => 'text', 'groups' => ['board']]]],
+				['slug' => 'closed', 'groups' => []],
+			],
+			'menu' => [['page' => 'home'], ['page' => 'staff', 'groups' => ['hr']]],
+		]);
+		$entries = json_decode(json_encode(ApplicationArchiveLayout::split($manifest)), true);
+
+		$joined = ApplicationArchiveLayout::join($entries['application.json'], ['projects' => $entries['tables/projects.json'], 'tasks' => $entries['tables/tasks.json']], $entries['pages.json']);
+
+		$this->assertSame($manifest['pages'], $joined['pages']);
+		$this->assertSame($manifest['menu'], $joined['menu']);
+	}
+
 	public function testJoinGivesTheManifestBack(): void {
 		$entries = ApplicationArchiveLayout::split(self::MANIFEST);
 		$tables = [
@@ -86,5 +103,27 @@ class ApplicationArchiveLayoutTest extends TestCase {
 	public function testFileNameUsesTheOwnExtension(): void {
 		$this->assertSame('project-office.tablesapp', ApplicationArchiveLayout::fileName('Project office!'));
 		$this->assertSame('application.tablesapp', ApplicationArchiveLayout::fileName('***'));
+	}
+
+	public function testTheDownloadIsNamedAfterTheApplication(): void {
+		$this->assertSame(
+			'attachment; filename="Case management 42.tablesapp"; filename*=UTF-8\'\'Case%20management%2042.tablesapp',
+			ApplicationArchiveLayout::contentDisposition('Case management 42'),
+		);
+	}
+
+	public function testTheDownloadNameIsSafeForTheHeader(): void {
+		$header = ApplicationArchiveLayout::contentDisposition("Zaken \"Ärger\"\r\nX-Evil: 1; a\\b/c");
+
+		$this->assertStringNotContainsString("\r", $header);
+		$this->assertStringNotContainsString("\n", $header);
+		$this->assertSame(1, preg_match('/^attachment; filename="([^"]*)"; filename\*=UTF-8\'\'(\S+)$/', $header, $matches));
+		$this->assertSame('Zaken rger X-Evil 1 abc.tablesapp', $matches[1]);
+		$this->assertSame(rawurlencode('Zaken "Ärger" X-Evil: 1; a\\b/c.tablesapp'), $matches[2]);
+	}
+
+	public function testANameWithoutPlainLettersFallsBackToTheFileName(): void {
+		$this->assertSame('attachment; filename="application.tablesapp"; filename*=UTF-8\'\'%D0%94%D0%B5%D0%BB%D0%B0.tablesapp', ApplicationArchiveLayout::contentDisposition('Дела'));
+		$this->assertSame('attachment; filename="application.tablesapp"', ApplicationArchiveLayout::contentDisposition(''));
 	}
 }

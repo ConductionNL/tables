@@ -4,6 +4,7 @@
  */
 
 import { NODE_TYPE_VIEW } from '../constants.ts'
+import { hasFileColumn } from './columnUtils.js'
 
 /**
  * Remembers, per table or view, whether it has a file column, so that each resource's
@@ -19,14 +20,14 @@ export function createFileColumnCheck(loadColumns) {
 	 * @param {object} resource A table or view of the application
 	 * @return {Promise<boolean>}
 	 */
-	function hasFileColumn(resource) {
+	function resourceHasFileColumn(resource) {
 		const id = parseInt(resource.id)
 		const isView = parseInt(resource.nodeType) === NODE_TYPE_VIEW
 		const key = (isView ? 'view-' : 'table-') + id
 		if (!answers.has(key)) {
 			answers.set(key, Promise.resolve()
 				.then(() => loadColumns(isView ? { tableId: null, viewId: id } : { tableId: id, viewId: null }))
-				.then(columns => (columns ?? []).some(column => column.type === 'file'), () => false))
+				.then(hasFileColumn, () => false))
 		}
 		return answers.get(key)
 	}
@@ -37,7 +38,7 @@ export function createFileColumnCheck(loadColumns) {
 		 * @return {Promise<boolean>} Whether any of them has a file column
 		 */
 		async sharesFileColumn(resources) {
-			const answered = await Promise.all((resources ?? []).map(hasFileColumn))
+			const answered = await Promise.all((resources ?? []).map(resourceHasFileColumn))
 			return answered.some(Boolean)
 		},
 	}

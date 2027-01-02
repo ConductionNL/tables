@@ -13,19 +13,30 @@ use OCA\Tables\Db\ApplicationSettingMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class ApplicationSettingsServiceTest extends TestCase {
 	private ApplicationSettingMapper&MockObject $mapper;
 	private PermissionsService&MockObject $permissions;
+	private \OCA\Tables\Db\ApplicationMapper&MockObject $applications;
 	private ApplicationSettingsService $service;
+	private bool $applicationExists = true;
+	/** @var list<int> */
+	private array $locked = [];
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->mapper = $this->createMock(ApplicationSettingMapper::class);
 		$this->permissions = $this->createMock(PermissionsService::class);
-		$this->service = new ApplicationSettingsService($this->mapper, $this->permissions);
+		$this->applications = $this->createMock(\OCA\Tables\Db\ApplicationMapper::class);
+		$this->applications->method('lock')->willReturnCallback(function (int $contextId): bool {
+			$this->locked[] = $contextId;
+			return $this->applicationExists;
+		});
+		$db = $this->createMock(\OCP\IDBConnection::class);
+		$this->service = new ApplicationSettingsService($this->mapper, $this->permissions, $this->applications, $db);
 	}
 
 	private function allow(bool $access, bool $manage): void {
@@ -68,6 +79,24 @@ class ApplicationSettingsServiceTest extends TestCase {
 		$this->assertSame('{"contextId":3,"schema":{},"values":{}}', json_encode($this->service->get(3, 'reader')));
 	}
 
+	public function testAnEmptyObjectInsideTheSchemaStaysAnObjectInJson(): void {
+		$this->allow(true, false);
+		$setting = new ApplicationSetting();
+		$setting->setContextId(3);
+		$setting->setSettingsSchema('{"type":"object","properties":{},"required":[]}');
+		$setting->setSettingValues('{}');
+		$this->mapper->method('findByContextId')->willReturn($setting);
+
+		$this->assertSame('{"contextId":3,"schema":{"type":"object","properties":{},"required":[]},"values":{}}', json_encode($this->service->get(3, 'reader')));
+		$this->assertSame('{"schema":{"type":"object","properties":{},"required":[]},"values":{}}', json_encode($this->service->exportObjects(3)));
+	}
+
+	public function testTheExportOfAnApplicationWithoutSettingsHoldsEmptyObjects(): void {
+		$this->mapper->method('findByContextId')->willReturn(null);
+
+		$this->assertSame('{"schema":{},"values":{}}', json_encode($this->service->exportObjects(3)));
+	}
+
 	public function testASchemaThatNoLongerFitsAStoredValueIsRefused(): void {
 		$this->allow(true, true);
 		$this->mapper->method('findByContextId')->willReturn($this->stored(self::SCHEMA, ['contact' => 'a@b.nl', 'defaultView' => 'view_2']));
@@ -102,7 +131,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setSchema(3, $schema, 'owner');
 
-		$this->assertSame(['contact' => 'a@b.nl'], $result['values']);
+		$this->assertEquals((object)['contact' => 'a@b.nl'], $result['values']);
 	}
 
 	public function testAMemberReadsTheSettings(): void {
@@ -111,8 +140,8 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->get(3, 'reader');
 
-		$this->assertSame(['contact' => 'a@b.nl'], $result['values']);
-		$this->assertSame('object', $result['schema']['type']);
+		$this->assertEquals((object)['contact' => 'a@b.nl'], $result['values']);
+		$this->assertSame('object', $result['schema']->type);
 	}
 
 	public function testSomeoneWhoCannotOpenTheApplicationGetsNotFound(): void {
@@ -154,7 +183,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setValues(3, ['contact' => 'info@example.org', 'defaultView' => 'view_2'], 'manager');
 
-		$this->assertSame('view_2', $result['values']['defaultView']);
+		$this->assertSame('view_2', $result['values']->defaultView);
 	}
 
 	public function testAManagerCreatesTheFirstSchema(): void {
@@ -168,7 +197,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setSchema(3, self::SCHEMA, 'manager');
 
-		$this->assertSame(['contact', 'defaultView', 'maxOpen'], array_keys($result['schema']['properties']));
+		$this->assertSame(['contact', 'defaultView', 'maxOpen'], array_keys(get_object_vars($result['schema']->properties)));
 	}
 
 	public static function invalidValues(): array {
@@ -189,12 +218,10 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setValues(3, ['maxOpen' => 50, 'defaultView' => null], 'manager');
 
-		$this->assertSame(['contact' => 'a@b.nl', 'maxOpen' => 50], $result['values']);
+		$this->assertEquals((object)['contact' => 'a@b.nl', 'maxOpen' => 50], $result['values']);
 	}
 
-	/**
-	 * @dataProvider invalidValues
-	 */
+	#[DataProvider('invalidValues')]
 	public function testValuesThatDoNotMatchTheSchemaAreRefused(array $values): void {
 		$this->allow(true, true);
 		$this->mapper->method('findByContextId')->willReturn($this->stored(self::SCHEMA));
@@ -229,6 +256,36 @@ class ApplicationSettingsServiceTest extends TestCase {
 		$this->assertSame(['schema' => [], 'values' => []], $this->service->export(3));
 	}
 
+	public function testASchemaWithARequiredEntryThatIsNotANameIsABadRequest(): void {
+		$this->allow(true, true);
+		$this->mapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->setSchema(3, ['type' => 'object', 'properties' => ['a' => ['type' => 'string']], 'required' => [['a']]], 'manager');
+	}
+
+	public function testAWriteLocksTheApplicationFirstAndFindsNothingWhenItIsGone(): void {
+		$this->allow(true, true);
+		$this->applicationExists = false;
+		$this->mapper->expects($this->never())->method('findByContextId');
+		$this->mapper->expects($this->never())->method('insert');
+		$this->mapper->expects($this->never())->method('update');
+
+		foreach ([
+			fn () => $this->service->setValues(3, ['contact' => 'a@b.nl'], 'manager'),
+			fn () => $this->service->setSchema(3, self::SCHEMA, 'manager'),
+			fn () => $this->service->import(3, ['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl']], 'manager'),
+		] as $write) {
+			try {
+				$write();
+				$this->fail('A write to a deleted application is refused.');
+			} catch (NotFoundError) {
+				$this->addToAssertionCount(1);
+			}
+		}
+		$this->assertSame([3, 3, 3], $this->locked);
+	}
+
 	public static function invalidImports(): array {
 		return [
 			'not an object' => ['nope'],
@@ -237,12 +294,12 @@ class ApplicationSettingsServiceTest extends TestCase {
 			'required value missing' => [['schema' => self::SCHEMA, 'values' => []]],
 			'value outside the enum' => [['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl', 'defaultView' => 'view_9']]],
 			'values without a schema' => [['values' => ['contact' => 'a@b.nl']]],
+			'a required entry that is not a name' => [['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'string']], 'required' => [['a']]], 'values' => ['a' => 'x']]],
+			'required that is not a list' => [['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'string']], 'required' => 'a'], 'values' => ['a' => 'x']]],
 		];
 	}
 
-	/**
-	 * @dataProvider invalidImports
-	 */
+	#[DataProvider('invalidImports')]
 	public function testAnImportWhoseValuesDoNotMatchItsSchemaIsRefusedBeforeWriting(mixed $settings): void {
 		$this->allow(true, true);
 		$this->mapper->expects($this->never())->method('insert');

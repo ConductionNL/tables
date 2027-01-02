@@ -20,7 +20,7 @@
 
 <script>
 import { NcRichText } from '@nextcloud/vue'
-import { imagesAsLinks } from './markdownText.js'
+import { imagesAsLinks } from '../../../shared/utils/markdownText.js'
 
 /**
  * Shows a text the builder writes in Markdown: paragraphs, bold, italic, lists, links and

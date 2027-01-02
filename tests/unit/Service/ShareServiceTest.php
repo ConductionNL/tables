@@ -144,6 +144,56 @@ class ShareServiceTest extends TestCase {
 		$this->assertFalse($share->getPermissionManage());
 	}
 
+	public function testAnApplicationShareCreatedWithoutFlagsGivesTheFourDataRights(): void {
+		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(fn (Share $share) => $share);
+
+		$share = $this->shareService->create(new ShareCreate(1, 'context', 'user1', 'user', null, null, null, null, null, 0));
+
+		$this->assertTrue($share->getPermissionRead());
+		$this->assertTrue($share->getPermissionCreate());
+		$this->assertTrue($share->getPermissionUpdate());
+		$this->assertTrue($share->getPermissionDelete());
+		$this->assertFalse($share->getPermissionManage());
+	}
+
+	public function testAnApplicationShareCreatedWithOnlyReadGivesReadOnly(): void {
+		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(fn (Share $share) => $share);
+
+		$share = $this->shareService->create(new ShareCreate(1, 'context', 'user1', 'user', true, null, null, null, null, 0));
+
+		$this->assertTrue($share->getPermissionRead());
+		$this->assertFalse($share->getPermissionCreate());
+		$this->assertFalse($share->getPermissionUpdate());
+		$this->assertFalse($share->getPermissionDelete());
+		$this->assertFalse($share->getPermissionManage());
+	}
+
+	public function testAnApplicationShareCreatedWithEveryFlagFalseGivesNothing(): void {
+		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(fn (Share $share) => $share);
+
+		$share = $this->shareService->create(new ShareCreate(1, 'context', 'user1', 'user', false, false, false, false, false, 0));
+
+		$this->assertFalse($share->getPermissionRead());
+		$this->assertFalse($share->getPermissionCreate());
+		$this->assertFalse($share->getPermissionUpdate());
+		$this->assertFalse($share->getPermissionDelete());
+		$this->assertFalse($share->getPermissionManage());
+	}
+
+	public function testATableShareCreatedWithoutFlagsGivesNothing(): void {
+		$this->permissionsService->method('preCheckUserId')->willReturn('admin');
+		$this->tableMapper->method('find')->willReturn(new Table());
+		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(fn (Share $share) => $share);
+
+		$share = $this->shareService->create(new ShareCreate(1, 'table', 'user1', 'user', null, null, null, null, null, 0));
+
+		$this->assertFalse($share->getPermissionRead());
+		$this->assertFalse($share->getPermissionCreate());
+		$this->assertFalse($share->getPermissionUpdate());
+		$this->assertFalse($share->getPermissionDelete());
+		$this->assertFalse($share->getPermissionManage());
+	}
+
 	public function testABuilderWithRestrictedSharingCreatesTheApplicationShareWithTheRequestedRights(): void {
 		$this->shareManager->method('sharingDisabledForUser')->willReturn(true);
 		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(fn (Share $share) => $share);
@@ -573,6 +623,21 @@ class ShareServiceTest extends TestCase {
 		$link->setNodeId(12);
 		$this->mapper->method('find')->with(30)->willReturn($link);
 		$this->mapper->expects($this->once())->method('delete')->with($link);
+
+		$this->shareService->deleteFormLinkShare(12, 30);
+	}
+
+	public function testADeletedFormLinkIsWrittenToTheAuditLog(): void {
+		$link = new Share();
+		$link->setId(30);
+		$link->setNodeType('page');
+		$link->setNodeId(12);
+		$this->mapper->method('find')->with(30)->willReturn($link);
+		$this->auditLogService->expects($this->once())->method('log')->with(
+			Operation::ShareDeleted,
+			$this->anything(),
+			$this->callback(static fn (array $context): bool => $context['shareId'] === 30 && $context['nodeType'] === 'page' && $context['nodeId'] === 12),
+		);
 
 		$this->shareService->deleteFormLinkShare(12, 30);
 	}

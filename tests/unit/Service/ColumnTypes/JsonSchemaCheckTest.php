@@ -8,6 +8,7 @@
 namespace OCA\Tables\Service\ColumnTypes;
 
 use OCA\Tables\Db\Column;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class JsonSchemaCheckTest extends TestCase {
@@ -87,9 +88,7 @@ class JsonSchemaCheckTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider nestedUnusableSchemas
-	 */
+	#[DataProvider('nestedUnusableSchemas')]
 	public function testANestedUnusableSchemaIsRefused(array $schema): void {
 		self::assertNotNull($this->check->fragmentProblem($schema));
 	}

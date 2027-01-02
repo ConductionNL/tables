@@ -142,7 +142,8 @@ export type paths = {
         readonly get: operations["api1-get-share"];
         /**
          * Update a share permission
-         * @description This endpoint allows CORS requests
+         * @description On a context share the four data permissions can be changed, and giving manage is refused with 403.
+         *     This endpoint allows CORS requests
          */
         readonly put: operations["api1-update-share-permissions"];
         readonly post?: never;
@@ -211,7 +212,8 @@ export type paths = {
         readonly put?: never;
         /**
          * Create a new share
-         * @description This endpoint allows CORS requests
+         * @description A flag that is left out or sent as null counts as not sent. A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete. The manage flag is refused with 403 on a context share.
+         *     This endpoint allows CORS requests
          */
         readonly post: operations["api1-create-share"];
         readonly delete?: never;
@@ -1312,7 +1314,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Preview importing a manifest into an application
-         * @description A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target, the links that would, and the deleted tables other applications hold; the start page is never deleted. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.
+         * @description A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target and the links that would. A table something outside the application uses is kept and listed under `kept` with the reason: another application holds it, it is shared on its own, or a relation column of another table points at it. The start page is never deleted. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.
          */
         readonly post: operations["manifest-preview"];
         readonly delete?: never;
@@ -1332,7 +1334,7 @@ export type paths = {
         readonly put?: never;
         /**
          * [api v2] Import a manifest into an application
-         * @description Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them. A manifest the preview refuses an item of is not applied.
+         * @description Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them, except a table something outside the application uses: it is kept and listed under `kept` with the reason, and the import goes on with the rest. A manifest the preview refuses an item of is not applied.
          */
         readonly post: operations["manifest-import"];
         readonly delete?: never;
@@ -1370,6 +1372,27 @@ export type paths = {
         };
         /** [api v2] List the application templates the user may use */
         readonly get: operations["app_template-index"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/templates/all": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * [api v2] List every application template of the instance
+         * @description Admins only, so they can choose which templates are instance-wide.
+         *     This endpoint requires admin access
+         */
+        readonly get: operations["app_template-admin-index"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -2831,6 +2854,24 @@ export type components = {
             /** Format: int64 */
             readonly createdAt: number;
             readonly instanceWide: boolean;
+            readonly hasRows: boolean;
+        };
+        readonly ApplicationPreferences: {
+            /** Format: int64 */
+            readonly contextId: number;
+            readonly preferences: {
+                readonly [key: string]: Record<string, never>;
+            };
+        };
+        readonly ApplicationSettings: {
+            /** Format: int64 */
+            readonly contextId: number;
+            readonly schema: {
+                readonly [key: string]: Record<string, never>;
+            };
+            readonly values: {
+                readonly [key: string]: Record<string, never>;
+            };
         };
         readonly CalendarItem: {
             readonly uid: string;
@@ -2946,6 +2987,7 @@ export type components = {
             readonly owner: string;
             /** Format: int64 */
             readonly ownerType: number;
+            readonly canManage?: boolean;
         };
         readonly ContextNavigation: {
             /** Format: int64 */
@@ -2955,23 +2997,6 @@ export type components = {
             /** Format: int64 */
             readonly displayMode: number;
             readonly userId: string;
-        };
-        readonly ContextPreferences: {
-            /** Format: int64 */
-            readonly contextId: number;
-            readonly preferences: {
-                readonly [key: string]: Record<string, never>;
-            };
-        };
-        readonly ContextSettings: {
-            /** Format: int64 */
-            readonly contextId: number;
-            readonly schema: {
-                readonly [key: string]: Record<string, never>;
-            };
-            readonly values: {
-                readonly [key: string]: Record<string, never>;
-            };
         };
         readonly FormConfig: {
             readonly steps: readonly components["schemas"]["FormStep"][];
@@ -3195,6 +3220,11 @@ export type components = {
                     readonly value: Record<string, never>;
                 };
             };
+        };
+        readonly PublicRowLock: {
+            /** Format: int64 */
+            readonly rowId: number;
+            readonly expiresAt: string;
         };
         readonly Row: {
             /** Format: int64 */
@@ -3581,6 +3611,7 @@ export type components = {
                 readonly background?: string | null;
                 readonly border?: string | null;
             } | null;
+            readonly groups?: readonly string[] | null;
         };
         readonly WidgetLink: {
             /** @enum {string} */
@@ -4846,6 +4877,17 @@ export interface operations {
                     readonly "application/json": components["schemas"]["Share"];
                 };
             };
+            /** @description The receiver does not exist */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                    };
+                };
+            };
             /** @description Current user is not logged in */
             readonly 401: {
                 headers: {
@@ -4920,29 +4962,29 @@ export interface operations {
                     readonly receiverType: "user" | "group" | "circle" | "remote";
                     /**
                      * @description Permission if receiver can read data
-                     * @default false
+                     * @default null
                      */
-                    readonly permissionRead?: boolean;
+                    readonly permissionRead?: boolean | null;
                     /**
                      * @description Permission if receiver can create data
-                     * @default false
+                     * @default null
                      */
-                    readonly permissionCreate?: boolean;
+                    readonly permissionCreate?: boolean | null;
                     /**
                      * @description Permission if receiver can update data
-                     * @default false
+                     * @default null
                      */
-                    readonly permissionUpdate?: boolean;
+                    readonly permissionUpdate?: boolean | null;
                     /**
                      * @description Permission if receiver can delete data
-                     * @default false
+                     * @default null
                      */
-                    readonly permissionDelete?: boolean;
+                    readonly permissionDelete?: boolean | null;
                     /**
-                     * @description Permission if receiver can manage node
-                     * @default false
+                     * @description Permission if receiver can manage node, refused for a context share
+                     * @default null
                      */
-                    readonly permissionManage?: boolean;
+                    readonly permissionManage?: boolean | null;
                     /**
                      * Format: int64
                      * @description context shares only, whether it should appear in nav bar. 0: no, 1: recipients, 2: all (default). Cf. Application::NAV_ENTRY_MODE_*.
@@ -4960,6 +5002,17 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["Share"];
+                };
+            };
+            /** @description The receiver does not exist */
+            readonly 400: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly message: string;
+                    };
                 };
             };
             /** @description Current user is not logged in */
@@ -12394,7 +12447,7 @@ export interface operations {
                     readonly "application/vnd.nextcloud.tables.app+zip": string;
                 };
             };
-            /** @description The application could not be exported */
+            /** @description The application could not be exported, for example because its ZIP would exceed a size limit of the import */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -12490,7 +12543,7 @@ export interface operations {
             readonly content: {
                 readonly "application/json": {
                     /**
-                     * @description whether the import deletes what the manifest lacks
+                     * @description whether the import deletes what the manifest lacks, keeping a table something outside the application uses, as the manifest import does
                      * @default false
                      */
                     readonly delete?: boolean;
@@ -13322,6 +13375,84 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    readonly "app_template-admin-index": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Templates returned, newest first */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: readonly components["schemas"]["AppTemplate"][];
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description The user is not an admin */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    } | {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: unknown;
@@ -14216,7 +14347,7 @@ export interface operations {
                      */
                     readonly menu?: readonly components["schemas"]["MenuSchemeItem"][] | null;
                     /**
-                     * @description Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
+                     * @description Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a page with `groups` is limited to them, a group this instance lacks keeping it hidden, and one without keeps the groups it has; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
                      * @default null
                      */
                     readonly pages?: readonly {
@@ -14375,7 +14506,7 @@ export interface operations {
                      */
                     readonly menu?: readonly components["schemas"]["MenuSchemeItem"][] | null;
                     /**
-                     * @description Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
+                     * @description Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a page with `groups` is limited to them, a group this instance lacks keeping it hidden, and one without keeps the groups it has; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
                      * @default null
                      */
                     readonly pages?: readonly {
@@ -15083,7 +15214,7 @@ export interface operations {
                      */
                     readonly description?: string | null;
                     /**
-                     * @description All widgets of the page
+                     * @description All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups
                      * @default null
                      */
                     readonly widgets?: readonly components["schemas"]["WidgetInput"][] | null;
@@ -15129,7 +15260,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
+            /** @description Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -15573,7 +15704,7 @@ export interface operations {
                      */
                     readonly description?: string | null;
                     /**
-                     * @description All widgets of the page
+                     * @description All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups
                      * @default null
                      */
                     readonly widgets?: readonly components["schemas"]["WidgetInput"][] | null;
@@ -15619,7 +15750,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
+            /** @description Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -16140,7 +16271,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["ContextPreferences"];
+                            readonly data: components["schemas"]["ApplicationPreferences"];
                         };
                     };
                 };
@@ -16229,7 +16360,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["ContextPreferences"];
+                            readonly data: components["schemas"]["ApplicationPreferences"];
                         };
                     };
                 };
@@ -16322,7 +16453,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["ContextSettings"];
+                            readonly data: components["schemas"]["ApplicationSettings"];
                         };
                     };
                 };
@@ -16423,7 +16554,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["ContextSettings"];
+                            readonly data: components["schemas"]["ApplicationSettings"];
                         };
                     };
                 };
@@ -16540,7 +16671,7 @@ export interface operations {
                     readonly "application/json": {
                         readonly ocs: {
                             readonly meta: components["schemas"]["OCSMeta"];
-                            readonly data: components["schemas"]["ContextSettings"];
+                            readonly data: components["schemas"]["ApplicationSettings"];
                         };
                     };
                 };
@@ -20859,7 +20990,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The row is locked by a user */
+            /** @description The row is being edited by someone else */
             readonly 423: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -20870,7 +21001,7 @@ export interface operations {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: {
                                 readonly message: string;
-                                readonly lock: components["schemas"]["RowLock"];
+                                readonly lock: components["schemas"]["PublicRowLock"];
                             };
                         };
                     };
@@ -20957,7 +21088,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The row is locked by a user */
+            /** @description The row is being edited by someone else */
             readonly 423: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -20968,7 +21099,7 @@ export interface operations {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: {
                                 readonly message: string;
-                                readonly lock: components["schemas"]["RowLock"];
+                                readonly lock: components["schemas"]["PublicRowLock"];
                             };
                         };
                     };

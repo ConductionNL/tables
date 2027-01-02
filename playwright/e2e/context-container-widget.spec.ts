@@ -49,7 +49,9 @@ test.describe('Container widget', () => {
 		await expect(container.getByText('Inside the group')).toBeVisible({ timeout: 30000 })
 
 		await page.locator('[data-cy="gridPageEdit"]').click()
-		await container.locator('[data-cy="containerWidgetAdd"]').click()
+		await expect(container.locator('[data-cy="containerWidgetAdd"]')).toHaveCount(0)
+		await page.getByRole('button', { name: 'Actions for Group' }).click()
+		await page.getByRole('menuitem', { name: 'Add widget to this container' }).click()
 		await page.locator('[data-cy="addWidgetType"] input').click()
 		await expect(page.getByRole('option', { name: 'Text', exact: true })).toBeVisible()
 		await expect(page.getByRole('option', { name: 'Tabs', exact: true })).toHaveCount(0)
@@ -158,7 +160,7 @@ test.describe('Container widget', () => {
 		expect(saved.ok()).toBe(true)
 
 		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
-		const card = (title: string) => page.locator('.grid-stack-item-content', { has: page.getByRole('heading', { name: title }) })
+		const card = (title: string) => page.locator('[data-cy="gridItem"]', { has: page.getByRole('heading', { name: title }) }).locator('[data-cy="gridItemContent"]').first()
 		await expect(card('Framed')).toBeVisible({ timeout: 30000 })
 		const borderOf = (title: string) => card(title).evaluate(element => getComputedStyle(element).borderTopColor)
 		expect(await borderOf('Framed')).not.toBe('rgba(0, 0, 0, 0)')

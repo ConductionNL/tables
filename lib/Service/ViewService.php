@@ -300,6 +300,12 @@ class ViewService extends SuperService {
 					$columnSelectionChanged = true;
 				}
 
+				if (($parameter === ViewUpdatableParameters::FILTER && $value instanceof FilterSet)
+					|| ($parameter === ViewUpdatableParameters::SORT && $value instanceof SortRuleSet)
+				) {
+					$this->assertNoJsonColumns($view, $userId, $value, $parameter === ViewUpdatableParameters::FILTER);
+				}
+
 				if ($parameter === ViewUpdatableParameters::VIEW_SETTINGS) {
 					$cardSourcesRequested = true;
 				}
@@ -373,9 +379,40 @@ class ViewService extends SuperService {
 	 * @return list<int>
 	 */
 	private function findManagedColumnIds(View $view, string $userId): array {
-		$columnService = \OCP\Server::get(ColumnService::class);
+		return array_map(static fn (Column $column) => $column->getId(), $this->findManagedColumns($view, $userId));
+	}
 
-		return array_map(static fn (Column $column) => $column->getId(), $columnService->findAllByManagedView($view, $userId));
+	/**
+	 * @return Column[]
+	 */
+	protected function findManagedColumns(View $view, string $userId): array {
+		return \OCP\Server::get(ColumnService::class)->findAllByManagedView($view, $userId);
+	}
+
+	/**
+	 * Refuses a filter or sort on a json column, as the row listing does.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function assertNoJsonColumns(View $view, string $userId, FilterSet|SortRuleSet $rules, bool $isFilter): void {
+		$usedColumnIds = [];
+		foreach ($rules->jsonSerialize() as $entry) {
+			foreach ($isFilter ? $entry : [$entry] as $rule) {
+				$usedColumnIds[] = (int)$rule['columnId'];
+			}
+		}
+		if ($usedColumnIds === []) {
+			return;
+		}
+		foreach ($this->findManagedColumns($view, $userId) as $column) {
+			if ($column->getType() === Column::TYPE_JSON && in_array($column->getId(), $usedColumnIds, true)) {
+				throw new BadRequestError(sprintf(
+					'%s holds JSON values, which cannot be %s.',
+					$column->getTitle(),
+					$isFilter ? 'filtered on' : 'sorted on',
+				));
+			}
+		}
 	}
 
 	/**

@@ -155,7 +155,14 @@ class ManifestServiceTest extends TestCase {
 			['parent' => null, 'title' => 'Secret', 'displayTitle' => 'Secret', 'icon' => null, 'description' => null, 'target' => ['table' => 'uuid-t-102']],
 		];
 
-		$this->service = new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $this->permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper, $this->settingsService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
+		$this->service = $this->buildService($tableMapper, $viewMapper, $columnMapper, $this->permissions);
+	}
+
+	/**
+	 * The service under test with the mocks of setUp and the given mappers and permissions.
+	 */
+	private function buildService(TableMapper $tableMapper, ViewMapper $viewMapper, ColumnMapper $columnMapper, PermissionsService $permissions): ManifestService {
+		return new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper, $this->settingsService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
 	}
 
 	public function testWithoutRowsTheManifestHasNone(): void {
@@ -244,6 +251,40 @@ class ManifestServiceTest extends TestCase {
 
 		$this->assertSame([['tab' => 'relations', 'visible' => true, 'columns' => ['client']], ['tab' => 'activity', 'visible' => false, 'columns' => []]], $pages['project']['sidebar']);
 		$this->assertArrayNotHasKey('sidebar', $pages['new_project']);
+		$this->assertSame([], (new ManifestValidator())->validate($manifest, $this->service->schema()));
+	}
+
+	public function testAListPageCarriesItsViewAndItsListSettingsByTechnicalName(): void {
+		$pages = $this->context->getPages();
+		$pages[9] = ['id' => 9, 'page_type' => 'list', 'slug' => 'open_list', 'title' => 'Open projects', 'icon' => null, 'description' => null, 'node_rel_id' => 11, 'content' => [],
+			'listSettings' => ['columns' => [1002, 1000], 'sort' => [['columnId' => 1002, 'mode' => 'DESC']], 'quickFilters' => [1000], 'opensDetail' => false]];
+		$pages[10] = ['id' => 10, 'page_type' => 'list', 'slug' => 'all_projects', 'title' => 'All projects', 'icon' => null, 'description' => null, 'node_rel_id' => 10, 'content' => [], 'listSettings' => null];
+		$this->context->setPages($pages);
+		$this->pagesWithWidgets[9] = $pages[9] + ['widgets' => []];
+		$this->pagesWithWidgets[10] = $pages[10] + ['widgets' => []];
+
+		$manifest = json_decode(json_encode($this->service->export(1, self::OWNER), JSON_THROW_ON_ERROR), true);
+		$exported = array_column($manifest['pages'], null, 'slug');
+
+		$this->assertSame(['table' => 'projects', 'view' => 'open_projects'], $exported['open_list']['source']);
+		$this->assertSame(['columns' => ['budget', 'name'], 'sort' => [['column' => 'budget', 'mode' => 'DESC']], 'quickFilters' => ['name'], 'opensDetail' => false], $exported['open_list']['listSettings']);
+		$this->assertSame(['table' => 'projects'], $exported['all_projects']['source']);
+		$this->assertNull($exported['all_projects']['listSettings']);
+		$this->assertSame([], (new ManifestValidator())->validate($manifest, $this->service->schema()));
+	}
+
+	public function testARoadmapPageCarriesItsFeaturesAndRoadmap(): void {
+		$settings = ['features' => [['title' => 'Search', 'description' => 'Find a row']], 'roadmap' => [['title' => 'Export', 'description' => '', 'status' => 'planned']]];
+		$pages = $this->context->getPages();
+		$pages[9] = ['id' => 9, 'page_type' => 'roadmap', 'slug' => 'plans', 'title' => 'Plans', 'icon' => null, 'description' => null, 'content' => [], 'settings' => $settings];
+		$this->context->setPages($pages);
+		$this->pagesWithWidgets[9] = $pages[9] + ['widgets' => []];
+
+		$manifest = json_decode(json_encode($this->service->export(1, self::OWNER), JSON_THROW_ON_ERROR), true);
+		$exported = array_column($manifest['pages'], null, 'slug');
+
+		$this->assertSame($settings, $exported['plans']['settings']);
+		$this->assertArrayNotHasKey('settings', $exported['home']);
 		$this->assertSame([], (new ManifestValidator())->validate($manifest, $this->service->schema()));
 	}
 
@@ -376,7 +417,7 @@ class ManifestServiceTest extends TestCase {
 	public function testAUserWhoMayNotManageCannotExport(): void {
 		$permissions = $this->createMock(PermissionsService::class);
 		$permissions->method('canManageContext')->willReturn(false);
-		$service = new ManifestService($this->contextMapper, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper, $this->settingsService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
+		$service = $this->buildService($this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions);
 
 		$this->expectException(PermissionError::class);
 		$service->export(1, 'reader');
@@ -529,6 +570,22 @@ class ManifestServiceTest extends TestCase {
 		$this->assertCount(1, $limited);
 		$this->assertSame(['staff'], $limited[0]['groups']);
 		$this->assertSame(['page' => $manifest['pages'][1]['slug']], $limited[0]['target']);
+	}
+
+	public function testTheGroupsAndTheStyleOfAWidgetAreExportedAndValidate(): void {
+		$this->pagesWithWidgets[5]['widgets'][0]['groups'] = ['staff'];
+		$this->pagesWithWidgets[5]['widgets'][0]['style'] = ['background' => 'warning', 'border' => null];
+		$this->pagesWithWidgets[5]['widgets'][1]['groups'] = [];
+		$this->pagesWithWidgets[5]['widgets'][1]['style'] = null;
+
+		$manifest = $this->service->export(1, self::OWNER);
+
+		[$tabs, $open] = $manifest['pages'][0]['widgets'];
+		$this->assertSame(['staff'], $tabs['groups']);
+		$this->assertSame(['background' => 'warning', 'border' => null], $tabs['style']);
+		$this->assertSame([], $open['groups']);
+		$this->assertArrayNotHasKey('style', $open);
+		$this->assertSame([], (new ManifestValidator())->validate(json_decode(json_encode($manifest, JSON_THROW_ON_ERROR), true), $this->service->schema()));
 	}
 
 	private static function view(int $id, int $tableId, string $title, string $technicalName, string $uuid, array $columns = [], array $sort = [], array $filter = []): View {

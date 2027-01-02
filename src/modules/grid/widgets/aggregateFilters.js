@@ -3,6 +3,20 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { getFilterWithId } from '../../../shared/components/ncTable/mixins/filter.js'
+
+// The operators of the rows listing a widget filter can use
+export const WIDGET_FILTER_OPERATORS = ['is-equal', 'is-not-equal', 'contains', 'begins-with', 'ends-with', 'is-greater-than', 'is-greater-than-or-equal', 'is-lower-than', 'is-lower-than-or-equal', 'is-empty']
+
+/**
+ * The operators a widget filter offers, labelled as the filters of a view are.
+ *
+ * @return {Array<{value: string, label: string}>} the options
+ */
+export function widgetFilterOperatorOptions() {
+	return WIDGET_FILTER_OPERATORS.map(value => ({ value, label: getFilterWithId(value)?.label ?? value }))
+}
+
 /**
  * Turns the filter setting of a widget into the filter parameter of the rows listing. Every
  * filter applies: a field and operator given twice, as a widget's own filter and the page

@@ -164,6 +164,22 @@ final class ContextServiceTest extends TestCase {
 		$container->registerService($class, static fn (): object => $service);
 	}
 
+	public function testAnApplicationSaysWhetherTheUserMayManageIt(): void {
+		$managed = new Application();
+		$managed->setId(7);
+		$read = new Application();
+		$read->setId(8);
+		$this->contextMapper->method('findAll')->willReturn([$managed, $read]);
+		$this->contextMapper->method('findById')->willReturnCallback(fn (int $id): Application => $id === 7 ? $managed : $read);
+		$this->pageMapper->method('findGroupsByContextId')->willReturn([]);
+		$this->permissionsService->method('canManageContext')->willReturnCallback(static fn (Application $context, string $userId): bool => $context->getId() === 7 && $userId === 'bob');
+
+		$listed = $this->service->findAll('bob');
+		$this->assertSame([true, false], array_map(static fn (Application $context): ?bool => $context->jsonSerialize()['canManage'] ?? null, $listed));
+		$this->assertTrue($this->service->findById(7, 'bob')->jsonSerialize()['canManage']);
+		$this->assertFalse($this->service->findById(8, 'bob')->jsonSerialize()['canManage']);
+	}
+
 	public function testTransferLogsPreviousAndNewOwner(): void {
 		$context = new Application();
 		$context->setId(7);
@@ -1237,9 +1253,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidSchemeNodePermissions
-	 */
+	#[DataProvider('invalidSchemeNodePermissions')]
 	public function testASchemeImportWithInvalidNodePermissionsIsRefusedBeforeAnyWrite(mixed $permissions): void {
 		$this->tableMapper->expects($this->never())->method('findByUuid');
 		$this->viewMapper->expects($this->never())->method('findByUuid');
@@ -1266,9 +1280,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider importedNodePermissions
-	 */
+	#[DataProvider('importedNodePermissions')]
 	public function testAnImportedNodeWithoutPermissionsGetsRead(array $permissions, int $expected, bool $logged): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 8;
@@ -1358,9 +1370,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider importedMenus
-	 */
+	#[DataProvider('importedMenus')]
 	public function testAnImportedApplicationGetsOnlyTheStartPageItemWhenItsMenuKeepsNoItemOrNoneForTheStartPage(array $kept, int $seeded, int $cleared): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 9;
@@ -1727,6 +1737,7 @@ final class ContextServiceTest extends TestCase {
 		$synced = [];
 		$widgetsOf = static fn (array $widgets): array => array_map(static fn (WidgetInput $widget): array => [$widget->type, $widget->title, $widget->nodeRelId], $widgets);
 		$styles = [];
+		$this->widgetService->method('keepUnchangedWidgets')->willReturnArgument(1);
 		$this->widgetService->method('syncPage')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, &$styles, $widgetsOf): array {
 			$synced[$pageId] = $widgetsOf($widgets);
 			$styles[$pageId] = array_map(static fn (WidgetInput $widget): ?array => $widget->style?->jsonSerialize(), $widgets);
@@ -1852,9 +1863,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider tablesThatCannotBeModified
-	 */
+	#[DataProvider('tablesThatCannotBeModified')]
 	public function testImportingASchemeRefusesToModifyATableThatIsNotHereOrCannotBeManagedBeforeWriting(mixed $uuid, ?int $tableId): void {
 		$this->tableMapper->method('findAllByUuids')->willReturn($tableId === null ? [] : [$this->table($tableId, self::TABLE_UUID)]);
 		$this->permissionsService->method('canManageTable')->willReturn(false);
@@ -1900,9 +1909,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider nodesThatCannotBeImported
-	 */
+	#[DataProvider('nodesThatCannotBeImported')]
 	public function testImportingASchemeRefusesANodeThatCannotBeImportedAlikeBeforeWriting(mixed $node): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithNodes([]));
 		$this->tableMapper->method('findAllByUuids')->willReturnCallback(fn (array $uuids): array => in_array(self::TABLE_UUID, $uuids, true) ? [$this->table(5, self::TABLE_UUID)] : []);

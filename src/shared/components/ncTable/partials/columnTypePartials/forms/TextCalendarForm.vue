@@ -6,7 +6,7 @@
 	<div style="width: 100%">
 		<div class="row space-T">
 			<p class="span">
-				{{ t('tables', 'Each cell points at an event or a task in a calendar. Everyone sees the item only if they can see it in Calendar; others see it as unavailable.') }}
+				{{ t('tables', 'Each cell points at an event or a task in a calendar. Everyone sees the item only if they can see it in Calendar; others see No access.') }}
 			</p>
 		</div>
 		<fieldset class="row space-T">

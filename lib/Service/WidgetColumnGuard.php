@@ -44,6 +44,9 @@ class WidgetColumnGuard {
 	}
 
 	/**
+	 * The columns of a widget's source: every column of the table, or every column the view
+	 * shows. A source that is gone has none.
+	 *
 	 * @return list<Column>
 	 * @throws Exception
 	 */
@@ -139,15 +142,7 @@ class WidgetColumnGuard {
 	 */
 	public function fieldsOf(int $nodeRelId): array {
 		$fields = array_keys(RowQueryResolver::META_FIELDS);
-		try {
-			$relation = $this->nodeRelMapper->findById($nodeRelId);
-			$columns = $relation->getNodeType() === AppInfo::NODE_TYPE_VIEW
-				? $this->columnMapper->findAll(array_values(array_map('intval', $this->viewMapper->find($relation->getNodeId())->getColumnsArray())))
-				: $this->columnMapper->findAllByTable($relation->getNodeId());
-		} catch (DoesNotExistException|MultipleObjectsReturnedException) {
-			return $fields;
-		}
-		foreach ($columns as $column) {
+		foreach ($this->columnsOf($nodeRelId) as $column) {
 			$fields[] = (string)$column->getId();
 			if ((string)$column->getTechnicalName() !== '') {
 				$fields[] = (string)$column->getTechnicalName();
@@ -161,14 +156,6 @@ class WidgetColumnGuard {
 	 * @throws Exception
 	 */
 	private function columnIdsOf(int $nodeRelId): array {
-		try {
-			$relation = $this->nodeRelMapper->findById($nodeRelId);
-			if ($relation->getNodeType() === AppInfo::NODE_TYPE_VIEW) {
-				return array_values(array_map('intval', $this->viewMapper->find($relation->getNodeId())->getColumnsArray()));
-			}
-			return array_values(array_map('intval', $this->columnMapper->findAllIdsByTable($relation->getNodeId())));
-		} catch (DoesNotExistException|MultipleObjectsReturnedException) {
-			return [];
-		}
+		return array_map(static fn (Column $column): int => $column->getId(), $this->columnsOf($nodeRelId));
 	}
 }

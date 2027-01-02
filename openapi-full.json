@@ -27,7 +27,8 @@
                     "name",
                     "ownerId",
                     "createdAt",
-                    "instanceWide"
+                    "instanceWide",
+                    "hasRows"
                 ],
                 "properties": {
                     "id": {
@@ -46,6 +47,54 @@
                     },
                     "instanceWide": {
                         "type": "boolean"
+                    },
+                    "hasRows": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ApplicationPreferences": {
+                "type": "object",
+                "required": [
+                    "contextId",
+                    "preferences"
+                ],
+                "properties": {
+                    "contextId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "preferences": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object"
+                        }
+                    }
+                }
+            },
+            "ApplicationSettings": {
+                "type": "object",
+                "required": [
+                    "contextId",
+                    "schema",
+                    "values"
+                ],
+                "properties": {
+                    "contextId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "schema": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object"
+                        }
+                    },
+                    "values": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object"
+                        }
                     }
                 }
             },
@@ -484,6 +533,9 @@
                     "ownerType": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "canManage": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -510,51 +562,6 @@
                     },
                     "userId": {
                         "type": "string"
-                    }
-                }
-            },
-            "ContextPreferences": {
-                "type": "object",
-                "required": [
-                    "contextId",
-                    "preferences"
-                ],
-                "properties": {
-                    "contextId": {
-                        "type": "integer",
-                        "format": "int64"
-                    },
-                    "preferences": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "object"
-                        }
-                    }
-                }
-            },
-            "ContextSettings": {
-                "type": "object",
-                "required": [
-                    "contextId",
-                    "schema",
-                    "values"
-                ],
-                "properties": {
-                    "contextId": {
-                        "type": "integer",
-                        "format": "int64"
-                    },
-                    "schema": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "object"
-                        }
-                    },
-                    "values": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "object"
-                        }
                     }
                 }
             },
@@ -1393,6 +1400,22 @@
                                 }
                             }
                         }
+                    }
+                }
+            },
+            "PublicRowLock": {
+                "type": "object",
+                "required": [
+                    "rowId",
+                    "expiresAt"
+                ],
+                "properties": {
+                    "rowId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "expiresAt": {
+                        "type": "string"
                     }
                 }
             },
@@ -2911,6 +2934,13 @@
                                 "type": "string",
                                 "nullable": true
                             }
+                        }
+                    },
+                    "groups": {
+                        "type": "array",
+                        "nullable": true,
+                        "items": {
+                            "type": "string"
                         }
                     }
                 }
@@ -4891,7 +4921,7 @@
             "put": {
                 "operationId": "api1-update-share-permissions",
                 "summary": "Update a share permission",
-                "description": "This endpoint allows CORS requests",
+                "description": "On a context share the four data permissions can be changed, and giving manage is refused with 403.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -5344,6 +5374,24 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "The receiver does not exist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "403": {
                         "description": "No permissions",
                         "content": {
@@ -5423,7 +5471,7 @@
             "post": {
                 "operationId": "api1-create-share",
                 "summary": "Create a new share",
-                "description": "This endpoint allows CORS requests",
+                "description": "A flag that is left out or sent as null counts as not sent. A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete. The manage flag is refused with 403 on a context share.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -5475,28 +5523,33 @@
                                     },
                                     "permissionRead": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can read data"
                                     },
                                     "permissionCreate": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can create data"
                                     },
                                     "permissionUpdate": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can update data"
                                     },
                                     "permissionDelete": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can delete data"
                                     },
                                     "permissionManage": {
                                         "type": "boolean",
-                                        "default": false,
-                                        "description": "Permission if receiver can manage node"
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Permission if receiver can manage node, refused for a context share"
                                     },
                                     "displayMode": {
                                         "type": "integer",
@@ -5518,6 +5571,24 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Share"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The receiver does not exist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -21003,7 +21074,7 @@
                         }
                     },
                     "400": {
-                        "description": "The application could not be exported",
+                        "description": "The application could not be exported, for example because its ZIP would exceed a size limit of the import",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -21097,7 +21168,7 @@
                                     "delete": {
                                         "type": "boolean",
                                         "default": false,
-                                        "description": "whether the import deletes what the manifest lacks"
+                                        "description": "whether the import deletes what the manifest lacks, keeping a table something outside the application uses, as the manifest import does"
                                     }
                                 }
                             }
@@ -22056,7 +22127,7 @@
             "post": {
                 "operationId": "manifest-preview",
                 "summary": "[api v2] Preview importing a manifest into an application",
-                "description": "A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target, the links that would, and the deleted tables other applications hold; the start page is never deleted. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.",
+                "description": "A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target and the links that would. A table something outside the application uses is kept and listed under `kept` with the reason: another application holds it, it is shared on its own, or a relation column of another table points at it. The start page is never deleted. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.",
                 "tags": [
                     "manifest"
                 ],
@@ -22342,7 +22413,7 @@
             "post": {
                 "operationId": "manifest-import",
                 "summary": "[api v2] Import a manifest into an application",
-                "description": "Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them. A manifest the preview refuses an item of is not applied.",
+                "description": "Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them, except a table something outside the application uses: it is kept and listed under `kept` with the reason, and the import goes on with the rest. A manifest the preview refuses an item of is not applied.",
                 "tags": [
                     "manifest"
                 ],
@@ -22998,6 +23069,200 @@
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tables/api/2/templates/all": {
+            "get": {
+                "operationId": "app_template-admin-index",
+                "summary": "[api v2] List every application template of the instance",
+                "description": "Admins only, so they can choose which templates are instance-wide.\nThis endpoint requires admin access",
+                "tags": [
+                    "app_template"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Templates returned, newest first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/AppTemplate"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The user is not an admin",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "ocs"
+                                            ],
+                                            "properties": {
+                                                "ocs": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "meta",
+                                                        "data"
+                                                    ],
+                                                    "properties": {
+                                                        "meta": {
+                                                            "$ref": "#/components/schemas/OCSMeta"
+                                                        },
+                                                        "data": {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "message"
+                                                            ],
+                                                            "properties": {
+                                                                "message": {
+                                                                    "type": "string"
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "ocs"
+                                            ],
+                                            "properties": {
+                                                "ocs": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "meta",
+                                                        "data"
+                                                    ],
+                                                    "properties": {
+                                                        "meta": {
+                                                            "$ref": "#/components/schemas/OCSMeta"
+                                                        },
+                                                        "data": {}
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    ]
                                 }
                             }
                         }
@@ -25037,7 +25302,7 @@
                                         "type": "array",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are",
+                                        "description": "Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a page with `groups` is limited to them, a group this instance lacks keeping it hidden, and one without keeps the groups it has; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are",
                                         "items": {
                                             "type": "object",
                                             "additionalProperties": {
@@ -25415,7 +25680,7 @@
                                         "type": "array",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are",
+                                        "description": "Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a page with `groups` is limited to them, a group this instance lacks keeping it hidden, and one without keeps the groups it has; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are",
                                         "items": {
                                             "type": "object",
                                             "additionalProperties": {
@@ -26777,7 +27042,7 @@
                                         "type": "array",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "All widgets of the page",
+                                        "description": "All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups",
                                         "items": {
                                             "$ref": "#/components/schemas/WidgetInput"
                                         }
@@ -26884,7 +27149,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
+                        "description": "Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -27892,7 +28157,7 @@
                                         "type": "array",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "All widgets of the page",
+                                        "description": "All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups",
                                         "items": {
                                             "$ref": "#/components/schemas/WidgetInput"
                                         }
@@ -27999,7 +28264,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
+                        "description": "Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -30233,7 +30498,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/ContextPreferences"
+                                                    "$ref": "#/components/schemas/ApplicationPreferences"
                                                 }
                                             }
                                         }
@@ -30427,7 +30692,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/ContextPreferences"
+                                                    "$ref": "#/components/schemas/ApplicationPreferences"
                                                 }
                                             }
                                         }
@@ -30640,7 +30905,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/ContextSettings"
+                                                    "$ref": "#/components/schemas/ApplicationSettings"
                                                 }
                                             }
                                         }
@@ -30876,7 +31141,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/ContextSettings"
+                                                    "$ref": "#/components/schemas/ApplicationSettings"
                                                 }
                                             }
                                         }
@@ -31150,7 +31415,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/ContextSettings"
+                                                    "$ref": "#/components/schemas/ApplicationSettings"
                                                 }
                                             }
                                         }
@@ -41269,7 +41534,7 @@
                         }
                     },
                     "423": {
-                        "description": "The row is locked by a user",
+                        "description": "The row is being edited by someone else",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -41299,7 +41564,7 @@
                                                             "type": "string"
                                                         },
                                                         "lock": {
-                                                            "$ref": "#/components/schemas/RowLock"
+                                                            "$ref": "#/components/schemas/PublicRowLock"
                                                         }
                                                     }
                                                 }
@@ -41505,7 +41770,7 @@
                         }
                     },
                     "423": {
-                        "description": "The row is locked by a user",
+                        "description": "The row is being edited by someone else",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -41535,7 +41800,7 @@
                                                             "type": "string"
                                                         },
                                                         "lock": {
-                                                            "$ref": "#/components/schemas/RowLock"
+                                                            "$ref": "#/components/schemas/PublicRowLock"
                                                         }
                                                     }
                                                 }

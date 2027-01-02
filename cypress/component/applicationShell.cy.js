@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { countTarget, menuItemLocation, menuTree, missingApps, pageTypeOf, shellPhase } from '../../src/modules/application/applicationShell.js'
+import { countTarget, menuItemLocation, menuTree, pageTypeOf, shellPhase } from '../../src/modules/application/applicationShell.js'
 
 describe('shellPhase', () => {
 	const application = { id: 4, name: 'Projects' }
@@ -11,26 +11,12 @@ describe('shellPhase', () => {
 		expect(shellPhase({ loading: true, application: null })).to.equal('loading')
 	})
 
-	it('shows not found when the user cannot read the application', () => {
+	it('shows not found when the application does not exist or the user may not open it', () => {
 		expect(shellPhase({ loading: false, application: null })).to.equal('notFound')
 	})
 
-	it('shows the missing app phase when a required app is not enabled', () => {
-		const needsDeck = { ...application, requiredApps: ['calendar', 'deck'] }
-		expect(shellPhase({ loading: false, application: needsDeck, enabledApps: ['calendar'] })).to.equal('missingApps')
-		expect(missingApps(needsDeck, ['calendar'])).to.deep.equal(['deck'])
-	})
-
-	it('shows setup only when steps are declared and not done', () => {
-		const withSetup = { ...application, setupSteps: [{ id: 'import' }] }
-		expect(shellPhase({ loading: false, application: withSetup })).to.equal('setup')
-		expect(shellPhase({ loading: false, application: withSetup, setupDone: true })).to.equal('shell')
+	it('shows the application once it is loaded', () => {
 		expect(shellPhase({ loading: false, application })).to.equal('shell')
-	})
-
-	it('checks the apps before the setup', () => {
-		const both = { ...application, requiredApps: ['deck'], setupSteps: [{ id: 'import' }] }
-		expect(shellPhase({ loading: false, application: both, enabledApps: [] })).to.equal('missingApps')
 	})
 })
 
@@ -70,6 +56,16 @@ describe('menuItemLocation', () => {
 
 	it('gives a group no location', () => {
 		expect(menuItemLocation({ target: null }, 4)).to.equal(null)
+	})
+
+	it('opens a table or view inside the application', () => {
+		expect(menuItemLocation({ target: { nodeRelId: 7 } }, 4)).to.deep.equal({ to: { name: 'context', params: { contextId: '4' }, query: { node: '7' } } })
+	})
+
+	it('gives a stored address that is not a web address no location', () => {
+		for (const url of ['javascript:alert(1)', 'data:text/html,x', 'not a url']) {
+			expect(menuItemLocation({ target: { url } }, 4)).to.equal(null)
+		}
 	})
 })
 

@@ -18,6 +18,7 @@ use OCA\Tables\Service\ApplicationSettingsService;
 use OCP\AppFramework\Http;
 use OCP\IL10N;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -65,9 +66,7 @@ class ApplicationSettingsControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider errors
-	 */
+	#[DataProvider('errors')]
 	public function testAWriteErrorIsAnsweredWithItsStatus(\Exception $error, int $status): void {
 		$this->service->method('setSchema')->willThrowException($error);
 		$this->service->method('setValues')->willThrowException($error);
@@ -91,6 +90,17 @@ class ApplicationSettingsControllerTest extends TestCase {
 
 			$this->assertStringContainsString('a setting left out keeps its value and null removes it', $operation['description'], $file);
 			$this->assertStringNotContainsString('replace the stored', $operation['description'], $file);
+		}
+	}
+
+	public function testTheSettingsAndPreferencesTypesCarryTheApplicationName(): void {
+		foreach (['openapi.json', 'openapi-full.json'] as $file) {
+			$schemas = json_decode((string)file_get_contents(__DIR__ . '/../../../' . $file), true, 512, JSON_THROW_ON_ERROR)['components']['schemas'];
+
+			$this->assertArrayHasKey('ApplicationSettings', $schemas, $file);
+			$this->assertArrayHasKey('ApplicationPreferences', $schemas, $file);
+			$this->assertArrayNotHasKey('ContextSettings', $schemas, $file);
+			$this->assertArrayNotHasKey('ContextPreferences', $schemas, $file);
 		}
 	}
 }

@@ -15,41 +15,41 @@
 			</template>
 		</template>
 		<template #actions>
-			<NcActionButton v-if="ownsContext(context)" :close-after-click="true" data-cy="navigationContextEditBtn"
+			<NcActionButton v-if="canManageContext(context)" :close-after-click="true" data-cy="navigationContextEditBtn"
 				@click="editContext">
 				<template #icon>
 					<PlaylistEdit :size="20" />
 				</template>
 				{{ t('tables', 'Edit application') }}
 			</NcActionButton>
-			<NcActionButton v-if="ownsContext(context)" :close-after-click="true" data-cy="navigationContextExportSchemeBtn"
+			<NcActionButton v-if="canManageContext(context)" :close-after-click="true" data-cy="navigationContextExportSchemeBtn"
 				@click="importContextScheme">
 				<template #icon>
 					<Import :size="20" />
 				</template>
 				{{ t('tables', 'Import scheme') }}
 			</NcActionButton>
-			<NcActionButton v-if="ownsContext(context)" :close-after-click="true" data-cy="navigationContextExportSchemeBtn"
+			<NcActionButton v-if="canManageContext(context)" :close-after-click="true" data-cy="navigationContextExportSchemeBtn"
 				@click="exportContextScheme">
 				<template #icon>
 					<TrayArrowDown :size="20" />
 				</template>
 				{{ t('tables', 'Export scheme') }}
 			</NcActionButton>
-			<NcActionButton v-if="ownsContext(context)" :close-after-click="true" data-cy="navigationContextDownloadFileBtn"
+			<NcActionButton v-if="canManageContext(context)" :close-after-click="true" data-cy="navigationContextDownloadFileBtn"
 				@click="downloadApplicationFile">
 				<template #icon>
 					<TrayArrowDown :size="20" />
 				</template>
 				{{ t('tables', 'Download application file') }}
 			</NcActionButton>
-			<NcActionButton v-if="ownsContext(context)" :close-after-click="true" @click="transferContext">
+			<NcActionButton v-if="canManageContext(context)" :close-after-click="true" @click="transferContext">
 				<template #icon>
 					<FileSwapOutline :size="20" />
 				</template>
 				{{ t('tables', 'Transfer application') }}
 			</NcActionButton>
-			<NcActionButton v-if="ownsContext(context)" :close-after-click="true" data-cy="navigationContextDeleteBtn"
+			<NcActionButton v-if="canManageContext(context)" :close-after-click="true" data-cy="navigationContextDeleteBtn"
 				@click="deleteContext">
 				<template #icon>
 					<DeleteOutline :size="20" />
@@ -81,6 +81,8 @@ import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import Import from 'vue-material-design-icons/Import.vue'
 import { useEventBusSubscriptions } from '../../../shared/composables/useEventBusSubscriptions.js'
+import displayError from '../../../shared/utils/displayError.js'
+import { translate as t } from '@nextcloud/l10n'
 
 export default {
 	name: 'NavigationContextItem',
@@ -167,7 +169,7 @@ export default {
 				link.click()
 				document.body.removeChild(link)
 			} catch (error) {
-				console.error('Error exporting context scheme:', error)
+				displayError(error, t('tables', 'Could not export the application scheme.'))
 			}
 		},
 		async downloadApplicationFile() {
@@ -182,7 +184,7 @@ export default {
 				document.body.removeChild(link)
 				window.URL.revokeObjectURL(url)
 			} catch (error) {
-				console.error('Error downloading the application file:', error)
+				displayError(error, t('tables', 'Could not download the application file.'))
 			}
 		},
 		async transferContext() {

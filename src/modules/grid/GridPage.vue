@@ -9,7 +9,7 @@
 				<h2 class="grid-page__title" data-cy="gridPageTitle">
 					<NamedIcon v-if="page.icon" :name="page.icon" :size="20" />
 					{{ title }}
-					<LimitedMarker :groups="page.groups ?? []" />
+					<LimitedMarker :groups="page.groups ?? null" />
 				</h2>
 				<p v-if="page.description" class="grid-page__description">
 					{{ page.description }}
@@ -91,12 +91,12 @@
 			</template>
 		</NcEmptyContent>
 
-		<GridLevel />
+		<!-- shown once the preferences are read: the own-view canvas differs, and a new canvas makes every widget read again -->
+		<GridLevel v-if="preferencesRead" />
 
 		<AddWidget :show-modal="addWidgetOpen"
 			:editing-widget="widgetBeingConfigured"
 			:nodes="context.nodes"
-			:context-id="context.id"
 			:allow-tabs="targetTab === null"
 			:allow-row="page.pageType === 'detail'"
 			@close="closeAddWidget"
@@ -123,8 +123,8 @@ import AddWidget from '../modals/AddWidget.vue'
 import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
-import { GRID_COLUMNS, GRID_MIN_WIDTH, changedWidgetGroups, cloneGrid, contextPages, detailPageForTable, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, movedItem, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
-import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
+import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, detailPageForTable, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, movedItem, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
+import { WIDGET_TYPE_DATA, WIDGET_TYPE_PAGE_FILTER } from './widgetRegistry.js'
 import { applyUserLayout, pageLayoutOf, preferencesFrom, userLayoutFrom, withPageLayout } from './userLayout.js'
 
 /**
@@ -164,7 +164,8 @@ export default {
 				nodes: () => this.context.nodes,
 				startPageContent: () => this.startPageContent,
 				editable: () => this.canChange,
-				hideable: () => !this.isEditing,
+				// a user arranges their own view only once their preferences are read, so a save never drops the layouts of their other pages
+				hideable: () => !this.isEditing && this.preferencesLoaded,
 				hide: this.hideForUser,
 				moveForUser: this.moveForUser,
 				changeUserLayout: this.changeUserLayout,
@@ -255,9 +256,13 @@ export default {
 			targetTab: null,
 			// The filter the viewer picked with a page filter widget, kept per user and page
 			// The widgets that follow the page filter wait until a page filter widget has read the kept filter
-			pageFilterState: { contextId: this.context.id, pageId: this.page.id, filters: [], ready: !(this.page.widgets ?? []).some(widget => widget.type === 'pagefilter' && !widget.parentId) },
+			pageFilterState: { contextId: this.context.id, pageId: this.page.id, filters: [], ready: !(this.page.widgets ?? []).some(widget => widget.type === WIDGET_TYPE_PAGE_FILTER && !widget.parentId) },
 			// The user's own preferences of the application, which hold their layout of this page
 			preferences: {},
+			// Whether the preferences were read; until then nothing saves them, as a save replaces them all
+			preferencesLoaded: false,
+			// Whether the read of the preferences finished, whatever its outcome
+			preferencesRead: false,
 		}
 	},
 	computed: {
@@ -309,7 +314,7 @@ export default {
 		window.removeEventListener('beforeunload', this.warnBeforeUnload)
 	},
 	methods: {
-		...mapActions(useTablesStore, ['updateContextPage', 'setContextWidgetGroups', 'loadWidgetTypes']),
+		...mapActions(useTablesStore, ['updateContextPage', 'loadWidgetTypes']),
 		/**
 		 * The detail page route of a row shown in a data widget. A row of a view opens on the
 		 * detail page of the view's table.
@@ -411,8 +416,13 @@ export default {
 			try {
 				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/preferences', { contextId: this.context.id }))
 				this.preferences = preferencesFrom(response.data.ocs.data)
+				this.preferencesLoaded = true
 			} catch (e) {
+				console.error('Could not read the preferences of the application', e)
 				this.preferences = {}
+				this.preferencesLoaded = false
+			} finally {
+				this.preferencesRead = true
 			}
 		},
 		/**
@@ -421,6 +431,9 @@ export default {
 		 * @param {object|null} userLayout the user layout of the page
 		 */
 		async saveUserLayout(userLayout) {
+			if (!this.preferencesLoaded) {
+				throw new Error('The preferences of the application were not read')
+			}
 			const preferences = withPageLayout(this.preferences, this.page.id, userLayout)
 			const response = await axios.put(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/preferences', { contextId: this.context.id }), { preferences })
 			this.preferences = preferencesFrom(response.data.ocs.data)
@@ -627,21 +640,13 @@ export default {
 			const sent = this.draftGrid
 			// Which types carry a source comes from the server
 			await this.loadWidgetTypes()
-			let page = await this.updateContextPage({
+			// the groups of the widgets go along, so the page and who sees each widget are saved together or not at all
+			const page = await this.updateContextPage({
 				contextId: this.context.id,
 				pageId: this.page.id,
 				// the version this edit started from, so a save by someone else in between is not undone
-				data: { widgets: gridToWidgets(sent, this.widgetTypes), version: this.page.version },
+				data: { widgets: gridToWidgets(sent, this.page), version: this.page.version },
 			})
-			// The groups of a widget have their own route; only saved widgets have them
-			if (page) {
-				const saved = new Set((page.widgets ?? []).map(widget => widget.id))
-				for (const widget of changedWidgetGroups(this.page, sent)) {
-					if (saved.has(widget.id)) {
-						page = (await this.setContextWidgetGroups({ contextId: this.context.id, pageId: this.page.id, widgetId: widget.id, groups: widget.groups })) ?? page
-					}
-				}
-			}
 			this.saving = false
 			// A failed save is already reported by the store
 			if (page) {

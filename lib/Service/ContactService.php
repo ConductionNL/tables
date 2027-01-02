@@ -12,6 +12,7 @@ namespace OCA\Tables\Service;
 use OCA\Tables\Helper\UidHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCP\Contacts\IManager;
+use OCP\IUserSession;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -20,7 +21,7 @@ use Psr\Log\LoggerInterface;
  * usergroup column covers those.
  *
  * The contacts interface only reaches the address books of the user of the current
- * request, so a lookup for any other user reads as unavailable.
+ * request, so a lookup for any other user, or without a signed-in user, reads as unavailable.
  *
  * @psalm-import-type TablesContact from ResponseDefinitions
  */
@@ -32,6 +33,7 @@ class ContactService {
 
 	public function __construct(
 		private readonly IManager $contactsManager,
+		private readonly IUserSession $userSession,
 		private readonly LoggerInterface $logger,
 	) {
 	}
@@ -55,8 +57,8 @@ class ContactService {
 			return $this->cache[$cacheKey];
 		}
 		$contact = $this->unavailable($uid);
-		if ($userId !== '' && self::isWellFormedUid($uid)) {
-			foreach ($this->query($uid, ['UID'], ['wildcard' => false, 'limit' => 5]) as $result) {
+		if ($this->isSignedIn($userId) && self::isWellFormedUid($uid)) {
+			foreach ($this->query($uid, ['UID'], ['strict_search' => true, 'limit' => 5]) as $result) {
 				if (($result['UID'] ?? null) === $uid) {
 					$found = $this->contactFromResult($result);
 					if ($found !== null) {
@@ -96,7 +98,7 @@ class ContactService {
 	 * @return list<TablesContact>
 	 */
 	public function search(string $userId, string $term, int $limit): array {
-		if ($userId === '' || $limit < 1) {
+		if (!$this->isSignedIn($userId) || $limit < 1) {
 			return [];
 		}
 		$contacts = [];
@@ -131,6 +133,14 @@ class ContactService {
 			$this->logger->warning('Could not search the address books: ' . $e->getMessage(), ['exception' => $e]);
 			return [];
 		}
+	}
+
+	/**
+	 * Whether the user is the signed-in user of this request, whose address books the contacts
+	 * interface reaches.
+	 */
+	private function isSignedIn(string $userId): bool {
+		return $userId !== '' && $this->userSession->getUser()?->getUID() === $userId;
 	}
 
 	/**

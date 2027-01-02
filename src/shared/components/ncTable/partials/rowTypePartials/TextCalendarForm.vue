@@ -24,7 +24,7 @@
 			</template>
 			<template #selected-option="item">
 				<span class="calendar-item-option calendar-item-option--inline">
-					<span class="calendar-item-option__title">{{ item.available === false ? t('tables', 'Unavailable') : (item.title || t('tables', 'Untitled')) }}</span>
+					<span class="calendar-item-option__title">{{ item.available === false ? t('tables', 'No access') : (item.title || t('tables', 'Untitled')) }}</span>
 					<span class="calendar-item-option__meta">{{ meta(item) }}</span>
 				</span>
 			</template>
@@ -43,6 +43,7 @@ import RowFormWrapper from './RowFormWrapper.vue'
 import rowHelper from '../../../../components/ncTable/mixins/rowHelper.js'
 import displayError from '../../../../utils/displayError.js'
 import { acceptedCalendarKinds, fetchCalendarItem, formatCalendarItemTime, searchCalendarItems } from '../../../../utils/calendarItems.js'
+import { uidOf } from '../../../../utils/uidCell.js'
 
 export default {
 	name: 'TextCalendarForm',
@@ -59,8 +60,9 @@ export default {
 			type: Object,
 			default: null,
 		},
+		// the UID, or the item as the cell reads it
 		value: {
-			type: String,
+			type: [String, Object],
 			default: null,
 		},
 	},
@@ -97,13 +99,21 @@ export default {
 	watch: {
 		value: {
 			immediate: true,
-			async handler(uid) {
+			async handler(value) {
+				const uid = uidOf(value)
 				if (!uid) {
 					this.current = null
 					return
 				}
+				if (typeof value === 'object') {
+					this.current = value
+					return
+				}
 				if (this.current?.uid !== uid) {
-					this.current = await fetchCalendarItem(uid)
+					const item = await fetchCalendarItem(uid)
+					if (uidOf(this.value) === uid) {
+						this.current = item
+					}
 				}
 			},
 		},

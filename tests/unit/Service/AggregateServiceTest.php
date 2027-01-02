@@ -14,12 +14,15 @@ use OCA\Tables\Constants\AggregateOrder;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Model\AggregateTarget;
+use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Service\AggregateService;
 use OCA\Tables\Service\AggregationService;
 use OCA\Tables\Service\RelationService;
 use OCA\Tables\Service\RowQueryResolver;
 use OCA\Tables\Service\RowService;
+use OCP\IConfig;
 use OCP\IUserManager;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -38,7 +41,9 @@ final class AggregateServiceTest extends TestCase {
 		$this->aggregationService = $this->createMock(AggregationService::class);
 		$this->rowService = $this->createMock(RowService::class);
 		$this->userManager = $this->createMock(IUserManager::class);
-		$this->service = new AggregateService($this->aggregationService, $this->rowService, new RowQueryResolver(), $this->userManager, $this->createMock(RelationService::class));
+		$config = $this->createMock(IConfig::class);
+		$config->method('getSystemValueString')->with('default_timezone', 'UTC')->willReturn('UTC');
+		$this->service = new AggregateService($this->aggregationService, $this->rowService, new RowQueryResolver(), $this->userManager, $this->createMock(RelationService::class), new InstanceTimezone($config));
 		$this->amount = new Column();
 		$this->amount->setId(7);
 		$this->amount->setTechnicalName('amount');
@@ -124,6 +129,7 @@ final class AggregateServiceTest extends TestCase {
 			$rows[] = $row;
 		}
 		$this->rowService->method('findPage')->willReturn(['rows' => $rows, 'total' => 3, 'extendColumnIds' => []]);
+		$this->aggregationService->method('timezoneFor')->willReturn(new DateTimeZone('UTC'));
 
 		$result = $this->service->grouped(null, 8, null, null, 'alice', 'count', null, ['createdAt', 'status'], 'month');
 
@@ -159,6 +165,90 @@ final class AggregateServiceTest extends TestCase {
 				$this->addToAssertionCount(1);
 			}
 		}
+	}
+
+	private function row(int $id, array $cells, string $createdAt = '2026-12-01 10:00:00'): Row2 {
+		$row = new Row2();
+		$row->setId($id);
+		$row->setCreatedAt($createdAt);
+		$row->setData(array_map(static fn (int $columnId, mixed $value): array => ['columnId' => $columnId, 'value' => $value], array_keys($cells), $cells));
+		return $row;
+	}
+
+	public function testTwoFieldsBucketADateInTheUsersTimezoneAsATimeseriesDoes(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->aggregationService->method('timezoneFor')->with('alice', null)->willReturn(new DateTimeZone('Europe/Amsterdam'));
+		// 23:30 UTC on 2 October is 01:30 on 3 October in Amsterdam
+		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(1, [5 => 'open'], '2026-10-02 23:30:00')], 'total' => 1, 'extendColumnIds' => []]);
+
+		$result = $this->service->grouped(3, null, null, null, 'alice', 'count', null, ['createdAt', 'status'], 'day');
+
+		$this->assertSame([['keys' => ['2026-10-03', 'open'], 'labels' => ['2026-10-03', 'open'], 'value' => 1]], $result['groups']);
+	}
+
+	public function testGroupsOverTheRowsAreOrderedByValueWithoutAValueLast(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->rowService->method('findPage')->willReturn(['rows' => [
+			$this->row(1, [5 => '10', 7 => 1]),
+			$this->row(2, [5 => null, 7 => 1]),
+			$this->row(3, [5 => '9', 7 => 1]),
+			$this->row(4, [5 => '9', 7 => 2]),
+		], 'total' => 4, 'extendColumnIds' => []]);
+
+		$result = $this->service->grouped(3, null, null, null, 'alice', 'count', null, ['status', 'amount'], null);
+
+		$this->assertSame([['9', '1'], ['9', '2'], ['10', '1'], [null, '1']], array_column($result['groups'], 'keys'));
+	}
+
+	public function testGroupsOverTheRowsReadEveryPage(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$offsets = [];
+		$this->rowService->method('findPage')->willReturnCallback(function (RowListQuery $query) use (&$offsets): array {
+			$offsets[] = $query->offset;
+			return ['rows' => [$this->row(count($offsets), [5 => 'open', 7 => count($offsets) * 10])], 'total' => RowListQuery::MAX_LIMIT + 1, 'extendColumnIds' => []];
+		});
+
+		$result = $this->service->grouped(3, null, null, null, 'alice', 'avg', 'amount', ['status', 'id'], null);
+
+		$this->assertSame([0, RowListQuery::MAX_LIMIT], $offsets);
+		$this->assertSame([10.0, 20.0], array_column($result['groups'], 'value'));
+	}
+
+	public function testGroupsOverTheRowsRefuseMoreRowsThanTheyMayRead(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->rowService->method('findPage')->willReturn(['rows' => [], 'total' => AggregateService::MAX_ROWS + 1, 'extendColumnIds' => []]);
+
+		$this->expectException(BadRequestError::class);
+		$this->service->grouped(3, null, null, null, 'alice', 'count', null, ['status', 'amount'], null);
+	}
+
+	public function testATimeseriesWithMoreThanTheGroupLimitIsRefused(): void {
+		$this->aggregationService->method('resolveTarget')->willReturn($this->groupTarget());
+		$this->aggregationService->method('timezoneFor')->willReturn(new DateTimeZone('UTC'));
+		$this->aggregationService->method('timeseries')->willReturn(array_fill(0, AggregateService::MAX_GROUPS + 1, ['start' => '2026-01-01', 'end' => '2026-01-02', 'rows' => 0, 'columns' => []]));
+
+		$this->expectException(BadRequestError::class);
+		$this->service->grouped(3, null, null, null, 'alice', 'count', null, ['createdAt'], 'day');
+	}
+
+	public function testAUsergroupCellIsLabelledByItsDisplayNamesAndKeyedByItsValue(): void {
+		$owner = new Column();
+		$owner->setId(8);
+		$owner->setTechnicalName('owner');
+		$owner->setType(Column::TYPE_USERGROUP);
+		$this->aggregationService->method('resolveTarget')->willReturn(new AggregateTarget(3, [5 => $this->status, 8 => $owner], [], 'alice', false, 'alice'));
+		$value = [['id' => 'bob', 'type' => 0, 'displayName' => 'Bob Builder']];
+		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(1, [8 => $value, 5 => 'open'])], 'total' => 1, 'extendColumnIds' => []]);
+
+		$result = $this->service->grouped(3, null, null, null, 'alice', 'count', null, ['owner', 'status'], null);
+
+		$this->assertSame([[json_encode($value), 'open']], array_column($result['groups'], 'keys'));
+		$this->assertSame([['Bob Builder', 'open']], array_column($result['groups'], 'labels'));
+	}
+
+	public function testBucketsReadTheStoredTimezoneAndCountInTheLocalOne(): void {
+		$this->assertSame('2026-10-03', AggregateService::bucket('2026-10-02 23:30:00', 'day', new DateTimeZone('UTC'), new DateTimeZone('Europe/Amsterdam')));
+		$this->assertSame('2026-10', AggregateService::bucket('2026-10-31 23:30:00', 'month', new DateTimeZone('Europe/Amsterdam'), new DateTimeZone('Europe/Amsterdam')));
 	}
 
 	public function testBuckets(): void {

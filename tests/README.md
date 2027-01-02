@@ -6,23 +6,21 @@
 
 Both use cases (the case management and asset management examples) and their journeys are walked twice: through `api/2` with Newman, and in the browser with Playwright. [COVERAGE.md](COVERAGE.md) lists every journey, its steps, and which Newman folder and Playwright spec cover it.
 
-A step that a known defect still breaks asserts the correct behaviour and is marked as an expected failure with the number of its defect story. It turns into an ordinary passing test once the fix lands.
-
 ## Newman (api/2)
 
 The collection signs in with app passwords, one per role, which you pass in through the environment. Nothing with a credential is stored in the repository.
 
 ```bash
-# app passwords for admin (builder), robert (user), reader (reader) and remko (outsider)
+# app passwords for builder, casework-user (user), reader and outsider, all ordinary accounts
 eval "$(tests/postman/app-passwords.sh <nextcloud-container>)"
 export TABLES_BASE_URL=http://localhost:8080
 export TABLES_USER_GROUP=casework   # a group the user is in and the reader is not
 npm run test:newman
 ```
 
-The accounts can be changed with `TABLES_<ROLE>_USER`; the defaults are in `tests/postman/tables-app-builder.postman_environment.json`. The run goes through the collection once per use case in `tests/postman/use-cases.json`, makes every name unique per run and deletes what it made at the end, so it can be repeated on the same instance. It prints the totals: passed, failed, and expected failures per story.
+The accounts can be changed with `TABLES_<ROLE>_USER`; the defaults are in `tests/postman/tables-app-builder.postman_environment.json`. The run goes through the collection once per use case in `tests/postman/use-cases.json`, makes every name unique per run and deletes what it made at the end, so it can be repeated on the same instance. It prints the totals of passed and failed assertions and of request errors, and fails when any assertion or request fails or when no assertion ran.
 
-The workflow `.github/workflows/newman.yml` runs it on every pull request, on Nextcloud 35 with PostgreSQL, with accounts and app passwords made inside the job.
+The workflow `.github/workflows/newman.yml` runs it on every pull request, on Nextcloud 35 with PostgreSQL, with accounts and app passwords made inside the job. The builder is an ordinary account, not the instance admin, so the journeys prove that anyone can build an application.
 
 The collection is generated: change a journey in `tests/postman/build-collection.mjs` and run `node tests/postman/build-collection.mjs`.
 

@@ -8,7 +8,7 @@ import { describe, it } from 'node:test'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import { visit } from 'unist-util-visit'
-import { imagesAsLinks } from '../../src/modules/grid/widgets/markdownText.js'
+import { imagesAsLinks } from '../../src/shared/utils/markdownText.js'
 
 const images = (text) => {
 	const found = []

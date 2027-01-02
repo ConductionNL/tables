@@ -467,8 +467,17 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	}
 
 	/**
+	 * The fields the request sends as null, as opposed to leaving them out.
+	 *
+	 * @return list<string>
+	 */
+	private function sentAsNull(): array {
+		return array_values(array_map('strval', array_keys(array_filter($this->request->getParams(), static fn (mixed $value): bool => $value === null))));
+	}
+
+	/**
 	 * Updates a column through the route of its own type; a route of another type is refused.
-	 * A field the request leaves out keeps its stored value.
+	 * A field the request leaves out keeps its stored value; a setting sent as null is cleared.
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesColumn,
 	 *     array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND,
@@ -480,7 +489,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 			if ($column->getType() !== $type->value) {
 				throw new BadRequestError('Column ' . $id . ' is not a ' . $type->value . ' column.');
 			}
-			return new DataResponse($this->service->update($id, $this->userId, $columnDto->keepingUnsentFrom($column))->jsonSerialize());
+			return new DataResponse($this->service->update($id, $this->userId, $columnDto->keepingUnsentFrom($column, $this->sentAsNull()))->jsonSerialize());
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {

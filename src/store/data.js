@@ -45,6 +45,19 @@ export function rowPageKey(isView, elementId, query = {}) {
 	return (isView ? 'views' : 'tables') + '/' + elementId + '?' + canonicalQuery(query)
 }
 
+/**
+ * The key of a row in the row cache: by the table or view it was read through, as a view
+ * holds only the columns it shows.
+ *
+ * @param {boolean} isView Whether the row was read through a view
+ * @param {number} elementId The id of the table or view
+ * @param {number} rowId The id of the row
+ * @return {string} The key
+ */
+export function rowItemKey(isView, elementId, rowId) {
+	return (isView ? 'views' : 'tables') + '/' + elementId + '/' + rowId
+}
+
 function canonicalQuery(value) {
 	if (value === null || typeof value !== 'object') {
 		return JSON.stringify(value ?? null)
@@ -562,7 +575,7 @@ export const useDataStore = defineStore('data', {
 						for (const row of page.results ?? []) {
 							const rowId = row.id ?? row['@self']?.id
 							if (rowId !== undefined) {
-								this.rowItems[rowId] = row
+								this.rowItems[rowItemKey(isView, elementId, rowId)] = row
 							}
 						}
 					}
@@ -592,15 +605,19 @@ export const useDataStore = defineStore('data', {
 		 * @return {Promise<object|null>}
 		 */
 		async fetchRowItem({ isView, elementId, rowId, force = false }) {
-			if (!force && this.rowItems[rowId]) {
-				return this.rowItems[rowId]
+			const key = rowItemKey(isView, elementId, rowId)
+			if (!force && this.rowItems[key]) {
+				return this.rowItems[key]
 			}
 			try {
 				const res = await axios.get(generateOcsUrl('/apps/tables/api/2/' + (isView ? 'views' : 'tables') + '/' + elementId + '/rows/' + rowId))
-				this.rowItems[rowId] = res.data.ocs.data
-				return this.rowItems[rowId]
+				this.rowItems[key] = res.data.ocs.data
+				return this.rowItems[key]
 			} catch (e) {
-				displayError(e, t('tables', 'Could not load row.'))
+				// a row the user may not read, or that is gone, is no error to report
+				if (![403, 404].includes(e?.response?.status)) {
+					displayError(e, t('tables', 'Could not load row.'))
+				}
 				return null
 			}
 		},
@@ -660,6 +677,13 @@ export const useDataStore = defineStore('data', {
 					rowPageRequests.delete(key)
 				}
 			}
+			// rows read with those pages may have been changed by others since
+			for (const key of Object.keys(this.rowItems)) {
+				const sourceTableId = this.rowPageTableId(key)
+				if (sourceTableId === null || sourceTableId === tableId) {
+					delete this.rowItems[key]
+				}
+			}
 		},
 
 		rowPageTableId(key) {
@@ -683,20 +707,27 @@ export const useDataStore = defineStore('data', {
 			if (tableId !== null) {
 				this.rowChanges[tableId] = (this.rowChanges[tableId] ?? 0) + 1
 			}
-			if (row && rowId != null) {
-				this.rowItems[rowId] = row
-			} else if (!row) {
-				delete this.rowItems[rowId]
-				delete this.rowLinks[rowId]
+			if (rowId != null) {
+				for (const key of Object.keys(this.rowItems)) {
+					if (key.endsWith('/' + rowId)) {
+						delete this.rowItems[key]
+					}
+				}
 			}
 			if (tableId === null) {
 				for (const key of Object.keys(this.rowPages)) {
 					delete this.rowPages[key]
 				}
 				rowPageRequests.clear()
-				return
+			} else {
+				this.invalidateRowPages(tableId)
 			}
-			this.invalidateRowPages(tableId)
+			// the row the server just returned is current, so it stays cached after the invalidation
+			if (row && rowId != null) {
+				this.rowItems[rowItemKey(isView, elementId, rowId)] = row
+			} else if (!row) {
+				delete this.rowLinks[rowId]
+			}
 		},
 
 		async loadRowsFromBE({ tableId, viewId }) {

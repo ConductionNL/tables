@@ -14,6 +14,7 @@ use OCA\Tables\Migration\Version3000Date20261215012100;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\ISchemaWrapper;
 use OCP\Migration\IOutput;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * The text, number and datetime cell tables get a nullable position without a default, so
@@ -32,9 +33,7 @@ class ArrayElementPositionMigrationTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider positionedTablesProvider
-	 */
+	#[DataProvider('positionedTablesProvider')]
 	public function testTheCellTableHasANullablePositionWithoutDefault(string $tableName): void {
 		$table = $this->schema()->getTable($tableName);
 

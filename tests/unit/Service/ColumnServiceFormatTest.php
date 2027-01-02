@@ -9,34 +9,29 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\BackgroundJob\CountFailingValues;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Format;
-use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
-use OCA\Tables\Helper\UserHelper;
-use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\FailingValuesCounter;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
-use OCA\Tables\Service\RowService;
-use OCA\Tables\Service\Support\AuditLogServiceInterface;
-use OCA\Tables\Service\ViewService;
 use OCA\Tables\Validation\ColumnDtoValidator;
 use OCP\BackgroundJob\IJobList;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 
 class ColumnServiceFormatTest extends TestCase {
+	use BuildsColumnService;
+
 	private const TABLE_ID = 7;
 
 	private ColumnMapper&MockObject $columnMapper;
@@ -89,29 +84,17 @@ class ColumnServiceFormatTest extends TestCase {
 			$this->queuedJobs[] = [$job, $argument];
 		});
 
-		$this->service = new ColumnService(
-			$permissionsService,
-			$this->createMock(LoggerInterface::class),
-			'alice',
-			$this->columnMapper,
-			$tableMapper,
-			$this->createMock(ViewService::class),
-			$this->createMock(RowService::class),
-			$this->createMock(ActivityManager::class),
-			$this->createMock(NotificationHelper::class),
-			$l10n,
-			$this->createMock(UserHelper::class),
-			new ColumnDtoValidator(),
-			$this->createMock(AuditLogServiceInterface::class),
-			$jobList,
-			$this->createMock(\OCA\Tables\Db\PageMapper::class),
-			$this->createMock(\OCP\IDBConnection::class),
-			$formatService,
-			$formatValueValidator,
-			$this->createMock(RowCellRelationMapper::class),
-			new FailingValuesCounter($this->columnMapper, $jobList),
-			$this->createMock(\OCA\Tables\Service\PageListService::class),
-		);
+		$this->service = $this->buildColumnService([
+			'permissionsService' => $permissionsService,
+			'mapper' => $this->columnMapper,
+			'tableMapper' => $tableMapper,
+			'l' => $l10n,
+			'columnDtoValidator' => new ColumnDtoValidator(),
+			'jobList' => $jobList,
+			'formatService' => $formatService,
+			'formatValueValidator' => $formatValueValidator,
+			'failingValuesCounter' => new FailingValuesCounter($this->columnMapper, $jobList),
+		]);
 	}
 
 	public function testCreatesATextLineColumnWithAKnownFormat(): void {
@@ -155,9 +138,7 @@ class ColumnServiceFormatTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider subtypesWithoutFormatsProvider
-	 */
+	#[DataProvider('subtypesWithoutFormatsProvider')]
 	public function testRefusesAFormatOnColumnsThatCannotHaveOne(string $type, string $subtype): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Only text line and plain number columns can have a format.');
@@ -326,9 +307,7 @@ class ColumnServiceFormatTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidArrayColumnProvider
-	 */
+	#[DataProvider('invalidArrayColumnProvider')]
 	public function testRefusesAnInvalidArrayColumn(ColumnDto $dto, string $expectedMessage): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($expectedMessage);
@@ -400,9 +379,7 @@ class ColumnServiceFormatTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider storageChangeProvider
-	 */
+	#[DataProvider('storageChangeProvider')]
 	public function testRefusesAChangeThatMovesTheStoredValues(string $storedType, string $storedSubtype, string $type, string $subtype): void {
 		$this->givenStoredColumn($storedType, $storedSubtype, null);
 

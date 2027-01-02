@@ -25,7 +25,7 @@ use OCP\IRequest;
 use Psr\Log\LoggerInterface;
 
 /**
- * @psalm-import-type TablesContextPreferences from ResponseDefinitions
+ * @psalm-import-type TablesApplicationPreferences from ResponseDefinitions
  */
 class ApplicationPreferencesController extends AOCSController {
 	public function __construct(
@@ -42,7 +42,7 @@ class ApplicationPreferencesController extends AOCSController {
 	 * [api v2] Get the own preferences in an application
 	 *
 	 * @param int $contextId ID of the application
-	 * @return DataResponse<Http::STATUS_OK, TablesContextPreferences, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesApplicationPreferences, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
 	 * 200: Preferences returned, empty when the user has none
 	 * 403: No permissions
@@ -66,7 +66,7 @@ class ApplicationPreferencesController extends AOCSController {
 	 *
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed> $preferences All own preferences, by name
-	 * @return DataResponse<Http::STATUS_OK, TablesContextPreferences, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesApplicationPreferences, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
 	 * 200: Preferences stored
 	 * 400: Not an object, or too large

@@ -56,7 +56,7 @@
 						<NcButton data-cy="saveContextAsTemplateBtn" :disabled="savingTemplate" @click="saveAsTemplate">
 							{{ t('tables', 'Save as template') }}
 						</NcButton>
-						<NcButton v-if="ownsContext(localContext)" data-cy="transferContextSubmitBtn"
+						<NcButton v-if="canManageContext(localContext)" data-cy="transferContextSubmitBtn"
 							@click="actionTransfer">
 							{{ t('tables', 'Transfer application') }}
 						</NcButton>
@@ -160,10 +160,12 @@ export default {
 	methods: {
 		...mapActions(useTablesStore, ['updateContext', 'removeContext']),
 		async saveAsTemplate() {
+			// a template copies the stored application, so it takes the stored name, not a title still being edited
+			const name = this.localContext.name
 			this.savingTemplate = true
 			try {
-				await axios.post(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/templates', { contextId: this.contextId }), { name: this.title })
-				showSuccess(t('tables', 'Saved "{name}" as a template', { name: this.title }))
+				await axios.post(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/templates', { contextId: this.contextId }), { name })
+				showSuccess(t('tables', 'Saved "{name}" as a template', { name }))
 			} catch (e) {
 				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not save the application as a template'))
 			} finally {

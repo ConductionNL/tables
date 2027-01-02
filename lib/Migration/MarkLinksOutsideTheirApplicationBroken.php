@@ -10,8 +10,10 @@ declare(strict_types=1);
 namespace OCA\Tables\Migration;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\ApplicationTables;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IAppConfig;
 use OCP\IDBConnection;
 use OCP\Migration\IOutput;
 use OCP\Migration\IRepairStep;
@@ -19,12 +21,14 @@ use OCP\Migration\IRepairStep;
 /**
  * Marks every link setting whose page, table or view is no longer part of the application
  * of the widget's page as broken. Saving and deleting keep links inside their application;
- * this step marks the links left behind by data written before those checks existed.
+ * this step marks the links left behind by data written before those checks existed, once.
  */
 class MarkLinksOutsideTheirApplicationBroken implements IRepairStep {
+	private const DONE_KEY = 'links_outside_their_application_marked_broken';
 
 	public function __construct(
 		private readonly IDBConnection $dbc,
+		private readonly IAppConfig $appConfig,
 	) {
 	}
 
@@ -33,13 +37,16 @@ class MarkLinksOutsideTheirApplicationBroken implements IRepairStep {
 	}
 
 	public function run(IOutput $output): void {
+		if ($this->appConfig->getValueBool('tables', self::DONE_KEY)) {
+			return;
+		}
 		$qb = $this->dbc->getQueryBuilder();
 		$qb->select('w.id', 'w.settings', 'p.context_id')
-			->from('tables_applications_widget', 'w')
-			->innerJoin('w', 'tables_applications_page', 'p', $qb->expr()->eq('w.page_id', 'p.id'))
+			->from(ApplicationTables::WIDGET, 'w')
+			->innerJoin('w', ApplicationTables::PAGE, 'p', $qb->expr()->eq('w.page_id', 'p.id'))
 			->where($qb->expr()->like('w.settings', $qb->createNamedParameter('%"kind"%')));
 		$update = $this->dbc->getQueryBuilder();
-		$update->update('tables_applications_widget')
+		$update->update(ApplicationTables::WIDGET)
 			->set('settings', $update->createParameter('settings'))
 			->where($update->expr()->eq('id', $update->createParameter('id')));
 		$result = $qb->executeQuery();
@@ -69,6 +76,7 @@ class MarkLinksOutsideTheirApplicationBroken implements IRepairStep {
 		}
 		$result->closeCursor();
 
+		$this->appConfig->setValueBool('tables', self::DONE_KEY, true);
 		$output->info(sprintf('%d widgets had a link outside their application marked as broken.', $marked));
 	}
 
@@ -78,14 +86,14 @@ class MarkLinksOutsideTheirApplicationBroken implements IRepairStep {
 	private function targetsOf(int $contextId): array {
 		$pages = $this->dbc->getQueryBuilder();
 		$pages->select('slug')
-			->from('tables_applications_page')
+			->from(ApplicationTables::PAGE)
 			->where($pages->expr()->eq('context_id', $pages->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
 			->andWhere($pages->expr()->isNotNull('slug'));
 		$slugs = array_map('strval', $pages->executeQuery()->fetchAll(\PDO::FETCH_COLUMN));
 
 		$nodes = $this->dbc->getQueryBuilder();
 		$nodes->select('node_id', 'node_type')
-			->from('tables_applications_rel_application_node')
+			->from(ApplicationTables::NODE_RELATION)
 			->where($nodes->expr()->eq('context_id', $nodes->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)));
 		$result = $nodes->executeQuery();
 		$tables = [];

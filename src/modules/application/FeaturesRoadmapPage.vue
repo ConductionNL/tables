@@ -4,6 +4,22 @@
 -->
 <template>
 	<div class="features-roadmap" data-cy="features-roadmap">
+		<div v-if="canEdit" class="features-roadmap__header">
+			<NcActions :aria-label="t('tables', 'Page actions')" data-cy="roadmapPageActions">
+				<NcActionButton :close-after-click="true" data-cy="roadmapPageEditDetails" @click="$emit('edit-details', page)">
+					<template #icon>
+						<TextBoxEditOutline :size="20" />
+					</template>
+					{{ t('tables', 'Edit page details') }}
+				</NcActionButton>
+				<NcActionButton :close-after-click="true" data-cy="roadmapPageDelete" @click="$emit('delete', page)">
+					<template #icon>
+						<TrashCanOutline :size="20" />
+					</template>
+					{{ t('tables', 'Delete page') }}
+				</NcActionButton>
+			</NcActions>
+		</div>
 		<NcEmptyContent v-if="isEmpty"
 			:name="t('tables', 'Nothing to show yet')"
 			:description="t('tables', 'This application has no features or roadmap items.')"
@@ -57,7 +73,9 @@
 </template>
 
 <script>
-import { NcAppSidebar, NcEmptyContent } from '@nextcloud/vue'
+import { NcActionButton, NcActions, NcAppSidebar, NcEmptyContent } from '@nextcloud/vue'
+import TextBoxEditOutline from 'vue-material-design-icons/TextBoxEditOutline.vue'
+import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import { translate as t } from '@nextcloud/l10n'
 import { groupByStatus, roadmapContent } from './featuresRoadmap.js'
 
@@ -69,16 +87,30 @@ export default {
 	name: 'FeaturesRoadmapPage',
 
 	components: {
+		NcActionButton,
+		NcActions,
 		NcAppSidebar,
 		NcEmptyContent,
+		TextBoxEditOutline,
+		TrashCanOutline,
 	},
+
+	// The page renderer hands every page the props of all page types; this page reads its own
+	inheritAttrs: false,
 
 	props: {
 		page: {
 			type: Object,
 			required: true,
 		},
+		// Whether the viewer may change the page, which gives them its actions
+		canEdit: {
+			type: Boolean,
+			default: false,
+		},
 	},
+
+	emits: ['edit-details', 'delete', 'saved'],
 
 	data() {
 		return {
@@ -127,6 +159,11 @@ export default {
 <style lang="scss" scoped>
 .features-roadmap {
 	padding: calc(var(--default-grid-baseline) * 4);
+
+	&__header {
+		display: flex;
+		justify-content: flex-end;
+	}
 
 	&__section {
 		margin-block-end: calc(var(--default-grid-baseline) * 6);

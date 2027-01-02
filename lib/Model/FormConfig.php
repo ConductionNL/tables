@@ -10,8 +10,11 @@ declare(strict_types=1);
 namespace OCA\Tables\Model;
 
 use InvalidArgumentException;
+use JsonException;
 use JsonSerializable;
 use OCA\Tables\ResponseDefinitions;
+use OCP\Server;
+use Psr\Log\LoggerInterface;
 
 /**
  * The fields of a form page: the columns of its table it asks for, grouped into steps
@@ -55,23 +58,24 @@ final class FormConfig implements JsonSerializable {
 		$steps = [];
 		$seen = [];
 		foreach ($rawSteps as $index => $rawStep) {
+			$number = $index + 1;
 			if (!is_array($rawStep)) {
-				throw new InvalidArgumentException('Step ' . $index . ' is an object with columns.');
+				throw new InvalidArgumentException('Step ' . $number . ' is an object with columns.');
 			}
 			$columns = $rawStep['columns'] ?? null;
 			if (!is_array($columns) || !array_is_list($columns) || $columns === []) {
-				throw new InvalidArgumentException('Step ' . $index . ' lists at least one column.');
+				throw new InvalidArgumentException('Step ' . $number . ' lists at least one column.');
 			}
 			foreach ($columns as $columnId) {
 				if (!is_int($columnId) || $columnId < 1) {
-					throw new InvalidArgumentException('Step ' . $index . ' lists a column that is not a column id.');
+					throw new InvalidArgumentException('Step ' . $number . ' lists a column that is not a column id.');
 				}
 				if (isset($seen[$columnId])) {
 					throw new InvalidArgumentException('Column ' . $columnId . ' is listed more than once in the form.');
 				}
 				$seen[$columnId] = true;
 			}
-			$steps[] = ['title' => self::optionalText($rawStep['title'] ?? null, self::STEP_TITLE_MAX_LENGTH, 'step ' . $index), 'columns' => $columns];
+			$steps[] = ['title' => self::optionalText($rawStep['title'] ?? null, self::STEP_TITLE_MAX_LENGTH, 'The title of step ' . $number), 'columns' => $columns];
 		}
 		if (count($seen) > self::MAX_COLUMNS) {
 			throw new InvalidArgumentException('A form lists at most ' . self::MAX_COLUMNS . ' columns.');
@@ -82,13 +86,15 @@ final class FormConfig implements JsonSerializable {
 			throw new InvalidArgumentException('After a submit a form shows a confirmation (' . self::AFTER_SUBMIT_CONFIRM . ') or opens the row (' . self::AFTER_SUBMIT_OPEN_ROW . ').');
 		}
 
-		return new self($steps, $afterSubmit, self::optionalText($input['confirmation'] ?? null, self::CONFIRMATION_MAX_LENGTH, 'the confirmation'));
+		return new self($steps, $afterSubmit, self::optionalText($input['confirmation'] ?? null, self::CONFIRMATION_MAX_LENGTH, 'The confirmation'));
 	}
 
 	/**
-	 * Reads the stored text of a page. Stored text was validated when it was written.
+	 * Reads the stored text of a page. Stored text was validated when it was written; use
+	 * decode() where a stale or broken text must not fail the caller.
 	 *
-	 * @throws InvalidArgumentException
+	 * @throws JsonException when the text is not JSON
+	 * @throws InvalidArgumentException when it no longer passes the rules
 	 */
 	public static function fromJson(string $json): self {
 		return self::createFromInputArray(json_decode($json, true, 8, JSON_THROW_ON_ERROR));
@@ -96,16 +102,23 @@ final class FormConfig implements JsonSerializable {
 
 	/**
 	 * Reads the stored text of a page for a response or a cleanup: text that is empty, is not
-	 * JSON or no longer passes the rules gives null, so one stale form does not fail the read
-	 * of everything around it.
+	 * JSON or no longer passes the rules gives null and a warning in the log, so one stale form
+	 * does not fail the read of everything around it.
+	 *
+	 * @param int|null $pageId the page the text belongs to, named in the warning
 	 */
-	public static function decode(?string $json): ?self {
+	public static function decode(?string $json, ?int $pageId = null): ?self {
 		if ($json === null || $json === '') {
 			return null;
 		}
 		try {
 			return self::fromJson($json);
-		} catch (\JsonException|InvalidArgumentException) {
+		} catch (\JsonException|InvalidArgumentException $e) {
+			Server::get(LoggerInterface::class)->warning('The stored form of page {pageId} no longer reads and is skipped: {reason}', [
+				'app' => 'tables',
+				'pageId' => $pageId ?? 'unknown',
+				'reason' => $e->getMessage(),
+			]);
 			return null;
 		}
 	}
@@ -176,7 +189,7 @@ final class FormConfig implements JsonSerializable {
 			return null;
 		}
 		if (!is_string($value) || mb_strlen($value) > $maxLength) {
-			throw new InvalidArgumentException('The title of ' . $what . ' is text of at most ' . $maxLength . ' characters.');
+			throw new InvalidArgumentException($what . ' is text of at most ' . $maxLength . ' characters.');
 		}
 		$value = trim($value);
 		return $value === '' ? null : $value;

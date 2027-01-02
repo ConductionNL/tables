@@ -34,7 +34,7 @@ describe('Import application scheme', () => {
  * @param {object} body body of the import response
  */
 function importAnswering(statusCode, body) {
-	cy.intercept('POST', '**/contexts/7/scheme/import', { statusCode, body }).as('import')
+	cy.intercept('POST', '**/7/scheme/import', { statusCode, body }).as('import')
 	cy.mount(ImportContextScheme, { props: { showModal: true, contextId: 7 } })
 		.then(({ wrapper }) => {
 			wrapper.vm.schemeData = { name: 'Intake', iconName: 'star', description: '', nodes: [], tables: { addTables: [], modifyTables: [] } }

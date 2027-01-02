@@ -82,9 +82,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidVideoSettings
-	 */
+	#[DataProvider('invalidVideoSettings')]
 	public function testAVideoWidgetPlaysOnlyAFileFromFiles(array $settings, string $message): void {
 		$this->expectException(\OCA\Tables\Errors\BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -102,9 +100,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidImageSettings
-	 */
+	#[DataProvider('invalidImageSettings')]
 	public function testAnImageWidgetWithoutFileOrAlternativeTextIsRefused(array $settings, string $message): void {
 		$this->expectException(\OCA\Tables\Errors\BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -139,15 +135,32 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testABannerIsANoteCardWithAnOptionalLink(): void {
 		$this->assertSame(
-			['heading' => 'Closed on Friday', 'text' => '', 'variant' => 'info', 'linkLabel' => '', 'linkUrl' => ''],
+			['heading' => 'Closed on Friday', 'text' => '', 'variant' => 'info', 'linkLabel' => '', 'link' => [], 'linkUrl' => ''],
 			$this->types->sanitizeSettings('banner', ['heading' => 'Closed on Friday']),
 		);
 		$this->assertSame(
-			['heading' => 'New form', 'text' => 'Use it from Monday', 'variant' => 'neutral', 'linkLabel' => 'Open', 'linkUrl' => '/apps/forms/s/abc'],
+			['heading' => 'New form', 'text' => 'Use it from Monday', 'variant' => 'neutral', 'linkLabel' => 'Open', 'link' => [], 'linkUrl' => '/apps/forms/s/abc'],
 			$this->types->sanitizeSettings('banner', ['heading' => 'New form', 'text' => 'Use it from Monday', 'variant' => 'neutral', 'linkLabel' => 'Open', 'linkUrl' => ' /apps/forms/s/abc ']),
 		);
 		$this->assertSame('https://example.org/help', $this->types->sanitizeSettings('banner', ['heading' => 'A', 'linkUrl' => 'https://example.org/help'])['linkUrl']);
 		$this->assertSame(['info', 'success', 'warning', 'error', 'neutral'], array_column($this->types->get('banner')['settings']['variant']['options'], 'value'));
+	}
+
+	public function testABannerLinksToAPageByItsSlugAndKeepsItBrokenWhenItsTargetIsGone(): void {
+		$settings = $this->types->sanitizeSettings('banner', ['heading' => 'Start here', 'link' => ['kind' => 'page', 'target' => 'intake']]);
+		$this->assertSame(['kind' => 'page', 'target' => 'intake'], $settings['link']);
+
+		$exported = GridWidgetTypes::mapLinks($settings, static fn (array $link): array => GridWidgetTypes::brokenWithoutTarget($link));
+		$this->assertSame(['kind' => 'page', 'target' => '', 'broken' => true], $exported['link']);
+
+		$imported = $this->types->sanitizeSettings('banner', ['heading' => 'Start here', 'link' => $exported['link']]);
+		$this->assertTrue(GridWidgetTypes::isBroken($imported['link']));
+	}
+
+	public function testABannerRefusesALinkWithoutAValidTarget(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('banner.link has no valid table target');
+		$this->types->sanitizeSettings('banner', ['heading' => 'A', 'link' => ['kind' => 'table', 'target' => 'abc']]);
 	}
 
 	public function testALabelNeedsItsTextAndDefaultsToNormalSize(): void {
@@ -258,6 +271,10 @@ class GridWidgetTypesTest extends TestCase {
 			'a banner variant outside the note card types' => ['banner', ['heading' => 'A', 'variant' => 'primary'], 'banner.variant must be one of'],
 			'a banner link that runs script' => ['banner', ['heading' => 'A', 'linkUrl' => 'javascript:alert(1)'], 'banner.linkUrl must be an http or https address'],
 			'a banner link to another host without scheme' => ['banner', ['heading' => 'A', 'linkUrl' => '//evil.example'], 'banner.linkUrl must be an http or https address'],
+			'a banner path with a backslash' => ['banner', ['heading' => 'A', 'linkUrl' => '/\\evil.example/login'], 'banner.linkUrl must be an http or https address'],
+			'a banner path with a tab' => ['banner', ['heading' => 'A', 'linkUrl' => "/\t/evil.example"], 'banner.linkUrl must be an http or https address'],
+			'a banner path with a line break' => ['banner', ['heading' => 'A', 'linkUrl' => "/apps\n/x"], 'banner.linkUrl must be an http or https address'],
+			'a header web address with a backslash' => ['header', ['heading' => 'A', 'linkUrl' => 'https://cloud.example/\\evil'], 'header.linkUrl must be an http or https address'],
 			'a banner link that is not text' => ['banner', ['heading' => 'A', 'linkUrl' => 5], 'banner.linkUrl must be a string'],
 			'a label without text' => ['label', ['text' => ' '], 'label.text is required'],
 			'a label size unknown' => ['label', ['text' => 'A', 'size' => 'huge'], 'label.size must be one of'],
@@ -356,9 +373,8 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['setting' => 'geometry', 'in' => ['geojson']], $map['geojsonField']['requiredWhen']);
 		foreach (['stat', 'delta', 'gauge', 'chart', 'stackedbar'] as $type) {
 			$field = $this->types->get($type)['settings']['field'] ?? null;
-			if ($field !== null) {
-				$this->assertSame(['setting' => 'aggregate', 'in' => ['sum', 'avg', 'min', 'max']], $field['requiredWhen'], $type);
-			}
+			$this->assertNotNull($field, $type . ' has a field setting');
+			$this->assertSame(['setting' => 'aggregate', 'in' => ['sum', 'avg', 'min', 'max']], $field['requiredWhen'], $type);
 		}
 	}
 
@@ -392,9 +408,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider icons
-	 */
+	#[DataProvider('icons')]
 	public function testTheIconOfAWidgetIsTrimmed(string $icon, ?string $expected): void {
 		$widget = $this->types->readWidget(0, ['type' => 'text', 'icon' => $icon, 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2]);
 
@@ -694,9 +708,7 @@ class GridWidgetTypesTest extends TestCase {
 		);
 	}
 
-	/**
-	 * @dataProvider invalidLinks
-	 */
+	#[DataProvider('invalidLinks')]
 	public function testALinkWithoutAValidTargetIsRefused(mixed $link): void {
 		$this->expectException(BadRequestError::class);
 		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => $link]);
@@ -726,9 +738,7 @@ class GridWidgetTypesTest extends TestCase {
 		], $settings['items']);
 	}
 
-	/**
-	 * @dataProvider invalidLinkItems
-	 */
+	#[DataProvider('invalidLinkItems')]
 	public function testALinksWidgetWithABadItemIsRefused(mixed $items, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -804,9 +814,7 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame([['kind' => 'view', 'target' => '4']], GridWidgetTypes::linksOf($settings));
 	}
 
-	/**
-	 * @dataProvider invalidTiles
-	 */
+	#[DataProvider('invalidTiles')]
 	public function testATileThatBreaksARuleIsRefused(array $settings, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -824,8 +832,9 @@ class GridWidgetTypesTest extends TestCase {
 	}
 
 	public function testAMenuWidgetShowsTheMenuAsAListUnlessItAsksForButtons(): void {
-		$this->assertSame(['layout' => 'list'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, []));
-		$this->assertSame(['layout' => 'buttons'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'buttons']));
+		$this->assertSame(['layout' => 'list', 'group' => ''], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, []));
+		$this->assertSame(['layout' => 'buttons', 'group' => ''], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'buttons']));
+		$this->assertSame(['layout' => 'list', 'group' => 'Registers'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['group' => 'Registers']));
 		$this->expectException(BadRequestError::class);
 		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'mega']);
 	}
@@ -881,7 +890,7 @@ class GridWidgetTypesTest extends TestCase {
 		return ['zero' => [0], 'negative' => [-3], 'a name' => ['status'], 'digits' => ['12'], 'a float' => [1.5], 'an object' => [['id' => 3]]];
 	}
 
-	/** @dataProvider notAColumnId */
+	#[DataProvider('notAColumnId')]
 	public function testAColumnSettingThatIsNotAColumnIdIsRefused(mixed $value): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Widget setting chart.column must be the id of a column.');
@@ -896,8 +905,7 @@ class GridWidgetTypesTest extends TestCase {
 	}
 
 	private function sanitizeFilter(mixed $value): mixed {
-		$method = new \ReflectionMethod(GridWidgetTypes::class, 'sanitizeValue');
-		return $method->invoke($this->types, 'chart.filter', ['type' => 'filterGroups', 'title' => 'Filter', 'default' => []], $value);
+		return $this->types->sanitizeSettings('stat', ['filter' => $value])['filter'];
 	}
 
 	public function testAFilterWithEveryOperatorRoundTripsUnchanged(): void {
@@ -928,7 +936,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/** @dataProvider invalidFilters */
+	#[DataProvider('invalidFilters')]
 	public function testAnInvalidFilterIsRefused(mixed $value): void {
 		$this->expectException(BadRequestError::class);
 		$this->sanitizeFilter($value);
@@ -973,7 +981,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/** @dataProvider invalidTextTables */
+	#[DataProvider('invalidTextTables')]
 	public function testAnInvalidTextTableIsRefused(mixed $value, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);

@@ -26,7 +26,7 @@ Share your tables and views with users and groups within your cloud.
 Have a good time and manage whatever you want.
 
 ]]></description>
-	<version>3.0.0-dev.24</version>
+	<version>3.0.0-dev.25</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Nextcloud GmbH and Nextcloud contributors</author>
 	<namespace>Tables</namespace>
@@ -64,6 +64,7 @@ Have a good time and manage whatever you want.
 			<step>OCA\Tables\Migration\MarkLinksOutsideTheirApplicationBroken</step>
 			<step>OCA\Tables\Migration\RemoveDeletedColumnsFromPageSidebars</step>
 			<step>OCA\Tables\Migration\DeleteLinkSharesOfDeletedPages</step>
+			<step>OCA\Tables\Migration\ReplaceLinkTokensAsRowAuthors</step>
 			<step>OCA\Tables\Migration\RegisterApplicationFileType</step>
 			<step>OCA\Tables\Migration\SeedCoreFormats</step>
 			<step>OCA\Tables\Migration\ConvertWidgetFiltersToGroups</step>
