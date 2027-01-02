@@ -35,6 +35,8 @@ class WidgetSourceService {
 	}
 
 	/**
+	 * A table or view the application still lists but that was deleted is left out.
+	 *
 	 * @return list<array{nodeRelId: int, type: 'table'|'view', id: int, title: string}>
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws DoesNotExistException
@@ -45,7 +47,11 @@ class WidgetSourceService {
 		$sources = [];
 		foreach ($this->readableNodes($contextId, $userId) as $node) {
 			$isView = $node['node_type'] === AppInfo::NODE_TYPE_VIEW;
-			$title = $isView ? $this->viewMapper->find($node['node_id'])->getTitle() : $this->tableMapper->find($node['node_id'])->getTitle();
+			try {
+				$title = $isView ? $this->viewMapper->find($node['node_id'])->getTitle() : $this->tableMapper->find($node['node_id'])->getTitle();
+			} catch (DoesNotExistException) {
+				continue;
+			}
 			$sources[] = ['nodeRelId' => $node['id'], 'type' => $isView ? 'view' : 'table', 'id' => $node['node_id'], 'title' => (string)$title];
 		}
 		return $sources;
