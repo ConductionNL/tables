@@ -73,7 +73,7 @@ export default {
 		},
 		// The editor lives on the application page, so the edit entry waits until that page is shown
 		canEditApplication() {
-			return !this.isLoadingSomething && this.ownsContext(this.activeContext)
+			return !this.isLoadingSomething && this.canManageContext(this.activeContext)
 		},
 	},
 	watch: {

@@ -488,6 +488,9 @@
                     "ownerType": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "canManage": {
+                        "type": "boolean"
                     }
                 }
             },

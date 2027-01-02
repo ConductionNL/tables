@@ -2947,6 +2947,7 @@ export type components = {
             readonly owner: string;
             /** Format: int64 */
             readonly ownerType: number;
+            readonly canManage?: boolean;
         };
         readonly ContextNavigation: {
             /** Format: int64 */
