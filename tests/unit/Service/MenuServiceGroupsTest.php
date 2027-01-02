@@ -38,6 +38,7 @@ class MenuServiceGroupsTest extends TestCase {
 	private UserHelper&MockObject $userHelper;
 	private MenuService $service;
 	private bool $manager = false;
+	private \OCA\Tables\Db\PageMapper&MockObject $pageMapper;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -48,11 +49,12 @@ class MenuServiceGroupsTest extends TestCase {
 		$contextMapper->method('lock')->willReturn(true);
 		$contextMapper->method('findById')->willReturn($context);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
+		$this->pageMapper = $this->createMock(\OCA\Tables\Db\PageMapper::class);
 		$this->permissions = $this->createMock(PermissionsService::class);
 		$this->permissions->method('canManageContext')->willReturnCallback(fn (): bool => $this->manager);
 		$this->groupManager = $this->createMock(IGroupManager::class);
 		$this->userHelper = $this->createMock(UserHelper::class);
-		$this->service = new MenuService($contextMapper, $this->createMock(ApplicationNodeRelationMapper::class), $this->menuItemMapper, $this->permissions, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->groupManager, $this->userHelper);
+		$this->service = new MenuService($contextMapper, $this->createMock(ApplicationNodeRelationMapper::class), $this->menuItemMapper, $this->permissions, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->groupManager, $this->userHelper, $this->pageMapper);
 	}
 
 	public function testAReaderSeesItemsWithoutGroupsAndItemsOfTheirOwnGroups(): void {
@@ -86,7 +88,7 @@ class MenuServiceGroupsTest extends TestCase {
 		$open->setPageId(40);
 		$hidden = $this->item(2, null, null, null);
 		$hidden->setPageId(41);
-		$this->menuItemMapper->method('findPageGroups')->with(7)->willReturn([40 => '["intake"]', 41 => '["managers"]']);
+		$this->pageMapper->method('findGroupsByContextId')->with(7)->willReturn([40 => '["intake"]', 41 => '["managers"]']);
 
 		// the page targets need the pages of a real application to show; the group filter is checked on its own
 		$filter = new \ReflectionMethod(MenuService::class, 'itemsForGroupsOf');
@@ -162,13 +164,23 @@ class MenuServiceGroupsTest extends TestCase {
 	public function testAGroupThatDoesNotExistIsRefused(): void {
 		$this->manager = true;
 		$this->groupManager->method('groupExists')->willReturnCallback(static fn (string $gid): bool => $gid === 'intake');
+		$this->menuItemMapper->method('findById')->willReturn($this->item(2, null, 'https://b.example', null));
 		$this->menuItemMapper->expects($this->never())->method('update');
 
 		$this->expectException(BadRequestError::class);
 		$this->service->setGroups(7, 2, ['intake', 'ghosts'], 'alice');
 	}
 
-	public function testADeletedGroupLeavesEveryListAndAnItemWithoutGroupsIsShownToEveryone(): void {
+	public function testAReaderLearnsNothingAboutWhichGroupsExist(): void {
+		$this->groupManager->expects($this->never())->method('groupExists');
+		$this->menuItemMapper->method('findById')->willReturn($this->item(2, null, 'https://b.example', null));
+		$this->menuItemMapper->expects($this->never())->method('update');
+
+		$this->expectException(PermissionError::class);
+		$this->service->setGroups(7, 2, ['ghosts'], 'bob');
+	}
+
+	public function testADeletedGroupLeavesEveryListAndAnItemWithoutGroupsLeftStaysHidden(): void {
 		$both = $this->item(1, null, 'https://a.example', ['intake', 'managers']);
 		$only = $this->item(2, null, 'https://b.example', ['managers']);
 		$lookalike = $this->item(3, null, 'https://c.example', ['managers-old']);
@@ -183,7 +195,8 @@ class MenuServiceGroupsTest extends TestCase {
 
 		$this->assertSame([1, 2], $updated);
 		$this->assertSame(['intake'], $both->getGroupsList());
-		$this->assertNull($only->getGroupsList());
+		$this->assertSame([], $only->getGroupsList());
+		$this->assertSame('[]', $only->getVisibleGroups());
 		$this->assertSame(['managers-old'], $lookalike->getGroupsList());
 	}
 
