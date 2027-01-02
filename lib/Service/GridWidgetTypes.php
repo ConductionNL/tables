@@ -1083,6 +1083,17 @@ class GridWidgetTypes {
 	}
 
 	/**
+	 * The link marked as broken without its target, as an export gives it: a stored target
+	 * is a database id or a name of this instance, which opens nothing elsewhere.
+	 *
+	 * @param array{kind: string, ...} $link
+	 * @return array{kind: string, target: '', broken: true}
+	 */
+	public static function brokenWithoutTarget(array $link): array {
+		return ['kind' => $link['kind'], 'target' => '', 'broken' => true];
+	}
+
+	/**
 	 * @param TablesWidgetLink $link
 	 */
 	public static function isBroken(array $link): bool {
@@ -1120,6 +1131,10 @@ class GridWidgetTypes {
 			throw new BadRequestError('Widget setting ' . $label . ' must be {kind, target} with kind one of: ' . implode(', ', self::LINK_KINDS) . '.');
 		}
 		$target = trim((string)$target);
+		// a broken link may have lost its target, as an export gives it
+		if ($target === '' && ($value['broken'] ?? false) === true) {
+			return self::brokenWithoutTarget(['kind' => $kind]);
+		}
 		$valid = match ($kind) {
 			'page' => TechnicalNameValidator::isValid($target),
 			'table', 'view' => preg_match('/^[1-9][0-9]{0,18}\z/', $target) === 1,

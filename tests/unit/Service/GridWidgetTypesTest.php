@@ -661,6 +661,14 @@ class GridWidgetTypesTest extends TestCase {
 		}
 	}
 
+	public function testABrokenLinkMayComeWithoutATargetAndAnotherLinkMayNot(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '', 'broken' => true]]);
+		$this->assertSame(['kind' => 'table', 'target' => '', 'broken' => true], $settings['link']);
+
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '']]);
+	}
+
 	public function testABrokenLinkKeepsItsMarkAndAnEmptyRequiredLinkIsStillRefused(): void {
 		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'gone', 'broken' => true]]);
 		$this->assertSame(['kind' => 'page', 'target' => 'gone', 'broken' => true], $settings['link']);

@@ -17,11 +17,11 @@ use OCP\Migration\IOutput;
 use OCP\Migration\IRepairStep;
 
 /**
- * Empties every link setting whose page, table or view is no longer part of the application
- * of the widget's page. Saving and deleting keep links inside their application; this step
- * clears the links left behind by data written before those checks existed.
+ * Marks every link setting whose page, table or view is no longer part of the application
+ * of the widget's page as broken. Saving and deleting keep links inside their application;
+ * this step marks the links left behind by data written before those checks existed.
  */
-class EmptyLinksOutsideTheirApplication implements IRepairStep {
+class MarkLinksOutsideTheirApplicationBroken implements IRepairStep {
 
 	public function __construct(
 		private readonly IDBConnection $dbc,
@@ -43,7 +43,7 @@ class EmptyLinksOutsideTheirApplication implements IRepairStep {
 			->set('settings', $update->createParameter('settings'))
 			->where($update->expr()->eq('id', $update->createParameter('id')));
 		$result = $qb->executeQuery();
-		$emptied = 0;
+		$marked = 0;
 		$targets = [];
 		while ($row = $result->fetch()) {
 			$settings = json_decode((string)$row['settings'], true);
@@ -52,24 +52,24 @@ class EmptyLinksOutsideTheirApplication implements IRepairStep {
 			}
 			$contextId = (int)$row['context_id'];
 			$allowed = $targets[$contextId] ??= $this->targetsOf($contextId);
-			$hasEmptied = false;
-			$kept = GridWidgetTypes::mapLinks($settings, static function (array $link) use ($allowed, &$hasEmptied): array {
+			$hasMarked = false;
+			$kept = GridWidgetTypes::mapLinks($settings, static function (array $link) use ($allowed, &$hasMarked): array {
 				if (!isset($allowed[$link['kind']]) || GridWidgetTypes::isBroken($link) || in_array($link['target'], $allowed[$link['kind']], true)) {
 					return $link;
 				}
-				$hasEmptied = true;
+				$hasMarked = true;
 				return GridWidgetTypes::broken($link);
 			});
-			if ($hasEmptied) {
+			if ($hasMarked) {
 				$update->setParameter('settings', json_encode($kept, JSON_THROW_ON_ERROR));
 				$update->setParameter('id', (int)$row['id'], IQueryBuilder::PARAM_INT);
 				$update->executeStatement();
-				$emptied++;
+				$marked++;
 			}
 		}
 		$result->closeCursor();
 
-		$output->info(sprintf('%d widgets had a link outside their application marked as broken.', $emptied));
+		$output->info(sprintf('%d widgets had a link outside their application marked as broken.', $marked));
 	}
 
 	/**

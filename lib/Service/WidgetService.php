@@ -211,7 +211,7 @@ class WidgetService {
 	 * @param 'page'|'table'|'view' $kind
 	 * @throws Exception
 	 */
-	public function removeLinksTo(array $pageIds, string $kind, string $target): void {
+	public function markLinksBroken(array $pageIds, string $kind, string $target): void {
 		foreach ($this->widgetMapper->findByPageIds($pageIds, true) as $widget) {
 			$settings = $widget->getSettingsArray();
 			$hasRemoved = false;
