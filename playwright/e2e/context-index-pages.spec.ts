@@ -160,4 +160,35 @@ test.describe('Index pages of an application', () => {
 		await expect(row).toContainText('Acme Corporation')
 		await expect(row).not.toContainText('Not accessible')
 	})
+	test('A row has a menu on right click and a sidebar on click', async ({ userPage: { page, user } }) => {
+		const table = await ocsRequest(page.request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'row menu table' } })
+		const tableId = (await table.json()).id
+		const column = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
+			data: { title: 'Name', type: 'text', subtype: 'line', mandatory: false },
+		})
+		const columnId = (await column.json()).id
+		await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${tableId}/rows`,
+			data: { data: { [columnId]: 'Menu row' } },
+		})
+		const contextId = await createApplication(page.request, user, 'row menu app', tableId)
+		await createIndexPage(page.request, user, contextId, 'Menu', tableId)
+
+		await openIndexPage(page, contextId, 'Menu')
+
+		const row = page.locator('[data-cy="indexPageTable"] tbody tr').first()
+		await expect(row).toContainText('Menu row', { timeout: 30000 })
+
+		await row.click({ button: 'right' })
+		await expect(page.getByRole('menuitem', { name: 'Open row' })).toBeVisible()
+		await page.keyboard.press('Escape')
+
+		await row.click()
+		const sidebar = page.locator('[data-cy="indexRowSidebar"]')
+		await expect(sidebar).toContainText('Name')
+		await expect(sidebar).toContainText('Menu row')
+	})
 })
