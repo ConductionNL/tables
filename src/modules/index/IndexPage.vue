@@ -19,7 +19,23 @@
 					:rows="tableRows"
 					:loading="loading"
 					row-key="id"
-					data-cy="indexPageTable" />
+					data-cy="indexPageTable"
+					@row-click="openSidebar"
+					@row-context-menu="openMenu">
+					<template #row-actions="{ row }">
+						<NcActions v-if="actionsOf(row).length > 0"
+							:open="menuRowId === row.id"
+							:aria-label="t('tables', 'Actions of this row')"
+							@update:open="setMenuOpen(row.id, $event)">
+							<NcActionLink v-for="action in actionsOf(row)"
+								:key="action.id"
+								:href="hrefOf(action)"
+								@click="onNavigate($event, action)">
+								{{ t('tables', 'Open row') }}
+							</NcActionLink>
+						</NcActions>
+					</template>
+				</CnDataTable>
 			</div>
 			<nav class="index-page__paging" :aria-label="t('tables', 'Pages of rows')">
 				<NcButton :disabled="pageNumber <= 1 || loading" data-cy="indexPagePrevious" @click="load(pageNumber - 1)">
@@ -31,6 +47,27 @@
 				</NcButton>
 			</nav>
 		</template>
+		<NcAppSidebar v-if="sidebarRow"
+			:name="t('tables', 'Row')"
+			data-cy="indexRowSidebar"
+			@close="closeSidebar">
+			<dl class="index-page__summary">
+				<template v-for="line in sidebarLines" :key="line.key">
+					<dt>
+						{{ line.label }}
+					</dt>
+					<dd>
+						{{ line.text }}
+					</dd>
+				</template>
+			</dl>
+			<NcButton v-for="action in sidebarActions"
+				:key="action.id"
+				:href="hrefOf(action)"
+				@click="onNavigate($event, action)">
+				{{ t('tables', 'Open row') }}
+			</NcButton>
+		</NcAppSidebar>
 	</div>
 </template>
 
@@ -40,8 +77,9 @@ import { getLocale } from '@nextcloud/l10n'
 import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 import { CnDataTable } from '@conduction/nextcloud-vue'
 import '@conduction/nextcloud-vue/dist/nextcloud-vue.base.css'
-import { NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
+import { NcActionLink, NcActions, NcAppSidebar, NcButton, NcEmptyContent, NcLoadingIcon } from '@nextcloud/vue'
 import { cellText, columnsByProperty } from './indexCells.js'
+import { rowActions, rowSummary } from './indexRowActions.js'
 import { columnsPath, columnTitles, listColumns, listingQuery, relationProperties, rowsPath } from './indexListing.js'
 
 /**
@@ -50,7 +88,7 @@ import { columnsPath, columnTitles, listColumns, listingQuery, relationPropertie
  */
 export default {
 	name: 'IndexPage',
-	components: { CnDataTable, NcButton, NcEmptyContent, NcLoadingIcon },
+	components: { CnDataTable, NcActionLink, NcActions, NcAppSidebar, NcButton, NcEmptyContent, NcLoadingIcon },
 	props: {
 		context: {
 			type: Object,
@@ -70,6 +108,8 @@ export default {
 			errorMessage: null,
 			titles: {},
 			columnDefinitions: {},
+			menuRowId: null,
+			sidebarRowId: null,
 		}
 	},
 	computed: {
@@ -81,6 +121,15 @@ export default {
 		},
 		tableColumns() {
 			return this.columns.map(column => ({ key: column, label: this.titles[column] ?? column }))
+		},
+		sidebarRow() {
+			return this.rows.find(row => row['@self']?.id === this.sidebarRowId) ?? null
+		},
+		sidebarLines() {
+			return rowSummary(this.tableColumns, this.columnDefinitions, this.sidebarRow, getLocale())
+		},
+		sidebarActions() {
+			return rowActions(this.context, this.page, this.sidebarRow)
 		},
 		tableRows() {
 			return this.rows.map((row, index) => {
@@ -104,6 +153,35 @@ export default {
 		this.load(1)
 	},
 	methods: {
+		rowOf(tableRow) {
+			return this.rows.find(row => row['@self']?.id === tableRow.id) ?? null
+		},
+		actionsOf(tableRow) {
+			return rowActions(this.context, this.page, this.rowOf(tableRow))
+		},
+		hrefOf(action) {
+			return this.$router.resolve(action.to).href
+		},
+		onNavigate(event, action) {
+			event.preventDefault()
+			this.menuRowId = null
+			this.$router.push(action.to)
+		},
+		openMenu({ row }) {
+			if (this.actionsOf(row).length > 0) {
+				this.menuRowId = row.id
+			}
+		},
+		setMenuOpen(rowId, open) {
+			this.menuRowId = open ? rowId : null
+		},
+		openSidebar(payload) {
+			const row = payload?.row ?? payload
+			this.sidebarRowId = this.rowOf(row)?.['@self']?.id ?? null
+		},
+		closeSidebar() {
+			this.sidebarRowId = null
+		},
 		async load(pageNumber) {
 			if (!this.path) {
 				return
@@ -161,6 +239,20 @@ export default {
 
 	&__scroll {
 		overflow-x: auto;
+	}
+
+	&__summary {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: calc(var(--default-grid-baseline) * 2);
+
+		dt {
+			color: var(--color-text-maxcontrast);
+		}
+
+		dd {
+			margin: 0;
+		}
 	}
 
 	&__paging {
