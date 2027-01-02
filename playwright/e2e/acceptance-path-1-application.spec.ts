@@ -5,19 +5,13 @@
 
 import { type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
-import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
+import { basicAuth, createRandomUser, ocsRequest, shareApplication, TABLES_API as API, type TestUser } from '../support/api'
 import { login } from '../support/login'
 import { createContext } from '../support/commands'
 import { expectNoSidewaysScroll, expectSidewaysCheckCanFail } from '../support/layout'
 
 // Acceptance path 1: create an application, open it at its address, see its pages as the
 // navigation, and the first page opens. Each test seeds its own users, tables and applications.
-
-const API = '/ocs/v2.php/apps/tables/api/2'
-
-function basicAuth(user: TestUser) {
-	return 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64')
-}
 
 async function createTableViaApi(request: APIRequestContext, user: TestUser, title: string): Promise<number> {
 	const res = await ocsRequest(request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title } })
@@ -34,14 +28,6 @@ async function findApplicationId(request: APIRequestContext, user: TestUser, nam
 async function createPageViaApi(request: APIRequestContext, user: TestUser, contextId: number, title: string): Promise<number> {
 	const res = await ocsRequest(request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages?format=json`, data: { title } })
 	return (await res.json()).ocs.data.id
-}
-
-async function shareApplication(request: APIRequestContext, owner: TestUser, contextId: number, receiver: TestUser) {
-	await ocsRequest(request, owner, {
-		method: 'POST',
-		url: '/index.php/apps/tables/api/1/shares',
-		data: { nodeId: contextId, nodeType: 'context', receiver: receiver.userId, receiverType: 'user', permissionRead: true, displayMode: 2 },
-	})
 }
 
 // Opens the application at the address the server routes, /apps/tables/app/{id}
