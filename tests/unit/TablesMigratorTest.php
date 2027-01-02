@@ -189,7 +189,7 @@ class TablesMigratorTest extends TestCase {
 		$context = new Application();
 		$context->id = 3;
 		$context->setPages([5 => ['id' => 5, 'page_type' => 'grid', 'content' => []]]);
-		$this->contextMapper->method('findAll')->willReturn([$context]);
+		$this->contextService->method('findAll')->willReturn([$context]);
 		$widget = ['id' => 9, 'type' => 'text', 'settings' => ['text' => 'Hi'], 'source' => null];
 		$this->contextService->expects($this->once())->method('addWidgetsToPages')->with([$context])
 			->willReturnCallback(static function (array $contexts) use ($widget): void {
@@ -211,6 +211,36 @@ class TablesMigratorTest extends TestCase {
 		$this->assertSame([$widget], $contexts[0]['pages'][5]['widgets']);
 		$this->assertSame($menu, $contexts[0]['menu']);
 		$this->assertSame($settings, $contexts[0]['settings']);
+	}
+
+	public function testExportLeavesOutThePagesTheGroupsOfTheUserHide(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('reader');
+		foreach ([$this->favoritesService, $this->tableMapper, $this->viewMapper] as $mock) {
+			$mock->method('findAll')->willReturn([]);
+		}
+		$this->columnMapper->method('findAllByTableIds')->willReturn([]);
+		$this->rowSleeveMapper->method('findAllByTableIds')->willReturn([]);
+		$this->shareMapper->method('findAllSharesForTablesAndContexts')->willReturn([]);
+
+		$everyPage = new Application();
+		$everyPage->id = 3;
+		$everyPage->setPages([5 => ['id' => 5], 6 => ['id' => 6]]);
+		$this->contextMapper->method('findAll')->willReturn([$everyPage]);
+		$visiblePages = new Application();
+		$visiblePages->id = 3;
+		$visiblePages->setPages([5 => ['id' => 5]]);
+		$this->contextService->method('findAll')->with('reader')->willReturn([$visiblePages]);
+
+		$files = [];
+		$exportDestination = $this->createMock(IExportDestination::class);
+		$exportDestination->method('addFileContents')->willReturnCallback(static function (string $path, string $content) use (&$files): void {
+			$files[$path] = $content;
+		});
+		$this->migrator->export($user, $exportDestination, new NullOutput());
+
+		$contexts = json_decode($files['contexts.json'], true);
+		$this->assertSame([5], array_keys($contexts[0]['pages']), 'a page limited to groups the user is in none of stays out of the export');
 	}
 
 	public function testExportCarriesTagCellsWithTheNameOfTheirTag(): void {
@@ -551,7 +581,7 @@ class TablesMigratorTest extends TestCase {
 		$this->viewMapper->method('findAll')->willReturn([]);
 		$context = new Application();
 		$context->id = 7;
-		$this->contextMapper->method('findAll')->willReturn([$context]);
+		$this->contextService->method('findAll')->willReturn([$context]);
 		$share = new Share();
 		$share->setNodeType('context');
 		$share->setNodeId(7);
