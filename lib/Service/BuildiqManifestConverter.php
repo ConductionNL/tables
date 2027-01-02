@@ -279,7 +279,13 @@ class BuildiqManifestConverter {
 	 * import of the package finds the application the first one made.
 	 */
 	public static function slug(string $name): string {
-		return ManifestService::slugify(self::wordsOf($name), 'application', '_');
+		// the fallback '0' cannot start a slug made of the name, so it marks a name without one
+		$slug = ManifestService::slugify(self::wordsOf($name), '0', '_');
+		if (str_starts_with($slug, '0') || preg_match('/^application(_[0-9]+)?$/D', $slug) === 1) {
+			// never the slug an application made without one has; the same name gives the same slug
+			return 'imported_' . substr(hash('sha256', $name), 0, 12);
+		}
+		return $slug;
 	}
 
 	/**
