@@ -30,11 +30,11 @@
 				collapse-description
 				@create-column="createColumn"
 				@import="openImportModal"
-				@download-csv="downloadCSV(rows)"
-				@download-filtered-csv="downloadCSV"
+				@download-csv="downloadCSV(null, false)"
+				@download-filtered-csv="rows => downloadCSV(rows, true)"
 				@toggle-share="openSidebar('tables:sidebar:sharing', 'sharing')"
 				@show-integration="openSidebar('tables:sidebar:integration', 'integration')"
-				@update:view-setting="setting => viewSetting = setting" />
+				@update:view-setting="setViewSetting" />
 			<TableWrapper v-else
 				:show-title="showTitle"
 				:table="shownElement"
@@ -44,11 +44,11 @@
 				@create-column="createColumn"
 				@import="openImportModal"
 				@import-scheme="openImportSchemeModal"
-				@download-csv="downloadCSV(rows)"
-				@download-filtered-csv="downloadCSV"
+				@download-csv="downloadCSV(null, false)"
+				@download-filtered-csv="rows => downloadCSV(rows, true)"
 				@toggle-share="openSidebar('tables:sidebar:sharing', 'sharing')"
 				@show-integration="openSidebar('tables:sidebar:integration', 'integration')"
-				@update:view-setting="setting => viewSetting = setting" />
+				@update:view-setting="setViewSetting" />
 			<div v-if="pages > 1 || total > rows.length"
 				class="data-widget__pager"
 				data-cy="dataWidgetPager">
@@ -59,6 +59,9 @@
 					@update:page="goToPage" />
 				<span class="data-widget__pager-text" aria-live="polite">
 					{{ n('tables', 'Page {page} of {pages}, {total} row', 'Page {page} of {pages}, {total} rows', total, { page, pages: Math.max(pages, 1), total }) }}
+				</span>
+				<span v-if="hasPageOnlyFilters" class="data-widget__pager-text" data-cy="dataWidgetPageOnlyFilters">
+					{{ t('tables', 'Some filters apply to the rows of this page only.') }}
 				</span>
 			</div>
 		</template>
@@ -80,9 +83,10 @@ import { useTablesStore } from '../../../store/store.js'
 import { useDataStore } from '../../../store/data.js'
 import exportTableMixin from '../../../shared/components/ncTable/mixins/exportTableMixin.js'
 import { Filters } from '../../../shared/components/ncTable/mixins/filter.js'
-import { presetViewSetting, withQuickFilters } from '../../../shared/utils/viewSetting.js'
-import { DEFAULT_PAGE_SIZE, rowsListingParams } from '../../../shared/api/rowsListing.js'
+import { presetViewSetting, sortOnLoadedColumns, unlistedColumns, withQuickFilters } from '../../../shared/utils/viewSetting.js'
+import { DEFAULT_PAGE_SIZE, listingSorting, pageOnlyFilters, rowsListingParams } from '../../../shared/api/rowsListing.js'
 import { rowChangesOf } from './rowChanges.js'
+import { showsDetailRow } from './detailRow.js'
 
 /**
  * Shows the rows of one table or view of the application on a grid page, with the
@@ -201,6 +205,9 @@ export default {
 				: this.tables.find(table => table.id === this.targetId) ?? null
 		},
 		columns() {
+			if (!this.targetId) {
+				return []
+			}
 			return this.getColumns(this.isView, this.targetId) ?? []
 		},
 		// The table or view as the widget shows it: a title field of the widget that is a column of
@@ -214,24 +221,23 @@ export default {
 		},
 		// On the detail page of its table the widget shows the fields of the page's row
 		showsDetailRow() {
-			const detailRow = this.gridDetailRow()
-			return !this.isView && !!detailRow && detailRow.tableId === this.targetId
+			return showsDetailRow(this.target, this.gridDetailRow())
 		},
 		rows() {
-			const detailRow = this.gridDetailRow()
-			if (this.isView || !detailRow || detailRow.tableId !== this.targetId) {
-				return this.pageRows
-			}
-			return this.pageRows.filter(row => row.id === detailRow.rowId)
+			return this.pageRows
 		},
 		// Grows when a row of the shown table changes anywhere on the page
 		rowChanges() {
 			return rowChangesOf(this.target)
 		},
+		// Filters the rows listing cannot express, which the table applies to the rows of the page
+		hasPageOnlyFilters() {
+			return pageOnlyFilters(this.viewSetting?.filter, this.columns).length > 0
+		},
 		// What the server sorts, searches and filters the page by; the view's own filter and sort are its base
 		pageQueryKey() {
 			return JSON.stringify({
-				sorting: this.viewSetting?.sorting ?? null,
+				sorting: listingSorting(this.viewSetting),
 				search: this.viewSetting?.searchString ?? '',
 				filters: this.viewSetting?.filter ?? [],
 			})
@@ -240,7 +246,13 @@ export default {
 	watch: {
 		pageQueryKey(key, previous) {
 			if (key !== previous && this.element) {
-				this.loadPage(1)
+				this.loadPage(1).catch(() => {})
+			}
+		},
+		// Leaving the detail row shows a page of rows, which was not read while it was shown
+		showsDetailRow(shows) {
+			if (!shows && this.element) {
+				this.loadPage(1).catch(() => {})
 			}
 		},
 		rowChanges() {
@@ -366,7 +378,7 @@ export default {
 		 * @param {boolean} force read from the server even when the store has the page
 		 */
 		async loadPage(page, force = false) {
-			if (!this.target) {
+			if (!this.target || this.showsDetailRow) {
 				return
 			}
 			const target = this.targetKey
@@ -379,7 +391,7 @@ export default {
 					query: rowsListingParams({
 						page,
 						limit: this.pageSize,
-						sorting: this.viewSetting?.sorting ?? null,
+						sorting: listingSorting(this.viewSetting),
 						search: this.viewSetting?.searchString ?? '',
 						filters: this.viewSetting?.filter ?? [],
 						columns: this.columns,
@@ -390,7 +402,10 @@ export default {
 					return
 				}
 				if (result === null) {
-					// The store already reported the error
+					// The store already reported the error; the rows of an earlier query are not shown under it
+					this.pageRows = []
+					this.pages = 0
+					this.total = 0
 					throw new Error('The rows could not be read')
 				}
 				this.pageRows = result.results ?? []
@@ -443,8 +458,27 @@ export default {
 			if (this.shownColumns.length === 0 || this.columns.length === 0) {
 				return
 			}
-			const hiddenColumns = this.columns.map(column => column.id).filter(id => !this.shownColumns.includes(id))
-			this.viewSetting = { ...this.viewSetting, hiddenColumns }
+			const loadedIds = this.columns.map(column => column.id)
+			const hiddenColumns = unlistedColumns(loadedIds, this.shownColumns)
+			const setting = { ...this.viewSetting, hiddenColumns, pageHiddenColumns: hiddenColumns }
+			if (this.sort.length > 0 && setting.presetSorting) {
+				const sort = sortOnLoadedColumns(this.sort, loadedIds)
+				setting.presetSorting = sort.length > 0 ? sort : presetViewSetting(this.element).presetSorting
+			}
+			this.viewSetting = setting
+		},
+		/**
+		 * Takes the view setting the table view changed. Resetting the local adjustments keeps
+		 * the columns, sort and quick filters of the list page.
+		 *
+		 * @param {object} setting the new view setting
+		 */
+		setViewSetting(setting) {
+			this.viewSetting = setting
+			if (Object.keys(setting ?? {}).length === 0) {
+				this.seededFor = null
+				this.seedViewSetting()
+			}
 		},
 		/**
 		 * Asks the app to open the create column dialog for the shown table or view.
@@ -466,10 +500,13 @@ export default {
 		},
 		/**
 		 * Downloads rows of the shown table or view as CSV, after checking the user may still read it.
+		 * The widget holds one page, so every row of the table or view, or every row that matches,
+		 * is read from the server.
 		 *
-		 * @param {Array} rows the rows to download
+		 * @param {Array|null} rows the rows to download, or null to read them from the server
+		 * @param {boolean} matching with null rows: only the rows that match the search and filters
 		 */
-		async downloadCSV(rows) {
+		async downloadCSV(rows, matching) {
 			const access = await this.validateExportAccess({ id: this.element.id, isView: this.isView })
 			if (!access?.ok) {
 				if (access?.reason === 'NO_ACCESS') {
@@ -477,7 +514,12 @@ export default {
 				}
 				return
 			}
-			this.downloadCsv(rows, this.columns, this.element.title)
+			try {
+				const exported = rows ?? await this.serverRowsToExport(this.target, this.viewSetting, this.columns, matching)
+				this.downloadCsv(exported, this.columns, this.element.title)
+			} catch {
+				showError(t('tables', 'The rows could not be exported.'))
+			}
 		},
 		/**
 		 * Opens a tab of the sidebar for the shown table or view, which the sidebar shows as the

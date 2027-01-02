@@ -6,6 +6,13 @@
 	<div class="related-rows-widget" data-cy="relatedRowsWidget">
 		<NcEmptyContent v-if="!rowId" :name="t('tables', 'Open a row to see the rows related to it')" />
 		<NcEmptyContent v-else-if="unavailable" :name="t('tables', 'These rows are not available to you')" />
+		<NcEmptyContent v-else-if="loadFailed" :name="t('tables', 'These rows could not be loaded')">
+			<template #action>
+				<NcButton data-cy="relatedRowsRetry" @click="reload">
+					{{ t('tables', 'Try again') }}
+				</NcButton>
+			</template>
+		</NcEmptyContent>
 		<template v-else>
 			<p class="related-rows-widget__count" data-cy="relatedRowsCount">
 				{{ n('tables', '{count} related row', '{count} related rows', count, { count }) }}
@@ -65,7 +72,7 @@ import debounce from 'debounce'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
 import permissionsMixin from '../../../shared/components/ncTable/mixins/permissionsMixin.js'
 import { useTablesStore } from '../../../store/store.js'
-import { cardOf, fetchColumns, fetchRow, openRow, relatedFilter, relationColumnOf, relationTargetsOf, writeRelation } from './listWidget.js'
+import { cardOf, fetchColumns, fetchRow, isAccessRefusal, openRow, pickableRows, relatedFilter, relationColumnOf, relationTargetsOf, writeRelation } from './listWidget.js'
 
 const PAGE_SIZE = 20
 const PICKER_SIZE = 20
@@ -104,6 +111,8 @@ export default {
 			page: 1,
 			pages: 0,
 			unavailable: false,
+			// a read failed for another reason than access, so it can be tried again
+			loadFailed: false,
 			request: 0,
 			outRequest: 0,
 			choice: null,
@@ -175,6 +184,9 @@ export default {
 		t,
 		n,
 		async reload() {
+			// a write refused on another row says nothing about this one
+			this.refused = false
+			this.loadFailed = false
 			if (!this.rowId) {
 				return
 			}
@@ -186,7 +198,8 @@ export default {
 				this.columns = await fetchColumns(this.target)
 				this.unavailable = false
 			} catch (e) {
-				this.unavailable = true
+				this.unavailable = isAccessRefusal(e)
+				this.loadFailed = !this.unavailable
 				return
 			}
 			await Promise.all([
@@ -233,7 +246,8 @@ export default {
 				}
 			} catch (e) {
 				if (request === this.request) {
-					this.unavailable = true
+					this.unavailable = isAccessRefusal(e)
+					this.loadFailed = !this.unavailable
 				}
 			}
 		},
@@ -265,8 +279,9 @@ export default {
 			try {
 				const result = await fetchRowsPage(this.target, { page: 1, limit: PICKER_SIZE, search: text })
 				const listed = new Set(this.shownRows.map(row => row.id))
-				this.candidates = result.rows
-					.filter(row => !listed.has(row.id))
+				// `in` writes the picked row's own cell; `out` writes the open row's
+				const written = this.direction === 'in' ? this.editedColumn : null
+				this.candidates = pickableRows(result.rows, written, listed)
 					.map(row => this.itemOf(row))
 			} catch (e) {
 				this.candidates = []

@@ -5,18 +5,23 @@
 <template>
 	<nav class="quick-links-widget" :aria-label="t('tables', 'Quick links')">
 		<template v-if="items.length > 0">
-			<NcButton v-for="(item, index) in items"
-				:key="index"
-				variant="secondary"
-				:to="item.target.to"
-				:href="item.target.href"
-				:target="item.target.href ? '_blank' : undefined"
-				:rel="item.target.href ? 'noopener noreferrer' : undefined">
-				<template v-if="svgs[item.icon]" #icon>
-					<NcIconSvgWrapper :svg="svgs[item.icon]" />
-				</template>
-				{{ item.label }}
-			</NcButton>
+			<template v-for="(item, index) in items" :key="index">
+				<NcButton v-if="item.target"
+					variant="secondary"
+					:to="item.target.to"
+					:href="item.target.href"
+					:target="item.target.href ? '_blank' : undefined"
+					:rel="item.target.href ? 'noopener noreferrer' : undefined">
+					<template v-if="svgs[item.icon]" #icon>
+						<NcIconSvgWrapper :svg="svgs[item.icon]" />
+					</template>
+					{{ item.label }}
+				</NcButton>
+				<p v-else class="quick-links-widget__broken" data-cy="quickLinksWidgetBroken">
+					<span class="quick-links-widget__broken-label">{{ item.label }}</span>
+					{{ brokenLinkText() }}
+				</p>
+			</template>
 		</template>
 		<p v-else-if="editable" class="quick-links-widget__empty">
 			{{ t('tables', 'Add the links this row shows') }}
@@ -30,11 +35,12 @@ import { mapState } from 'pinia'
 import { translate as t } from '@nextcloud/l10n'
 import { useTablesStore } from '../../../store/store.js'
 import svgHelper from '../../../shared/components/ncIconPicker/mixins/svgHelper.js'
-import { resolveLinkTarget } from '../linkTarget.js'
+import { brokenLinkText, resolveLinkTarget } from '../linkTarget.js'
 
 /**
  * A row of buttons with an icon, each to a page of the application, a table, a view or
- * a URL. An item whose target the viewer cannot open is left out of the row.
+ * a URL. An item whose target the viewer cannot open is left out of the row; while the page
+ * is edited, an item whose target is gone shows that it is.
  */
 export default {
 	name: 'QuickLinksWidget',
@@ -65,8 +71,8 @@ export default {
 				contextId: this.activeContextId,
 			}
 			return (this.settings.items ?? [])
-				.map(item => ({ label: item.label, icon: item.icon ?? '', target: resolveLinkTarget(item.link, where) }))
-				.filter(item => item.target !== null)
+				.map(item => ({ label: item.label, icon: item.icon ?? '', target: resolveLinkTarget(item.link, where), broken: item.link?.broken === true }))
+				.filter(item => item.target !== null || (this.editable && item.broken))
 		},
 	},
 	watch: {
@@ -84,6 +90,7 @@ export default {
 	},
 	methods: {
 		t,
+		brokenLinkText,
 	},
 }
 </script>
@@ -97,8 +104,15 @@ export default {
 	height: 100%;
 	padding: calc(2 * var(--default-grid-baseline));
 
-	&__empty {
+	&__empty,
+	&__broken {
+		margin: 0;
 		color: var(--color-text-maxcontrast);
+	}
+
+	&__broken-label {
+		display: block;
+		color: var(--color-main-text);
 	}
 }
 </style>
