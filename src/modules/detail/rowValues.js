@@ -53,10 +53,18 @@ export function rowFiles(row, columns, columnIds = []) {
  */
 export function activityValueText(value, column, row = null) {
 	if (column.type === 'file') {
+		// A file the reader cannot open shows no name and no id
+		if (value?.accessible === false) {
+			return t('tables', 'No access')
+		}
 		const id = typeof value === 'object' ? value?.id : value
 		const current = (row?.data ?? []).find(cell => cell?.columnId === column.id)?.value
-		const name = typeof value === 'object' ? value?.name : null
-		return name ?? (String(current?.id) === String(id) ? current?.name : null) ?? t('tables', 'File {id}', { id })
+		const name = (typeof value === 'object' ? value?.name : null)
+			?? (current?.id !== undefined && String(current.id) === String(id) ? current.name : null)
+		if (name) {
+			return name
+		}
+		return current?.accessible === false ? t('tables', 'No access') : t('tables', 'File')
 	}
 	if (column.type === 'selection') {
 		const toId = item => (typeof item === 'string' && /^-?\d+$/.test(item) ? Number(item) : item)
