@@ -37,7 +37,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
-final class ContextServiceSlugTest extends TestCase {
+final class ApplicationServiceSlugTest extends TestCase {
 	private ApplicationService $service;
 	private ApplicationMapper&MockObject $contextMapper;
 	private ApplicationNodeRelationMapper&MockObject $contextNodeRelMapper;

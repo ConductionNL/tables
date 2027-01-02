@@ -107,7 +107,7 @@ npm run typescript:generate  # Regenerate TS types from openapi.json only
 The app follows the standard Nextcloud layered pattern:
 
 - **`lib/Controller/`** — OCS REST API controllers. `Api1Controller.php` is the monolithic v1 handler; newer controllers (e.g. `ApiTablesController`, `ContextController`) are split by resource type. Public (unauthenticated share-token) variants exist alongside standard controllers.
-- **`lib/Service/`** — All business logic lives here. Each resource has its own service (TableService, RowService, ColumnService, ViewService, ShareService, ContextService, ImportService, etc.). `PermissionsService` is the central access-control authority.
+- **`lib/Service/`** — All business logic lives here. Each resource has its own service (TableService, RowService, ColumnService, ViewService, ShareService, ApplicationService, ImportService, etc.). `PermissionsService` is the central access-control authority.
 - **`lib/Db/`** — Doctrine DBAL mappers and entity classes. Row data is stored in typed cell tables (`tables_row_cells_text`, `_number`, `_datetime`, etc.) rather than a single JSON column. `Row2Mapper` handles the join/assembly logic.
 - **`lib/Migration/`** — Versioned schema migrations (e.g. `Version000900Date20250710000000.php`).
 - **`lib/Middleware/`** — `PermissionMiddleware` and `ShareControlMiddleware` enforce access control before controllers run.
