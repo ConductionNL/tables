@@ -21007,7 +21007,7 @@
                         }
                     },
                     "400": {
-                        "description": "The application could not be exported",
+                        "description": "The application could not be exported, for example because its ZIP would exceed a size limit of the import",
                         "content": {
                             "application/json": {
                                 "schema": {

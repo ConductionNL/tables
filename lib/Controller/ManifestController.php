@@ -89,7 +89,7 @@ class ManifestController extends AOCSController {
 	 *
 	 * @param int $contextId ID of the application
 	 *
-	 * @return StreamResponse<Http::STATUS_OK, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 * @return StreamResponse<Http::STATUS_OK, array{Content-Type: 'application/vnd.nextcloud.tables.app+zip'}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: the application as an application file (a ZIP)
 	 * 400: The application could not be exported, for example because its ZIP would exceed a size limit of the import
@@ -101,11 +101,10 @@ class ManifestController extends AOCSController {
 	public function exportArchive(int $contextId): StreamResponse|DataResponse {
 		try {
 			['name' => $name, 'stream' => $stream, 'size' => $size] = $this->archiveService->exportFile($contextId, $this->userId);
-			return new StreamResponse($stream, Http::STATUS_OK, [
-				'Content-Type' => ApplicationArchiveLayout::MIME_TYPE,
-				'Content-Disposition' => 'attachment; filename="' . $name . '"',
-				'Content-Length' => (string)$size,
-			]);
+			$response = new StreamResponse($stream, Http::STATUS_OK, ['Content-Type' => ApplicationArchiveLayout::MIME_TYPE]);
+			$response->addHeader('Content-Disposition', 'attachment; filename="' . $name . '"');
+			$response->addHeader('Content-Length', (string)$size);
+			return $response;
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {

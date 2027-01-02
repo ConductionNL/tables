@@ -12395,7 +12395,7 @@ export interface operations {
                     readonly "application/vnd.nextcloud.tables.app+zip": string;
                 };
             };
-            /** @description The application could not be exported */
+            /** @description The application could not be exported, for example because its ZIP would exceed a size limit of the import */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
