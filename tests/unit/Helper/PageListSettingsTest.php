@@ -84,4 +84,17 @@ class PageListSettingsTest extends TestCase {
 		);
 		$this->assertSame($settings, PageListSettings::onlyColumns($settings, [1, 2, 3]));
 	}
+
+	public function testImportedSettingsNameTheirColumnsByTheIdsOfTheTechnicalNames(): void {
+		$manifest = ['columns' => ['budget', 'gone', 'name'], 'sort' => [['column' => 'gone', 'mode' => 'ASC'], ['column' => 'budget', 'mode' => 'DESC']], 'quickFilters' => ['name', 'gone'], 'opensDetail' => false];
+		$map = ['name' => 21, 'budget' => 22];
+
+		$this->assertSame(
+			['columns' => [22, 21], 'sort' => [['columnId' => 22, 'mode' => 'DESC']], 'quickFilters' => [21], 'opensDetail' => false],
+			PageListSettings::forImport($manifest, $map),
+		);
+		$this->assertSame(['gone'], PageListSettings::unknownColumns($manifest, $map));
+		$this->assertNull(PageListSettings::forImport(null, $map));
+		$this->assertNull(PageListSettings::forImport(['opensDetail' => 'yes'], $map));
+	}
 }

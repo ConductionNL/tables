@@ -197,6 +197,29 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame(['project', 'Project', array_key_first($importedContext->getNodes())], [$detailPages[0]['slug'], $detailPages[0]['title'], $detailPages[0]['node_rel_id']]);
 	}
 
+	public function testAUserMigrationKeepsTheSidebarOfADetailPageOnTheColumnsOfTheImport(): void {
+		[$context, $relation] = $this->createContextWithGridPage();
+		$detail = new Page();
+		$detail->setContextId($context->getId());
+		$detail->setPageType(Page::TYPE_DETAIL);
+		$detail->setSlug('project');
+		$detail->setTitle('Project');
+		$detail->setNodeRelId($relation->getId());
+		$detail->setSidebarList([['tab' => 'relations', 'visible' => true, 'columnIds' => [43, 41]], ['tab' => 'files', 'visible' => true, 'columnIds' => []], ['tab' => 'activity', 'visible' => false, 'columnIds' => []]]);
+		$this->pageMapper->insert($detail);
+
+		$exported = json_decode(json_encode(array_merge(
+			$this->contextMapper->findById($context->getId(), self::OWNER)->jsonSerialize(),
+			['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER))],
+		)), true);
+		$exported['nodes'][$relation->getId()]['node_id'] = 4242;
+
+		$imported = $this->service->importContext($exported, self::OWNER, [4242 => 4242], [], [], [41 => 51]);
+
+		$importedDetail = array_values(array_filter($this->contextMapper->findById($imported->getId(), self::OWNER)->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_DETAIL))[0];
+		$this->assertSame([['tab' => 'relations', 'visible' => true, 'columnIds' => [51]], ['tab' => 'files', 'visible' => true, 'columnIds' => []], ['tab' => 'activity', 'visible' => false, 'columnIds' => []]], $this->pageMapper->findById((int)$importedDetail['id'])->getSidebarList());
+	}
+
 	public function testAUserMigrationKeepsFormPagesTheSettingsPageAndTheListSettings(): void {
 		[$context, $relation] = $this->createContextWithGridPage();
 		$form = new Page();

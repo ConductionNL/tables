@@ -63,7 +63,7 @@ final class RowAuditListenerTest extends TestCase {
 	public function testACreateDuringAnImportWritesOneEntryWithoutValues(): void {
 		$row = $this->row([['columnId' => 1, 'value' => 'Jane']]);
 
-		$this->scope->asImport(fn () => $this->listener->handle(new RowAddedEvent($row)));
+		$this->scope->asImport(fn () => $this->listener->record(new RowAddedEvent($row)));
 
 		$this->assertCount(1, $this->inserted);
 		$this->assertSame(RowAuditEntry::ACTION_CREATE, $this->inserted[0]->getAction());
@@ -72,7 +72,7 @@ final class RowAuditListenerTest extends TestCase {
 	}
 
 	public function testACreateWritesOneEntryWithTheNewValues(): void {
-		$this->listener->handle(new RowAddedEvent($this->row([['columnId' => 1, 'value' => 'a']])));
+		$this->listener->record(new RowAddedEvent($this->row([['columnId' => 1, 'value' => 'a']])));
 
 		$this->assertCount(1, $this->inserted);
 		$entry = $this->inserted[0];
@@ -89,7 +89,7 @@ final class RowAuditListenerTest extends TestCase {
 			[['columnId' => 1, 'value' => 'a'], ['columnId' => 2, 'value' => 'same']],
 		);
 
-		$this->listener->handle($event);
+		$this->listener->record($event);
 
 		$this->assertCount(1, $this->inserted);
 		$this->assertSame(RowAuditEntry::ACTION_UPDATE, $this->inserted[0]->getAction());
@@ -99,7 +99,7 @@ final class RowAuditListenerTest extends TestCase {
 	public function testAnUpdateThatChangesNothingWritesNoEntry(): void {
 		$cells = [['columnId' => 1, 'value' => 'a']];
 
-		$this->listener->handle(new RowUpdatedEvent($this->row($cells), $cells));
+		$this->listener->record(new RowUpdatedEvent($this->row($cells), $cells));
 
 		$this->assertSame([], $this->inserted);
 	}
@@ -107,7 +107,7 @@ final class RowAuditListenerTest extends TestCase {
 	public function testADeleteWritesAnEntryWithTheOldValues(): void {
 		$cells = [['columnId' => 1, 'value' => 'a'], ['columnId' => 2, 'value' => 5]];
 
-		$this->listener->handle(new RowDeletedEvent($this->row($cells), $cells));
+		$this->listener->record(new RowDeletedEvent($this->row($cells), $cells));
 
 		$this->assertCount(1, $this->inserted);
 		$this->assertSame(RowAuditEntry::ACTION_DELETE, $this->inserted[0]->getAction());
@@ -120,7 +120,7 @@ final class RowAuditListenerTest extends TestCase {
 	public function testTheFirstValuesOfARowInsertedEmptyAreItsCreateEntry(): void {
 		$event = new RowUpdatedEvent($this->row([['columnId' => 1, 'value' => 'Jane']]), []);
 
-		$this->scope->asCreation(fn () => $this->listener->handle($event));
+		$this->scope->asCreation(fn () => $this->listener->record($event));
 
 		$this->assertCount(1, $this->inserted);
 		$this->assertSame(RowAuditEntry::ACTION_CREATE, $this->inserted[0]->getAction());

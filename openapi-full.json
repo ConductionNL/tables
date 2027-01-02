@@ -5374,6 +5374,24 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "The receiver does not exist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "403": {
                         "description": "No permissions",
                         "content": {
@@ -5553,6 +5571,24 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Share"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The receiver does not exist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
                                 }
                             }
                         }

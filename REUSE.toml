@@ -18,7 +18,7 @@ SPDX-FileCopyrightText = "2023 Nextcloud GmbH and Nextcloud contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 [[annotations]]
-path = ["screenshots/proto-*/*.png", "screenshots/proto-*/README.md", "screenshots/proto-*/*.json", "screenshots/integration/*.png", "screenshots/integration/README.md"]
+path = ["screenshots/proto-*/*.png", "screenshots/proto-*/README*.md", "screenshots/proto-*/*.json", "screenshots/integration/*.png", "screenshots/integration/README.md"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Nextcloud GmbH and Nextcloud contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
