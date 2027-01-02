@@ -168,7 +168,8 @@ class PageListServiceTest extends TestCase {
 		$naming->setListSettingsList(['columns' => [5, 6], 'sort' => [['columnId' => 6, 'mode' => 'ASC']], 'quickFilters' => [6], 'opensDetail' => false]);
 		$other = new Page();
 		$other->setListSettingsList(['columns' => [5], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true]);
-		$this->pageMapper->method('findListPagesWithSettings')->willReturn([$naming, $other]);
+		// the query reads only the pages whose stored settings contain the column id as text
+		$this->pageMapper->expects($this->once())->method('findListPagesWithSettings')->with(6)->willReturn([$naming, $other]);
 		$this->pageMapper->expects($this->once())->method('update')->with($naming);
 
 		$this->service->removeColumn(6);

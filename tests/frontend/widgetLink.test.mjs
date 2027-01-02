@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { widgetLink } from '../../src/modules/grid/widgetLink.js'
+import { serverPath, widgetLink } from '../../src/modules/grid/widgetLink.js'
 
 describe('widgetLink', () => {
 	it('takes a web address as an external link and a path as a link on this server', () => {
@@ -18,5 +18,19 @@ describe('widgetLink', () => {
 			assert.equal(widgetLink(url), null, JSON.stringify(url))
 		}
 		assert.equal(widgetLink(null), null)
+	})
+})
+
+describe('the path of a link on this server', () => {
+	it('leaves out a web root and index.php copied from the address bar', () => {
+		assert.equal(serverPath('/index.php/apps/files/?dir=/Projects', ''), '/apps/files/?dir=/Projects')
+		assert.equal(serverPath('/nextcloud/apps/tables/#/application/3', '/nextcloud'), '/apps/tables/#/application/3')
+		assert.equal(serverPath('/nextcloud/index.php/apps/tables', '/nextcloud'), '/apps/tables')
+	})
+
+	it('keeps a path without them', () => {
+		assert.equal(serverPath('/apps/tables/#/application/3', ''), '/apps/tables/#/application/3')
+		assert.equal(serverPath('/nextcloudish/x', '/nextcloud'), '/nextcloudish/x')
+		assert.equal(serverPath('/index.phpx', ''), '/index.phpx')
 	})
 })

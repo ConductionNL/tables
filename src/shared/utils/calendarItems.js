@@ -56,14 +56,20 @@ export async function searchCalendarItems(search, kinds = CALENDAR_KINDS) {
 }
 
 /**
- * A short human readable time of an item.
+ * A short human readable time of an item. An all-day item, whose start is a date without
+ * time, shows its day only, the same day in every time zone.
  *
  * @param {object} item calendar item
+ * @param {string|undefined} locale the locale to format in, the browser's by default
  * @return {string}
  */
-export function formatCalendarItemTime(item) {
+export function formatCalendarItemTime(item, locale = undefined) {
 	if (!item?.start) {
 		return ''
 	}
-	return new Date(item.start).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+	const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(item.start)
+	if (day) {
+		return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).toLocaleDateString(locale, { dateStyle: 'medium' })
+	}
+	return new Date(item.start).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
 }

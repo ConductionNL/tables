@@ -88,4 +88,56 @@ class ManifestValidatorTest extends TestCase {
 		$this->assertSame([], $this->validator->validate(['settings' => new \stdClass()], ['type' => 'object', 'properties' => ['settings' => ['type' => 'object']]]));
 		$this->assertSame([], $this->validator->validate(['settings' => []], ['type' => 'object', 'properties' => ['settings' => ['type' => 'object']]]));
 	}
+
+	public function testTheValidatorKnowsEveryKeywordTheSchemaUses(): void {
+		$used = [];
+		$walk = static function (mixed $node) use (&$walk, &$used): void {
+			if (!is_array($node)) {
+				return;
+			}
+			foreach ($node as $keyword => $value) {
+				$used[$keyword] = true;
+				if (in_array($keyword, ['properties', '$defs'], true) && is_array($value)) {
+					array_map($walk, $value);
+				} elseif (in_array($keyword, ['items', 'additionalProperties', 'propertyNames'], true)) {
+					$walk($value);
+				} elseif ($keyword === 'oneOf' && is_array($value)) {
+					array_map($walk, $value);
+				}
+			}
+		};
+		$walk($this->schema);
+
+		$this->assertSame([], array_values(array_diff(array_keys($used), ManifestValidator::KEYWORDS)));
+	}
+
+	/** @return array<string, array{0: array<string, mixed>, 1: mixed, 2: bool}> */
+	public static function keywordCases(): array {
+		return [
+			'minItems met' => [['type' => 'array', 'minItems' => 1], [1], true],
+			'minItems missed' => [['type' => 'array', 'minItems' => 1], [], false],
+			'maxItems met' => [['type' => 'array', 'maxItems' => 2], [1, 2], true],
+			'maxItems exceeded' => [['type' => 'array', 'maxItems' => 2], [1, 2, 3], false],
+			'unique items' => [['type' => 'array', 'uniqueItems' => true], ['a', 'b'], true],
+			'duplicate items' => [['type' => 'array', 'uniqueItems' => true], ['a', 'a'], false],
+			'minLength met' => [['type' => 'string', 'minLength' => 1], 'a', true],
+			'minLength missed' => [['type' => 'string', 'minLength' => 1], '', false],
+			'property names met' => [['type' => 'object', 'propertyNames' => ['pattern' => '^[a-z]+$']], ['abc' => 1], true],
+			'property name refused' => [['type' => 'object', 'propertyNames' => ['pattern' => '^[a-z]+$']], ['Abc' => 1], false],
+		];
+	}
+
+	/**
+	 * @dataProvider keywordCases
+	 * @param array<string, mixed> $schema
+	 */
+	public function testEachKeywordIsChecked(array $schema, mixed $value, bool $valid): void {
+		$this->assertSame($valid, $this->validator->validate($value, $schema) === []);
+	}
+
+	public function testAGroupListWithDuplicatesIsRefused(): void {
+		$this->fixture['pages'][0]['groups'] = ['staff', 'staff'];
+
+		$this->assertNotSame([], $this->validator->validate($this->fixture, $this->schema));
+	}
 }

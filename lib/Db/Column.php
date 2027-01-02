@@ -313,6 +313,14 @@ class Column extends EntitySuper implements JsonSerializable {
 	}
 
 	/**
+	 * Whether a value of the column comes from the writer's own files, contacts or calendars,
+	 * which a visitor of a link share does not have.
+	 */
+	public function needsWritersOwnData(): bool {
+		return $this->getType() === self::TYPE_FILE || $this->holdsUid();
+	}
+
+	/**
 	 * Whether a cell of the column holds the UID of an item elsewhere: a calendar item or a
 	 * contact.
 	 */

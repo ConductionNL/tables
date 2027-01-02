@@ -77,6 +77,31 @@ final class CalendarItemServiceTest extends TestCase {
 		$this->assertNull($item['end']);
 	}
 
+	public function testAnAllDayItemHasADateWithoutTime(): void {
+		$value = new \Sabre\VObject\Parameter(new \Sabre\VObject\Component\VCalendar(), 'VALUE', 'DATE');
+		$this->manager->method('getCalendarsForPrincipal')->willReturn([$this->calendar('Tasks', [[
+			'uid' => 'todo-2',
+			'type' => 'VTODO',
+			'objects' => [['SUMMARY' => [['Renew the permit', []]], 'DUE' => [[new DateTimeImmutable('2027-01-15T00:00:00+00:00'), ['VALUE' => $value]]]]],
+		], [
+			'uid' => 'day-1',
+			'type' => 'VEVENT',
+			'objects' => [['SUMMARY' => [['Open day', []]], 'DTSTART' => [new DateTimeImmutable('2027-01-20T00:00:00+00:00'), ['VALUE' => 'DATE']], 'DTEND' => [new DateTimeImmutable('2027-01-21T00:00:00+00:00'), ['VALUE' => 'DATE']]]],
+		]])]);
+
+		$this->assertSame('2027-01-15', $this->service->find('alice', 'todo-2')['start']);
+		$day = $this->service->find('alice', 'day-1');
+		$this->assertSame(['2027-01-20', '2027-01-21'], [$day['start'], $day['end']]);
+	}
+
+	public function testTheCalendarsOfAUserAreListedOncePerRequest(): void {
+		$this->manager->expects($this->once())->method('getCalendarsForPrincipal')->willReturn([$this->calendar('Work', [])]);
+
+		$this->service->find('alice', 'a-1');
+		$this->service->find('alice', 'a-2');
+		$this->service->search('alice', 'x', 5, ['event', 'task']);
+	}
+
 	public function testAnItemTheUserCannotSeeIsUnavailable(): void {
 		$this->manager->method('getCalendarsForPrincipal')->willReturn([$this->calendar('Personal', [])]);
 
