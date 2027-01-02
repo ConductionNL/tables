@@ -53,8 +53,9 @@ const importClause = (clause, source) => {
 
 /**
  * Loads a single file component with its imports replaced: a module named in stubs gets that
- * object, or what that function returns for a function given a stub component factory, a relative .js module is imported as it is, and any other .vue import becomes a stub
- * component that records what it renders.
+ * object, or what that function returns for a function given a stub component factory; a
+ * relative .js module is imported as it is; any other .vue import, also a lazy one, becomes a
+ * stub component that records what it renders.
  *
  * @param {string} path the component, relative to the app root
  * @param {object} stubs module exports, or a function of a stub component factory answering them, by import specifier
@@ -83,6 +84,7 @@ export async function loadSfc(path, stubs = {}) {
 		}
 		return `import ${clause} from '${specifier}'`
 	})
+	script = script.replace(/import\(\s*['"]([^'"]+\/)?([^'"/]+)\.vue['"]\s*\)/g, (_, dir, name) => `Promise.resolve(globalThis.__sfcStubs['${key}'].stubComponent('${name}', globalThis.__sfcStubs['${key}'].rendered))`)
 	script = script.replace('export default', 'const __component__ =')
 
 	const template = compileTemplate({ source: descriptor.template.content, filename: file, id: key })

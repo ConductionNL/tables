@@ -26,6 +26,15 @@
 					</template>
 					{{ t('tables', 'Configure widget') }}
 				</NcActionButton>
+				<NcActionButton v-if="editable && isContainer"
+					:close-after-click="true"
+					data-cy="containerWidgetAddFromMenu"
+					@click="$emit('add', widget)">
+					<template #icon>
+						<Plus :size="20" />
+					</template>
+					{{ t('tables', 'Add widget to this container') }}
+				</NcActionButton>
 				<NcActionButton v-if="editable" :close-after-click="true" @click="$emit('remove', widget)">
 					<template #icon>
 						<TrashCanOutline :size="20" />
@@ -81,13 +90,14 @@ import ArrowRight from 'vue-material-design-icons/ArrowRight.vue'
 import ArrowUp from 'vue-material-design-icons/ArrowUp.vue'
 import CogOutline from 'vue-material-design-icons/CogOutline.vue'
 import EyeOffOutline from 'vue-material-design-icons/EyeOffOutline.vue'
+import Plus from 'vue-material-design-icons/Plus.vue'
 import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import { mapActions, mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetStyle, widgetTarget } from './gridLayout.js'
-import { AGGREGATE_WIDGET_TYPES, WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_CONTAINER, WIDGET_TYPE_DATA, WIDGET_TYPE_LABEL, WIDGET_TYPE_MAP, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_RELATED_ROWS, WIDGET_TYPE_STAGES, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
+import { AGGREGATE_WIDGET_TYPES, WIDGET_TYPE_BANNER, WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_CONTAINER, WIDGET_TYPE_DATA, WIDGET_TYPE_LABEL, WIDGET_TYPE_MAP, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_RELATED_ROWS, WIDGET_TYPE_STAGES, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
 
 /**
  * The card around one widget: its optional title, icon and description, its edit actions and the
@@ -112,6 +122,7 @@ export default {
 		CogOutline,
 		EyeOffOutline,
 		NamedIcon,
+		Plus,
 		TrashCanOutline,
 	},
 	inject: {
@@ -159,7 +170,7 @@ export default {
 			default: true,
 		},
 	},
-	emits: ['configure', 'remove', 'move', 'hide'],
+	emits: ['configure', 'add', 'remove', 'move', 'hide'],
 	data() {
 		return {
 			// Read out after a step from the menu, once the widget is at its new place
@@ -194,6 +205,9 @@ export default {
 				? []
 				: [style.background && 'grid-widget--background-' + style.background, style.border && 'grid-widget--border-' + style.border].filter(Boolean)
 		},
+		isContainer() {
+			return this.widget.type === WIDGET_TYPE_CONTAINER
+		},
 		headingId() {
 			return 'grid-widget-title-' + this.widget.key
 		},
@@ -226,8 +240,8 @@ export default {
 			if (this.widget.type === WIDGET_TYPE_TABS || this.widget.type === WIDGET_TYPE_CONTAINER) {
 				return { widget: this.widget, editable: this.editable }
 			}
-			// The title shows the icon when there is one, so the label does not repeat it
-			if (this.widget.type === WIDGET_TYPE_LABEL) {
+			// The title shows the icon when there is one, so the label or banner does not repeat it
+			if ([WIDGET_TYPE_LABEL, WIDGET_TYPE_BANNER].includes(this.widget.type)) {
 				return { settings: this.widget.settings, editable: this.editable, icon: this.hasHeading ? null : this.widget.icon }
 			}
 			if (AGGREGATE_WIDGET_TYPES.includes(this.widget.type)) {

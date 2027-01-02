@@ -129,6 +129,11 @@ export default {
 		hasPageOnlyFilters() {
 			return pageOnlyFilters(this.viewSetting?.filter, this.columns).length > 0
 		},
+		// How often rows of this table changed through the store, so a paged table reads its page again
+		rowChangeCount() {
+			const tableId = this.isView ? this.element?.tableId : this.element?.id
+			return tableId ? useDataStore().rowChangesOf(tableId) : 0
+		},
 		// What the server sorts, searches and filters a page by
 		pageQueryKey() {
 			return JSON.stringify({
@@ -154,6 +159,12 @@ export default {
 		pageQueryKey(key, previous) {
 			if (this.serverPaged && key !== previous && !this.localLoading) {
 				this.loadPage(1)
+			}
+		},
+		// A row added or deleted moves the total and the rows of the page; the reader stays on their page
+		rowChangeCount() {
+			if (this.serverPaged && !this.localLoading) {
+				this.loadPage(this.page, true)
 			}
 		},
 	},
@@ -288,9 +299,10 @@ export default {
 		 * Reads one page of rows through the api/2 rows listing, sorted, searched and filtered on the server.
 		 *
 		 * @param {number} page The page to read, starting at 1
+		 * @param {boolean} again Whether the page is read again after rows changed, when it may now lie past the end
 		 */
-		async loadPage(page) {
-			if (page < 1 || (this.pages > 0 && page > this.pages)) {
+		async loadPage(page, again = false) {
+			if (page < 1 || (!again && this.pages > 0 && page > this.pages)) {
 				return
 			}
 			const request = ++this.pageRequest
@@ -311,6 +323,11 @@ export default {
 				return
 			}
 			this.pageLoading = false
+			// the page lies past the end after rows were deleted, so the last page is shown
+			if (result && again && result.pages > 0 && page > result.pages) {
+				await this.loadPage(result.pages)
+				return
+			}
 			if (result) {
 				this.page = result.page
 				this.pages = Math.max(result.pages, 1)

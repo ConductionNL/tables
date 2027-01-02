@@ -783,6 +783,20 @@ refused([403, 404]);
 refused([403, 404]);
 `,
 	}),
+	step('The page filter of a page is not found', 'outsider', 'GET', `${API}/applications/{{appId}}/pages/{{startPageId}}/filter?format=json`, {
+		test: `
+status(404);
+`,
+	}),
+	step('Keeping a page filter is not found', 'outsider', 'PUT', `${API}/applications/{{appId}}/pages/{{startPageId}}/filter?format=json`, {
+		pre: `
+send({ filters: [] });
+`,
+		body: 'payload',
+		test: `
+status(404);
+`,
+	}),
 ]))
 
 journeys.push(folder('8 Builder exports the application and imports it as a copy', 'The builder exports the manifest with its rows, previews and imports it as a new application, downloads the application file, and imports an application file.', [

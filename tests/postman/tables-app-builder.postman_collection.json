@@ -5417,6 +5417,157 @@
 					"protocolProfileBehavior": {
 						"disableCookies": true
 					}
+				},
+				{
+					"name": "The page filter of a page is not found",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();",
+									"const res = json && json.ocs ? json.ocs.data : json;",
+									"const set = (key, value) => pm.collectionVariables.set(key, typeof value === 'string' ? value : JSON.stringify(value));",
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.status(code));",
+									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
+									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
+									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
+									"function known(story, name, fn) {",
+									"\tlet error = null;",
+									"\ttry { fn() } catch (e) { error = e }",
+									"\tif (error === null) {",
+									"\t\tpm.test(name, fn);",
+									"\t} else {",
+									"\t\tpm.test.skip('expected failure ' + story + ': ' + name + ' (' + String(error.message).slice(0, 160) + ')', fn);",
+									"\t}",
+									"}",
+									"",
+									"status(404);"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"auth": {
+							"type": "basic",
+							"basic": [
+								{
+									"key": "username",
+									"value": "{{outsiderUser}}",
+									"type": "string"
+								},
+								{
+									"key": "password",
+									"value": "{{outsiderToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"header": [
+							{
+								"key": "OCS-APIRequest",
+								"value": "true"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{baseUrl}}/ocs/v2.php/apps/tables/api/2/applications/{{appId}}/pages/{{startPageId}}/filter?format=json"
+					},
+					"protocolProfileBehavior": {
+						"disableCookies": true
+					}
+				},
+				{
+					"name": "Keeping a page filter is not found",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const send = (value) => pm.variables.set('payload', JSON.stringify(value));",
+									"",
+									"send({ filters: [] });"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();",
+									"const res = json && json.ocs ? json.ocs.data : json;",
+									"const set = (key, value) => pm.collectionVariables.set(key, typeof value === 'string' ? value : JSON.stringify(value));",
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.status(code));",
+									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
+									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
+									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
+									"function known(story, name, fn) {",
+									"\tlet error = null;",
+									"\ttry { fn() } catch (e) { error = e }",
+									"\tif (error === null) {",
+									"\t\tpm.test(name, fn);",
+									"\t} else {",
+									"\t\tpm.test.skip('expected failure ' + story + ': ' + name + ' (' + String(error.message).slice(0, 160) + ')', fn);",
+									"\t}",
+									"}",
+									"",
+									"status(404);"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "PUT",
+						"auth": {
+							"type": "basic",
+							"basic": [
+								{
+									"key": "username",
+									"value": "{{outsiderUser}}",
+									"type": "string"
+								},
+								{
+									"key": "password",
+									"value": "{{outsiderToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"header": [
+							{
+								"key": "OCS-APIRequest",
+								"value": "true"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": "{{baseUrl}}/ocs/v2.php/apps/tables/api/2/applications/{{appId}}/pages/{{startPageId}}/filter?format=json",
+						"body": {
+							"mode": "raw",
+							"raw": "{{payload}}"
+						}
+					},
+					"protocolProfileBehavior": {
+						"disableCookies": true
+					}
 				}
 			]
 		},

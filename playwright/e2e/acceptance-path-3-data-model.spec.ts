@@ -5,24 +5,13 @@
 
 import { type APIRequestContext } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
-import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
+import { basicAuth, createRandomUser, ocsData, ocsRequest, TABLES_API as API, type TestUser } from '../support/api'
 
 // Acceptance path 3: a data model with relations both ways, a file column, rows named by
 // uuid and a validated format travels out of one application and into a fresh one through
 // the manifest, and comes back the same. Each test imports its own model under its own application name.
 
-const API = '/ocs/v2.php/apps/tables/api/2'
-
 const SPECS_SCHEMA = { type: 'object', required: ['size'], properties: { size: { type: 'integer' } } }
-
-function basicAuth(user: TestUser) {
-	return 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64')
-}
-
-async function data(request: APIRequestContext, user: TestUser, method: string, url: string, body?: Record<string, unknown>) {
-	const res = await ocsRequest(request, user, { method, url: `${API}${url}${url.includes('?') ? '&' : '?'}format=json`, data: body })
-	return (await res.json()).ocs.data
-}
 
 async function status(request: APIRequestContext, user: TestUser, method: string, url: string, body: Record<string, unknown>) {
 	const res = await request.fetch(`${API}${url}?format=json`, {
@@ -90,13 +79,13 @@ function columnsOf(manifest: Manifest, slug: string) {
 }
 
 async function importNew(request: APIRequestContext, user: TestUser, manifest: Manifest) {
-	return data(request, user, 'POST', '/manifest/import', { manifest })
+	return ocsData(request, user, 'POST', '/manifest/import', { manifest })
 }
 
 test.describe('Acceptance path 3: a data model exported and imported', () => {
 	test('The model survives the round trip into a fresh application', async ({ userPage: { page, user } }) => {
 		const first = await importNew(page.request, user, model('path3 source'))
-		const exported: Manifest = await data(page.request, user, 'GET', `/applications/${first.context}/manifest`)
+		const exported: Manifest = await ocsData(page.request, user, 'GET', `/applications/${first.context}/manifest`)
 
 		expect(exported.tables.map(t => t.slug)).toEqual(['goods', 'vendors'])
 		expect(columnsOf(exported, 'goods').specs.settings).toEqual({ jsonSchema: SPECS_SCHEMA })
@@ -110,14 +99,14 @@ test.describe('Acceptance path 3: a data model exported and imported', () => {
 		expect(Object.keys(copy.tables)).toEqual(['goods', 'vendors'])
 		expect(copy.tables.goods).not.toBe(first.tables.goods)
 
-		const again: Manifest = await data(page.request, user, 'GET', `/applications/${copy.context}/manifest`)
+		const again: Manifest = await ocsData(page.request, user, 'GET', `/applications/${copy.context}/manifest`)
 		expect(again.tables).toEqual(exported.tables)
 
 		// The relations of the copy point at the copy's own tables
-		const copiedColumns = await data(page.request, user, 'GET', `/columns/table/${copy.tables.goods}`)
+		const copiedColumns = await ocsData(page.request, user, 'GET', `/columns/table/${copy.tables.goods}`)
 		const supplier = copiedColumns.find((c: { title: string }) => c.title === 'Supplier')
 		expect(supplier.customSettings.targetId).toBe(copy.tables.vendors)
-		const copiedVendorColumns = await data(page.request, user, 'GET', `/columns/table/${copy.tables.vendors}`)
+		const copiedVendorColumns = await ocsData(page.request, user, 'GET', `/columns/table/${copy.tables.vendors}`)
 		const preferred = copiedVendorColumns.find((c: { title: string }) => c.title === 'Preferred product')
 		expect(preferred.customSettings.targetId).toBe(copy.tables.goods)
 	})
@@ -134,13 +123,13 @@ test.describe('Acceptance path 3: a data model exported and imported', () => {
 			},
 		}
 		const first = await importNew(page.request, user, manifest)
-		const exported = await data(page.request, user, 'GET', `/applications/${first.context}/manifest?rows[]=goods&rows[]=vendors`)
+		const exported = await ocsData(page.request, user, 'GET', `/applications/${first.context}/manifest?rows[]=goods&rows[]=vendors`)
 		expect(exported.rows).toEqual(manifest.rows)
 
 		// A copy in another application gets rows of its own, and its relations point at them
 		exported.application.name = 'path3 uuids copy'
 		const copy = await importNew(page.request, user, exported)
-		const again = await data(page.request, user, 'GET', `/applications/${copy.context}/manifest?rows[]=goods&rows[]=vendors`)
+		const again = await ocsData(page.request, user, 'GET', `/applications/${copy.context}/manifest?rows[]=goods&rows[]=vendors`)
 		const [product] = again.rows.goods
 		const [vendor] = again.rows.vendors
 		expect([product.uuid, vendor.uuid]).not.toContain(chair)
@@ -152,20 +141,20 @@ test.describe('Acceptance path 3: a data model exported and imported', () => {
 	test('Importing the same manifest again changes nothing and adds no table', async ({ userPage: { page, user } }) => {
 		const manifest = model('path3 again')
 		const imported = await importNew(page.request, user, manifest)
-		const exported: Manifest = await data(page.request, user, 'GET', `/applications/${imported.context}/manifest`)
+		const exported: Manifest = await ocsData(page.request, user, 'GET', `/applications/${imported.context}/manifest`)
 
-		const plan = await data(page.request, user, 'POST', `/applications/${imported.context}/manifest/preview`, { manifest })
+		const plan = await ocsData(page.request, user, 'POST', `/applications/${imported.context}/manifest/preview`, { manifest })
 		expect(plan.tables.map((t: { slug: string, action: string }) => [t.slug, t.action])).toEqual([['goods', 'keep'], ['vendors', 'keep']])
 
-		const result = await data(page.request, user, 'POST', `/applications/${imported.context}/manifest/import`, { manifest })
+		const result = await ocsData(page.request, user, 'POST', `/applications/${imported.context}/manifest/import`, { manifest })
 		expect(result.tables).toEqual(imported.tables)
 		// The columns, pages and everything else the manifest carries are as they were
-		expect(await data(page.request, user, 'GET', `/applications/${imported.context}/manifest`)).toEqual(exported)
+		expect(await ocsData(page.request, user, 'GET', `/applications/${imported.context}/manifest`)).toEqual(exported)
 	})
 
 	test('The imported json column checks its cells against the schema', async ({ userPage: { page, user } }) => {
 		const imported = await importNew(page.request, user, model('path3 format'))
-		const columns = await data(page.request, user, 'GET', `/columns/table/${imported.tables.goods}`)
+		const columns = await ocsData(page.request, user, 'GET', `/columns/table/${imported.tables.goods}`)
 		const specs = columns.find((c: { title: string }) => c.title === 'Specs').id
 		const rows = `/tables/${imported.tables.goods}/rows`
 
