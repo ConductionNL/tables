@@ -16,6 +16,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Model\WidgetInput;
+use OCA\Tables\Model\WidgetStyle;
 use OCA\Tables\ResponseDefinitions;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -142,6 +143,60 @@ class WidgetService {
 	}
 
 	/**
+	 * Gives each imported widget without an id the id of an unchanged widget of the page:
+	 * the same type, texts, place, settings, source and tab. A re-import then updates that
+	 * widget in place, so it keeps its groups unless the import gives them, and its style
+	 * when the import names none.
+	 *
+	 * @param list<WidgetInput> $inputs
+	 * @return list<WidgetInput>
+	 * @throws Exception
+	 */
+	public function keepUnchangedWidgets(int $pageId, array $inputs): array {
+		$existing = [];
+		foreach ($this->widgetMapper->findByPageIds([$pageId]) as $widget) {
+			$existing[self::matchKey($widget->getType(), $widget->getTitle(), $widget->getIcon(), $widget->getDescription(), [$widget->getGridX(), $widget->getGridY(), $widget->getGridWidth(), $widget->getGridHeight()], $widget->getSettingsArray(), $widget->getNodeRelId(), $widget->getParentTab())][] = $widget;
+		}
+		foreach ($inputs as $index => $input) {
+			if ($input->id !== null) {
+				continue;
+			}
+			$key = self::matchKey($input->type, $input->title, $input->icon, $input->description, [$input->gridX, $input->gridY, $input->gridWidth, $input->gridHeight], $input->settings, $input->nodeRelId, $input->parentTab);
+			$match = isset($existing[$key]) ? array_shift($existing[$key]) : null;
+			if ($match === null) {
+				continue;
+			}
+			$input = $input->withId($match->getId());
+			if (!$input->hasStyle) {
+				$style = WidgetStyle::fromStored($match->getStyle());
+				$input = $input->withStyle($style->isEmpty() ? null : $style);
+			}
+			$inputs[$index] = $input;
+		}
+		return $inputs;
+	}
+
+	/**
+	 * @param list<int> $position
+	 * @param array<array-key, mixed> $settings
+	 * @throws \JsonException
+	 */
+	private static function matchKey(string $type, ?string $title, ?string $icon, ?string $description, array $position, array $settings, ?int $nodeRelId, ?string $parentTab): string {
+		return json_encode([$type, $title, $icon, $description, $position, self::sortedKeys($settings), $nodeRelId, $parentTab], JSON_THROW_ON_ERROR);
+	}
+
+	private static function sortedKeys(mixed $value): mixed {
+		if (!is_array($value)) {
+			return $value;
+		}
+		$value = array_map(self::sortedKeys(...), $value);
+		if (!array_is_list($value)) {
+			ksort($value);
+		}
+		return $value;
+	}
+
+	/**
 	 * Inserts or updates each widget once: the widgets on the page first, so a widget in a
 	 * tab is written with the id of its tabs widget.
 	 *
@@ -211,7 +266,7 @@ class WidgetService {
 	 * @param 'page'|'table'|'view' $kind
 	 * @throws Exception
 	 */
-	public function removeLinksTo(array $pageIds, string $kind, string $target): void {
+	public function markLinksBroken(array $pageIds, string $kind, string $target): void {
 		foreach ($this->widgetMapper->findByPageIds($pageIds, true) as $widget) {
 			$settings = $widget->getSettingsArray();
 			$hasRemoved = false;
@@ -257,6 +312,9 @@ class WidgetService {
 		$widget->setSettingsArray($input->settings);
 		$widget->setNodeRelId($input->nodeRelId);
 		$widget->setStyle($input->style === null ? null : json_encode($input->style, JSON_THROW_ON_ERROR));
+		if ($input->hasGroups) {
+			$widget->setGroupsList($input->groups);
+		}
 	}
 
 	/**
@@ -281,8 +339,8 @@ class WidgetService {
 	}
 
 	/**
-	 * Takes a deleted group out of every widget limited to it; the caller holds the
-	 * transaction.
+	 * Takes a deleted group out of every widget limited to it; a widget whose last group
+	 * goes stays hidden from members. The caller holds the transaction.
 	 *
 	 * @throws Exception
 	 */

@@ -71,6 +71,9 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 	protected const FILE_ROW_CELL_USERGROUP = 'row_cell_usergroup.json';
 	protected const FILE_ROW_CELL_TAG = 'row_cell_tag.json';
 
+	/** The first export version whose application shares carry the rights of their recipients */
+	protected const VERSION_APPLICATION_SHARE_RIGHTS = 2;
+
 	protected const JSON_DEPTH = 512;
 	protected const JSON_OPTIONS = JSON_THROW_ON_ERROR;
 
@@ -101,6 +104,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		private IJobList $jobList,
 		private ApplicationSettingsService $contextSettingsService,
 	) {
+		$this->version = self::VERSION_APPLICATION_SHARE_RIGHTS;
 	}
 
 	/**
@@ -137,7 +141,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 			$views = $this->getAllViewsForTableIds($tableIds);
 			$exportDestination->addFileContents(self::FILE_VIEWS, json_encode($views));
 
-			$contexts = $this->contextMapper->findAll($uid);
+			$contexts = $this->contextService->findAll($uid);
 			$this->contextService->addWidgetsToPages($contexts);
 			$exportDestination->addFileContents(self::FILE_CONTEXTS, json_encode(array_map(
 				fn (Application $context): array => $context->jsonSerialize() + ['menu' => $this->menuService->export($context, $uid), 'settings' => $this->contextSettingsService->export($context->getId())],
@@ -585,7 +589,12 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 	 */
 	private function importShares(IImportSource $importSource, array $tableIdMap, array $contextIdMap, string $userId): void {
 		$shares = json_decode($importSource->getFileContents(self::FILE_SHARES), true, self::JSON_DEPTH, self::JSON_OPTIONS);
+		// Before share rights an application share gave the four data rights whatever its flags said
+		$sharesGiveDataRights = ($importSource->getMigratorVersion($this->getId()) ?? 1) < self::VERSION_APPLICATION_SHARE_RIGHTS;
 		foreach ($shares as $share) {
+			if ($sharesGiveDataRights && $share['nodeType'] === 'context') {
+				$share = array_merge($share, ['permissionRead' => true, 'permissionCreate' => true, 'permissionUpdate' => true, 'permissionDelete' => true, 'permissionManage' => false]);
+			}
 			if ($share['nodeType'] === 'table' && isset($tableIdMap[$share['nodeId']])) {
 				$this->shareService->importShare($tableIdMap[$share['nodeId']], $share, $userId);
 			} elseif ($share['nodeType'] === 'context' && isset($contextIdMap[$share['nodeId']])) {

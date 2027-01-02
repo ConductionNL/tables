@@ -14,6 +14,7 @@ use DateTimeInterface;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Helper\InstanceTimezone;
+use OCA\Tables\Helper\UidHelper;
 use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Model\RowObjectInput;
 
@@ -218,6 +219,7 @@ class RowObjectInputConverter {
 			$column->getType() === Column::TYPE_TAG => $this->tags($value),
 			$column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === Column::SUBTYPE_SELECTION_CHECK => $this->check($value),
 			$column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === Column::SUBTYPE_MULTI => $this->selectionList($value),
+			$column->holdsUid() => $this->text(UidHelper::of($value)),
 			$column->getType() === Column::TYPE_TEXT => $this->text($value),
 			default => $this->scalar($value),
 		};

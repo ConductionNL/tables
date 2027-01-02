@@ -57,6 +57,8 @@ use Throwable;
 class ShareService extends SuperService {
 	use TTransactional;
 
+	private const CONTEXT_SHARE_MANAGE_REFUSED = 'An application share cannot carry the manage right.';
+
 	public function __construct(
 		PermissionsService $permissionsService,
 		LoggerInterface $logger,
@@ -235,6 +237,7 @@ class ShareService extends SuperService {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
+		$this->logShareChange(Operation::ShareDeleted, 'Share %s of %s %s for %s "%s" was deleted', $share);
 	}
 
 	/**
@@ -385,11 +388,20 @@ class ShareService extends SuperService {
 	 */
 	public function create(ShareCreate $dto): Share {
 		if ($dto->getNodeType() === 'context') {
+			if ($dto->getPermissionManage()) {
+				throw new PermissionError(self::CONTEXT_SHARE_MANAGE_REFUSED);
+			}
+			// Without any data flag an application share gives the four data rights, as it always did
+			$anyFlag = $dto->hasDataPermissionFlags();
 			$share = $this->createContextShare(
 				$dto->getNodeId(),
 				$dto->getReceiver(),
 				$dto->getReceiverType(),
-				$dto->getDisplayMode()
+				$dto->getDisplayMode(),
+				!$anyFlag || $dto->getPermissionRead(),
+				!$anyFlag || $dto->getPermissionCreate(),
+				!$anyFlag || $dto->getPermissionUpdate(),
+				!$anyFlag || $dto->getPermissionDelete(),
 			);
 			$this->logShareChange(Operation::ShareCreated, 'Share %s of %s %s was created for %s "%s"', $share);
 			return $share;
@@ -528,26 +540,26 @@ class ShareService extends SuperService {
 	}
 
 	/**
-	 * @param int $nodeId
-	 * @param string $receiver
-	 * @param string $receiverType
-	 * @param int $displayMode
+	 * Stores an application share with the data rights asked for. The manage
+	 * flag of an application share is always off.
 	 *
 	 * @throws InternalError
-	 *
-	 * @return Share
 	 */
 	private function createContextShare(
 		int $nodeId,
 		string $receiver,
 		string $receiverType,
 		int $displayMode,
+		bool $permissionRead,
+		bool $permissionCreate,
+		bool $permissionUpdate,
+		bool $permissionDelete,
 	): Share {
 		$item = $this->buildBaseShare($nodeId, 'context', $receiver, $receiverType);
-		$item->setPermissionRead(true);
-		$item->setPermissionCreate(true);
-		$item->setPermissionUpdate(true);
-		$item->setPermissionDelete(true);
+		$item->setPermissionRead($permissionRead);
+		$item->setPermissionCreate($permissionCreate);
+		$item->setPermissionUpdate($permissionUpdate);
+		$item->setPermissionDelete($permissionDelete);
 		$item->setPermissionManage(false);
 
 		try {
@@ -713,6 +725,10 @@ class ShareService extends SuperService {
 		} catch (MultipleObjectsReturnedException|Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+
+		if ($item->getNodeType() === 'context' && ($permissions['manage'] ?? false) === true) {
+			throw new PermissionError(self::CONTEXT_SHARE_MANAGE_REFUSED);
 		}
 
 		$this->assertSharePermissionUpdateAllowedWhenSharingRestricted($item, $permissions);
@@ -1105,7 +1121,7 @@ class ShareService extends SuperService {
 		$permissionCreate = $share['permissionCreate'] ?? false;
 		$permissionUpdate = $share['permissionUpdate'] ?? false;
 		$permissionDelete = $share['permissionDelete'] ?? false;
-		$permissionManage = $share['permissionManage'] ?? false;
+		$permissionManage = $nodeType !== 'context' && ($share['permissionManage'] ?? false);
 		$displayMode = $share['displayMode'] ?? 0;
 		$password = $share['password'] ?? null;
 		$shareToken = null;

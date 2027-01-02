@@ -128,9 +128,9 @@ class ManifestService {
 		}
 
 		$nodes = $context->getNodes() ?? [];
-		[$tables, $views] = $this->readableNodes($nodes, $userId);
+		[$tables, $views, $viewOnlyTables] = $this->readableNodes($nodes, $userId);
 
-		$tableSlugs = self::tableSlugs($nodes, $tables);
+		$tableSlugs = self::tableSlugs($nodes, $tables, $viewOnlyTables);
 		$columnsByTable = [];
 		$columnRefs = [];
 		foreach ($tables as $tableId => $table) {
@@ -157,7 +157,8 @@ class ManifestService {
 		$dependencies = [];
 		foreach ($tables as $tableId => $table) {
 			if ($table->getOwnership() !== $userId) {
-				$dependencies[] = ['slug' => $tableSlugs[$tableId], 'title' => (string)$table->getTitle()];
+				// a table the user reads only through a view is not named by its title
+				$dependencies[] = ['slug' => $tableSlugs[$tableId], 'title' => isset($viewOnlyTables[$tableId]) ? $tableSlugs[$tableId] : (string)$table->getTitle()];
 				continue;
 			}
 			$exported = $this->exportTable($table, $tableSlugs[$tableId], $columnsByTable[$tableId], $columnRefs, $tableSlugs, $userId);
@@ -272,8 +273,8 @@ class ManifestService {
 			foreach ($rows as $row) {
 				foreach ($row->getColumnsByAlias() as $alias => $column) {
 					$value = $row->getDataByAlias()[$alias]['value'] ?? null;
-					if ($column->getType() === Column::TYPE_RELATION && is_numeric($value)) {
-						$targetIds[] = (int)$value;
+					if ($column->getType() === Column::TYPE_RELATION) {
+						array_push($targetIds, ...RowObjectSerializer::targetRowIdsOf($value));
 					}
 				}
 			}
@@ -307,6 +308,8 @@ class ManifestService {
 				continue;
 			}
 			$cells[$name] = match (true) {
+				// a relation with more than one target goes along as the list of their uuids
+				$column->getType() === Column::TYPE_RELATION && is_array($value) => array_values(array_filter(array_map(static fn (mixed $id): ?string => is_numeric($id) ? ($uuidOf[(int)$id] ?? null) : null, $value), 'is_string')) ?: null,
 				$column->getType() === Column::TYPE_RELATION => $uuidOf[(int)$value] ?? null,
 				self::isReference($column) => $row->getDataByAlias()[$alias]['value'] ?? null,
 				default => $value,
@@ -337,23 +340,31 @@ class ManifestService {
 	 * brings its table, so its columns can be named.
 	 *
 	 * @param array<array-key, array{id: int, node_id: int, node_type: int, permissions: int}> $nodes
-	 * @return array{0: array<int, Table>, 1: array<int, View>}
+	 * @return array{0: array<int, Table>, 1: array<int, View>, 2: array<int, string>} the tables, the views, and a neutral name for each table the user reads only through a view, by table id
 	 */
 	private function readableNodes(array $nodes, string $userId): array {
 		$tables = [];
 		$views = [];
+		$viewOnly = [];
 		foreach ($nodes as $node) {
 			try {
 				if ($node['node_type'] === AppInfo::NODE_TYPE_TABLE) {
 					$table = $this->tableMapper->find($node['node_id']);
 					if ($this->permissionsService->canReadTable($table, $userId)) {
 						$tables[$table->getId()] = $table;
+						unset($viewOnly[$table->getId()]);
 					}
 				} elseif ($node['node_type'] === AppInfo::NODE_TYPE_VIEW) {
 					$view = $this->viewMapper->find($node['node_id']);
 					if ($this->permissionsService->canReadColumnsByViewId($view->getId(), $userId)) {
 						$views[$view->getId()] = $view;
-						$tables[$view->getTableId()] ??= $this->tableMapper->find($view->getTableId());
+						if (!isset($tables[$view->getTableId()])) {
+							$table = $this->tableMapper->find($view->getTableId());
+							$tables[$view->getTableId()] = $table;
+							if (!$this->permissionsService->canReadTable($table, $userId)) {
+								$viewOnly[$view->getTableId()] = self::viewName($view) . '_table';
+							}
+						}
 					}
 				}
 			} catch (DoesNotExistException) {
@@ -361,7 +372,7 @@ class ManifestService {
 			}
 		}
 		ksort($tables);
-		return [$tables, $views];
+		return [$tables, $views, $viewOnly];
 	}
 
 	/**
@@ -570,6 +581,12 @@ class ManifestService {
 					if ($widget['parentId'] !== null) {
 						$out['parent'] = ['widget' => $positions[$widget['parentId']] ?? null, 'tab' => $widget['parentTab']];
 					}
+					if (($widget['groups'] ?? null) !== null) {
+						$out['groups'] = $widget['groups'];
+					}
+					if (($widget['style'] ?? null) !== null) {
+						$out['style'] = $widget['style'];
+					}
 					return $out;
 				}, $widgets)),
 			];
@@ -643,8 +660,9 @@ class ManifestService {
 	/**
 	 * A function that turns a link setting into its manifest form: a page by its exported
 	 * slug, a table by its slug and a view by `<table slug>/<view technical name>`, so the
-	 * import can remap them. A link whose page, table or view is not in the manifest is
-	 * exported as broken, with its stored target, so it opens nothing after the import.
+	 * import can remap them. A link whose page, table or view is not in the manifest, or
+	 * that is broken already, is exported as broken without a target, so it opens nothing
+	 * after the import and names nothing by its database id.
 	 *
 	 * @param array<int, string> $tableSlugs
 	 * @param array<int, View> $views
@@ -654,7 +672,7 @@ class ManifestService {
 	public static function linkExporter(array $tableSlugs, array $views, array $pageSlugByName): \Closure {
 		return static function (array $link) use ($tableSlugs, $views, $pageSlugByName): array {
 			if (GridWidgetTypes::isBroken($link)) {
-				return $link;
+				return GridWidgetTypes::brokenWithoutTarget($link);
 			}
 			$target = match ($link['kind']) {
 				'page' => $pageSlugByName[$link['target']] ?? null,
@@ -664,7 +682,7 @@ class ManifestService {
 					: null,
 				default => $link['target'],
 			};
-			return $target === null ? GridWidgetTypes::broken($link) : ['kind' => $link['kind'], 'target' => $target];
+			return $target === null ? GridWidgetTypes::brokenWithoutTarget($link) : ['kind' => $link['kind'], 'target' => $target];
 		};
 	}
 
@@ -724,13 +742,15 @@ class ManifestService {
 
 	/**
 	 * The slug of each table: the slug its table node has in the application when
-	 * someone gave one, otherwise one derived from its title that differs from those.
+	 * someone gave one, otherwise one derived from its title that differs from those. A
+	 * table the user reads only through a view is named after that view instead.
 	 *
 	 * @param array<int, array<string, mixed>> $nodes
 	 * @param array<int, Table> $tables
+	 * @param array<int, string> $viewOnlyTables the name of each table the user reads only through a view, by table id
 	 * @return array<int, string>
 	 */
-	private static function tableSlugs(array $nodes, array $tables): array {
+	private static function tableSlugs(array $nodes, array $tables, array $viewOnlyTables = []): array {
 		$given = [];
 		foreach ($nodes as $node) {
 			$slug = self::givenName(isset($node['slug']) ? (string)$node['slug'] : null, ApplicationNodeRelation::DEFAULT_TABLE_SLUG_PREFIX);
@@ -739,7 +759,7 @@ class ManifestService {
 			}
 		}
 		$derived = self::uniqueSlugs(
-			array_map(static fn (Table $table): string => (string)$table->getTitle(), array_diff_key($tables, $given)),
+			array_map(static fn (Table $table): string => $viewOnlyTables[$table->getId()] ?? (string)$table->getTitle(), array_diff_key($tables, $given)),
 			'table', '_', array_values($given),
 		);
 		return array_replace(array_map(static fn (Table $table): string => '', $tables), $given, $derived);

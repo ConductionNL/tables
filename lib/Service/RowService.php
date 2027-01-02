@@ -30,6 +30,7 @@ use OCA\Tables\Event\RowAddedEvent;
 use OCA\Tables\Event\RowDeletedEvent;
 use OCA\Tables\Event\RowUpdatedEvent;
 use OCA\Tables\Helper\ColumnsHelper;
+use OCA\Tables\Helper\UidHelper;
 use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
@@ -73,7 +74,7 @@ class RowService extends SuperService {
 		private readonly SearchIndexService $searchIndexService,
 		private readonly RowLockService $rowLockService,
 		private readonly FormatValueValidator $formatValueValidator,
-		private readonly ?ColumnDefaults $columnDefaults = null,
+		private readonly ColumnDefaults $columnDefaults,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -598,9 +599,7 @@ class RowService extends SuperService {
 		// a column left out gets its default; a column given, also empty, keeps what was given
 		$givenColumnIds = $data instanceof RowObjectInput ? $this->givenColumnIds($data, $columns) : null;
 		[$data, $conversionErrors] = $this->toRowDataInput($data, $columns, $view, null);
-		if ($this->columnDefaults !== null) {
-			$data = $this->columnDefaults->fill($data, $columns, $this->userId, $givenColumnIds);
-		}
+		$data = $this->columnDefaults->fill($data, $columns, $this->userId, $givenColumnIds);
 		$data = $this->cleanupAndValidateData($data, $columns, $tableId, $viewId, null, $conversionErrors);
 		$data = $this->enhanceWithViewDefaults($view, $data);
 
@@ -611,7 +610,7 @@ class RowService extends SuperService {
 			$insertedRow = $this->row2Mapper->insert($row2, $this->userId);
 			$this->attachAliasPayload($insertedRow, $columns);
 
-			$this->eventDispatcher->dispatchTyped(new RowAddedEvent($insertedRow));
+			$this->eventDispatcher->dispatchTyped(new RowAddedEvent($this->withStoredFileIds($insertedRow, $this->row2Mapper->findStoredFileIds($insertedRow->getId()))));
 			$this->activityManager->triggerEvent(
 				objectType: ActivityManager::TABLES_OBJECT_ROW,
 				object: $insertedRow,
@@ -777,6 +776,14 @@ class RowService extends SuperService {
 		if ($view) {
 			$mandatoryColumns += $this->extractColumnsByProperty($view, 'isMandatory');
 		}
+		// a visitor of a link share has no files, contacts or calendars to fill these from
+		if ($this->isPublicContext && $this->userId === '') {
+			foreach ($columns as $column) {
+				if ($column->needsWritersOwnData()) {
+					unset($mandatoryColumns[$column->getId()]);
+				}
+			}
+		}
 
 		$out = new RowDataInput();
 		foreach ($data as $entry) {
@@ -792,6 +799,11 @@ class RowService extends SuperService {
 			// a file cell given back as it reads for a user who may not open the file keeps
 			// what is stored
 			if ($column?->getType() === Column::TYPE_FILE && RowCellFile::isNoAccess($entry['value'])) {
+				continue;
+			}
+			// a calendar item or contact cell given back unchanged keeps what is stored, also
+			// when the writer cannot read the item
+			if ($column !== null && $column->holdsUid() && $this->isStoredValue($column, UidHelper::of($entry['value']), $storedValues)) {
 				continue;
 			}
 
@@ -941,13 +953,6 @@ class RowService extends SuperService {
 	}
 
 	/**
-	 * @param RowDataInput|RowObjectInput|list<array{columnId: string|int, value: mixed}> $data
-	 * @param Column[] $columns
-	 * @param list<array{columnId: int, value: mixed}>|null $previousData the cells of the row that is updated, null when a row is created
-	 * @return array{0: RowDataInput, 1: array<string, string>|null} the cells, and for the object shape the errors of its conversion
-	 * @throws InternalError
-	 */
-	/**
 	 * The ids of the columns a row in the object shape names, also with an empty value.
 	 *
 	 * @param Column[] $columns
@@ -963,6 +968,13 @@ class RowService extends SuperService {
 		return $ids;
 	}
 
+	/**
+	 * @param RowDataInput|RowObjectInput|list<array{columnId: string|int, value: mixed}> $data
+	 * @param Column[] $columns
+	 * @param list<array{columnId: int, value: mixed}>|null $previousData the cells of the row that is updated, null when a row is created
+	 * @return array{0: RowDataInput, 1: array<string, string>|null} the cells, and for the object shape the errors of its conversion
+	 * @throws InternalError
+	 */
 	private function toRowDataInput(RowDataInput|RowObjectInput|array $data, array $columns, ?View $view, ?array $previousData): array {
 		if ($data instanceof RowObjectInput) {
 			[$data, $errors] = $this->leaveOutUnwrittenValues($data, $columns, $view, $previousData);
@@ -1281,6 +1293,7 @@ class RowService extends SuperService {
 		}
 
 		$previousData = $item->getData();
+		$previousFileIds = $this->row2Mapper->findStoredFileIds($id);
 		$isObjectShape = $data instanceof RowObjectInput;
 		if ($data instanceof RowObjectInput) {
 			$this->refuseOutdatedWrite($data, $item);
@@ -1306,7 +1319,10 @@ class RowService extends SuperService {
 			$isChanged = $updatedRow->getData() !== $previousData;
 			// an object-shape write sends the whole row as it was read, mostly unchanged
 			if ($isChanged || !$isObjectShape) {
-				$this->eventDispatcher->dispatchTyped(new RowUpdatedEvent($updatedRow, $previousData));
+				$this->eventDispatcher->dispatchTyped(new RowUpdatedEvent(
+					$this->withStoredFileIds($updatedRow, $this->row2Mapper->findStoredFileIds($id)),
+					self::cellsWithStoredFileIds($previousData ?? [], $previousFileIds),
+				));
 			}
 
 			if ($isChanged) {
@@ -1409,10 +1425,12 @@ class RowService extends SuperService {
 			// Delete activities and notifications only learn their view recipients from this snapshot, because the
 			// row is gone when they are sent. Any other code path deleting rows has to take the snapshot first.
 			$this->activityManager->snapshotRowVisibility($item);
+			$storedFileIds = $this->row2Mapper->findStoredFileIds($id);
 			$deletedRow = $this->row2Mapper->delete($item);
 			$this->attachAliasPayload($item, $columns);
 
-			$event = new RowDeletedEvent($item, $item->getData());
+			$eventRow = $this->withStoredFileIds($item, $storedFileIds);
+			$event = new RowDeletedEvent($eventRow, $eventRow->getData());
 
 			$this->eventDispatcher->dispatchTyped($event);
 			$this->activityManager->triggerEvent(
@@ -1608,6 +1626,35 @@ class RowService extends SuperService {
 	private function attachAliasPayload(Row2 $row, array $columns): void {
 		$aliasByColumnId = $this->buildAliasByColumnId($columns);
 		$this->attachAliasPayloadByAlias($row, $aliasByColumnId, $this->buildColumnsByAlias($columns));
+	}
+
+	/**
+	 * A copy of the row as its events carry it: a file cell holds the stored node id, not the
+	 * file as the writer reads it, so what outlives the request, such as the audit trail, keeps
+	 * no file name and can be shaped for each reader.
+	 *
+	 * @param array<int, int|null> $storedFileIds node ids by column id
+	 */
+	private function withStoredFileIds(Row2 $row, array $storedFileIds): Row2 {
+		$eventRow = clone $row;
+		foreach ($storedFileIds as $columnId => $nodeId) {
+			$eventRow->presentCellValue($columnId, $nodeId);
+		}
+		return $eventRow;
+	}
+
+	/**
+	 * @param list<array{columnId: int, value: mixed}> $cells
+	 * @param array<int, int|null> $storedFileIds node ids by column id
+	 * @return list<array{columnId: int, value: mixed}>
+	 */
+	private static function cellsWithStoredFileIds(array $cells, array $storedFileIds): array {
+		return array_map(
+			static fn (array $cell): array => array_key_exists((int)$cell['columnId'], $storedFileIds)
+				? ['columnId' => $cell['columnId'], 'value' => $storedFileIds[(int)$cell['columnId']]]
+				: $cell,
+			$cells,
+		);
 	}
 
 	/**
