@@ -41,6 +41,16 @@ final class ContextControllerTest extends TestCase {
 		$this->assertSame(['Intake', $skipped], [$response->getData()['name'], $response->getData()['menuSkipped']]);
 	}
 
+	public function testAFailedSettingsDeleteDuringAnApplicationDeleteAnswersTheUsualError(): void {
+		$contextService = $this->createMock(ApplicationService::class);
+		$contextService->method('delete')->willThrowException(new InternalError('The settings of application 7 could not be removed'));
+
+		$response = $this->controller($contextService, $this->createMock(IDBConnection::class))->destroy(7);
+
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
+		$this->assertArrayHasKey('message', $response->getData());
+	}
+
 	public static function refusedImports(): array {
 		return [
 			'a bad request' => [new BadRequestError('Invalid tables structure provided.'), Http::STATUS_BAD_REQUEST],

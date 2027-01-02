@@ -78,6 +78,24 @@ class ApplicationSettingsServiceTest extends TestCase {
 		$this->assertSame('{"contextId":3,"schema":{},"values":{}}', json_encode($this->service->get(3, 'reader')));
 	}
 
+	public function testAnEmptyObjectInsideTheSchemaStaysAnObjectInJson(): void {
+		$this->allow(true, false);
+		$setting = new ApplicationSetting();
+		$setting->setContextId(3);
+		$setting->setSettingsSchema('{"type":"object","properties":{},"required":[]}');
+		$setting->setSettingValues('{}');
+		$this->mapper->method('findByContextId')->willReturn($setting);
+
+		$this->assertSame('{"contextId":3,"schema":{"type":"object","properties":{},"required":[]},"values":{}}', json_encode($this->service->get(3, 'reader')));
+		$this->assertSame('{"schema":{"type":"object","properties":{},"required":[]},"values":{}}', json_encode($this->service->exportObjects(3)));
+	}
+
+	public function testTheExportOfAnApplicationWithoutSettingsHoldsEmptyObjects(): void {
+		$this->mapper->method('findByContextId')->willReturn(null);
+
+		$this->assertSame('{"schema":{},"values":{}}', json_encode($this->service->exportObjects(3)));
+	}
+
 	public function testASchemaThatNoLongerFitsAStoredValueIsRefused(): void {
 		$this->allow(true, true);
 		$this->mapper->method('findByContextId')->willReturn($this->stored(self::SCHEMA, ['contact' => 'a@b.nl', 'defaultView' => 'view_2']));
