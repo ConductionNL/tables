@@ -76,4 +76,37 @@ test.describe('Index pages of an application', () => {
 		await expect(page.locator('.index-page__table tbody tr')).toHaveCount(ROW_COUNT - 2 * PAGE_SIZE)
 		await expect(page.locator('[data-cy="indexPageNext"]')).toBeDisabled()
 	})
+	test('An index page renders each cell by the type of its column', async ({ userPage: { page, user } }) => {
+		const table = await ocsRequest(page.request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'typed cells table' } })
+		const tableId = (await table.json()).id
+		const addColumn = async (data: Record<string, unknown>): Promise<number> => {
+			const res = await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`, data: { mandatory: false, ...data } })
+			return (await res.json()).id
+		}
+		const nameId = await addColumn({ title: 'Name', type: 'text', subtype: 'line' })
+		const amountId = await addColumn({ title: 'Amount', type: 'number', numberDecimals: 2 })
+		const dayId = await addColumn({ title: 'Day', type: 'datetime', subtype: 'date' })
+		const stateColumn = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
+			data: { title: 'State', type: 'selection', mandatory: false, selectionOptions: JSON.stringify([{ id: 1, label: 'Open' }, { id: 2, label: 'Done' }]) },
+		})
+		const stateId = (await stateColumn.json()).id
+		await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${tableId}/rows`,
+			data: { data: { [nameId]: 'Invoice', [amountId]: 1234.5, [dayId]: '2026-03-05', [stateId]: 2 } },
+		})
+		const contextId = await createApplication(page.request, user, 'typed cells app', tableId)
+		await createIndexPage(page.request, user, contextId, 'Typed', tableId)
+
+		await openIndexPage(page, contextId, 'Typed')
+
+		const row = page.locator('.index-page__table tbody tr').first()
+		await expect(row).toContainText('Invoice', { timeout: 30000 })
+		await expect(row).toContainText('1,234.50')
+		await expect(row).toContainText('Mar 5, 2026')
+		await expect(row).toContainText('Done')
+		await expect(row).not.toContainText('2026-03-05')
+	})
 })
