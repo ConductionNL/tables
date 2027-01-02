@@ -270,6 +270,8 @@ class GridWidgetTypes {
 						['value' => 'neutral', 'label' => $this->l10n->t('Neutral')],
 					]],
 					'linkLabel' => ['type' => 'string', 'title' => $this->l10n->t('Link text'), 'default' => ''],
+					// a page, table or view by slug or id, so an export and import keep the link working
+					'link' => ['type' => 'link', 'title' => $this->l10n->t('Opens'), 'default' => [], 'required' => false],
 					'linkUrl' => ['type' => 'url', 'title' => $this->l10n->t('Link address'), 'default' => '', 'hint' => $this->l10n->t('A web address starting with https://, or a path on this server starting with /')],
 				],
 			],
