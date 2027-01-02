@@ -124,7 +124,7 @@ import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.v
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
 import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, detailPageForTable, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, movedItem, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
-import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
+import { WIDGET_TYPE_DATA, WIDGET_TYPE_PAGE_FILTER } from './widgetRegistry.js'
 import { applyUserLayout, pageLayoutOf, preferencesFrom, userLayoutFrom, withPageLayout } from './userLayout.js'
 
 /**
@@ -256,7 +256,7 @@ export default {
 			targetTab: null,
 			// The filter the viewer picked with a page filter widget, kept per user and page
 			// The widgets that follow the page filter wait until a page filter widget has read the kept filter
-			pageFilterState: { contextId: this.context.id, pageId: this.page.id, filters: [], ready: !(this.page.widgets ?? []).some(widget => widget.type === 'pagefilter' && !widget.parentId) },
+			pageFilterState: { contextId: this.context.id, pageId: this.page.id, filters: [], ready: !(this.page.widgets ?? []).some(widget => widget.type === WIDGET_TYPE_PAGE_FILTER && !widget.parentId) },
 			// The user's own preferences of the application, which hold their layout of this page
 			preferences: {},
 			// Whether the preferences were read; until then nothing saves them, as a save replaces them all
