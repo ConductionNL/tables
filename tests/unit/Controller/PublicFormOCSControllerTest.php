@@ -17,7 +17,7 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\PublicFormService;
-use OCA\Tables\Service\ShareService;
+use OCA\Tables\Share\ShareContext;
 use OCP\AppFramework\Http;
 use OCP\IL10N;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -44,8 +44,9 @@ class PublicFormOCSControllerTest extends TestCase {
 		$this->share->setNodeType('page');
 		$this->share->setNodeId(12);
 
-		$shareService = $this->createMock(ShareService::class);
-		$shareService->method('findByToken')->willReturn($this->share);
+		// the share the middleware loaded for the token of the request
+		$shareContext = new ShareContext();
+		$shareContext->setShare($this->share);
 		$this->publicFormService = $this->createMock(PublicFormService::class);
 		$this->row2Mapper = $this->createMock(Row2Mapper::class);
 		$l10n = $this->createMock(IL10N::class);
@@ -54,7 +55,7 @@ class PublicFormOCSControllerTest extends TestCase {
 		$reflection = new ReflectionClass(PublicFormOCSController::class);
 		$this->controller = $reflection->newInstanceWithoutConstructor();
 		$properties = [
-			'shareService' => $shareService,
+			'shareContext' => $shareContext,
 			'publicFormService' => $this->publicFormService,
 			'row2Mapper' => $this->row2Mapper,
 			'logger' => $this->createMock(LoggerInterface::class),

@@ -14,7 +14,9 @@ use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\Exception;
+use OCP\DB\QueryBuilder\IExpressionBuilder;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IDBConnection;
 
 /**
  * Runs against the database.
@@ -88,6 +90,41 @@ class PageTest extends DatabaseTestCase {
 
 		$this->assertNull($this->load($page->getId())->getNodeRelId());
 		$this->assertSame($form->jsonSerialize(), $this->load($page->getId())->jsonSerialize()['form']);
+	}
+
+	public function testNodesAreClearedFromPagesInEveryChunk(): void {
+		$first = $this->insertForm('first', ['steps' => [['columns' => [7]]]]);
+		$last = $this->insertForm('last', ['steps' => [['columns' => [7]]]]);
+		foreach ([$first => 990001, $last => 992500] as $pageId => $nodeRelId) {
+			$page = $this->load($pageId);
+			$page->setNodeRelId($nodeRelId);
+			$this->mapper->update($page);
+		}
+
+		$this->mapper->clearNodeRelIds(range(990001, 992500));
+
+		$this->assertNull($this->load($first)->getNodeRelId());
+		$this->assertNull($this->load($last)->getNodeRelId());
+	}
+
+	public function testNoStatementClearingNodesListsMoreThanTheInLimit(): void {
+		$qb = $this->createMock(IQueryBuilder::class);
+		foreach (['update', 'set', 'where'] as $method) {
+			$qb->method($method)->willReturnSelf();
+		}
+		$qb->method('expr')->willReturn($this->createMock(IExpressionBuilder::class));
+		$sizes = [];
+		$qb->method('setParameter')->willReturnCallback(static function (string $key, array $value) use (&$sizes, $qb): IQueryBuilder {
+			$sizes[] = count($value);
+			return $qb;
+		});
+		$qb->expects($this->exactly(3))->method('executeStatement');
+		$db = $this->createMock(IDBConnection::class);
+		$db->method('getQueryBuilder')->willReturn($qb);
+
+		(new PageMapper($db))->clearNodeRelIds(range(1, 2500));
+
+		$this->assertSame([1000, 1000, 500], $sizes);
 	}
 
 	public function testADeletedColumnLeavesTheFormsThatListIt(): void {

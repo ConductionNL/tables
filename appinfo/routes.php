@@ -185,6 +185,7 @@ return [
 		['name' => 'Manifest#import', 'url' => '/api/2/applications/{contextId}/manifest/import', 'verb' => 'POST'],
 		['name' => 'AppTemplate#save', 'url' => '/api/2/applications/{contextId}/templates', 'verb' => 'POST'],
 		['name' => 'AppTemplate#index', 'url' => '/api/2/templates', 'verb' => 'GET'],
+		['name' => 'AppTemplate#adminIndex', 'url' => '/api/2/templates/all', 'verb' => 'GET'],
 		['name' => 'AppTemplate#destroy', 'url' => '/api/2/templates/{templateId}', 'verb' => 'DELETE'],
 		['name' => 'AppTemplate#setInstanceWide', 'url' => '/api/2/templates/{templateId}/instance-wide', 'verb' => 'PUT'],
 		['name' => 'AppTemplate#createApplication', 'url' => '/api/2/templates/{templateId}/applications', 'verb' => 'POST'],

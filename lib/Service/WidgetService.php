@@ -372,7 +372,8 @@ class WidgetService {
 				$hidden[$widget['id']] = true;
 			}
 		}
-		// a container may come after its children in grid order, so hide in two passes
+		// a child of a hidden widget is hidden too, at any depth; a container may come after its
+		// children in grid order, so the loop runs until a pass hides nothing more
 		do {
 			$before = count($hidden);
 			foreach ($widgets as $widget) {

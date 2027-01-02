@@ -129,6 +129,14 @@ class AppTemplateServiceTest extends TestCase {
 		$this->assertSame(2, $this->service->deleteForUser('alice'));
 	}
 
+	public function testOnlyAnAdminListsEveryTemplate(): void {
+		$this->mapper->method('findAllListed')->willReturn([$this->template(3, 'alice'), $this->template(4, 'bob')]);
+
+		$this->assertSame([3, 4], array_column($this->service->findAll('admin'), 'id'));
+		$this->expectException(PermissionError::class);
+		$this->service->findAll('alice');
+	}
+
 	public function testAnAdminMakesATemplateInstanceWide(): void {
 		$template = $this->template(3, 'alice');
 		$this->mapper->method('findById')->with(3)->willReturn($template);
@@ -151,7 +159,7 @@ class AppTemplateServiceTest extends TestCase {
 		$this->assertSame(['tables' => []], $template->getManifestArray());
 	}
 
-	public function testATemplateCarriesNoFileAndNoRelationToARowOutsideIt(): void {
+	public function testATemplateCarriesNoFileNoContactNoCalendarItemAndNoRelationToARowOutsideIt(): void {
 		$own = '01890a5d-ac96-774b-bcce-b302099a8001';
 		$other = '01890a5d-ac96-774b-bcce-b302099a8002';
 		$outside = '01890a5d-ac96-774b-bcce-b302099a8099';
@@ -159,11 +167,14 @@ class AppTemplateServiceTest extends TestCase {
 			'tables' => [['slug' => 'cases', 'columns' => [
 				['technicalName' => 'name', 'type' => 'text'],
 				['technicalName' => 'photo', 'type' => 'file'],
+				['technicalName' => 'client', 'type' => 'text', 'subtype' => 'contact'],
+				['technicalName' => 'hearing', 'type' => 'text', 'subtype' => 'calendar'],
+				['technicalName' => 'site', 'type' => 'text', 'subtype' => 'link'],
 				['technicalName' => 'parent', 'type' => 'relation'],
 				['technicalName' => 'related', 'type' => 'relation'],
 			]]],
 			'rows' => ['cases' => [
-				['uuid' => $own, 'cells' => ['name' => 'One', 'photo' => ['id' => 512, 'name' => 'van.png'], 'parent' => $outside, 'related' => [$other, $outside]]],
+				['uuid' => $own, 'cells' => ['name' => 'One', 'photo' => ['id' => 512, 'name' => 'van.png'], 'client' => 'contact-uid-1', 'hearing' => 'event-uid-1', 'site' => 'https://example.com', 'parent' => $outside, 'related' => [$other, $outside]]],
 				['uuid' => $other, 'cells' => ['name' => 'Two', 'parent' => $own]],
 			]],
 		];
@@ -178,7 +189,7 @@ class AppTemplateServiceTest extends TestCase {
 		$this->service->save(7, 'alice', 'Cases', ['cases']);
 
 		$this->assertSame([
-			['uuid' => $own, 'cells' => ['name' => 'One', 'related' => [$other]]],
+			['uuid' => $own, 'cells' => ['name' => 'One', 'site' => 'https://example.com', 'related' => [$other]]],
 			['uuid' => $other, 'cells' => ['name' => 'Two', 'parent' => $own]],
 		], $stored->getManifestArray()['rows']['cases']);
 	}

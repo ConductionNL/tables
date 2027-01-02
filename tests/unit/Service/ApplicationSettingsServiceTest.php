@@ -78,6 +78,24 @@ class ApplicationSettingsServiceTest extends TestCase {
 		$this->assertSame('{"contextId":3,"schema":{},"values":{}}', json_encode($this->service->get(3, 'reader')));
 	}
 
+	public function testAnEmptyObjectInsideTheSchemaStaysAnObjectInJson(): void {
+		$this->allow(true, false);
+		$setting = new ApplicationSetting();
+		$setting->setContextId(3);
+		$setting->setSettingsSchema('{"type":"object","properties":{},"required":[]}');
+		$setting->setSettingValues('{}');
+		$this->mapper->method('findByContextId')->willReturn($setting);
+
+		$this->assertSame('{"contextId":3,"schema":{"type":"object","properties":{},"required":[]},"values":{}}', json_encode($this->service->get(3, 'reader')));
+		$this->assertSame('{"schema":{"type":"object","properties":{},"required":[]},"values":{}}', json_encode($this->service->exportObjects(3)));
+	}
+
+	public function testTheExportOfAnApplicationWithoutSettingsHoldsEmptyObjects(): void {
+		$this->mapper->method('findByContextId')->willReturn(null);
+
+		$this->assertSame('{"schema":{},"values":{}}', json_encode($this->service->exportObjects(3)));
+	}
+
 	public function testASchemaThatNoLongerFitsAStoredValueIsRefused(): void {
 		$this->allow(true, true);
 		$this->mapper->method('findByContextId')->willReturn($this->stored(self::SCHEMA, ['contact' => 'a@b.nl', 'defaultView' => 'view_2']));
@@ -112,7 +130,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setSchema(3, $schema, 'owner');
 
-		$this->assertSame(['contact' => 'a@b.nl'], $result['values']);
+		$this->assertEquals((object)['contact' => 'a@b.nl'], $result['values']);
 	}
 
 	public function testAMemberReadsTheSettings(): void {
@@ -121,8 +139,8 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->get(3, 'reader');
 
-		$this->assertSame(['contact' => 'a@b.nl'], $result['values']);
-		$this->assertSame('object', $result['schema']['type']);
+		$this->assertEquals((object)['contact' => 'a@b.nl'], $result['values']);
+		$this->assertSame('object', $result['schema']->type);
 	}
 
 	public function testSomeoneWhoCannotOpenTheApplicationGetsNotFound(): void {
@@ -164,7 +182,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setValues(3, ['contact' => 'info@example.org', 'defaultView' => 'view_2'], 'manager');
 
-		$this->assertSame('view_2', $result['values']['defaultView']);
+		$this->assertSame('view_2', $result['values']->defaultView);
 	}
 
 	public function testAManagerCreatesTheFirstSchema(): void {
@@ -178,7 +196,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setSchema(3, self::SCHEMA, 'manager');
 
-		$this->assertSame(['contact', 'defaultView', 'maxOpen'], array_keys($result['schema']['properties']));
+		$this->assertSame(['contact', 'defaultView', 'maxOpen'], array_keys(get_object_vars($result['schema']->properties)));
 	}
 
 	public static function invalidValues(): array {
@@ -199,7 +217,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setValues(3, ['maxOpen' => 50, 'defaultView' => null], 'manager');
 
-		$this->assertSame(['contact' => 'a@b.nl', 'maxOpen' => 50], $result['values']);
+		$this->assertEquals((object)['contact' => 'a@b.nl', 'maxOpen' => 50], $result['values']);
 	}
 
 	/**

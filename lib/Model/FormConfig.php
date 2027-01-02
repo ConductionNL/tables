@@ -13,6 +13,8 @@ use InvalidArgumentException;
 use JsonException;
 use JsonSerializable;
 use OCA\Tables\ResponseDefinitions;
+use OCP\Server;
+use Psr\Log\LoggerInterface;
 
 /**
  * The fields of a form page: the columns of its table it asks for, grouped into steps
@@ -100,16 +102,23 @@ final class FormConfig implements JsonSerializable {
 
 	/**
 	 * Reads the stored text of a page for a response or a cleanup: text that is empty, is not
-	 * JSON or no longer passes the rules gives null, so one stale form does not fail the read
-	 * of everything around it.
+	 * JSON or no longer passes the rules gives null and a warning in the log, so one stale form
+	 * does not fail the read of everything around it.
+	 *
+	 * @param int|null $pageId the page the text belongs to, named in the warning
 	 */
-	public static function decode(?string $json): ?self {
+	public static function decode(?string $json, ?int $pageId = null): ?self {
 		if ($json === null || $json === '') {
 			return null;
 		}
 		try {
 			return self::fromJson($json);
-		} catch (\JsonException|InvalidArgumentException) {
+		} catch (\JsonException|InvalidArgumentException $e) {
+			Server::get(LoggerInterface::class)->warning('The stored form of page {pageId} no longer reads and is skipped: {reason}', [
+				'app' => 'tables',
+				'pageId' => $pageId ?? 'unknown',
+				'reason' => $e->getMessage(),
+			]);
 			return null;
 		}
 	}

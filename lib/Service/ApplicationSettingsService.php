@@ -51,8 +51,8 @@ class ApplicationSettingsService {
 		$setting = $this->find($contextId);
 		return [
 			'contextId' => $contextId,
-			'schema' => ApplicationSetting::asObject($setting?->getSchemaArray() ?? []),
-			'values' => ApplicationSetting::asObject($setting?->getValuesArray() ?? []),
+			'schema' => $setting?->getSchemaObject() ?? new \stdClass(),
+			'values' => $setting?->getValuesObject() ?? new \stdClass(),
 		];
 	}
 
@@ -141,6 +141,21 @@ class ApplicationSettingsService {
 		return [
 			'schema' => $setting?->getSchemaArray() ?? [],
 			'values' => $setting?->getValuesArray() ?? [],
+		];
+	}
+
+	/**
+	 * The settings of an application as a scheme or an account export writes
+	 * them: every JSON object in them, also an empty one, stays an object.
+	 *
+	 * @return array{schema: \stdClass, values: \stdClass}
+	 * @throws InternalError
+	 */
+	public function exportObjects(int $contextId): array {
+		$setting = $this->find($contextId);
+		return [
+			'schema' => $setting?->getSchemaObject() ?? new \stdClass(),
+			'values' => $setting?->getValuesObject() ?? new \stdClass(),
 		];
 	}
 

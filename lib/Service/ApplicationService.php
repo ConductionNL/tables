@@ -603,6 +603,7 @@ class ApplicationService {
 
 	/**
 	 * @throws NotFoundError
+	 * @throws InternalError when the settings or preferences of the application cannot be removed
 	 * @throws Exception
 	 */
 	public function delete(int $contextId, string $userId): Application {
@@ -2018,7 +2019,7 @@ class ApplicationService {
 			array_values($tables),
 			$this->menuService->export($context),
 			$context->getSlug(),
-			$this->contextSettingsService->export($contextId),
+			$this->contextSettingsService->exportObjects($contextId),
 		);
 	}
 
@@ -2125,8 +2126,7 @@ class ApplicationService {
 	 * @return list<string> the settings of a widget type that name a column
 	 */
 	private function columnSettingNames(mixed $type): array {
-		$settings = is_string($type) ? ($this->gridWidgetTypes->all()[$type]['settings'] ?? []) : [];
-		return array_keys(array_filter($settings, static fn (array $property): bool => $property['type'] === 'column'));
+		return is_string($type) ? $this->gridWidgetTypes->columnSettings($type) : [];
 	}
 
 	/**
@@ -2313,8 +2313,30 @@ class ApplicationService {
 				$addedPagePositions,
 			);
 		}
+		if (($updateScheme['settings'] ?? null) !== null) {
+			$changes['settings'] = $this->previewSchemeSettings($context->getId(), $updateScheme['settings']);
+		}
 
 		return $changes;
+	}
+
+	/**
+	 * What an import of the settings of a scheme would write: the settings it replaces, the
+	 * ones it writes, whether they differ, and why it would refuse them.
+	 *
+	 * @return array{from: array{schema: \stdClass, values: \stdClass}, to: mixed, changed: bool, error: ?string}
+	 * @throws InternalError
+	 */
+	private function previewSchemeSettings(int $contextId, mixed $settings): array {
+		$from = $this->contextSettingsService->exportObjects($contextId);
+		try {
+			$validated = $this->contextSettingsService->validateImport($settings);
+		} catch (BadRequestError $e) {
+			return ['from' => $from, 'to' => $settings, 'changed' => true, 'error' => $e->getMessage()];
+		}
+		// compared as the maps they are, so the order of keys does not count as a change
+		$changed = $validated != $this->contextSettingsService->export($contextId);
+		return ['from' => $from, 'to' => $validated, 'changed' => $changed, 'error' => null];
 	}
 
 	/**
@@ -2726,7 +2748,7 @@ class ApplicationService {
 			} catch (DoesNotExistException|MultipleObjectsReturnedException) {
 				return [];
 			}
-			foreach (\OCP\Server::get(ColumnMapper::class)->findAllByTable($tableId) as $column) {
+			foreach ($this->columnMapper->findAllByTable($tableId) as $column) {
 				$tableColumns[$column->getId()] = $column->getId();
 			}
 		}
@@ -2755,7 +2777,7 @@ class ApplicationService {
 			return [];
 		}
 		$byUuid = [];
-		foreach (\OCP\Server::get(ColumnMapper::class)->findAllByTableIds($tableIds) as $column) {
+		foreach ($this->columnMapper->findAllByTableIds($tableIds) as $column) {
 			$byUuid[(string)$column->getUuid()] = $column->getId();
 		}
 		$map = [];
