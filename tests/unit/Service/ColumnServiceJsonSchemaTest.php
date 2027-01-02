@@ -33,6 +33,7 @@ use Psr\Log\LoggerInterface;
 
 final class ColumnServiceJsonSchemaTest extends TestCase {
 	private ColumnMapper&MockObject $mapper;
+	private PermissionsService&MockObject $permissionsService;
 	private ColumnService $service;
 
 	protected function setUp(): void {
@@ -42,15 +43,15 @@ final class ColumnServiceJsonSchemaTest extends TestCase {
 		$table->setId(5);
 		$tableMapper = $this->createMock(TableMapper::class);
 		$tableMapper->method('find')->with(5)->willReturn($table);
-		$permissionsService = $this->createMock(PermissionsService::class);
-		$permissionsService->method('canCreateColumns')->willReturn(true);
+		$this->permissionsService = $this->createMock(PermissionsService::class);
+		$this->permissionsService->method('canCreateColumns')->willReturn(true);
 		$this->mapper = $this->createMock(ColumnMapper::class);
 		$this->mapper->method('findAllByTable')->willReturn([]);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
 		$this->service = new ColumnService(
-			$permissionsService,
+			$this->permissionsService,
 			$this->createMock(LoggerInterface::class),
 			'alice',
 			$this->mapper,
@@ -95,6 +96,24 @@ final class ColumnServiceJsonSchemaTest extends TestCase {
 			title: 'Payload',
 			type: 'json',
 			customSettings: json_encode(['jsonSchema' => ['$ref' => 'https://example.com/schema.json']]),
+		));
+	}
+
+	public function testAnUpdateWithAnUnusableSchemaIsRefusedBeforeTheColumnIsSaved(): void {
+		$column = new \OCA\Tables\Db\Column();
+		$column->setId(9);
+		$column->setTableId(5);
+		$column->setTitle('Payload');
+		$column->setType('json');
+		$column->setCustomSettings(json_encode(['jsonSchema' => ['type' => 'object']]));
+		$this->mapper->method('find')->with(9)->willReturn($column);
+		$this->permissionsService->method('canUpdateColumnsByTableId')->willReturn(true);
+		$this->mapper->expects($this->never())->method('update');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The JSON Schema of the column is not usable: must be a JSON object');
+		$this->service->update(9, 'alice', new ColumnDto(
+			customSettings: json_encode(['jsonSchema' => ['type', 'object']]),
 		));
 	}
 
