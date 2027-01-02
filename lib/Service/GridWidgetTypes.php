@@ -1372,6 +1372,48 @@ class GridWidgetTypes {
 	 * @throws BadRequestError
 	 */
 	/**
+	 * The filter of a stat or chart widget of a scheme made fit for this instance. A scheme
+	 * names the columns of a filter by technical name, which become the ids of the columns
+	 * of that name in the table or view the widget shows here. A column id of another
+	 * instance is never kept, so a filter that names one, or that cannot be made fit, is
+	 * dropped with the reason and the widget still comes along.
+	 *
+	 * @param array<array-key, mixed> $widget the widget as the scheme holds it
+	 * @param array{0: int, 1: ?int}|null $node the table or view the widget shows here, by type and id; a null id in a preview of an import that adds it
+	 * @return array<array-key, mixed>
+	 */
+	public function withSchemeFilter(array $widget, ?array $node, ?\Closure $onDropped = null): array {
+		$filter = $widget['settings']['filter'] ?? null;
+		if (!in_array($widget['type'] ?? null, self::AGGREGATE_TYPES, true) || !is_array($filter) || $filter === []) {
+			return $widget;
+		}
+		try {
+			if (!WidgetFilterConverter::needsConversion($filter)) {
+				foreach ($filter as $group) {
+					foreach (is_array($group) ? $group : [] as $condition) {
+						$columnId = is_array($condition) ? ($condition['columnId'] ?? null) : null;
+						if (is_int($columnId) && !Column::isValidMetaTypeId($columnId)) {
+							throw new BadRequestError('The filter names column ' . $columnId . ' by the id of another instance.');
+						}
+					}
+				}
+				return $widget;
+			}
+			if ($node === null || $this->filterConverter === null) {
+				throw new BadRequestError('The filter names its columns, but the widget has no table or view here.');
+			}
+			// a preview of an import that adds the table writes nothing, so the filter is left out
+			$widget['settings']['filter'] = $node[1] === null ? [] : WidgetFilterConverter::toGroups($filter, $this->filterConverter->columnsOfNode($node[0], $node[1]));
+		} catch (BadRequestError $e) {
+			if ($onDropped !== null) {
+				$onDropped($e->getMessage());
+			}
+			unset($widget['settings']['filter']);
+		}
+		return $widget;
+	}
+
+	/**
 	 * The filter of an imported stat or chart widget made fit for this instance: a flat list,
 	 * or conditions that name their column by technical name, become groups by the column ids
 	 * of the imported source; groups by column id get the ids the imported columns were given.

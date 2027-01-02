@@ -1753,7 +1753,7 @@ final class ContextServiceTest extends TestCase {
 			'Dropping an imported widget style: The widget background must be one of the theme colours primary, success, warning, error, background-dark.',
 			'Skipping page 1 of an imported scheme: an application has one start page',
 			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "radar", expected one of: header, text, data, objecttable, cardgrid, map, relatedrows, tables, banner, label, divider, row, tabs, container, image, video, stages, stat, delta, gauge, statsblock, chart, stackedbar, pagefilter, link, links, quicklinks, tile, menu',
-			'Skipping page 4 of an imported scheme: its type is not startpage, grid, detail, list or roadmap',
+			'Skipping page 4 of an imported scheme: its type is not startpage, grid, settings, detail, form, list, roadmap',
 			'Skipping page 5 of an imported scheme: 50 widgets past the limit of 100 widgets of a page',
 			'Skipping page 6 of an imported scheme: the table or view of a list page is not in the application',
 			'Skipping page 8 of an imported scheme: its roadmap entries are not valid: A roadmap item has the status inProgress, planned, done.',
