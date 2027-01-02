@@ -72,7 +72,7 @@ class PublicFormService {
 		if ($page['pageType'] !== Page::TYPE_FORM) {
 			throw new NotFoundError('Page ' . $pageId . ' is not a form page');
 		}
-		$this->publicColumns($this->pageMapper->findById($pageId)->getFormConfig(), true);
+		$this->publicColumns(FormConfig::decode($this->pageMapper->findById($pageId)->getFormConfig()), true);
 		return $this->shareService->createFormLinkShare($pageId, $password);
 	}
 
@@ -126,7 +126,7 @@ class PublicFormService {
 		$tableId = $this->pageService->assertTableNodeOfApplication($page->getContextId(), (int)$page->getNodeRelId());
 
 		$formColumns = [];
-		foreach ($this->publicColumns($page->getFormConfig()) as $column) {
+		foreach ($this->publicColumns(FormConfig::decode($page->getFormConfig())) as $column) {
 			$formColumns[$column->getId()] = $column;
 		}
 		$rowData = new RowDataInput();
@@ -161,15 +161,15 @@ class PublicFormService {
 	 */
 	public function publicForm(Share $share): array {
 		$page = $this->formPageOf($share);
-		$formJson = (string)$page->getFormConfig();
+		$form = FormConfig::decode($page->getFormConfig()) ?? throw new NotFoundError('No public form for this link');
 		$columns = array_map(
 			static fn (Column $column): array => array_intersect_key($column->jsonSerialize(), array_flip(self::PUBLIC_COLUMN_KEYS)),
-			$this->publicColumns($formJson),
+			$this->publicColumns($form),
 		);
 		return [
 			'title' => $page->getTitle(),
 			'description' => $page->getDescription(),
-			'form' => FormConfig::fromJson($formJson)->jsonSerialize(),
+			'form' => $form->jsonSerialize(),
 			'columns' => array_values($columns),
 		];
 	}
@@ -195,7 +195,7 @@ class PublicFormService {
 		} catch (DoesNotExistException) {
 			throw new NotFoundError('No public form for this link');
 		}
-		if ($page->getPageType() !== Page::TYPE_FORM || $page->getFormConfig() === null || $page->getNodeRelId() === null) {
+		if ($page->getPageType() !== Page::TYPE_FORM || FormConfig::decode($page->getFormConfig()) === null || $page->getNodeRelId() === null) {
 			throw new NotFoundError('No public form for this link');
 		}
 		$sender = $share->getSender();
@@ -216,11 +216,11 @@ class PublicFormService {
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function publicColumns(?string $formJson, bool $sharing = false): array {
-		if ($formJson === null) {
+	private function publicColumns(?FormConfig $form, bool $sharing = false): array {
+		if ($form === null) {
 			throw new BadRequestError('The page has no form');
 		}
-		$columnIds = FormConfig::fromJson($formJson)->getColumnIds();
+		$columnIds = $form->getColumnIds();
 		$byId = [];
 		foreach ($this->columnMapper->findAll($columnIds) as $column) {
 			if (in_array($column->getType(), [Column::TYPE_RELATION, Column::TYPE_USERGROUP], true)
