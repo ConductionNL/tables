@@ -32,7 +32,7 @@ function mountNavigation(props = {}) {
 	cy.mount(ApplicationNavigation, {
 		props: { contextId: 4, items, startPageId: 1, ...props },
 		global: { plugins: [router], mixins: [{ methods: { t, n } }] },
-	})
+	}).then(({ wrapper }) => cy.wrap(wrapper).as('wrapper'))
 }
 
 describe('ApplicationNavigation', () => {
@@ -84,5 +84,22 @@ describe('ApplicationNavigation', () => {
 		cy.get('[data-cy="application-menu-count-11"]').should('contain.text', '42')
 		cy.get('[data-cy="application-menu-count-12"]').should('not.exist')
 		cy.get('[data-cy="application-menu-count-7"]').should('not.exist')
+	})
+
+	it('keeps the count of the latest nodes when an older count answers last, and counts again only when the nodes change', () => {
+		cy.intercept('GET', '**/api/2/tables/12/rows*', { delay: 1500, body: { ocs: { data: { results: [], total: 1, limit: 1, page: 1, pages: 1 } } } }).as('oldRows')
+		cy.intercept('GET', '**/api/2/tables/13/rows*', { ocs: { data: { results: [], total: 2, limit: 1, page: 1, pages: 2 } } }).as('newRows')
+		const withNode = [...items, { id: 11, parentId: null, displayTitle: 'Clients table', target: { nodeRelId: 7 } }]
+		mountNavigation({ items: withNode, nodes: { 7: { id: 7, node_type: 0, node_id: 12 } } })
+		cy.get('@wrapper').then(wrapper => wrapper.setProps({ nodes: { 7: { id: 7, node_type: 0, node_id: 13 } } }))
+		cy.wait('@newRows')
+		cy.wait('@oldRows')
+		cy.get('[data-cy="application-menu-count-11"]').should('contain.text', '2')
+		cy.wait(300)
+		cy.get('[data-cy="application-menu-count-11"]').should('contain.text', '2')
+
+		cy.get('@wrapper').then(wrapper => wrapper.setProps({ nodes: { 7: { id: 7, node_type: 0, node_id: 13 } } }))
+		cy.wait(300)
+		cy.get('@newRows.all').should('have.length', 1)
 	})
 })
