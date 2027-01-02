@@ -197,7 +197,7 @@ class PageMapper extends QBMapper {
 			->set('form_config', $update->createParameter('form'))
 			->where($update->expr()->eq('id', $update->createParameter('id')));
 		foreach ($candidates as $candidate) {
-			$form = FormConfig::decode((string)$candidate['form_config']);
+			$form = FormConfig::decode((string)$candidate['form_config'], (int)$candidate['id']);
 			if ($form === null || !in_array($columnId, $form->getColumnIds(), true)) {
 				continue;
 			}
