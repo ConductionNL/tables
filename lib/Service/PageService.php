@@ -17,7 +17,6 @@ use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
-use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
@@ -67,7 +66,7 @@ class PageService {
 		private readonly UserHelper $userHelper,
 		private readonly IGroupManager $groupManager,
 		private readonly ColumnMapper $columnMapper,
-		private readonly ShareMapper $shareMapper,
+		private readonly ShareService $shareService,
 		private readonly PageFilterService $pageFilterService,
 		private readonly ViewMapper $viewMapper,
 	) {
@@ -606,7 +605,7 @@ class PageService {
 			if ($slug !== null) {
 				$this->widgetService->markLinksBroken($this->pageMapper->getPageIdsForContext($contextId), 'page', $slug);
 			}
-			$this->shareMapper->deleteByNode($pageId, PublicFormService::SHARE_NODE_TYPE);
+			$this->shareService->deleteAllForPages([$pageId]);
 			$this->pageFilterService->deleteForPages([$pageId]);
 			return $widgets;
 		}, $this->dbc);

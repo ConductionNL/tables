@@ -15,7 +15,6 @@ use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
-use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -23,6 +22,7 @@ use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\WidgetService;
 use OCP\IDBConnection;
@@ -76,7 +76,7 @@ class PageServiceGroupsTest extends TestCase {
 			$this->userHelper,
 			$this->groupManager,
 			$this->createMock(ColumnMapper::class),
-			$this->createMock(ShareMapper::class),
+			$this->createMock(ShareService::class),
 			$this->createMock(PageFilterService::class),
 			$this->createMock(\OCA\Tables\Db\ViewMapper::class),
 		);
