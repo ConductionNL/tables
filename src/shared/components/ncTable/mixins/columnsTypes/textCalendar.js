@@ -5,6 +5,7 @@
 
 import { AbstractTextColumn } from '../columnClass.js'
 import { ColumnTypes } from '../columnHandler.js'
+import { compareCalendarItems } from '../../../../utils/uidCell.js'
 
 export default class TextCalendarColumn extends AbstractTextColumn {
 
@@ -18,7 +19,7 @@ export default class TextCalendarColumn extends AbstractTextColumn {
 		return (rowA, rowB) => {
 			const valueA = rowA.data.find(item => item.columnId === this.id)?.value || ''
 			const valueB = rowB.data.find(item => item.columnId === this.id)?.value || ''
-			return String(valueA).localeCompare(String(valueB)) * factor || super.getNextSortsResult(nextSorts, rowA, rowB)
+			return compareCalendarItems(valueA, valueB) * factor || super.getNextSortsResult(nextSorts, rowA, rowB)
 		}
 	}
 
