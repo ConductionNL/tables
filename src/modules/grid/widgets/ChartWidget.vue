@@ -5,7 +5,9 @@
 <template>
 	<div class="chart-widget" data-cy="chartWidget">
 		<NcLoadingIcon v-if="loading" :size="32" />
-		<NcEmptyContent v-else-if="unavailable" :name="t('tables', 'This chart is not available')" />
+		<NcEmptyContent v-else-if="unavailable"
+			:name="t('tables', 'This chart is not available')"
+			:description="tooLarge ? t('tables', 'It has more rows or groups than a chart can show. Narrow its filter or group by another field.') : ''" />
 		<NcEmptyContent v-else-if="rows.length === 0" :name="t('tables', 'No rows to show')" />
 		<template v-else>
 			<NcRadioGroup v-model="display" :label="t('tables', 'Show as')" hide-label>
@@ -34,10 +36,10 @@
 				data-cy="chartWidgetPie"
 				viewBox="-1 -1 2 2"
 				aria-hidden="true">
-				<path v-for="(slice, index) in pieSlices"
+				<path v-for="slice in pieSlices"
 					:key="slice.label"
 					:d="slice.path"
-					:fill="color(index)">
+					:fill="color(slice.index)">
 					<title>{{ slice.label + ': ' + format(slice.value) }}</title>
 				</path>
 			</svg>
@@ -60,11 +62,15 @@
 				</li>
 			</ul>
 			<ul v-if="display === 'chart' && legend.length > 1" class="chart-widget__legend" aria-hidden="true">
-				<li v-for="(entry, index) in legend" :key="entry">
-					<span class="chart-widget__swatch" :style="{ backgroundColor: color(index) }" />{{ entry }}
+				<li v-for="entry in legend" :key="entry.label">
+					<span class="chart-widget__swatch" :style="{ backgroundColor: color(entry.index) }" />{{ entry.label }}
 				</li>
 			</ul>
-			<div :class="{ 'hidden-visually': display === 'chart' }" class="chart-widget__table" data-cy="chartWidgetTable">
+			<!-- inert keeps the hidden table out of the tab order while the chart shows -->
+			<div :class="{ 'hidden-visually': display === 'chart' }"
+				:inert="display === 'chart' || undefined"
+				class="chart-widget__table"
+				data-cy="chartWidgetTable">
 				<NcTable :caption="t('tables', 'Values of the chart')"
 					:columns="tableColumns"
 					:rows="tableRows"
@@ -79,28 +85,12 @@ import { NcEmptyContent, NcLoadingIcon, NcRadioGroup, NcRadioGroupButton } from 
 import { rowChangesOf } from './rowChanges.js'
 import NcTable from '../../../shared/components/ncVue/NcTable.vue'
 import { translate as t } from '@nextcloud/l10n'
-import { fetchGrouped, withPageFilter, awaitsPageFilter } from './aggregate.js'
+import { fetchColumns, fetchGrouped, withPageFilter, awaitsPageFilter } from './aggregate.js'
+import { chartRows, linePoints, percentOf, pieSlices } from './chart.js'
 import { loadLatest } from './latestLoad.js'
 
-// Theme colours, so the bars follow light, dark and high contrast
 const SVG_WIDTH = 100
 const SVG_HEIGHT = 50
-
-/**
- * The outline of one pie slice on a circle of radius 1 around the origin.
- *
- * @param {number} start the start angle in radians
- * @param {number} end the end angle in radians
- * @param {number} share the slice's share of the whole, from 0 to 1
- * @return {string} the SVG path
- */
-function slicePath(start, end, share) {
-	if (share >= 1) {
-		return 'M 1 0 A 1 1 0 1 1 -1 0 A 1 1 0 1 1 1 0 Z'
-	}
-	const large = share > 0.5 ? 1 : 0
-	return `M 0 0 L ${Math.cos(start)} ${Math.sin(start)} A 1 1 0 ${large} 1 ${Math.cos(end)} ${Math.sin(end)} Z`
-}
 
 // The theme's colours for graphical elements, each at least 3:1 against the background
 const COLORS = [
@@ -113,8 +103,8 @@ const COLORS = [
 ]
 
 /**
- * Plots a value per group of rows as bars, with a table of the values as its text
- * alternative. A stacked bar groups by a second field within each bar.
+ * Plots a value per group of rows as bars, a line or a pie, with a table of the values as its
+ * text alternative. A stacked bar groups by a second field within each bar.
  */
 export default {
 	name: 'ChartWidget',
@@ -143,7 +133,11 @@ export default {
 			SVG_HEIGHT,
 			loading: false,
 			unavailable: false,
+			// the server refused the chart as too large, rather than the viewer's access
+			tooLarge: false,
 			groups: [],
+			// the columns of the source, for the title of the measured column
+			columns: [],
 			display: 'chart',
 		}
 	},
@@ -162,28 +156,17 @@ export default {
 			const chartType = this.settings.chartType
 			return !this.isStacked && (chartType === 'line' || chartType === 'pie') ? chartType : 'bar'
 		},
+		// A pie lists the slices it draws, in their colours; bars list their stacks
 		legend() {
-			return this.shape === 'pie' ? this.rows.map(row => row.label) : this.stacks
+			return this.shape === 'pie'
+				? this.pieSlices.map(slice => ({ label: slice.label, index: slice.index }))
+				: this.stacks.map((label, index) => ({ label, index }))
 		},
 		linePoints() {
-			const step = this.rows.length > 1 ? SVG_WIDTH / (this.rows.length - 1) : 0
-			return this.rows.map((row, index) => ({
-				x: this.rows.length > 1 ? index * step : SVG_WIDTH / 2,
-				y: SVG_HEIGHT - SVG_HEIGHT * this.percent(row.total) / 100,
-			}))
+			return linePoints(this.rows, SVG_WIDTH, SVG_HEIGHT)
 		},
 		pieSlices() {
-			const total = this.rows.reduce((sum, row) => sum + Math.max(0, row.total), 0)
-			if (total <= 0) {
-				return []
-			}
-			let angle = -Math.PI / 2
-			return this.rows.filter(row => row.total > 0).map(row => {
-				const share = row.total / total
-				const start = angle
-				angle += share * 2 * Math.PI
-				return { label: row.label, value: row.total, path: slicePath(start, angle, share) }
-			})
+			return pieSlices(this.rows)
 		},
 		isStacked() {
 			return this.type === 'stackedbar'
@@ -200,28 +183,22 @@ export default {
 				...row.parts.map((part, index) => ['v' + index, this.format(part.value)]),
 			]))
 		},
-		stacks() {
-			if (!this.isStacked) {
-				return [this.valueLabel]
-			}
-			return [...new Set(this.groups.map(group => this.keyLabel(group, 1)))]
+		chart() {
+			return chartRows(this.groups, this.isStacked, this.valueLabel, t('tables', 'Empty'))
 		},
+		stacks() {
+			return this.chart.stacks
+		},
+		// The title of the measured column, as the setting names it by technical name or id
 		valueLabel() {
-			return this.settings.aggregate === 'count' || !this.settings.aggregate ? t('tables', 'Rows') : this.settings.field
+			if (this.settings.aggregate === 'count' || !this.settings.aggregate) {
+				return t('tables', 'Rows')
+			}
+			const field = String(this.settings.field ?? '')
+			return this.columns.find(column => column.technicalName === field || String(column.id) === field)?.title ?? field
 		},
 		rows() {
-			const rows = new Map()
-			for (const group of this.groups) {
-				const label = this.keyLabel(group, 0)
-				if (!rows.has(label)) {
-					rows.set(label, { label, parts: this.stacks.map(stack => ({ label: stack, value: 0 })), total: 0 })
-				}
-				const row = rows.get(label)
-				const index = this.isStacked ? this.stacks.indexOf(this.keyLabel(group, 1)) : 0
-				row.parts[index].value = group.value ?? 0
-				row.total += group.value ?? 0
-			}
-			return [...rows.values()]
+			return this.chart.rows
 		},
 		maximum() {
 			return Math.max(0, ...this.rows.map(row => row.total))
@@ -236,18 +213,11 @@ export default {
 	},
 	methods: {
 		t,
-		keyLabel(group, position) {
-			const key = group.keys[position]
-			if (key === null || key === undefined) {
-				return t('tables', 'Empty')
-			}
-			return String(group.labels?.[position] ?? key)
-		},
 		format(value) {
 			return value === null || value === undefined ? '–' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })
 		},
 		percent(value) {
-			return this.maximum > 0 ? Math.max(0, 100 * value / this.maximum) : 0
+			return percentOf(value, this.maximum)
 		},
 		color(index) {
 			return COLORS[index % COLORS.length]
@@ -261,18 +231,25 @@ export default {
 			const bucket = this.settings.bucket && this.settings.bucket !== 'none' ? this.settings.bucket : null
 			this.loading = true
 			this.unavailable = false
+			this.tooLarge = false
 			const request = ++this.request
 			if (awaitsPageFilter(this.settings, this.pageFilter)) {
 				return
 			}
 			await loadLatest(
 				() => request === this.request,
-				() => [fetchGrouped(this.target, this.effectiveSettings, groupBy, bucket)],
-				({ results, failed }) => {
+				() => [
+					fetchGrouped(this.target, this.effectiveSettings, groupBy, bucket),
+					// only names the measured column, so the chart shows without it
+					fetchColumns(this.target).catch(() => []),
+				],
+				({ results, failed, error }) => {
 					if (failed) {
 						this.unavailable = true
+						this.tooLarge = error?.response?.status === 400
 					} else {
 						this.groups = results[0]
+						this.columns = results[1]
 					}
 					this.loading = false
 				},

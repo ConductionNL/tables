@@ -15,8 +15,8 @@ the person must manage it.
 
 ## Importing a package again
 
-An import as a new application looks for an application the person owns whose slug is the
-package's application slug, or that slug with a suffix such as `_2`. When there is one, the
+An import as a new application looks for the application an earlier import of the same package
+made for the person, matched exactly by the package's application slug. When there is one, the
 package updates that application instead of making a second one: what the package adds is
 created, what it changes is changed, and nothing is deleted. The answer says `updated: true` and
 names the application under `context`; the preview then shows that update.
@@ -36,7 +36,7 @@ Any other top-level key is dropped.
 | buildiq | Tables |
 |---|---|
 | `app.name` | application name |
-| `app.slug` | application slug (from the name when absent), in the stored form: lowercase, words joined by `_` |
+| `app.slug` | application slug (from the name when absent), in the stored form: lowercase, words joined by `_`. A name that gives no slug, such as one without Latin letters or only digits, gives `imported_` and a code made from the name, never the slug of an application made without one |
 | `app.description` | application description |
 | `app.icon` | the application icon when Tables has an icon by that name; otherwise `star`, listed in `dropped` |
 

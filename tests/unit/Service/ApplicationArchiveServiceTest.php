@@ -224,10 +224,10 @@ class ApplicationArchiveServiceTest extends TestCase {
 		$this->service()->exportFile(7, 'alice');
 	}
 
-	public function testTheDownloadNameIsSafeForAHeader(): void {
-		$this->manifestService->method('export')->willReturn(['formatVersion' => 1, 'application' => ['name' => "Case \"files\"\r\nX-Evil: 1; ümlaut"]]);
+	public function testTheExportIsNamedAfterTheApplication(): void {
+		$this->manifestService->method('export')->willReturn(['formatVersion' => 1, 'application' => ['name' => 'Case management']]);
 
-		$this->assertSame('case-files-x-evil-1-mlaut.tablesapp', $this->service()->exportFile(7, 'alice')['name']);
+		$this->assertSame('Case management', $this->service()->exportFile(7, 'alice')['name']);
 	}
 
 	public function testReadingAnArchiveDoesNotReadItsFiles(): void {

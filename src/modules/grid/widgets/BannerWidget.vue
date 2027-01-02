@@ -4,6 +4,9 @@
 -->
 <template>
 	<NcNoteCard class="banner-widget" :type="variant" :heading="heading">
+		<template v-if="icon" #icon>
+			<NamedIcon :name="icon" :size="20" />
+		</template>
 		<p v-if="settings.text" class="banner-widget__text">
 			{{ settings.text }}
 		</p>
@@ -19,6 +22,7 @@
 import { translate as t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { NcButton, NcNoteCard } from '@nextcloud/vue'
+import NamedIcon from '../../../shared/components/ncIconPicker/NamedIcon.vue'
 import { widgetLink } from '../widgetLink.js'
 
 // The types of a note card, so the banner stays readable in light, dark and high contrast
@@ -27,6 +31,7 @@ const VARIANTS = ['info', 'success', 'warning', 'error', 'neutral']
 export default {
 	name: 'BannerWidget',
 	components: {
+		NamedIcon,
 		NcButton,
 		NcNoteCard,
 	},
@@ -34,6 +39,11 @@ export default {
 		settings: {
 			type: Object,
 			required: true,
+		},
+		// The widget's icon, passed only when the widget has no title that already shows it
+		icon: {
+			type: String,
+			default: null,
 		},
 		editable: {
 			type: Boolean,

@@ -97,7 +97,7 @@ class ManifestControllerTest extends TestCase {
 		$stream = fopen('php://memory', 'w+b');
 		fwrite($stream, 'PK-bytes');
 		rewind($stream);
-		$this->archive->expects($this->once())->method('exportFile')->with(7, 'alice')->willReturn(['name' => 'case-management.tablesapp', 'stream' => $stream, 'size' => 8]);
+		$this->archive->expects($this->once())->method('exportFile')->with(7, 'alice')->willReturn(['name' => 'Case management', 'stream' => $stream, 'size' => 8]);
 
 		$response = $this->controller('alice')->exportArchive(7);
 
@@ -105,7 +105,7 @@ class ManifestControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$headers = $response->getHeaders();
 		$this->assertSame('application/vnd.nextcloud.tables.app+zip', $headers['Content-Type']);
-		$this->assertSame('attachment; filename="case-management.tablesapp"', $headers['Content-Disposition']);
+		$this->assertStringStartsWith('attachment; filename="Case management.tablesapp"', $headers['Content-Disposition']);
 		$this->assertSame('8', $headers['Content-Length']);
 	}
 

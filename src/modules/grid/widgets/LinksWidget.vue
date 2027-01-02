@@ -8,14 +8,19 @@
 			{{ settings.heading }}
 		</h3>
 		<ul v-if="items.length > 0" class="links-widget__list">
-			<NcListItem v-for="(item, index) in items"
-				:key="index"
-				:name="item.label"
-				:to="item.target.to"
-				:href="item.target.href"
-				:target="item.target.href ? '_blank' : undefined"
-				compact
-				one-line />
+			<template v-for="(item, index) in items" :key="index">
+				<NcListItem v-if="item.target"
+					:name="item.label"
+					:to="item.target.to"
+					:href="item.target.href"
+					:target="item.target.href ? '_blank' : undefined"
+					compact
+					one-line />
+				<li v-else class="links-widget__broken" data-cy="linksWidgetBroken">
+					<span class="links-widget__broken-label">{{ item.label }}</span>
+					{{ brokenLinkText() }}
+				</li>
+			</template>
 		</ul>
 		<p v-else-if="editable" class="links-widget__empty">
 			{{ t('tables', 'Add the links this list shows') }}
@@ -28,11 +33,12 @@ import { NcListItem } from '@nextcloud/vue'
 import { mapState } from 'pinia'
 import { translate as t } from '@nextcloud/l10n'
 import { useTablesStore } from '../../../store/store.js'
-import { resolveLinkTarget } from '../linkTarget.js'
+import { brokenLinkText, resolveLinkTarget } from '../linkTarget.js'
 
 /**
  * A list of links, each to a page of the application, a table, a view or a URL. An item
- * whose target the viewer cannot open is left out of the list.
+ * whose target the viewer cannot open is left out of the list; while the page is edited, an
+ * item whose target is gone shows that it is.
  */
 export default {
 	name: 'LinksWidget',
@@ -57,12 +63,13 @@ export default {
 				contextId: this.activeContextId,
 			}
 			return (this.settings.items ?? [])
-				.map(item => ({ label: item.label, target: resolveLinkTarget(item.link, where) }))
-				.filter(item => item.target !== null)
+				.map(item => ({ label: item.label, target: resolveLinkTarget(item.link, where), broken: item.link?.broken === true }))
+				.filter(item => item.target !== null || (this.editable && item.broken))
 		},
 	},
 	methods: {
 		t,
+		brokenLinkText,
 	},
 }
 </script>
@@ -81,8 +88,19 @@ export default {
 		padding: 0;
 	}
 
-	&__empty {
+	&__empty,
+	&__broken {
 		color: var(--color-text-maxcontrast);
+	}
+
+	&__broken {
+		padding: var(--default-grid-baseline) calc(2 * var(--default-grid-baseline));
+		list-style: none;
+	}
+
+	&__broken-label {
+		display: block;
+		color: var(--color-main-text);
 	}
 }
 </style>

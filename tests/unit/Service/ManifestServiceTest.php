@@ -155,7 +155,14 @@ class ManifestServiceTest extends TestCase {
 			['parent' => null, 'title' => 'Secret', 'displayTitle' => 'Secret', 'icon' => null, 'description' => null, 'target' => ['table' => 'uuid-t-102']],
 		];
 
-		$this->service = new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $this->permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper, $this->settingsService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
+		$this->service = $this->buildService($tableMapper, $viewMapper, $columnMapper, $this->permissions);
+	}
+
+	/**
+	 * The service under test with the mocks of setUp and the given mappers and permissions.
+	 */
+	private function buildService(TableMapper $tableMapper, ViewMapper $viewMapper, ColumnMapper $columnMapper, PermissionsService $permissions): ManifestService {
+		return new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper, $this->settingsService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
 	}
 
 	public function testWithoutRowsTheManifestHasNone(): void {
@@ -376,7 +383,7 @@ class ManifestServiceTest extends TestCase {
 	public function testAUserWhoMayNotManageCannotExport(): void {
 		$permissions = $this->createMock(PermissionsService::class);
 		$permissions->method('canManageContext')->willReturn(false);
-		$service = new ManifestService($this->contextMapper, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper, $this->settingsService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
+		$service = $this->buildService($this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions);
 
 		$this->expectException(PermissionError::class);
 		$service->export(1, 'reader');

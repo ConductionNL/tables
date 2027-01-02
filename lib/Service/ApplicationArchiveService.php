@@ -68,8 +68,8 @@ class ApplicationArchiveService {
 	}
 
 	/**
-	 * Builds the ZIP of an application in a temporary file and names it after the
-	 * application. The stream reads the ZIP; the file is gone once the stream is closed.
+	 * Builds the ZIP of an application in a temporary file. The stream reads the ZIP; the
+	 * file is gone once the stream is closed. `name` is the name of the application.
 	 *
 	 * @return array{name: string, stream: resource, size: int}
 	 * @throws PermissionError when the user may not manage the application
@@ -104,7 +104,7 @@ class ApplicationArchiveService {
 				unset($rowsByTable[$slug]);
 				$entries[self::ROWS_DIRECTORY . $slug . '.json'] = $budget->json(self::encode(array_values($rows)));
 			}
-			return ['name' => ApplicationArchiveLayout::fileName((string)($manifest['application']['name'] ?? ''))] + $this->zip($entries, $files);
+			return ['name' => (string)($manifest['application']['name'] ?? '')] + $this->zip($entries, $files);
 		} finally {
 			foreach ($files as $copy) {
 				@unlink($copy);

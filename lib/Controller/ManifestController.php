@@ -102,7 +102,7 @@ class ManifestController extends AOCSController {
 		try {
 			['name' => $name, 'stream' => $stream, 'size' => $size] = $this->archiveService->exportFile($contextId, $this->userId);
 			$response = new StreamResponse($stream, Http::STATUS_OK, ['Content-Type' => ApplicationArchiveLayout::MIME_TYPE]);
-			$response->addHeader('Content-Disposition', 'attachment; filename="' . $name . '"');
+			$response->addHeader('Content-Disposition', ApplicationArchiveLayout::contentDisposition($name));
 			$response->addHeader('Content-Length', (string)$size);
 			return $response;
 		} catch (BadRequestError $e) {

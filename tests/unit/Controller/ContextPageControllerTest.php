@@ -67,42 +67,52 @@ class ContextPageControllerTest extends TestCase {
 	}
 
 	/**
-	 * @return array<string, array{0: bool, 1: list<string>}>
+	 * @return array<string, array{0: bool, 1: string, 2: list<string>}>
 	 */
 	public static function viewers(): array {
+		$reader = ['Tasks', 'Report', 'Overview', 'Site', 'Note'];
+		$manager = ['Tasks', 'Hidden', 'Report', 'Odd', 'Overview', 'Gone', 'Site', 'Note'];
 		return [
-			'a reader sees links to what they can read only' => [false, ['Tasks', 'Overview', 'Site', 'Note']],
-			'a manager sees every link, broken ones too, so a save keeps them' => [true, ['Tasks', 'Hidden', 'Overview', 'Gone', 'Site', 'Note']],
+			'a reader sees links to what they can read only' => [false, 'show', $reader],
+			'a reader sees links to what they can read only, by slug' => [false, 'showBySlug', $reader],
+			'a manager sees every link, broken ones too, so a save keeps them' => [true, 'show', $manager],
+			'a manager sees every link by slug' => [true, 'showBySlug', $manager],
 		];
 	}
 
 	/**
-	 * @dataProvider viewers
+	 * @param 'show'|'showBySlug' $route
 	 * @param list<string> $expected
 	 */
-	public function testALinkToATableOrViewTheViewerCannotReadIsLeftOutForAReader(bool $manager, array $expected): void {
+	#[DataProvider('viewers')]
+	public function testALinkToATableOrViewTheViewerCannotReadIsLeftOutForAReader(bool $manager, string $route, array $expected): void {
 		$link = static fn (string $label, string $kind, string $target): array => ['type' => 'link', 'settings' => ['label' => $label, 'link' => ['kind' => $kind, 'target' => $target]]];
 		$page = ['id' => 2, 'contextId' => 7, 'pageType' => 'grid', 'slug' => 'overview', 'title' => 'Overview', 'icon' => null, 'description' => null, 'widgets' => [
 			$link('Tasks', 'table', '5'),
 			$link('Hidden', 'view', '9'),
+			$link('Report', 'view', '8'),
+			$link('Odd', 'table', '5a'),
 			$link('Overview', 'page', 'overview'),
 			['type' => 'link', 'settings' => ['label' => 'Gone', 'link' => ['kind' => 'page', 'target' => 'deleted', 'broken' => true]]],
 			$link('Site', 'url', 'https://example.com'),
 			['type' => 'text', 'settings' => ['label' => 'Note', 'text' => 'Hi']],
 		]];
-		$this->pageService->method('find')->willReturn($page);
+		$this->pageService->method('find')->with(7, 2, 'alice')->willReturn($page);
+		$this->pageService->method('findBySlug')->with(7, 'overview', 'alice')->willReturn($page);
 		$this->permissionsService->method('canManageContextById')->with(7, 'alice')->willReturn($manager);
-		$this->permissionsService->method('canReadRowsByElementId')->willReturnCallback(static fn (int $id, string $kind, ?string $userId): bool => $kind === 'table' && $id === 5 && $userId === 'alice');
+		$this->permissionsService->method('canReadRowsByElementId')->willReturnCallback(static fn (int $id, string $kind, ?string $userId): bool => $userId === 'alice'
+			&& (($kind === 'table' && $id === 5) || ($kind === 'view' && $id === 8)));
 
-		$widgets = $this->controller->show(7, 2)->getData()['widgets'];
+		$response = $route === 'show' ? $this->controller->show(7, 2) : $this->controller->showBySlug(7, 'overview');
+		$widgets = $response->getData()['widgets'];
 
 		$this->assertSame($expected, array_map(static fn (array $widget): string => $widget['settings']['label'], $widgets));
 	}
 
 	/**
-	 * @dataProvider listViewers
 	 * @param list<string> $expected
 	 */
+	#[DataProvider('listViewers')]
 	public function testALinksWidgetLosesTheItemsAReaderCannotOpen(bool $manager, array $expected): void {
 		$item = static fn (string $label, string $kind, string $target): array => ['label' => $label, 'link' => ['kind' => $kind, 'target' => $target]];
 		$page = ['id' => 2, 'contextId' => 7, 'pageType' => 'grid', 'slug' => 'overview', 'title' => 'Overview', 'icon' => null, 'description' => null, 'widgets' => [
@@ -254,9 +264,7 @@ class ContextPageControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider listErrors
-	 */
+	#[DataProvider('listErrors')]
 	public function testTheListRouteAnswersAnErrorWithItsStatus(\Exception $error, int $status): void {
 		$this->pageListService->method('setListSettings')->willThrowException($error);
 

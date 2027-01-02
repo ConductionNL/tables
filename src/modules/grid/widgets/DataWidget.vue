@@ -34,7 +34,7 @@
 				@download-filtered-csv="rows => downloadCSV(rows, true)"
 				@toggle-share="openSidebar('tables:sidebar:sharing', 'sharing')"
 				@show-integration="openSidebar('tables:sidebar:integration', 'integration')"
-				@update:view-setting="setting => viewSetting = setting" />
+				@update:view-setting="setViewSetting" />
 			<TableWrapper v-else
 				:show-title="showTitle"
 				:table="shownElement"
@@ -48,7 +48,7 @@
 				@download-filtered-csv="rows => downloadCSV(rows, true)"
 				@toggle-share="openSidebar('tables:sidebar:sharing', 'sharing')"
 				@show-integration="openSidebar('tables:sidebar:integration', 'integration')"
-				@update:view-setting="setting => viewSetting = setting" />
+				@update:view-setting="setViewSetting" />
 			<div v-if="pages > 1 || total > rows.length"
 				class="data-widget__pager"
 				data-cy="dataWidgetPager">
@@ -83,7 +83,7 @@ import { useTablesStore } from '../../../store/store.js'
 import { useDataStore } from '../../../store/data.js'
 import exportTableMixin from '../../../shared/components/ncTable/mixins/exportTableMixin.js'
 import { Filters } from '../../../shared/components/ncTable/mixins/filter.js'
-import { presetViewSetting, withQuickFilters } from '../../../shared/utils/viewSetting.js'
+import { presetViewSetting, sortOnLoadedColumns, unlistedColumns, withQuickFilters } from '../../../shared/utils/viewSetting.js'
 import { DEFAULT_PAGE_SIZE, listingSorting, pageOnlyFilters, rowsListingParams } from '../../../shared/api/rowsListing.js'
 import { rowChangesOf } from './rowChanges.js'
 import { showsDetailRow } from './detailRow.js'
@@ -458,8 +458,27 @@ export default {
 			if (this.shownColumns.length === 0 || this.columns.length === 0) {
 				return
 			}
-			const hiddenColumns = this.columns.map(column => column.id).filter(id => !this.shownColumns.includes(id))
-			this.viewSetting = { ...this.viewSetting, hiddenColumns }
+			const loadedIds = this.columns.map(column => column.id)
+			const hiddenColumns = unlistedColumns(loadedIds, this.shownColumns)
+			const setting = { ...this.viewSetting, hiddenColumns, pageHiddenColumns: hiddenColumns }
+			if (this.sort.length > 0 && setting.presetSorting) {
+				const sort = sortOnLoadedColumns(this.sort, loadedIds)
+				setting.presetSorting = sort.length > 0 ? sort : presetViewSetting(this.element).presetSorting
+			}
+			this.viewSetting = setting
+		},
+		/**
+		 * Takes the view setting the table view changed. Resetting the local adjustments keeps
+		 * the columns, sort and quick filters of the list page.
+		 *
+		 * @param {object} setting the new view setting
+		 */
+		setViewSetting(setting) {
+			this.viewSetting = setting
+			if (Object.keys(setting ?? {}).length === 0) {
+				this.seededFor = null
+				this.seedViewSetting()
+			}
 		},
 		/**
 		 * Asks the app to open the create column dialog for the shown table or view.

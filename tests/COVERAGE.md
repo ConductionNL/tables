@@ -31,19 +31,9 @@ Roles: the **builder** owns the application. The **user** is in a group the appl
 | J8 | Builder exports the application and it is imported as a copy: manifest with rows, preview, import as a new application with its pages and own tables and the rows, the application file downloaded, an application file previewed and imported. Refused: rows of a table the application does not have, an import without a manifest or without a file. In the browser the file is downloaded by the builder and imported by another account, and the copy opens. | 8 Builder exports the application and imports it as a copy | `journey-builder.spec.ts` "downloads the application file, and another account imports it as a copy", "the copy on another account holds the rows of the original" |
 | J9 | Clean-up: the applications and tables of the run are deleted, so the run repeats on the same instance. | 9 Clean-up | `afterAll` of every journey spec |
 
-## Expected failures
+## Acceptance paths
 
-Marks that a fix has since turned green were removed again, all fixed on `proto/integration` on 30 December 2026: #1363 (deleting a column on PostgreSQL), #1398 (a call without sign-in answers 401, a share with an unknown account is refused), #1369 (shipped rows of a new application, the message of a refused import, rows in a copy, also on another account), #1374 (a figure over a column its source lacks), #1377 (file name), #1378 (search, the column default, the new row after the form and a related row opening on their detail page), #1375 (a card opens the detail page, also read only for a reader, and the form tells a reader up front) and #1381 (row update by column id).
-
-A step that an open defect story breaks asserts the correct behaviour. In Newman it shows as a skipped test named `expected failure #<story>: ...` and passes on its own once the fix lands. In Playwright it is a `test.fail` with the story number; once the fix lands Playwright reports it as passing unexpectedly, and the mark is removed.
-
-| Story | Step | Where |
-|---|---|---|
-| #1371 | The navigation has no visible "Create application" entry | `journey-builder` |
-
-## Acceptance paths of the plan
-
-How the seven acceptance paths of `Plan/08-testing-and-acceptance.md` are covered. The journeys walk the paths as a whole; the specs that existed already go deep per feature, and are not repeated.
+Seven paths through the app builder that, together, show it works from start to finish. The journeys walk each path as a whole; the feature specs go deep per feature, and the journeys do not repeat them.
 
 | # | Path | Journeys | Specs that already cover it |
 |---|---|---|---|
@@ -53,14 +43,14 @@ How the seven acceptance paths of `Plan/08-testing-and-acceptance.md` are covere
 | 4 | Server-side filter, sort, search and paging; counts and sums | J5 | `tables-server-paging`, `context-stat-widgets` |
 | 5 | Detail page with files, audit trail, relations and lock; two users see the lock | J5 (detail page, related rows) | `detail-page-audit-lock`, `detail-page-sidebar-relations`, `detail-page-sidebar-editor` |
 | 6 | Menu entry, page and widget limited to a group | J3, J5, J6 | `visibility`, `visibility-editor` |
-| 7 | Export an application and open it elsewhere | J8 | none before these journeys |
+| 7 | Export an application and open it elsewhere | J8 | `application-file-import` |
 
 ## Left out, and why
 
 - **The data model in the browser (J2).** Adding and changing columns in the browser is covered per column type by the `column-*.spec.ts` specs; the journey walks the data model through the API.
-- **Sharing in the browser (J4).** The share dialog of an application sets rights per table for every receiver at once (finding F22 of the use case test), so a reader and a writing user cannot be set side by side there. The journeys share through the API, with a table share for the writing group, and test what each role then sees.
+- **Sharing in the browser (J4).** The share dialog of an application sets the same rights on every table for every receiver, so a reader and a writing user cannot be set side by side there. The journeys share through the API, with a table share for the writing group, and test what each role then sees.
 - **A second instance.** Importing on another instance and the JSON Schema round trip of path 3 need two Nextclouds; the journeys import on the same instance, as another account.
-- **Generating an installable app.** Dropped from the plan on 18 December 2026; the application file of J8 replaces it.
+- **Generating an installable app.** Not part of the app builder; the application file of J8 is how an application moves to another instance.
 - **The 100,000 row benchmark.** Measured by `tests/benchmark`, not by a journey.
 - **Public forms, settings pages, locks and the audit trail.** Not part of the two examples; covered by `public-form`, `context-settings-page` and `detail-page-audit-lock`.
 - **Every widget type in a journey.** The journeys use the widgets the examples ship and add a few; each widget type has its own spec.

@@ -4,7 +4,9 @@
 -->
 <template>
 	<nav class="menu-widget" :class="'menu-widget--' + layout" :aria-label="t('tables', 'Menu of the application')">
-		<NcEmptyContent v-if="loaded && entries.length === 0"
+		<NcEmptyContent v-if="failed"
+			:name="t('tables', 'The menu could not be loaded')" />
+		<NcEmptyContent v-else-if="loaded && entries.length === 0"
 			:name="t('tables', 'This application has no menu yet')" />
 		<ul v-else-if="layout === 'list'" class="menu-widget__list">
 			<template v-for="entry in entries" :key="entry.id">
@@ -126,6 +128,7 @@ export default {
 		return {
 			items: [],
 			loaded: false,
+			failed: false,
 			editing: null,
 		}
 	},
@@ -159,8 +162,11 @@ export default {
 				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/menu', { contextId: this.activeContextId }))
 				const data = response.data?.ocs?.data
 				this.items = Array.isArray(data) ? data : (data?.menu ?? [])
-			} catch (e) {
+				this.failed = false
+			} catch (error) {
+				console.error('Could not load the menu of the application', error)
 				this.items = []
+				this.failed = true
 			}
 			this.loaded = true
 		},
