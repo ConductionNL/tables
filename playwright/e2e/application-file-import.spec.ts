@@ -15,7 +15,7 @@ test.describe('Import an application file', () => {
 		const source = (await created.json()).ocs.data
 		const download = await page.request.get(`${API}/applications/${source.context}/archive`, { headers: { 'OCS-APIRequest': 'true' } })
 		expect(download.status()).toBe(200)
-		expect(download.headers()['content-disposition']).toContain('Meeting actions.tablesapp')
+		expect(download.headers()['content-disposition']).toContain('filename="Meeting actions.tablesapp"')
 		const file = await download.body()
 
 		await page.goto('/index.php/apps/tables')
