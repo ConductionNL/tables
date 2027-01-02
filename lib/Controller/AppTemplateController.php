@@ -118,6 +118,27 @@ class AppTemplateController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] List every application template of the instance
+	 *
+	 * Admins only, so they can choose which templates are instance-wide.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, list<TablesAppTemplate>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: Templates returned, newest first
+	 * 403: The user is not an admin
+	 */
+	#[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
+	public function adminIndex(): DataResponse {
+		try {
+			return new DataResponse($this->templateService->findAll($this->userId));
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Make an application template instance-wide, or take that back
 	 *
 	 * An instance-wide template is offered to every user when they create an

@@ -257,7 +257,7 @@ class PageService {
 		$page = new Page();
 		$page->setContextId($contextId);
 		$page->setPageType($pageType);
-		$page->setTitle($this->validateTitle($title, Page::TYPE_GRID));
+		$page->setTitle($this->validateTitle($title, $pageType));
 		$page->setIcon(IconHelper::optional($icon, 'a page'));
 		$page->setDescription(TextHelper::description($description, 'a page'));
 		if ($slug !== null) {
