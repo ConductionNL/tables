@@ -9,8 +9,9 @@
 			class="schema-form__field"
 			:class="{ 'schema-form__field--required': property.required }"
 			:data-cy="fieldDataCy(name)">
-			<NcTextField v-if="property.type === 'string'"
+			<NcTextField v-if="property.type === 'string' || property.type === 'url'"
 				class="schema-form__input"
+				:type="property.type === 'url' ? 'url' : 'text'"
 				:model-value="value(name)"
 				:label="property.title"
 				:required="!!property.required"

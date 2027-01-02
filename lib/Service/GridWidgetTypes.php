@@ -33,11 +33,15 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_DIVIDER = 'divider';
+	public const TYPE_LABEL = 'label';
+	public const TYPE_BANNER = 'banner';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
 	public const DATA_HEIGHT = 5;
 	public const TABLES_HEIGHT = 8;
+	public const DIVIDER_HEIGHT = 1;
 	public const GRID_MAX_HEIGHT = 100;
 	public const GRID_MAX_Y = 10000;
 	public const MAX_WIDGETS_PER_PAGE = 100;
@@ -46,6 +50,7 @@ class GridWidgetTypes {
 	private const TAB_KEY_PATTERN = '/^[A-Za-z0-9_-]+\z/';
 	/** Bytes of the settings as stored JSON. */
 	public const SETTINGS_MAX_BYTES = 60000;
+	public const URL_MAX_LENGTH = 2000;
 
 	/** @var array<string, TablesWidgetType>|null */
 	private ?array $types = null;
@@ -110,6 +115,66 @@ class GridWidgetTypes {
 				'defaultHeight' => self::TABLES_HEIGHT,
 				'hasSource' => false,
 				'settings' => [],
+			],
+			self::TYPE_BANNER => [
+				'type' => self::TYPE_BANNER,
+				'title' => $this->l10n->t('Banner'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => 2,
+				'hasSource' => false,
+				'settings' => [
+					'heading' => ['type' => 'string', 'title' => $this->l10n->t('Heading'), 'default' => '', 'required' => true],
+					'text' => ['type' => 'text', 'title' => $this->l10n->t('Text'), 'default' => ''],
+					// the types of a note card, so the banner stays readable in light, dark and high contrast
+					'variant' => ['type' => 'enum', 'title' => $this->l10n->t('Type'), 'default' => 'info', 'options' => [
+						['value' => 'info', 'label' => $this->l10n->t('Information')],
+						['value' => 'success', 'label' => $this->l10n->t('Success')],
+						['value' => 'warning', 'label' => $this->l10n->t('Warning')],
+						['value' => 'error', 'label' => $this->l10n->t('Error')],
+						['value' => 'neutral', 'label' => $this->l10n->t('Neutral')],
+					]],
+					'linkLabel' => ['type' => 'string', 'title' => $this->l10n->t('Link text'), 'default' => ''],
+					'linkUrl' => ['type' => 'url', 'title' => $this->l10n->t('Link address'), 'default' => '', 'hint' => $this->l10n->t('A web address starting with https://, or a path on this server starting with /')],
+				],
+			],
+			self::TYPE_LABEL => [
+				'type' => self::TYPE_LABEL,
+				'title' => $this->l10n->t('Label'),
+				'defaultWidth' => 4,
+				'defaultHeight' => 1,
+				'hasSource' => false,
+				'settings' => [
+					'text' => ['type' => 'string', 'title' => $this->l10n->t('Text'), 'default' => '', 'required' => true],
+					'size' => ['type' => 'enum', 'title' => $this->l10n->t('Size'), 'default' => 'normal', 'options' => [
+						['value' => 'normal', 'label' => $this->l10n->t('Normal')],
+						['value' => 'large', 'label' => $this->l10n->t('Large')],
+					]],
+					'textAlign' => ['type' => 'enum', 'title' => $this->l10n->t('Text alignment'), 'default' => 'start', 'options' => [
+						['value' => 'start', 'label' => $this->l10n->t('Start')],
+						['value' => 'center', 'label' => $this->l10n->t('Centered')],
+						['value' => 'end', 'label' => $this->l10n->t('End')],
+					]],
+				],
+			],
+			self::TYPE_DIVIDER => [
+				'type' => self::TYPE_DIVIDER,
+				'title' => $this->l10n->t('Divider'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => self::DIVIDER_HEIGHT,
+				'hasSource' => false,
+				'settings' => [
+					'style' => ['type' => 'enum', 'title' => $this->l10n->t('Style'), 'default' => 'line', 'options' => [
+						['value' => 'line', 'label' => $this->l10n->t('Line')],
+						['value' => 'space', 'label' => $this->l10n->t('Empty space')],
+						['value' => 'heading', 'label' => $this->l10n->t('Line with a heading')],
+					]],
+					'lineStyle' => ['type' => 'enum', 'title' => $this->l10n->t('Line style'), 'default' => 'solid', 'options' => [
+						['value' => 'solid', 'label' => $this->l10n->t('Solid')],
+						['value' => 'dashed', 'label' => $this->l10n->t('Dashed')],
+						['value' => 'dotted', 'label' => $this->l10n->t('Dotted')],
+					]],
+					'heading' => ['type' => 'string', 'title' => $this->l10n->t('Heading'), 'default' => '', 'hint' => $this->l10n->t('Shown in the middle of the line with a heading')],
+				],
 			],
 			self::TYPE_TABS => [
 				'type' => self::TYPE_TABS,
@@ -194,6 +259,7 @@ class GridWidgetTypes {
 	private function sanitizeValue(string $label, array $property, mixed $value): string|array {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
+			'url' => $this->sanitizeUrl($label, $value),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 		};
@@ -258,6 +324,23 @@ class GridWidgetTypes {
 	 * @param list<string> $allowed
 	 * @throws BadRequestError
 	 */
+	/**
+	 * An empty value, an http(s) address or a path on this server; nothing that runs script.
+	 */
+	private function sanitizeUrl(string $label, mixed $value): string {
+		$value = TextHelper::trim($this->sanitizeText($label, $value, false));
+		if ($value === '') {
+			return '';
+		}
+		$isPath = str_starts_with($value, '/') && !str_starts_with($value, '//');
+		$scheme = strtolower((string)parse_url($value, PHP_URL_SCHEME));
+		$isWebAddress = in_array($scheme, ['http', 'https'], true) && filter_var($value, FILTER_VALIDATE_URL) !== false;
+		if (strlen($value) > self::URL_MAX_LENGTH || (!$isPath && !$isWebAddress)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be an http or https address or a path starting with /.');
+		}
+		return $value;
+	}
+
 	private function sanitizeEnum(string $label, mixed $value, array $allowed): string {
 		if (!is_string($value) || !in_array($value, $allowed, true)) {
 			throw new BadRequestError('Widget setting ' . $label . ' must be one of: ' . implode(', ', $allowed) . '.');

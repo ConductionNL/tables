@@ -2327,6 +2327,7 @@
                             "string",
                             "text",
                             "enum",
+                            "url",
                             "tabs"
                         ]
                     },
