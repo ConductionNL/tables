@@ -89,7 +89,16 @@ class ManifestImportServiceTest extends TestCase {
 	 * The service under test with the mocks of setUp, and a manifest service, widget types
 	 * or node relation mapper of the test's own where it passes one.
 	 */
-	private function buildService(?ManifestService $manifestService = null, ?GridWidgetTypes $types = null, ?\OCA\Tables\Db\ApplicationNodeRelationMapper $nodeRelMapper = null): ManifestImportService {
+	private function buildService(?ManifestService $manifestService = null, ?GridWidgetTypes $types = null, ?\OCA\Tables\Db\ApplicationNodeRelationMapper $nodeRelMapper = null, ?\OCA\Tables\Db\ShareMapper $shareMapper = null, ?\OCA\Tables\Db\ColumnMapper $columnMapper = null): ManifestImportService {
+		$applicationMapper = $this->createMock(\OCA\Tables\Db\ApplicationMapper::class);
+		$applicationMapper->method('findIdToNameMap')->willReturnCallback(static fn (array $ids): array => array_intersect_key([7 => 'Sales', 8 => 'Support'], array_flip($ids)));
+		$viewMapper = $this->createMock(\OCA\Tables\Db\ViewMapper::class);
+		$viewMapper->method('findAll')->willReturnCallback(static function (?int $tableId): array {
+			$view = new View();
+			$view->setId(200);
+			$view->setTableId(100);
+			return $tableId === 100 ? [$view] : [];
+		});
 		return new ManifestImportService(
 			$manifestService ?? $this->manifestService,
 			new ManifestValidator(),
@@ -109,6 +118,10 @@ class ManifestImportServiceTest extends TestCase {
 			$types ?? new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)),
 			$this->config,
 			$nodeRelMapper ?? $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class),
+			$shareMapper ?? $this->createMock(\OCA\Tables\Db\ShareMapper::class),
+			$columnMapper ?? $this->createMock(\OCA\Tables\Db\ColumnMapper::class),
+			$viewMapper,
+			$applicationMapper,
 		);
 	}
 
@@ -887,9 +900,94 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming['menu'] = [];
 		$incoming['pages'][0]['widgets'] = [];
 		$plan = $service->preview(1, $incoming, 'alice', true);
-		$this->assertContains(['table' => 'projects', 'applications' => 2], $plan['breaks']);
+		$this->assertSame([['table' => 'projects', 'reason' => 'the applications Sales and Support also use it.']], $plan['kept']);
+		$this->assertSame('keep', array_column($plan['tables'], 'action', 'slug')['projects']);
 		$this->assertNotContains(['page' => 'home', 'widget' => 'Go to', 'target' => 'table:projects'], $plan['breaks'], 'the widget goes with the import');
+	}
 
+	/**
+	 * A manifest without the table `projects`, imported with the delete option.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function withoutProjects(): array {
+		$incoming = $this->example;
+		$incoming['tables'] = [];
+		$incoming['nodes'] = array_values(array_filter($incoming['nodes'], static fn (array $node): bool => $node['table'] !== 'projects'));
+		$incoming['menu'] = array_values(array_filter($incoming['menu'], static fn (array $item): bool => !isset($item['target']['table'])));
+		foreach ($incoming['menu'] as $index => $item) {
+			$incoming['menu'][$index]['parent'] = null;
+		}
+		$incoming['menu'] = array_values(array_filter($incoming['menu'], static fn (array $item): bool => ($item['target']['page'] ?? null) === 'home'));
+		$incoming['pages'] = array_values(array_filter($incoming['pages'], static fn (array $page): bool => $page['slug'] === 'home'));
+		$incoming['pages'][0]['widgets'] = [];
+		$this->pageService->method('find')->willReturn(['id' => 10, 'version' => 1]);
+		return $incoming;
+	}
+
+	public function testADeleteImportKeepsATableAViewOfWhichAnotherApplicationHolds(): void {
+		$nodeRelMapper = $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class);
+		$nodeRelMapper->method('getContextIdsForNode')->willReturnCallback(static fn (int $nodeId, int $nodeType): array => $nodeId === 200 && $nodeType === AppInfo::NODE_TYPE_VIEW ? [1, 7] : [1]);
+		$service = $this->buildService(nodeRelMapper: $nodeRelMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->never())->method('delete');
+		$this->db->expects($this->once())->method('commit');
+
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([['table' => 'projects', 'reason' => 'the application Sales also uses it.']], $result['kept']);
+		$this->assertSame('keep', array_column($result['plan']['tables'], 'action', 'slug')['projects']);
+	}
+
+	public function testADeleteImportKeepsATableThatIsSharedOnItsOwn(): void {
+		$shareMapper = $this->createMock(\OCA\Tables\Db\ShareMapper::class);
+		$shareMapper->method('findAllSharesForNode')->willReturnCallback(static fn (string $nodeType, int $nodeId): array => $nodeType === 'table' && $nodeId === 100 ? [new \OCA\Tables\Db\Share()] : []);
+		$service = $this->buildService(shareMapper: $shareMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->never())->method('delete');
+
+		$plan = $service->preview(1, $this->withoutProjects(), 'alice', true);
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([['table' => 'projects', 'reason' => 'it is shared with others.']], $plan['kept']);
+		$this->assertSame($plan['kept'], $result['kept']);
+	}
+
+	public function testADeleteImportKeepsATableARelationColumnOfAnotherTablePointsAt(): void {
+		$relation = new \OCA\Tables\Db\Column();
+		$relation->setTableId(555);
+		$relation->setType('relation');
+		$relation->setCustomSettings(json_encode(['relationType' => 'view', 'targetId' => 200]));
+		$own = new \OCA\Tables\Db\Column();
+		$own->setTableId(101);
+		$own->setType('relation');
+		$own->setCustomSettings(json_encode(['relationType' => 'table', 'targetId' => 100]));
+		$columnMapper = $this->createMock(\OCA\Tables\Db\ColumnMapper::class);
+		$columnMapper->method('findAllByType')->with('relation')->willReturn([$own, $relation]);
+		$service = $this->buildService(columnMapper: $columnMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->never())->method('delete');
+
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([['table' => 'projects', 'reason' => 'a relation column in another table points at it.']], $result['kept']);
+	}
+
+	public function testADeleteImportDeletesATableOnlyThisApplicationUses(): void {
+		$relation = new \OCA\Tables\Db\Column();
+		$relation->setTableId(101);
+		$relation->setType('relation');
+		$relation->setCustomSettings(json_encode(['relationType' => 'table', 'targetId' => 100]));
+		$columnMapper = $this->createMock(\OCA\Tables\Db\ColumnMapper::class);
+		$columnMapper->method('findAllByType')->willReturn([$relation]);
+		$service = $this->buildService(columnMapper: $columnMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->once())->method('delete')->with(100, 'alice');
+
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([], $result['kept']);
+		$this->assertSame('absent', array_column($result['plan']['tables'], 'action', 'slug')['projects']);
 	}
 
 	public function testRowsMissingByUuidAreInsertedWithTheirUuidAndKnownRowsAreLeftAlone(): void {

@@ -13,7 +13,9 @@ import {
 	columnsForWidth,
 	gridToWidgets,
 	isBlank,
+	isFormPage,
 	isMissingSetting,
+	isSettingsPage,
 	nextFreeRow,
 	nodeTarget,
 	orderedNodeRelIds,
@@ -212,5 +214,10 @@ describe('grid layout', () => {
 
 		expect(updated[0]).to.equal(layout[0])
 		expect(updated[1]).to.deep.equal({ widgetId: 'w2', gridX: 0, gridY: 2, gridWidth: 12, gridHeight: 3 })
+	})
+
+	it('tells a settings page and a form page apart in both spellings of the page type', () => {
+		expect([isSettingsPage({ pageType: 'settings' }), isSettingsPage({ page_type: 'settings' }), isSettingsPage({ pageType: 'form' }), isSettingsPage(null)]).to.deep.equal([true, true, false, false])
+		expect([isFormPage({ pageType: 'form' }), isFormPage({ page_type: 'form' }), isFormPage({ page_type: 'grid' }), isFormPage(undefined)]).to.deep.equal([true, true, false, false])
 	})
 })

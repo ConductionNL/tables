@@ -333,6 +333,56 @@ class PublicFormServiceTest extends TestCase {
 		$this->service->publicForm($this->share('page', true));
 	}
 
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function storedFormsThatNoLongerValidate(): array {
+		return [
+			'not json' => ['{steps'],
+			'no steps' => ['{"steps":"none"}'],
+			'no columns' => ['{"steps":[{"columns":[]}]}'],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('storedFormsThatNoLongerValidate')]
+	public function testAStoredFormThatNoLongerValidatesShowsNoForm(string $formJson): void {
+		$this->enable(true);
+		$page = $this->formPage();
+		$page->setFormConfig($formJson);
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line')]);
+
+		$this->expectException(NotFoundError::class);
+		$this->service->publicForm($this->share('page', true));
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('storedFormsThatNoLongerValidate')]
+	public function testAStoredFormThatNoLongerValidatesTakesNoSubmit(string $formJson): void {
+		$this->enable(true);
+		$page = $this->formPage();
+		$page->setFormConfig($formJson);
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->pageService->method('assertTableNodeOfApplication')->willReturn(7);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line')]);
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->submit($this->share('page', true), ['5' => 'Ann']);
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('storedFormsThatNoLongerValidate')]
+	public function testAStoredFormThatNoLongerValidatesIsNotShared(string $formJson): void {
+		$this->enable(true);
+		$page = $this->formPage();
+		$page->setFormConfig($formJson);
+		$this->pageService->method('find')->willReturn(['pageType' => Page::TYPE_FORM]);
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->shareService->expects($this->never())->method('createFormLinkShare');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->share(4, 12, null);
+	}
+
 	public function testATableShareShowsNoPublicForm(): void {
 		$this->enable(true);
 

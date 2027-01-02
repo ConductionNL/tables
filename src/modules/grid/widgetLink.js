@@ -27,3 +27,22 @@ export function widgetLink(value) {
 	}
 	return PATH.test(url) ? { url, external: false } : null
 }
+
+/**
+ * A path on this server as generateUrl takes it: without the web root and without
+ * index.php, which a path copied from the address bar often starts with.
+ *
+ * @param {string} path a path starting with a slash
+ * @param {string} webRoot the web root of this server, empty at the root of the domain
+ * @return {string} the path inside Nextcloud
+ */
+export function serverPath(path, webRoot) {
+	let inside = path
+	if (webRoot !== '' && (inside === webRoot || inside.startsWith(webRoot + '/'))) {
+		inside = inside.slice(webRoot.length) || '/'
+	}
+	if (inside === '/index.php' || inside.startsWith('/index.php/')) {
+		inside = inside.slice('/index.php'.length) || '/'
+	}
+	return inside
+}
