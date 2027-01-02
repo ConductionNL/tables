@@ -195,6 +195,7 @@ class GridWidgetTypes {
 					'columns' => ['type' => 'string', 'title' => $this->l10n->t('Columns'), 'default' => '', 'hint' => $this->l10n->t('Technical names, separated by commas. Empty shows the first three columns.')],
 					'sort' => ['type' => 'string', 'title' => $this->l10n->t('Sort'), 'default' => '', 'hint' => $this->l10n->t('A technical name, with a minus in front to sort descending')],
 					'pageSize' => $this->listPageSize(),
+					'quickEditColumns' => ['type' => 'string', 'title' => $this->l10n->t('Quick edit columns'), 'default' => '', 'hint' => $this->l10n->t('Technical names, separated by commas. Empty leaves out quick edit.')],
 				],
 			],
 			self::TYPE_CARD_GRID => [

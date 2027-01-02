@@ -52,11 +52,16 @@ class GridWidgetTypesTest extends TestCase {
 			$this->assertTrue($definition['hasSource'], $type . ' reads a table or view');
 			$this->assertSame(['10', '25', '50'], array_column($definition['settings']['pageSize']['options'], 'value'));
 		}
-		$this->assertSame(['columns', 'sort', 'pageSize'], array_keys($this->types->get('objecttable')['settings']));
+		$this->assertSame(['columns', 'sort', 'pageSize', 'quickEditColumns'], array_keys($this->types->get('objecttable')['settings']));
 		$this->assertSame(['titleField', 'subtitleField', 'imageField', 'sort', 'pageSize'], array_keys($this->types->get('cardgrid')['settings']));
 		$this->assertSame(
-			['columns' => 'title,status', 'sort' => '-updatedAt', 'pageSize' => '25'],
+			['columns' => 'title,status', 'sort' => '-updatedAt', 'pageSize' => '25', 'quickEditColumns' => ''],
 			$this->types->sanitizeSettings('objecttable', ['columns' => 'title,status', 'sort' => '-updatedAt', 'pageSize' => '25', 'filter' => 'x']),
+		);
+		$this->assertSame(
+			'status,dueDate',
+			$this->types->sanitizeSettings('objecttable', ['quickEditColumns' => 'status,dueDate'])['quickEditColumns'],
+			'the quick edit columns are kept as the list names them',
 		);
 		$this->assertSame(
 			['titleField' => '', 'subtitleField' => '', 'imageField' => '', 'sort' => '', 'pageSize' => '10'],

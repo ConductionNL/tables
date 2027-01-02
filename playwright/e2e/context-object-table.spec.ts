@@ -41,7 +41,7 @@ test.describe('Object table widget', () => {
 		const widget = page.locator('[data-cy="objectTableWidget"]')
 		const rows = widget.locator('[data-cy="objectTableRow"]')
 		await expect(rows).toHaveCount(10, { timeout: 30000 })
-		await expect(widget.locator('th')).toHaveText(['Title', 'Status'])
+		await expect(widget.locator('th')).toHaveText(['Title', 'Status', 'Actions'])
 		await expect(widget.locator('th').first()).toHaveAttribute('aria-sort', 'descending')
 		await expect(rows.first()).toContainText('Case 12')
 		const pager = widget.locator('[data-cy="objectTablePager"]')
