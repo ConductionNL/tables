@@ -691,7 +691,7 @@ class PageService {
 		$inputs = [];
 		$seenIds = [];
 		foreach (array_values($widgets) as $index => $widget) {
-			$input = $this->gridWidgetTypes->readWidget($index, $widget);
+			$input = $this->gridWidgetTypes->readWidget($index, $widget, $nodes);
 			if ($input->id !== null && isset($seenIds[$input->id])) {
 				throw new BadRequestError('Widget ' . $index . ' has the id of another widget in the list.');
 			}
@@ -700,9 +700,6 @@ class PageService {
 			}
 			if ($input->type === GridWidgetTypes::TYPE_ROW && $pageType !== Page::TYPE_DETAIL) {
 				throw new BadRequestError('Widget ' . $index . ' shows the open row and only fits on a detail page.');
-			}
-			if ($input->nodeRelId !== null && !isset($nodes[$input->nodeRelId])) {
-				throw new BadRequestError('The source of widget ' . $index . ' must be {nodeRelId} of a table or view of this application.');
 			}
 			$this->validateColumns($index, $input, $nodes);
 			$inputs[] = $input->withSettings($this->validateLinks($index, $input->settings, $contextId, $nodes));

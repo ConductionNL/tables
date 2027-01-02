@@ -22,6 +22,7 @@ use OCA\Tables\Db\RowCellText;
 use OCA\Tables\Db\RowCellTextMapper;
 use OCA\Tables\Db\RowCellUsergroupMapper;
 use OCA\Tables\Db\RowSleeveMapper;
+use OCA\Tables\Db\Share;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
@@ -536,6 +537,59 @@ class TablesMigratorTest extends TestCase {
 			->method('importContext')
 			->with($context, 'user1', [1 => 100, 2 => 200], [30 => 300, 31 => 310], ['table' => ['tasks-uuid' => [100], 'people-uuid' => [200]], 'view' => ['team-uuid' => [300, 310]]])
 			->willReturn($this->createMock(Application::class));
+
+		$this->migrator->import($user, $importSource, new NullOutput());
+	}
+
+	public function testTheRightsOfAnApplicationShareTravelFromExportToImport(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('user1');
+		$this->favoritesService->method('findAll')->willReturn([]);
+		$this->tableMapper->method('findAll')->willReturn([]);
+		$this->columnMapper->method('findAllByTableIds')->willReturn([]);
+		$this->rowSleeveMapper->method('findAllByTableIds')->willReturn([]);
+		$this->viewMapper->method('findAll')->willReturn([]);
+		$context = new Application();
+		$context->id = 7;
+		$this->contextMapper->method('findAll')->willReturn([$context]);
+		$share = new Share();
+		$share->setNodeType('context');
+		$share->setNodeId(7);
+		$share->setReceiver('reader');
+		$share->setReceiverType('user');
+		$share->setPermissionRead(true);
+		$share->setPermissionCreate(false);
+		$share->setPermissionUpdate(true);
+		$share->setPermissionDelete(false);
+		$share->setPermissionManage(false);
+		$this->shareMapper->method('findAllSharesForTablesAndContexts')->willReturn([$share]);
+		$files = [];
+		$exportDestination = $this->createMock(IExportDestination::class);
+		$exportDestination->method('addFileContents')->willReturnCallback(static function (string $path, string $content) use (&$files): void {
+			$files[$path] = $content;
+		});
+
+		$this->migrator->export($user, $exportDestination, $this->createMock(NullOutput::class));
+
+		$exported = json_decode($files['shares.json'], true);
+		$this->assertSame(
+			['permissionRead' => true, 'permissionCreate' => false, 'permissionUpdate' => true, 'permissionDelete' => false, 'permissionManage' => false],
+			array_intersect_key($exported[0], array_flip(['permissionRead', 'permissionCreate', 'permissionUpdate', 'permissionDelete', 'permissionManage'])),
+		);
+
+		$importSource = $this->createMock(IImportSource::class);
+		$importSource->method('getMigratorVersion')->willReturn(1);
+		$importSource->method('getOriginalUid')->willReturn('user1');
+		$importSource->method('getFileContents')->willReturnCallback(static fn (string $file): string => match ($file) {
+			'contexts.json' => json_encode([['id' => 7, 'name' => 'Projects', 'owner' => 'user1', 'ownerType' => 0, 'nodes' => []]]),
+			'shares.json' => $files['shares.json'],
+			default => json_encode([]),
+		});
+		$this->tableMapper->method('getDBConnection')->willReturn($this->createMock(IDBConnection::class));
+		$imported = new Application();
+		$imported->id = 70;
+		$this->contextService->method('importContext')->willReturn($imported);
+		$this->shareService->expects($this->once())->method('importShare')->with(70, $exported[0], 'user1');
 
 		$this->migrator->import($user, $importSource, new NullOutput());
 	}

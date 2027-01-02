@@ -45,7 +45,7 @@ class ApplicationMapper extends QBMapper {
 			'pc.id as content_id', 'pc.order',
 			'n.display_mode as display_mode_default',
 			's.id as share_id', 's.receiver', 's.receiver_type',
-			's.permission_read', 's.permission_create', 's.permission_update', 's.permission_delete', 's.permission_manage'
+			's.permission_read', 's.permission_create', 's.permission_update', 's.permission_delete'
 		)
 			->from($this->table, 'c');
 
@@ -117,7 +117,8 @@ class ApplicationMapper extends QBMapper {
 					'create' => (bool)$item['permission_create'],
 					'update' => (bool)$item['permission_update'],
 					'delete' => (bool)$item['permission_delete'],
-					'manage' => (bool)$item['permission_manage'],
+					// an application share never makes its recipient a manager
+					'manage' => false,
 				],
 			];
 			if ($userId !== null) {

@@ -13,6 +13,7 @@ use OCA\Tables\Constants\FilterOperator;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\FilterSet;
@@ -1234,6 +1235,9 @@ class GridWidgetTypes {
 		} catch (\InvalidArgumentException $e) {
 			throw new BadRequestError('Widget setting ' . $label . ' holds an invalid condition: ' . $e->getMessage());
 		}
+		if (!ColumnsHelper::areFilterValuesValid($filter)) {
+			throw new BadRequestError('Widget setting ' . $label . ' holds a value that does not fit its operator: a list only fits contains-item on a column, and a date field needs a date.');
+		}
 		return $filter;
 	}
 
@@ -1342,10 +1346,6 @@ class GridWidgetTypes {
 	}
 
 	/**
-	 * @param list<string> $allowed
-	 * @throws BadRequestError
-	 */
-	/**
 	 * An empty value, an http(s) address or a path on this server; nothing that runs script.
 	 */
 	private function sanitizeUrl(string $label, mixed $value): string {
@@ -1362,6 +1362,10 @@ class GridWidgetTypes {
 		return $value;
 	}
 
+	/**
+	 * @param list<string> $allowed
+	 * @throws BadRequestError
+	 */
 	private function sanitizeEnum(string $label, mixed $value, array $allowed): string {
 		if (!is_string($value) || !in_array($value, $allowed, true)) {
 			throw new BadRequestError('Widget setting ' . $label . ' must be one of: ' . implode(', ', $allowed) . '.');
@@ -1379,13 +1383,6 @@ class GridWidgetTypes {
 		return 'Widget ' . $index . ' "' . ($title !== '' ? mb_substr($title, 0, TextHelper::TITLE_MAX_LENGTH) : $typeTitle) . '"';
 	}
 
-	/**
-	 * Reads one widget as the API and the import receive it, with every rule its type
-	 * sets. `source` is `{nodeRelId}` as given; whether that node belongs to the
-	 * application is for the caller to check.
-	 *
-	 * @throws BadRequestError
-	 */
 	/**
 	 * The filter of a stat or chart widget of a scheme made fit for this instance. A scheme
 	 * names the columns of a filter by technical name, which become the ids of the columns
@@ -1475,7 +1472,17 @@ class GridWidgetTypes {
 		return $widget;
 	}
 
-	public function readWidget(int $index, mixed $widget): WidgetInput {
+	/**
+	 * Reads one widget as the API and the import receive it, with every rule its type
+	 * sets. `source` is `{nodeRelId}` as given. With the nodes of the application, a source
+	 * outside them is refused before anything is read from it, and a filter that names its
+	 * columns is read against the columns of the source; without them, whether the source
+	 * belongs to the application is for the caller to check.
+	 *
+	 * @param array<array-key, mixed>|null $applicationNodes the nodes of the application, by node relation id
+	 * @throws BadRequestError
+	 */
+	public function readWidget(int $index, mixed $widget, ?array $applicationNodes = null): WidgetInput {
 		if (!is_array($widget)) {
 			throw new BadRequestError('Widget ' . $index . ' must be an object.');
 		}
@@ -1503,6 +1510,9 @@ class GridWidgetTypes {
 		if ($source !== null && !is_int($nodeRelId)) {
 			throw new BadRequestError('The source of widget ' . $index . ' must be an object with a numeric nodeRelId.');
 		}
+		if ($applicationNodes !== null && $nodeRelId !== null && !isset($applicationNodes[$nodeRelId])) {
+			throw new BadRequestError('The source of widget ' . $index . ' must be {nodeRelId} of a table or view of this application.');
+		}
 		$parentIndex = $widget['parentIndex'] ?? null;
 		if ($parentIndex !== null && !is_int($parentIndex)) {
 			throw new BadRequestError('The parentIndex of widget ' . $index . ' must be a number.');
@@ -1522,7 +1532,7 @@ class GridWidgetTypes {
 		$rawSettings = $widget['settings'] ?? null;
 		try {
 			// a filter saved as a flat list, or naming its columns by technical name, becomes groups by column id
-			if (in_array($type, self::AGGREGATE_TYPES, true) && is_array($rawSettings) && WidgetFilterConverter::needsConversion($rawSettings['filter'] ?? null) && $nodeRelId !== null && $this->filterConverter !== null) {
+			if (in_array($type, self::AGGREGATE_TYPES, true) && is_array($rawSettings) && WidgetFilterConverter::needsConversion($rawSettings['filter'] ?? null) && $nodeRelId !== null && $applicationNodes !== null && $this->filterConverter !== null) {
 				$rawSettings['filter'] = WidgetFilterConverter::toGroups($rawSettings['filter'], $this->filterConverter->columnsOf($nodeRelId));
 			}
 			$settings = $this->sanitizeSettings($type, $rawSettings);

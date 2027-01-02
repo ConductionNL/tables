@@ -11,7 +11,7 @@ import displayError from '../shared/utils/displayError.js'
 import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import { getCurrentUser } from '@nextcloud/auth'
 import { translate as t } from '@nextcloud/l10n'
-import { permissionChanges } from '../shared/utils/shareRights.js'
+import { permissionChanges, shareRequestFlags } from '../shared/utils/shareRights.js'
 
 // The one request for the widget types while it runs, so widgets that mount together share it
 let widgetTypesRequest = null
@@ -418,11 +418,10 @@ export const useTablesStore = defineStore('store', {
 					// Avoid duplicate shares by checking if share exists first
 					const existingShare = previousReceivers.find((p) => p.receiver === share.receiver && p.receiver_type === share.receiverType)
 					if (!existingShare) {
-						const createdShare = await axios.post(generateUrl('/apps/tables/share'), share)
+						const createdShare = await axios.post(generateUrl('/apps/tables/share'), { ...share, ...shareRequestFlags(receiver.rights) })
 						if (createdShare?.data && createdShare?.data?.id) {
 							const shareId = createdShare.data.id
 							await this.updateDisplayMode({ shareId, displayMode, target: 'default' })
-							await this.updateReceiverRights({ shareId, current: createdShare.data.permissions ?? createdShare.data, rights: receiver.rights })
 							if (receiver.id === getCurrentUser().uid) {
 								await this.updateDisplayMode({ shareId, displayMode, target: 'self' })
 							}
@@ -460,9 +459,8 @@ export const useTablesStore = defineStore('store', {
 				const normalised = current && 'permissionRead' in current
 					? { read: current.permissionRead, create: current.permissionCreate, update: current.permissionUpdate, delete: current.permissionDelete, manage: current.permissionManage }
 					: current
-				const changes = permissionChanges(normalised, rights)
-				for (const [permission, value] of Object.entries(changes)) {
-					await axios.put(generateUrl('/apps/tables/share/' + shareId + '/permission'), { permission, value })
+				if (Object.keys(permissionChanges(normalised, rights)).length > 0) {
+					await axios.put(generateUrl('/apps/tables/share/' + shareId + '/permissions'), shareRequestFlags(rights))
 				}
 			} catch (e) {
 				displayError(e, t('tables', 'Could not update the rights of the share.'))
