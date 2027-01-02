@@ -190,7 +190,7 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 	}
 
 	public function testADeleteOfARelationLabelColumnIs409AndDeletesNothing(): void {
-		$this->service->method('assertNotARelationLabel')->with(7)->willThrowException(new ConflictError('Column 7 labels the rows of the relation column "Customer".'));
+		$this->service->method('assertNotARelationLabel')->with(7, $this->anything())->willThrowException(new ConflictError('Column 7 labels the rows of the relation column "Customer".'));
 		$this->service->expects($this->never())->method('delete');
 
 		$response = $this->controller->destroy(7);

@@ -129,7 +129,7 @@ class ApiColumnsController extends ACommonColumnsOCSController {
 	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'column', idParam: 'id')]
 	public function destroy(int $id): DataResponse {
 		try {
-			$this->service->assertNotARelationLabel($id);
+			$this->service->assertNotARelationLabel($id, $this->userId);
 			return new DataResponse($this->service->delete($id, false, $this->userId)->jsonSerialize());
 		} catch (ConflictError $e) {
 			return $this->handleConflictError($e);
