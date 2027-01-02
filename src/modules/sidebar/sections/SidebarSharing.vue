@@ -19,6 +19,9 @@
 				:can-share="sharePolicy.canShare"
 				@remove="removeShare"
 				@update="updateShare" />
+			<NcNoteCard v-if="sharesFileColumn" type="info" data-cy="shareFileNote">
+				{{ t('tables', 'Sharing does not share the files in its rows. People see a file only when it is also shared with them in Files; otherwise its cell says "No access".') }}
+			</NcNoteCard>
 			<SharingLinkList
 				v-if="sharePolicy.loaded && sharePolicy.canShareLink"
 				:shares="linkShares"
@@ -30,7 +33,11 @@
 </template>
 
 <script>
+import { NcNoteCard } from '@nextcloud/vue'
+import { translate as t } from '@nextcloud/l10n'
 import { useTablesStore } from '../../../store/store.js'
+import { useDataStore } from '../../../store/data.js'
+import { hasFileColumn } from '../../../shared/utils/columnUtils.js'
 import { mapState, mapActions } from 'pinia'
 import shareAPI from '../mixins/shareAPI.js'
 import ShareForm from '../partials/ShareForm.vue'
@@ -44,6 +51,7 @@ import { isPublicLinkShare } from '../../../shared/utils/shareUtils.js'
 
 export default {
 	components: {
+		NcNoteCard,
 		ShareForm,
 		ShareList,
 		ShareInternalLink,
@@ -68,6 +76,10 @@ export default {
 
 	computed: {
 		...mapState(useTablesStore, ['activeElement', 'isView']),
+		...mapState(useDataStore, ['getColumns']),
+		sharesFileColumn() {
+			return this.activeElement ? hasFileColumn(this.getColumns(this.isView, this.activeElement.id)) : false
+		},
 		currentUrl() {
 			if (!this.activeElement) {
 				return ''
@@ -97,6 +109,7 @@ export default {
 
 	methods: {
 		...mapActions(useTablesStore, ['setTableHasShares', 'setViewHasShares']),
+		t,
 		getCurrentUser,
 		async loadPolicyAndShares() {
 			if (!this.activeElement) {

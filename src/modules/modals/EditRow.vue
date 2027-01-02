@@ -102,6 +102,7 @@ import '@nextcloud/dialogs/style.css'
 import ColumnFormComponent from '../main/partials/ColumnFormComponent.vue'
 import permissionsMixin from '../../shared/components/ncTable/mixins/permissionsMixin.js'
 import rowHelper from '../../shared/components/ncTable/mixins/rowHelper.js'
+import { isLeftOutForLinkVisitors } from '../../shared/utils/linkVisitorColumns.js'
 import { mapActions } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import { useDataStore } from '../../store/data.js'
@@ -148,6 +149,11 @@ export default {
 			type: Object,
 			default: null,
 		},
+		// The opener already added the row to the route, so closing the dialog goes back
+		routePushed: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: [
 		'close',
@@ -182,10 +188,11 @@ export default {
 			return this.canDeleteData(this.element) && !this.localLoading
 		},
 		nonMetaColumns() {
-			return this.columns.filter(col => col.id >= 0)
+			const isLinkShare = !!useDataStore().publicToken
+			return this.columns.filter(col => col.id >= 0 && !isLeftOutForLinkVisitors(col, isLinkShare))
 		},
 		hasEmptyMandatoryRows() {
-			return this.checkMandatoryFields(this.localRow)
+			return this.checkMandatoryFields(this.localRow, this.nonMetaColumns)
 		},
 		hasInvalidUrlProtocol() {
 			return this.nonMetaColumns.some(col => col.type === 'text-link' && !this.isValidUrlProtocol(this.localRow[col.id]))
@@ -203,6 +210,7 @@ export default {
 				if (this.$route.path.includes('/row/')) {
 					const basePath = this.$route.path.split('/row/')[0]
 					this.$router.replace(basePath + '/row/' + newRow.id)
+					this.pushedRowRoute = this.pushedRowRoute || this.routePushed
 				} else {
 					this.$router.push(this.$route.path + '/row/' + newRow.id)
 					this.pushedRowRoute = true

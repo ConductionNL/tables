@@ -78,7 +78,7 @@
 					<div :id="card.titleId" class="layout-card__title-banner">
 						<NcRichText v-if="hasRichTitle"
 							class="layout-card__title-text"
-							:text="card.title"
+							:text="markdownText(card.title)"
 							:use-markdown="true" />
 						<span v-else class="layout-card__title-text">{{ card.title }}</span>
 					</div>
@@ -99,7 +99,7 @@
 							<span class="layout-card__metadata-label">{{ item.title }}</span>
 							<NcRichText v-if="item.isRich"
 								class="layout-card__metadata-value"
-								:text="item.value"
+								:text="markdownText(item.value)"
 								:use-markdown="true" />
 							<span v-else class="layout-card__metadata-value">{{ item.value }}</span>
 						</li>
@@ -126,6 +126,7 @@ import { LAYOUT_GALLERY, LAYOUT_TABLE } from '../../../constants.ts'
 import { resolveLayout } from '../../../utils/viewSetting.js'
 import { titleColumn } from '../../../adapter/tablesSchema.js'
 import { buildPreviewUrl, findLocalFileId, isFileId } from '../../../utils/filePreview.js'
+import { imagesAsLinks } from '../../../utils/markdownText.js'
 
 // Share of the card image the title banner may cover before the text is ellipsized.
 // Cards start from a 220px minimum, so this still covers them at a doubled pixel ratio.
@@ -496,6 +497,10 @@ export default {
 		},
 		isRichColumn(column) {
 			return column?.type === ColumnTypes.TextRich
+		},
+		// Images would load from any address a cell names, so an image becomes a link to it
+		markdownText(text) {
+			return imagesAsLinks(text)
 		},
 
 		getDisplayValue(column, cells) {

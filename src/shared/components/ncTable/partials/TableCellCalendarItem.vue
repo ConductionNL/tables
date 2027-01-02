@@ -11,9 +11,12 @@
 				<span class="cell-calendar-item__title">{{ item.title || t('tables', 'Untitled') }}</span>
 				<span class="cell-calendar-item__time">{{ time }}</span>
 			</span>
-			<span v-else class="cell-calendar-item__unavailable">
-				<CalendarRemoveIcon :size="16" />
-				{{ t('tables', 'Unavailable') }}
+			<span v-else
+				class="cell-calendar-item__unavailable"
+				data-cy="cellNoAccess"
+				:title="t('tables', 'You have no access to this item in Calendar')">
+				<LockIcon :size="16" />
+				{{ t('tables', 'No access') }}
 			</span>
 		</template>
 	</div>
@@ -21,7 +24,7 @@
 
 <script>
 import CalendarIcon from 'vue-material-design-icons/CalendarOutline.vue'
-import CalendarRemoveIcon from 'vue-material-design-icons/CalendarRemoveOutline.vue'
+import LockIcon from 'vue-material-design-icons/LockOutline.vue'
 import { translate as t } from '@nextcloud/l10n'
 import { fetchCalendarItem, formatCalendarItemTime } from '../../../utils/calendarItems.js'
 
@@ -30,7 +33,7 @@ export default {
 
 	components: {
 		CalendarIcon,
-		CalendarRemoveIcon,
+		LockIcon,
 	},
 
 	props: {

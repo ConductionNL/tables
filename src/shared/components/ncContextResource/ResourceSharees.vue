@@ -39,7 +39,7 @@
 <script>
 import { NcSelect } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
-import { SHARE_RIGHTS } from '../../utils/shareRights.js'
+import { NO_RIGHTS, SHARE_RIGHTS } from '../../utils/shareRights.js'
 import formatting from '../../../shared/mixins/formatting.js'
 import searchUserGroup from '../../../shared/mixins/searchUserGroup.js'
 import '@nextcloud/dialogs/style.css'
@@ -87,11 +87,14 @@ export default {
 	computed: {
 		rightsOptions() {
 			const labels = {
+				[NO_RIGHTS]: t('tables', 'No access'),
 				read: t('tables', 'Read only'),
 				edit: t('tables', 'Read and edit rows'),
 				full: t('tables', 'Read, edit and delete rows'),
 			}
-			return SHARE_RIGHTS.map(id => ({ id, label: labels[id] }))
+			// No access is shown only for a share that has it, as the share API can create one
+			const levels = this.localSharees.some(sharee => sharee.rights === NO_RIGHTS) ? [NO_RIGHTS, ...SHARE_RIGHTS] : SHARE_RIGHTS
+			return levels.map(id => ({ id, label: labels[id] }))
 		},
 
 		localValue: {
@@ -122,7 +125,11 @@ export default {
 		},
 
 		addShare(selectedItem) {
-			this.localValue = selectedItem
+			// the selection still carries the rights each sharee had when the dialog opened
+			this.localValue = selectedItem.map(item => ({
+				...item,
+				rights: this.localSharees.find(known => known.key === item.key)?.rights ?? item.rights,
+			}))
 		},
 
 		filterOutUnwantedItems(items) {
