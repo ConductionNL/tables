@@ -19,6 +19,7 @@ class ContextScheme implements JsonSerializable {
 		protected ?array $pages = [],
 		protected ?array $tables = [],
 		protected ?array $menu = [],
+		protected ?string $slug = null,
 	) {
 	}
 
@@ -50,6 +51,10 @@ class ContextScheme implements JsonSerializable {
 		return $this->menu;
 	}
 
+	public function getSlug(): ?string {
+		return $this->slug;
+	}
+
 	public function jsonSerialize(): mixed {
 		return [
 			'name' => $this->name,
@@ -59,6 +64,7 @@ class ContextScheme implements JsonSerializable {
 			'pages' => $this->pages,
 			'tables' => $this->tables,
 			'menu' => $this->menu,
+			'slug' => $this->slug,
 		];
 	}
 }

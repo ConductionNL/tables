@@ -33,9 +33,10 @@ use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
-use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\FilesPageConfig;
+use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\LinksPageConfig;
+use OCA\Tables\Model\MapPageConfig;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\WidgetInput;
@@ -156,10 +157,15 @@ class ContextService {
 	 * Creates an application with its start page and a menu of one item, without a
 	 * title, opening the start page.
 	 *
-	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int}> $nodes
-	 * @throws Exception|PermissionError|InvalidArgumentException
+	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
+	 * @param ?string $slug unique on the instance; application_{id} when null
+	 * @throws Exception|PermissionError|InvalidArgumentException|BadRequestError
 	 */
-	public function create(string $name, string $iconName, string $description, array $nodes, string $ownerId, int $ownerType): Context {
+	public function create(string $name, string $iconName, string $description, array $nodes, string $ownerId, int $ownerType, ?string $slug = null): Context {
+		if ($slug !== null) {
+			$this->assertApplicationSlugValid($slug);
+		}
+
 		$context = new Context();
 		$context->setName(trim($name));
 		$context->setIcon(trim($iconName));
@@ -167,8 +173,8 @@ class ContextService {
 		$context->setOwnerId($ownerId);
 		$context->setOwnerType($ownerType);
 
-		$this->atomic(function () use ($context, $nodes): void {
-			$this->contextMapper->insert($context);
+		$this->atomic(function () use ($context, $nodes, $slug): void {
+			$this->insertContext($context, $slug);
 
 			if (!empty($nodes)) {
 				$context->resetUpdatedFields();
@@ -188,25 +194,48 @@ class ContextService {
 	}
 
 	/**
-	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int}> $nodes
+	 * Slugs are fixed once given: the application and a node it keeps cannot get a
+	 * new slug. A node gets another slug only by being removed and added again,
+	 * which deletes its menu items, widget sources and page placements and gives
+	 * it a new relation id. The slugs in the request are checked against the nodes the
+	 * application has after the update, before anything is written, so an added
+	 * node can take the slug of a node removed in the same request. All changes
+	 * are written in one transaction.
+	 *
+	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
+	 * @param ?string $slug the current slug of the application; another slug is refused
 	 * @throws Exception
 	 * @throws DoesNotExistException
-	 * @throws PermissionError|MultipleObjectsReturnedException
+	 * @throws PermissionError|MultipleObjectsReturnedException|BadRequestError
 	 */
-	public function update(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes): Context {
+	public function update(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug = null, bool $slugsFromScheme = false): Context {
+		return $this->updateAndLog($contextId, $userId, $name, $iconName, $description, $nodes, $slug, $slugsFromScheme);
+	}
+
+	/**
+	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}>|null $nodes
+	 * @param bool $slugsFromScheme whether a new node whose slug cannot be used gets the default slug, instead of the update being refused
+	 * @throws Exception|PermissionError|NotFoundError|BadRequestError
+	 */
+	private function updateAndLog(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug, bool $slugsFromScheme): Context {
 		// a refused or failing request changes nothing
-		[$context, $changes] = $this->atomic(fn (): array => $this->updateInTransaction($contextId, $userId, $name, $iconName, $description, $nodes), $this->dbc);
+		[$context, $changes] = $this->atomic(fn (): array => $this->updateInTransaction($contextId, $userId, $name, $iconName, $description, $nodes, $slug, $slugsFromScheme), $this->dbc);
 		$this->auditLogService->log(Operation::ContextUpdated, 'Tables application with ID %s was updated', ['contextId' => $contextId] + $changes);
 		return $context;
 	}
 
 	/**
 	 * @return array{Context, array{addedNodes: list<array{nodeType: int, nodeId: int, permissions: int}>, removedNodes: list<array{nodeType: int, nodeId: int}>, updatedNodes: list<array{nodeType: int, nodeId: int, previousPermissions: int, permissions: int}>}} the saved application and what changed, for the audit log
-	 * @throws Exception|PermissionError|NotFoundError
+	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}>|null $nodes
+	 * @throws Exception|PermissionError|NotFoundError|BadRequestError
 	 */
-	private function updateInTransaction(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes): array {
+	private function updateInTransaction(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug, bool $slugsFromScheme): array {
 		$this->contextMapper->lock($contextId);
 		$context = $this->contextMapper->findById($contextId, $userId);
+
+		if ($slug !== null && $slug !== $context->getSlug()) {
+			throw new BadRequestError('The slug of an application cannot be changed.');
+		}
 
 		if ($name !== null) {
 			$context->setName(trim($name));
@@ -216,6 +245,15 @@ class ContextService {
 		}
 		if ($description !== null) {
 			$context->setDescription(trim($description));
+		}
+
+		$keptSlugs = [];
+		if ($nodes !== null) {
+			$keptSlugs = $this->slugsKeptByUpdate($contextId, $context->getNodes() ?? [], $nodes);
+			if ($slugsFromScheme) {
+				$nodes = $this->withImportableNodeSlugs($nodes, $context->getNodes() ?? [], $keptSlugs);
+			}
+			$this->assertNodeSlugsAfterUpdate($context->getNodes() ?? [], $nodes, $keptSlugs);
 		}
 
 		$hasUpdatedNodeInformation = false;
@@ -234,14 +272,10 @@ class ContextService {
 			// new node relationships do not have an ID. We can recognize them
 			// through their nodeType and nodeIds. For this we need to transform
 			// the known relationships` keys to a compatible format.
-			$oldNodeResolvableIdMapper = [];
-			foreach ($currentNodes as $i => $oldNode) {
-				$key = sprintf('t%di%d', $oldNode['node_type'], $oldNode['node_id']);
-				$oldNodeResolvableIdMapper[$key] = $i;
-			}
+			$oldNodeResolvableIdMapper = self::relationIdsByNodeKey($currentNodes);
 
 			foreach ($nodes as $index => $node) {
-				$key = sprintf('t%di%d', $node['type'], $node['id']);
+				$key = ContextNodeInput::nodeKey($node['type'], $node['id']);
 				$nodeOrders[$key] = isset($node['order']) ? (int)$node['order'] : ($index + 1) * 10;
 				if (isset($oldNodeResolvableIdMapper[$key])) {
 					$nodesBeingKept[$key] = $node;
@@ -278,6 +312,7 @@ class ContextService {
 				}
 			}
 
+			// removals go first, so their slugs are free for the nodes that are added
 			foreach ($nodesBeingRemoved as $node) {
 				$removedNodes[] = ['nodeType' => (int)$node['node_type'], 'nodeId' => (int)$node['node_id']];
 				/** @var ContextNodeRelation $removedNode */
@@ -290,6 +325,10 @@ class ContextService {
 			}
 			unset($nodesBeingRemoved);
 
+			// a default slug must not take a slug that a later node of this request asks for
+			$requestedSlugs = self::requestedSlugs($nodesBeingAdded);
+			// after the removals the application holds exactly the kept slugs
+			$takenSlugs = $keptSlugs;
 			foreach ($nodesBeingAdded as $key => $node) {
 				$nodeType = (int)($node['type']);
 				$nodeId = (int)($node['id']);
@@ -304,14 +343,19 @@ class ContextService {
 					$node['type'],
 					$permissions,
 					$nodeOrders[$key],
-					$userId
+					$userId,
+					$node['slug'] ?? null,
+					$requestedSlugs,
+					$takenSlugs,
 				);
+				$takenSlugs[$addedNode->getSlug()] = true;
 				// The same shape as the nodes and contents the mapper loads
 				$currentNodes[$addedNode->getId()] = [
 					'id' => $addedNode->getId(),
 					'node_id' => $addedNode->getNodeId(),
 					'node_type' => $addedNode->getNodeType(),
 					'permissions' => $addedNode->getPermissions(),
+					'slug' => $addedNode->getSlug(),
 				];
 				$currentPages[$updatedContent->getPageId()]['content'][$updatedContent->getId()] = [
 					'order' => $updatedContent->getOrder(),
@@ -332,7 +376,7 @@ class ContextService {
 			if ($startPageId !== null && isset($currentPages[$startPageId]['content'])) {
 				$nodeTypeIdToRelId = [];
 				foreach ($currentNodes as $relId => $nodeData) {
-					$key = sprintf('t%di%d', $nodeData['node_type'], $nodeData['node_id']);
+					$key = ContextNodeInput::nodeKey($nodeData['node_type'], $nodeData['node_id']);
 					$nodeTypeIdToRelId[$key] = $relId;
 				}
 
@@ -343,7 +387,7 @@ class ContextService {
 
 				$contentsToUpdate = [];
 				foreach ($nodes as $node) {
-					$key = sprintf('t%di%d', $node['type'], $node['id']);
+					$key = ContextNodeInput::nodeKey($node['type'], $node['id']);
 					if (isset($nodeTypeIdToRelId[$key])) {
 						$relId = $nodeTypeIdToRelId[$key];
 						if (isset($relIdToContentId[$relId])) {
@@ -380,6 +424,103 @@ class ContextService {
 			'removedNodes' => $removedNodes,
 			'updatedNodes' => $updatedNodes,
 		]];
+	}
+
+	/**
+	 * A node the application keeps may repeat the slug of any of its relations,
+	 * and a node that is added may only take a slug that no relation staying in
+	 * the application has.
+	 *
+	 * @param array<int, array{id: int, node_id: int, node_type: int, permissions: int, slug: ?string}> $currentNodes
+	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
+	 * @param array<string, true> $keptSlugs the slugs of every relation that stays
+	 * @throws BadRequestError
+	 */
+	private function assertNodeSlugsAfterUpdate(array $currentNodes, array $nodes, array $keptSlugs): void {
+		$currentSlugs = self::slugsByNodeKey($currentNodes);
+
+		// the API refuses a node listed more than once; for any other caller the last entry counts
+		$nodesByKey = [];
+		foreach ($nodes as $node) {
+			$nodesByKey[ContextNodeInput::nodeKey($node['type'], $node['id'])] = $node;
+		}
+
+		$slugsAfterUpdate = $keptSlugs;
+		foreach ($nodesByKey as $key => $node) {
+			$requestedSlug = $node['slug'] ?? null;
+			if (isset($currentSlugs[$key])) {
+				if ($requestedSlug !== null && !isset($currentSlugs[$key][$requestedSlug])) {
+					throw new BadRequestError('The slug of a node in an application cannot be changed.');
+				}
+				continue;
+			}
+			if ($requestedSlug === null) {
+				continue;
+			}
+			$this->assertNodeSlugValid($requestedSlug);
+			if (isset($slugsAfterUpdate[$requestedSlug])) {
+				throw new BadRequestError('The slug ' . $requestedSlug . ' is already used in this application.');
+			}
+			$slugsAfterUpdate[$requestedSlug] = true;
+		}
+	}
+
+	/**
+	 * The slugs of the relations that stay in the application after an update with
+	 * the given nodes: all of its relations, also those no page shows, except the
+	 * relation the update removes for each node it does not list. Read after the
+	 * application is locked.
+	 *
+	 * @param array<int, array{id: int, node_id: int, node_type: int, permissions: int, slug: ?string}> $currentNodes
+	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
+	 * @return array<string, true>
+	 * @throws Exception
+	 */
+	private function slugsKeptByUpdate(int $contextId, array $currentNodes, array $nodes): array {
+		$listedKeys = [];
+		foreach ($nodes as $node) {
+			$listedKeys[ContextNodeInput::nodeKey($node['type'], $node['id'])] = true;
+		}
+		$removedSlugs = [];
+		foreach (array_diff_key(self::relationIdsByNodeKey($currentNodes), $listedKeys) as $relationId) {
+			$removedSlug = $currentNodes[$relationId]['slug'] ?? null;
+			if ($removedSlug !== null) {
+				$removedSlugs[$removedSlug] = true;
+			}
+		}
+		return array_diff_key($this->contextNodeRelMapper->findSlugsByContextId($contextId), $removedSlugs);
+	}
+
+	/**
+	 * The relation an update resolves for each node: of several relations to one
+	 * node, the last one.
+	 *
+	 * @param array<int, array{id: int, node_id: int, node_type: int, permissions: int, slug: ?string}> $currentNodes
+	 * @return array<string, int> the relation id by node key
+	 */
+	private static function relationIdsByNodeKey(array $currentNodes): array {
+		$relationIds = [];
+		foreach ($currentNodes as $relationId => $currentNode) {
+			$relationIds[ContextNodeInput::nodeKey($currentNode['node_type'], $currentNode['node_id'])] = $relationId;
+		}
+		return $relationIds;
+	}
+
+	/**
+	 * @param array<int, array{id: int, node_id: int, node_type: int, permissions: int, slug: ?string}> $currentNodes
+	 * @return array<string, array<string, true>> the slugs of all relations to each node, by node key
+	 */
+	private static function slugsByNodeKey(array $currentNodes): array {
+		$slugs = [];
+		foreach ($currentNodes as $currentNode) {
+			$key = ContextNodeInput::nodeKey($currentNode['node_type'], $currentNode['node_id']);
+			$slugs[$key] ??= [];
+			$slug = $currentNode['slug'] ?? null;
+			if ($slug !== null) {
+				$slugs[$key][$slug] = true;
+			}
+		}
+		return $slugs;
 	}
 
 	/**
@@ -476,9 +617,9 @@ class ContextService {
 	 * @throws DoesNotExistException
 	 * @throws Exception
 	 */
-	public function addNodeToContextById(int $contextId, int $nodeId, int $nodeType, int $permissions, ?string $userId): ContextNodeRelation {
+	public function addNodeToContextById(int $contextId, int $nodeId, int $nodeType, int $permissions, ?string $userId, ?string $slug = null, array $reservedSlugs = [], ?array $takenSlugs = null): ContextNodeRelation {
 		$context = $this->contextMapper->findById($contextId, $userId, false);
-		return $this->addNodeToContext($context, $nodeId, $nodeType, $permissions);
+		return $this->addNodeToContext($context, $nodeId, $nodeType, $permissions, $slug, $reservedSlugs, $takenSlugs);
 	}
 
 	/**
@@ -503,8 +644,8 @@ class ContextService {
 	 * @throws DoesNotExistException
 	 * @throws Exception
 	 */
-	public function addNodeToContextAndStartpage(int $contextId, int $nodeId, int $nodeType, int $permissions, int $order, string $userId): array {
-		$relation = $this->addNodeToContextById($contextId, $nodeId, $nodeType, $permissions, $userId);
+	public function addNodeToContextAndStartpage(int $contextId, int $nodeId, int $nodeType, int $permissions, int $order, string $userId, ?string $slug = null, array $reservedSlugs = [], ?array $takenSlugs = null): array {
+		$relation = $this->addNodeToContextById($contextId, $nodeId, $nodeType, $permissions, $userId, $slug, $reservedSlugs, $takenSlugs);
 		$pageContent = $this->addNodeRelToPage($relation, $order);
 		return [$relation, $pageContent];
 	}
@@ -546,16 +687,75 @@ class ContextService {
 	}
 
 	/**
+	 * @param ?string $slug unique within the application; table_{id} or view_{id} when null
+	 * @param array<string, true> $reservedSlugs slugs a default slug must avoid, because other nodes of the same request ask for them
+	 * @param ?array<string, true> $takenSlugs the slugs the application's relations have; read from the database when null
 	 * @throws Exception
+	 * @throws BadRequestError
 	 */
-	public function addNodeToContext(Context $context, int $nodeId, int $nodeType, int $permissions): ContextNodeRelation {
+	public function addNodeToContext(Context $context, int $nodeId, int $nodeType, int $permissions, ?string $slug = null, array $reservedSlugs = [], ?array $takenSlugs = null): ContextNodeRelation {
+		$takenSlugs ??= $this->contextNodeRelMapper->findSlugsByContextId($context->getId());
+		if ($slug === null) {
+			$slug = self::uniqueSlug(self::defaultNodeSlug($nodeType, $nodeId), $takenSlugs + $reservedSlugs);
+		} else {
+			$this->assertNodeSlugAvailable($slug, $takenSlugs);
+		}
+
 		$contextNodeRel = new ContextNodeRelation();
 		$contextNodeRel->setContextId($context->getId());
 		$contextNodeRel->setNodeId($nodeId);
 		$contextNodeRel->setNodeType($nodeType);
 		$contextNodeRel->setPermissions($permissions);
+		$contextNodeRel->setSlug($slug);
 
-		return $this->contextNodeRelMapper->insert($contextNodeRel);
+		try {
+			return $this->contextNodeRelMapper->insert($contextNodeRel);
+		} catch (Exception $e) {
+			throw $this->toSlugConflict($e, 'The slug ' . $slug . ' is already used in this application.');
+		}
+	}
+
+	/**
+	 * Finds the table or view that an application, both given by slug,
+	 * calls by the given slug. A relation to any other node type is not found.
+	 *
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function resolveNode(string $contextSlug, string $nodeSlug, string $userId): ContextNodeRelation {
+		$contextId = $this->findIdBySlug($contextSlug, $userId);
+
+		try {
+			$nodeRelation = $this->contextNodeRelMapper->findByContextAndSlug($contextId, $nodeSlug);
+		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
+			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.', 0, $e);
+		}
+		if (!in_array($nodeRelation->getNodeType(), [Application::NODE_TYPE_TABLE, Application::NODE_TYPE_VIEW], true)) {
+			throw new NotFoundError('The application ' . $contextSlug . ' has no table or view with the slug ' . $nodeSlug . '.');
+		}
+		return $nodeRelation;
+	}
+
+	/**
+	 * The application with the slug among those the user can access, with its nodes.
+	 *
+	 * @throws NotFoundError
+	 * @throws Exception
+	 */
+	public function findBySlug(string $contextSlug, string $userId): Context {
+		return $this->contextMapper->findById($this->findIdBySlug($contextSlug, $userId), $userId);
+	}
+
+	/**
+	 * @throws NotFoundError when the user cannot access an application with the slug
+	 * @throws Exception
+	 */
+	private function findIdBySlug(string $contextSlug, string $userId): int {
+		$contextId = $this->contextMapper->findIdBySlug($contextSlug, $userId);
+		if ($contextId === null) {
+			throw new NotFoundError('No application with the slug ' . $contextSlug . ' found.');
+		}
+		return $contextId;
 	}
 
 	public function addNodeRelToPage(ContextNodeRelation $nodeRel, ?int $order = null, ?int $pageId = null): PageContent {
@@ -614,6 +814,156 @@ class ContextService {
 		return $this->pageContentMapper->update($pageContent);
 	}
 
+	/**
+	 * Inserts the context under the given slug, or under
+	 * application_{id} when it is null. The id only exists after the insert, so the
+	 * row first gets a random slug that no client can choose; the caller runs it in
+	 * a transaction, so the random slug never stays. No other application can have
+	 * application_{id}, as that form is reserved for the application with that id.
+	 *
+	 * @throws Exception
+	 * @throws BadRequestError when another application has the slug
+	 */
+	protected function insertContext(Context $context, ?string $slug): void {
+		if ($slug !== null) {
+			$context->setSlug($slug);
+			try {
+				$this->contextMapper->insert($context);
+			} catch (Exception $e) {
+				throw $this->toSlugConflict($e, 'The slug ' . $slug . ' is already used by another application.');
+			}
+			return;
+		}
+
+		$context->setSlug('_' . bin2hex(random_bytes(16)));
+		$this->contextMapper->insert($context);
+		$context->setSlug(Context::DEFAULT_SLUG_PREFIX . $context->getId());
+		$this->contextMapper->update($context);
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function assertSlugValid(string $slug): void {
+		if (TechnicalNameValidator::isTooLong($slug)) {
+			throw new BadRequestError('Slug must not exceed ' . TechnicalNameValidator::MAX_LENGTH . ' characters.');
+		}
+		if (!TechnicalNameValidator::hasValidCharacters($slug)) {
+			throw new BadRequestError('Slug must start with a lowercase letter and contain only lowercase letters, numbers, and underscores.');
+		}
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function assertApplicationSlugValid(string $slug): void {
+		$this->assertSlugValid($slug);
+		if (Context::isDefaultSlug($slug)) {
+			throw new BadRequestError('Slug must not have the form application_<number>, which is reserved for automatic slugs.');
+		}
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function assertNodeSlugValid(string $slug): void {
+		$this->assertSlugValid($slug);
+		if (ContextNodeRelation::isDefaultSlug($slug)) {
+			throw new BadRequestError('Slug must not have the form table_<number> or view_<number>, which is reserved for automatic slugs.');
+		}
+	}
+
+	/**
+	 * @param array<string, true> $takenSlugs
+	 * @throws BadRequestError
+	 */
+	private function assertNodeSlugAvailable(string $slug, array $takenSlugs): void {
+		$this->assertNodeSlugValid($slug);
+		if (isset($takenSlugs[$slug])) {
+			throw new BadRequestError('The slug ' . $slug . ' is already used in this application.');
+		}
+	}
+
+	/**
+	 * A unique constraint violation means another request took the slug
+	 * after it was checked.
+	 */
+	private function toSlugConflict(Exception $e, string $message): BadRequestError|Exception {
+		if ($e->getReason() === Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+			return new BadRequestError($message, 0, $e);
+		}
+		return $e;
+	}
+
+	public static function defaultNodeSlug(int $nodeType, int $nodeId): string {
+		return ($nodeType === Application::NODE_TYPE_VIEW
+			? ContextNodeRelation::DEFAULT_VIEW_SLUG_PREFIX
+			: ContextNodeRelation::DEFAULT_TABLE_SLUG_PREFIX) . $nodeId;
+	}
+
+	/**
+	 * The base slug, or the base with the lowest free suffix _2, _3, ...
+	 *
+	 * @param array<string, true> $taken
+	 */
+	public static function uniqueSlug(string $base, array $taken): string {
+		$slug = $base;
+		for ($suffix = 2; isset($taken[$slug]); $suffix++) {
+			$slug = $base . '_' . $suffix;
+		}
+		return $slug;
+	}
+
+	/**
+	 * The valid, unreserved slugs the given nodes ask for.
+	 *
+	 * @param array<array-key, array<string, mixed>> $nodes
+	 * @return array<string, true>
+	 */
+	private static function requestedSlugs(array $nodes): array {
+		$slugs = [];
+		foreach ($nodes as $node) {
+			if (isset($node['slug']) && is_string($node['slug']) && self::isAvailableForNode($node['slug'])) {
+				$slugs[$node['slug']] = true;
+			}
+		}
+		return $slugs;
+	}
+
+	private static function isAvailableForNode(string $slug): bool {
+		return TechnicalNameValidator::isValid($slug) && !ContextNodeRelation::isDefaultSlug($slug);
+	}
+
+	/**
+	 * The requested application slug when it is valid and unreserved, with the
+	 * lowest free suffix when another application has it. Null when it is invalid
+	 * or reserved, or when its suffixed form is too long or reserved.
+	 *
+	 * @throws Exception
+	 */
+	private function importableApplicationSlug(mixed $requested): ?string {
+		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || Context::isDefaultSlug($requested)) {
+			return null;
+		}
+		$slug = self::uniqueSlug($requested, $this->contextMapper->findSlugsWithBase($requested));
+		if (!TechnicalNameValidator::isValid($slug) || Context::isDefaultSlug($slug)) {
+			return null;
+		}
+		return $slug;
+	}
+
+	/**
+	 * The requested node slug when it is valid, unreserved and free, else null.
+	 *
+	 * @param array<string, true> $taken
+	 */
+	private static function availableNodeSlug(mixed $requested, array $taken): ?string {
+		if (!is_string($requested) || !self::isAvailableForNode($requested) || isset($taken[$requested])) {
+			return null;
+		}
+		return $requested;
+	}
+
 	protected function insertPage(Context $context): void {
 		$page = new Page();
 		$page->setContextId($context->getId());
@@ -646,13 +996,15 @@ class ContextService {
 	}
 
 	/**
-	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int}> $nodes
-	 * @throws PermissionError|InvalidArgumentException
+	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
+	 * @throws PermissionError|InvalidArgumentException|BadRequestError
 	 */
 	protected function insertNodesFromArray(Context $context, array $nodes): void {
 		$addedNodes = [];
 
 		$userId = $context->getOwnerType() === Application::OWNER_TYPE_USER ? $context->getOwnerId() : null;
+		$requestedSlugs = self::requestedSlugs($nodes);
+		$takenSlugs = $this->contextNodeRelMapper->findSlugsByContextId($context->getId());
 		foreach ($nodes as $node) {
 			try {
 				$nodeType = (int)($node['type']);
@@ -661,7 +1013,8 @@ class ContextService {
 				if (!$this->permissionsService->canManageNodeById($nodeType, $nodeId, $userId)) {
 					throw new PermissionError(sprintf('Owner cannot manage node %d (type %d)', $nodeId, $nodeType));
 				}
-				$contextNodeRel = $this->addNodeToContext($context, $nodeId, $nodeType, $node['permissions'] ?? Application::PERMISSION_READ);
+				$contextNodeRel = $this->addNodeToContext($context, $nodeId, $nodeType, $node['permissions'] ?? Application::PERMISSION_READ, $node['slug'] ?? null, $requestedSlugs, $takenSlugs);
+				$takenSlugs[$contextNodeRel->getSlug()] = true;
 				$addedNodes[] = $contextNodeRel->jsonSerialize();
 			} catch (Exception $e) {
 				$this->logger->warning('Could not add node {ntype}/{nid} to context {cid}, skipping.', [
@@ -700,11 +1053,17 @@ class ContextService {
 
 	/**
 	 * The config an imported page starts with. A file id names a file of the exporting
-	 * instance only, so a files page arrives without a folder.
+	 * instance only, so a files page arrives without a folder. A map page keeps its settings and its
+	 * source is the imported table or view the exported one became, or none.
 	 *
 	 * @return array<string, mixed>|null
 	 */
-	private static function importedConfig(array $pageArr): ?array {
+	private static function importedConfig(array $pageArr, array $nodeRelMap): ?array {
+		if (($pageArr['page_type'] ?? null) === Page::TYPE_MAP) {
+			$old = self::importedKey(is_array($pageArr['config'] ?? null) ? ($pageArr['config']['nodeRelId'] ?? null) : null);
+			$config = MapPageConfig::fromStored(is_array($pageArr['config'] ?? null) ? $pageArr['config'] : null) ?? MapPageConfig::empty();
+			return $config->withNodeRelId($old !== null ? ($nodeRelMap[$old] ?? null)?->getId() : null)->toArray();
+		}
 		if (($pageArr['page_type'] ?? null) === Page::TYPE_FILES) {
 			return FilesPageConfig::empty()->toArray();
 		}
@@ -719,8 +1078,8 @@ class ContextService {
 	 */
 	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_LINKS, Page::TYPE_FILES], true)) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_LINKS . ' or ' . Page::TYPE_FILES;
+		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_LINKS, Page::TYPE_FILES, Page::TYPE_MAP], true)) {
+			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_LINKS . ', ' . Page::TYPE_FILES . ' or ' . Page::TYPE_MAP;
 		}
 		if ($type === Page::TYPE_STARTPAGE && $hasStartPage) {
 			return 'an application has one start page';
@@ -769,7 +1128,7 @@ class ContextService {
 	 * Inserts an exported application with its node relations, pages, page contents and menu,
 	 * or a menu that opens its start page when it brings no item of one.
 	 *
-	 * @param list<array{oldRelId: int|string|null, nodeType: int, nodeId: int, permissions: int}> $nodes
+	 * @param list<array{oldRelId: int|string|null, nodeType: int, nodeId: int, permissions: int, slug: ?string}> $nodes
 	 * @param array{table?: array<string, list<int>>, view?: array<string, list<int>>} $uuids
 	 * @throws Exception
 	 */
@@ -780,12 +1139,16 @@ class ContextService {
 		$newContext->setDescription($context['description'] ?? '');
 		$newContext->setOwnerId($ownerId);
 		$newContext->setOwnerType(Application::OWNER_TYPE_USER);
-		$this->contextMapper->insert($newContext);
+		$this->insertContext($newContext, $this->importableApplicationSlug($context['slug'] ?? null));
 
 		$nodeRelMap = [];
 		$relIdsByNode = [];
+		$takenNodeSlugs = [];
+		$requestedSlugs = self::requestedSlugs($nodes);
 		foreach ($nodes as $node) {
-			$contextNodeRel = $this->addNodeToContext($newContext, $node['nodeId'], $node['nodeType'], $node['permissions']);
+			$slug = self::availableNodeSlug($node['slug'], $takenNodeSlugs);
+			$contextNodeRel = $this->addNodeToContext($newContext, $node['nodeId'], $node['nodeType'], $node['permissions'], $slug, $requestedSlugs, $takenNodeSlugs);
+			$takenNodeSlugs[(string)$contextNodeRel->getSlug()] = true;
 			$relIdsByNode[$node['nodeType']][$node['nodeId']] = $contextNodeRel->getId();
 			if ($node['oldRelId'] !== null) {
 				$nodeRelMap[$node['oldRelId']] = $contextNodeRel;
@@ -806,7 +1169,7 @@ class ContextService {
 			$page->setTitle($this->importedText($pageArr['title'] ?? null, TextHelper::TITLE_MAX_LENGTH, 'page title'));
 			$page->setIcon($this->importedIcon($pageArr['icon'] ?? null));
 			$page->setDescription($this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'));
-			$page->setConfigArray(self::importedConfig($pageArr));
+			$page->setConfigArray(self::importedConfig($pageArr, $nodeRelMap));
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
 			} else {
@@ -932,7 +1295,7 @@ class ContextService {
 	 * @param array<array-key, mixed> $nodeArr
 	 * @param array<int, int> $tableIds new table ids by exported id
 	 * @param array<int, int> $viewIds new view ids by exported id
-	 * @return array{oldRelId: int|string|null, nodeType: int, nodeId: int}|null
+	 * @return array{oldRelId: int|string|null, nodeType: int, nodeId: int, slug: ?string}|null
 	 */
 	private static function importedNode(array $nodeArr, array $tableIds, array $viewIds): ?array {
 		$nodeType = $nodeArr['node_type'] ?? $nodeArr['nodeType'] ?? null;
@@ -952,6 +1315,7 @@ class ContextService {
 			'oldRelId' => self::importedKey($nodeArr['id'] ?? null),
 			'nodeType' => $nodeType,
 			'nodeId' => $nodeId,
+			'slug' => is_string($nodeArr['slug'] ?? null) ? $nodeArr['slug'] : null,
 		];
 	}
 
@@ -1379,6 +1743,7 @@ class ContextService {
 			self::exportPages($this->getPagesWithWidgets($context), $nodes),
 			array_values($tables),
 			$this->menuService->export($context),
+			$context->getSlug(),
 		);
 	}
 
@@ -1944,12 +2309,13 @@ class ContextService {
 			$resolvedNodes[] = [
 				'id' => $id,
 				'type' => $node['type'],
-			] + ($node['permissions'] === null ? [] : ['permissions' => $node['permissions']]);
+			] + ($node['permissions'] === null ? [] : ['permissions' => $node['permissions']])
+				+ (is_string($nodes[$node['index']]['slug'] ?? null) ? ['slug' => $nodes[$node['index']]['slug']] : []);
 		}
 
 		// the application stays locked by update() until the caller's transaction ends, so
 		// the pages are written in order with a delete of the application
-		$context = $this->update($contextId, $userId, $name, $iconName, $description, $resolvedNodes);
+		$context = $this->update($contextId, $userId, $name, $iconName, $description, $resolvedNodes, null, true);
 		if ($pages === null && $menu === null) {
 			return ['context' => $context, 'menuSkipped' => []];
 		}
@@ -1983,5 +2349,41 @@ class ContextService {
 		}
 
 		return ['context' => $pages !== null ? $this->contextMapper->findById($contextId, $userId) : $context, 'menuSkipped' => $menuSkipped];
+	}
+
+	/**
+	 * Nodes the application already has keep their slug. A new node takes the
+	 * slug from the scheme when it is valid, unreserved and not taken by a
+	 * relation that stays in the application, else it gets the default.
+	 * A node the scheme lists more than once is imported once, with its last entry and at its place.
+	 *
+	 * @psalm-param list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}> $nodes
+	 * @param array<int, array{id: int, node_id: int, node_type: int, permissions: int, slug: ?string}> $currentNodes the relations of the application by id
+	 * @param array<string, true> $takenSlugs the slugs of the relations that stay
+	 * @return list<array{id: int, type: int, permissions?: int, order?: int, slug?: string}>
+	 */
+	private function withImportableNodeSlugs(array $nodes, array $currentNodes, array $takenSlugs): array {
+		$currentKeys = self::relationIdsByNodeKey($currentNodes);
+
+		// the update takes every node only once, so a node listed more than once keeps its last entry, values and position
+		$nodesByKey = [];
+		foreach ($nodes as $node) {
+			$key = ContextNodeInput::nodeKey($node['type'], $node['id']);
+			unset($nodesByKey[$key]);
+			$nodesByKey[$key] = $node;
+		}
+
+		$importableNodes = [];
+		foreach ($nodesByKey as $key => $node) {
+			$requestedSlug = $node['slug'] ?? null;
+			unset($node['slug']);
+			$slug = isset($currentKeys[$key]) ? null : self::availableNodeSlug($requestedSlug, $takenSlugs);
+			if ($slug !== null) {
+				$node['slug'] = $slug;
+				$takenSlugs[$slug] = true;
+			}
+			$importableNodes[] = $node;
+		}
+		return $importableNodes;
 	}
 }

@@ -10,7 +10,8 @@ namespace OCA\Tables\Db;
 use OCP\IDBConnection;
 
 /** @template-extends RowCellMapperSuper<RowCellText, string, string> */
-class RowCellTextMapper extends RowCellMapperSuper {
+class RowCellTextMapper extends RowCellMapperSuper implements IPositionedRowCellMapper {
+	use PositionedRowCellMapperTrait;
 	use RowCellBulkFetchTrait;
 
 	protected string $table = 'tables_row_cells_text';

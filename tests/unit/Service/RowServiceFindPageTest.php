@@ -19,6 +19,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
@@ -28,6 +29,7 @@ use OCA\Tables\Service\SearchIndexService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\EventDispatcher\IEventDispatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -97,6 +99,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->searchIndexService(),
+			$this->createMock(FormatValueValidator::class),
 		);
 	}
 
@@ -324,9 +327,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider filterThatDoesNotFitProvider
-	 */
+	#[DataProvider('filterThatDoesNotFitProvider')]
 	public function testAFilterThatDoesNotFitTheFieldIsABadRequest(array $filter): void {
 		$this->expectException(BadRequestError::class);
 		$this->listTable(['filter' => $filter]);
@@ -371,9 +372,9 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider sharedColumnMapProvider
 	 * @param list<string>|null $viewColumns
 	 */
+	#[DataProvider('sharedColumnMapProvider')]
 	public function testTheRowsOfOneListingShareOneColumnMap(array $parameters, ?array $viewColumns): void {
 		$viewId = null;
 		if ($viewColumns !== null) {
@@ -560,9 +561,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider searchOverSelectionsProvider
-	 */
+	#[DataProvider('searchOverSelectionsProvider')]
 	public function testSearchOverSelections(string $search, array $names): void {
 		$this->assertSame(['names' => $names, 'total' => count($names)], $this->listTable(['search' => $search, 'sort' => 'name']));
 	}

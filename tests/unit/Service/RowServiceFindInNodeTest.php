@@ -21,6 +21,7 @@ use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Notification\NotificationHelper;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowObjectInputConverter;
 use OCA\Tables\Service\RowQueryResolver;
@@ -29,6 +30,7 @@ use OCA\Tables\Service\RowVisibilityService;
 use OCA\Tables\Service\SearchIndexService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\EventDispatcher\IEventDispatcher;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -64,6 +66,7 @@ class RowServiceFindInNodeTest extends TestCase {
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(SearchIndexService::class),
+			$this->createMock(FormatValueValidator::class),
 		);
 	}
 
@@ -203,9 +206,9 @@ class RowServiceFindInNodeTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider tableColumnOrders
 	 * @param list<string> $expected
 	 */
+	#[DataProvider('tableColumnOrders')]
 	public function testARowOfTheTableHasItsColumnsInTheOrderOfTheTable(?string $columnOrder, array $expected): void {
 		$table = new Table();
 		$table->setId(3);

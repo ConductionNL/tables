@@ -17,6 +17,7 @@ import {
 	isBlank,
 	linkGroups,
 	linksConfig,
+	mapConfig,
 	nextFreeRow,
 	nodeTarget,
 	orderedNodeRelIds,
@@ -188,7 +189,7 @@ describe('grid layout', () => {
 			7: { id: 7, page_type: 'links', slug: 'links' },
 			3: { id: 3, page_type: 'grid', slug: 'cases' },
 			1: { id: 1, page_type: 'startpage', slug: 'dashboard' },
-			9: { id: 9, page_type: 'map', slug: 'map' },
+			9: { id: 9, page_type: 'wiki', slug: 'wiki' },
 		} }
 
 		expect(contextPages(context).map(known => known.id)).to.deep.equal([1, 3, 7])
@@ -226,6 +227,14 @@ describe('grid layout', () => {
 			{ caption: 'Work', cards: [{ label: 'Cases', page: 'cases' }, { label: 'Reports', description: 'Monthly', page: 'reports' }] },
 			{ caption: '', cards: [] },
 		] })
+	})
+
+	it('saves a map page with the columns of the chosen kind of map only', () => {
+		const held = { geometry: 'points', latitudeField: ' lat ', longitudeField: 'lng', geojsonField: 'shape', titleField: ' name ' }
+
+		expect(mapConfig(12, held)).to.deep.equal({ nodeRelId: 12, map: { geometry: 'points', latitudeField: 'lat', longitudeField: 'lng', titleField: 'name' } })
+		expect(mapConfig(12, { ...held, geometry: 'geojson' })).to.deep.equal({ nodeRelId: 12, map: { geometry: 'geojson', geojsonField: 'shape', titleField: 'name' } })
+		expect(mapConfig(null, { geometry: 'points', latitudeField: '', longitudeField: '', geojsonField: '', titleField: '' })).to.deep.equal({ nodeRelId: null, map: {} })
 	})
 
 	it('lists files pages in the page bar after the start page', () => {

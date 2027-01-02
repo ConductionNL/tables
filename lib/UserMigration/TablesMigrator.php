@@ -15,6 +15,7 @@ use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\PositionedRowCellSuper;
 use OCA\Tables\Db\RowCellDatetime;
 use OCA\Tables\Db\RowCellDatetimeMapper;
 use OCA\Tables\Db\RowCellNumber;
@@ -362,6 +363,10 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 				$cell->setRowId($rowIdMap[$oldRowId]);
 				$cell->setColumnId($columnIdMap[$oldColumnId]);
 				$cell->setValue($cellData['value'] ?? null);
+				if ($cell instanceof PositionedRowCellSuper) {
+					// the position orders the elements of an array cell
+					$cell->setPosition(isset($cellData['position']) ? (int)$cellData['position'] : null);
+				}
 				$cell->setLastEditBy($userId);
 				$cell->setLastEditAt($cellData['lastEditAt'] ?? null);
 				$mapper->insert($cell);

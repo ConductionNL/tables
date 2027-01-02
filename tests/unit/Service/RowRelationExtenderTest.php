@@ -161,4 +161,54 @@ class RowRelationExtenderTest extends TestCase {
 		$this->assertSame([['columnId' => 2, 'value' => 12]], $second['data']);
 		$this->assertSame(12, $second['dataByAlias']['owner']['value']);
 	}
+
+	/**
+	 * The extender, with a relation column with several targets, parents.
+	 */
+	private function extenderWithSeveralTargets(): RowRelationExtender {
+		$this->columns['parents'] = $this->column(6, 'parents', Column::TYPE_RELATION, [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => self::PEOPLE_TABLE_ID, Column::RELATION_MULTIPLE_ITEMS => true]);
+		return $this->extender;
+	}
+
+	public function testTheTargetsOfSeveralAreLoadedWithTheOtherTargets(): void {
+		$extender = $this->extenderWithSeveralTargets();
+		$rows = [$this->row(1, ['owner' => 11, 'parents' => [13, 12]]), $this->row(2, ['parents' => [14]])];
+		$this->rowService->expects($this->once())
+			->method('findReadableRows')
+			->with([11, 13, 12, 14], self::PEOPLE_TABLE_ID, null, 'user1')
+			->willReturn($this->targetRows([11, 12, 13, 14]));
+
+		$targets = $extender->findTargets($rows, [2, 6], 'user1');
+
+		$this->assertSame([11, 12, 13, 14], array_keys($targets[6]));
+	}
+
+	public function testSeveralTargetsBecomeTheListOfTargetsInOrderInTheObjectShape(): void {
+		$extender = $this->extenderWithSeveralTargets();
+		$rows = [$this->row(1, ['parents' => [13, 12, 15]]), $this->row(2, [])];
+		// 15 cannot be read
+		$this->rowService->method('findReadableRows')->willReturn($this->targetRows([12, 13]));
+		$objects = [
+			['@self' => ['id' => 1], 'parents' => [13, 12, 15]],
+			['@self' => ['id' => 2], 'parents' => []],
+		];
+
+		$extended = $extender->extendObjects($objects, $rows, $extender->findTargets($rows, [6], 'user1'));
+
+		$this->assertSame(['person 13', 'person 12'], array_column(array_slice($extended[0]['parents'], 0, 2), 'name'));
+		$this->assertSame(15, $extended[0]['parents'][2]);
+		$this->assertSame([], $extended[1]['parents']);
+	}
+
+	public function testSeveralTargetsBecomeTheListOfTargetsInOrderInTheCellsShape(): void {
+		$extender = $this->extenderWithSeveralTargets();
+		$rows = [$this->row(1, ['parents' => [13, 15]])];
+		$this->rowService->method('findReadableRows')->willReturn($this->targetRows([13]));
+
+		$cells = $extender->extendCells($rows[0]->jsonSerialize(), $extender->findTargets($rows, [6], 'user1'));
+
+		$this->assertSame('person 13', $cells['data'][0]['value'][0]['name']);
+		$this->assertSame(15, $cells['data'][0]['value'][1]);
+		$this->assertSame('person 13', $cells['dataByAlias']['parents']['value'][0]['name']);
+	}
 }

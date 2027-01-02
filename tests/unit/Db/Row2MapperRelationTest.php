@@ -330,6 +330,35 @@ class Row2MapperRelationTest extends DatabaseTestCase {
 		);
 	}
 
+	public function testATargetViewWithAMalformedFilterSortsEveryRowAsEmpty(): void {
+		$view = $this->views[self::TARGET_VIEW_ID];
+		$rankColumnId = $view->getFilterArray()[0][0]['columnId'];
+		// a list is only a valid value for contains-item; a malformed filter must hold no row
+		$view->setFilter(json_encode([[['columnId' => $rankColumnId, 'operator' => 'is-not-equal', 'value' => [9]]]]));
+
+		$this->assertSame(
+			['for bob', 'for alice', 'for nobody', 'for a deleted person', 'for carol', 'for the nameless'],
+			$this->listTasks('viewOwner'),
+		);
+	}
+
+	public function testTheIdsInAViewAreTheRowsOfItsTableThatMatchItsFilter(): void {
+		$found = $this->mapper->findIdsInView([...array_values($this->personIds), $this->otherTableRowId], $this->views[self::TARGET_VIEW_ID], 'user1');
+
+		$this->assertContains($this->personIds['bob'], $found);
+		$this->assertContains($this->personIds['carol'], $found);
+		$this->assertNotContains($this->personIds['alice'], $found);
+		$this->assertNotContains($this->otherTableRowId, $found);
+	}
+
+	public function testAViewWithAMalformedFilterHoldsNoIds(): void {
+		$view = $this->views[self::TARGET_VIEW_ID];
+		$rankColumnId = $view->getFilterArray()[0][0]['columnId'];
+		$view->setFilter(json_encode([[['columnId' => $rankColumnId, 'operator' => 'is-not-equal', 'value' => [9]]]]));
+
+		$this->assertSame([], $this->mapper->findIdsInView(array_values($this->personIds), $view, 'user1'));
+	}
+
 	public function testWithoutALabelColumnARelationSortsByTheTargetRowId(): void {
 		$this->assertSame(
 			$this->withEmptyRows(['for alice', 'for bob', 'for carol', 'for the nameless', 'for a deleted person'], ['for nobody'], 'ASC'),

@@ -21,6 +21,7 @@ use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\FilesPageConfig;
 use OCA\Tables\Model\LinksPageConfig;
+use OCA\Tables\Model\MapPageConfig;
 use OCA\Tables\Model\PageConfig;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\ResponseDefinitions;
@@ -45,7 +46,7 @@ use OCP\IDBConnection;
 class PageService {
 	use TTransactional;
 
-	private const CREATABLE_TYPES = [Page::TYPE_GRID, Page::TYPE_LINKS, Page::TYPE_FILES];
+	private const CREATABLE_TYPES = [Page::TYPE_GRID, Page::TYPE_LINKS, Page::TYPE_FILES, Page::TYPE_MAP];
 	private const CHANGED_IN_BETWEEN = 'The page was changed by another save in the meantime. Load it again and retry.';
 
 	public function __construct(
@@ -113,6 +114,9 @@ class PageService {
 		if ($config !== null) {
 			self::checkConfigFits($config, $pageType);
 		}
+		if ($pageType === Page::TYPE_MAP) {
+			$config = $this->checkedMapConfig($contextId, $config instanceof MapPageConfig ? $config : MapPageConfig::empty());
+		}
 		$page = new Page();
 		$page->setContextId($contextId);
 		$page->setPageType($pageType);
@@ -127,6 +131,9 @@ class PageService {
 		}
 		if ($pageType === Page::TYPE_FILES) {
 			$page->setConfigArray(($config ?? FilesPageConfig::empty())->toArray());
+		}
+		if ($pageType === Page::TYPE_MAP && $config !== null) {
+			$page->setConfigArray($config->toArray());
 		}
 
 		$page = $this->save(fn (): Page => $this->atomic(function () use ($contextId, $page, $config): Page {
@@ -175,6 +182,9 @@ class PageService {
 
 		if ($config !== null) {
 			self::checkConfigFits($config, $page->getPageType());
+			if ($config instanceof MapPageConfig) {
+				$config = $this->checkedMapConfig($contextId, $config);
+			}
 			$page->setConfigArray($config->toArray());
 		}
 
@@ -249,7 +259,7 @@ class PageService {
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
 		}
-		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_LINKS, Page::TYPE_FILES], true)) {
+		if (!in_array($page->getPageType(), [Page::TYPE_GRID, Page::TYPE_STARTPAGE, Page::TYPE_LINKS, Page::TYPE_FILES, Page::TYPE_MAP], true)) {
 			throw new NotFoundError('Page ' . $pageId . ' is not a page type this API manages');
 		}
 		return $page;
@@ -288,12 +298,33 @@ class PageService {
 	 * @throws BadRequestError
 	 */
 	private static function checkConfigFits(PageConfig $config, string $pageType): void {
-		if (!in_array($pageType, [Page::TYPE_LINKS, Page::TYPE_FILES], true)) {
-			throw new BadRequestError('Only a links or files page has config.');
+		if (!in_array($pageType, [Page::TYPE_LINKS, Page::TYPE_FILES, Page::TYPE_MAP], true)) {
+			throw new BadRequestError('Only a links, files or map page has config.');
 		}
 		if ($config->pageType() !== $pageType) {
 			throw new BadRequestError('The config is that of a ' . $config->pageType() . ' page, not of a ' . $pageType . ' page.');
 		}
+	}
+
+	/**
+	 * A map page's config, left as it is while it has neither a source nor settings, with its map settings sanitized by the schema of the map widget,
+	 * so a page and a widget accept the same settings, and its source checked to be a table
+	 * or view of the application.
+	 *
+	 * @throws BadRequestError
+	 * @throws Exception
+	 */
+	private function checkedMapConfig(int $contextId, MapPageConfig $config): MapPageConfig {
+		if ($config->nodeRelId === null && $config->map === []) {
+			return $config;
+		}
+		if ($config->nodeRelId !== null) {
+			$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+			if (!isset($nodes[$config->nodeRelId])) {
+				throw new BadRequestError('The source of a map page must be {nodeRelId} of a table or view of this application.');
+			}
+		}
+		return $config->withMap($this->gridWidgetTypes->sanitizeSettings(GridWidgetTypes::TYPE_MAP, $config->map));
 	}
 
 	/**

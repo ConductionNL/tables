@@ -15,6 +15,7 @@ use OCA\Tables\Model\RowExtension;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowSearch;
 use OCA\Tables\Service\RowQueryResolver;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class RowQueryResolverTest extends TestCase {
@@ -107,6 +108,21 @@ class RowQueryResolverTest extends TestCase {
 			['columnId' => Column::TYPE_META_UPDATED_AT, 'mode' => 'DESC'],
 			['columnId' => 1, 'mode' => 'ASC'],
 		], $criteria['sort']);
+	}
+
+	public static function repeatedSortFieldProvider(): array {
+		return [
+			'the same name' => ['name,name'],
+			'both directions' => ['name,-name'],
+			'a technical name and its column id' => ['name,1'],
+			'a meta field' => ['-id,id'],
+		];
+	}
+
+	#[DataProvider('repeatedSortFieldProvider')]
+	public function testARepeatedSortFieldIsABadRequest(string $sort): void {
+		$this->expectException(BadRequestError::class);
+		$this->resolve(['sort' => $sort]);
 	}
 
 	public function testAFilterWithoutOperatorChecksEquality(): void {
@@ -211,7 +227,9 @@ class RowQueryResolverTest extends TestCase {
 			'a relative date on a meta field' => [['createdAt' => ['is-greater-than' => 'now']]],
 			'an impossible date' => [['due' => '2026-02-30']],
 			'a time on a date column' => [['due' => '2026-01-01 10:00']],
-			'a date and time with a T' => [['stamp' => '2026-01-01T10:00']],
+			'a date and time with an offset' => [['stamp' => '2026-01-01T10:00:00+00:00']],
+			'a date and time in UTC' => [['stamp' => '2026-01-01T10:00:00Z']],
+			'a date and time with fractions of a second' => [['stamp' => '2026-01-01T10:00:00.000']],
 			'a date and time with seconds' => [['stamp' => '2026-01-01 10:00:30']],
 			'only a date on a date and time column' => [['stamp' => '2026-01-01']],
 			'a time with seconds' => [['at' => '10:00:30']],
@@ -228,6 +246,8 @@ class RowQueryResolverTest extends TestCase {
 			'a meta date with a T but no time' => [['createdAt' => '2026-01-01T']],
 			'a meta date without a time but with an offset' => [['createdAt' => '2026-01-01+02:00']],
 			'a meta date with Z but no time' => [['createdAt' => '2026-01-01Z']],
+			'a meta date with fractions but no seconds' => [['createdAt' => '2026-01-01T08:30.5']],
+			'a meta date with a point but no fractions' => [['createdAt' => '2026-01-01T08:30:00.']],
 			'a meta date with a lowercase z' => [['createdAt' => '2026-01-01T08:30z']],
 			'a meta date with an offset without a colon' => [['createdAt' => '2026-01-01T08:30+0200']],
 			'a meta date with an offset beyond 14 hours' => [['createdAt' => '2026-01-01T08:30+15:00']],
@@ -237,9 +257,7 @@ class RowQueryResolverTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider filterThatDoesNotFitProvider
-	 */
+	#[DataProvider('filterThatDoesNotFitProvider')]
 	public function testAFilterThatDoesNotFitTheFieldIsABadRequest(array $filter): void {
 		$this->expectException(BadRequestError::class);
 		$this->resolve(['filter' => $filter], [], [], $this->columnsWithDateAndRelation());
@@ -279,6 +297,26 @@ class RowQueryResolverTest extends TestCase {
 		], $criteria['filter'][0]);
 	}
 
+	public static function isoDatetimeProvider(): array {
+		return [
+			'with seconds' => ['2026-12-23T10:00:00', '2026-12-23 10:00'],
+			'without seconds' => ['2026-12-23T10:00', '2026-12-23 10:00'],
+			'with seconds that are not zero' => ['2026-12-23T10:00:30', '2026-12-23 10:00:30'],
+			'as stored' => ['2026-12-23 10:00', '2026-12-23 10:00'],
+		];
+	}
+
+	/**
+	 * A datetime column accepts a value in ISO 8601 without an offset, as the object shape
+	 * reads it, and compares it as the cells store it.
+	 */
+	#[DataProvider('isoDatetimeProvider')]
+	public function testADatetimeColumnAcceptsIsoWithoutAnOffset(string $value, string $expected): void {
+		$criteria = $this->resolve(['filter' => ['stamp' => ['is-lower-than-or-equal' => $value]]], [], [], $this->columnsWithDateAndRelation());
+
+		$this->assertSame([['columnId' => 10, 'operator' => 'is-lower-than-or-equal', 'value' => $expected, 'literal' => true]], $criteria['filter'][0]);
+	}
+
 	public function testMetaDatesAcceptAnIsoTimeSeparator(): void {
 		$criteria = $this->resolve(['filter' => [
 			'createdAt' => ['is-greater-than' => '2026-01-01T08:30'],
@@ -291,6 +329,12 @@ class RowQueryResolverTest extends TestCase {
 		], $criteria['filter'][0]);
 	}
 
+	public function testAMetaDateDropsFractionsOfASecond(): void {
+		$criteria = $this->resolve(['filter' => ['createdAt' => ['is-greater-than' => '2026-12-24T13:00:00.5']]]);
+
+		$this->assertSame('2026-12-24T13:00:00', $criteria['filter'][0][0]['value']);
+	}
+
 	public static function metaDateWithAnOffsetProvider(): array {
 		return [
 			'Z' => ['2026-10-16T12:30:00Z', '2026-10-16 12:30:00'],
@@ -299,12 +343,12 @@ class RowQueryResolverTest extends TestCase {
 			'a negative offset across midnight' => ['2026-10-15T19:00-05:30', '2026-10-16 00:30:00'],
 			'a space and minutes only' => ['2026-01-01 00:15+01:00', '2025-12-31 23:15:00'],
 			'the largest offset' => ['2026-01-01T14:00+14:00', '2026-01-01 00:00:00'],
+			'milliseconds and Z, as JavaScript writes it' => ['2026-12-24T13:00:00.000Z', '2026-12-24 13:00:00'],
+			'fractions and an offset' => ['2026-12-24T13:00:00.123+00:00', '2026-12-24 13:00:00'],
 		];
 	}
 
-	/**
-	 * @dataProvider metaDateWithAnOffsetProvider
-	 */
+	#[DataProvider('metaDateWithAnOffsetProvider')]
 	public function testAMetaDateWithAnOffsetIsFilteredInUtc(string $given, string $inUtc): void {
 		$criteria = $this->resolve(['filter' => [
 			'createdAt' => ['is-greater-than' => $given],
@@ -416,6 +460,27 @@ class RowQueryResolverTest extends TestCase {
 		]), $criteria['search']);
 	}
 
+	public function testAJsonColumnCannotBeSorted(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('settings holds JSON values, which cannot be sorted on.');
+
+		$this->resolve(['sort' => 'settings'], columns: [$this->column(9, 'settings', Column::TYPE_JSON)]);
+	}
+
+	public function testAJsonColumnCannotBeFiltered(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('settings does not support the is-equal operator.');
+
+		$this->resolve(['filter' => ['settings' => '{}']], columns: [$this->column(9, 'settings', Column::TYPE_JSON)]);
+	}
+
+	public function testASearchDoesNotLookIntoJsonCells(): void {
+		$criteria = $this->resolve(['search' => 'anything'], [], [], [$this->column(9, 'settings', Column::TYPE_JSON)]);
+
+		$this->assertNull($criteria['search']);
+		$this->assertTrue($criteria['matchesNothing']);
+	}
+
 	public function testASearchNoColumnCanMatchMatchesNothing(): void {
 		$criteria = $this->resolve(['search' => 'anything'], [], [], [$this->columns[1]]);
 
@@ -493,6 +558,79 @@ class RowQueryResolverTest extends TestCase {
 		$this->assertSame([], $this->resolver->resolveExtension(new RowExtension(), $columns));
 	}
 
+	/**
+	 * @return Column[]
+	 */
+	private function arrayColumns(): array {
+		return [
+			$this->column(11, 'emails', Column::TYPE_ARRAY, 'text-line'),
+			$this->column(12, 'scores', Column::TYPE_ARRAY, 'number'),
+			$this->column(13, 'days', Column::TYPE_ARRAY, 'datetime-date'),
+			$this->column(14, 'stamps', Column::TYPE_ARRAY, 'datetime'),
+			$this->column(15, 'times', Column::TYPE_ARRAY, 'datetime-time'),
+		];
+	}
+
+	public function testAFilterWithoutOperatorOnAnArrayChecksForTheElement(): void {
+		$criteria = $this->resolve(['filter' => ['emails' => 'a@example.org', 'scores' => '3']], [], [], $this->arrayColumns());
+
+		$this->assertSame([[
+			['columnId' => 11, 'operator' => 'contains-item', 'value' => 'a@example.org', 'literal' => true],
+			['columnId' => 12, 'operator' => 'contains-item', 'value' => '3', 'literal' => true],
+		]], $criteria['filter']);
+	}
+
+	public function testArrayFiltersTakeTheOperatorsOfTheirElements(): void {
+		$criteria = $this->resolve(['filter' => [
+			'emails' => ['does-not-contain' => 'spam', 'begins-with' => 'a', 'is-not-equal' => 'b@example.org', 'is-empty' => ''],
+			'scores' => ['is-greater-than' => '2.5', 'is-not-equal' => '3'],
+			'days' => ['is-lower-than-or-equal' => '2026-12-31'],
+			'stamps' => ['is-greater-than' => '2026-01-01 10:00'],
+			'times' => ['is-equal' => '09:30'],
+		]], [], [], $this->arrayColumns());
+
+		$this->assertSame(
+			['does-not-contain', 'begins-with', 'is-not-equal', 'is-empty', 'is-greater-than', 'is-not-equal', 'is-lower-than-or-equal', 'is-greater-than', 'is-equal'],
+			array_column($criteria['filter'][0], 'operator'),
+		);
+	}
+
+	/**
+	 * @return array<string, array{array}>
+	 */
+	public static function arrayFilterThatDoesNotFitProvider(): array {
+		return [
+			'is-greater-than on a text array' => [['emails' => ['is-greater-than' => 'b']]],
+			'contains on a number array' => [['scores' => ['contains' => '3']]],
+			'a number that is no number' => [['scores' => 'many']],
+			'a date that is no date' => [['days' => ['is-greater-than' => 'soon']]],
+			'a date and time with an offset' => [['stamps' => '2026-01-01T10:00+02:00']],
+			'a time with seconds' => [['times' => '10:00:30']],
+			'an item of a date array that is no date' => [['days' => ['contains-item' => 'tomorrow']]],
+		];
+	}
+
+	/**
+	 * @dataProvider arrayFilterThatDoesNotFitProvider
+	 */
+	public function testAnArrayFilterThatDoesNotFitItsElementsIsABadRequest(array $filter): void {
+		$this->expectException(BadRequestError::class);
+		$this->resolve(['filter' => $filter], [], [], $this->arrayColumns());
+	}
+
+	public function testSortingByAnArrayIsABadRequest(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('emails holds a list and cannot be sorted by.');
+		$this->resolve(['sort' => 'emails'], [], [], $this->arrayColumns());
+	}
+
+	public function testSearchMatchesTheElementsOfTextArrays(): void {
+		$criteria = $this->resolve(['search' => 'exa'], [], [], $this->arrayColumns());
+
+		$this->assertSame([], $criteria['filter']);
+		$this->assertEquals(RowSearch::withoutIndex([['columnId' => 11, 'operator' => 'contains', 'value' => 'exa', 'literal' => true]]), $criteria['search']);
+	}
+
 	public function testAnEmptyViewGroupDoesNotWidenTheView(): void {
 		$viewFilter = [[['columnId' => 2, 'operator' => 'is-greater-than', 'value' => '18']], []];
 
@@ -514,5 +652,101 @@ class RowQueryResolverTest extends TestCase {
 			['columnId' => 1, 'operator' => 'is-equal', 'value' => 'jane', 'literal' => true],
 		]], $this->resolve(['filter' => ['name' => 'jane']], [[], []])['filter']);
 		$this->assertSame([], $this->resolve(['search' => 'act'], [[]])['filter']);
+	}
+
+	private function multiRelationColumn(): Column {
+		$column = $this->relationColumn(9, 'parents', Column::RELATION_TYPE_TABLE, 40);
+		$column->setCustomSettings(json_encode($column->getCustomSettingsArray() + [Column::RELATION_MULTIPLE_ITEMS => true]));
+		return $column;
+	}
+
+	public function testAFilterWithoutOperatorOnSeveralTargetsChecksForTheTarget(): void {
+		$criteria = $this->resolve(['filter' => ['parents' => '12']], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => 'contains-item', 'value' => '12', 'literal' => true]]], $criteria['filter']);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function targetOperatorProvider(): array {
+		return [
+			'contains-item' => ['contains-item'],
+			'contains' => ['contains'],
+			'is-equal' => ['is-equal'],
+		];
+	}
+
+	/**
+	 * @dataProvider targetOperatorProvider
+	 */
+	public function testSeveralTargetsAreFilteredByTheRowIdOfATarget(string $operator): void {
+		$criteria = $this->resolve(['filter' => ['parents' => [$operator => '12']]], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => $operator, 'value' => '12', 'literal' => true]]], $criteria['filter']);
+	}
+
+	public function testSeveralTargetsAreFilteredByEmptiness(): void {
+		$criteria = $this->resolve(['filter' => ['parents' => ['is-empty' => '']]], [], [], [$this->multiRelationColumn()]);
+
+		$this->assertSame([[['columnId' => 9, 'operator' => 'is-empty', 'value' => '', 'literal' => true]]], $criteria['filter']);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function lackedTargetOperatorProvider(): array {
+		return [
+			'does-not-contain' => ['does-not-contain'],
+			'is-not-equal' => ['is-not-equal'],
+		];
+	}
+
+	/**
+	 * @dataProvider lackedTargetOperatorProvider
+	 */
+	public function testSeveralTargetsHaveNoOperatorForALackedTarget(string $operator): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage(sprintf('parents does not support the %s operator.', $operator));
+
+		$this->resolve(['filter' => ['parents' => [$operator => '12']]], [], [], [$this->multiRelationColumn()]);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function noRowIdProvider(): array {
+		return [
+			'a label' => ['Alpha'],
+			'a uuid' => ['0199f1a0-7c3e-7d2a-9b1e-4f5a6b7c8d9e'],
+		];
+	}
+
+	/**
+	 * @dataProvider noRowIdProvider
+	 */
+	public function testATargetOfSeveralIsARowId(string $value): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parents can only be filtered by a row id.');
+
+		$this->resolve(['filter' => ['parents' => ['contains' => $value]]], [], [], [$this->multiRelationColumn()]);
+	}
+
+	public function testARelationWithOneTargetTakesNoContains(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parent does not support the contains operator.');
+
+		$this->resolve(['filter' => ['parent' => ['contains' => '12']]], [], [], [$this->relationColumn(8, 'parent', Column::RELATION_TYPE_TABLE, 40)]);
+	}
+
+	public function testSortingBySeveralTargetsIsABadRequest(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('parents holds a list and cannot be sorted by.');
+
+		$this->resolve(['sort' => '-parents'], [], [], [$this->multiRelationColumn()]);
+	}
+
+	public function testSeveralTargetsCanBeExtended(): void {
+		$this->assertSame([9], $this->resolve(['extend' => 'parents'], [], [], [$this->multiRelationColumn()])['extendColumnIds']);
 	}
 }

@@ -33,6 +33,12 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_OBJECT_TABLE = 'objecttable';
+	public const TYPE_CARD_GRID = 'cardgrid';
+	public const TYPE_MAP = 'map';
+	public const MAP_MAX_POINTS = 500;
+	public const MAP_GEOMETRY_POINTS = 'points';
+	public const MAP_GEOMETRY_GEOJSON = 'geojson';
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -101,7 +107,57 @@ class GridWidgetTypes {
 				'defaultWidth' => self::GRID_COLUMNS,
 				'defaultHeight' => self::DATA_HEIGHT,
 				'hasSource' => true,
-				'settings' => [],
+				'settings' => [
+					'pageSize' => ['type' => 'enum', 'title' => $this->l10n->t('Rows per page'), 'default' => '50', 'options' => [
+						['value' => '10', 'label' => '10'],
+						['value' => '25', 'label' => '25'],
+						['value' => '50', 'label' => '50'],
+						['value' => '100', 'label' => '100'],
+					]],
+				],
+			],
+			self::TYPE_OBJECT_TABLE => [
+				'type' => self::TYPE_OBJECT_TABLE,
+				'title' => $this->l10n->t('Object table'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => self::DATA_HEIGHT,
+				'hasSource' => true,
+				'settings' => [
+					'columns' => ['type' => 'string', 'title' => $this->l10n->t('Columns'), 'default' => '', 'hint' => $this->l10n->t('Technical names, separated by commas. Empty shows the first three columns.')],
+					'sort' => ['type' => 'string', 'title' => $this->l10n->t('Sort'), 'default' => '', 'hint' => $this->l10n->t('A technical name, with a minus in front to sort descending')],
+					'pageSize' => $this->listPageSize(),
+				],
+			],
+			self::TYPE_CARD_GRID => [
+				'type' => self::TYPE_CARD_GRID,
+				'title' => $this->l10n->t('Card grid'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => 8,
+				'hasSource' => true,
+				'settings' => [
+					'titleField' => ['type' => 'string', 'title' => $this->l10n->t('Title column'), 'default' => '', 'hint' => $this->l10n->t('Technical name. Empty uses the first column.')],
+					'subtitleField' => ['type' => 'string', 'title' => $this->l10n->t('Subtitle column'), 'default' => ''],
+					'imageField' => ['type' => 'string', 'title' => $this->l10n->t('Image column'), 'default' => '', 'hint' => $this->l10n->t('A link column whose value is the address of an image')],
+					'sort' => ['type' => 'string', 'title' => $this->l10n->t('Sort'), 'default' => '', 'hint' => $this->l10n->t('A technical name, with a minus in front to sort descending')],
+					'pageSize' => $this->listPageSize(),
+				],
+			],
+			self::TYPE_MAP => [
+				'type' => self::TYPE_MAP,
+				'title' => $this->l10n->t('Map'),
+				'defaultWidth' => self::GRID_COLUMNS,
+				'defaultHeight' => 8,
+				'hasSource' => true,
+				'settings' => [
+					'geometry' => ['type' => 'enum', 'title' => $this->l10n->t('Where the places come from'), 'default' => self::MAP_GEOMETRY_POINTS, 'options' => [
+						['value' => self::MAP_GEOMETRY_POINTS, 'label' => $this->l10n->t('A latitude and a longitude column')],
+						['value' => self::MAP_GEOMETRY_GEOJSON, 'label' => $this->l10n->t('A json column with GeoJSON')],
+					]],
+					'latitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Latitude column'), 'default' => '', 'requiredWhen' => ['setting' => 'geometry', 'in' => [self::MAP_GEOMETRY_POINTS]], 'hint' => $this->l10n->t('Technical name of a number column')],
+					'longitudeField' => ['type' => 'string', 'title' => $this->l10n->t('Longitude column'), 'default' => '', 'requiredWhen' => ['setting' => 'geometry', 'in' => [self::MAP_GEOMETRY_POINTS]], 'hint' => $this->l10n->t('Technical name of a number column')],
+					'geojsonField' => ['type' => 'string', 'title' => $this->l10n->t('GeoJSON column'), 'default' => '', 'requiredWhen' => ['setting' => 'geometry', 'in' => [self::MAP_GEOMETRY_GEOJSON]], 'hint' => $this->l10n->t('Technical name of a json column holding a GeoJSON geometry or feature')],
+					'titleField' => ['type' => 'string', 'title' => $this->l10n->t('Title column'), 'default' => '', 'hint' => $this->l10n->t('Technical name. Empty uses the first column.')],
+				],
 			],
 			self::TYPE_TABLES => [
 				'type' => self::TYPE_TABLES,
@@ -122,6 +178,19 @@ class GridWidgetTypes {
 				],
 			],
 		];
+	}
+
+	/**
+	 * The rows per page of a list widget; an enum because the settings schema has no number type.
+	 *
+	 * @return array{type: 'enum', title: string, default: string, options: list<array{value: string, label: string}>}
+	 */
+	private function listPageSize(): array {
+		return ['type' => 'enum', 'title' => $this->l10n->t('Rows per page'), 'default' => '10', 'options' => [
+			['value' => '10', 'label' => '10'],
+			['value' => '25', 'label' => '25'],
+			['value' => '50', 'label' => '50'],
+		]];
 	}
 
 	/**
@@ -176,6 +245,7 @@ class GridWidgetTypes {
 			$value = array_key_exists($name, $settings) ? $settings[$name] : $property['default'];
 			$sanitized[$name] = $this->sanitizeValue($type . '.' . $name, $property, $value);
 		}
+		$this->checkConditionalSettings($type, $schema, $sanitized);
 		$json = json_encode((object)$sanitized, Widget::SETTINGS_JSON_FLAGS);
 		if ($json === false) {
 			throw new BadRequestError('The settings of a ' . $type . ' widget must be valid UTF-8 text.');
@@ -184,6 +254,28 @@ class GridWidgetTypes {
 			throw new BadRequestError('The settings of a ' . $type . ' widget take more than ' . self::SETTINGS_MAX_BYTES . ' bytes.');
 		}
 		return $sanitized;
+	}
+
+	/**
+	 * A setting with `requiredWhen` is required while another setting of the widget has one
+	 * of the listed values, such as the columns of the kind of map chosen, or the column of a
+	 * calculation that is not a count. The widget dialog reads the same rule from the schema.
+	 *
+	 * @param array<string, TablesWidgetSettingSchema> $schema
+	 * @param array<string, TablesWidgetValue> $settings
+	 * @throws BadRequestError
+	 */
+	private function checkConditionalSettings(string $type, array $schema, array $settings): void {
+		foreach ($schema as $name => $property) {
+			$condition = $property['requiredWhen'] ?? null;
+			if ($condition === null || !in_array($settings[$condition['setting']] ?? null, $condition['in'], true)) {
+				continue;
+			}
+			$value = $settings[$name];
+			if ($value === null || (is_string($value) && TextHelper::trim($value) === '')) {
+				throw new BadRequestError('Widget setting ' . $type . '.' . $name . ' is required.');
+			}
+		}
 	}
 
 	/**

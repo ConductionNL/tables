@@ -23,6 +23,7 @@ use OCP\Config\ValueType;
  */
 class ConfigLexicon implements ILexicon {
 	public const FEDERATION_ENABLED = 'federationEnabled';
+	public const MAP_TILE_URL = 'mapTileUrl';
 
 	#[\Override]
 	public function getStrictness(): Strictness {
@@ -33,6 +34,7 @@ class ConfigLexicon implements ILexicon {
 	public function getAppConfigs(): array {
 		return [
 			new Entry(self::FEDERATION_ENABLED, ValueType::BOOL, true, 'Enable or disable federated table sharing'),
+			new Entry(self::MAP_TILE_URL, ValueType::STRING, '', 'Tile address of the map widget, https with {z}, {x} and {y}; empty loads no tiles'),
 		];
 	}
 

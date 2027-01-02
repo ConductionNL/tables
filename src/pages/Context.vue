@@ -40,6 +40,12 @@
 					:page="activePage"
 					:can-edit="canManage"
 					@saved="page => activePage = page" />
+				<MapPage v-else-if="activePage && isMapPage(activePage)"
+					:key="activePage.id"
+					:context="activeContext"
+					:page="activePage"
+					:can-edit="canManage"
+					@saved="page => activePage = page" />
 				<GridPage v-else-if="activePage"
 					ref="gridPage"
 					:key="activePage.id"
@@ -78,8 +84,9 @@ import ContextPageBar from '../modules/grid/ContextPageBar.vue'
 import GridPage from '../modules/grid/GridPage.vue'
 import FilesPage from '../modules/grid/FilesPage.vue'
 import LinksPage from '../modules/grid/LinksPage.vue'
+import MapPage from '../modules/grid/MapPage.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { PAGE_TYPE_FILES, PAGE_TYPE_LINKS, contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
+import { PAGE_TYPE_FILES, PAGE_TYPE_LINKS, PAGE_TYPE_MAP, contextPages, isStartPage, pageTabId, pageTitle } from '../modules/grid/gridLayout.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
 import displayError, { getNotFoundError, getGenericLoadError } from '../shared/utils/displayError.js'
 import { getDialogBuilder } from '@nextcloud/dialogs'
@@ -93,6 +100,7 @@ export default {
 		GridPage,
 		FilesPage,
 		LinksPage,
+		MapPage,
 		ContextPageForm,
 	},
 
@@ -183,6 +191,9 @@ export default {
 		},
 		isFilesPage(page) {
 			return (page?.pageType ?? page?.page_type) === PAGE_TYPE_FILES
+		},
+		isMapPage(page) {
+			return (page?.pageType ?? page?.page_type) === PAGE_TYPE_MAP
 		},
 		pageTabId,
 		...mapActions(useTablesStore, ['loadContext', 'loadContextTable', 'loadContextView', 'loadContextPage', 'createContextPage', 'updateContextPage', 'deleteContextPage']),

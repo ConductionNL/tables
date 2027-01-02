@@ -13,11 +13,15 @@ use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
+use OCA\Tables\Service\FailingValuesCounter;
+use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
@@ -59,6 +63,10 @@ final class ColumnServiceAuditLogTest extends TestCase {
 			$this->createMock(ColumnDtoValidator::class),
 			$this->auditLogService,
 			$this->createMock(IJobList::class),
+			$this->createMock(FormatService::class),
+			$this->createMock(FormatValueValidator::class),
+			$this->createMock(RowCellRelationMapper::class),
+			$this->createMock(FailingValuesCounter::class),
 		);
 
 		$column = new Column();
