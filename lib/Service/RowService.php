@@ -30,6 +30,7 @@ use OCA\Tables\Event\RowAddedEvent;
 use OCA\Tables\Event\RowDeletedEvent;
 use OCA\Tables\Event\RowUpdatedEvent;
 use OCA\Tables\Helper\ColumnsHelper;
+use OCA\Tables\Helper\UidHelper;
 use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
@@ -792,6 +793,11 @@ class RowService extends SuperService {
 			// a file cell given back as it reads for a user who may not open the file keeps
 			// what is stored
 			if ($column?->getType() === Column::TYPE_FILE && RowCellFile::isNoAccess($entry['value'])) {
+				continue;
+			}
+			// a calendar item or contact cell given back unchanged keeps what is stored, also
+			// when the writer cannot read the item
+			if ($column !== null && $column->holdsUid() && $this->isStoredValue($column, UidHelper::of($entry['value']), $storedValues)) {
 				continue;
 			}
 
