@@ -92,6 +92,16 @@ class RowSleeveMapperTest extends DatabaseTestCase {
 		$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/D', (string)$this->mapper->find($created->getId())->getUuid());
 	}
 
+	public function testAnUppercaseArchivedUuidOfAnExistingRowGetsANewUuid(): void {
+		$uuid = '6f1c2b0e-3d4a-4b5c-8d6e-7f8091a2b3c4';
+		$first = $this->mapper->insertImported($this->sleeve(), $uuid);
+
+		$second = $this->mapper->insertImported($this->sleeve(2), strtoupper($uuid));
+
+		$this->assertNotSame($uuid, $second->getUuid());
+		$this->assertSame($uuid, $this->mapper->find($first->getId())->getUuid());
+	}
+
 	public function testImportWithoutArchivedIdentityGetsNewUuid(): void {
 		$sleeve = $this->mapper->insertImported($this->sleeve(), null);
 		$this->assertNotNull($sleeve->getUuid());
