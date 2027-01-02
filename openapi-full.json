@@ -53,6 +53,51 @@
                     }
                 }
             },
+            "ApplicationPreferences": {
+                "type": "object",
+                "required": [
+                    "contextId",
+                    "preferences"
+                ],
+                "properties": {
+                    "contextId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "preferences": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object"
+                        }
+                    }
+                }
+            },
+            "ApplicationSettings": {
+                "type": "object",
+                "required": [
+                    "contextId",
+                    "schema",
+                    "values"
+                ],
+                "properties": {
+                    "contextId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "schema": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object"
+                        }
+                    },
+                    "values": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object"
+                        }
+                    }
+                }
+            },
             "CalendarItem": {
                 "type": "object",
                 "required": [
@@ -517,51 +562,6 @@
                     },
                     "userId": {
                         "type": "string"
-                    }
-                }
-            },
-            "ContextPreferences": {
-                "type": "object",
-                "required": [
-                    "contextId",
-                    "preferences"
-                ],
-                "properties": {
-                    "contextId": {
-                        "type": "integer",
-                        "format": "int64"
-                    },
-                    "preferences": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "object"
-                        }
-                    }
-                }
-            },
-            "ContextSettings": {
-                "type": "object",
-                "required": [
-                    "contextId",
-                    "schema",
-                    "values"
-                ],
-                "properties": {
-                    "contextId": {
-                        "type": "integer",
-                        "format": "int64"
-                    },
-                    "schema": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "object"
-                        }
-                    },
-                    "values": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "object"
-                        }
                     }
                 }
             },
@@ -30268,7 +30268,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/ContextPreferences"
+                                                    "$ref": "#/components/schemas/ApplicationPreferences"
                                                 }
                                             }
                                         }
@@ -30462,7 +30462,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/ContextPreferences"
+                                                    "$ref": "#/components/schemas/ApplicationPreferences"
                                                 }
                                             }
                                         }
@@ -30675,7 +30675,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/ContextSettings"
+                                                    "$ref": "#/components/schemas/ApplicationSettings"
                                                 }
                                             }
                                         }
@@ -30911,7 +30911,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/ContextSettings"
+                                                    "$ref": "#/components/schemas/ApplicationSettings"
                                                 }
                                             }
                                         }
@@ -31185,7 +31185,7 @@
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
                                                 "data": {
-                                                    "$ref": "#/components/schemas/ContextSettings"
+                                                    "$ref": "#/components/schemas/ApplicationSettings"
                                                 }
                                             }
                                         }
