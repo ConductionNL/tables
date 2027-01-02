@@ -56,6 +56,7 @@ import LockOutline from 'vue-material-design-icons/LockOutline.vue'
 import LockOpenVariantOutline from 'vue-material-design-icons/LockOpenVariantOutline.vue'
 import displayError from '../../shared/utils/displayError.js'
 import { useEventBusSubscriptions } from '../../shared/composables/useEventBusSubscriptions.js'
+import { lockNeedsRenewal } from './rowLock.js'
 
 export const LOCK_POLL_MS = 15000
 // A value of the row is being changed on the page, as in the fields widget
@@ -67,7 +68,8 @@ export const EDIT_IN_PLACE = 'tables:row:edit-in-place'
  *
  * Opening the row for editing, in the row dialog or on a value of the page, takes the lock when nobody holds it; that lock is released again
  * when the editor closes (saved or cancelled) or the page is left. A lock taken with the button
- * stays until the button releases it.
+ * stays until the button releases it. While the page is open, a lock the user holds is renewed
+ * before it runs out.
  */
 export default {
 	name: 'DetailRowLock',
@@ -178,10 +180,17 @@ export default {
 	methods: {
 		t,
 		async refresh() {
+			const { tableId, rowId } = this
 			try {
-				const url = generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows/{rowId}', { tableId: this.tableId, rowId: this.rowId })
+				const url = generateOcsUrl('/apps/tables/api/2/tables/{tableId}/rows/{rowId}', { tableId, rowId })
 				const response = await axios.get(url)
+				if (tableId !== this.tableId || rowId !== this.rowId) {
+					return
+				}
 				this.lock = response.data.ocs.data.lock ?? null
+				if (this.lockedByMe && !this.busy && lockNeedsRenewal(this.lock, Date.now(), LOCK_POLL_MS)) {
+					await this.take()
+				}
 			} catch (e) {
 				// The row header keeps its last known state; the page itself reports a missing row.
 			}
