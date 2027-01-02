@@ -21,9 +21,13 @@ class RowCellJsonMapper extends RowCellTextMapper {
 	}
 
 	/**
-	 * A value given as a JSON value rather than as JSON text is stored as its JSON text.
+	 * A value given as a JSON value rather than as JSON text is stored as its JSON text, and an
+	 * empty text as null.
 	 */
 	public function applyDataToEntity(Column $column, RowCellSuper $cell, $data): void {
+		if (is_string($data) && trim($data) === '') {
+			$data = null;
+		}
 		$cell->setValue(is_string($data) || $data === null ? $data : json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 	}
 }
