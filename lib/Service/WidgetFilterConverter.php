@@ -67,10 +67,24 @@ class WidgetFilterConverter {
 	public function columnsOf(int $nodeRelId): array {
 		try {
 			$relation = $this->nodeRelMapper->findById($nodeRelId);
-			if ($relation->getNodeType() === AppInfo::NODE_TYPE_VIEW) {
-				return array_values($this->columnMapper->findAll(array_values(array_map('intval', $this->viewMapper->find($relation->getNodeId())->getColumnsArray()))));
+		} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+			return [];
+		}
+		return $this->columnsOfNode($relation->getNodeType(), $relation->getNodeId());
+	}
+
+	/**
+	 * The columns of a table, or the columns a view shows.
+	 *
+	 * @return list<Column>
+	 * @throws Exception
+	 */
+	public function columnsOfNode(int $nodeType, int $nodeId): array {
+		try {
+			if ($nodeType === AppInfo::NODE_TYPE_VIEW) {
+				return array_values($this->columnMapper->findAll(array_values(array_map('intval', $this->viewMapper->find($nodeId)->getColumnsArray()))));
 			}
-			return array_values($this->columnMapper->findAllByTable($relation->getNodeId()));
+			return array_values($this->columnMapper->findAllByTable($nodeId));
 		} catch (DoesNotExistException|MultipleObjectsReturnedException) {
 			return [];
 		}
