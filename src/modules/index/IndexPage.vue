@@ -38,6 +38,22 @@
 					</template>
 				</CnDataTable>
 			</div>
+			<div v-if="pointerMenu"
+				class="index-page__pointer-menu"
+				data-cy="indexPagePointerMenu"
+				:style="{ left: pointerMenu.x + 'px', top: pointerMenu.y + 'px' }">
+				<NcActions force-menu
+					:open="true"
+					:aria-label="t('tables', 'Actions of this row')"
+					@update:open="closePointerMenu">
+					<NcActionLink v-for="action in pointerMenu.actions"
+						:key="action.id"
+						:href="hrefOf(action)"
+						@click="onNavigate($event, action)">
+						{{ t('tables', 'Open row') }}
+					</NcActionLink>
+				</NcActions>
+			</div>
 			<nav class="index-page__paging" :aria-label="t('tables', 'Pages of rows')">
 				<NcButton :disabled="pageNumber <= 1 || loading" data-cy="indexPagePrevious" @click="load(pageNumber - 1)">
 					{{ t('tables', 'Previous') }}
@@ -110,6 +126,7 @@ export default {
 			titles: {},
 			columnDefinitions: {},
 			menuRowId: null,
+			pointerMenu: null,
 			sidebarRowId: null,
 		}
 	},
@@ -166,11 +183,20 @@ export default {
 		onNavigate(event, action) {
 			event.preventDefault()
 			this.menuRowId = null
+			this.pointerMenu = null
 			this.$router.push(action.to)
 		},
-		openMenu({ row }) {
-			if (this.actionsOf(row).length > 0) {
-				this.menuRowId = row.id
+		openMenu({ row, event }) {
+			const actions = this.actionsOf(row)
+			if (actions.length === 0) {
+				return
+			}
+			this.menuRowId = null
+			this.pointerMenu = { x: event?.clientX ?? 0, y: event?.clientY ?? 0, actions }
+		},
+		closePointerMenu(open) {
+			if (!open) {
+				this.pointerMenu = null
 			}
 		},
 		setMenuOpen(rowId, open) {
@@ -240,6 +266,16 @@ export default {
 
 	&__scroll {
 		overflow-x: auto;
+	}
+
+	&__pointer-menu {
+		position: fixed;
+		width: 0;
+		height: 0;
+
+		:deep(.action-item__menutoggle) {
+			visibility: hidden;
+		}
 	}
 
 	&__summary {
