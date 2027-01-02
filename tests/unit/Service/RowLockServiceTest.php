@@ -38,11 +38,22 @@ final class RowLockServiceTest extends TestCase {
 	private RowLockService $service;
 	private ?RowLock $stored = null;
 
+	private bool $takeOverWins = true;
+
 	protected function setUp(): void {
 		$this->mapper = $this->createMock(RowLockMapper::class);
 		$this->mapper->method('findForRow')->willReturnCallback(fn (): ?RowLock => $this->stored);
 		$this->mapper->method('insert')->willReturnCallback(fn (RowLock $lock): RowLock => $this->stored = $lock);
 		$this->mapper->method('update')->willReturnCallback(fn (RowLock $lock): RowLock => $this->stored = $lock);
+		$this->mapper->method('takeOver')->willReturnCallback(function (RowLock $lock, string $userId, DateTime $expiresAt): bool {
+			if (!$this->takeOverWins) {
+				return false;
+			}
+			$lock->setUserId($userId);
+			$lock->setExpiresAt($expiresAt);
+			$this->stored = $lock;
+			return true;
+		});
 		$this->mapper->method('delete')->willReturnCallback(function (RowLock $lock): RowLock {
 			$this->stored = null;
 			return $lock;
@@ -97,6 +108,15 @@ final class RowLockServiceTest extends TestCase {
 
 		$this->assertSame('bob', $lock->getUserId());
 		$this->assertEquals(new DateTime('2026-12-19T10:01:00+00:00'), $lock->getExpiresAt());
+	}
+
+	public function testAnExpiredLockTakenOverByAnotherCallerFirstIsRefused(): void {
+		$this->stored = $this->lockOf('carol', '2026-12-19T09:59:59+00:00');
+		$this->takeOverWins = false;
+		$this->mapper->expects($this->never())->method('update');
+
+		$this->expectException(RowLockedError::class);
+		$this->service->take(3, 7, 'bob', 60);
 	}
 
 	public function testAnExpiredLockIsNotActive(): void {

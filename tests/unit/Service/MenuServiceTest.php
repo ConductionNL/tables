@@ -18,7 +18,6 @@ use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
-use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -120,7 +119,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->userHelper->method('getGroupIdsForUser')->willReturn([]);
 		$this->l10n = $this->createMock(IL10N::class);
 		$this->l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
-		$this->menuService = new MenuService($contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $this->viewMapper, $this->connectionAdapter, $this->l10n, $this->groupManager, $this->userHelper);
+		$this->menuService = new MenuService($contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $this->viewMapper, $this->connectionAdapter, $this->l10n, $this->groupManager, $this->userHelper, new \OCA\Tables\Db\PageMapper($this->connectionAdapter));
 
 		$this->contextService = new ApplicationService(
 			$contextMapper,
@@ -147,7 +146,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			$this->createMock(PageFilterService::class),
 			$this->createMock(\OCA\Tables\Db\ColumnMapper::class),
 		);
-		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareMapper::class), $this->createMock(PageFilterService::class), $this->viewMapper);
+		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareService::class), $this->createMock(PageFilterService::class), $this->viewMapper);
 	}
 
 	protected function tearDown(): void {
@@ -547,7 +546,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		$viewMapper = $this->createMock(ViewMapper::class);
 		$viewMapper->expects($this->once())->method('findMany')->with([])->willReturn([]);
 		$viewMapper->expects($this->never())->method('findIdToTitleMap');
-		$menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $viewMapper, $this->connectionAdapter, $this->l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
+		$menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $viewMapper, $this->connectionAdapter, $this->l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class), new \OCA\Tables\Db\PageMapper($this->connectionAdapter));
 
 		$exported = $menuService->export($this->contextService->findById($contextId, self::OWNER));
 
@@ -767,7 +766,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		[$contextId] = $this->createApplication();
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => '[' . vsprintf($text, $parameters) . ']');
-		$menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $this->createMock(TableMapper::class), $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
+		$menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $this->createMock(TableMapper::class), $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class), new \OCA\Tables\Db\PageMapper($this->connectionAdapter));
 		$context = $this->contextService->findById($contextId, self::OWNER);
 		$menu = [
 			['title' => null, 'displayTitle' => 'Elsewhere', 'target' => ['table' => self::OTHER_TABLE_UUID]],

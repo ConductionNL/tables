@@ -15,8 +15,10 @@ use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageFilterService;
+use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\WidgetColumnGuard;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Config\IUserConfig;
@@ -40,6 +42,9 @@ final class PageFilterServiceTest extends TestCase {
 			$page = new Page();
 			$page->setId($id);
 			$page->setContextId(7);
+			if ($id === 42) {
+				$page->setGroupsList(['hr']);
+			}
 			return $page;
 		});
 		$this->userConfig = $this->createMock(IUserConfig::class);
@@ -55,7 +60,7 @@ final class PageFilterServiceTest extends TestCase {
 			[32, ['createdAt', '21', 'status']],
 			[33, ['createdAt', '41', 'owner']],
 		]);
-		$this->service = new PageFilterService($this->pageMapper, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->userConfig, $this->widgetMapper, $guard);
+		$this->service = new PageFilterService($this->pageMapper, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->userConfig, $this->widgetMapper, $guard, $this->permissions(), $this->userHelper());
 	}
 
 	public function testKeepsTheFilterAsJsonTextPerUserAndPage(): void {
@@ -80,6 +85,21 @@ final class PageFilterServiceTest extends TestCase {
 		$this->assertSame([], $this->service->get(7, 2, 'alice'));
 	}
 
+	public function testAKeptFilterOnAFieldAFollowingSourceNoLongerHasIsDropped(): void {
+		$this->userConfig->method('getValueString')->willReturn('[{"field":"status","operator":"is-equal","value":"open"},{"field":"amount","operator":"is-equal","value":"3"}]');
+
+		$this->assertSame([['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']], $this->service->get(7, 2, 'alice'));
+	}
+
+	public function testAKeptFilterOnAPageWithoutFollowersReadsAsNoFilter(): void {
+		$widgetMapper = $this->createMock(WidgetMapper::class);
+		$widgetMapper->method('findByPageIds')->willReturn([self::widget(['pageFilter' => 'ignore'], 33)]);
+		$service = new PageFilterService($this->pageMapper, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->userConfig, $widgetMapper, $this->createMock(WidgetColumnGuard::class), $this->permissions(), $this->userHelper());
+		$this->userConfig->method('getValueString')->willReturn('[{"field":"status","operator":"is-equal","value":"open"}]');
+
+		$this->assertSame([], $service->get(7, 2, 'alice'));
+	}
+
 	public function testRefusesAPageOfAnotherApplicationOrAMissingPage(): void {
 		foreach ([[8, 2], [7, 404]] as [$contextId, $pageId]) {
 			try {
@@ -89,6 +109,27 @@ final class PageFilterServiceTest extends TestCase {
 				$this->addToAssertionCount(1);
 			}
 		}
+	}
+
+	public function testAPageLimitedToGroupsTheUserIsInNoneOfIsNotFound(): void {
+		$this->userConfig->expects($this->never())->method('getValueString');
+		$this->userConfig->expects($this->never())->method('setValueString');
+
+		foreach ([fn () => $this->service->get(7, 42, 'bob'), fn () => $this->service->set(7, 42, 'bob', [['field' => 'status', 'value' => 'open']])] as $call) {
+			try {
+				$call();
+				$this->fail('A page hidden from the user answered.');
+			} catch (NotFoundError) {
+				$this->addToAssertionCount(1);
+			}
+		}
+	}
+
+	public function testAPageLimitedToAGroupOfTheUserOrSeenByAManagerAnswers(): void {
+		$this->userConfig->method('getValueString')->willReturn('[]');
+
+		$this->assertSame([], $this->service->get(7, 42, 'carol'));
+		$this->assertSame([], $this->service->get(7, 42, 'manager'));
 	}
 
 	public function testRefusesAnInvalidFilter(): void {
@@ -132,9 +173,21 @@ final class PageFilterServiceTest extends TestCase {
 	public function testAFilterOnAPageWithoutFollowersIsRefused(): void {
 		$widgetMapper = $this->createMock(WidgetMapper::class);
 		$widgetMapper->method('findByPageIds')->willReturn([self::widget(['pageFilter' => 'ignore'], 33)]);
-		$service = new PageFilterService($this->pageMapper, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->userConfig, $widgetMapper, $this->createMock(WidgetColumnGuard::class));
+		$service = new PageFilterService($this->pageMapper, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->userConfig, $widgetMapper, $this->createMock(WidgetColumnGuard::class), $this->permissions(), $this->userHelper());
 
 		$this->expectException(BadRequestError::class);
 		$service->set(7, 2, 'alice', [['field' => 'status', 'value' => 'open']]);
+	}
+
+	private function permissions(): PermissionsService {
+		$permissions = $this->createMock(PermissionsService::class);
+		$permissions->method('canManageContextById')->willReturnCallback(static fn (int $contextId, string $userId): bool => $userId === 'manager');
+		return $permissions;
+	}
+
+	private function userHelper(): UserHelper {
+		$userHelper = $this->createMock(UserHelper::class);
+		$userHelper->method('getGroupIdsForUser')->willReturnCallback(static fn (string $userId): array => $userId === 'carol' ? ['hr'] : []);
+		return $userHelper;
 	}
 }

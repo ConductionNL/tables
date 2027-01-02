@@ -468,6 +468,14 @@ class RowQueryResolverTest extends TestCase {
 		$this->resolve(['sort' => 'settings'], columns: [$this->column(9, 'settings', Column::TYPE_JSON)]);
 	}
 
+	public function testAJsonColumnCannotBeGroupedBy(): void {
+		$this->assertSame(1, $this->resolver->resolveField('name', $this->columns));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('settings holds JSON values, which cannot be grouped by.');
+		$this->resolver->resolveField('settings', [$this->column(9, 'settings', Column::TYPE_JSON)]);
+	}
+
 	public function testAJsonColumnCannotBeFiltered(): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('settings does not support the is-equal operator.');
