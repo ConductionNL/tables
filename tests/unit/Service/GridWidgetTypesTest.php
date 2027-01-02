@@ -49,6 +49,7 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['part' => 'fields'], $this->types->sanitizeSettings('row', null));
 		$this->assertSame(['part' => 'metadata'], $this->types->sanitizeSettings('row', ['part' => 'metadata']));
 		$this->assertSame(['part' => 'tags'], $this->types->sanitizeSettings('row', ['part' => 'tags']));
+		$this->assertSame(['part' => 'notes'], $this->types->sanitizeSettings('row', ['part' => 'notes']));
 		$this->expectException(BadRequestError::class);
 		$this->types->sanitizeSettings('row', ['part' => 'history']);
 	}

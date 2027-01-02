@@ -124,6 +124,7 @@ class GridWidgetTypes {
 						['value' => 'fields', 'label' => $this->l10n->t('Fields')],
 						['value' => 'metadata', 'label' => $this->l10n->t('Metadata')],
 						['value' => 'tags', 'label' => $this->l10n->t('Tags')],
+						['value' => 'notes', 'label' => $this->l10n->t('Notes')],
 					]],
 				],
 			],
