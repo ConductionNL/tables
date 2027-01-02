@@ -837,6 +837,41 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame(['inserted' => 2, 'kept' => 1, 'unresolved' => [['table' => 'projects', 'row' => $second, 'column' => 'client', 'target' => $gone]]], $result['rows']);
 	}
 
+	public function testAMultiRelationCellMapsEachTargetAndReportsEachOneItCannotFind(): void {
+		$incoming = $this->example;
+		$known = '01890a5d-ac96-774b-bcce-b302099a8001';
+		$first = '01890a5d-ac96-774b-bcce-b302099a8002';
+		$gone = '01890a5d-ac96-774b-bcce-b302099a8009';
+		$incoming['tables'][0]['columns'][] = ['technicalName' => 'follows', 'title' => 'Follows', 'type' => 'relation', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => [], 'relation' => ['type' => 'table', 'target' => ['table' => 'projects'], 'labelColumn' => 'name']];
+		$incoming['rows'] = ['projects' => [
+			['uuid' => $first, 'cells' => ['name' => 'Apollo', 'follows' => [$known, $gone, $first]]],
+		]];
+		$this->columnService->method('create')->willReturn(new \OCA\Tables\Db\Column());
+		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(function (string $uuid) use ($known) {
+			if ($uuid !== $known) {
+				throw new \OCP\AppFramework\Db\DoesNotExistException('none');
+			}
+			$sleeve = new \OCA\Tables\Db\RowSleeve();
+			$sleeve->setId(50);
+			$sleeve->setTableId(900);
+			return $sleeve;
+		});
+		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
+			$sleeve->setId(61);
+			return $sleeve;
+		});
+		$updates = [];
+		$this->rowService->method('updateSet')->willReturnCallback(function (int $id, ?int $viewId, \OCA\Tables\Model\RowObjectInput $input) use (&$updates) {
+			$updates[$id] = $input->values;
+			return new \OCA\Tables\Db\Row2();
+		});
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame([61 => ['name' => 'Apollo', 'follows' => [50, 61]]], $updates);
+		$this->assertSame([['table' => 'projects', 'row' => $first, 'column' => 'follows', 'target' => $gone]], $result['rows']['unresolved']);
+	}
+
 	public function testARowWhoseUuidIsInAnotherTableIsInsertedAsACopy(): void {
 		$incoming = $this->example;
 		$uuid = '01890a5d-ac96-774b-bcce-b302099a8001';

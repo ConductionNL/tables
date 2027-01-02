@@ -559,12 +559,21 @@ class ManifestImportService {
 					$values[$name] = $value;
 					continue;
 				}
-				$targetId = $idOf[(string)$value] ?? $this->rowIdByUuid((string)$value);
-				if ($targetId === null) {
-					$unresolved[] = ['table' => $slug, 'row' => $row['uuid'], 'column' => (string)$column, 'target' => (string)$value];
-					continue;
+				// a relation with more than one target holds the list of their uuids
+				$targetIds = [];
+				foreach (is_array($value) ? array_values($value) : [$value] as $target) {
+					$targetId = is_string($target) ? ($idOf[$target] ?? $this->rowIdByUuid($target)) : null;
+					if ($targetId === null) {
+						$unresolved[] = ['table' => $slug, 'row' => $row['uuid'], 'column' => (string)$column, 'target' => is_scalar($target) ? (string)$target : ''];
+						continue;
+					}
+					$targetIds[] = $targetId;
 				}
-				$values[$name] = $targetId;
+				if (is_array($value)) {
+					$values[$name] = $targetIds;
+				} elseif ($targetIds !== []) {
+					$values[$name] = $targetIds[0];
+				}
 			}
 			if ($values !== []) {
 				$this->rowAuditScope->asCreation(fn () => $this->rowService->updateSet($id, null, new RowObjectInput($values), $userId, $tableIds[$slug]));
