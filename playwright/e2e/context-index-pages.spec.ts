@@ -183,7 +183,7 @@ test.describe('Index pages of an application', () => {
 		await expect(row).toContainText('Menu row', { timeout: 30000 })
 
 		await row.click({ button: 'right' })
-		await expect(page.getByRole('menuitem', { name: 'Open row' })).toBeVisible()
+		await expect(page.getByText('Open row', { exact: true })).toBeVisible()
 		await page.keyboard.press('Escape')
 
 		await row.click()

@@ -24,6 +24,7 @@
 					@row-context-menu="openMenu">
 					<template #row-actions="{ row }">
 						<NcActions v-if="actionsOf(row).length > 0"
+							force-menu
 							:open="menuRowId === row.id"
 							:aria-label="t('tables', 'Actions of this row')"
 							@update:open="setMenuOpen(row.id, $event)">
