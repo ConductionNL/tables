@@ -1727,6 +1727,7 @@ final class ContextServiceTest extends TestCase {
 		$synced = [];
 		$widgetsOf = static fn (array $widgets): array => array_map(static fn (WidgetInput $widget): array => [$widget->type, $widget->title, $widget->nodeRelId], $widgets);
 		$styles = [];
+		$this->widgetService->method('keepUnchangedWidgets')->willReturnArgument(1);
 		$this->widgetService->method('syncPage')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, &$styles, $widgetsOf): array {
 			$synced[$pageId] = $widgetsOf($widgets);
 			$styles[$pageId] = array_map(static fn (WidgetInput $widget): ?array => $widget->style?->jsonSerialize(), $widgets);

@@ -507,6 +507,22 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame(['page' => $manifest['pages'][1]['slug']], $limited[0]['target']);
 	}
 
+	public function testTheGroupsAndTheStyleOfAWidgetAreExportedAndValidate(): void {
+		$this->pagesWithWidgets[5]['widgets'][0]['groups'] = ['staff'];
+		$this->pagesWithWidgets[5]['widgets'][0]['style'] = ['background' => 'warning', 'border' => null];
+		$this->pagesWithWidgets[5]['widgets'][1]['groups'] = [];
+		$this->pagesWithWidgets[5]['widgets'][1]['style'] = null;
+
+		$manifest = $this->service->export(1, self::OWNER);
+
+		[$tabs, $open] = $manifest['pages'][0]['widgets'];
+		$this->assertSame(['staff'], $tabs['groups']);
+		$this->assertSame(['background' => 'warning', 'border' => null], $tabs['style']);
+		$this->assertSame([], $open['groups']);
+		$this->assertArrayNotHasKey('style', $open);
+		$this->assertSame([], (new ManifestValidator())->validate(json_decode(json_encode($manifest, JSON_THROW_ON_ERROR), true), $this->service->schema()));
+	}
+
 	private static function view(int $id, int $tableId, string $title, string $technicalName, string $uuid, array $columns = [], array $sort = [], array $filter = []): View {
 		$view = new View();
 		$view->setId($id);

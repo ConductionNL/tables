@@ -14,6 +14,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\ColumnsHelper;
+use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\FilterSet;
@@ -1477,7 +1478,9 @@ class GridWidgetTypes {
 	 * sets. `source` is `{nodeRelId}` as given. With the nodes of the application, a source
 	 * outside them is refused before anything is read from it, and a filter that names its
 	 * columns is read against the columns of the source; without them, whether the source
-	 * belongs to the application is for the caller to check.
+	 * belongs to the application is for the caller to check. `groups`, when given, are read as
+	 * an import keeps them: an empty list limits the widget to no group; whether the groups
+	 * exist is for the caller to check.
 	 *
 	 * @param array<array-key, mixed>|null $applicationNodes the nodes of the application, by node relation id
 	 * @throws BadRequestError
@@ -1544,6 +1547,12 @@ class GridWidgetTypes {
 		} catch (\InvalidArgumentException $e) {
 			throw new BadRequestError('Widget ' . $index . ': ' . $e->getMessage());
 		}
+		$hasGroups = array_key_exists('groups', $widget);
+		try {
+			$groups = $hasGroups ? GroupVisibility::imported($widget['groups']) : null;
+		} catch (BadRequestError $e) {
+			throw new BadRequestError('Widget ' . $index . ': ' . $e->getMessage(), $e->getCode(), $e);
+		}
 
 		return new WidgetInput(
 			$id,
@@ -1561,6 +1570,9 @@ class GridWidgetTypes {
 			$parentTab,
 			$parentId,
 			$style->isEmpty() ? null : $style,
+			$groups,
+			$hasGroups,
+			array_key_exists('style', $widget),
 		);
 	}
 

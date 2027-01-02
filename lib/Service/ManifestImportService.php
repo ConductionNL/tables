@@ -707,16 +707,22 @@ class ManifestImportService {
 	}
 
 	/**
-	 * The groups that pages and menu items of the manifest are limited to and that this
-	 * instance lacks. Those pages and items are imported hidden from everyone who does not
-	 * manage the application, so the import names the groups to create.
+	 * The groups that pages, widgets and menu items of the manifest are limited to and that
+	 * this instance lacks. Those are imported hidden from everyone who does not manage the
+	 * application, so the import names the groups to create.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @return list<string>
 	 */
 	private function missingGroups(array $manifest): array {
 		$groups = [];
-		foreach ([...$manifest['pages'] ?? [], ...$manifest['menu'] ?? []] as $entry) {
+		$widgets = [];
+		foreach ($manifest['pages'] ?? [] as $page) {
+			if (is_array($page) && is_array($page['widgets'] ?? null)) {
+				array_push($widgets, ...$page['widgets']);
+			}
+		}
+		foreach ([...$manifest['pages'] ?? [], ...$widgets, ...$manifest['menu'] ?? []] as $entry) {
 			if (is_array($entry) && is_array($entry['groups'] ?? null)) {
 				array_push($groups, ...array_filter($entry['groups'], 'is_string'));
 			}
@@ -773,7 +779,7 @@ class ManifestImportService {
 			$widgets = $form === null && $page['type'] !== Page::TYPE_SETTINGS
 				? $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf, $importLink, GridWidgetTypes::mapColumns((array)$widget['settings'], $types[$widget['type']]['settings'] ?? [], self::columnImporter($columnIds, $widget['source']['table'] ?? null))), $page['widgets']))
 				: null;
-			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version'], $nodeRelId, $form);
+			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version'], $nodeRelId, $form, null, true);
 			if ($page['type'] === Page::TYPE_DETAIL && array_key_exists('sidebar', $page)) {
 				$this->sidebarService->save($contextId, $current['id'], self::sidebarTabs($page['sidebar'], $columnIds[(string)$bound] ?? []), $userId);
 			}
@@ -922,6 +928,11 @@ class ManifestImportService {
 		if (isset($widget['parent'])) {
 			$data['parentIndex'] = $widget['parent']['widget'];
 			$data['parentTab'] = $widget['parent']['tab'];
+		}
+		foreach (['groups', 'style'] as $key) {
+			if (array_key_exists($key, $widget)) {
+				$data[$key] = $widget[$key];
+			}
 		}
 		return $data;
 	}

@@ -2912,6 +2912,13 @@
                                 "nullable": true
                             }
                         }
+                    },
+                    "groups": {
+                        "type": "array",
+                        "nullable": true,
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -26777,7 +26784,7 @@
                                         "type": "array",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "All widgets of the page",
+                                        "description": "All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups",
                                         "items": {
                                             "$ref": "#/components/schemas/WidgetInput"
                                         }
@@ -26884,7 +26891,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
+                        "description": "Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -27892,7 +27899,7 @@
                                         "type": "array",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "All widgets of the page",
+                                        "description": "All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups",
                                         "items": {
                                             "$ref": "#/components/schemas/WidgetInput"
                                         }
@@ -27999,7 +28006,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
+                        "description": "Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {

@@ -3581,6 +3581,7 @@ export type components = {
                 readonly background?: string | null;
                 readonly border?: string | null;
             } | null;
+            readonly groups?: readonly string[] | null;
         };
         readonly WidgetLink: {
             /** @enum {string} */
@@ -15083,7 +15084,7 @@ export interface operations {
                      */
                     readonly description?: string | null;
                     /**
-                     * @description All widgets of the page
+                     * @description All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups
                      * @default null
                      */
                     readonly widgets?: readonly components["schemas"]["WidgetInput"][] | null;
@@ -15129,7 +15130,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
+            /** @description Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -15573,7 +15574,7 @@ export interface operations {
                      */
                     readonly description?: string | null;
                     /**
-                     * @description All widgets of the page
+                     * @description All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups
                      * @default null
                      */
                     readonly widgets?: readonly components["schemas"]["WidgetInput"][] | null;
@@ -15619,7 +15620,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
+            /** @description Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
