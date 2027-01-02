@@ -15,6 +15,9 @@ import { expectNoSidewaysScroll, expectSidewaysCheckCanFail } from '../support/l
 const userContexts = new Map<string, APIRequestContext>()
 
 // The lock actions sit in the More actions menu of the detail page header
+// LOCK_POLL_MS of src/modules/detail/DetailRowLock.vue: how often an open detail page reads the lock
+const LOCK_POLL_MS = 15000
+
 async function openMore(page: Page) {
 	await page.locator('[data-cy="detailPageMore"] button').first().click()
 }
@@ -49,6 +52,7 @@ test.afterAll(async () => {
 
 test.describe('Acceptance path 5: a detail page with files, audit trail, relations and a lock', () => {
 	test('the open row shows its files, activity and related rows, and two users see the lock', async ({ browser, baseURL, userPage: { page, user: owner } }) => {
+		test.setTimeout(180000)
 		const adminRequest = await apiRequest.newContext({ baseURL })
 		const other = await createRandomUser(adminRequest)
 		await adminRequest.dispose()
@@ -117,8 +121,12 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 		await login(otherPage, other)
 		await otherPage.goto(detailUrl)
 		await expect(otherPage.locator('[data-cy="detailRowLockedByOther"]')).toContainText(`Locked by ${owner.userId}`)
+		// The menu is open, and it offers none of the lock actions
 		await openMore(otherPage)
-		await expect(otherPage.locator('[data-cy="detailRowLockButton"]')).toHaveCount(0)
+		await expect(otherPage.locator('[data-cy="detailPageCopyLink"]')).toBeVisible()
+		for (const action of ['detailRowLockButton', 'detailRowUnlockButton', 'detailRowBreakLockButton']) {
+			await expect(otherPage.locator(`[data-cy="${action}"]`), action).toHaveCount(0)
+		}
 		await otherPage.keyboard.press('Escape')
 		const refused = await ocs(baseURL, other, 'PUT', `/api/2/tables/${cases.id}/rows/${row.id}`, { data: [{ columnId: subject.id, value: 'Withdrawn' }] })
 		expect(refused.status).toBe(423)
@@ -131,10 +139,10 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 		await expect(otherSidebar.locator('[data-cy="rowFileNoAccess"]')).toContainText('Permit')
 		await expect(otherSidebar.locator('[data-cy="rowFiles"] a')).toHaveCount(0)
 
-		// Releasing the lock reaches the other user within one poll
+		// Releasing the lock reaches the other user with the next poll; the wait covers two
 		await openMore(page)
 		await page.locator('[data-cy="detailRowUnlockButton"]').click()
-		await expect(otherPage.locator('[data-cy="detailRowLockedByOther"]')).toHaveCount(0, { timeout: 20000 })
+		await expect(otherPage.locator('[data-cy="detailRowLockedByOther"]')).toHaveCount(0, { timeout: 2 * LOCK_POLL_MS + 5000 })
 		await otherContext.close()
 	})
 

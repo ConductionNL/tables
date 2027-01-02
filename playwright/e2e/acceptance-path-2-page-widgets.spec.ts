@@ -76,8 +76,12 @@ test.describe('Acceptance path 2: pages designed with widgets', () => {
 		await expect(page.locator('[data-cy="contextPageLink"]', { hasText: 'Dashboard' })).toHaveAttribute('aria-selected', 'true')
 
 		await expect(page.locator('[data-cy="gridPageTitle"]')).toHaveText('Dashboard', { timeout: 30000 })
+		// A click before the page is ready does nothing, so it is tried again while edit mode has not opened
 		await expect(async () => {
-			await page.locator('[data-cy="gridPageEdit"]').click()
+			const edit = page.locator('[data-cy="gridPageEdit"]')
+			if (await edit.isVisible()) {
+				await edit.click({ timeout: 2000 })
+			}
 			await expect(page.locator('[data-cy="gridPageAddWidget"]')).toBeVisible({ timeout: 2000 })
 		}).toPass({ timeout: 30000 })
 		await addWidget(page, 'Header', async dialog => {
