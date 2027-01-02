@@ -10,6 +10,7 @@ namespace OCA\Tables\Service\ColumnTypes;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -58,7 +59,7 @@ class JsonBusinessTest extends TestCase {
 	}
 
 	public function testAnImportedCellThatIsNotJsonIsAParsingError(): void {
-		foreach (['{"a":', 'plain words', ''] as $cell) {
+		foreach (['{"a":', 'plain words'] as $cell) {
 			self::assertFalse($this->business->canBeParsedDisplayValue($cell, $this->column), $cell);
 		}
 	}
@@ -72,10 +73,38 @@ class JsonBusinessTest extends TestCase {
 
 	public function testAValueThatBreaksTheColumnSchemaIsRefused(): void {
 		$this->column->setCustomSettings(json_encode([JsonSchemaCheck::SETTINGS_KEY => ['type' => 'object', 'required' => ['a']]]));
-		$this->business->validateValue(['a' => 1], $this->column, 'alice', 1, null);
+		$this->business->validateSchema(['a' => 1], $this->column);
 
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Column "Config" does not match its JSON Schema: /: ');
-		$this->business->validateValue(['b' => 1], $this->column, 'alice', 1, null);
+		$this->business->validateSchema(['b' => 1], $this->column);
+	}
+
+	public static function emptyCells(): array {
+		return ['null' => [null], 'empty text' => [''], 'blank text' => ['  ']];
+	}
+
+	#[DataProvider('emptyCells')]
+	public function testAnEmptyCellIsValidAndClearsTheValue(mixed $value): void {
+		self::assertTrue($this->business->canBeParsed($value, $this->column));
+		self::assertSame('null', $this->business->parseValue($value, $this->column));
+		$this->business->validateValue($value, $this->column, 'alice', 1, null);
+		$this->business->validateSchema($value, $this->column);
+
+		$this->column->setCustomSettings(json_encode([JsonSchemaCheck::SETTINGS_KEY => ['type' => 'object', 'required' => ['a']]]));
+		$this->business->validateValue($value, $this->column, 'alice', 1, null);
+		$this->business->validateSchema($value, $this->column);
+	}
+
+	public function testAnEmptyImportedCellIsNotAParsingError(): void {
+		self::assertTrue($this->business->canBeParsedDisplayValue('', $this->column));
+		self::assertNull(json_decode($this->business->parseDisplayValue('', $this->column)));
+	}
+
+	public function testAColumnWhoseStoredSchemaIsNotUsableRefusesAValueWithA400(): void {
+		$this->column->setCustomSettings(json_encode([JsonSchemaCheck::SETTINGS_KEY => ['type' => 'object', 'properties' => ['a' => ['type' => 'nonsense']]]]));
+
+		$this->expectException(BadRequestError::class);
+		$this->business->validateSchema(['a' => 1], $this->column);
 	}
 }

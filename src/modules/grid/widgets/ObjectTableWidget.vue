@@ -112,9 +112,14 @@ export default {
 			unavailable: false,
 			request: 0,
 			editing: null,
+			// the target and settings the list was last read for
+			loadedConfig: null,
 		}
 	},
 	computed: {
+		configKey() {
+			return JSON.stringify([this.target, this.settings])
+		},
 		// The table or view of the list as the store knows it, for its permissions
 		element() {
 			if (!this.target) {
@@ -131,7 +136,7 @@ export default {
 			return String(this.settings.quickEditColumns ?? '').trim() === '' ? [] : chosenColumns(this.columns, this.settings.quickEditColumns, 0).map(column => column.id)
 		},
 		sourceKey() {
-			return JSON.stringify([this.target, this.settings, rowChangesOf(this.target)])
+			return JSON.stringify([this.configKey, rowChangesOf(this.target)])
 		},
 		shownColumns() {
 			return chosenColumns(this.columns, this.settings.columns, 3)
@@ -169,7 +174,7 @@ export default {
 	},
 	watch: {
 		// Compared as text, so a new but equal target or settings object asks the server nothing
-		sourceKey: 'reload',
+		sourceKey: 'refresh',
 	},
 	mounted() {
 		this.reload()
@@ -181,7 +186,12 @@ export default {
 			const field = this.sort.replace(/^-/, '')
 			return field !== '' && (field === column.technicalName || field === String(column.id))
 		},
+		// A changed row keeps the reader on their page and sort; a changed source or setting starts over
+		refresh() {
+			return this.configKey === this.loadedConfig ? this.go(this.page) : this.reload()
+		},
 		async reload() {
+			this.loadedConfig = this.configKey
 			this.sort = this.settings.sort ?? ''
 			if (!this.target) {
 				this.unavailable = true
@@ -201,6 +211,10 @@ export default {
 			this.loading = true
 			try {
 				const result = await fetchRowsPage(this.target, { page, limit: Number(this.settings.pageSize) || 10, sortField: this.sort })
+				// the page is past the end after rows were deleted, so the last page is read
+				if (request === this.request && result.rows.length === 0 && page > 1 && result.pages < page) {
+					return this.go(Math.max(1, result.pages))
+				}
 				if (request === this.request) {
 					this.rows = result.rows
 					this.page = result.page

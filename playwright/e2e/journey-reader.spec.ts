@@ -64,7 +64,6 @@ for (const useCase of USE_CASES) {
 			})
 
 			test('opens a row of the list read only', async ({ browser, baseURL }) => {
-				test.fail(!!useCase.known.openFromList, `${useCase.known.openFromList}: a card opens an "Edit row" dialog with inputs for a reader`)
 				const page = await signIn(browser, baseURL, journey.reader, width)
 				await openRowFromList(page, useCase, journey)
 				await expect(page.locator('[data-cy="detailPageRowTitle"]')).toHaveText(journey.mainRowTitle, { timeout: 15000 })

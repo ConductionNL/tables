@@ -3,26 +3,29 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<component :is="target ? (target.href ? 'a' : 'router-link') : 'div'"
-		class="tile-widget"
-		:class="{ 'tile-widget--link': target }"
-		v-bind="linkAttributes">
-		<NcIconSvgWrapper v-if="svg" class="tile-widget__icon" :svg="svg" :size="32" />
-		<span class="tile-widget__heading">{{ settings.heading }}</span>
-		<span v-if="settings.text" class="tile-widget__text">{{ settings.text }}</span>
-		<span v-if="!target && editable" class="tile-widget__empty">
-			{{ t('tables', 'Choose what this tile opens') }}
-		</span>
-	</component>
+	<NcCard class="tile-widget"
+		:label="settings.heading ?? ''"
+		:description="settings.text || undefined"
+		:to="target?.to"
+		:href="target?.href"
+		:target="target?.href ? '_blank' : undefined">
+		<template v-if="svg" #icon>
+			<NcIconSvgWrapper :svg="svg" :size="32" />
+		</template>
+		<p v-if="!target && editable" class="tile-widget__empty">
+			{{ emptyText }}
+		</p>
+	</NcCard>
 </template>
 
 <script>
 import { NcIconSvgWrapper } from '@nextcloud/vue'
+import NcCard from '../../../shared/components/ncVue/NcCard.vue'
 import { mapState } from 'pinia'
 import { translate as t } from '@nextcloud/l10n'
 import { useTablesStore } from '../../../store/store.js'
 import svgHelper from '../../../shared/components/ncIconPicker/mixins/svgHelper.js'
-import { resolveLinkTarget } from '../linkTarget.js'
+import { brokenLinkText, resolveLinkTarget } from '../linkTarget.js'
 
 /**
  * A tile: an icon, a title and a short text that together open a page of the
@@ -31,7 +34,7 @@ import { resolveLinkTarget } from '../linkTarget.js'
  */
 export default {
 	name: 'TileWidget',
-	components: { NcIconSvgWrapper },
+	components: { NcCard, NcIconSvgWrapper },
 	mixins: [svgHelper],
 	props: {
 		settings: {
@@ -58,13 +61,9 @@ export default {
 				contextId: this.activeContextId,
 			})
 		},
-		linkAttributes() {
-			if (!this.target) {
-				return {}
-			}
-			return this.target.href
-				? { href: this.target.href, target: '_blank', rel: 'noopener noreferrer' }
-				: { to: this.target.to }
+		// What a manager sees on a tile that opens nothing
+		emptyText() {
+			return this.settings.link?.broken ? brokenLinkText() : t('tables', 'Choose what this tile opens')
 		},
 	},
 	watch: {
@@ -83,31 +82,12 @@ export default {
 
 <style lang="scss" scoped>
 .tile-widget {
-	display: flex;
-	flex-direction: column;
-	gap: var(--default-grid-baseline);
 	height: 100%;
-	padding: calc(3 * var(--default-grid-baseline));
-	border-radius: var(--border-radius-large);
-	background-color: var(--color-background-dark);
-	color: var(--color-main-text);
+	box-sizing: border-box;
+}
 
-	&--link:hover,
-	&--link:focus-visible {
-		background-color: var(--color-background-hover);
-	}
-
-	&__icon {
-		align-self: flex-start;
-	}
-
-	&__heading {
-		font-weight: bold;
-	}
-
-	&__text,
-	&__empty {
-		color: var(--color-text-maxcontrast);
-	}
+.tile-widget__empty {
+	margin: 0;
+	color: var(--color-text-maxcontrast);
 }
 </style>

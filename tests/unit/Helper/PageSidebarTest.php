@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Helper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\PageSidebar;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class PageSidebarTest extends TestCase {
@@ -50,9 +51,7 @@ class PageSidebarTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider refusedSidebars
-	 */
+	#[DataProvider('refusedSidebars')]
 	public function testARequestThatDoesNotFitIsRefused(mixed $tabs): void {
 		$this->expectException(BadRequestError::class);
 		PageSidebar::normalize($tabs, self::COLUMNS);
@@ -71,6 +70,13 @@ class PageSidebarTest extends TestCase {
 		], 12);
 
 		$this->assertSame([[11], []], array_column($tabs, 'columnIds'));
+		$this->assertSame([true, false], array_column($tabs, 'visible'), 'a tab that lost the last column it was limited to is hidden, not widened to every column');
+	}
+
+	public function testATabThatReadsEveryColumnStaysAsItIsWhenAColumnIsDeleted(): void {
+		$tabs = PageSidebar::withoutColumn([['tab' => 'relations', 'visible' => true, 'columnIds' => []]], 12);
+
+		$this->assertSame([['tab' => 'relations', 'visible' => true, 'columnIds' => []]], $tabs);
 	}
 
 	public function testThePageStoresTheSidebarAsJsonTextAndReadsItBack(): void {
@@ -87,11 +93,13 @@ class PageSidebarTest extends TestCase {
 
 	public function testAnImportedSidebarReadsTheImportedColumnsAndDropsTheOthers(): void {
 		$this->assertSame(
-			[['tab' => 'relations', 'visible' => false, 'columnIds' => [112]], ['tab' => 'files', 'visible' => true, 'columnIds' => []]],
+			[['tab' => 'relations', 'visible' => false, 'columnIds' => [112]], ['tab' => 'files', 'visible' => false, 'columnIds' => []], ['tab' => 'activity', 'visible' => true, 'columnIds' => []]],
 			PageSidebar::forImport([
 				['tab' => 'relations', 'visible' => false, 'columnIds' => [12, 77]],
 				['tab' => 'files', 'visible' => true, 'columnIds' => [78]],
+				['tab' => 'activity', 'visible' => true],
 			], [12 => 112]),
+			'a tab none of whose columns came along is hidden, not widened to every column',
 		);
 		$this->assertNull(PageSidebar::forImport([['tab' => 'mails']], [12 => 112]), 'a sidebar that does not fit is left out, not the page');
 		$this->assertNull(PageSidebar::forImport(null, []));

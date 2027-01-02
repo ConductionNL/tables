@@ -9,7 +9,14 @@
  */
 export const SHARE_RIGHTS = ['read', 'edit', 'full']
 
+/**
+ * The level of a share that gives no data right, as the share API can create. It is
+ * shown for such a share but not offered for others.
+ */
+export const NO_RIGHTS = 'none'
+
 const FLAGS = {
+	[NO_RIGHTS]: { read: false, create: false, update: false, delete: false, manage: false },
 	read: { read: true, create: false, update: false, delete: false, manage: false },
 	edit: { read: true, create: true, update: true, delete: false, manage: false },
 	full: { read: true, create: true, update: true, delete: true, manage: false },
@@ -29,11 +36,28 @@ export function permissionsForRights(rights) {
 }
 
 /**
+ * The rights of a level as the share routes take them, for creating a share
+ * and for setting all its rights in one request. Manage is never sent.
+ *
+ * @param {string} rights one of SHARE_RIGHTS; anything else gets every data right
+ * @return {{permissionRead: boolean, permissionCreate: boolean, permissionUpdate: boolean, permissionDelete: boolean}}
+ */
+export function shareRequestFlags(rights) {
+	const flags = permissionsForRights(rights)
+	return {
+		permissionRead: flags.read,
+		permissionCreate: flags.create,
+		permissionUpdate: flags.update,
+		permissionDelete: flags.delete,
+	}
+}
+
+/**
  * The lowest level that holds every right a share has. A share with no
- * rights counts as read only, the least a recipient can have.
+ * data right has NO_RIGHTS.
  *
  * @param {object|undefined} permissions share flags, as the application lists them
- * @return {string} one of SHARE_RIGHTS
+ * @return {string} one of SHARE_RIGHTS, or NO_RIGHTS
  */
 export function rightsForPermissions(permissions) {
 	if (!permissions) {
@@ -45,7 +69,7 @@ export function rightsForPermissions(permissions) {
 	if (permissions.create || permissions.update) {
 		return 'edit'
 	}
-	return 'read'
+	return permissions.read ? 'read' : NO_RIGHTS
 }
 
 /**

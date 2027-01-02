@@ -61,6 +61,11 @@ test.describe('Object table widget', () => {
 		await page.keyboard.press('Enter')
 		await expect(page).toHaveURL(new RegExp(`/application/${contextId}/page/${pageId}/row/\\d+$`))
 		await expect(page.locator('[data-cy="editRowModal"]').getByRole('textbox').first()).toHaveValue('Case 01')
+
+		// closing the dialog takes the row off the address again
+		await page.keyboard.press('Escape')
+		await expect(page.locator('[data-cy="editRowModal"]')).toBeHidden()
+		await expect(page).toHaveURL(new RegExp(`/application/${contextId}/page/${pageId}$`))
 	})
 
 	test('A card grid shows a title, a subtitle and an image per row and opens a row', async ({ userPage: { page, user } }) => {
@@ -115,7 +120,7 @@ test.describe('Object table widget', () => {
 			data: { name: 'detail lists', iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
 		})).json()).ocs.data.id
 		const nodeRelId = Number(Object.keys((await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}?format=json` })).json()).ocs.data.nodes)[0])
-		const detailPageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/detail-pages?format=json`, data: { title: 'Case', nodeRelId } })).json()).ocs.data.id
+		const detailPageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/applications/${contextId}/detail-pages?format=json`, data: { title: 'Case', nodeRelId } })).json()).ocs.data.id
 		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages?format=json`, data: { title: 'Lists' } })).json()).ocs.data.id
 		const saved = await ocsRequest(page.request, user, {
 			method: 'PATCH',

@@ -33,7 +33,7 @@ test.describe('Paging threshold in the admin settings', () => {
 		}
 
 		expect((await saved).ok()).toBe(true)
-		await expect(page.getByText('Saved')).toBeVisible()
+		await expect(page.locator('.toast-success').filter({ hasText: 'Saved' })).toBeVisible()
 
 		const stored = await request.get('/ocs/v2.php/apps/provisioning_api/api/v1/config/apps/tables/rowsPagingThreshold?format=json', { headers: ADMIN })
 		expect((await stored.json()).ocs.data.data).toBe('120')

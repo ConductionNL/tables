@@ -15,7 +15,7 @@
 				</p>
 			</div>
 			<NcActions v-if="canEdit" :aria-label="t('tables', 'Page actions')" data-cy="listPageActions">
-				<NcActionButton :close-after-click="true" :disabled="target === null" data-cy="listPageConfigure" @click="showSettings = true">
+				<NcActionButton :close-after-click="true" :disabled="target === null || columns.length === 0" data-cy="listPageConfigure" @click="showSettings = true">
 					<template #icon>
 						<FormatListChecks :size="20" />
 					</template>

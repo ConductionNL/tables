@@ -24,7 +24,7 @@ describe('ContextPageForm', () => {
 		cy.get('[data-cy="contextPageDescription"]').type('All open work')
 		cy.get('[data-cy="contextPageSubmit"]').click()
 		cy.get('@wrapper').then(wrapper => {
-			expect(wrapper.emitted('submit')[0][0]).to.deep.equal({ title: 'Overview', icon: '', description: 'All open work' })
+			expect(wrapper.emitted('submit')[0][0]).to.deep.equal({ title: 'Overview', icon: '', description: 'All open work', pageType: 'grid' })
 		})
 	})
 

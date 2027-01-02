@@ -41,7 +41,7 @@ test.describe('Detail page files and activity', () => {
 		await ocsRequest(page.request, user, { method: 'PUT', url: `${API}/tables/${table.id}/rows/${row.id}?format=json`, data: { data: [{ columnId: status.id, value: 2 }, { columnId: attachment.id, value: file }] } })
 		const context = await json(await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts?format=json`, data: { name: 'files app', iconName: 'star', description: '', nodes: [{ id: table.id, type: 0, permissions: 15 }] } }))
 		const nodes = (await json(await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${context.id}?format=json` }))).nodes as Record<string, unknown>
-		const detail = await json(await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${context.id}/detail-pages?format=json`, data: { title: 'Case', nodeRelId: Number(Object.keys(nodes)[0]) } }))
+		const detail = await json(await ocsRequest(page.request, user, { method: 'POST', url: `${API}/applications/${context.id}/detail-pages?format=json`, data: { title: 'Case', nodeRelId: Number(Object.keys(nodes)[0]) } }))
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${detail.id}/row/${row.id}`)
 		await expect(page.locator('[data-cy="detailPageRowTitle"]')).toHaveText('Roof', { timeout: 30000 })

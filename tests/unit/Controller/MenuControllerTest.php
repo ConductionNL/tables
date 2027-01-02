@@ -57,6 +57,7 @@ class MenuControllerTest extends TestCase {
 			'order' => ['saveOrder', [7, [new MenuOrderEntry(3, null)], 'v1', 'alice'], static fn (MenuController $controller) => $controller->order(7, $order), $menu],
 			'update' => ['update', [7, 3, '', null, null, MenuTarget::fromArray($target), 'alice'], static fn (MenuController $controller) => $controller->update(7, 3, '', null, null, $target)],
 			'destroy' => ['delete', [7, 3, 'alice'], static fn (MenuController $controller) => $controller->destroy(7, 3)],
+			'groups' => ['setGroups', [7, 3, ['intake'], 'alice'], static fn (MenuController $controller) => $controller->groups(7, 3, ['intake'])],
 		];
 	}
 
@@ -185,7 +186,7 @@ class MenuControllerTest extends TestCase {
 
 		$this->assertCount(1, $attributes);
 		$attribute = $attributes[0]->newInstance();
-		$this->assertSame([$permission, 'context', 'contextId'], [$attribute->getPermission(), $attribute->getTypeParam(), $attribute->getIdParam()]);
+		$this->assertSame([$permission, 'context', 'contextId'], [$attribute->getPermission(), $attribute->getType(), $attribute->getIdParam()]);
 	}
 
 	#[DataProvider('permissions')]

@@ -64,7 +64,8 @@ import { useTablesStore } from '../../../store/store.js'
 import { useDataStore } from '../../../store/data.js'
 import { ColumnTypes } from '../../../shared/components/ncTable/mixins/columnHandler.js'
 import permissionsMixin from '../../../shared/components/ncTable/mixins/permissionsMixin.js'
-import { groupRowsByStage, moveToStageData, rowSteps, stageOptions } from '../stages.js'
+import { defaultStage, groupRowsByStage, moveToStageData, rowSteps, stageOptions } from '../stages.js'
+import { rowTitle as titleOfRow } from '../gridLayout.js'
 
 /**
  * Shows the rows of a table or view grouped by the options of one selection
@@ -109,6 +110,8 @@ export default {
 			loading: false,
 			loadFailed: false,
 			moving: false,
+			// The row of the page, read on its own, when the widget shows one row
+			pageRow: null,
 		}
 	},
 	computed: {
@@ -133,18 +136,24 @@ export default {
 			const column = this.columns.find(column => column.id === this.settings.column)
 			return column?.type === ColumnTypes.Selection ? column : null
 		},
-		titleColumn() {
-			return this.columns.find(column => column.id !== this.stageColumn?.id) ?? null
+		// A row that stores no stage holds the default option of the column
+		fallbackStage() {
+			return defaultStage(this.stageColumn)
 		},
 		stages() {
 			const stages = stageOptions(this.stageColumn.selectionOptions, this.settings.order)
-			return groupRowsByStage(stages, this.rows, this.stageColumn.id, t('tables', 'No stage'))
+			return groupRowsByStage(stages, this.rows, this.stageColumn.id, t('tables', 'No stage'), this.fallbackStage)
 		},
+		// On the page of one row, that row; it stays after a move takes it out of a view
 		currentRow() {
-			return this.rowId === null ? null : (this.rows.find(row => row.id === this.rowId) ?? null)
+			return this.rowId === null ? null : this.pageRow
 		},
 		steps() {
-			return rowSteps(stageOptions(this.stageColumn.selectionOptions, this.settings.order), this.currentRow, this.stageColumn.id)
+			return rowSteps(stageOptions(this.stageColumn.selectionOptions, this.settings.order), this.currentRow, this.stageColumn.id, this.fallbackStage)
+		},
+		// The table the rows of the source are stored in
+		sourceTableId() {
+			return this.isView ? (this.getView(this.targetId)?.tableId ?? null) : this.targetId
 		},
 		element() {
 			return this.isView ? this.getView(this.targetId) : this.getTable(this.targetId)
@@ -158,6 +167,9 @@ export default {
 		targetKey() {
 			this.load()
 		},
+		rowId() {
+			this.load()
+		},
 	},
 	created() {
 		this.loadRequest = 0
@@ -169,26 +181,28 @@ export default {
 		t,
 		n,
 		...mapActions(useTablesStore, ['loadContextTable', 'loadContextView']),
-		...mapActions(useDataStore, ['loadColumnsFromBE', 'loadRowsFromBE', 'updateRow']),
+		...mapActions(useDataStore, ['loadColumnsFromBE', 'loadRowFromBE', 'loadRowsFromBE', 'updateRow']),
 		/**
 		 * Moves the row of this page to another stage.
 		 *
 		 * @param {number} stageId the option id of the stage
 		 */
 		async moveTo(stageId) {
-			const data = moveToStageData(this.currentRow, this.stageColumn.id, stageId)
+			const data = moveToStageData(this.currentRow, this.stageColumn.id, stageId, this.fallbackStage)
 			if (!data || !this.canMove || this.moving) {
 				return
 			}
 			this.moving = true
 			try {
-				await this.updateRow({ id: this.currentRow.id, isView: this.isView, elementId: this.targetId, data })
+				if (await this.updateRow({ id: this.currentRow.id, isView: this.isView, elementId: this.targetId, data })) {
+					this.pageRow = await this.loadRowFromBE({ tableId: this.sourceTableId, rowId: this.currentRow.id }) ?? this.pageRow
+				}
 			} finally {
 				this.moving = false
 			}
 		},
 		/**
-		 * Loads the columns and rows of the source.
+		 * Loads the columns of the source, and its rows or, on the page of one row, that row.
 		 */
 		async load() {
 			const request = ++this.loadRequest
@@ -198,22 +212,29 @@ export default {
 			}
 			this.loading = true
 			try {
+				let view = null
 				if (this.isView) {
 					await this.loadContextView({ id: this.targetId })
-					const view = this.views.find(view => view.id === this.targetId)
+					view = this.views.find(candidate => candidate.id === this.targetId)
 					if (!view) {
 						throw new Error('view not loaded')
 					}
-					await Promise.all([
-						this.loadColumnsFromBE({ view }),
-						this.loadRowsFromBE({ viewId: view.id, tableId: view.tableId }),
-					])
 				} else {
 					await this.loadContextTable({ id: this.targetId })
-					await Promise.all([
-						this.loadColumnsFromBE({ view: null, tableId: this.targetId }),
-						this.loadRowsFromBE({ viewId: null, tableId: this.targetId }),
-					])
+				}
+				const rowId = this.rowId
+				const [columnsLoaded, rows] = await Promise.all([
+					this.loadColumnsFromBE({ view, tableId: view ? null : this.targetId }),
+					rowId === null
+						? this.loadRowsFromBE({ viewId: view?.id ?? null, tableId: view ? view.tableId : this.targetId })
+						: this.loadRowFromBE({ tableId: view ? view.tableId : this.targetId, rowId }),
+				])
+				// The store reports a failed read and answers false
+				if (columnsLoaded === false || rows === false) {
+					throw new Error('not loaded')
+				}
+				if (request === this.loadRequest) {
+					this.pageRow = rowId === null ? null : rows
 				}
 			} catch {
 				if (request === this.loadRequest) {
@@ -227,12 +248,10 @@ export default {
 		},
 		/**
 		 * @param {object} row a row of the source
-		 * @return {string} the value of the first other column, else the row id
+		 * @return {string} the title of the row, as the heading of its detail page gives it
 		 */
 		rowTitle(row) {
-			const cell = this.titleColumn ? row.data?.find(cell => cell.columnId === this.titleColumn.id) : null
-			const text = cell ? this.titleColumn.getValueString(cell) : ''
-			return text || t('tables', 'Row {id}', { id: row.id })
+			return titleOfRow(row, this.columns, this.getTable(this.sourceTableId)?.viewSettings?.cardTitleSource)
 		},
 	},
 }

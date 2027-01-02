@@ -5,6 +5,7 @@
 
 import { request as apiRequest, type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
+import { expectNoSidewaysScroll } from '../support/layout'
 import { createRandomUser, type TestUser } from '../support/api'
 import { login } from '../support/login'
 
@@ -61,9 +62,9 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		const column = (await ocs(baseURL, owner, 'POST', '/api/2/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Status', subtype: 'line' })).body.ocs.data
 		const row = (await ocs(baseURL, owner, 'POST', `/api/2/tables/${table.id}/rows`, { data: { [column.id]: 'new' } })).body.ocs.data
 		await ocs(baseURL, owner, 'PUT', `/api/2/tables/${table.id}/rows/${row.id}`, { data: [{ columnId: column.id, value: 'in progress' }] })
-		const context = (await ocs(baseURL, owner, 'POST', '/api/2/contexts', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })).body.ocs.data
-		const nodes = Object.values((await ocs(baseURL, owner, 'GET', `/api/2/contexts/${context.id}`)).body.ocs.data.nodes) as { id: number }[]
-		const detailPage = (await ocs(baseURL, owner, 'POST', `/api/2/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes[0].id })).body.ocs.data
+		const context = (await ocs(baseURL, owner, 'POST', '/api/2/applications', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })).body.ocs.data
+		const nodes = Object.values((await ocs(baseURL, owner, 'GET', `/api/2/applications/${context.id}`)).body.ocs.data.nodes) as { id: number }[]
+		const detailPage = (await ocs(baseURL, owner, 'POST', `/api/2/applications/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes[0].id })).body.ocs.data
 		const share = await request.post('/index.php/apps/tables/api/1/shares', {
 			headers: { Authorization: 'Basic ' + Buffer.from(`${owner.userId}:${owner.password}`).toString('base64') },
 			data: { nodeId: context.id, nodeType: 'context', receiver: other.userId, receiverType: 'user', permissionRead: true, permissionCreate: true, permissionUpdate: true, permissionDelete: false, permissionManage: false },
@@ -127,17 +128,17 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		const table = (await ocs(baseURL, owner, 'POST', '/api/2/tables', { title: 'Requests' })).body.ocs.data
 		const column = (await ocs(baseURL, owner, 'POST', '/api/2/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })).body.ocs.data
 		const row = (await ocs(baseURL, owner, 'POST', `/api/2/tables/${table.id}/rows`, { data: { [column.id]: 'parking permit' } })).body.ocs.data
-		// What a sharee of an application may do with its table comes from the node's permissions,
-		// so the reader gets an application of their own that holds the table read-only.
+		// An application share carries the rights it is given, so each sharee gets the rights of the node:
+		// the editor may change the row, the reader gets an application of their own that holds the table read-only.
 		const basic = 'Basic ' + Buffer.from(`${owner.userId}:${owner.password}`).toString('base64')
 		const application = async (name: string, permissions: number, receiver: string) => {
-			const context = (await ocs(baseURL, owner, 'POST', '/api/2/contexts', { name, iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions }] })).body.ocs.data
-			const nodes = Object.values((await ocs(baseURL, owner, 'GET', `/api/2/contexts/${context.id}`)).body.ocs.data.nodes) as { id: number }[]
-			const detailPage = (await ocs(baseURL, owner, 'POST', `/api/2/contexts/${context.id}/detail-pages`, { title: 'Request', nodeRelId: nodes[0].id })).body.ocs.data
-			await ocs(baseURL, owner, 'PATCH', `/api/2/contexts/${context.id}/pages/${detailPage.id}`, { version: 0, widgets: [{ type: 'data', title: 'Request', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 5, source: { nodeRelId: nodes[0].id } }] })
+			const context = (await ocs(baseURL, owner, 'POST', '/api/2/applications', { name, iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions }] })).body.ocs.data
+			const nodes = Object.values((await ocs(baseURL, owner, 'GET', `/api/2/applications/${context.id}`)).body.ocs.data.nodes) as { id: number }[]
+			const detailPage = (await ocs(baseURL, owner, 'POST', `/api/2/applications/${context.id}/detail-pages`, { title: 'Request', nodeRelId: nodes[0].id })).body.ocs.data
+			await ocs(baseURL, owner, 'PATCH', `/api/2/applications/${context.id}/pages/${detailPage.id}`, { version: 0, widgets: [{ type: 'data', title: 'Request', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 5, source: { nodeRelId: nodes[0].id } }] })
 			const share = await request.post('/index.php/apps/tables/api/1/shares', {
 				headers: { Authorization: basic },
-				data: { nodeId: context.id, nodeType: 'context', receiver, receiverType: 'user', permissionRead: true, permissionCreate: false, permissionUpdate: false, permissionDelete: false, permissionManage: false },
+				data: { nodeId: context.id, nodeType: 'context', receiver, receiverType: 'user', permissionRead: true, permissionCreate: (permissions & 2) > 0, permissionUpdate: (permissions & 4) > 0, permissionDelete: (permissions & 8) > 0, permissionManage: false },
 			})
 			expect(share.status()).toBe(200)
 			return `/index.php/apps/tables/#/application/${context.id}/page/${detailPage.id}/row/${row.id}`
@@ -235,9 +236,9 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await request.dispose()
 		const title = 'Request for a new playground at the end of the long street'
 		const row = (await ocs(baseURL, owner, 'POST', `/api/2/tables/${cases.id}/rows`, { data: { [subject.id]: title, [relation.id]: client.id } })).body.ocs.data
-		const context = (await ocs(baseURL, owner, 'POST', '/api/2/contexts', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }, { id: clients.id, type: 0, permissions: 15 }] })).body.ocs.data
-		const nodes = Object.values((await ocs(baseURL, owner, 'GET', `/api/2/contexts/${context.id}`)).body.ocs.data.nodes) as { id: number, node_id: number }[]
-		const detailPage = (await ocs(baseURL, owner, 'POST', `/api/2/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })).body.ocs.data
+		const context = (await ocs(baseURL, owner, 'POST', '/api/2/applications', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }, { id: clients.id, type: 0, permissions: 15 }] })).body.ocs.data
+		const nodes = Object.values((await ocs(baseURL, owner, 'GET', `/api/2/applications/${context.id}`)).body.ocs.data.nodes) as { id: number, node_id: number }[]
+		const detailPage = (await ocs(baseURL, owner, 'POST', `/api/2/applications/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })).body.ocs.data
 
 		await page.setViewportSize({ width: 360, height: 740 })
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${detailPage.id}/row/${row.id}`)
@@ -245,7 +246,7 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await expect(rowTitle).toBeVisible()
 		// The title of the row keeps room for more than a few characters
 		expect((await rowTitle.boundingBox())!.width).toBeGreaterThan(120)
-		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+		await expectNoSidewaysScroll(page)
 
 		await page.locator('[data-cy="detailPageActivity"]').click()
 		const entry = page.locator('[data-cy="rowActivity"] .row-activity__entry').first()

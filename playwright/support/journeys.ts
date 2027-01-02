@@ -29,8 +29,6 @@ export interface UseCase {
 	lookupDetailPage: string
 	relatedRowsTitle: string
 	listWidget: 'data' | 'cardgrid'
-	/** Defect stories that still break a step of this use case, by step. */
-	known: Partial<Record<'search' | 'openFromList', string>>
 }
 
 export const USE_CASES: UseCase[] = [
@@ -50,7 +48,6 @@ export const USE_CASES: UseCase[] = [
 		lookupDetailPage: 'Case type',
 		relatedRowsTitle: 'Cases of this type',
 		listWidget: 'data',
-		known: {},
 	},
 	{
 		template: 'asset-management',
@@ -68,7 +65,6 @@ export const USE_CASES: UseCase[] = [
 		lookupDetailPage: 'Location',
 		relatedRowsTitle: 'Assets here',
 		listWidget: 'cardgrid',
-		known: {},
 	},
 ]
 

@@ -66,6 +66,27 @@ final class ColumnDefaultsTest extends TestCase {
 		$this->assertSame($expected, $this->defaults->valueFor(self::column(1, $type, $subtype, $configure), 'alice'));
 	}
 
+	/**
+	 * @return array<string, array{0: ?string, 1: string, 2: mixed}>
+	 */
+	public static function meWithoutAUser(): array {
+		return [
+			'empty user, me and a group' => ['', '[{"id":"@me","type":0},{"id":"staff","type":1}]', [['id' => 'staff', 'type' => 1]]],
+			'no user, me and a group' => [null, '[{"id":"@me","type":0},{"id":"staff","type":1}]', [['id' => 'staff', 'type' => 1]]],
+			'empty user, me only' => ['', '[{"id":"@me","type":0}]', null],
+			'no user, me only' => [null, '[{"id":"@me","type":0}]', null],
+		];
+	}
+
+	/**
+	 * A row created without a user, as through a public form, leaves "@me" out of a user default.
+	 */
+	#[DataProvider('meWithoutAUser')]
+	public function testMeIsLeftOutWithoutAUser(?string $userId, string $default, mixed $expected): void {
+		$column = self::column(1, Column::TYPE_USERGROUP, '', static fn (Column $c) => $c->setUsergroupDefault($default));
+		$this->assertSame($expected, $this->defaults->valueFor($column, $userId));
+	}
+
 	public static function dynamicDefaults(): array {
 		return [
 			'date today' => [Column::SUBTYPE_DATETIME_DATE, 'today', 'Y-m-d'],

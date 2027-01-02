@@ -38,7 +38,7 @@ export default {
 			type: Object,
 			default: null,
 		},
-		/** the cell value as JSON text; the form emits JSON text, or null when empty */
+		/** the cell value as JSON text; the form emits compact JSON text, null when empty, or the typed text when it is not JSON */
 		value: {
 			type: [Boolean, String, Object, Array, Number],
 			default: null,
@@ -69,10 +69,12 @@ export default {
 		},
 
 		text(newText) {
+			// text that is not JSON is emitted as it is, so the dialog can refuse to save it
 			if (!JsonColumn.isValidText(newText)) {
-				return
+				this.emitted = newText
+			} else {
+				this.emitted = newText.trim() === '' ? null : JsonColumn.toCompactText(newText)
 			}
-			this.emitted = newText.trim() === '' ? null : newText
 			this.$emit('update:value', this.emitted)
 		},
 	},

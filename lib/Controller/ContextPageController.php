@@ -76,8 +76,7 @@ class ContextPageController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/pages/{pageId}/filter', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
-	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/pages/{pageId}/filter', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/pages/{pageId}/filter', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function showFilter(int $contextId, int $pageId): DataResponse {
 		try {
 			return new DataResponse($this->pageFilterService->get($contextId, $pageId, $this->userId));
@@ -104,8 +103,7 @@ class ContextPageController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/filter', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/filter', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/filter', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function updateFilter(int $contextId, int $pageId, ?array $filters = null): DataResponse {
 		try {
 			if ($filters === null) {
@@ -188,8 +186,7 @@ class ContextPageController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function groups(int $contextId, int $pageId, ?array $groups = null): DataResponse {
 		try {
 			return new DataResponse($this->pageService->setGroups($contextId, $pageId, $groups, $this->userId));
@@ -224,8 +221,7 @@ class ContextPageController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+', 'widgetId' => '\d+'])]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+', 'widgetId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', requirements: ['contextId' => '\d+', 'pageId' => '\d+', 'widgetId' => '\d+'])]
 	public function widgetGroups(int $contextId, int $pageId, int $widgetId, ?array $groups = null): DataResponse {
 		try {
 			return new DataResponse($this->pageService->setWidgetGroups($contextId, $pageId, $widgetId, $groups, $this->userId));
@@ -295,8 +291,7 @@ class ContextPageController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/detail-pages', requirements: ['contextId' => '\d+'])]
-	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/detail-pages', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/detail-pages', requirements: ['contextId' => '\d+'])]
 	public function createDetailPage(int $contextId, string $title, int $nodeRelId, ?string $slug = null, ?string $icon = null, ?string $description = null): DataResponse {
 		try {
 			return new DataResponse($this->pageService->createDetailPage($contextId, $title, $nodeRelId, $slug, $icon, $description));
@@ -335,8 +330,7 @@ class ContextPageController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/form-pages', requirements: ['contextId' => '\d+'])]
-	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/form-pages', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/form-pages', requirements: ['contextId' => '\d+'])]
 	public function createFormPage(int $contextId, string $title, int $nodeRelId, array $form, ?string $slug = null, ?string $icon = null, ?string $description = null): DataResponse {
 		try {
 			$formConfig = FormConfig::createFromInputArray($form);
@@ -376,8 +370,7 @@ class ContextPageController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/list-pages', requirements: ['contextId' => '\d+'])]
-	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/list-pages', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/list-pages', requirements: ['contextId' => '\d+'])]
 	public function createListPage(int $contextId, string $title, int $nodeRelId, ?string $slug = null, ?string $icon = null, ?string $description = null): DataResponse {
 		try {
 			return new DataResponse($this->pageService->createListPage($contextId, $title, $nodeRelId, $slug, $icon, $description));
@@ -409,7 +402,7 @@ class ContextPageController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/roadmap-pages', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/roadmap-pages', requirements: ['contextId' => '\d+'])]
 	public function createRoadmapPage(int $contextId, string $title, ?string $slug = null, ?string $icon = null, ?string $description = null, ?array $settings = null): DataResponse {
 		try {
 			return new DataResponse($this->pageService->createRoadmapPage($contextId, $title, $slug, $icon, $description, $settings));
@@ -451,7 +444,7 @@ class ContextPageController extends AOCSController {
 	 * @param string|null $slug Slug of the page; it never changes, so only the current slug is accepted
 	 * @param string|null $icon New icon name, empty to remove it
 	 * @param string|null $description New description, empty to remove it
-	 * @param list<TablesWidgetInput>|null $widgets All widgets of the page
+	 * @param list<TablesWidgetInput>|null $widgets All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups
 	 * @param int|null $version The version of the page the widgets or settings were edited from, needed with either
 	 * @param int|null $nodeRelId Node relation ID of the table in this application a detail page shows rows of or a form page creates rows in, or of the table or view a list page lists; only for detail, form and list pages. A list page bound again loses its list settings
 	 * @param TablesFormConfig|null $form Steps and columns of a form page; only for form pages
@@ -459,7 +452,7 @@ class ContextPageController extends AOCSController {
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page updated
-	 * 400: Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed
+	 * 400: Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed
 	 * 403: No permissions
 	 * 404: Not found
 	 * 409: The page was saved by someone else since the given version
@@ -477,7 +470,7 @@ class ContextPageController extends AOCSController {
 		}
 		try {
 			if ($widgets !== null) {
-				$this->widgetFileTypes->assertFileTypes($widgets, $this->userId);
+				$this->widgetFileTypes->assertFileTypes($widgets, $this->userId, $pageId);
 			}
 			return new DataResponse($this->pageService->update($contextId, $pageId, $title, $slug, $icon, $description, $widgets, $version, $nodeRelId, $formConfig, $settings));
 		} catch (BadRequestError $e) {
@@ -509,8 +502,7 @@ class ContextPageController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/sidebar', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/sidebar', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/sidebar', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function updateSidebar(int $contextId, int $pageId, array $tabs = []): DataResponse {
 		try {
 			return new DataResponse($this->pageSidebarService->save($contextId, $pageId, $tabs, $this->userId));
@@ -546,8 +538,7 @@ class ContextPageController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 60, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/pages/{pageId}/list', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/list', requirements: ['contextId' => '\d+', 'pageId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/pages/{pageId}/list', requirements: ['contextId' => '\d+', 'pageId' => '\d+'])]
 	public function updateListSettings(int $contextId, int $pageId, ?array $listSettings = null): DataResponse {
 		try {
 			return new DataResponse($this->pageListService->setListSettings($contextId, $pageId, $listSettings, $this->userId));
@@ -671,8 +662,7 @@ class ContextPageController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/widget-sources', requirements: ['contextId' => '\d+'])]
-	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/widget-sources', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/widget-sources', requirements: ['contextId' => '\d+'])]
 	public function widgetSources(int $contextId): DataResponse {
 		try {
 			return new DataResponse($this->widgetSourceService->listSources($contextId, $this->userId));
@@ -698,8 +688,7 @@ class ContextPageController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/widget-sources/{nodeRelId}/columns', requirements: ['contextId' => '\d+', 'nodeRelId' => '\d+'])]
-	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/widget-sources/{nodeRelId}/columns', requirements: ['contextId' => '\d+', 'nodeRelId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/widget-sources/{nodeRelId}/columns', requirements: ['contextId' => '\d+', 'nodeRelId' => '\d+'])]
 	public function widgetSourceColumns(int $contextId, int $nodeRelId): DataResponse {
 		try {
 			return new DataResponse($this->widgetSourceService->listFields($contextId, $nodeRelId, $this->userId));

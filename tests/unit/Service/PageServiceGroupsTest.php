@@ -15,7 +15,6 @@ use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
-use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -24,6 +23,7 @@ use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\WidgetService;
 use OCP\IDBConnection;
 use OCP\IGroupManager;
@@ -63,12 +63,11 @@ class PageServiceGroupsTest extends TestCase {
 		$this->groupManager = $this->createMock(IGroupManager::class);
 		$this->widgetService = $this->createMock(WidgetService::class);
 		$this->widgetService->method('findByPageIds')->willReturnCallback(fn (): array => [5 => $this->widgets]);
-		$widgetService = $this->widgetService;
 		$this->service = new PageService(
 			$contextMapper,
 			$this->pageMapper,
 			$this->createMock(PageContentMapper::class),
-			$widgetService,
+			$this->widgetService,
 			new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)),
 			$this->createMock(IDBConnection::class),
 			$this->createMock(MenuItemMapper::class),
@@ -76,7 +75,7 @@ class PageServiceGroupsTest extends TestCase {
 			$this->userHelper,
 			$this->groupManager,
 			$this->createMock(ColumnMapper::class),
-			$this->createMock(ShareMapper::class),
+			$this->createMock(ShareService::class),
 			$this->createMock(PageFilterService::class),
 			$this->createMock(\OCA\Tables\Db\ViewMapper::class),
 		);
@@ -145,6 +144,99 @@ class PageServiceGroupsTest extends TestCase {
 		$this->service->setGroups(3, 5, ['intake'], 'eve');
 	}
 
+	public function testNeitherAReaderNorAStrangerLearnsWhichGroupsExist(): void {
+		$this->groupManager->expects($this->never())->method('groupExists');
+		$this->pageMapper->expects($this->never())->method('update');
+
+		foreach ([[true, PermissionError::class], [false, NotFoundError::class]] as [$access, $error]) {
+			$this->access = $access;
+			foreach ([fn () => $this->service->setGroups(3, 5, ['ghosts'], 'bob'), fn () => $this->service->setWidgetGroups(3, 5, 8, ['ghosts'], 'bob')] as $limit) {
+				try {
+					$limit();
+					$this->fail('Expected ' . $error);
+				} catch (PermissionError|NotFoundError $e) {
+					$this->assertInstanceOf($error, $e);
+				}
+			}
+		}
+	}
+
+	/**
+	 * @return list<array<string, mixed>>
+	 */
+	private static function widgetsWithGroups(mixed $groups): array {
+		return [['id' => 8, 'type' => 'text', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => 'Bands'], 'groups' => $groups]];
+	}
+
+	/**
+	 * @return \Closure(array): bool that keeps the widgets given to the widget service
+	 */
+	private function sentWidgets(?array &$sent): \Closure {
+		return static function (array $inputs) use (&$sent): bool {
+			$sent = $inputs;
+			return true;
+		};
+	}
+
+	public function testAPageSaveLimitsAWidgetInTheSameTransaction(): void {
+		$this->manager = true;
+		$this->groupManager->method('groupExists')->willReturn(true);
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$sent = null;
+		$this->widgetService->expects($this->once())->method('syncPage')->with(5, $this->callback($this->sentWidgets($sent)))->willReturn([]);
+		$this->widgetService->expects($this->never())->method('keepUnchangedWidgets');
+
+		$this->service->update(3, 5, null, null, null, null, self::widgetsWithGroups(['managers', 'intake']), 1);
+
+		$this->assertTrue($sent[0]->hasGroups);
+		$this->assertSame(['intake', 'managers'], $sent[0]->groups);
+	}
+
+	public function testAnEmptyListInAPageSaveShowsTheWidgetToEveryoneAndNoListKeepsItsGroups(): void {
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$sent = [];
+		$this->widgetService->method('syncPage')->willReturnCallback(static function (int $pageId, array $inputs) use (&$sent): array {
+			$sent[] = $inputs[0];
+			return [];
+		});
+		$widgets = self::widgetsWithGroups([]);
+
+		$this->service->update(3, 5, null, null, null, null, $widgets, 1);
+		unset($widgets[0]['groups']);
+		$this->service->update(3, 5, null, null, null, null, $widgets, 1);
+
+		$this->assertTrue($sent[0]->hasGroups);
+		$this->assertNull($sent[0]->groups);
+		$this->assertFalse($sent[1]->hasGroups);
+	}
+
+	public function testAPageSaveWithAGroupThatDoesNotExistSavesNothing(): void {
+		$this->groupManager->method('groupExists')->willReturnCallback(static fn (string $gid): bool => $gid === 'intake');
+		$this->pageMapper->expects($this->never())->method('update');
+		$this->widgetService->expects($this->never())->method('syncPage');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->update(3, 5, null, null, null, null, self::widgetsWithGroups(['intake', 'ghosts']), 1);
+	}
+
+	public function testAnImportKeepsGroupsThisInstanceLacksAndAnEmptyListAndKeepsUnchangedWidgets(): void {
+		$this->groupManager->expects($this->never())->method('groupExists');
+		$this->pageMapper->method('raiseVersion')->willReturn(true);
+		$this->widgetService->expects($this->once())->method('keepUnchangedWidgets')->willReturnArgument(1);
+		$sent = [];
+		$this->widgetService->method('syncPage')->willReturnCallback(static function (int $pageId, array $inputs) use (&$sent): array {
+			$sent[] = $inputs[0];
+			return [];
+		});
+		$widgets = self::widgetsWithGroups(['ghosts']);
+		unset($widgets[0]['id']);
+		$widgets[] = ['type' => 'text', 'gridX' => 0, 'gridY' => 2, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => ''], 'groups' => []];
+
+		$this->service->update(3, 5, null, null, null, null, $widgets, 1, null, null, null, true);
+
+		$this->assertSame(['ghosts'], $sent[0]->groups);
+	}
+
 	public function testAnUnknownGroupIsRefused(): void {
 		$this->manager = true;
 		$this->groupManager->method('groupExists')->willReturn(false);
@@ -154,16 +246,32 @@ class PageServiceGroupsTest extends TestCase {
 		$this->service->setGroups(3, 5, ['ghosts'], 'alice');
 	}
 
-	public function testADeletedGroupLeavesEveryPage(): void {
+	public function testADeletedGroupLeavesEveryPageAndAPageWithoutGroupsLeftStaysHidden(): void {
 		$both = $this->page(6, ['intake', 'managers']);
 		$only = $this->page(7, ['managers']);
 		$this->pageMapper->method('findLimitedToGroup')->with('managers')->willReturn([$both, $only]);
 		$this->pageMapper->expects($this->exactly(2))->method('update')->willReturnArgument(0);
+		$this->widgetService->expects($this->once())->method('removeGroup')->with('managers');
 
 		$this->service->removeGroup('managers');
 
 		$this->assertSame(['intake'], $both->getGroupsList());
-		$this->assertNull($only->getGroupsList());
+		$this->assertSame([], $only->getGroupsList());
+		$this->assertSame('[]', $only->getVisibleGroups());
+	}
+
+	public function testAPageLimitedToNoGroupIsNotFoundForAMemberAndShownToAManager(): void {
+		$this->page = $this->page(5, []);
+		$this->userHelper->method('getGroupIdsForUser')->willReturn(['intake', 'managers']);
+
+		try {
+			$this->service->find(3, 5, 'bob');
+			$this->fail('Expected NotFoundError');
+		} catch (NotFoundError) {
+		}
+
+		$this->manager = true;
+		$this->assertSame([], $this->service->find(3, 5, 'alice')['groups']);
 	}
 
 	public function testAMemberGetsOnlyTheWidgetsOfTheirGroupsAndNotTheChildrenOfAHiddenOne(): void {
@@ -214,10 +322,6 @@ class PageServiceGroupsTest extends TestCase {
 	}
 
 	/**
-	 * @param list<string>|null $groups
-	 * @return array<string, mixed>
-	 */
-	/**
 	 * @return array<string, mixed>
 	 */
 	private function linkWidget(int $id, string $type, array $settings): array {
@@ -255,6 +359,10 @@ class PageServiceGroupsTest extends TestCase {
 		$this->assertSame('salaries', $this->service->find(3, 5, 'alice')['widgets'][0]['settings']['link']['target']);
 	}
 
+	/**
+	 * @param list<string>|null $groups
+	 * @return array<string, mixed>
+	 */
 	private function widget(int $id, ?int $parentId, ?array $groups): array {
 		return ['id' => $id, 'type' => 'text', 'title' => null, 'icon' => null, 'description' => null, 'gridX' => 0, 'gridY' => $id, 'gridWidth' => 1, 'gridHeight' => 1, 'settings' => [], 'source' => null, 'parentId' => $parentId, 'parentTab' => null, 'groups' => $groups];
 	}

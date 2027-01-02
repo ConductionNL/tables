@@ -84,11 +84,6 @@ export default {
 			type: Array,
 			default: () => [],
 		},
-		// the row as api/2 returns it, for the names of the files it holds now
-		row: {
-			type: Object,
-			default: null,
-		},
 	},
 
 	data() {
@@ -179,7 +174,7 @@ export default {
 					return label
 				}
 			}
-			const shown = column ? activityValueText(value, column, this.row) : ''
+			const shown = column ? activityValueText(value, column) : ''
 			if (shown) {
 				return shown
 			}

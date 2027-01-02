@@ -28,6 +28,7 @@ use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Config\IUserConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 /**
@@ -123,9 +124,9 @@ class AggregationServiceDatabaseTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider filterProvider
 	 * @param array<string, mixed> $filter
 	 */
+	#[DataProvider('filterProvider')]
 	public function testCountSumAndAverageMatchTheRowsOfTheListing(array $filter, ?string $search): void {
 		$target = $this->target($filter, $search);
 		$rows = $this->mapper->findAll(array_keys($target->columns), $this->tableId, null, null, $target->filter ?: null, null, 'user1', search: $target->search ?: null);

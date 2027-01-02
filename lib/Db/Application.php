@@ -31,6 +31,8 @@ use OCA\Tables\Validation\TechnicalNameValidator;
  * @method setNodes(array $value): void
  * @method getPages(): array
  * @method setPages(array $value): void
+ * @method getCanManage(): ?bool
+ * @method setCanManage(bool $value): void
  */
 class Application extends EntitySuper implements JsonSerializable {
 	public const DEFAULT_SLUG_PREFIX = 'application_';
@@ -46,8 +48,10 @@ class Application extends EntitySuper implements JsonSerializable {
 	protected ?array $sharing = null;
 	protected ?array $nodes = null;
 	protected ?array $pages = null;
+	// whether the user it was read for may change the application
+	protected ?bool $canManage = null;
 
-	protected const VIRTUAL_PROPERTIES = ['sharing', 'nodes', 'pages'];
+	protected const VIRTUAL_PROPERTIES = ['sharing', 'nodes', 'pages', 'canManage'];
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -78,6 +82,9 @@ class Application extends EntitySuper implements JsonSerializable {
 			$data['sharing'] = $this->getSharing();
 			$data['nodes'] = $this->getNodes();
 			$data['pages'] = $this->getPages();
+		}
+		if ($this->canManage !== null) {
+			$data['canManage'] = $this->canManage;
 		}
 
 		return $data;

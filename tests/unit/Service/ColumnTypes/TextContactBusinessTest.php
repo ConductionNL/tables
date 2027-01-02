@@ -80,11 +80,20 @@ final class TextContactBusinessTest extends TestCase {
 		$this->business->validateValue('c-1', $this->column, 'bob', 3, 7);
 	}
 
-	public function testAMalformedUidIsRefused(): void {
+	public function testACellAsItReadsIsWrittenBackAsItsUid(): void {
+		$asItReads = ['uid' => 'c-1', 'available' => true, 'title' => 'Shown'];
+
+		$this->assertSame('"c-1"', $this->business->parseValue($asItReads, $this->column));
+		$this->assertTrue($this->business->canBeParsed($asItReads, $this->column));
+		$this->business->validateValue($asItReads, $this->column, 'alice', 3, 7);
+	}
+
+	public function testAnArrayWithoutAUidIsRefused(): void {
 		$this->contacts->expects($this->never())->method('find');
 
+		$this->assertFalse($this->business->canBeParsed(['title' => 'x'], $this->column));
 		$this->expectException(BadRequestError::class);
-		$this->business->validateValue(['uid' => 'c-1'], $this->column, 'alice', 3, 7);
+		$this->business->validateValue(['uid' => 42], $this->column, 'alice', 3, 7);
 	}
 
 	public function testCanBeParsed(): void {

@@ -109,5 +109,37 @@ test.describe('Application shell', () => {
 		await openStandalone(page, application.id)
 		const menu = page.getByRole('navigation', { name: 'Application menu' })
 		await expect(menu.locator('[data-cy^="application-menu-count-"]')).toHaveText('3')
+
+		// The item opens the table inside the application, in place of a page
+		await menu.getByRole('link', { name: /All clients/ }).click()
+		await expect(page).toHaveURL(new RegExp(`/application/${application.id}\\?node=${nodeRelId}`))
+		const shown = page.locator('[data-cy="contextNode"]')
+		await expect(shown.getByText('Initech')).toBeVisible()
+		await expect(page.locator('[data-cy="context-title"]')).toContainText('Projects CRM')
+	})
+
+	test('an application that does not exist or may not be opened says it was not found', async ({ userPage: { page, user }, browser, baseURL }) => {
+		const contextId = await createApplication(page.request, user)
+		const otherContext = await browser.newContext({ baseURL })
+		const otherPage = await otherContext.newPage()
+		const other = await createRandomUser(otherPage.request)
+		await login(otherPage, other)
+
+		const locations = [
+			`/index.php/apps/tables/app/${contextId}`,
+			`/index.php/apps/tables/#/application/${contextId}`,
+			'/index.php/apps/tables/app/999999999',
+			'/index.php/apps/tables/#/application/999999999',
+		]
+		for (const location of locations) {
+			await otherPage.goto(location)
+			const notFound = otherPage.locator('[data-cy="application-not-found"]')
+			await expect(notFound, location).toContainText('This application could not be found', { timeout: 30000 })
+			await expect(notFound.getByRole('link', { name: 'Back to Tables' }), location).toHaveAttribute('href', /\/apps\/tables\/$/)
+		}
+
+		await otherPage.locator('[data-cy="application-not-found"]').getByRole('link', { name: 'Back to Tables' }).click()
+		await expect(otherPage).toHaveURL(/\/apps\/tables\/(#\/)?$/)
+		await otherContext.close()
 	})
 })

@@ -68,6 +68,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 	private WidgetService $widgetService;
 	private MenuService $menuService;
 	private PermissionsService&MockObject $permissionsService;
+	private ApplicationSettingsService&MockObject $settingsService;
+	private LoggerInterface&MockObject $logger;
 	private TableMapper&MockObject $tableMapper;
 	private ViewMapper&MockObject $viewMapper;
 	/** @var int[] */
@@ -94,13 +96,14 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->tableMapper = $this->createMock(TableMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$menuItemMapper = new MenuItemMapper($this->connectionAdapter);
-		$this->menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
+		$this->menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class), new \OCA\Tables\Db\PageMapper($this->connectionAdapter));
+		$columnMapper = new \OCA\Tables\Db\ColumnMapper($this->connectionAdapter, $this->createMock(LoggerInterface::class));
 		$this->service = new ApplicationService(
 			$this->contextMapper,
 			$this->nodeRelMapper,
 			$this->pageMapper,
 			new PageContentMapper($this->connectionAdapter),
-			$this->createMock(LoggerInterface::class),
+			$this->logger = $this->createMock(LoggerInterface::class),
 			$this->permissionsService,
 			$this->createMock(IUserManager::class),
 			$this->createMock(AuditLogServiceInterface::class),
@@ -112,13 +115,13 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			$this->tableMapper,
 			$this->viewMapper,
 			$this->widgetService,
-			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class), new \OCA\Tables\Service\WidgetFilterConverter(new ApplicationNodeRelationMapper($this->connectionAdapter), $columnMapper, $this->viewMapper)),
 			$menuItemMapper,
 			$this->menuService,
-			$this->createMock(ApplicationSettingsService::class),
+			$this->settingsService = $this->createMock(ApplicationSettingsService::class),
 			$this->createMock(ApplicationPreferencesService::class),
 			$this->createMock(PageFilterService::class),
-			$this->createMock(\OCA\Tables\Db\ColumnMapper::class),
+			$columnMapper,
 		);
 	}
 
@@ -192,6 +195,186 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$detailPages = array_values(array_filter($importedContext->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_DETAIL));
 		$this->assertCount(1, $detailPages);
 		$this->assertSame(['project', 'Project', array_key_first($importedContext->getNodes())], [$detailPages[0]['slug'], $detailPages[0]['title'], $detailPages[0]['node_rel_id']]);
+	}
+
+	public function testAUserMigrationKeepsTheSidebarOfADetailPageOnTheColumnsOfTheImport(): void {
+		[$context, $relation] = $this->createContextWithGridPage();
+		$detail = new Page();
+		$detail->setContextId($context->getId());
+		$detail->setPageType(Page::TYPE_DETAIL);
+		$detail->setSlug('project');
+		$detail->setTitle('Project');
+		$detail->setNodeRelId($relation->getId());
+		$detail->setSidebarList([['tab' => 'relations', 'visible' => true, 'columnIds' => [43, 41]], ['tab' => 'files', 'visible' => true, 'columnIds' => []], ['tab' => 'activity', 'visible' => false, 'columnIds' => []]]);
+		$this->pageMapper->insert($detail);
+
+		$exported = json_decode(json_encode(array_merge(
+			$this->contextMapper->findById($context->getId(), self::OWNER)->jsonSerialize(),
+			['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER))],
+		)), true);
+		$exported['nodes'][$relation->getId()]['node_id'] = 4242;
+
+		$imported = $this->service->importContext($exported, self::OWNER, [4242 => 4242], [], [], [41 => 51]);
+
+		$importedDetail = array_values(array_filter($this->contextMapper->findById($imported->getId(), self::OWNER)->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_DETAIL))[0];
+		$this->assertSame([['tab' => 'relations', 'visible' => true, 'columnIds' => [51]], ['tab' => 'files', 'visible' => true, 'columnIds' => []], ['tab' => 'activity', 'visible' => false, 'columnIds' => []]], $this->pageMapper->findById((int)$importedDetail['id'])->getSidebarList());
+	}
+
+	public function testAUserMigrationKeepsFormPagesTheSettingsPageAndTheListSettings(): void {
+		[$context, $relation] = $this->createContextWithGridPage();
+		$form = new Page();
+		$form->setContextId($context->getId());
+		$form->setPageType(Page::TYPE_FORM);
+		$form->setSlug('intake');
+		$form->setTitle('Intake');
+		$form->setNodeRelId($relation->getId());
+		$form->setFormConfig(\OCA\Tables\Model\FormConfig::createFromInputArray(['steps' => [['title' => 'You', 'columns' => [41, 42]], ['title' => 'Gone', 'columns' => [43]]], 'afterSubmit' => 'open'])->toJson());
+		$this->pageMapper->insert($form);
+		$settings = new Page();
+		$settings->setContextId($context->getId());
+		$settings->setPageType(Page::TYPE_SETTINGS);
+		$settings->setSlug('setup');
+		$settings->setTitle('Setup');
+		$this->pageMapper->insert($settings);
+		$list = new Page();
+		$list->setContextId($context->getId());
+		$list->setPageType(Page::TYPE_LIST);
+		$list->setSlug('cases');
+		$list->setTitle('Cases');
+		$list->setNodeRelId($relation->getId());
+		$list->setListSettingsList(['columns' => [41, 43, 42], 'sort' => [['columnId' => 43, 'mode' => 'ASC'], ['columnId' => 42, 'mode' => 'DESC']], 'quickFilters' => [41], 'opensDetail' => false]);
+		$this->pageMapper->insert($list);
+
+		$exported = json_decode(json_encode(array_merge(
+			$this->contextMapper->findById($context->getId(), self::OWNER)->jsonSerialize(),
+			['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER))],
+		)), true);
+		$exported['nodes'][$relation->getId()]['node_id'] = 4242;
+
+		$imported = $this->service->importContext($exported, self::OWNER, [4242 => 4242], [], [], [41 => 51, 42 => 52]);
+
+		$importedContext = $this->contextMapper->findById($imported->getId(), self::OWNER);
+		$importedRelationId = array_key_first($importedContext->getNodes());
+		$byType = [];
+		foreach ($importedContext->getPages() as $pageId => $page) {
+			$byType[$page['page_type']] = $this->pageMapper->findById((int)$pageId);
+		}
+		$this->assertSame(['intake', 'Intake', $importedRelationId], [$byType[Page::TYPE_FORM]->getSlug(), $byType[Page::TYPE_FORM]->getTitle(), $byType[Page::TYPE_FORM]->getNodeRelId()]);
+		$this->assertSame(['steps' => [['title' => 'You', 'columns' => [51, 52]]], 'afterSubmit' => 'open', 'confirmation' => null], json_decode((string)$byType[Page::TYPE_FORM]->getFormConfig(), true));
+		$this->assertSame(['setup', 'Setup'], [$byType[Page::TYPE_SETTINGS]->getSlug(), $byType[Page::TYPE_SETTINGS]->getTitle()]);
+		$this->assertSame($importedRelationId, $byType[Page::TYPE_LIST]->getNodeRelId());
+		$this->assertSame(['columns' => [51, 52], 'sort' => [['columnId' => 52, 'mode' => 'DESC']], 'quickFilters' => [51], 'opensDetail' => false], $byType[Page::TYPE_LIST]->getListSettingsList());
+	}
+
+	public function testAUserMigrationKeepsTheGroupsOfItsPagesAndAMissingGroupKeepsAPageHidden(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		[$context, $relation, $gridPageId] = $this->createContextWithGridPage();
+		$this->limitPage($gridPageId, ['casework', 'group-of-another-instance']);
+		$this->limitPage($this->insertGridPage($context->getId(), 'closed', 'Closed')->getId(), []);
+		$this->insertGridPage($context->getId(), 'open', 'Open');
+
+		$contexts = array_values(array_filter($this->service->findAll(self::OWNER), static fn (Application $found): bool => $found->getId() === $context->getId()));
+		$this->service->addWidgetsToPages($contexts);
+		$exported = json_decode(json_encode($contexts[0]->jsonSerialize()), true);
+		$exported['nodes'][$relation->getId()]['node_id'] = 4242;
+
+		$imported = $this->service->importContext($exported, self::OWNER, [4242 => 4242], []);
+
+		$this->assertSame(
+			['closed' => [], 'open' => null, 'overview' => ['casework', 'group-of-another-instance']],
+			$this->groupsBySlug($imported->getId(), ['closed', 'open', 'overview']),
+		);
+	}
+
+	public function testASchemeCarriesTheGroupsOfItsPagesAndOneWithoutGroupsKeepsThem(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$staff = $this->insertGridPage($context->getId(), 'staff', 'Staff')->getId();
+		$this->limitPage($staff, ['hr']);
+		$kept = $this->insertGridPage($context->getId(), 'kept', 'Kept')->getId();
+		$this->limitPage($kept, ['board']);
+
+		$scheme = $this->service->getScheme($context->getId(), self::OWNER)->jsonSerialize();
+		$pages = json_decode(json_encode(array_values($scheme['pages'])), true);
+		$this->assertSame(['hr'], array_column($pages, 'groups', 'slug')['staff'] ?? null, 'the scheme export carries the groups of a page');
+
+		$this->limitPage($staff, null);
+		foreach ($pages as $index => $page) {
+			if ($page['slug'] === 'kept') {
+				unset($pages[$index]['groups']);
+			}
+		}
+		$pages[] = ['page_type' => Page::TYPE_GRID, 'slug' => 'board_only', 'title' => 'Board only', 'groups' => ['group-of-another-instance'], 'widgets' => []];
+		$this->service->importScheme($context->getId(), 'Projects', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, $pages);
+
+		$this->assertSame(
+			['board_only' => ['group-of-another-instance'], 'kept' => ['board'], 'staff' => ['hr']],
+			$this->groupsBySlug($context->getId(), ['board_only', 'kept', 'staff']),
+		);
+	}
+
+	/**
+	 * @param list<string>|null $groups
+	 */
+	private function limitPage(int $pageId, ?array $groups): void {
+		$page = $this->pageMapper->findById($pageId);
+		$page->resetUpdatedFields();
+		$page->setGroupsList($groups);
+		$this->pageMapper->update($page);
+	}
+
+	/**
+	 * @param list<string> $slugs
+	 * @return array<string, list<string>|null> the stored groups of the pages with these slugs, by slug
+	 */
+	private function groupsBySlug(int $contextId, array $slugs): array {
+		$groups = [];
+		foreach (array_keys($this->contextMapper->findById($contextId, self::OWNER)->getPages() ?? []) as $pageId) {
+			$page = $this->pageMapper->findById((int)$pageId);
+			if (in_array($page->getSlug(), $slugs, true)) {
+				$groups[(string)$page->getSlug()] = $page->getGroupsList();
+			}
+		}
+		ksort($groups);
+		return $groups;
+	}
+
+	/**
+	 * An application as an account export writes it, with the given settings.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function exportedWithSettings(array $settings): array {
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		return json_decode(json_encode(array_merge(
+			$this->contextMapper->findById($context->getId(), self::OWNER)->jsonSerialize(),
+			['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER)), 'settings' => $settings],
+		)), true);
+	}
+
+	public function testAUserMigrationRestoresTheSettingsOnTheNewApplication(): void {
+		$settings = ['schema' => ['type' => 'object', 'properties' => ['city' => ['type' => 'string']]], 'values' => ['city' => 'Utrecht']];
+		$exported = $this->exportedWithSettings($settings);
+		$restoredOn = null;
+		$this->settingsService->expects($this->once())->method('restore')->willReturnCallback(function (int $contextId, mixed $restored, string $userId) use (&$restoredOn, $settings): void {
+			$this->assertSame([$settings, self::OWNER], [$restored, $userId]);
+			$restoredOn = $contextId;
+		});
+
+		$imported = $this->service->importContext($exported, self::OWNER, [], [], [], []);
+
+		$this->assertNotSame($exported['id'], $imported->getId());
+		$this->assertSame($imported->getId(), $restoredOn);
+	}
+
+	public function testAUserMigrationWithSettingsThatDoNotFitStillCreatesTheApplicationAndLogsThem(): void {
+		$exported = $this->exportedWithSettings(['schema' => ['type' => 'object'], 'values' => ['city' => 'Utrecht']]);
+		$this->settingsService->method('restore')->willThrowException(new \OCA\Tables\Errors\BadRequestError('The values do not match the schema'));
+		$this->logger->expects($this->once())->method('warning')->with($this->stringContains('The values do not match the schema'));
+
+		$imported = $this->service->importContext($exported, self::OWNER, [], [], [], []);
+
+		$this->assertSame('Projects', $this->contextMapper->findById($imported->getId(), self::OWNER)->getName());
 	}
 
 	public function testAStartPageExportedWithoutWidgetsIsFilledOnImportAndOneWithAnEmptyListIsNot(): void {
@@ -400,6 +583,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 				['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => '4181']],
 				['label' => 'Open tasks', 'link' => ['kind' => 'view', 'target' => '4182']],
 				['label' => 'Site', 'link' => ['kind' => 'url', 'target' => 'https://example.org']],
+				['label' => 'Elsewhere', 'link' => ['kind' => 'table', 'target' => '4999']],
 			]], null),
 		]);
 		$notes = $this->insertGridPage($source->getId(), null, 'Notes');
@@ -440,6 +624,11 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame(
 			['kind' => 'table', 'target' => '4181', 'targetUuid' => '00000001-0000-4000-8000-000000004181'],
 			array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))[0]['widgets'][3]['settings']['items'][0]['link'],
+		);
+		// a link to a table that is not a node of the application names no database id
+		$this->assertSame(
+			['kind' => 'table', 'target' => '', 'broken' => true],
+			array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))[0]['widgets'][3]['settings']['items'][3]['link'],
 		);
 		// the columns of the tables are not under test here
 		$scheme['tables'] = [['uuid' => '00000001-0000-4000-8000-000000004181', 'views' => [['uuid' => '00000002-0000-4000-8000-000000004182']]]];
@@ -486,11 +675,12 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			array_map(static fn (array $widget): array => [$widget['type'], $widget['source']['nodeRelId'] ?? null], $byTitle['Overview']['widgets']),
 		);
 		$this->assertSame(
-			[['kind' => 'table', 'target' => '5181'], ['kind' => 'view', 'target' => '5182'], ['kind' => 'url', 'target' => 'https://example.org']],
+			[['kind' => 'table', 'target' => '5181'], ['kind' => 'view', 'target' => '5182'], ['kind' => 'url', 'target' => 'https://example.org'], ['kind' => 'table', 'target' => '', 'broken' => true]],
 			array_column($byTitle['Overview']['widgets'][5]['settings']['items'], 'link'),
 		);
 		$this->assertSame([Page::TYPE_DETAIL, 'task', $targetRelationIds[5181]], [$byTitle['Task']['page_type'], $byTitle['Task']['slug'], $byTitle['Task']['node_rel_id']]);
-		$this->assertSame([Page::TYPE_LIST, 'cases', $targetRelationIds[5182], null], [$byTitle['Cases']['page_type'], $byTitle['Cases']['slug'], $byTitle['Cases']['node_rel_id'], $this->pageMapper->findById($byTitle['Cases']['id'])->getListSettings()]);
+		// the list settings come along; column 41 is not a column of the view's table here, so it is left out
+		$this->assertSame([Page::TYPE_LIST, 'cases', $targetRelationIds[5182], ['columns' => [], 'sort' => [], 'quickFilters' => [], 'opensDetail' => true]], [$byTitle['Cases']['page_type'], $byTitle['Cases']['slug'], $byTitle['Cases']['node_rel_id'], $this->pageMapper->findById($byTitle['Cases']['id'])->getListSettingsList()]);
 		$notesId = $byTitle['Notes']['id'];
 		$this->assertSame('page_' . $notesId, $byTitle['Notes']['slug']);
 		$this->assertSame([['pageId' => $notesId]], array_column(array_values(array_filter($this->menuService->findAll($targetId, self::OWNER)['menu'], static fn (array $item): bool => $item['title'] === 'Notes')), 'target'));
@@ -524,6 +714,36 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame([3, 1], [$preview['pages']['summary'][0]['widgetCount'], $preview['pages']['summary'][0]['unlinkedWidgetCount']]);
 	}
 
+	public function testThePreviewReportsSettingsThatDoNotMatchTheirSchema(): void {
+		$tableService = $this->createMock(TableService::class);
+		$tableService->method('findAll')->willReturn([]);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$settings = ['schema' => ['type' => 'object', 'properties' => ['max' => ['type' => 'integer']]], 'values' => ['max' => 'many']];
+		$this->settingsService->method('validateImport')->with($settings)->willThrowException(new \OCA\Tables\Errors\BadRequestError('Setting max must be an integer'));
+
+		$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), ['settings' => $settings], self::OWNER));
+
+		$this->assertSame('Setting max must be an integer', $preview['settings']['error']);
+	}
+
+	public function testThePreviewListsTheSettingsAValidSchemeChanges(): void {
+		$tableService = $this->createMock(TableService::class);
+		$tableService->method('findAll')->willReturn([]);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$current = ['schema' => ['type' => 'object', 'properties' => ['max' => ['type' => 'integer']]], 'values' => ['max' => 3]];
+		$settings = ['schema' => $current['schema'], 'values' => ['max' => 5]];
+		$this->settingsService->method('export')->willReturn($current);
+		$this->settingsService->method('exportObjects')->willReturn(['schema' => json_decode(json_encode($current['schema'])), 'values' => json_decode(json_encode($current['values']))]);
+		$this->settingsService->method('validateImport')->willReturnArgument(0);
+
+		$changed = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), ['settings' => $settings], self::OWNER));
+		$same = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), ['settings' => $current], self::OWNER));
+
+		$this->assertSame([true, null, $settings], [$changed['settings']['changed'], $changed['settings']['error'], $changed['settings']['to']]);
+		$this->assertSame('{"schema":{"type":"object","properties":{"max":{"type":"integer"}}},"values":{"max":3}}', json_encode($changed['settings']['from']));
+		$this->assertFalse($same['settings']['changed']);
+	}
+
 	public function testTheStartPageKeepsItsWidgetsThroughASchemeAndTheImportRaisesTheVersion(): void {
 		$this->permissionsService->method('canManageContext')->willReturn(true);
 		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
@@ -540,6 +760,52 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$widgets = $this->widgetService->findByPageIds([$startPageId])[$startPageId] ?? [];
 		$this->assertSame([['tables', null], ['header', 'Welcome']], array_map(static fn (array $widget): array => [$widget['type'], $widget['title']], $widgets));
 		$this->assertFalse($this->pageMapper->raiseVersion($startPageId, $versionBefore), 'a save based on the version from before the import is refused');
+	}
+
+	public function testASchemeCarriesTheSettingsOfTheApplication(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$settings = ['schema' => (object)['type' => 'object', 'properties' => new \stdClass()], 'values' => (object)['currency' => 'EUR']];
+		$this->settingsService->expects($this->once())->method('exportObjects')->with($context->getId())->willReturn($settings);
+
+		$scheme = json_encode($this->service->getScheme($context->getId(), self::OWNER));
+
+		$this->assertStringContainsString('"settings":{"schema":{"type":"object","properties":{}},"values":{"currency":"EUR"}}', $scheme);
+	}
+
+	public function testTheSchemeOfAnApplicationWithoutSettingsHoldsEmptyObjects(): void {
+		$this->assertSame('{"schema":{},"values":{}}', json_encode((new \OCA\Tables\Model\ContextScheme('Projects', 'tables', ''))->jsonSerialize()['settings']));
+	}
+
+	public function testImportingASchemeWithSettingsRestoresThemOnTheTargetApplication(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$settings = ['schema' => ['currency' => ['type' => 'string', 'title' => 'Currency']], 'values' => ['currency' => 'EUR']];
+		$this->settingsService->expects($this->once())->method('validateImport')->with($settings);
+		$this->settingsService->expects($this->once())->method('import')->with($context->getId(), $settings, self::OWNER);
+
+		$this->service->importScheme($context->getId(), 'Projects', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, null, $settings);
+	}
+
+	public function testASchemeImportedAgainKeepsTheGroupsAndStyleOfItsWidgetsAndTheIdsOfUnchangedOnes(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$startPageId = (int)array_key_first($this->contextMapper->findById($context->getId(), self::OWNER)->getPages());
+		[$salaries, $notes] = $this->widgetService->syncPage($startPageId, [
+			new WidgetInput(null, 'text', 'Salaries', null, null, 0, 0, 12, 2, ['text' => 'Bands'], null, style: WidgetStyle::createFromInputArray(['background' => 'warning']), groups: ['hr'], hasGroups: true),
+			new WidgetInput(null, 'text', 'Notes', null, null, 0, 2, 12, 2, ['text' => 'Old'], null, groups: ['board'], hasGroups: true),
+		]);
+		$scheme = json_decode(json_encode(['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER))]), true);
+		$scheme['pages'][$startPageId]['widgets'][1]['title'] = 'Minutes';
+
+		$this->service->importScheme($context->getId(), 'Projects', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, array_values($scheme['pages']));
+
+		$widgets = array_column($this->widgetService->findByPageIds([$startPageId])[$startPageId] ?? [], null, 'title');
+		$this->assertSame($salaries['id'], $widgets['Salaries']['id']);
+		$this->assertSame(['hr'], $widgets['Salaries']['groups']);
+		$this->assertSame('warning', $widgets['Salaries']['style']['background'] ?? null);
+		$this->assertNotSame($notes['id'], $widgets['Minutes']['id']);
+		$this->assertSame(['board'], $widgets['Minutes']['groups']);
 	}
 
 	public function testWidgetsInTabsComeAlongThroughASchemeAndOrphansStayOnThePage(): void {
@@ -645,6 +911,107 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		// a scheme page without a sidebar leaves the page its own
 		$import($page);
 		$this->assertSame($expected, $taskSidebar());
+	}
+
+	public function testASchemeCarriesFormAndSettingsPagesListSettingsAndWidgetFiltersOntoTheColumnsOfTheImport(): void {
+		$uuid = '00000001-0000-4000-8000-000009151811';
+		$this->sidebarTableIds[] = $tableId = 9151811;
+		$columnId = fn (string $columnUuid, string $technicalName): int => $this->createTestColumn($tableId, ['title' => $columnUuid, 'uuid' => $columnUuid, 'technical_name' => $technicalName])['id'];
+		$amount = $columnId('00000003-0000-4000-8000-000000000011', 'amount');
+		$owner = $columnId('00000003-0000-4000-8000-000000000012', 'owner');
+		$stayed = $columnId('00000003-0000-4000-8000-000000000013', 'status');
+		$this->permissionsService->method('canManageTable')->willReturn(true);
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$this->permissionsService->method('canManageNodeById')->willReturn(true);
+		$table = self::withUuid(new Table(), $tableId, $uuid);
+		$this->tableMapper->method('findAllByUuids')->willReturn([$table]);
+		$this->tableMapper->method('findByUuid')->willReturn($table);
+		$tableService = $this->createMock(TableService::class);
+		$tableService->method('findAll')->willReturn([$table]);
+		$tableService->method('find')->willReturn($table);
+		$tableService->method('compareTableSchemeChanges')->willReturn(['hasChanges' => false]);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$this->contextIds[] = $targetId = $target->getId();
+		$tables = ['addTables' => [], 'modifyTables' => [[
+			'uuid' => $uuid,
+			'columns' => [
+				['id' => 90011, 'uuid' => '00000003-0000-4000-8000-000000000011'],
+				['id' => 90012, 'uuid' => '00000003-0000-4000-8000-000000000012'],
+				['id' => 90013, 'uuid' => '00000003-0000-4000-8000-000000000099'],
+			],
+			'views' => [], 'columnOrder' => [], 'sort' => [],
+		]]];
+		$target = ['targetType' => 'table', 'targetUuid' => $uuid];
+		$pages = [
+			['id' => 1, 'page_type' => Page::TYPE_LIST, 'slug' => 'cases', 'title' => 'Cases', 'listSettings' => ['columns' => [90012, 90013, $stayed], 'sort' => [['columnId' => 90011, 'mode' => 'DESC']], 'quickFilters' => [$stayed, 90013], 'opensDetail' => false]] + $target,
+			['id' => 2, 'page_type' => Page::TYPE_FORM, 'slug' => 'intake', 'title' => 'Intake', 'form' => ['steps' => [['title' => 'One', 'columns' => [90011, 90098]], ['title' => 'Gone', 'columns' => [90013]]], 'afterSubmit' => 'confirm', 'confirmation' => 'Thanks']] + $target,
+			['id' => 3, 'page_type' => Page::TYPE_SETTINGS, 'slug' => 'setup', 'title' => 'Setup'],
+			['id' => 4, 'page_type' => Page::TYPE_GRID, 'slug' => 'numbers', 'title' => 'Numbers', 'widgets' => [
+				['type' => 'stat', 'title' => 'Open', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 3, 'gridHeight' => 2, 'source' => $target,
+					'settings' => ['aggregate' => 'count', 'filter' => [[['column' => 'status', 'operator' => 'is-equal', 'value' => 'open'], ['columnId' => -1, 'operator' => 'is-greater-than', 'value' => '0']]]]],
+				['type' => 'stat', 'title' => 'Old', 'gridX' => 3, 'gridY' => 0, 'gridWidth' => 3, 'gridHeight' => 2, 'source' => $target,
+					'settings' => ['aggregate' => 'count', 'filter' => [[['columnId' => 90011, 'operator' => 'is-equal', 'value' => 'x']]]]],
+			]],
+		];
+		$nodes = [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => $uuid]];
+		$this->service->addNodeToContext($this->contextMapper->findById($targetId, self::OWNER), $tableId, AppInfo::NODE_TYPE_TABLE, AppInfo::PERMISSION_MANAGE);
+
+		$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($targetId, ['pages' => $pages, 'nodes' => $nodes], self::OWNER));
+		$this->assertSame([], $preview['pages']['skipped']);
+		$this->withServices([TableService::class => $tableService], fn () => $this->service->importScheme($targetId, 'Target', 'tables', '', $nodes, $tables, self::OWNER, null, $preview['pages']['to']));
+
+		$context = $this->contextMapper->findById($targetId, self::OWNER);
+		$relId = array_key_first($context->getNodes());
+		$bySlug = [];
+		foreach ($this->service->getPagesWithWidgets($context) as $pageId => $page) {
+			$bySlug[$page['slug']] = ['entity' => $this->pageMapper->findById((int)$pageId)] + $page;
+		}
+		$this->assertSame([Page::TYPE_LIST, $relId], [$bySlug['cases']['page_type'], $bySlug['cases']['entity']->getNodeRelId()]);
+		$this->assertSame(['columns' => [$owner, $stayed], 'sort' => [['columnId' => $amount, 'mode' => 'DESC']], 'quickFilters' => [$stayed], 'opensDetail' => false], $bySlug['cases']['entity']->getListSettingsList());
+		$this->assertSame([Page::TYPE_FORM, $relId], [$bySlug['intake']['page_type'], $bySlug['intake']['entity']->getNodeRelId()]);
+		$this->assertSame(['steps' => [['title' => 'One', 'columns' => [$amount]]], 'afterSubmit' => 'confirm', 'confirmation' => 'Thanks'], json_decode((string)$bySlug['intake']['entity']->getFormConfig(), true));
+		$this->assertSame(Page::TYPE_SETTINGS, $bySlug['setup']['page_type']);
+		$this->assertSame([[['columnId' => $stayed, 'operator' => 'is-equal', 'value' => 'open'], ['columnId' => -1, 'operator' => 'is-greater-than', 'value' => '0']]], $bySlug['numbers']['widgets'][0]['settings']['filter']);
+		$this->assertSame([], $bySlug['numbers']['widgets'][1]['settings']['filter'] ?? []);
+
+		// a second settings page of another name updates the one the application has
+		$this->withServices([TableService::class => $tableService], fn () => $this->service->importScheme($targetId, 'Target', 'tables', '', $nodes, $tables, self::OWNER, null, [['id' => 5, 'page_type' => Page::TYPE_SETTINGS, 'slug' => 'options', 'title' => 'Options']]));
+		$settingsPages = array_values(array_filter($this->contextMapper->findById($targetId, self::OWNER)->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_SETTINGS));
+		$this->assertSame([['setup', 'Options']], array_map(static fn (array $page): array => [$page['slug'], $page['title']], $settingsPages));
+	}
+
+	public function testASchemeNeverBindsASecondDetailPageToATable(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$this->permissionsService->method('canManageNodeById')->willReturn(true);
+		$tableService = $this->createMock(TableService::class);
+		$tableService->method('findAll')->willReturn([self::withUuid(new Table(), 4191, '00000001-0000-4000-8000-000000004191'), self::withUuid(new Table(), 4192, '00000001-0000-4000-8000-000000004192')]);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$this->contextIds[] = $targetId = $target->getId();
+		$context = $this->contextMapper->findById($targetId, self::OWNER);
+		$first = $this->service->addNodeToContext($context, 4191, AppInfo::NODE_TYPE_TABLE, AppInfo::PERMISSION_MANAGE);
+		$second = $this->service->addNodeToContext($context, 4192, AppInfo::NODE_TYPE_TABLE, AppInfo::PERMISSION_MANAGE);
+		foreach (['orders' => $first, 'customers' => $second] as $slug => $relation) {
+			$page = new Page();
+			$page->setContextId($targetId);
+			$page->setPageType(Page::TYPE_DETAIL);
+			$page->setSlug($slug);
+			$page->setTitle(ucfirst($slug));
+			$page->setNodeRelId($relation->getId());
+			$this->pageMapper->insert($page);
+		}
+		$tableOf = static fn (string $uuid): Table => self::withUuid(new Table(), (int)substr($uuid, -4), $uuid);
+		$this->tableMapper->method('findByUuid')->willReturnCallback($tableOf);
+		$this->tableMapper->method('findAllByUuids')->willReturnCallback(static fn (array $uuids): array => array_map($tableOf, $uuids));
+		$nodes = [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => '00000001-0000-4000-8000-000000004191'], ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => '00000001-0000-4000-8000-000000004192']];
+		$pages = [['id' => 1, 'page_type' => Page::TYPE_DETAIL, 'slug' => 'orders', 'title' => 'Orders', 'targetType' => 'table', 'targetUuid' => '00000001-0000-4000-8000-000000004192']];
+
+		$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($targetId, ['pages' => $pages, 'nodes' => $nodes], self::OWNER));
+		$this->assertSame([], $preview['pages']['skipped']);
+		$this->assertSame([['update', Page::TYPE_DETAIL]], array_map(static fn (array $page): array => [$page['action'], $page['pageType']], $preview['pages']['summary']));
+		$this->withServices([TableService::class => $tableService], fn () => $this->service->importScheme($targetId, 'Target', 'tables', '', $nodes, ['addTables' => [], 'modifyTables' => []], self::OWNER, null, $preview['pages']['to']));
+
+		$bound = array_column(array_filter($this->contextMapper->findById($targetId, self::OWNER)->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_DETAIL), 'node_rel_id', 'slug');
+		$this->assertSame(['orders' => $first->getId(), 'customers' => $second->getId()], $bound);
 	}
 
 	public function testADetailPageWhoseTableIsNotInTheApplicationIsSkipped(): void {

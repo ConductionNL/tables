@@ -5,6 +5,7 @@
 
 import { AbstractColumn } from '../columnClass.js'
 import { ColumnTypes } from '../columnHandler.js'
+import { compactJsonText, isValidJsonText, prettyJsonText } from '../../../../utils/jsonText.js'
 
 /**
  * Cells of json columns hold one JSON value, stored and read as JSON text.
@@ -46,20 +47,23 @@ export default class JsonColumn extends AbstractColumn {
 
 	/**
 	 * JSON text indented for reading, or the text itself when it does not parse.
+	 * Number literals and strings stay as they are stored.
 	 *
 	 * @param {unknown} value the cell value
 	 * @return {string}
 	 */
 	static toPrettyText(value) {
-		const text = JsonColumn.toText(value)
-		if (text === '') {
-			return ''
-		}
-		try {
-			return JSON.stringify(JSON.parse(text), null, 2)
-		} catch (e) {
-			return text
-		}
+		return prettyJsonText(JsonColumn.toText(value))
+	}
+
+	/**
+	 * JSON text without whitespace between its tokens, as it is saved.
+	 *
+	 * @param {string} text the JSON text
+	 * @return {string}
+	 */
+	static toCompactText(text) {
+		return compactJsonText(text)
 	}
 
 	/**
@@ -69,15 +73,7 @@ export default class JsonColumn extends AbstractColumn {
 	 * @return {boolean}
 	 */
 	static isValidText(text) {
-		if (text === null || text === undefined || text.trim() === '') {
-			return true
-		}
-		try {
-			JSON.parse(text)
-			return true
-		} catch (e) {
-			return false
-		}
+		return isValidJsonText(text)
 	}
 
 }

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Db;
 
 use OCA\Tables\Db\Column;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ValueError;
 
@@ -27,9 +28,7 @@ class ColumnArrayTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider elementTypeProvider
-	 */
+	#[DataProvider('elementTypeProvider')]
 	public function testAnArrayIsStoredAsItsElementType(string $subtype, string $elementType, string $elementSubtype): void {
 		$column = $this->arrayColumn($subtype);
 

@@ -19,9 +19,12 @@ use OCA\Tables\Db\PageContent;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Helper\CircleHelper;
+use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Helper\GroupHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\DB\Exception;
 
 /**
@@ -118,6 +121,71 @@ class ContextMapperTest extends DatabaseTestCase {
 		$this->assertSame(Page::TYPE_DETAIL, $pages[$detailPage->getId()]['page_type']);
 		$this->assertSame($table->getId(), $pages[$detailPage->getId()]['node_rel_id']);
 		$this->assertSame([], $pages[$detailPage->getId()]['content']);
+	}
+
+	public function testAFormPageComesWithItsStepsAndADetailPageWithItsSidebar(): void {
+		$context = $this->createContext();
+		$table = $this->addNode($context, 14);
+		$this->addPage($context, Page::TYPE_STARTPAGE, 'dashboard', null, null, null);
+		$form = FormConfig::createFromInputArray(['steps' => [['title' => 'You', 'columns' => [7, 3]]], 'confirmation' => 'Thanks']);
+		$formPage = $this->addPage($context, Page::TYPE_FORM, 'request', 'Request', null, null);
+		$formPage->setFormConfig($form->toJson());
+		$this->pageMapper->update($formPage);
+		$sidebar = [['tab' => 'files', 'visible' => false, 'columnIds' => []]];
+		$detailPage = $this->addPage($context, Page::TYPE_DETAIL, 'ticket', 'Ticket', null, null);
+		$detailPage->setNodeRelId($table->getId());
+		$detailPage->setSidebar(PageSidebar::encode($sidebar));
+		$this->pageMapper->update($detailPage);
+
+		$pages = $this->mapper->findById($context->getId(), self::OWNER)->getPages();
+
+		$this->assertSame($form->jsonSerialize(), $pages[$formPage->getId()]['form']);
+		$this->assertSame(PageSidebar::decode(PageSidebar::encode($sidebar)), $pages[$detailPage->getId()]['sidebar']);
+	}
+
+	public function testAStoredFormThatNoLongerValidatesLeavesTheApplicationReadable(): void {
+		$context = $this->createContext();
+		$this->addPage($context, Page::TYPE_STARTPAGE, 'dashboard', null, null, null);
+		$formPage = $this->addPage($context, Page::TYPE_FORM, 'request', 'Request', null, null);
+		$formPage->setFormConfig(json_encode(['steps' => [['columns' => [7, 7]]]]));
+		$this->pageMapper->update($formPage);
+
+		$pages = $this->mapper->findById($context->getId(), self::OWNER)->getPages();
+
+		$this->assertNull($pages[$formPage->getId()]['form']);
+		$this->assertContains($context->getId(), array_map(static fn (Application $found): int => $found->getId(), $this->mapper->findAll(self::OWNER)));
+	}
+
+	public function testEveryShareComesWithItsRights(): void {
+		$context = $this->createContext();
+		$this->addPage($context, Page::TYPE_STARTPAGE, 'dashboard', null, null, null);
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->insert('tables_shares')
+			->values([
+				'sender' => $qb->createNamedParameter(self::OWNER),
+				'receiver' => $qb->createNamedParameter('context-mapper-test-reader'),
+				'receiver_type' => $qb->createNamedParameter('user'),
+				'node_id' => $qb->createNamedParameter($context->getId(), IQueryBuilder::PARAM_INT),
+				'node_type' => $qb->createNamedParameter('context'),
+				'permission_read' => $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL),
+				'permission_create' => $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL),
+				'permission_update' => $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL),
+				'permission_delete' => $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL),
+				'permission_manage' => $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL),
+				'created_at' => $qb->createNamedParameter('2026-01-01 00:00:00'),
+				'last_edit_at' => $qb->createNamedParameter('2026-01-01 00:00:00'),
+			])
+			->executeStatement();
+		$shareId = $qb->getLastInsertId();
+
+		try {
+			$sharing = $this->mapper->findById($context->getId(), self::OWNER)->getSharing();
+
+			$this->assertSame(['read' => true, 'create' => false, 'update' => true, 'delete' => false, 'manage' => false], $sharing[$shareId]['permissions']);
+		} finally {
+			$delete = $this->connectionAdapter->getQueryBuilder();
+			$delete->delete('tables_shares')->where($delete->expr()->eq('id', $delete->createNamedParameter($shareId, IQueryBuilder::PARAM_INT)))->executeStatement();
+		}
 	}
 
 	public function testOnlyTheStartPageIsLoadedWhenTheOtherPagesAreNotAsked(): void {

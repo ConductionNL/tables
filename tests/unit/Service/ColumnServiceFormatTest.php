@@ -32,6 +32,7 @@ use OCA\Tables\Service\ViewService;
 use OCA\Tables\Validation\ColumnDtoValidator;
 use OCP\BackgroundJob\IJobList;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -155,9 +156,7 @@ class ColumnServiceFormatTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider subtypesWithoutFormatsProvider
-	 */
+	#[DataProvider('subtypesWithoutFormatsProvider')]
 	public function testRefusesAFormatOnColumnsThatCannotHaveOne(string $type, string $subtype): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Only text line and plain number columns can have a format.');
@@ -326,9 +325,7 @@ class ColumnServiceFormatTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidArrayColumnProvider
-	 */
+	#[DataProvider('invalidArrayColumnProvider')]
 	public function testRefusesAnInvalidArrayColumn(ColumnDto $dto, string $expectedMessage): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($expectedMessage);
@@ -400,9 +397,7 @@ class ColumnServiceFormatTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider storageChangeProvider
-	 */
+	#[DataProvider('storageChangeProvider')]
 	public function testRefusesAChangeThatMovesTheStoredValues(string $storedType, string $storedSubtype, string $type, string $subtype): void {
 		$this->givenStoredColumn($storedType, $storedSubtype, null);
 

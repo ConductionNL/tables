@@ -539,6 +539,23 @@ class ColumnService extends SuperService {
 	}
 
 	/**
+	 * Refuses custom settings whose JSON Schema fragment cannot be used to check values.
+	 *
+	 * @param array<array-key, mixed> $settings
+	 * @throws BadRequestError
+	 */
+	private function assertJsonSchemaIsUsable(array $settings): void {
+		if (!array_key_exists(JsonSchemaCheck::SETTINGS_KEY, $settings)) {
+			return;
+		}
+		$problem = $this->jsonSchemaCheck->fragmentProblem($settings[JsonSchemaCheck::SETTINGS_KEY]);
+		if ($problem !== null) {
+			$translatedMessage = $this->l->t('The JSON Schema of the column is not usable: %s', [$problem]);
+			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+		}
+	}
+
+	/**
 	 * Validate custom settings
 	 *
 	 * @param string|null $customSettings JSON encoded custom settings
@@ -587,18 +604,7 @@ class ColumnService extends SuperService {
 			);
 		}
 
-		if (array_key_exists(JsonSchemaCheck::SETTINGS_KEY, $settings)) {
-			$problem = $this->jsonSchemaCheck->fragmentProblem($settings[JsonSchemaCheck::SETTINGS_KEY]);
-			if ($problem !== null) {
-				$translatedMessage = $this->l->t('The JSON Schema of the column is not usable: %s', [$problem]);
-				throw new BadRequestError(
-					$translatedMessage,
-					0,
-					null,
-					$translatedMessage
-				);
-			}
-		}
+		$this->assertJsonSchemaIsUsable($settings);
 
 		if (array_key_exists(CalendarItemService::SETTING_KINDS, $settings)
 			&& !CalendarItemService::isValidKinds($settings[CalendarItemService::SETTING_KINDS])) {
@@ -896,12 +902,12 @@ class ColumnService extends SuperService {
 	}
 
 	/**
-	 * Refuses when a relation column labels its rows with this column, so deleting it would leave that relation without labels.
+	 * Refuses when a relation column labels its rows with this column, so deleting it would leave that relation without labels. Only the relations in tables the user can read are named; the others are counted.
 	 *
 	 * @throws ConflictError
 	 * @throws InternalError
 	 */
-	public function assertNotARelationLabel(int $id): void {
+	public function assertNotARelationLabel(int $id, ?string $userId = null): void {
 		try {
 			$relations = $this->mapper->findRelationsLabelledBy($id);
 		} catch (\OCP\DB\Exception $e) {
@@ -911,8 +917,24 @@ class ColumnService extends SuperService {
 		if ($relations === []) {
 			return;
 		}
-		$names = array_map(static fn (Column $relation): string => '"' . $relation->getTitle() . '" (column ' . $relation->getId() . ', table ' . $relation->getTableId() . ')', $relations);
-		throw new ConflictError('Column ' . $id . ' labels the rows of the relation column ' . implode(', ', $names) . '. Choose another label column there first.');
+		$userId ??= $this->userId;
+		$names = [];
+		$hidden = 0;
+		foreach ($relations as $relation) {
+			if ($this->permissionsService->canReadColumnsByTableId((int)$relation->getTableId(), $userId)) {
+				$names[] = '"' . $relation->getTitle() . '" (column ' . $relation->getId() . ', table ' . $relation->getTableId() . ')';
+			} else {
+				$hidden++;
+			}
+		}
+		$parts = [];
+		if ($names !== []) {
+			$parts[] = 'the relation column ' . implode(', ', $names);
+		}
+		if ($hidden > 0) {
+			$parts[] = $hidden . ($hidden === 1 ? ' relation column in a table' : ' relation columns in tables') . ' you cannot see';
+		}
+		throw new ConflictError('Column ' . $id . ' labels the rows of ' . implode(' and ', $parts) . '. Choose another label column there first.');
 	}
 
 	/**
@@ -1118,6 +1140,7 @@ class ColumnService extends SuperService {
 	 * @return int
 	 *
 	 * @throws InternalError
+	 * @throws BadRequestError when the column's JSON Schema cannot be used
 	 */
 	public function importColumn(Table $table, array $column): int {
 		$item = new Column();
@@ -1165,6 +1188,9 @@ class ColumnService extends SuperService {
 		$item->setUsergroupSelectGroups($column['usergroupSelectGroups']);
 		$item->setUsergroupSelectTeams($column['usergroupSelectTeams']);
 		$item->setShowUserStatus($column['showUserStatus']);
+		if (is_array($column['customSettings'] ?? null)) {
+			$this->assertJsonSchemaIsUsable($column['customSettings']);
+		}
 		$item->setCustomSettings($this->setRelationTargetAuthor(json_encode($column['customSettings']) ?: null, $this->userId));
 		// an array column of an unknown element type could not be read or written
 		$this->assertArrayColumnIsValid($item);

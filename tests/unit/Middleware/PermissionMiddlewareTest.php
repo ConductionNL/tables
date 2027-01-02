@@ -13,6 +13,7 @@ use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Controller\ContextPageController;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
@@ -28,6 +29,7 @@ use OCP\AppFramework\Utility\IControllerMethodReflector;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -71,9 +73,7 @@ class PermissionMiddlewareTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider typesFromTheRequest
-	 */
+	#[DataProvider('typesFromTheRequest')]
 	public function testAFixedTypeChecksTheApplicationWhateverTheRequestSays(?string $context): void {
 		$this->params = ['contextId' => '42', 'context' => $context];
 		$this->permissionsService->method('canAccessContextById')->with(42, 'alice')->willReturn(true);
@@ -168,6 +168,16 @@ class PermissionMiddlewareTest extends TestCase {
 		$this->permissionsService->method('canAccessNodeById')->with(AppInfo::NODE_TYPE_TABLE, 5, 'alice')->willReturn(true);
 		$this->permissionsService->expects($this->once())->method('canManageNodeById')->with(AppInfo::NODE_TYPE_TABLE, 5, 'alice')->willReturn(true);
 
+		$this->middleware->beforeController($this->controller, 'createColumn');
+	}
+
+	public function testARouteThatReadsItsTypeFromTheRequestRefusesAColumn(): void {
+		$this->params = ['baseNodeId' => '812', 'baseNodeType' => 'column'];
+		$this->columnMapper->expects($this->never())->method('find');
+		$this->permissionsService->expects($this->never())->method('canAccessNodeById');
+		$this->permissionsService->expects($this->never())->method('canManageNodeById');
+
+		$this->expectException(InternalError::class);
 		$this->middleware->beforeController($this->controller, 'createColumn');
 	}
 

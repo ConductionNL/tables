@@ -225,7 +225,7 @@ export function pageToGrid(page) {
 			parentKey: widget.parentId ? 'w' + widget.parentId : null,
 			parentTab: widget.parentTab ?? null,
 			// Only managers get the groups
-			groups: widget.groups ?? [],
+			groups: widget.groups ?? null,
 			style: widgetStyle(widget.style),
 		})),
 		layout: widgets.map(widget => ({
@@ -334,12 +334,17 @@ export function applicationTableOptions(nodes, tables) {
 /**
  * The widgets of a grid as the API saves them. A saved widget keeps its id and names the
  * node relation it shows, or null. The source never depends on the loaded widget types,
- * so a save without them keeps the tables of data widgets.
+ * so a save without them keeps the tables of data widgets. A widget carries its groups
+ * when the builder changed them from the stored page, or when it is new and has any;
+ * without them the server keeps the groups a widget has. Groups cleared by the builder
+ * are sent as null, for everyone.
  *
  * @param {{widgets: Array, layout: Array}} grid the grid
+ * @param {object|null} page the page as stored, to tell which groups changed
  * @return {Array} the widgets to save
  */
-export function gridToWidgets(grid) {
+export function gridToWidgets(grid, page = null) {
+	const storedGroups = Object.fromEntries((page?.widgets ?? []).map(widget => [widget.id, sortedGroups(widget.groups)]))
 	const positions = Object.fromEntries(grid.layout.map(item => [item.widgetId, item]))
 	const placed = grid.widgets.filter(widget => positions[widget.key])
 	const indexOfKey = Object.fromEntries(placed.map((widget, index) => [widget.key, index]))
@@ -360,6 +365,13 @@ export function gridToWidgets(grid) {
 		}
 		if (widget.id) {
 			saved.id = widget.id
+		}
+		const groupsChanged = widget.id
+			? storedGroups[widget.id] !== undefined && storedGroups[widget.id] !== sortedGroups(widget.groups)
+			: (widget.groups ?? []).length > 0
+		if (groupsChanged) {
+			// an empty list would limit the widget to no group; cleared groups mean everyone
+			saved.groups = (widget.groups ?? []).length > 0 ? [...widget.groups] : null
 		}
 		if (widget.parentKey && indexOfKey[widget.parentKey] !== undefined) {
 			saved.parentIndex = indexOfKey[widget.parentKey]
@@ -601,6 +613,22 @@ export function isListPage(page) {
 }
 
 /**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it holds the settings of the application
+ */
+export function isSettingsPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_SETTINGS
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it adds a row to the table it is bound to
+ */
+export function isFormPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_FORM
+}
+
+/**
  * The row a detail page shows.
  *
  * @param {object} page the detail page, as the API returns it
@@ -736,21 +764,6 @@ export function pageSlugError(name) {
 		return t('tables', 'Names like page_1 are given automatically. Choose another name.')
 	}
 	return null
-}
-
-/**
- * The saved widgets of a draft whose groups differ from the page they were loaded from.
- *
- * @param {object} page the page as last saved, with its widgets
- * @param {{widgets: object[]}} grid the draft
- * @return {{id: number, groups: string[]}[]} the widgets to send groups for
- */
-export function changedWidgetGroups(page, grid) {
-	const before = Object.fromEntries((page?.widgets ?? []).map(widget => [widget.id, sortedGroups(widget.groups)]))
-	return grid.widgets
-		.filter(widget => widget.id && before[widget.id] !== undefined)
-		.filter(widget => before[widget.id] !== sortedGroups(widget.groups))
-		.map(widget => ({ id: widget.id, groups: [...(widget.groups ?? [])] }))
 }
 
 /**

@@ -43,7 +43,7 @@ class WidgetServiceLinksTest extends TestCase {
 		$mapper->expects($this->once())->method('update')->with($toPage);
 
 		$this->service($mapper)
-			->removeLinksTo([1, 2], 'page', 'overview');
+			->markLinksBroken([1, 2], 'page', 'overview');
 
 		$this->assertSame(['label' => 'Open', 'link' => ['kind' => 'page', 'target' => 'overview', 'broken' => true]], $toPage->getSettingsArray());
 		$this->assertSame(['kind' => 'table', 'target' => '3'], $toTable->getSettingsArray()['link']);
@@ -59,7 +59,7 @@ class WidgetServiceLinksTest extends TestCase {
 		$mapper->expects($this->once())->method('update')->with($list);
 
 		$this->service($mapper)
-			->removeLinksTo([1], 'table', '3');
+			->markLinksBroken([1], 'table', '3');
 
 		$this->assertSame(['heading' => 'Go to', 'items' => [
 			['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => '3', 'broken' => true]],
@@ -74,8 +74,22 @@ class WidgetServiceLinksTest extends TestCase {
 		$mapper->expects($this->never())->method('update');
 
 		$this->service($mapper)
-			->removeLinksTo([1], 'page', 'overview');
+			->markLinksBroken([1], 'page', 'overview');
 
 		$this->assertSame(['kind' => 'page', 'target' => 'overview', 'broken' => true], $toPage->getSettingsArray()['link']);
+	}
+
+	public function testALinkWhoseTargetIsStoredAsAnIntegerIsMarkedBroken(): void {
+		$toTable = self::widget(['label' => 'Open', 'link' => ['kind' => 'table', 'target' => 3]]);
+		$list = self::widget(['heading' => 'Go to', 'items' => [['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => 3]]]]);
+		$mapper = $this->createMock(WidgetMapper::class);
+		$mapper->method('findByPageIds')->willReturn([$toTable, $list]);
+		$mapper->expects($this->exactly(2))->method('update');
+
+		$this->service($mapper)
+			->markLinksBroken([1], 'table', '3');
+
+		$this->assertTrue($toTable->getSettingsArray()['link']['broken'] ?? false);
+		$this->assertTrue($list->getSettingsArray()['items'][0]['link']['broken'] ?? false);
 	}
 }

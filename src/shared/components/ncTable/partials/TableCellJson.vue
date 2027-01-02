@@ -10,7 +10,8 @@
 			:role="canEditCell() ? 'button' : null"
 			:aria-label="canEditCell() ? t('tables', 'Edit JSON value') : null"
 			@click="startEditing"
-			@keydown.enter.prevent="startEditing">
+			@keydown.enter.prevent="startEditing"
+			@keydown.space.prevent="startEditing">
 			<code v-if="compactText">{{ compactText }}</code>
 		</div>
 		<div v-else class="cell-json__editor">
@@ -99,8 +100,8 @@ export default {
 			}
 
 			const text = (this.editValue ?? '').trim()
-			const newValue = text === '' ? null : JSON.stringify(JSON.parse(text))
-			if (newValue === (JsonColumn.toText(this.value) || null)) {
+			const newValue = text === '' ? null : JsonColumn.toCompactText(text)
+			if (newValue === (JsonColumn.toCompactText(JsonColumn.toText(this.value)) || null)) {
 				this.isEditing = false
 				return
 			}

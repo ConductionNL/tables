@@ -90,22 +90,40 @@ class RowDataInput implements ArrayAccess, Iterator {
 
 	/**
 	 * Takes the cells either as a list of {columnId, value} objects, or keyed by column id
-	 * as row create and the OpenAPI document describe them.
+	 * as row create and the OpenAPI document describe them. The form is decided once for the
+	 * whole array, so a keyed value that happens to hold a columnId key stays that value.
 	 *
 	 * @throws BadRequestError when a key is no column id
 	 */
 	public static function fromArray(array $data): self {
 		$newRowData = new RowDataInput();
-		foreach ($data as $key => $value) {
-			if (is_int($key) && is_array($value) && array_key_exists(self::DATA_KEY, $value)) {
-				$newRowData->add((int)$value[self::DATA_KEY], $value[self::DATA_VAL] ?? null);
-				continue;
+		if (self::isListForm($data)) {
+			foreach ($data as $entry) {
+				$newRowData->add((int)$entry[self::DATA_KEY], $entry[self::DATA_VAL] ?? null);
 			}
+			return $newRowData;
+		}
+		foreach ($data as $key => $value) {
 			if (!is_int($key) && !ctype_digit($key)) {
 				throw new BadRequestError(sprintf('%s is not a column id.', $key));
 			}
 			$newRowData->add((int)$key, $value);
 		}
 		return $newRowData;
+	}
+
+	/**
+	 * Whether the cells are a list in which every entry is a {columnId, value} object.
+	 */
+	private static function isListForm(array $data): bool {
+		if ($data === [] || !array_is_list($data)) {
+			return false;
+		}
+		foreach ($data as $entry) {
+			if (!is_array($entry) || !array_key_exists(self::DATA_KEY, $entry)) {
+				return false;
+			}
+		}
+		return true;
 	}
 }

@@ -12,7 +12,7 @@ import { addUserToGroup, createGroup, createRandomUser, ocsRequest, type TestUse
  * a member outside it. The filtering is on the server, so the API answers are checked.
  */
 
-const API = '/ocs/v2.php/apps/tables/api/2/contexts'
+const API = '/ocs/v2.php/apps/tables/api/2/applications'
 
 async function ocsData(request: APIRequestContext, user: TestUser, method: string, url: string, data?: Record<string, unknown>) {
 	const res = await ocsRequest(request, user, { method, url: url + (url.includes('?') ? '&' : '?') + 'format=json', data })

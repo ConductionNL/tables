@@ -13,13 +13,19 @@ use OCA\Tables\Helper\GroupVisibility;
 use PHPUnit\Framework\TestCase;
 
 class GroupVisibilityTest extends TestCase {
-	public function testNullAndAnEmptyListMeanEveryone(): void {
+	public function testNullAndAnEmptyListFromARequestMeanEveryone(): void {
 		$this->assertNull(GroupVisibility::encode(null));
-		$this->assertNull(GroupVisibility::encode([]));
 		$this->assertNull(GroupVisibility::decode(null));
-		$this->assertNull(GroupVisibility::decode('[]'));
+		$this->assertNull(GroupVisibility::decode(''));
 		$this->assertNull(GroupVisibility::normalize([]));
+		$this->assertNull(GroupVisibility::normalize(null));
 		$this->assertTrue(GroupVisibility::allows(null, []));
+	}
+
+	public function testAnEmptyStoredListShowsTheItemToNoMember(): void {
+		$this->assertSame('[]', GroupVisibility::encode([]));
+		$this->assertSame([], GroupVisibility::decode('[]'));
+		$this->assertFalse(GroupVisibility::allows([], ['a', 'b']));
 	}
 
 	public function testAListAllowsOnlyItsMembers(): void {
@@ -32,14 +38,21 @@ class GroupVisibilityTest extends TestCase {
 		$this->assertSame(['x y', 'é'], GroupVisibility::decode(GroupVisibility::encode(['x y', 'é'])));
 	}
 
-	public function testAnUnreadableStoredValueMeansEveryone(): void {
-		$this->assertNull(GroupVisibility::decode('not json'));
+	public function testAnUnreadableStoredValueShowsTheItemToNoMember(): void {
+		$this->assertSame([], GroupVisibility::decode('not json'));
+		$this->assertSame([], GroupVisibility::decode('"a"'));
 		$this->assertSame(['a'], GroupVisibility::decode('["a", 5, ""]'));
 	}
 
-	public function testWithoutTheLastGroupIsEveryone(): void {
-		$this->assertNull(GroupVisibility::without(['a'], 'a'));
+	public function testWithoutTheLastGroupTheItemStaysHidden(): void {
+		$this->assertSame([], GroupVisibility::without(['a'], 'a'));
 		$this->assertSame(['b'], GroupVisibility::without(['a', 'b'], 'a'));
 		$this->assertNull(GroupVisibility::without(null, 'a'));
+	}
+
+	public function testAnImportedEmptyListStaysHiddenAndALeftOutOneIsEveryone(): void {
+		$this->assertNull(GroupVisibility::imported(null));
+		$this->assertSame([], GroupVisibility::imported([]));
+		$this->assertSame(['a', 'b'], GroupVisibility::imported(['b', 'a', 'b']));
 	}
 }

@@ -8,6 +8,7 @@
 namespace OCA\Tables\Service\ColumnTypes;
 
 use OCA\Tables\Db\Column;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class JsonSchemaCheckTest extends TestCase {
@@ -72,6 +73,40 @@ class JsonSchemaCheckTest extends TestCase {
 
 	public function testAColumnWithoutASchemaAcceptsAnyJson(): void {
 		self::assertNull($this->check->valueProblem('[1,"two",null]', new Column()));
+	}
+
+	public static function nestedUnusableSchemas(): array {
+		return [
+			'a wrong type under properties' => [['type' => 'object', 'properties' => ['a' => ['type' => 'nonsense']]]],
+			'a wrong keyword under items' => [['type' => 'array', 'items' => ['minLength' => 'three']]],
+			'a wrong keyword in a definition' => [['$defs' => ['a' => ['type' => 'nonsense']]]],
+			'a wrong keyword in anyOf' => [['anyOf' => [['type' => 'string'], ['maximum' => 'ten']]]],
+			'a wrong keyword under not' => [['not' => ['type' => 'nonsense']]],
+			'an outside reference under properties' => [['properties' => ['a' => ['$ref' => 'https://example.com/s.json']]]],
+			'a file reference in a definition' => [['$defs' => ['a' => ['$ref' => 'file:///etc/passwd']]]],
+			'a reference to a missing definition' => [['properties' => ['a' => ['$ref' => '#/$defs/missing']]]],
+		];
+	}
+
+	#[DataProvider('nestedUnusableSchemas')]
+	public function testANestedUnusableSchemaIsRefused(array $schema): void {
+		self::assertNotNull($this->check->fragmentProblem($schema));
+	}
+
+	public function testDataThatLooksLikeASchemaIsNotCheckedAsOne(): void {
+		self::assertNull($this->check->fragmentProblem(['enum' => [['type' => 'nonsense']], 'default' => ['type' => 'nonsense']]));
+		self::assertNull($this->check->fragmentProblem(['properties' => ['a' => ['$ref' => '#/$defs/b']], '$defs' => ['b' => ['type' => 'integer']]]));
+	}
+
+	public function testAStoredSchemaThatIsNotUsableRefusesEveryValue(): void {
+		$column = $this->columnWithSchema(['type' => 'object', 'properties' => ['a' => ['type' => 'nonsense']]]);
+		$problem = $this->check->valueProblem('{"a":1}', $column);
+		self::assertNotNull($problem);
+		self::assertStringStartsWith('the JSON Schema of the column is not usable', $problem);
+
+		$column = new Column();
+		$column->setCustomSettings(json_encode([JsonSchemaCheck::SETTINGS_KEY => ['not', 'an', 'object']]));
+		self::assertNotNull($this->check->valueProblem('{}', $column));
 	}
 
 	public function testOnlyReferencesInsideTheFragmentResolve(): void {

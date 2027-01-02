@@ -93,11 +93,11 @@ jobs:
       - name: Create the accounts and their app passwords
         run: |
           ./occ group:add casework
-          for user in robert remko reader; do
+          for user in builder casework-user reader outsider; do
             OC_PASS="Journey-$(openssl rand -hex 12)" ./occ user:add --password-from-env "$user"
           done
-          ./occ group:adduser casework robert
-          for pair in BUILDER:admin USER:robert READER:reader OUTSIDER:remko; do
+          ./occ group:adduser casework casework-user
+          for pair in BUILDER:builder USER:casework-user READER:reader OUTSIDER:outsider; do
             role=${pair%%:*}
             user=${pair#*:}
             token=$(./occ user:auth-tokens:add --name=newman "$user" </dev/null 2>/dev/null | tail -n 1)

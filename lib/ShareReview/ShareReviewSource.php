@@ -220,8 +220,12 @@ class ShareReviewSource implements IShareReviewSource {
 		if ($share['permission_delete']) {
 			$permissions[] = $catalog[self::PERMISSION_DELETE];
 		}
+		// An application share gives exactly its data rights, and never manage
+		if ($share['node_type'] === self::NODE_TYPE_CONTEXT) {
+			return $permissions;
+		}
 		if ($permissions === []) {
-			// A share without any read/write flags still grants access to the shared node
+			// A table or view share without any read/write flags still grants access to the shared node
 			$permissions[] = $catalog[self::PERMISSION_READ];
 		}
 		if ($share['permission_manage']) {
