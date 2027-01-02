@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Model;
 
 use InvalidArgumentException;
+use JsonException;
 use OCA\Tables\Model\FormConfig;
 use PHPUnit\Framework\TestCase;
 
@@ -43,16 +44,64 @@ class FormConfigTest extends TestCase {
 			'a column twice' => [['steps' => [['columns' => [1]], ['columns' => [1]]]]],
 			'an unknown after-submit' => [['steps' => [['columns' => [1]]], 'afterSubmit' => 'redirect']],
 			'a title that is no text' => [['steps' => [['title' => 3, 'columns' => [1]]]]],
+			'too many columns' => [['steps' => [['columns' => range(1, FormConfig::MAX_COLUMNS + 1)]]]],
+			'a step title that is too long' => [['steps' => [['title' => str_repeat('a', FormConfig::STEP_TITLE_MAX_LENGTH + 1), 'columns' => [1]]]]],
+			'a confirmation that is too long' => [['steps' => [['columns' => [1]]], 'confirmation' => str_repeat('a', FormConfig::CONFIRMATION_MAX_LENGTH + 1)]],
 			'too many steps' => [['steps' => array_map(static fn (int $id): array => ['columns' => [$id]], range(1, FormConfig::MAX_STEPS + 1))]],
 		];
 	}
 
-	/**
-	 * @dataProvider invalidInputs
-	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider('invalidInputs')]
 	public function testInvalidInputIsRefused(mixed $input): void {
 		$this->expectException(InvalidArgumentException::class);
 		FormConfig::createFromInputArray($input);
+	}
+
+	public function testTheLimitsThemselvesAreAccepted(): void {
+		$form = FormConfig::createFromInputArray([
+			'steps' => [['title' => str_repeat('a', FormConfig::STEP_TITLE_MAX_LENGTH), 'columns' => range(1, FormConfig::MAX_COLUMNS)]],
+			'confirmation' => str_repeat('b', FormConfig::CONFIRMATION_MAX_LENGTH),
+		]);
+
+		$this->assertCount(FormConfig::MAX_COLUMNS, $form->getColumnIds());
+	}
+
+	public function testAWhitespaceTitleIsNoTitle(): void {
+		$form = FormConfig::createFromInputArray(['steps' => [['title' => '   ', 'columns' => [1]]], 'confirmation' => ' ']);
+
+		$this->assertNull($form->jsonSerialize()['steps'][0]['title']);
+		$this->assertNull($form->jsonSerialize()['confirmation']);
+	}
+
+	public function testMessagesCountStepsFromOne(): void {
+		$this->expectException(InvalidArgumentException::class);
+		$this->expectExceptionMessage('Step 1 lists at least one column.');
+		FormConfig::createFromInputArray(['steps' => [['columns' => []]]]);
+	}
+
+	public function testAConfirmationThatIsTooLongIsNamedAsTheConfirmation(): void {
+		$this->expectExceptionMessage('The confirmation is text of at most ' . FormConfig::CONFIRMATION_MAX_LENGTH . ' characters.');
+		FormConfig::createFromInputArray(['steps' => [['columns' => [1]]], 'confirmation' => str_repeat('a', FormConfig::CONFIRMATION_MAX_LENGTH + 1)]);
+	}
+
+	public function testBrokenStoredTextThrowsFromFromJson(): void {
+		$this->expectException(JsonException::class);
+		FormConfig::fromJson('{"steps":');
+	}
+
+	public function testStoredTextThatNoLongerValidatesThrowsFromFromJson(): void {
+		$this->expectException(InvalidArgumentException::class);
+		FormConfig::fromJson('{"steps":[]}');
+	}
+
+	public function testStoredTextThatNoLongerValidatesDecodesToNothing(): void {
+		$this->assertNull(FormConfig::decode(null));
+		$this->assertNull(FormConfig::decode(''));
+		$this->assertNull(FormConfig::decode('{"steps":'));
+		$this->assertNull(FormConfig::decode('{"steps":[]}'));
+		$this->assertNull(FormConfig::decode(json_encode(['steps' => [['columns' => [7, 7]]]])));
+		$form = FormConfig::createFromInputArray(['steps' => [['columns' => [7]]]]);
+		$this->assertEquals($form, FormConfig::decode($form->toJson()));
 	}
 
 	public function testRemovingColumnsDropsStepsLeftEmpty(): void {

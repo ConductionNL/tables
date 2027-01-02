@@ -54,6 +54,7 @@ final class ColumnServiceAuditLogTest extends TestCase {
 
 		$permissionsService = $this->createMock(PermissionsService::class);
 		$permissionsService->method('canDeleteColumnsByTableId')->willReturn(true);
+		$permissionsService->method('canReadColumnsByTableId')->willReturnCallback(static fn (int $tableId): bool => $tableId !== 66);
 		$tableMapper = $this->createMock(TableMapper::class);
 		$tableMapper->method('find')->willReturn(new Table());
 		$this->mapper = $this->createMock(ColumnMapper::class);
@@ -153,10 +154,50 @@ final class ColumnServiceAuditLogTest extends TestCase {
 		$this->service->assertNotARelationLabel(9);
 	}
 
+	public function testARelationInATableTheUserCannotReadIsOnlyCounted(): void {
+		$readable = new Column();
+		$readable->setId(21);
+		$readable->setTableId(4);
+		$readable->setTitle('Customer');
+		$hidden = new Column();
+		$hidden->setId(22);
+		$hidden->setTableId(66);
+		$hidden->setTitle('Salary owner');
+		$this->mapper->method('findRelationsLabelledBy')->with(9)->willReturn([$readable, $hidden]);
+
+		try {
+			$this->service->assertNotARelationLabel(9, 'alice');
+			$this->fail('A column that labels relations is refused.');
+		} catch (ConflictError $e) {
+			$this->assertStringContainsString('"Customer" (column 21, table 4)', $e->getMessage());
+			$this->assertStringContainsString('1 relation column in a table you cannot see', $e->getMessage());
+			$this->assertStringNotContainsString('Salary', $e->getMessage());
+			$this->assertStringNotContainsString('66', $e->getMessage());
+		}
+	}
+
+	public function testARelationOnlyInTablesTheUserCannotReadIsStillRefusedWithoutItsName(): void {
+		$hidden = new Column();
+		$hidden->setId(22);
+		$hidden->setTableId(66);
+		$hidden->setTitle('Salary owner');
+		$this->mapper->method('findRelationsLabelledBy')->with(9)->willReturn([$hidden, $hidden]);
+
+		$this->expectException(ConflictError::class);
+		$this->expectExceptionMessage('Column 9 labels the rows of 2 relation columns in tables you cannot see.');
+		$this->service->assertNotARelationLabel(9, 'alice');
+	}
+
 	public function testAColumnNoRelationUsesAsLabelMayBeDeleted(): void {
 		$this->mapper->expects($this->once())->method('findRelationsLabelledBy')->with(9)->willReturn([]);
 
 		$this->service->assertNotARelationLabel(9);
+	}
+
+	public function testDeleteTakesTheColumnOutOfForms(): void {
+		$this->pageMapper->expects($this->once())->method('removeColumnFromForms')->with(9);
+
+		$this->service->delete(9, false, 'alice');
 	}
 
 	public function testDeleteTakesTheColumnOutOfListPages(): void {

@@ -19,13 +19,23 @@ use PHPUnit\Framework\TestCase;
 class ApplicationSettingsServiceTest extends TestCase {
 	private ApplicationSettingMapper&MockObject $mapper;
 	private PermissionsService&MockObject $permissions;
+	private \OCA\Tables\Db\ApplicationMapper&MockObject $applications;
 	private ApplicationSettingsService $service;
+	private bool $applicationExists = true;
+	/** @var list<int> */
+	private array $locked = [];
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->mapper = $this->createMock(ApplicationSettingMapper::class);
 		$this->permissions = $this->createMock(PermissionsService::class);
-		$this->service = new ApplicationSettingsService($this->mapper, $this->permissions);
+		$this->applications = $this->createMock(\OCA\Tables\Db\ApplicationMapper::class);
+		$this->applications->method('lock')->willReturnCallback(function (int $contextId): bool {
+			$this->locked[] = $contextId;
+			return $this->applicationExists;
+		});
+		$db = $this->createMock(\OCP\IDBConnection::class);
+		$this->service = new ApplicationSettingsService($this->mapper, $this->permissions, $this->applications, $db);
 	}
 
 	private function allow(bool $access, bool $manage): void {
@@ -229,6 +239,36 @@ class ApplicationSettingsServiceTest extends TestCase {
 		$this->assertSame(['schema' => [], 'values' => []], $this->service->export(3));
 	}
 
+	public function testASchemaWithARequiredEntryThatIsNotANameIsABadRequest(): void {
+		$this->allow(true, true);
+		$this->mapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->setSchema(3, ['type' => 'object', 'properties' => ['a' => ['type' => 'string']], 'required' => [['a']]], 'manager');
+	}
+
+	public function testAWriteLocksTheApplicationFirstAndFindsNothingWhenItIsGone(): void {
+		$this->allow(true, true);
+		$this->applicationExists = false;
+		$this->mapper->expects($this->never())->method('findByContextId');
+		$this->mapper->expects($this->never())->method('insert');
+		$this->mapper->expects($this->never())->method('update');
+
+		foreach ([
+			fn () => $this->service->setValues(3, ['contact' => 'a@b.nl'], 'manager'),
+			fn () => $this->service->setSchema(3, self::SCHEMA, 'manager'),
+			fn () => $this->service->import(3, ['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl']], 'manager'),
+		] as $write) {
+			try {
+				$write();
+				$this->fail('A write to a deleted application is refused.');
+			} catch (NotFoundError) {
+				$this->addToAssertionCount(1);
+			}
+		}
+		$this->assertSame([3, 3, 3], $this->locked);
+	}
+
 	public static function invalidImports(): array {
 		return [
 			'not an object' => ['nope'],
@@ -237,6 +277,8 @@ class ApplicationSettingsServiceTest extends TestCase {
 			'required value missing' => [['schema' => self::SCHEMA, 'values' => []]],
 			'value outside the enum' => [['schema' => self::SCHEMA, 'values' => ['contact' => 'a@b.nl', 'defaultView' => 'view_9']]],
 			'values without a schema' => [['values' => ['contact' => 'a@b.nl']]],
+			'a required entry that is not a name' => [['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'string']], 'required' => [['a']]], 'values' => ['a' => 'x']]],
+			'required that is not a list' => [['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'string']], 'required' => 'a'], 'values' => ['a' => 'x']]],
 		];
 	}
 

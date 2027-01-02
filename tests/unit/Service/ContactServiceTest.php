@@ -12,6 +12,8 @@ namespace OCA\Tables\Tests\Unit\Service;
 use OCA\Tables\Service\CalendarItemService;
 use OCA\Tables\Service\ContactService;
 use OCP\Contacts\IManager;
+use OCP\IUser;
+use OCP\IUserSession;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -32,7 +34,8 @@ final class ContactServiceTest extends TestCase {
 					foreach ($properties as $property) {
 						$values = (array)($contact[$property] ?? []);
 						foreach ($values as $value) {
-							if (($options['wildcard'] ?? true) ? str_contains(strtolower((string)$value), strtolower($pattern)) : $value === $pattern) {
+							// like the server, which matches a part of the value unless the search is strict
+							if (($options['strict_search'] ?? false) ? $value === $pattern : str_contains(strtolower((string)$value), strtolower($pattern))) {
 								return true;
 							}
 						}
@@ -41,7 +44,7 @@ final class ContactServiceTest extends TestCase {
 				},
 			)),
 		);
-		$this->service = new ContactService($this->manager, $this->createMock(LoggerInterface::class));
+		$this->service = new ContactService($this->manager, $this->sessionOf('alice'), $this->createMock(LoggerInterface::class));
 	}
 
 	public function testAContactIsFoundByItsUid(): void {
@@ -61,10 +64,34 @@ final class ContactServiceTest extends TestCase {
 
 	public function testTheLookupIsExactAndCached(): void {
 		$this->contacts = [['UID' => 'c-10', 'FN' => 'Piet']];
-		$this->manager->expects($this->once())->method('search')->with('c-1', ['UID'], $this->callback(fn (array $options): bool => $options['wildcard'] === false));
+		$this->manager->expects($this->once())->method('search')->with('c-1', ['UID'], $this->callback(fn (array $options): bool => ($options['strict_search'] ?? false) === true));
 
 		$this->assertFalse($this->service->find('alice', 'c-1')['available']);
 		$this->assertFalse($this->service->find('alice', 'c-1')['available']);
+	}
+
+	public function testTheExactContactIsFoundAmongManyWhoseUidContainsIt(): void {
+		$this->contacts = array_map(fn (int $i): array => ['UID' => 'crm-1' . $i, 'FN' => 'Other ' . $i], range(0, 9));
+		$this->contacts[] = ['UID' => 'crm-1', 'FN' => 'Jan'];
+
+		$this->assertSame('Jan', $this->service->find('alice', 'crm-1')['displayName']);
+	}
+
+	public function testALookupForAnotherUserThanTheSignedInOneIsUnavailable(): void {
+		$this->contacts = [['UID' => 'c-1', 'FN' => 'Jan']];
+		$this->manager->expects($this->never())->method('search');
+
+		$this->assertFalse($this->service->find('bob', 'c-1')['available']);
+		$this->assertSame([], $this->service->search('bob', 'Jan', 10));
+	}
+
+	public function testALookupWithoutASignedInUserIsUnavailable(): void {
+		$manager = $this->createMock(IManager::class);
+		$manager->method('isEnabled')->willReturn(true);
+		$manager->expects($this->never())->method('search');
+		$service = new ContactService($manager, $this->sessionOf(null), $this->createMock(LoggerInterface::class));
+
+		$this->assertFalse($service->find('alice', 'c-1')['available']);
 	}
 
 	public function testAnAccountOfTheSystemAddressBookIsUnavailable(): void {
@@ -91,7 +118,7 @@ final class ContactServiceTest extends TestCase {
 		$manager = $this->createMock(IManager::class);
 		$manager->method('isEnabled')->willReturn(false);
 		$manager->expects($this->never())->method('search');
-		$service = new ContactService($manager, $this->createMock(LoggerInterface::class));
+		$service = new ContactService($manager, $this->sessionOf('alice'), $this->createMock(LoggerInterface::class));
 
 		$this->assertFalse($service->find('alice', 'c-1')['available']);
 	}
@@ -100,7 +127,7 @@ final class ContactServiceTest extends TestCase {
 		$manager = $this->createMock(IManager::class);
 		$manager->method('isEnabled')->willReturn(true);
 		$manager->method('search')->willThrowException(new \RuntimeException('down'));
-		$service = new ContactService($manager, $this->createMock(LoggerInterface::class));
+		$service = new ContactService($manager, $this->sessionOf('alice'), $this->createMock(LoggerInterface::class));
 
 		$this->assertFalse($service->find('alice', 'c-1')['available']);
 		$this->assertSame([], $service->search('alice', 'Jan', 5));
@@ -149,5 +176,16 @@ final class ContactServiceTest extends TestCase {
 	 */
 	public function testAContactUidFollowsTheCalendarUidRule(mixed $uid): void {
 		$this->assertSame(CalendarItemService::isWellFormedUid($uid), ContactService::isWellFormedUid($uid));
+	}
+
+	private function sessionOf(?string $uid): IUserSession {
+		$session = $this->createMock(IUserSession::class);
+		$user = null;
+		if ($uid !== null) {
+			$user = $this->createMock(IUser::class);
+			$user->method('getUID')->willReturn($uid);
+		}
+		$session->method('getUser')->willReturn($user);
+		return $session;
 	}
 }
