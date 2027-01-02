@@ -17,3 +17,12 @@ Only enabled widgets that answer items through the Dashboard API are listed.
 `GET .../dashboard-widgets/nope/items`, as `admin`: `404`, "A not found error occurred".
 
 `GET .../dashboard-widgets` without credentials: `401`.
+
+## Screenshots
+
+A page of an application holding one Dashboard widget (`files-favorites`, 5 items) for a user with two favourite files:
+
+- `dashboard-widget-1280.png`: 1280 px wide.
+- `dashboard-widget-360.png`: 360 px wide. The two favourites are listed; the small dots left of the names are the file previews, which the sandbox does not render for plain text files.
+
+Taken on the sandbox Nextcloud 35 with the app enabled from this branch, signed in as a test user.
