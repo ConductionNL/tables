@@ -20,7 +20,8 @@
 				@update:model-value="option => set(name, option?.value ?? '')" />
 			<NcTextField v-else-if="property.type === 'string' || property.type === 'url' || property.type === 'icon'"
 				class="schema-form__input"
-				:type="property.type === 'url' ? 'url' : 'text'"
+				type="text"
+				:inputmode="property.type === 'url' ? 'url' : undefined"
 				:model-value="value(name)"
 				:label="property.title"
 				:required="!!property.required"
@@ -79,7 +80,8 @@
 				@update:model-value="tabs => set(name, tabs)" />
 			<FileField v-else-if="property.type === 'file'"
 				:model-value="value(name) ?? ''"
-				:label="property.title + (property.required ? ' *' : '')"
+				:label="property.title"
+				:required="!!property.required"
 				:mime-types="property.mimeTypes ?? []"
 				@update:model-value="fileId => set(name, fileId)" />
 			<NcTextField v-else-if="property.type === 'number'"
@@ -143,6 +145,7 @@ import ListEditor from './ListEditor.vue'
 import TextTableEditor from './TextTableEditor.vue'
 import WidgetFilterEditor from './WidgetFilterEditor.vue'
 import { widgetFilterOperatorOptions } from './widgets/aggregateFilters.js'
+import { loadLatest } from './widgets/latestLoad.js'
 
 // The text settings that hold one field of the widget's source, as the server checks them
 const FIELD_NAME_SETTINGS = ['field', 'dateField', 'groupBy', 'stackBy', 'titleField', 'subtitleField', 'imageField', 'latitudeField', 'longitudeField', 'geojsonField']
@@ -193,6 +196,8 @@ export default {
 		return {
 			fields: [],
 			fieldsLoading: false,
+			// Counts the reads of the fields, so an overtaken read leaves the fields and the spinner alone
+			fieldsRequest: 0,
 		}
 	},
 	computed: {
@@ -241,21 +246,20 @@ export default {
 		async loadFields() {
 			const source = this.source
 			if (!source || !this.hasFieldProperty) {
+				this.fieldsRequest++
 				this.fields = []
+				this.fieldsLoading = false
 				return
 			}
+			const request = ++this.fieldsRequest
 			this.fieldsLoading = true
-			try {
-				const fields = await listFields(source)
-				if (this.source === source) {
-					this.fields = fields
+			await loadLatest(() => request === this.fieldsRequest, () => [listFields(source)], ({ results, failed }) => {
+				if (failed) {
+					console.error('Could not load the fields of the source')
 				}
-			} catch (error) {
-				console.error('Could not load the fields of the source', error)
-				this.fields = []
-			} finally {
+				this.fields = failed ? [] : results[0]
 				this.fieldsLoading = false
-			}
+			})
 		},
 		/**
 		 * @param {string} name property name
@@ -356,12 +360,6 @@ export default {
 		width: 100%;
 	}
 
-	&__file-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--default-grid-baseline);
-		margin-top: var(--default-grid-baseline);
-	}
 }
 
 // The mark has an empty alternative text, so it stays out of the accessible name

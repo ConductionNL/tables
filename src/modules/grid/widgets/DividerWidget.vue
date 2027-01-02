@@ -14,7 +14,7 @@
 			<hr class="divider-widget__line" aria-hidden="true">
 		</div>
 		<hr v-else-if="dividerStyle === 'line'" class="divider-widget__line">
-		<div v-else class="divider-widget__space" role="separator" aria-orientation="horizontal" />
+		<div v-else class="divider-widget__space" aria-hidden="true" />
 	</div>
 </template>
 
