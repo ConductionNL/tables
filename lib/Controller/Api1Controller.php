@@ -60,6 +60,7 @@ use ValueError;
  */
 class Api1Controller extends ApiController {
 	use Errors;
+	use RowLockedResponse;
 
 	public function __construct(
 		IRequest $request,
@@ -561,15 +562,17 @@ class Api1Controller extends ApiController {
 	/**
 	 * Create a new share
 	 *
+	 * A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete.
+	 *
 	 * @param int $nodeId Node ID
 	 * @param 'table'|'view'|'context' $nodeType Node type
 	 * @param string $receiver Receiver ID
 	 * @param 'user'|'group'|'circle'|'remote' $receiverType Receiver type
-	 * @param bool $permissionRead Permission if receiver can read data
-	 * @param bool $permissionCreate Permission if receiver can create data
-	 * @param bool $permissionUpdate Permission if receiver can update data
-	 * @param bool $permissionDelete Permission if receiver can delete data
-	 * @param bool $permissionManage Permission if receiver can manage node
+	 * @param bool|null $permissionRead Permission if receiver can read data
+	 * @param bool|null $permissionCreate Permission if receiver can create data
+	 * @param bool|null $permissionUpdate Permission if receiver can update data
+	 * @param bool|null $permissionDelete Permission if receiver can delete data
+	 * @param bool|null $permissionManage Permission if receiver can manage node, refused for a context share
 	 * @param int $displayMode context shares only, whether it should appear in nav bar. 0: no, 1: recipients, 2: all (default). Cf. Application::NAV_ENTRY_MODE_*.
 	 * @psalm-param int<0, 2> $displayMode
 	 * @return DataResponse<Http::STATUS_OK, TablesShare, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
@@ -588,11 +591,11 @@ class Api1Controller extends ApiController {
 		string $nodeType,
 		string $receiver,
 		string $receiverType,
-		bool $permissionRead = false,
-		bool $permissionCreate = false,
-		bool $permissionUpdate = false,
-		bool $permissionDelete = false,
-		bool $permissionManage = false,
+		?bool $permissionRead = null,
+		?bool $permissionCreate = null,
+		?bool $permissionUpdate = null,
+		?bool $permissionDelete = null,
+		?bool $permissionManage = null,
 		int $displayMode = 2,
 	): DataResponse {
 		try {
@@ -1485,7 +1488,7 @@ class Api1Controller extends ApiController {
 		try {
 			return new DataResponse($this->rowService->updateSet($rowId, $viewId, $dataNew, $this->userId, null)->jsonSerialize());
 		} catch (RowLockedError $e) {
-			return $this->rowLockedResponse($e);
+			return $this->rowLockedResponse($e, $this->l10N);
 		} catch (BadRequestError $e) {
 			$this->logger->warning('An bad request was encountered: ' . $e->getMessage(), ['exception' => $e]);
 			return new DataResponse(['message' => $e->translatedMessage ?: $e->getMessage()], Http::STATUS_BAD_REQUEST);
@@ -1524,7 +1527,7 @@ class Api1Controller extends ApiController {
 		try {
 			return new DataResponse($this->rowService->delete($rowId, null, $this->userId)->jsonSerialize());
 		} catch (RowLockedError $e) {
-			return $this->rowLockedResponse($e);
+			return $this->rowLockedResponse($e, $this->l10N);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1560,7 +1563,7 @@ class Api1Controller extends ApiController {
 		try {
 			return new DataResponse($this->rowService->delete($rowId, $viewId, $this->userId)->jsonSerialize());
 		} catch (RowLockedError $e) {
-			return $this->rowLockedResponse($e);
+			return $this->rowLockedResponse($e, $this->l10N);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1842,16 +1845,5 @@ class Api1Controller extends ApiController {
 			$message = ['message' => $e->getMessage()];
 			return new DataResponse($message, Http::STATUS_BAD_REQUEST);
 		}
-	}
-
-	/**
-	 * @return DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
-	 */
-	private function rowLockedResponse(RowLockedError $e): DataResponse {
-		$this->logger->info('A locked row was encountered: ' . $e->getMessage(), ['exception' => $e]);
-		return new DataResponse([
-			'message' => $this->l10N->t('The row is locked by %s.', [$e->lock->getUserId()]),
-			'lock' => $e->lock->jsonSerialize(),
-		], Http::STATUS_LOCKED);
 	}
 }
