@@ -109,4 +109,55 @@ test.describe('Index pages of an application', () => {
 		await expect(row).toContainText('Done')
 		await expect(row).not.toContainText('2026-03-05')
 	})
+	test('A relation cell shows the title of the row it points at', async ({ userPage: { page, user } }) => {
+		const target = await ocsRequest(page.request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'customers table' } })
+		const targetId = (await target.json()).id
+		const targetName = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${targetId}/columns`,
+			data: { title: 'Name', type: 'text', subtype: 'line', mandatory: false },
+		})
+		const targetNameId = (await targetName.json()).id
+		const customer = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${targetId}/rows`,
+			data: { data: { [targetNameId]: 'Acme Corporation' } },
+		})
+		const customerId = (await customer.json()).id
+
+		const table = await ocsRequest(page.request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'orders table' } })
+		const tableId = (await table.json()).id
+		const title = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
+			data: { title: 'Order', type: 'text', subtype: 'line', mandatory: false },
+		})
+		const titleId = (await title.json()).id
+		const relation = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
+			data: {
+				title: 'Customer',
+				type: 'relation',
+				mandatory: false,
+				customSettings: { relationType: 'table', targetId, labelColumn: targetNameId },
+			},
+		})
+		expect(relation.ok()).toBeTruthy()
+		const relationId = (await relation.json()).id
+		await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${tableId}/rows`,
+			data: { data: { [titleId]: 'Order 1', [relationId]: customerId } },
+		})
+		const contextId = await createApplication(page.request, user, 'relation cells app', tableId)
+		await createIndexPage(page.request, user, contextId, 'Orders', tableId)
+
+		await openIndexPage(page, contextId, 'Orders')
+
+		const row = page.locator('.index-page__table tbody tr').first()
+		await expect(row).toContainText('Order 1', { timeout: 30000 })
+		await expect(row).toContainText('Acme Corporation')
+		await expect(row).not.toContainText('Not accessible')
+	})
 })
