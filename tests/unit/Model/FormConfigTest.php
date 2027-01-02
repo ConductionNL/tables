@@ -12,7 +12,8 @@ namespace OCA\Tables\Tests\Unit\Model;
 use InvalidArgumentException;
 use JsonException;
 use OCA\Tables\Model\FormConfig;
-use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Test\TestCase;
 
 class FormConfigTest extends TestCase {
 
@@ -92,6 +93,18 @@ class FormConfigTest extends TestCase {
 	public function testStoredTextThatNoLongerValidatesThrowsFromFromJson(): void {
 		$this->expectException(InvalidArgumentException::class);
 		FormConfig::fromJson('{"steps":[]}');
+	}
+
+	public function testStoredTextThatNoLongerValidatesIsLoggedWithItsPage(): void {
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects($this->once())->method('warning')
+			->with($this->stringContains('no longer reads'), $this->callback(static fn (array $context): bool => $context['pageId'] === 12));
+		$this->overwriteService(LoggerInterface::class, $logger);
+		try {
+			$this->assertNull(FormConfig::decode('{"steps":[]}', 12));
+		} finally {
+			$this->restoreService(LoggerInterface::class);
+		}
 	}
 
 	public function testStoredTextThatNoLongerValidatesDecodesToNothing(): void {

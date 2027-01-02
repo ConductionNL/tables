@@ -49,6 +49,7 @@
 					:column-widths="columnWidths"
 					@update-row-selection="updateRowSelection"
 					@edit-row="rowId => $emit('edit-row', rowId)"
+					@open-row="openRow"
 					@copy-row="rowId => $emit('copy-row', rowId)"
 					@delete-row="rowId => $emit('delete-row', rowId)" />
 			</transition-group>
@@ -449,13 +450,15 @@ export default {
 			this.rowAnimation = false
 		},
 		// Rich text may put a link in a card. A click on one follows the link and must not
-		// also open the row, so only clicks outside a link activate the card. A row of a table
-		// with a detail page opens on that page; any other row opens in the edit dialog.
+		// also open the row, so only clicks outside a link activate the card.
 		activateCard(rowId, event) {
 			if (event.target?.closest?.('a')) {
 				return
 			}
-
+			this.openRow(rowId)
+		},
+		// A row of a table with a detail page opens on that page; any other row opens in the edit dialog.
+		openRow(rowId) {
 			const rowLink = this.tablesRowLink?.({ isView: this.isView, elementId: this.elementId, rowId }) ?? null
 			if (rowLink && this.$router) {
 				this.$router.push(rowLink)

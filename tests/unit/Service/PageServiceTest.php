@@ -84,7 +84,6 @@ class PageServiceTest extends TestCase {
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
-		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->shareService = $this->createMock(ShareService::class);
 		$this->columnMapper->method('findAllByTable')->with(3)->willReturn([$this->column(31, false), $this->column(32, false), $this->column(33, true)]);
 
