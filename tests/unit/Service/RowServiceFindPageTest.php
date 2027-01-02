@@ -101,6 +101,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->searchIndexService(),
 			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 			$this->createMock(FormatValueValidator::class),
+			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)),
 		);
 	}
 

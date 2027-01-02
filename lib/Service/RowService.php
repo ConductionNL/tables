@@ -73,7 +73,7 @@ class RowService extends SuperService {
 		private readonly SearchIndexService $searchIndexService,
 		private readonly RowLockService $rowLockService,
 		private readonly FormatValueValidator $formatValueValidator,
-		private readonly ?ColumnDefaults $columnDefaults = null,
+		private readonly ColumnDefaults $columnDefaults,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -598,9 +598,7 @@ class RowService extends SuperService {
 		// a column left out gets its default; a column given, also empty, keeps what was given
 		$givenColumnIds = $data instanceof RowObjectInput ? $this->givenColumnIds($data, $columns) : null;
 		[$data, $conversionErrors] = $this->toRowDataInput($data, $columns, $view, null);
-		if ($this->columnDefaults !== null) {
-			$data = $this->columnDefaults->fill($data, $columns, $this->userId, $givenColumnIds);
-		}
+		$data = $this->columnDefaults->fill($data, $columns, $this->userId, $givenColumnIds);
 		$data = $this->cleanupAndValidateData($data, $columns, $tableId, $viewId, null, $conversionErrors);
 		$data = $this->enhanceWithViewDefaults($view, $data);
 
@@ -941,13 +939,6 @@ class RowService extends SuperService {
 	}
 
 	/**
-	 * @param RowDataInput|RowObjectInput|list<array{columnId: string|int, value: mixed}> $data
-	 * @param Column[] $columns
-	 * @param list<array{columnId: int, value: mixed}>|null $previousData the cells of the row that is updated, null when a row is created
-	 * @return array{0: RowDataInput, 1: array<string, string>|null} the cells, and for the object shape the errors of its conversion
-	 * @throws InternalError
-	 */
-	/**
 	 * The ids of the columns a row in the object shape names, also with an empty value.
 	 *
 	 * @param Column[] $columns
@@ -963,6 +954,13 @@ class RowService extends SuperService {
 		return $ids;
 	}
 
+	/**
+	 * @param RowDataInput|RowObjectInput|list<array{columnId: string|int, value: mixed}> $data
+	 * @param Column[] $columns
+	 * @param list<array{columnId: int, value: mixed}>|null $previousData the cells of the row that is updated, null when a row is created
+	 * @return array{0: RowDataInput, 1: array<string, string>|null} the cells, and for the object shape the errors of its conversion
+	 * @throws InternalError
+	 */
 	private function toRowDataInput(RowDataInput|RowObjectInput|array $data, array $columns, ?View $view, ?array $previousData): array {
 		if ($data instanceof RowObjectInput) {
 			[$data, $errors] = $this->leaveOutUnwrittenValues($data, $columns, $view, $previousData);
