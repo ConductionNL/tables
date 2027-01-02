@@ -488,6 +488,33 @@ class ManifestImportServiceTest extends TestCase {
 		$this->service->import(1, $incoming, 'alice');
 	}
 
+	public function testTheGroupsAndTheStyleOfAWidgetAreImportedAndItsMissingGroupsNamed(): void {
+		$incoming = $this->example;
+		$incoming['pages'][0]['title'] = 'Start';
+		$incoming['pages'][0]['widgets'][0]['groups'] = ['board'];
+		$incoming['pages'][0]['widgets'][0]['style'] = ['background' => 'warning'];
+		$incoming['pages'][0]['widgets'][1]['groups'] = [];
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200]]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->method('find')->willReturn(['id' => 10, 'version' => 2]);
+		$saved = null;
+		$this->pageService->expects($this->once())->method('update')->willReturnCallback(function (...$arguments) use (&$saved): array {
+			$saved = $arguments;
+			return [];
+		});
+		$this->pageService->expects($this->once())->method('missingGroups')->with(['board'])->willReturn(['board']);
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['board'], $saved[6][0]['groups']);
+		$this->assertSame(['background' => 'warning'], $saved[6][0]['style']);
+		$this->assertSame([], $saved[6][1]['groups']);
+		$this->assertArrayNotHasKey('style', $saved[6][1]);
+		$this->assertTrue($saved[11], 'the page is saved as an import');
+		$this->assertSame(['board'], $result['missingGroups']);
+	}
+
 	public function testAStartPageThatIsNotThereIsNotCreated(): void {
 		$incoming = $this->example;
 		$incoming['pages'][0]['slug'] = 'welcome';

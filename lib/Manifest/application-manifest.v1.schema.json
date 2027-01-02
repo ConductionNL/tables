@@ -71,7 +71,7 @@
 					"icon": { "type": ["string", "null"] },
 					"description": { "type": ["string", "null"] },
 					"target": { "$ref": "#/$defs/menuTarget" },
-					"groups": { "description": "The groups that see it; left out for everyone. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
+					"groups": { "description": "The groups that see it; left out for everyone, empty for managers of the application only. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
 				}
 			}
 		},
@@ -267,7 +267,7 @@
 					]
 				},
 				"widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
-				"groups": { "description": "The groups that see it; left out for everyone. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
+				"groups": { "description": "The groups that see it; left out for everyone, empty for managers of the application only. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
 			}
 		},
 		"widget": {
@@ -313,6 +313,16 @@
 					"properties": {
 						"widget": { "type": ["integer", "null"], "minimum": 0 },
 						"tab": { "type": ["string", "integer", "null"] }
+					}
+				},
+				"groups": { "description": "The groups that see it; left out for everyone, empty for managers of the application only. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true },
+				"style": {
+					"description": "The theme colours of the widget; left out for none.",
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"background": { "enum": ["primary", "success", "warning", "error", "background-dark", null] },
+						"border": { "enum": ["primary", "success", "warning", "error", "background-dark", null] }
 					}
 				}
 			}

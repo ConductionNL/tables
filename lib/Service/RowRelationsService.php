@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Db\TableMapper;
+use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -21,6 +22,7 @@ use OCA\Tables\ResponseDefinitions;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
+use OCP\IL10N;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -33,10 +35,15 @@ use Throwable;
 class RowRelationsService {
 	public const MAX_INCOMING_PER_COLUMN = 50;
 
+	/** @var array<int, list<Column>> the columns of each table read in this request */
+	private array $tableColumns = [];
+
 	public function __construct(
 		private readonly RowService $rowService,
 		private readonly ColumnMapper $columnMapper,
 		private readonly TableMapper $tableMapper,
+		private readonly ViewMapper $viewMapper,
+		private readonly IL10N $l10n,
 		private readonly LoggerInterface $logger,
 	) {
 	}
@@ -96,7 +103,7 @@ class RowRelationsService {
 	private function incoming(Row2 $row, string $userId): array {
 		$groups = [];
 		foreach ($this->columnMapper->findAllByType(Column::TYPE_RELATION) as $column) {
-			if ($this->relationTarget($column) !== [(int)$row->getTableId(), null]) {
+			if (!$this->pointsAt($column, $row, $userId)) {
 				continue;
 			}
 			try {
@@ -116,6 +123,31 @@ class RowRelationsService {
 			$groups[] = $this->group($column, $column->getTableId(), array_map(fn (Row2 $source): array => $this->entry($source), $page['rows']), $page['total']);
 		}
 		return $groups;
+	}
+
+	/**
+	 * Whether a relation column can point at the row: it targets the row's table, or a view of
+	 * that table that shows the row to the user.
+	 *
+	 * @throws Exception
+	 */
+	private function pointsAt(Column $column, Row2 $row, string $userId): bool {
+		$target = $this->relationTarget($column);
+		if ($target === null) {
+			return false;
+		}
+		if ($target[0] !== null) {
+			return $target[0] === (int)$row->getTableId();
+		}
+		try {
+			if ($this->viewMapper->find((int)$target[1])->getTableId() !== (int)$row->getTableId()) {
+				return false;
+			}
+			$this->rowService->findInNode((int)$row->getId(), null, (int)$target[1], $userId);
+			return true;
+		} catch (DoesNotExistException|MultipleObjectsReturnedException|NotFoundError|PermissionError|InternalError) {
+			return false;
+		}
 	}
 
 	/**
@@ -166,13 +198,15 @@ class RowRelationsService {
 			$values[(int)($cell['columnId'] ?? 0)] = $cell['value'] ?? null;
 		}
 		$title = null;
-		foreach ($this->columnMapper->findAllByTable((int)$row->getTableId()) as $column) {
+		$tableId = (int)$row->getTableId();
+		$this->tableColumns[$tableId] ??= $this->columnMapper->findAllByTable($tableId);
+		foreach ($this->tableColumns[$tableId] as $column) {
 			$value = $values[$column->getId()] ?? null;
 			if ($column->getType() === Column::TYPE_TEXT && $column->getSubtype() === 'line' && is_string($value) && trim($value) !== '') {
 				$title = trim($value);
 				break;
 			}
 		}
-		return ['tableId' => (int)$row->getTableId(), 'rowId' => (int)$row->getId(), 'title' => $title ?? 'Row ' . $row->getId()];
+		return ['tableId' => (int)$row->getTableId(), 'rowId' => (int)$row->getId(), 'title' => $title ?? $this->l10n->t('Row %s', [(string)$row->getId()])];
 	}
 }

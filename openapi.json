@@ -2935,6 +2935,13 @@
                                 "nullable": true
                             }
                         }
+                    },
+                    "groups": {
+                        "type": "array",
+                        "nullable": true,
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             },
@@ -5446,7 +5453,7 @@
             "post": {
                 "operationId": "api1-create-share",
                 "summary": "Create a new share",
-                "description": "This endpoint allows CORS requests",
+                "description": "A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -5498,28 +5505,33 @@
                                     },
                                     "permissionRead": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can read data"
                                     },
                                     "permissionCreate": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can create data"
                                     },
                                     "permissionUpdate": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can update data"
                                     },
                                     "permissionDelete": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can delete data"
                                     },
                                     "permissionManage": {
                                         "type": "boolean",
-                                        "default": false,
-                                        "description": "Permission if receiver can manage node"
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Permission if receiver can manage node, refused for a context share"
                                     },
                                     "displayMode": {
                                         "type": "integer",
@@ -26800,7 +26812,7 @@
                                         "type": "array",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "All widgets of the page",
+                                        "description": "All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups",
                                         "items": {
                                             "$ref": "#/components/schemas/WidgetInput"
                                         }
@@ -26907,7 +26919,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
+                        "description": "Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -27915,7 +27927,7 @@
                                         "type": "array",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "All widgets of the page",
+                                        "description": "All widgets of the page; a widget with `groups` is limited to those groups in the same save (null or an empty list for everyone, every group must exist), a widget without `groups` keeps its groups",
                                         "items": {
                                             "$ref": "#/components/schemas/WidgetInput"
                                         }
@@ -28022,7 +28034,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
+                        "description": "Invalid page field, widget or settings, a widget group that does not exist, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {

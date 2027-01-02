@@ -37,6 +37,9 @@
 				<NcNoteCard v-if="isList && page && nodeRelId !== page.nodeRelId" type="warning" data-cy="contextPageListRebind">
 					{{ t('tables', 'The columns, sort and quick filters of this list are reset to those of the new table or view.') }}
 				</NcNoteCard>
+				<NcNoteCard v-if="isForm && page && nodeRelId !== page.nodeRelId" type="warning" data-cy="contextPageFormRebind">
+					{{ t('tables', 'The steps of this form list columns of the old table, so they start again empty. Pick the old table to keep them.') }}
+				</NcNoteCard>
 				<FormStepsEditor v-if="isForm && formTableId !== null"
 					:key="formTableId"
 					v-model:value="form"
@@ -72,6 +75,7 @@
 			<GroupsField v-if="page"
 				v-model="groups"
 				:label="t('tables', 'Visible to')"
+				:limited-to-none="Array.isArray(page.groups) && page.groups.length === 0"
 				data-cy="contextPageGroups" />
 		</div>
 		<template #actions>
@@ -219,7 +223,8 @@ export default {
 		selectTable(option) {
 			const nodeRelId = option?.id ?? null
 			if (nodeRelId !== this.nodeRelId) {
-				this.form = emptyForm()
+				// the steps name columns of one table, so only that table keeps them
+				this.form = this.page?.form && nodeRelId === this.page.nodeRelId ? JSON.parse(JSON.stringify(this.page.form)) : emptyForm()
 			}
 			this.nodeRelId = nodeRelId
 		},

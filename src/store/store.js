@@ -661,25 +661,6 @@ export const useTablesStore = defineStore('store', {
 		},
 
 		/**
-		 * Limits a widget to groups, or with an empty list shows it to everyone again.
-		 *
-		 * @param {object} params parameters
-		 * @param {number} params.contextId id of the application
-		 * @param {number} params.pageId id of the page
-		 * @param {number} params.widgetId id of the widget
-		 * @param {string[]} params.groups group ids
-		 * @return {Promise<object|null>} the page with its widgets, or null when the groups could not be saved
-		 */
-		async setContextWidgetGroups({ contextId, pageId, widgetId, groups }) {
-			try {
-				return (await axios.put(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', { contextId, pageId, widgetId }), { groups })).data.ocs.data
-			} catch (e) {
-				displayError(e, t('tables', 'Could not save who sees the widget.'))
-				return null
-			}
-		},
-
-		/**
 		 * Saves the columns, sort, quick filters and row behaviour of a list page.
 		 *
 		 * @param {object} params parameters

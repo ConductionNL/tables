@@ -462,6 +462,7 @@ namespace OCA\Tables;
  *   parentId?: int,
  *   parentTab?: string,
  *   style?: ?array{background?: ?string, border?: ?string},
+ *   groups?: ?list<string>,
  * }
  *
  * @psalm-type TablesWidget = array{

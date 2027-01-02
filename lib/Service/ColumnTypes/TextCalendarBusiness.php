@@ -11,6 +11,7 @@ namespace OCA\Tables\Service\ColumnTypes;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Helper\UidHelper;
 use OCA\Tables\Service\CalendarItemService;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
@@ -29,6 +30,7 @@ class TextCalendarBusiness extends SuperBusiness {
 	}
 
 	public function parseValue($value, Column $column): string|false {
+		$value = UidHelper::of($value);
 		if ($value === null || $value === '') {
 			return json_encode('');
 		}
@@ -36,10 +38,12 @@ class TextCalendarBusiness extends SuperBusiness {
 	}
 
 	public function canBeParsed($value, Column $column): bool {
+		$value = UidHelper::of($value);
 		return $value === null || $value === '' || CalendarItemService::isWellFormedUid($value);
 	}
 
 	public function validateValue(mixed $value, Column $column, string $userId, int $tableId, ?int $rowId): void {
+		$value = UidHelper::of($value);
 		if ($value === null || $value === '') {
 			return;
 		}
