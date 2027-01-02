@@ -37,6 +37,23 @@ class ApplicationArchiveLayoutTest extends TestCase {
 		$this->assertSame(['pages' => [['slug' => 'home']], 'menu' => [['page' => 'home']]], $entries['pages.json']);
 	}
 
+	public function testTheGroupsOfPagesWidgetsAndMenuItemsTravelThroughTheZip(): void {
+		$manifest = array_replace(self::MANIFEST, [
+			'pages' => [
+				['slug' => 'home'],
+				['slug' => 'staff', 'groups' => ['hr', 'group-of-another-instance'], 'widgets' => [['type' => 'text', 'groups' => ['board']]]],
+				['slug' => 'closed', 'groups' => []],
+			],
+			'menu' => [['page' => 'home'], ['page' => 'staff', 'groups' => ['hr']]],
+		]);
+		$entries = json_decode(json_encode(ApplicationArchiveLayout::split($manifest)), true);
+
+		$joined = ApplicationArchiveLayout::join($entries['application.json'], ['projects' => $entries['tables/projects.json'], 'tasks' => $entries['tables/tasks.json']], $entries['pages.json']);
+
+		$this->assertSame($manifest['pages'], $joined['pages']);
+		$this->assertSame($manifest['menu'], $joined['menu']);
+	}
+
 	public function testJoinGivesTheManifestBack(): void {
 		$entries = ApplicationArchiveLayout::split(self::MANIFEST);
 		$tables = [

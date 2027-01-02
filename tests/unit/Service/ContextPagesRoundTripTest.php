@@ -240,6 +240,79 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame(['columns' => [51, 52], 'sort' => [['columnId' => 52, 'mode' => 'DESC']], 'quickFilters' => [51], 'opensDetail' => false], $byType[Page::TYPE_LIST]->getListSettingsList());
 	}
 
+	public function testAUserMigrationKeepsTheGroupsOfItsPagesAndAMissingGroupKeepsAPageHidden(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		[$context, $relation, $gridPageId] = $this->createContextWithGridPage();
+		$this->limitPage($gridPageId, ['casework', 'group-of-another-instance']);
+		$this->limitPage($this->insertGridPage($context->getId(), 'closed', 'Closed')->getId(), []);
+		$this->insertGridPage($context->getId(), 'open', 'Open');
+
+		$contexts = array_values(array_filter($this->service->findAll(self::OWNER), static fn (Application $found): bool => $found->getId() === $context->getId()));
+		$this->service->addWidgetsToPages($contexts);
+		$exported = json_decode(json_encode($contexts[0]->jsonSerialize()), true);
+		$exported['nodes'][$relation->getId()]['node_id'] = 4242;
+
+		$imported = $this->service->importContext($exported, self::OWNER, [4242 => 4242], []);
+
+		$this->assertSame(
+			['closed' => [], 'open' => null, 'overview' => ['casework', 'group-of-another-instance']],
+			$this->groupsBySlug($imported->getId(), ['closed', 'open', 'overview']),
+		);
+	}
+
+	public function testASchemeCarriesTheGroupsOfItsPagesAndOneWithoutGroupsKeepsThem(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$staff = $this->insertGridPage($context->getId(), 'staff', 'Staff')->getId();
+		$this->limitPage($staff, ['hr']);
+		$kept = $this->insertGridPage($context->getId(), 'kept', 'Kept')->getId();
+		$this->limitPage($kept, ['board']);
+
+		$scheme = $this->service->getScheme($context->getId(), self::OWNER)->jsonSerialize();
+		$pages = json_decode(json_encode(array_values($scheme['pages'])), true);
+		$this->assertSame(['hr'], array_column($pages, 'groups', 'slug')['staff'] ?? null, 'the scheme export carries the groups of a page');
+
+		$this->limitPage($staff, null);
+		foreach ($pages as $index => $page) {
+			if ($page['slug'] === 'kept') {
+				unset($pages[$index]['groups']);
+			}
+		}
+		$pages[] = ['page_type' => Page::TYPE_GRID, 'slug' => 'board_only', 'title' => 'Board only', 'groups' => ['group-of-another-instance'], 'widgets' => []];
+		$this->service->importScheme($context->getId(), 'Projects', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, $pages);
+
+		$this->assertSame(
+			['board_only' => ['group-of-another-instance'], 'kept' => ['board'], 'staff' => ['hr']],
+			$this->groupsBySlug($context->getId(), ['board_only', 'kept', 'staff']),
+		);
+	}
+
+	/**
+	 * @param list<string>|null $groups
+	 */
+	private function limitPage(int $pageId, ?array $groups): void {
+		$page = $this->pageMapper->findById($pageId);
+		$page->resetUpdatedFields();
+		$page->setGroupsList($groups);
+		$this->pageMapper->update($page);
+	}
+
+	/**
+	 * @param list<string> $slugs
+	 * @return array<string, list<string>|null> the stored groups of the pages with these slugs, by slug
+	 */
+	private function groupsBySlug(int $contextId, array $slugs): array {
+		$groups = [];
+		foreach (array_keys($this->contextMapper->findById($contextId, self::OWNER)->getPages() ?? []) as $pageId) {
+			$page = $this->pageMapper->findById((int)$pageId);
+			if (in_array($page->getSlug(), $slugs, true)) {
+				$groups[(string)$page->getSlug()] = $page->getGroupsList();
+			}
+		}
+		ksort($groups);
+		return $groups;
+	}
+
 	public function testAStartPageExportedWithoutWidgetsIsFilledOnImportAndOneWithAnEmptyListIsNot(): void {
 		[$context, $relation] = $this->createContextWithGridPage();
 		$exported = json_decode(json_encode(array_merge(
