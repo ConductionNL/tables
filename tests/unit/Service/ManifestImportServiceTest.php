@@ -1324,6 +1324,17 @@ class ManifestImportServiceTest extends TestCase {
 		$this->service->import(1, $incoming, 'alice');
 	}
 
+	public function testImportCreatesARoadmapPageWithItsFeaturesAndRoadmap(): void {
+		$settings = ['features' => [['title' => 'Search', 'description' => 'Find a row']], 'roadmap' => [['title' => 'Export', 'description' => '', 'status' => 'done']]];
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'plans', 'type' => 'roadmap', 'title' => 'Plans', 'icon' => null, 'description' => null, 'settings' => $settings, 'widgets' => []];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->pageService->expects($this->once())->method('createRoadmapPage')->with(1, 'Plans', 'plans', null, null, $settings)->willReturn(['id' => 16, 'version' => 1]);
+		$this->pageService->expects($this->once())->method('update')->with(1, 16, 'Plans', null, '', '', [], 1, null, null, $settings)->willReturn([]);
+
+		$this->service->import(1, $incoming, 'alice');
+	}
+
 	public function testThePreviewOfANewApplicationComparesTheStartPageAsTheImportDoes(): void {
 		$incoming = $this->example;
 		$incoming['pages'][0] = ['slug' => 'dashboard', 'type' => 'startpage', 'title' => null, 'icon' => null, 'description' => null, 'widgets' => []];
@@ -1402,6 +1413,24 @@ class ManifestImportServiceTest extends TestCase {
 
 		$this->assertSame([['page' => 'home'], ['page' => 'client_report'], ['table' => 'projects'], ['view' => 'projects/open_projects']], array_column($received, 'target'));
 		$this->assertSame([null, null, null, 2], array_column($received, 'parent'));
+	}
+
+	public function testAMenuItemLimitedToGroupsStaysLimited(): void {
+		$incoming = $this->example;
+		$incoming['menu'][3]['groups'] = ['casework'];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$received = null;
+		$this->menuService->expects($this->once())->method('import')->willReturnCallback(function ($ctx, array $exported) use (&$received) {
+			$received = $exported;
+			return [];
+		});
+
+		$plan = $this->service->preview(1, $incoming, 'alice');
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['target' => ['page' => 'client_report'], 'action' => 'change', 'changed' => ['groups']], $plan['menu'][3]);
+		$this->assertSame(['casework'], $received[3]['groups']);
+		$this->assertArrayNotHasKey('groups', $received[0]);
 	}
 
 	public function testAnUnchangedMenuIsNotSaved(): void {

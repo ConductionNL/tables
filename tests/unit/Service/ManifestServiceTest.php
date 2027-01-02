@@ -273,6 +273,21 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame([], (new ManifestValidator())->validate($manifest, $this->service->schema()));
 	}
 
+	public function testARoadmapPageCarriesItsFeaturesAndRoadmap(): void {
+		$settings = ['features' => [['title' => 'Search', 'description' => 'Find a row']], 'roadmap' => [['title' => 'Export', 'description' => '', 'status' => 'planned']]];
+		$pages = $this->context->getPages();
+		$pages[9] = ['id' => 9, 'page_type' => 'roadmap', 'slug' => 'plans', 'title' => 'Plans', 'icon' => null, 'description' => null, 'content' => [], 'settings' => $settings];
+		$this->context->setPages($pages);
+		$this->pagesWithWidgets[9] = $pages[9] + ['widgets' => []];
+
+		$manifest = json_decode(json_encode($this->service->export(1, self::OWNER), JSON_THROW_ON_ERROR), true);
+		$exported = array_column($manifest['pages'], null, 'slug');
+
+		$this->assertSame($settings, $exported['plans']['settings']);
+		$this->assertArrayNotHasKey('settings', $exported['home']);
+		$this->assertSame([], (new ManifestValidator())->validate($manifest, $this->service->schema()));
+	}
+
 	public function testColumnsAreExportedInTheOrderOfTheTable(): void {
 		$this->columns[100] = array_reverse($this->columns[100]);
 

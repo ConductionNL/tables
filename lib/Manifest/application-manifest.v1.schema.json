@@ -295,6 +295,40 @@
 						}
 					]
 				},
+				"settings": {
+					"description": "The features and roadmap items of a roadmap page. Only on roadmap pages.",
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"features": {
+							"type": "array",
+							"maxItems": 100,
+							"items": {
+								"type": "object",
+								"required": ["title"],
+								"additionalProperties": false,
+								"properties": {
+									"title": { "type": "string", "minLength": 1, "maxLength": 200 },
+									"description": { "type": "string", "maxLength": 2000 }
+								}
+							}
+						},
+						"roadmap": {
+							"type": "array",
+							"maxItems": 100,
+							"items": {
+								"type": "object",
+								"required": ["title"],
+								"additionalProperties": false,
+								"properties": {
+									"title": { "type": "string", "minLength": 1, "maxLength": 200 },
+									"description": { "type": "string", "maxLength": 2000 },
+									"status": { "enum": ["inProgress", "planned", "done"] }
+								}
+							}
+						}
+					}
+				},
 				"widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
 				"groups": { "description": "The groups that see it; left out for everyone, empty for managers of the application only. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
 			}

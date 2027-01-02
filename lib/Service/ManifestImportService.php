@@ -58,11 +58,11 @@ class ManifestImportService {
 	private const TABLE_FIELDS = ['title', 'emoji', 'description'];
 	private const COLUMN_FIELDS = ['title', 'subtype', 'mandatory', 'description', 'settings', 'relation'];
 	private const VIEW_FIELDS = ['title', 'emoji', 'description', 'columns', 'filter', 'sort'];
-	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'source', 'form', 'sidebar', 'listSettings', 'widgets', 'groups'];
+	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'source', 'form', 'sidebar', 'listSettings', 'settings', 'widgets', 'groups'];
 	/** The user value that holds the slug each manifest import gave its new application, by manifest slug */
 	private const IMPORTED_SLUGS_KEY = 'manifest_application_slugs';
-	private const CREATABLE_PAGES = [Page::TYPE_GRID, Page::TYPE_SETTINGS, Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST];
-	private const CREATABLE_PAGES_REASON = 'an application has one start page, and only grid, settings, detail, form and list pages can be added.';
+	private const CREATABLE_PAGES = [Page::TYPE_GRID, Page::TYPE_SETTINGS, Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST, Page::TYPE_ROADMAP];
+	private const CREATABLE_PAGES_REASON = 'an application has one start page, and only grid, settings, detail, form, list and roadmap pages can be added.';
 
 	public function __construct(
 		private ManifestService $manifestService,
@@ -754,7 +754,8 @@ class ManifestImportService {
 			if (isset($target['view'])) {
 				$target = ['view' => $target['table'] . '/' . $target['view']];
 			}
-			return ['parent' => $item['parent'] ?? null, 'title' => $item['title'] ?? null, 'icon' => $item['icon'] ?? null, 'description' => $item['description'] ?? null, 'target' => $target];
+			return ['parent' => $item['parent'] ?? null, 'title' => $item['title'] ?? null, 'icon' => $item['icon'] ?? null, 'description' => $item['description'] ?? null, 'target' => $target]
+				+ (isset($item['groups']) ? ['groups' => $item['groups']] : []);
 		}, $items);
 		$nodeRelIdOfKind = static function (string $kind, string $name) use ($nodeRelIdOf): int {
 			if ($kind === 'table') {
@@ -827,6 +828,7 @@ class ManifestImportService {
 				$page['type'] === Page::TYPE_GRID, $page['type'] === Page::TYPE_SETTINGS => $this->pageService->createGridPage($contextId, (string)$page['title'], $page['slug'], $page['icon'], $page['description'], $page['type']),
 				$page['type'] === Page::TYPE_DETAIL && $nodeRelId !== null => $this->pageService->createDetailPage($contextId, (string)$page['title'], $nodeRelId, $page['slug'], $page['icon'], $page['description']),
 				$page['type'] === Page::TYPE_FORM && $nodeRelId !== null && $form !== null => $this->pageService->createFormPage($contextId, (string)$page['title'], $nodeRelId, $form, $page['slug'], $page['icon'], $page['description']),
+				$page['type'] === Page::TYPE_ROADMAP => $this->pageService->createRoadmapPage($contextId, (string)$page['title'], $page['slug'], $page['icon'], $page['description'], $page['settings'] ?? []),
 				$page['type'] === Page::TYPE_LIST && $listNodeRelId !== null => $this->pageService->createListPage($contextId, (string)$page['title'], $listNodeRelId, $page['slug'], $page['icon'], $page['description']),
 				default => throw new BadRequestError('Page ' . $page['slug'] . ' cannot be created: ' . self::CREATABLE_PAGES_REASON),
 			};
@@ -848,7 +850,7 @@ class ManifestImportService {
 			$widgets = $form === null && !in_array($page['type'], [Page::TYPE_SETTINGS, Page::TYPE_LIST], true)
 				? $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf, $importLink, GridWidgetTypes::mapColumns((array)$widget['settings'], $types[$widget['type']]['settings'] ?? [], self::columnImporter($columnIds, $widget['source']['table'] ?? null))), $page['widgets']))
 				: null;
-			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version'], $nodeRelId, $form, null, true);
+			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version'], $nodeRelId, $form, $page['type'] === Page::TYPE_ROADMAP && is_array($page['settings'] ?? null) ? $page['settings'] : null, true);
 			if ($page['type'] === Page::TYPE_DETAIL && array_key_exists('sidebar', $page)) {
 				$this->sidebarService->save($contextId, $current['id'], self::sidebarTabs($page['sidebar'], $columnIds[(string)$bound] ?? []), $userId);
 			}
@@ -1595,7 +1597,7 @@ class ManifestImportService {
 				$plan[] = ['target' => $item['target'], 'action' => self::CREATE, 'changed' => []];
 				continue;
 			}
-			$changed = self::changedFields($existing, $item, ['title', 'icon', 'description', 'parent']);
+			$changed = self::changedFields($existing, $item, ['title', 'icon', 'description', 'parent', 'groups']);
 			if (array_search($key, $shared, true) !== array_search($key, $currentShared, true)) {
 				$changed[] = 'position';
 			}
