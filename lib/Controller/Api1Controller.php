@@ -60,6 +60,7 @@ use ValueError;
  */
 class Api1Controller extends ApiController {
 	use Errors;
+	use RowLockedResponse;
 
 	public function __construct(
 		IRequest $request,
@@ -1487,7 +1488,7 @@ class Api1Controller extends ApiController {
 		try {
 			return new DataResponse($this->rowService->updateSet($rowId, $viewId, $dataNew, $this->userId, null)->jsonSerialize());
 		} catch (RowLockedError $e) {
-			return $this->rowLockedResponse($e);
+			return $this->rowLockedResponse($e, $this->l10N);
 		} catch (BadRequestError $e) {
 			$this->logger->warning('An bad request was encountered: ' . $e->getMessage(), ['exception' => $e]);
 			return new DataResponse(['message' => $e->translatedMessage ?: $e->getMessage()], Http::STATUS_BAD_REQUEST);
@@ -1526,7 +1527,7 @@ class Api1Controller extends ApiController {
 		try {
 			return new DataResponse($this->rowService->delete($rowId, null, $this->userId)->jsonSerialize());
 		} catch (RowLockedError $e) {
-			return $this->rowLockedResponse($e);
+			return $this->rowLockedResponse($e, $this->l10N);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1562,7 +1563,7 @@ class Api1Controller extends ApiController {
 		try {
 			return new DataResponse($this->rowService->delete($rowId, $viewId, $this->userId)->jsonSerialize());
 		} catch (RowLockedError $e) {
-			return $this->rowLockedResponse($e);
+			return $this->rowLockedResponse($e, $this->l10N);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1844,16 +1845,5 @@ class Api1Controller extends ApiController {
 			$message = ['message' => $e->getMessage()];
 			return new DataResponse($message, Http::STATUS_BAD_REQUEST);
 		}
-	}
-
-	/**
-	 * @return DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
-	 */
-	private function rowLockedResponse(RowLockedError $e): DataResponse {
-		$this->logger->info('A locked row was encountered: ' . $e->getMessage(), ['exception' => $e]);
-		return new DataResponse([
-			'message' => $this->l10N->t('The row is locked by %s.', [$e->lock->getUserId()]),
-			'lock' => $e->lock->jsonSerialize(),
-		], Http::STATUS_LOCKED);
 	}
 }

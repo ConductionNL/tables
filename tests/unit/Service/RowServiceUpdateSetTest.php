@@ -70,6 +70,7 @@ class RowServiceUpdateSetTest extends TestCase {
 			$this->createMock(SearchIndexService::class),
 			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 			$this->createMock(FormatValueValidator::class),
+			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)),
 		);
 
 		$this->expectException(NotFoundError::class);

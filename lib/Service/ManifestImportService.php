@@ -517,6 +517,17 @@ class ManifestImportService {
 			$relationColumns[$table['slug']] = array_column(array_filter($table['columns'], static fn (array $column): bool => $column['type'] === Column::TYPE_RELATION), 'technicalName');
 			$fileColumns[$table['slug']] = array_column(array_filter($table['columns'], static fn (array $column): bool => $column['type'] === Column::TYPE_FILE), 'technicalName');
 		}
+		$uuids = [];
+		foreach ($rows as $slug => $tableRows) {
+			foreach ($tableRows as $row) {
+				$uuids[] = $row['uuid'];
+				foreach ($relationColumns[$slug] ?? [] as $column) {
+					$target = $row['cells'][$column] ?? null;
+					array_push($uuids, ...array_filter(is_array($target) ? array_values($target) : [$target], 'is_string'));
+				}
+			}
+		}
+		$sleeves = $this->sleevesByUuid($uuids);
 		$idOf = [];
 		$inserted = [];
 		$kept = 0;
@@ -529,7 +540,7 @@ class ManifestImportService {
 				throw new PermissionError('User may not create rows in ' . $slug);
 			}
 			foreach ($tableRows as $row) {
-				$existing = $this->rowByUuid($row['uuid']);
+				$existing = $sleeves[strtolower($row['uuid'])] ?? null;
 				if ($existing !== null && $existing->getTableId() === $tableIds[$slug]) {
 					$idOf[$row['uuid']] = $existing->getId();
 					$kept++;
@@ -541,7 +552,7 @@ class ManifestImportService {
 				$sleeve->setCreatedAt($now);
 				$sleeve->setLastEditBy($userId);
 				$sleeve->setLastEditAt($now);
-				$id = (int)$this->rowSleeveMapper->insertImported($sleeve, strtolower($row['uuid']))->getId();
+				$id = (int)$this->rowSleeveMapper->insertImported($sleeve, strtolower($row['uuid']), $existing === null && !isset($idOf[$row['uuid']]))->getId();
 				$idOf[$row['uuid']] = $id;
 				$inserted[] = [$slug, $row, $id];
 			}
@@ -566,7 +577,7 @@ class ManifestImportService {
 				// a relation with more than one target holds the list of their uuids
 				$targetIds = [];
 				foreach (is_array($value) ? array_values($value) : [$value] as $target) {
-					$targetId = is_string($target) ? ($idOf[$target] ?? $this->rowIdByUuid($target)) : null;
+					$targetId = is_string($target) ? ($idOf[$target] ?? ($sleeves[strtolower($target)] ?? null)?->getId()) : null;
 					if ($targetId === null) {
 						$unresolved[] = ['table' => $slug, 'row' => $row['uuid'], 'column' => (string)$column, 'target' => is_scalar($target) ? (string)$target : ''];
 						continue;
@@ -602,11 +613,12 @@ class ManifestImportService {
 	public function keptRows(int $contextId, array $manifest, string $userId): array {
 		$manifest = $this->validated($manifest);
 		$tableIds = $this->manifestService->exportWithIds($contextId, $userId)['ids']['tables'];
+		$sleeves = $this->sleevesByUuid(self::rowUuids((array)($manifest['rows'] ?? [])));
 		$kept = [];
 		foreach ((array)($manifest['rows'] ?? []) as $slug => $rows) {
 			foreach ((array)$rows as $row) {
 				$uuid = is_array($row) && is_string($row['uuid'] ?? null) ? $row['uuid'] : null;
-				$existing = $uuid !== null && isset($tableIds[$slug]) ? $this->rowByUuid($uuid) : null;
+				$existing = $uuid !== null && isset($tableIds[$slug]) ? ($sleeves[strtolower($uuid)] ?? null) : null;
 				if ($existing !== null && $existing->getTableId() === $tableIds[$slug]) {
 					$kept[] = (string)$uuid;
 				}
@@ -615,16 +627,30 @@ class ManifestImportService {
 		return $kept;
 	}
 
-	private function rowIdByUuid(string $uuid): ?int {
-		return $this->rowByUuid($uuid)?->getId();
+	/**
+	 * The rows that already have one of the uuids, looked up in chunks.
+	 *
+	 * @param list<mixed> $uuids
+	 * @return array<string, RowSleeve> by lower case uuid
+	 * @throws Exception
+	 */
+	private function sleevesByUuid(array $uuids): array {
+		$uuids = array_map('strtolower', array_filter($uuids, 'is_string'));
+		return $uuids === [] ? [] : $this->rowSleeveMapper->findByUuids($uuids);
 	}
 
-	private function rowByUuid(string $uuid): ?RowSleeve {
-		try {
-			return $this->rowSleeveMapper->findByUuid(strtolower($uuid));
-		} catch (DoesNotExistException) {
-			return null;
+	/**
+	 * @param array<mixed> $rows the manifest's rows by table slug
+	 * @return list<mixed> the uuid of every row
+	 */
+	private static function rowUuids(array $rows): array {
+		$uuids = [];
+		foreach ($rows as $tableRows) {
+			foreach ((array)$tableRows as $row) {
+				$uuids[] = is_array($row) ? ($row['uuid'] ?? null) : null;
+			}
 		}
+		return $uuids;
 	}
 
 	/**
@@ -636,11 +662,12 @@ class ManifestImportService {
 	 * @return array<string, array{create: int, keep: int}>
 	 */
 	private function planRows(array $rows, array $tableIds): array {
+		$sleeves = $this->sleevesByUuid(self::rowUuids($rows));
 		$plan = [];
 		foreach ($rows as $slug => $tableRows) {
 			$keep = 0;
 			foreach ((array)$tableRows as $row) {
-				$existing = isset($tableIds[$slug]) ? $this->rowByUuid((string)$row['uuid']) : null;
+				$existing = isset($tableIds[$slug]) ? ($sleeves[strtolower((string)$row['uuid'])] ?? null) : null;
 				if ($existing !== null && $existing->getTableId() === $tableIds[$slug]) {
 					$keep++;
 				}
@@ -720,16 +747,22 @@ class ManifestImportService {
 	}
 
 	/**
-	 * The groups that pages and menu items of the manifest are limited to and that this
-	 * instance lacks. Those pages and items are imported hidden from everyone who does not
-	 * manage the application, so the import names the groups to create.
+	 * The groups that pages, widgets and menu items of the manifest are limited to and that
+	 * this instance lacks. Those are imported hidden from everyone who does not manage the
+	 * application, so the import names the groups to create.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @return list<string>
 	 */
 	private function missingGroups(array $manifest): array {
 		$groups = [];
-		foreach ([...$manifest['pages'] ?? [], ...$manifest['menu'] ?? []] as $entry) {
+		$widgets = [];
+		foreach ($manifest['pages'] ?? [] as $page) {
+			if (is_array($page) && is_array($page['widgets'] ?? null)) {
+				array_push($widgets, ...$page['widgets']);
+			}
+		}
+		foreach ([...$manifest['pages'] ?? [], ...$widgets, ...$manifest['menu'] ?? []] as $entry) {
 			if (is_array($entry) && is_array($entry['groups'] ?? null)) {
 				array_push($groups, ...array_filter($entry['groups'], 'is_string'));
 			}
@@ -786,7 +819,7 @@ class ManifestImportService {
 			$widgets = $form === null && $page['type'] !== Page::TYPE_SETTINGS
 				? $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf, $importLink, GridWidgetTypes::mapColumns((array)$widget['settings'], $types[$widget['type']]['settings'] ?? [], self::columnImporter($columnIds, $widget['source']['table'] ?? null))), $page['widgets']))
 				: null;
-			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version'], $nodeRelId, $form);
+			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version'], $nodeRelId, $form, null, true);
 			if ($page['type'] === Page::TYPE_DETAIL && array_key_exists('sidebar', $page)) {
 				$this->sidebarService->save($contextId, $current['id'], self::sidebarTabs($page['sidebar'], $columnIds[(string)$bound] ?? []), $userId);
 			}
@@ -935,6 +968,11 @@ class ManifestImportService {
 		if (isset($widget['parent'])) {
 			$data['parentIndex'] = $widget['parent']['widget'];
 			$data['parentTab'] = $widget['parent']['tab'];
+		}
+		foreach (['groups', 'style'] as $key) {
+			if (array_key_exists($key, $widget)) {
+				$data[$key] = $widget[$key];
+			}
 		}
 		return $data;
 	}

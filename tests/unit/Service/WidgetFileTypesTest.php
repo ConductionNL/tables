@@ -118,4 +118,51 @@ final class WidgetFileTypesTest extends TestCase {
 		$this->expectException(BadRequestError::class);
 		$this->checker->assertFileTypes([['id' => 8, 'type' => 'image', 'settings' => ['file' => '99']]], 'alice', 5);
 	}
+
+	public function testANewFileIsRefusedWhenLookingItUpIsNotPermitted(): void {
+		$this->userFolder->method('getFirstNodeById')->willThrowException(new NotPermittedException());
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The file of widget 0 cannot be read by you');
+		$this->checker->assertFileTypes([['type' => 'image', 'settings' => ['file' => '99']]], 'alice', 5);
+	}
+
+	public function testAWidgetOfAnUnknownTypeIsLeftToTheWidgetValidation(): void {
+		$this->userFolder->expects($this->never())->method('getFirstNodeById');
+		$this->widgetService->expects($this->never())->method('findByPageIds');
+
+		$this->checker->assertFileTypes([['type' => 'no-such-type', 'settings' => ['file' => '12']]], 'alice', 5);
+	}
+
+	public function testAFileSettingThatIsNoNodeIdIsLeftToTheWidgetValidation(): void {
+		$this->userFolder->expects($this->never())->method('getFirstNodeById');
+
+		$this->checker->assertFileTypes([
+			['type' => 'image', 'settings' => ['file' => '']],
+			['type' => 'image', 'settings' => ['file' => '12a']],
+			['type' => 'video', 'settings' => ['file' => ['id' => 12]]],
+			['type' => 'image', 'settings' => ['file' => '-12']],
+		], 'alice', 5);
+	}
+
+	public function testASettingOfAnotherTypeHoldingDigitsIsNoFile(): void {
+		$this->userFolder->expects($this->never())->method('getFirstNodeById');
+
+		$this->checker->assertFileTypes([['type' => 'image', 'settings' => ['alt' => '12']]], 'alice', 5);
+	}
+
+	public function testTheFilePropertyOfAnotherWidgetTypeIsCheckedAgainstItsOwnTypes(): void {
+		$this->userFolder->method('getFirstNodeById')->with(14)->willReturn($this->fileOfType('video/mp4'));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The file of widget 0 is video/mp4');
+		$this->checker->assertFileTypes([['type' => 'header', 'settings' => ['backgroundImage' => '14']]], 'alice', 5);
+	}
+
+	public function testTheFilePropertyOfAnotherWidgetTypeTakesAFileOfItsTypes(): void {
+		$this->userFolder->method('getFirstNodeById')->with(14)->willReturn($this->fileOfType('image/png'));
+
+		$this->checker->assertFileTypes([['type' => 'header', 'settings' => ['backgroundImage' => '14']]], 'alice', 5);
+		$this->addToAssertionCount(1);
+	}
 }

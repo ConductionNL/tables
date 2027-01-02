@@ -581,6 +581,12 @@ class ManifestService {
 					if ($widget['parentId'] !== null) {
 						$out['parent'] = ['widget' => $positions[$widget['parentId']] ?? null, 'tab' => $widget['parentTab']];
 					}
+					if (($widget['groups'] ?? null) !== null) {
+						$out['groups'] = $widget['groups'];
+					}
+					if (($widget['style'] ?? null) !== null) {
+						$out['style'] = $widget['style'];
+					}
 					return $out;
 				}, $widgets)),
 			];

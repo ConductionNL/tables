@@ -98,8 +98,7 @@
 
 			<div class="row space-T">
 				<GroupsField v-model="groups"
-					:disabled="!editingWidget?.id"
-					:helper-text="editingWidget?.id ? null : t('tables', 'Save the page first, then set who sees this widget.')"
+					:limited-to-none="Array.isArray(editingWidget?.groups) && editingWidget.groups.length === 0"
 					data-cy="addWidgetGroups" />
 			</div>
 
@@ -362,6 +361,15 @@ export default {
 			return this.colorOptions.find(option => option.id === color) ?? null
 		},
 		/**
+		 * The groups of the widget, unchanged (everyone, or none left) when the field was not changed.
+		 *
+		 * @return {string[]|null} group ids, or null for everyone
+		 */
+		submittedGroups() {
+			const before = this.editingWidget?.groups ?? null
+			return JSON.stringify([...this.groups].sort()) === JSON.stringify([...(before ?? [])].sort()) ? before : [...this.groups]
+		},
+		/**
 		 * Hands the widget to the parent, which places it on the grid.
 		 */
 		submit() {
@@ -375,7 +383,7 @@ export default {
 				description: trimText(this.description),
 				settings: this.form.toWidget().settings,
 				nodeRelId: this.hasSource ? this.nodeRelId : null,
-				groups: [...this.groups],
+				groups: this.submittedGroups(),
 				style: widgetStyle(this.style),
 			})
 		},

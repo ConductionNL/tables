@@ -60,6 +60,22 @@ class MenuItemMapperTest extends DatabaseTestCase {
 		);
 	}
 
+	public function testAGroupIsFoundByItsExactNameWhatEverCharactersItHas(): void {
+		$ids = [];
+		foreach ([['Bücher/2026'], ['a_b', 'he said "x"'], ['aXb'], ['100%']] as $order => $groups) {
+			$item = $this->insert(self::CONTEXT, null, $order);
+			$item->setGroupsList($groups);
+			$ids[] = $this->mapper->update($item)->getId();
+		}
+		$found = fn (string $groupId): array => array_map(static fn (MenuItem $item): int => $item->getId(), $this->mapper->findLimitedToGroup($groupId));
+
+		$this->assertSame([$ids[0]], $found('Bücher/2026'));
+		$this->assertSame([$ids[1]], $found('a_b'));
+		$this->assertSame([$ids[1]], $found('he said "x"'));
+		$this->assertSame([$ids[3]], $found('100%'));
+		$this->assertSame([], $found('100'));
+	}
+
 	private function insert(int $contextId, ?int $parentId, int $order): MenuItem {
 		$item = new MenuItem();
 		$item->setContextId($contextId);

@@ -595,6 +595,27 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertFalse($this->pageMapper->raiseVersion($startPageId, $versionBefore), 'a save based on the version from before the import is refused');
 	}
 
+	public function testASchemeImportedAgainKeepsTheGroupsAndStyleOfItsWidgetsAndTheIdsOfUnchangedOnes(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$startPageId = (int)array_key_first($this->contextMapper->findById($context->getId(), self::OWNER)->getPages());
+		[$salaries, $notes] = $this->widgetService->syncPage($startPageId, [
+			new WidgetInput(null, 'text', 'Salaries', null, null, 0, 0, 12, 2, ['text' => 'Bands'], null, style: WidgetStyle::createFromInputArray(['background' => 'warning']), groups: ['hr'], hasGroups: true),
+			new WidgetInput(null, 'text', 'Notes', null, null, 0, 2, 12, 2, ['text' => 'Old'], null, groups: ['board'], hasGroups: true),
+		]);
+		$scheme = json_decode(json_encode(['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER))]), true);
+		$scheme['pages'][$startPageId]['widgets'][1]['title'] = 'Minutes';
+
+		$this->service->importScheme($context->getId(), 'Projects', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, array_values($scheme['pages']));
+
+		$widgets = array_column($this->widgetService->findByPageIds([$startPageId])[$startPageId] ?? [], null, 'title');
+		$this->assertSame($salaries['id'], $widgets['Salaries']['id']);
+		$this->assertSame(['hr'], $widgets['Salaries']['groups']);
+		$this->assertSame('warning', $widgets['Salaries']['style']['background'] ?? null);
+		$this->assertNotSame($notes['id'], $widgets['Minutes']['id']);
+		$this->assertSame(['board'], $widgets['Minutes']['groups']);
+	}
+
 	public function testWidgetsInTabsComeAlongThroughASchemeAndOrphansStayOnThePage(): void {
 		$tableService = $this->createMock(TableService::class);
 		$tableService->method('findAll')->willReturn([]);

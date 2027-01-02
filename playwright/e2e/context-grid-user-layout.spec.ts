@@ -71,4 +71,37 @@ test.describe('The own layout of a user on a grid page', () => {
 		await expect(gridItemOf(page, 'Moving text')).toHaveAttribute('gs-x', '0')
 		await expect(page.locator('[data-cy="gridPageResetLayout"]')).toHaveCount(0)
 	})
+
+	test('A user whose preferences could not be read cannot drag, so no save drops their other layouts', async ({ userPage: { page, user } }) => {
+		const contextId = await createApplicationViaApi(page.request, user, 'unread layout app')
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}`)
+		await expect(page.locator('[data-cy="startPageGrid"]')).toBeVisible({ timeout: 30000 })
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await addTextWidget(page, 'Staying text')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		await expect(page.locator('[data-cy="gridPageEdit"]')).toBeVisible()
+
+		await page.route(url => url.pathname.endsWith('/preferences'), route => route.request().method() === 'GET'
+			? route.fulfill({ status: 500, contentType: 'application/json', body: '{"ocs":{"meta":{"status":"failure","statuscode":500,"message":""},"data":[]}}' })
+			: route.continue())
+		const writes: string[] = []
+		page.on('request', request => {
+			if (request.url().includes('/preferences') && request.method() === 'PUT') {
+				writes.push(request.url())
+			}
+		})
+		await page.reload()
+		const item = gridItemOf(page, 'Staying text')
+		await expect(item).toHaveAttribute('gs-x', '0', { timeout: 30000 })
+		await item.scrollIntoViewIfNeeded()
+		const canvas = (await page.locator('.grid-canvas__stack').first().boundingBox())!
+		const handle = (await item.locator('.grid-widget__title').boundingBox())!
+		await page.mouse.move(handle.x + 10, handle.y + handle.height / 2)
+		await page.mouse.down()
+		await page.mouse.move(handle.x + 10 + canvas.width / 2, handle.y + handle.height / 2, { steps: 12 })
+		await page.mouse.up()
+
+		await expect(item).toHaveAttribute('gs-x', '0')
+		expect(writes).toEqual([])
+	})
 })

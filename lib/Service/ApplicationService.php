@@ -2646,7 +2646,8 @@ class ApplicationService {
 				if ($page->getUpdatedFields() !== []) {
 					$this->pageMapper->update($page);
 				}
-				$this->widgetService->syncPage($pageId, $widgets);
+				// a widget that did not change keeps its id, so it keeps what the scheme does not carry
+				$this->widgetService->syncPage($pageId, $this->widgetService->keepUnchangedWidgets($pageId, $widgets));
 			} else {
 				$page = new Page();
 				$page->setContextId($context->getId());

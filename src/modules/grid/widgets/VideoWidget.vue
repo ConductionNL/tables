@@ -29,30 +29,9 @@
 
 <script>
 import { NcEmptyContent } from '@nextcloud/vue'
-import { getCurrentUser } from '@nextcloud/auth'
-import axios from '@nextcloud/axios'
-import { generateRemoteUrl } from '@nextcloud/router'
 import VideoOffOutline from 'vue-material-design-icons/VideoOffOutline.vue'
-
-/**
- * The WebDAV search that finds a file by its id under the viewer's own root.
- * Files has no download URL by id, and a shared file has a different path for
- * every viewer, so the path is looked up for the person watching.
- *
- * @param {string} userId the viewer
- * @param {string} fileId the Files node id
- * @return {string} the request body
- */
-function searchBody(userId, fileId) {
-	return `<?xml version="1.0" encoding="UTF-8"?>
-<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">
-	<d:basicsearch>
-		<d:select><d:prop><oc:fileid/></d:prop></d:select>
-		<d:from><d:scope><d:href>/files/${encodeURIComponent(userId)}</d:href><d:depth>infinity</d:depth></d:scope></d:from>
-		<d:where><d:eq><d:prop><oc:fileid/></d:prop><d:literal>${fileId}</d:literal></d:eq></d:where>
-	</d:basicsearch>
-</d:searchrequest>`
-}
+import { loadLatest } from './latestLoad.js'
+import { findOwnFile } from './ownFile.js'
 
 /**
  * A video from Files, played from the viewer's own WebDAV path. A file the
@@ -79,6 +58,7 @@ export default {
 			src: null,
 			loading: false,
 			failed: false,
+			request: 0,
 		}
 	},
 	computed: {
@@ -99,26 +79,20 @@ export default {
 		async resolve() {
 			this.src = null
 			this.failed = false
-			const userId = getCurrentUser()?.uid
-			if (this.fileId === null || !userId) {
+			const request = ++this.request
+			if (this.fileId === null) {
+				this.loading = false
 				return
 			}
 			this.loading = true
-			try {
-				const response = await axios({
-					method: 'SEARCH',
-					url: generateRemoteUrl('dav'),
-					headers: { 'Content-Type': 'text/xml' },
-					data: searchBody(userId, this.fileId),
-				})
-				const href = new DOMParser().parseFromString(response.data, 'application/xml')
-					.getElementsByTagNameNS('DAV:', 'href')[0]?.textContent
-				this.src = href ? new URL(href, window.location.origin).href : null
-			} catch (e) {
-				this.src = null
-			} finally {
-				this.loading = false
-			}
+			await loadLatest(
+				() => request === this.request,
+				() => [findOwnFile(this.fileId)],
+				({ results }) => {
+					this.src = results?.[0]?.url ?? null
+					this.loading = false
+				},
+			)
 		},
 	},
 }

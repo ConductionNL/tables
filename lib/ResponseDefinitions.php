@@ -462,6 +462,7 @@ namespace OCA\Tables;
  *   parentId?: int,
  *   parentTab?: string,
  *   style?: ?array{background?: ?string, border?: ?string},
+ *   groups?: ?list<string>,
  * }
  *
  * @psalm-type TablesWidget = array{
@@ -482,13 +483,13 @@ namespace OCA\Tables;
  *   groups?: list<string>|null,
  * }
  *
- * @psalm-type TablesContextSettings = array{
+ * @psalm-type TablesApplicationSettings = array{
  *   contextId: int,
  *   schema: array<string, mixed>|\stdClass,
  *   values: array<string, mixed>|\stdClass,
  * }
  *
- * @psalm-type TablesContextPreferences = array{
+ * @psalm-type TablesApplicationPreferences = array{
  *   contextId: int,
  *   preferences: array<string, mixed>|\stdClass,
  * }

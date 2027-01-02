@@ -14,6 +14,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageListService;
@@ -39,6 +40,7 @@ class ContextPageControllerTest extends TestCase {
 
 	private WidgetFileTypes&MockObject $widgetFileTypes;
 	private PageListService&MockObject $pageListService;
+	private PageFilterService&MockObject $pageFilterService;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -57,7 +59,7 @@ class ContextPageControllerTest extends TestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->permissionsService,
 			$this->pageSidebarService,
-			$this->createMock(PageFilterService::class),
+			$this->pageFilterService = $this->createMock(PageFilterService::class),
 			$this->createMock(\OCA\Tables\Service\WidgetSourceService::class),
 			$this->widgetFileTypes = $this->createMock(WidgetFileTypes::class),
 			$this->pageListService,
@@ -143,6 +145,11 @@ class ContextPageControllerTest extends TestCase {
 			'create list page' => ['createListPage', [7, 'Cases', 31, null, null, null], static fn (ContextPageController $controller) => $controller->createListPage(7, 'Cases', 31)],
 			'update' => ['update', [7, 2, null, 'overview', '', null, $widgets, 4], static fn (ContextPageController $controller) => $controller->update(7, 2, null, 'overview', '', null, $widgets, 4)],
 			'destroy' => ['delete', [7, 2], static fn (ContextPageController $controller) => $controller->destroy(7, 2)],
+			'groups' => ['setGroups', [7, 2, ['intake'], 'alice'], static fn (ContextPageController $controller) => $controller->groups(7, 2, ['intake'])],
+			'widget groups' => ['setWidgetGroups', [7, 2, 9, ['intake'], 'alice'], static fn (ContextPageController $controller) => $controller->widgetGroups(7, 2, 9, ['intake'])],
+			'create detail page' => ['createDetailPage', [7, 'Case', 31, 'case', null, null], static fn (ContextPageController $controller) => $controller->createDetailPage(7, 'Case', 31, 'case')],
+			'create form page' => ['createFormPage', [7, 'Request', 31, FormConfig::createFromInputArray(['steps' => [['columns' => [5]]]]), null, null, null], static fn (ContextPageController $controller) => $controller->createFormPage(7, 'Request', 31, ['steps' => [['columns' => [5]]]])],
+			'create roadmap page' => ['createRoadmapPage', [7, 'Plans', null, null, null, null], static fn (ContextPageController $controller) => $controller->createRoadmapPage(7, 'Plans')],
 		];
 	}
 
@@ -161,9 +168,12 @@ class ContextPageControllerTest extends TestCase {
 		$cases = [
 			'show' => [new NotFoundError('Page 9 does not belong to application 7'), Http::STATUS_NOT_FOUND],
 		];
-		foreach (['create', 'update', 'destroy'] as $endpoint) {
+		foreach (['create', 'update', 'destroy', 'groups', 'widget groups', 'create detail page', 'create form page', 'create roadmap page'] as $endpoint) {
 			$cases[$endpoint . ', bad request'] = [new BadRequestError('Widget 0 needs a type.'), Http::STATUS_BAD_REQUEST];
 			$cases[$endpoint . ', not found'] = [new NotFoundError('Context does not exist'), Http::STATUS_NOT_FOUND];
+		}
+		foreach (['groups', 'widget groups'] as $endpoint) {
+			$cases[$endpoint . ', not a manager'] = [new PermissionError('Only managers of the application can limit its pages and widgets to groups'), Http::STATUS_FORBIDDEN];
 		}
 		$cases['update, saved by someone else'] = [new ConflictError('The page was changed by another save in the meantime.'), Http::STATUS_CONFLICT];
 		$errors = [];
@@ -182,6 +192,39 @@ class ContextPageControllerTest extends TestCase {
 
 		$this->assertSame($status, $response->getStatus());
 		$this->assertArrayHasKey('message', $response->getData());
+	}
+
+	public function testAFormThatBreaksTheRulesIsABadRequestBeforeTheServiceRuns(): void {
+		$this->pageService->expects($this->never())->method('createFormPage');
+
+		$response = $this->controller->createFormPage(7, 'Request', 31, ['steps' => []]);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertNotSame('', $response->getData()['message']);
+	}
+
+	public function testTheFilterOfAPageIsReadAndKeptForTheUser(): void {
+		$filters = [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']];
+		$this->pageFilterService->expects($this->once())->method('get')->with(7, 2, 'alice')->willReturn($filters);
+		$this->pageFilterService->expects($this->once())->method('set')->with(7, 2, 'alice', $filters)->willReturn($filters);
+
+		$response = $this->controller->showFilter(7, 2);
+		$this->assertSame([Http::STATUS_OK, $filters], [$response->getStatus(), $response->getData()]);
+		$this->assertSame($filters, $this->controller->updateFilter(7, 2, $filters)->getData());
+	}
+
+	public function testAFilterSaveWithoutFiltersIsABadRequest(): void {
+		$this->pageFilterService->expects($this->never())->method('set');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->updateFilter(7, 2)->getStatus());
+	}
+
+	public function testTheFilterOfAPageTheUserCannotOpenIsNotFound(): void {
+		$this->pageFilterService->method('get')->willThrowException(new NotFoundError('Page 2 does not exist'));
+		$this->pageFilterService->method('set')->willThrowException(new NotFoundError('Page 2 does not exist'));
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->showFilter(7, 2)->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->updateFilter(7, 2, [])->getStatus());
 	}
 
 	public function testABadRequestExplainsWhy(): void {

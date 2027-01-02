@@ -96,7 +96,7 @@ async function importNew(request: APIRequestContext, user: TestUser, manifest: M
 test.describe('Acceptance path 3: a data model exported and imported', () => {
 	test('The model survives the round trip into a fresh application', async ({ userPage: { page, user } }) => {
 		const first = await importNew(page.request, user, model('path3 source'))
-		const exported: Manifest = await data(page.request, user, 'GET', `/contexts/${first.context}/manifest`)
+		const exported: Manifest = await data(page.request, user, 'GET', `/applications/${first.context}/manifest`)
 
 		expect(exported.tables.map(t => t.slug)).toEqual(['goods', 'vendors'])
 		expect(columnsOf(exported, 'goods').specs.settings).toEqual({ jsonSchema: SPECS_SCHEMA })
@@ -110,24 +110,30 @@ test.describe('Acceptance path 3: a data model exported and imported', () => {
 		expect(Object.keys(copy.tables)).toEqual(['goods', 'vendors'])
 		expect(copy.tables.goods).not.toBe(first.tables.goods)
 
-		const again: Manifest = await data(page.request, user, 'GET', `/contexts/${copy.context}/manifest`)
+		const again: Manifest = await data(page.request, user, 'GET', `/applications/${copy.context}/manifest`)
 		expect(again.tables).toEqual(exported.tables)
 
 		// The relations of the copy point at the copy's own tables
 		const copiedColumns = await data(page.request, user, 'GET', `/columns/table/${copy.tables.goods}`)
 		const supplier = copiedColumns.find((c: { title: string }) => c.title === 'Supplier')
 		expect(supplier.customSettings.targetId).toBe(copy.tables.vendors)
+		const copiedVendorColumns = await data(page.request, user, 'GET', `/columns/table/${copy.tables.vendors}`)
+		const preferred = copiedVendorColumns.find((c: { title: string }) => c.title === 'Preferred product')
+		expect(preferred.customSettings.targetId).toBe(copy.tables.goods)
 	})
 
 	test('Importing the same manifest again changes nothing and adds no table', async ({ userPage: { page, user } }) => {
 		const manifest = model('path3 again')
 		const imported = await importNew(page.request, user, manifest)
+		const exported: Manifest = await data(page.request, user, 'GET', `/applications/${imported.context}/manifest`)
 
-		const plan = await data(page.request, user, 'POST', `/contexts/${imported.context}/manifest/preview`, { manifest })
+		const plan = await data(page.request, user, 'POST', `/applications/${imported.context}/manifest/preview`, { manifest })
 		expect(plan.tables.map((t: { slug: string, action: string }) => [t.slug, t.action])).toEqual([['goods', 'keep'], ['vendors', 'keep']])
 
-		const result = await data(page.request, user, 'POST', `/contexts/${imported.context}/manifest/import`, { manifest })
+		const result = await data(page.request, user, 'POST', `/applications/${imported.context}/manifest/import`, { manifest })
 		expect(result.tables).toEqual(imported.tables)
+		// The columns, pages and everything else the manifest carries are as they were
+		expect(await data(page.request, user, 'GET', `/applications/${imported.context}/manifest`)).toEqual(exported)
 	})
 
 	test('The imported json column checks its cells against the schema', async ({ userPage: { page, user } }) => {
@@ -152,8 +158,8 @@ test.describe('Acceptance path 3: a data model exported and imported', () => {
 		})
 
 		// A fresh request context: the owner's page would send the owner's session cookie
-		expect(await status(request, reader, 'GET', `/contexts/${imported.context}/manifest`, {})).toBe(403)
-		expect(await status(request, reader, 'POST', `/contexts/${imported.context}/manifest/preview`, { manifest })).toBe(403)
-		expect(await status(request, reader, 'POST', `/contexts/${imported.context}/manifest/import`, { manifest })).toBe(403)
+		expect(await status(request, reader, 'GET', `/applications/${imported.context}/manifest`, {})).toBe(403)
+		expect(await status(request, reader, 'POST', `/applications/${imported.context}/manifest/preview`, { manifest })).toBe(403)
+		expect(await status(request, reader, 'POST', `/applications/${imported.context}/manifest/import`, { manifest })).toBe(403)
 	})
 })

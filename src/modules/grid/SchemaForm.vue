@@ -142,14 +142,12 @@ import FileField from './FileField.vue'
 import ListEditor from './ListEditor.vue'
 import TextTableEditor from './TextTableEditor.vue'
 import WidgetFilterEditor from './WidgetFilterEditor.vue'
+import { widgetFilterOperatorOptions } from './widgets/aggregateFilters.js'
 
 // The text settings that hold one field of the widget's source, as the server checks them
 const FIELD_NAME_SETTINGS = ['field', 'dateField', 'groupBy', 'stackBy', 'titleField', 'subtitleField', 'imageField', 'latitudeField', 'longitudeField', 'geojsonField']
 // The settings among them that may also name when a row was created or last changed
 const DATE_SETTINGS = ['dateField', 'groupBy', 'stackBy']
-
-// The operators of the rows listing a widget filter can use
-const FILTER_OPERATORS = ['is-equal', 'is-not-equal', 'contains', 'begins-with', 'ends-with', 'is-greater-than', 'is-greater-than-or-equal', 'is-lower-than', 'is-lower-than-or-equal', 'is-empty']
 
 /**
  * Renders the settings form of a widget from the schema of its type, so a
@@ -212,7 +210,7 @@ export default {
 		filterFields() {
 			return [
 				{ key: 'field', label: t('tables', 'Column'), options: this.source ? this.columnNameOptions : undefined },
-				{ key: 'operator', label: t('tables', 'Operator'), options: FILTER_OPERATORS.map(value => ({ value, label: value })) },
+				{ key: 'operator', label: t('tables', 'Operator'), options: widgetFilterOperatorOptions() },
 				{ key: 'value', label: t('tables', 'Value') },
 			]
 		},

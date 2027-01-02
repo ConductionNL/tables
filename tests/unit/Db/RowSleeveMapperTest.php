@@ -49,6 +49,22 @@ class RowSleeveMapperTest extends DatabaseTestCase {
 		$this->assertSame($first->getId(), $this->mapper->findByUuid($first->getUuid())->getId());
 	}
 
+	public function testFindByUuidsAnswersTheRowsThatExistAcrossMoreUuidsThanOneQueryTakes(): void {
+		$first = $this->mapper->insert($this->sleeve());
+		$second = $this->mapper->insert($this->sleeve(2));
+		$absent = array_map(static fn (int $i): string => sprintf('01890a5d-ac96-774b-bcce-%012d', $i), range(1, 1200));
+
+		$found = $this->mapper->findByUuids([...$absent, $first->getUuid(), $second->getUuid()]);
+
+		$this->assertSame([$first->getUuid() => $first->getId(), $second->getUuid() => $second->getId()], array_map(static fn (RowSleeve $sleeve): int => $sleeve->getId(), $found));
+	}
+
+	public function testImportTakesAUuidTheCallerFoundFreeWithoutLookingItUp(): void {
+		$uuid = '019f90c5-8576-7f0b-9b14-9bf49b2826d0';
+		$imported = $this->mapper->insertImported($this->sleeve(), $uuid, true);
+		$this->assertSame($uuid, $this->mapper->find($imported->getId())->getUuid());
+	}
+
 	public function testExplicitLegacyIdAlsoGetsUuid(): void {
 		$sleeve = $this->sleeve();
 		$sleeve->setId(900001);

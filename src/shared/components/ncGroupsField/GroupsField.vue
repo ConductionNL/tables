@@ -12,7 +12,7 @@
 			:disabled="disabled"
 			:filterable="false"
 			:close-on-select="false"
-			:placeholder="t('tables', 'Everyone')"
+			:placeholder="limitedToNone ? t('tables', 'Managers only') : t('tables', 'Everyone')"
 			multiple
 			label="displayName"
 			track-by="id"
@@ -67,6 +67,11 @@ export default {
 			type: String,
 			default: null,
 		},
+		// The item was limited to groups that were all deleted, so only managers see it
+		limitedToNone: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['update:modelValue'],
 	data() {
@@ -83,7 +88,13 @@ export default {
 			return this.modelValue.map(id => ({ id, displayName: this.names[id] ?? id }))
 		},
 		hint() {
-			return this.helperText ?? t('tables', 'Leave empty for everyone. Managers of the application always see it. Groups do not give access to data.')
+			if (this.helperText !== null) {
+				return this.helperText
+			}
+			if (this.limitedToNone && this.modelValue.length === 0) {
+				return t('tables', 'The groups this was limited to no longer exist, so only managers of the application see it. Choose groups to show it again.')
+			}
+			return t('tables', 'Leave empty for everyone. Managers of the application always see it. Groups do not give access to data.')
 		},
 	},
 	created() {

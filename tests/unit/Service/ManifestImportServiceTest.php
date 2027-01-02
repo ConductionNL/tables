@@ -488,6 +488,33 @@ class ManifestImportServiceTest extends TestCase {
 		$this->service->import(1, $incoming, 'alice');
 	}
 
+	public function testTheGroupsAndTheStyleOfAWidgetAreImportedAndItsMissingGroupsNamed(): void {
+		$incoming = $this->example;
+		$incoming['pages'][0]['title'] = 'Start';
+		$incoming['pages'][0]['widgets'][0]['groups'] = ['board'];
+		$incoming['pages'][0]['widgets'][0]['style'] = ['background' => 'warning'];
+		$incoming['pages'][0]['widgets'][1]['groups'] = [];
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200]]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->method('find')->willReturn(['id' => 10, 'version' => 2]);
+		$saved = null;
+		$this->pageService->expects($this->once())->method('update')->willReturnCallback(function (...$arguments) use (&$saved): array {
+			$saved = $arguments;
+			return [];
+		});
+		$this->pageService->expects($this->once())->method('missingGroups')->with(['board'])->willReturn(['board']);
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['board'], $saved[6][0]['groups']);
+		$this->assertSame(['background' => 'warning'], $saved[6][0]['style']);
+		$this->assertSame([], $saved[6][1]['groups']);
+		$this->assertArrayNotHasKey('style', $saved[6][1]);
+		$this->assertTrue($saved[11], 'the page is saved as an import');
+		$this->assertSame(['board'], $result['missingGroups']);
+	}
+
 	public function testAStartPageThatIsNotThereIsNotCreated(): void {
 		$incoming = $this->example;
 		$incoming['pages'][0]['slug'] = 'welcome';
@@ -680,12 +707,12 @@ class ManifestImportServiceTest extends TestCase {
 		$view->setId(400);
 		$this->viewService->method('create')->willReturn($view);
 		// The source application still holds every row of the template, in its own table 100.
-		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(static function (string $uuid): \OCA\Tables\Db\RowSleeve {
+		$this->rowSleeveMapper->method('findByUuids')->willReturnCallback(self::foundByUuid(static function (string $uuid): \OCA\Tables\Db\RowSleeve {
 			$sleeve = new \OCA\Tables\Db\RowSleeve();
 			$sleeve->setId(50);
 			$sleeve->setTableId(100);
 			return $sleeve;
-		});
+		}));
 		$inserted = [];
 		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve) use (&$inserted): \OCA\Tables\Db\RowSleeve {
 			$inserted[] = $sleeve->getTableId();
@@ -843,7 +870,7 @@ class ManifestImportServiceTest extends TestCase {
 			['uuid' => $first, 'cells' => ['name' => 'Apollo', 'budget' => 12.5, 'follows' => $known]],
 		]];
 		$this->columnService->method('create')->willReturn((new \OCA\Tables\Db\Column()));
-		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(function (string $uuid) use ($known) {
+		$this->rowSleeveMapper->method('findByUuids')->willReturnCallback(self::foundByUuid(function (string $uuid) use ($known) {
 			if ($uuid !== $known) {
 				throw new \OCP\AppFramework\Db\DoesNotExistException('none');
 			}
@@ -851,7 +878,7 @@ class ManifestImportServiceTest extends TestCase {
 			$sleeve->setId(50);
 			$sleeve->setTableId(100);
 			return $sleeve;
-		});
+		}));
 		$inserted = [];
 		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(function (\OCA\Tables\Db\RowSleeve $sleeve, ?string $uuid) use (&$inserted) {
 			$inserted[] = [$sleeve->getTableId(), $sleeve->getCreatedBy(), $uuid];
@@ -883,7 +910,7 @@ class ManifestImportServiceTest extends TestCase {
 			['uuid' => $first, 'cells' => ['name' => 'Apollo', 'follows' => [$known, $gone, $first]]],
 		]];
 		$this->columnService->method('create')->willReturn(new \OCA\Tables\Db\Column());
-		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(function (string $uuid) use ($known) {
+		$this->rowSleeveMapper->method('findByUuids')->willReturnCallback(self::foundByUuid(function (string $uuid) use ($known) {
 			if ($uuid !== $known) {
 				throw new \OCP\AppFramework\Db\DoesNotExistException('none');
 			}
@@ -891,7 +918,7 @@ class ManifestImportServiceTest extends TestCase {
 			$sleeve->setId(50);
 			$sleeve->setTableId(900);
 			return $sleeve;
-		});
+		}));
 		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
 			$sleeve->setId(61);
 			return $sleeve;
@@ -908,16 +935,67 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame([['table' => 'projects', 'row' => $first, 'column' => 'follows', 'target' => $gone]], $result['rows']['unresolved']);
 	}
 
+	/**
+	 * The bulk row lookup answered by a lookup of one uuid that throws for a uuid no row has.
+	 *
+	 * @param callable(string): \OCA\Tables\Db\RowSleeve $find
+	 * @return \Closure(list<string>): array<string, \OCA\Tables\Db\RowSleeve>
+	 */
+	private static function foundByUuid(callable $find): \Closure {
+		return static function (array $uuids) use ($find): array {
+			$found = [];
+			foreach ($uuids as $uuid) {
+				try {
+					$found[$uuid] = $find($uuid);
+				} catch (\OCP\AppFramework\Db\DoesNotExistException) {
+				}
+			}
+			return $found;
+		};
+	}
+
+	public function testTheRowsOfALargeManifestAreLookedUpInBulk(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['columns'][] = ['technicalName' => 'follows', 'title' => 'Follows', 'type' => 'relation', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => [], 'relation' => ['type' => 'table', 'target' => ['table' => 'projects'], 'labelColumn' => 'name']];
+		$outside = '01890a5d-ac96-774b-bcce-b30209900000';
+		$uuids = array_map(static fn (int $i): string => sprintf('01890a5d-ac96-774b-bcce-%012d', $i + 1), range(0, 2499));
+		$incoming['rows'] = ['projects' => array_map(static fn (string $uuid): array => ['uuid' => $uuid, 'cells' => ['name' => 'Row', 'follows' => $outside]], $uuids)];
+		$this->columnService->method('create')->willReturn(new \OCA\Tables\Db\Column());
+		$this->rowSleeveMapper->expects($this->never())->method('findByUuid');
+		$asked = [];
+		$this->rowSleeveMapper->method('findByUuids')
+			->willReturnCallback(static function (array $uuids) use ($outside, &$asked): array {
+				$asked[] = count(array_unique($uuids));
+				$sleeve = new \OCA\Tables\Db\RowSleeve();
+				$sleeve->setId(50);
+				$sleeve->setTableId(900);
+				return [$outside => $sleeve];
+			});
+		$free = [];
+		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve, ?string $uuid, bool $uuidIsFree) use (&$free): \OCA\Tables\Db\RowSleeve {
+			$free[] = $uuidIsFree;
+			$sleeve->setId(60 + count($free));
+			return $sleeve;
+		});
+		$this->rowService->method('updateSet')->willReturn(new \OCA\Tables\Db\Row2());
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['inserted' => 2500, 'kept' => 0, 'unresolved' => []], $result['rows']);
+		$this->assertSame([2500, 2501], $asked, 'the plan looks up the rows, the import the rows and their relation targets');
+		$this->assertSame([true], array_values(array_unique($free)), 'a uuid the lookup did not find is not looked up again');
+	}
+
 	public function testARowWhoseUuidIsInAnotherTableIsInsertedAsACopy(): void {
 		$incoming = $this->example;
 		$uuid = '01890a5d-ac96-774b-bcce-b302099a8001';
 		$incoming['rows'] = ['projects' => [['uuid' => $uuid, 'cells' => ['name' => 'Apollo']]]];
-		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(function (string $found) {
+		$this->rowSleeveMapper->method('findByUuids')->willReturnCallback(self::foundByUuid(function (string $found) {
 			$sleeve = new \OCA\Tables\Db\RowSleeve();
 			$sleeve->setId(50);
 			$sleeve->setTableId(900);
 			return $sleeve;
-		});
+		}));
 		$this->rowSleeveMapper->expects($this->once())->method('insertImported')->with($this->callback(static fn (\OCA\Tables\Db\RowSleeve $sleeve): bool => $sleeve->getTableId() === 100), $uuid)->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
 			$sleeve->setId(61);
 			return $sleeve;
@@ -938,7 +1016,7 @@ class ManifestImportServiceTest extends TestCase {
 			['uuid' => '01890a5d-ac96-774b-bcce-b302099a8002', 'cells' => ['name' => 'Gemini', 'photo' => ['name' => 'gone.png']]],
 		]];
 		$this->columnService->method('create')->willReturn(new \OCA\Tables\Db\Column());
-		$this->rowSleeveMapper->method('findByUuid')->willThrowException(new \OCP\AppFramework\Db\DoesNotExistException('none'));
+		$this->rowSleeveMapper->method('findByUuids')->willReturn([]);
 		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve, ?string $uuid): \OCA\Tables\Db\RowSleeve {
 			$sleeve->setId(str_ends_with((string)$uuid, '1') ? 61 : 62);
 			return $sleeve;
@@ -961,7 +1039,7 @@ class ManifestImportServiceTest extends TestCase {
 		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->config, $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class));
 		$incoming = $this->example;
 		$incoming['rows'] = ['projects' => [['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'Apollo', 'budget' => 12.5]]]];
-		$this->rowSleeveMapper->method('findByUuid')->willThrowException(new \OCP\AppFramework\Db\DoesNotExistException('none'));
+		$this->rowSleeveMapper->method('findByUuids')->willReturn([]);
 		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
 			$sleeve->setId(61);
 			return $sleeve;
@@ -975,7 +1053,7 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming = $this->example;
 		$uuid = '6f1c2b0e-3d4a-4b5c-8d6e-7f8091a2b3c4';
 		$incoming['rows'] = ['projects' => [['uuid' => $uuid, 'cells' => ['name' => 'Apollo']]]];
-		$this->rowSleeveMapper->method('findByUuid')->willThrowException(new \OCP\AppFramework\Db\DoesNotExistException('none'));
+		$this->rowSleeveMapper->method('findByUuids')->willReturn([]);
 		$this->rowSleeveMapper->expects($this->once())->method('insertImported')->with($this->anything(), $uuid)->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
 			$sleeve->setId(61);
 			return $sleeve;

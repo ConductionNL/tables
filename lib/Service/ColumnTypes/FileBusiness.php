@@ -13,6 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\RowCellFile;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
+use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use Psr\Log\LoggerInterface;
@@ -32,7 +33,7 @@ class FileBusiness extends SuperBusiness {
 	}
 
 	/**
-	 * @throws BadRequestError when the value is not a node id or the file type is not accepted
+	 * @throws BadRequestError when the value is not the id of a file or the file type is not accepted
 	 * @throws NotFoundError when the user has no such node or may not read it
 	 */
 	public function validateValue(mixed $value, Column $column, string $userId, int $tableId, ?int $rowId): void {
@@ -48,6 +49,9 @@ class FileBusiness extends SuperBusiness {
 		$node = $this->rootFolder->getUserFolder($userId)->getFirstNodeById($nodeId);
 		if ($node === null || !$node->isReadable()) {
 			throw new NotFoundError('The file does not exist.');
+		}
+		if (!$node instanceof File) {
+			throw new BadRequestError('Expected the id of a file, not a folder.');
 		}
 		if (!$this->acceptsType($node, $column)) {
 			throw new BadRequestError('The column does not accept files of type ' . $node->getMimetype() . '.');

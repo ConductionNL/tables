@@ -94,6 +94,11 @@ describe('cardOf', () => {
 		assert.equal(cardOf(row(7, { 5: null }), columns, { imageField: 'photo' }).image, '')
 	})
 
+	it('shows no image for a file the reader cannot open', () => {
+		assert.equal(cardOf(row(7, { 5: { accessible: false } }), columns, { imageField: 'photo' }).image, '')
+		assert.equal(cardOf(row(7, { 5: { id: 4, accessible: false } }), columns, { imageField: 'photo' }).image, '')
+	})
+
 	it('keeps an http(s) or relative address from a link column and drops any other', () => {
 		const image = value => cardOf(row(7, { 6: value }), columns, { imageField: 'site' }).image
 		assert.equal(image('https://example.org/a.png'), 'https://example.org/a.png')

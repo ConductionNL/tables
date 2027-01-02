@@ -627,6 +627,21 @@ class ShareServiceTest extends TestCase {
 		$this->shareService->deleteFormLinkShare(12, 30);
 	}
 
+	public function testADeletedFormLinkIsWrittenToTheAuditLog(): void {
+		$link = new Share();
+		$link->setId(30);
+		$link->setNodeType('page');
+		$link->setNodeId(12);
+		$this->mapper->method('find')->with(30)->willReturn($link);
+		$this->auditLogService->expects($this->once())->method('log')->with(
+			Operation::ShareDeleted,
+			$this->anything(),
+			$this->callback(static fn (array $context): bool => $context['shareId'] === 30 && $context['nodeType'] === 'page' && $context['nodeId'] === 12),
+		);
+
+		$this->shareService->deleteFormLinkShare(12, 30);
+	}
+
 	public function testAFormLinkOfAnotherPageIsNotDeleted(): void {
 		$link = new Share();
 		$link->setNodeType('page');
