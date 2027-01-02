@@ -5606,6 +5606,88 @@
 					}
 				},
 				{
+					"name": "The reader is refused every write on both route forms of the application",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();",
+									"const res = json && json.ocs ? json.ocs.data : json;",
+									"const set = (key, value) => pm.collectionVariables.set(key, typeof value === 'string' ? value : JSON.stringify(value));",
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.status(code));",
+									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
+									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
+									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
+									"function known(story, name, fn) {",
+									"\tlet error = null;",
+									"\ttry { fn() } catch (e) { error = e }",
+									"\tif (error === null) {",
+									"\t\tpm.test(name, fn);",
+									"\t} else {",
+									"\t\tpm.test.skip('expected failure ' + story + ': ' + name + ' (' + String(error.message).slice(0, 160) + ')', fn);",
+									"\t}",
+									"}",
+									"",
+									"status(200);",
+									"const writes = [[\"PUT\",\"/{appId}\",true],[\"DELETE\",\"/{appId}\",true],[\"PUT\",\"/{appId}/transfer\",true],[\"POST\",\"/{appId}/scheme/import\",true],[\"POST\",\"/{appId}/scheme/preview-changes\",true],[\"POST\",\"/{appId}/pages\",true],[\"PUT\",\"/{appId}/pages/{startPageId}\",true],[\"PATCH\",\"/{appId}/pages/{startPageId}\",true],[\"DELETE\",\"/{appId}/pages/{overviewPageId}\",true],[\"POST\",\"/{appId}/menu\",true],[\"PUT\",\"/{appId}/menu/order\",true],[\"PATCH\",\"/{appId}/menu/{itemId}\",true],[\"DELETE\",\"/{appId}/menu/{itemId}\",true],[\"PUT\",\"/{appId}/menu/{itemId}/groups\",false],[\"POST\",\"/{appId}/archive/import\",false],[\"POST\",\"/{appId}/manifest/preview\",false],[\"POST\",\"/{appId}/manifest/import\",false],[\"POST\",\"/{appId}/templates\",false],[\"PUT\",\"/{appId}/settings/schema\",false],[\"PUT\",\"/{appId}/settings/values\",false],[\"PUT\",\"/{appId}/pages/{startPageId}/groups\",false],[\"PUT\",\"/{appId}/pages/{startPageId}/widgets/{widgetId}/groups\",false],[\"POST\",\"/{appId}/detail-pages\",false],[\"POST\",\"/{appId}/form-pages\",false],[\"POST\",\"/{appId}/list-pages\",false],[\"POST\",\"/{appId}/roadmap-pages\",false],[\"PUT\",\"/{appId}/pages/{startPageId}/sidebar\",false],[\"PUT\",\"/{appId}/pages/{startPageId}/list\",false],[\"POST\",\"/{appId}/pages/{startPageId}/share\",false],[\"DELETE\",\"/{appId}/pages/{startPageId}/shares/{shareId}\",false]];",
+									"const vars = { appId: pm.collectionVariables.get('appId'), startPageId: pm.collectionVariables.get('startPageId'), overviewPageId: pm.collectionVariables.get('overviewPageId') };",
+									"const auth = 'Basic ' + btoa(pm.variables.get('readerUser') + ':' + pm.variables.get('readerToken'));",
+									"for (const prefix of ['applications', 'contexts']) {",
+									"\tfor (const [method, path, legacy] of writes) {",
+									"\t\tif (prefix === 'contexts' && !legacy) {",
+									"\t\t\tcontinue;",
+									"\t\t}",
+									"\t\tconst url = pm.variables.get('baseUrl') + '/ocs/v2.php/apps/tables/api/2/' + prefix + path.replace(/\\{(\\w+)\\}/g, (all, name) => vars[name] ?? '1') + '?format=json';",
+									"\t\tpm.sendRequest({ url, method, header: { 'OCS-APIRequest': 'true', Accept: 'application/json', 'Content-Type': 'application/json', Authorization: auth }, body: { mode: 'raw', raw: '{}' } }, (error, response) => {",
+									"\t\t\tpm.test(method + ' api/2/' + prefix + path + ' is refused with 403', () => {",
+									"\t\t\t\tpm.expect(error).to.equal(null);",
+									"\t\t\t\tpm.expect(response.code).to.equal(403);",
+									"\t\t\t});",
+									"\t\t});",
+									"\t}",
+									"}"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"auth": {
+							"type": "basic",
+							"basic": [
+								{
+									"key": "username",
+									"value": "{{readerUser}}",
+									"type": "string"
+								},
+								{
+									"key": "password",
+									"value": "{{readerToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"header": [
+							{
+								"key": "OCS-APIRequest",
+								"value": "true"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{baseUrl}}/ocs/v2.php/apps/tables/api/2/applications/{{appId}}?format=json"
+					},
+					"protocolProfileBehavior": {
+						"disableCookies": true
+					}
+				},
+				{
 					"name": "The row the reader tried to change is unchanged",
 					"event": [
 						{

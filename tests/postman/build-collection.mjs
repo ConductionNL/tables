@@ -113,6 +113,42 @@ function folder(name, description, item) {
 	return { name, description, item }
 }
 
+// Every write route of an application whose path starts with its id: [method, path after the
+// application prefix, whether the deprecated api/2/contexts form exists too]. A reader's own
+// filter and preferences are left out, since a reader may write those.
+const READER_WRITES = [
+	['PUT', '/{appId}', true],
+	['DELETE', '/{appId}', true],
+	['PUT', '/{appId}/transfer', true],
+	['POST', '/{appId}/scheme/import', true],
+	['POST', '/{appId}/scheme/preview-changes', true],
+	['POST', '/{appId}/pages', true],
+	['PUT', '/{appId}/pages/{startPageId}', true],
+	['PATCH', '/{appId}/pages/{startPageId}', true],
+	['DELETE', '/{appId}/pages/{overviewPageId}', true],
+	['POST', '/{appId}/menu', true],
+	['PUT', '/{appId}/menu/order', true],
+	['PATCH', '/{appId}/menu/{itemId}', true],
+	['DELETE', '/{appId}/menu/{itemId}', true],
+	['PUT', '/{appId}/menu/{itemId}/groups', false],
+	['POST', '/{appId}/archive/import', false],
+	['POST', '/{appId}/manifest/preview', false],
+	['POST', '/{appId}/manifest/import', false],
+	['POST', '/{appId}/templates', false],
+	['PUT', '/{appId}/settings/schema', false],
+	['PUT', '/{appId}/settings/values', false],
+	['PUT', '/{appId}/pages/{startPageId}/groups', false],
+	['PUT', '/{appId}/pages/{startPageId}/widgets/{widgetId}/groups', false],
+	['POST', '/{appId}/detail-pages', false],
+	['POST', '/{appId}/form-pages', false],
+	['POST', '/{appId}/list-pages', false],
+	['POST', '/{appId}/roadmap-pages', false],
+	['PUT', '/{appId}/pages/{startPageId}/sidebar', false],
+	['PUT', '/{appId}/pages/{startPageId}/list', false],
+	['POST', '/{appId}/pages/{startPageId}/share', false],
+	['DELETE', '/{appId}/pages/{startPageId}/shares/{shareId}', false],
+]
+
 const journeys = []
 
 journeys.push(folder('1 Builder creates the application from the example', 'The builder picks the example of the use case, names the new application and finds its tables, pages and example rows.', [
@@ -693,6 +729,28 @@ refused([403]);
 		body: { nodeType: 'context', nodeId: '{{appId}}', receiver: '{{outsiderUser}}', receiverType: 'user', permissionRead: true },
 		test: `
 refused([403]);
+`,
+	}),
+	step('The reader is refused every write on both route forms of the application', 'reader', 'GET', `${API}/applications/{{appId}}?format=json`, {
+		test: `
+status(200);
+const writes = ${JSON.stringify(READER_WRITES)};
+const vars = { appId: pm.collectionVariables.get('appId'), startPageId: pm.collectionVariables.get('startPageId'), overviewPageId: pm.collectionVariables.get('overviewPageId') };
+const auth = 'Basic ' + btoa(pm.variables.get('readerUser') + ':' + pm.variables.get('readerToken'));
+for (const prefix of ['applications', 'contexts']) {
+	for (const [method, path, legacy] of writes) {
+		if (prefix === 'contexts' && !legacy) {
+			continue;
+		}
+		const url = pm.variables.get('baseUrl') + '/ocs/v2.php/apps/tables/api/2/' + prefix + path.replace(/\\{(\\w+)\\}/g, (all, name) => vars[name] ?? '1') + '?format=json';
+		pm.sendRequest({ url, method, header: { 'OCS-APIRequest': 'true', Accept: 'application/json', 'Content-Type': 'application/json', Authorization: auth }, body: { mode: 'raw', raw: '{}' } }, (error, response) => {
+			pm.test(method + ' api/2/' + prefix + path + ' is refused with 403', () => {
+				pm.expect(error).to.equal(null);
+				pm.expect(response.code).to.equal(403);
+			});
+		});
+	}
+}
 `,
 	}),
 	step('The row the reader tried to change is unchanged', 'reader', 'GET', `${API}/tables/{{mainTableId}}/rows/{{keptRowId}}?format=json&shape=object`, {
