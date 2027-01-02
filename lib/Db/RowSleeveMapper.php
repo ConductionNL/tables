@@ -88,6 +88,8 @@ class RowSleeveMapper extends QBMapper {
 	 * @throws Exception
 	 */
 	public function insertImported(RowSleeve $sleeve, ?string $archivedUuid, bool $uuidIsFree = false): RowSleeve {
+		// Stored UUIDs are lowercase, so the lookup must be too
+		$archivedUuid = $archivedUuid === null ? null : strtolower($archivedUuid);
 		if ($archivedUuid !== null && $uuidIsFree) {
 			$sleeve->setUuid($archivedUuid);
 		} elseif ($archivedUuid !== null) {

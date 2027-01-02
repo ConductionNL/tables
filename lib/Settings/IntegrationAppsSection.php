@@ -31,6 +31,7 @@ class IntegrationAppsSection implements ISettings {
 	) {
 	}
 
+	#[\Override]
 	public function getForm(): TemplateResponse {
 		return new TemplateResponse('tables', 'settings-integration-apps', [
 			'missingApps' => $this->missingApps(),
@@ -58,12 +59,14 @@ class IntegrationAppsSection implements ISettings {
 		return $missing;
 	}
 
+	#[\Override]
 	public function getSection(): string {
 		return 'additional';
 	}
 
+	#[\Override]
 	public function getPriority(): int {
-		return 50;
+		return 60;
 	}
 
 	private function appName(string $appId): string {

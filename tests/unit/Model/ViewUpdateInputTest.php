@@ -14,6 +14,7 @@ use OCA\Tables\Constants\ViewUpdatableParameters;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\ViewUpdateInput;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ViewUpdateInputTest extends TestCase {
@@ -26,7 +27,7 @@ class ViewUpdateInputTest extends TestCase {
 		];
 	}
 
-	/** @dataProvider invalidFilters */
+	#[DataProvider('invalidFilters')]
 	public function testRejectsInvalidFilterValues(int $columnId, string $operator, string|array $value): void {
 		$this->expectException(InvalidArgumentException::class);
 		ViewUpdateInput::fromInputArray(['filter' => json_encode([[compact('columnId', 'operator', 'value')]])]);

@@ -125,9 +125,10 @@ class ManifestController extends AOCSController {
 	 * `absent`; an item that cannot be applied, such as a column whose type differs, is
 	 * `refuse` with a reason. `relations` lists relation columns whose target table is
 	 * neither in the manifest nor in the application. With `delete`, `absent` items would be
-	 * deleted and `breaks` lists the relation columns that would lose their target, the links
-	 * that would, and the deleted tables other applications hold; the start page is never
-	 * deleted. With `source=buildiq` the manifest is a buildiq application package, mapped first;
+	 * deleted and `breaks` lists the relation columns that would lose their target and the links
+	 * that would. A table something outside the application uses is kept and listed under
+	 * `kept` with the reason: another application holds it, it is shared on its own, or a
+	 * relation column of another table points at it. The start page is never deleted. With `source=buildiq` the manifest is a buildiq application package, mapped first;
 	 * `dropped` then lists what Tables leaves out.
 	 *
 	 * @param int $contextId ID of the application
@@ -167,8 +168,9 @@ class ManifestController extends AOCSController {
 	 * manifest's items in its order, followed by the items the manifest does not have.
 	 * Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables,
 	 * columns, views, pages and menu items the manifest lacks are deleted in the same
-	 * transaction, with what depends on them. A manifest the preview refuses an item of is
-	 * not applied.
+	 * transaction, with what depends on them, except a table something outside the
+	 * application uses: it is kept and listed under `kept` with the reason, and the import
+	 * goes on with the rest. A manifest the preview refuses an item of is not applied.
 	 *
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed>|null $manifest the manifest to import; without it the answer is 400
@@ -306,7 +308,7 @@ class ManifestController extends AOCSController {
 	 * home, and file cells point at them; a failed import removes that folder.
 	 *
 	 * @param int $contextId ID of the application
-	 * @param bool $delete whether the import deletes what the manifest lacks
+	 * @param bool $delete whether the import deletes what the manifest lacks, keeping a table something outside the application uses, as the manifest import does
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *

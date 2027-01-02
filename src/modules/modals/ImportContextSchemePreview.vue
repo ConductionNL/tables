@@ -244,6 +244,29 @@
 			</div>
 		</div>
 
+		<div v-if="previewData.settings" class="preview-section preview-section--option">
+			<div class="preview-option">
+				<NcCheckboxRadioSwitch v-model="importSettings" class="preview-option__label" type="switch" data-cy="importSchemeSettings">
+					{{ t('tables', 'Settings') }}
+				</NcCheckboxRadioSwitch>
+				<NcNoteCard v-if="importSettings && previewData.settings.error" type="error" data-cy="importSchemeSettingsRefusal">
+					{{ t('tables', 'The import is refused with these settings. Turn the settings off to import the rest.') }}
+					{{ previewData.settings.error }}
+				</NcNoteCard>
+				<ul v-else-if="importSettings && settingsChanges.length > 0" class="preview-card__meta" data-cy="importSchemeSettingsChanges">
+					<li class="preview-card__meta-title">
+						{{ t('tables', 'Changes') }}:
+					</li>
+					<li v-for="change in settingsChanges" :key="change">
+						{{ change }}
+					</li>
+				</ul>
+				<p v-else-if="importSettings" class="preview-card__meta">
+					{{ t('tables', 'The settings stay as they are.') }}
+				</p>
+			</div>
+		</div>
+
 		<!-- Pages Section -->
 		<div v-if="previewData.pages" class="preview-section preview-section--option">
 			<div class="preview-option">
@@ -274,6 +297,7 @@ import { NcCheckboxRadioSwitch, NcNoteCard } from '@nextcloud/vue'
 import ImportTableSchemePreview from './ImportTableSchemePreview.vue'
 import svgHelper from '../../shared/components/ncIconPicker/mixins/svgHelper.js';
 import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../../shared/constants.ts'
+import { changedSettingNames, changesSettingsSchema } from './schemeSettings.js'
 
 export default {
 	name: 'ImportContextSchemePreview',
@@ -326,6 +350,7 @@ export default {
 			importNodes: true,
 			importMenu: true,
 			importPages: true,
+			importSettings: true,
 			addTablesConfig: [],
 			removeColumnsConfig: [],
 			modifyTablesConfig: [],
@@ -336,6 +361,20 @@ export default {
 	},
 
 	computed: {
+		/**
+		 * What the settings of the scheme change: the schema, and each setting by name.
+		 *
+		 * @return {Array<string>}
+		 */
+		settingsChanges() {
+			const settings = this.previewData.settings
+			if (!settings || settings.error) {
+				return []
+			}
+			const schema = changesSettingsSchema(settings.from, settings.to) ? [t('tables', 'The schema of the settings')] : []
+			return [...schema, ...changedSettingNames(settings.from, settings.to)]
+		},
+
 		/**
 		 * The menu the import saves: with the tables and views of the scheme, or with the
 		 * current ones of the application when those are not imported.
@@ -455,6 +494,11 @@ export default {
 			},
 		},
 		importPages: {
+			handler() {
+				this.emitPayload()
+			},
+		},
+		importSettings: {
 			handler() {
 				this.emitPayload()
 			},
@@ -612,6 +656,10 @@ export default {
 			// without a menu the import leaves the menu of the application as it is
 			if (this.importMenu && this.menuPreview) {
 				payload.menu = this.menuToImport
+			}
+			// without settings, or with settings the import refuses, the settings stay as they are
+			if (this.importSettings && this.previewData.settings && !this.previewData.settings.error) {
+				payload.settings = this.previewData.settings.to
 			}
 			// without pages the import leaves the pages of the application as they are
 			if (this.importPages && this.previewData.pages) {

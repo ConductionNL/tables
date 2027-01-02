@@ -4,7 +4,7 @@
  */
 import { translate } from '@nextcloud/l10n'
 import { createPinia, setActivePinia } from 'pinia'
-import { rowPageKey, useDataStore } from '../../../src/store/data.js'
+import { rowItemKey, rowPageKey, useDataStore } from '../../../src/store/data.js'
 import { useTablesStore } from '../../../src/store/store.js'
 
 const TABLE_ID = 4
@@ -42,7 +42,7 @@ describe('row cache of the data store', () => {
 		cy.wrap(null).then(() => store.fetchRowPage({ isView: false, elementId: TABLE_ID, query: { page: 1 } }))
 			.its('results').should('have.length', 2)
 		cy.get('@rows.all').should('have.length', 1)
-		cy.wrap(null).then(() => expect(store.rowItems[2].id).to.equal(2))
+		cy.wrap(null).then(() => expect(store.rowItems[rowItemKey(false, TABLE_ID, 2)].id).to.equal(2))
 	})
 
 	it('shares one request between two identical calls in flight', () => {
@@ -69,7 +69,7 @@ describe('row cache of the data store', () => {
 		cy.wrap(null).then(() => store.updateRow({ id: 1, isView: true, elementId: VIEW_ID, data: {} }))
 		cy.wrap(null).then(() => {
 			expect(Object.keys(store.rowPages)).to.deep.equal([rowPageKey(false, OTHER_TABLE_ID, {})])
-			expect(store.rowItems[1].data[0].value).to.equal('new')
+			expect(store.rowItems[rowItemKey(true, VIEW_ID, 1)].data[0].value).to.equal('new')
 		})
 		cy.wrap(null).then(() => store.fetchRowPage({ isView: true, elementId: VIEW_ID }))
 		cy.get('@viewRows.all').should('have.length', 2)
@@ -86,7 +86,7 @@ describe('row cache of the data store', () => {
 			return store.removeRow({ rowId: 2, isView: false, elementId: TABLE_ID })
 		})
 		cy.wrap(null).then(() => {
-			expect(store.rowItems[2]).to.equal(undefined)
+			expect(store.rowItems[rowItemKey(false, TABLE_ID, 2)]).to.equal(undefined)
 			expect(store.rowLinks[2]).to.equal(undefined)
 			expect(store.rowPages).to.deep.equal({})
 		})

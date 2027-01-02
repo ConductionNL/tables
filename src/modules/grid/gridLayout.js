@@ -611,6 +611,22 @@ export function isListPage(page) {
 }
 
 /**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it holds the settings of the application
+ */
+export function isSettingsPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_SETTINGS
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it adds a row to the table it is bound to
+ */
+export function isFormPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_FORM
+}
+
+/**
  * The row a detail page shows.
  *
  * @param {object} page the detail page, as the API returns it

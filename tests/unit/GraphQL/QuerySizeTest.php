@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\GraphQL;
 use OCA\Tables\GraphQL\QuerySize;
 use OCA\Tables\Vendor\GraphQL\Language\Parser;
 use OCA\Tables\Vendor\GraphQL\Type\Introspection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class QuerySizeTest extends TestCase {
@@ -31,9 +32,7 @@ class QuerySizeTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider queryProvider
-	 */
+	#[DataProvider('queryProvider')]
 	public function testCountsTheFieldsWithEachFragmentEachTimeItIsSpread(string $query, int $count): void {
 		$this->assertSame($count, QuerySize::fieldCount(Parser::parse($query), 100));
 	}

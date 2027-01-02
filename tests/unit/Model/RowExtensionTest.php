@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Model;
 
 use InvalidArgumentException;
 use OCA\Tables\Model\RowExtension;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class RowExtensionTest extends TestCase {
@@ -34,9 +35,7 @@ class RowExtensionTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider emptyEntry
-	 */
+	#[DataProvider('emptyEntry')]
 	public function testAnEmptyEntryIsRejected(string $extend): void {
 		$this->expectException(InvalidArgumentException::class);
 		RowExtension::createFromRequest($extend);

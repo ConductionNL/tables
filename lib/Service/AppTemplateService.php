@@ -29,6 +29,9 @@ use OCP\IGroupManager;
  * instance-wide, so every user can create applications from it.
  */
 class AppTemplateService {
+	/** The type a column is listed under when its cells name files, contacts or calendar items of the saver */
+	private const SAVERS_OWN = 'savers-own';
+
 	public function __construct(
 		private readonly AppTemplateMapper $mapper,
 		private readonly ManifestService $manifestService,
@@ -86,7 +89,7 @@ class AppTemplateService {
 	 */
 	public function manifest(int $templateId, string $userId): array {
 		try {
-			return $this->mapper->findUsableById($templateId, $userId)->getManifestArray();
+			return $this->mapper->findUsableById($templateId, $userId)->getHandedOutManifest();
 		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
 			throw new NotFoundError('Template ' . $templateId . ' does not exist', 0, $e);
 		}
@@ -97,7 +100,7 @@ class AppTemplateService {
 	 * menu, and rows only when the template carries them. Without a name the application
 	 * is named as the one the template was saved from.
 	 *
-	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
+	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>, kept?: list<array{table: string, reason: string}>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
 	 * @throws NotFoundError when the user may not use a template with that id
 	 * @throws BadRequestError when the name is too long or the manifest no longer imports
 	 * @throws InternalError
@@ -126,7 +129,22 @@ class AppTemplateService {
 	}
 
 	/**
-	 * Makes a template instance-wide, or takes that back. Only an admin may.
+	 * Every template of the instance, for an admin who curates them.
+	 *
+	 * @return list<array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool, hasRows: bool}>
+	 * @throws PermissionError when the user is not an admin
+	 * @throws Exception
+	 */
+	public function findAll(string $userId): array {
+		if (!$this->groupManager->isAdmin($userId)) {
+			throw new PermissionError('Only an admin can list every template.');
+		}
+		return array_map(static fn (AppTemplate $template): array => $template->jsonSerialize(), $this->mapper->findAllListed());
+	}
+
+	/**
+	 * Makes a template instance-wide, or takes that back. Only an admin may. The rows of the
+	 * owner stay stored, and are handed out again once the template is no longer instance-wide.
 	 *
 	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool, hasRows: bool}
 	 * @throws PermissionError when the user is not an admin
@@ -143,19 +161,13 @@ class AppTemplateService {
 			throw new NotFoundError('Template ' . $templateId . ' does not exist', 0, $e);
 		}
 		$template->setInstanceWide($instanceWide);
-		if ($instanceWide) {
-			// the rows are the owner's data, which an instance-wide template never hands out
-			$manifest = $template->getManifestArray();
-			unset($manifest['rows']);
-			$template->setManifestArray($manifest);
-		}
 		return $this->mapper->update($template)->jsonSerialize();
 	}
 
 	/**
-	 * The manifest without what ties its rows to the application it was saved from: file
-	 * cells, which name files of the saver, and relation targets that are not rows of the
-	 * template itself.
+	 * The manifest without what ties its rows to the application it was saved from: file,
+	 * contact and calendar item cells, which name files, contacts and calendar items of the
+	 * saver, and relation targets that are not rows of the template itself.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @return array<string, mixed>
@@ -167,7 +179,10 @@ class AppTemplateService {
 		$types = [];
 		foreach (is_array($manifest['tables'] ?? null) ? $manifest['tables'] : [] as $table) {
 			foreach (is_array($table['columns'] ?? null) ? $table['columns'] : [] as $column) {
-				$types[(string)($table['slug'] ?? '')][(string)($column['technicalName'] ?? '')] = $column['type'] ?? null;
+				$type = $column['type'] ?? null;
+				$saversOwn = $type === Column::TYPE_FILE
+					|| ($type === Column::TYPE_TEXT && in_array($column['subtype'] ?? null, [Column::SUBTYPE_TEXT_CONTACT, Column::SUBTYPE_TEXT_CALENDAR], true));
+				$types[(string)($table['slug'] ?? '')][(string)($column['technicalName'] ?? '')] = $saversOwn ? self::SAVERS_OWN : $type;
 			}
 		}
 		$uuids = [];
@@ -181,7 +196,7 @@ class AppTemplateService {
 				$cells = [];
 				foreach ((array)$row['cells'] as $name => $value) {
 					$type = $types[$slug][$name] ?? null;
-					if ($type === Column::TYPE_FILE) {
+					if ($type === self::SAVERS_OWN) {
 						continue;
 					}
 					if ($type === Column::TYPE_RELATION) {

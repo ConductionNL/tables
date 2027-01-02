@@ -7,6 +7,12 @@
 		<NcNoteCard v-if="!enabled" type="warning" data-cy="formShareLinkOff">
 			{{ t('tables', 'Your administrator has turned off forms for people without an account. The links below do not open the form until they are turned on again.') }}
 		</NcNoteCard>
+		<NcNoteCard v-if="missingMandatory.length > 0" type="warning" data-cy="formShareLinkProblem">
+			{{ t('tables', 'The form leaves out these mandatory fields, so no one can submit it and it cannot get a new link: {fields}', { fields: missingMandatory.join(', ') }) }}
+		</NcNoteCard>
+		<NcNoteCard v-if="notPublic.length > 0" type="warning" data-cy="formShareLinkProblem">
+			{{ t('tables', 'People without an account cannot fill these fields, so the form cannot get a new link: {fields}', { fields: notPublic.join(', ') }) }}
+		</NcNoteCard>
 		<ul v-if="links.length > 0" class="form-share-link__list" :aria-label="t('tables', 'Links of this form')">
 			<li v-for="link in links" :key="link.id" class="form-share-link__item" data-cy="formShareLinkItem">
 				<NcInputField :model-value="link.url"
@@ -55,6 +61,9 @@ import { getCapabilities } from '@nextcloud/capabilities'
 import ContentCopy from 'vue-material-design-icons/ContentCopy.vue'
 import DeleteOutline from 'vue-material-design-icons/DeleteOutline.vue'
 import LinkIcon from 'vue-material-design-icons/Link.vue'
+import { mapActions } from 'pinia'
+import { useDataStore } from '../../store/data.js'
+import { missingMandatoryTitles, notPublicTitles } from '../../shared/utils/formLinkProblems.js'
 
 export default {
 	name: 'FormShareLink',
@@ -75,6 +84,16 @@ export default {
 			type: Number,
 			required: true,
 		},
+		// The form of the page: {steps: [{title, columns}]}
+		form: {
+			type: Object,
+			default: null,
+		},
+		// The table the form creates rows in
+		tableId: {
+			type: Number,
+			default: null,
+		},
 	},
 	data() {
 		return {
@@ -82,14 +101,26 @@ export default {
 			sharing: false,
 			unavailable: false,
 			enabled: getCapabilities()?.tables?.publicForms !== false,
+			columns: [],
 		}
 	},
 	computed: {
+		// Titles of the mandatory columns of the table the form does not ask for, as when its table got one after the form was made
+		missingMandatory() {
+			return this.form ? missingMandatoryTitles(this.columns, this.form) : []
+		},
+		// Titles of the columns the form asks for that a visitor of a link cannot fill
+		notPublic() {
+			return this.form ? notPublicTitles(this.columns, this.form) : []
+		},
 		sharesUrl() {
 			return generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}/shares', { contextId: this.contextId, pageId: this.pageId })
 		},
 	},
 	async mounted() {
+		if (this.tableId !== null) {
+			this.columns = await this.getColumnsFromBE({ tableId: this.tableId })
+		}
 		try {
 			const response = await axios.get(this.sharesUrl)
 			this.links = response.data.ocs.data
@@ -99,6 +130,7 @@ export default {
 	},
 	methods: {
 		t,
+		...mapActions(useDataStore, ['getColumnsFromBE']),
 		async share() {
 			this.sharing = true
 			this.unavailable = false

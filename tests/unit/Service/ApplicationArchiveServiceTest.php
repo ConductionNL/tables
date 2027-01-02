@@ -15,12 +15,14 @@ use OCA\Tables\Service\ApplicationArchiveService;
 use OCA\Tables\Service\ManifestService;
 use OCP\Files\File;
 use OCP\Files\Folder;
+use OCP\Files\IFilenameValidator;
 use OCP\Files\IRootFolder;
 use OCP\Files\Storage\ISharedStorage;
 use OCP\IAppConfig;
 use OCP\ITempManager;
 use OCP\Share\IAttributes;
 use OCP\Share\IShare;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use ZipArchive;
@@ -137,8 +139,8 @@ class ApplicationArchiveServiceTest extends TestCase {
 	/**
 	 * @param array<string, string> $files
 	 * @param array<string, int> $limits
-	 * @dataProvider refusedArchives
 	 */
+	#[DataProvider('refusedArchives')]
 	public function testAnArchiveThatIsNotAnApplicationZipOrTooLargeIsRefused(array $files, array $limits, string $reason): void {
 		$this->limits = $limits;
 		$path = $this->zipOf($files);
@@ -210,9 +212,9 @@ class ApplicationArchiveServiceTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider exportLimits
 	 * @param array<string, int> $limits
 	 */
+	#[DataProvider('exportLimits')]
 	public function testAnExportTheImportWouldRefuseIsRefused(array $limits): void {
 		$structure = ['formatVersion' => 1, 'application' => ['name' => 'Docs'], 'tables' => [['slug' => 'docs', 'columns' => [['technicalName' => 'attachment', 'type' => 'file']]]]];
 		$rows = ['docs' => [['uuid' => 'd-1', 'cells' => ['attachment' => ['id' => 41, 'name' => 'plan.pdf']]]]];
@@ -251,7 +253,8 @@ class ApplicationArchiveServiceTest extends TestCase {
 	public function testJsonThatWouldNotFitInMemoryIsRefusedBeforeItIsDecoded(): void {
 		$path = $this->zipOf(['manifest.json' => '{"formatVersion":1}', 'rows/x.json' => '[' . implode(',', array_fill(0, 100_000, '{"a":1}')) . ']']);
 		$memoryLimit = (string)ini_get('memory_limit');
-		ini_set('memory_limit', (string)(memory_get_usage() + 20 * 1024 * 1024));
+		// PHP refuses a limit below the memory it holds from the system, which is more than memory_get_usage()
+		$this->assertNotFalse(ini_set('memory_limit', (string)(memory_get_usage(true) + 20 * 1024 * 1024)));
 		try {
 			$this->service()->read($path);
 			$this->fail('The rows file was decoded');
@@ -324,6 +327,40 @@ class ApplicationArchiveServiceTest extends TestCase {
 		$this->assertSame(['docs' => [['uuid' => 'd-1', 'cells' => []]]], $imported);
 	}
 
+	/** @return array<string, array{0: mixed}> */
+	public static function fileCellsThatAreNoPath(): array {
+		return ['node id' => [12345], 'file as a cell reads' => [['id' => 12345, 'name' => 'x.pdf']], 'numeric text' => ['12345']];
+	}
+
+	#[DataProvider('fileCellsThatAreNoPath')]
+	public function testAFileCellThatIsNoPathInTheZipIsLeftOut(mixed $cell): void {
+		$path = $this->zipOf([
+			'manifest.json' => json_encode(['formatVersion' => 1, 'application' => ['name' => 'Docs'], 'tables' => [['slug' => 'docs', 'columns' => [['technicalName' => 'attachment', 'type' => 'file']]]]]),
+			'rows/docs.json' => json_encode([['uuid' => 'd-1', 'cells' => ['attachment' => $cell, 'title' => 'x']]]),
+		]);
+		$this->userFolder->expects($this->never())->method('newFolder');
+
+		$imported = $this->service()->import($path, 'bob', static fn (array $manifest): array => $manifest['rows']);
+
+		$this->assertSame(['docs' => [['uuid' => 'd-1', 'cells' => ['title' => 'x']]]], $imported);
+	}
+
+	public function testTheFolderNameIsOneTheServerAccepts(): void {
+		$path = $this->zipOf([
+			'manifest.json' => json_encode(['formatVersion' => 1, 'application' => ['name' => 'Office: ' . str_repeat('x', 300)], 'tables' => [['slug' => 'docs', 'columns' => [['technicalName' => 'attachment', 'type' => 'file']]]]]),
+			'rows/docs.json' => json_encode([['uuid' => 'd-1', 'cells' => ['attachment' => 'files/41/plan.pdf']]]),
+			'files/41/plan.pdf' => '%PDF-1.7',
+		]);
+		$newFile = $this->createMock(File::class);
+		$folder = $this->createMock(Folder::class);
+		$folder->method('getNonExistingName')->willReturnArgument(0);
+		$folder->method('newFile')->willReturn($newFile);
+		$this->userFolder->method('getNonExistingName')->willReturnArgument(0);
+		$this->userFolder->expects($this->once())->method('newFolder')->with($this->callback(static fn (string $name): bool => str_starts_with($name, 'Office_ x') && strlen($name) <= 200))->willReturn($folder);
+
+		$this->service()->import($path, 'bob', static fn (array $manifest): array => $manifest['rows']);
+	}
+
 	public function testAnArchiveWithoutFilesWritesNoFolder(): void {
 		$this->userFolder->expects($this->never())->method('newFolder');
 
@@ -332,12 +369,13 @@ class ApplicationArchiveServiceTest extends TestCase {
 
 	/** @return array<string, array{0: string}> */
 	public static function badFilePaths(): array {
-		return ['nested' => ['files/41/a/b.pdf'], 'no id' => ['files/x/b.pdf'], 'parent' => ['files/41/..']];
+		return ['nested' => ['files/41/a/b.pdf'], 'no id' => ['files/x/b.pdf'], 'parent' => ['files/41/..'], 'refused by the server' => ['files/41/.htaccess'], 'control character' => ["files/41/a\nb.pdf"]];
 	}
 
-	/** @dataProvider badFilePaths */
+	#[DataProvider('badFilePaths')]
 	public function testAFileOutsideTheFilesLayoutIsRefused(string $name): void {
 		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessageMatches('/unexpected file|file name this server does not accept/');
 		$this->service()->read($this->zipOf(['manifest.json' => '{"formatVersion":1}', $name => 'x']));
 	}
 
@@ -395,7 +433,10 @@ class ApplicationArchiveServiceTest extends TestCase {
 		$appConfig->method('getValueInt')->willReturnCallback(fn (string $app, string $key, int $default): int => $this->limits[$key] ?? $default);
 		$rootFolder = $this->createMock(IRootFolder::class);
 		$rootFolder->method('getUserFolder')->willReturn($this->userFolder);
-		return new ApplicationArchiveService($this->manifestService, $this->tempManager, $appConfig, $rootFolder);
+		$filenameValidator = $this->createMock(IFilenameValidator::class);
+		$filenameValidator->method('isFilenameValid')->willReturnCallback(static fn (string $name): bool => !str_starts_with($name, '.ht') && preg_match('/[\x00-\x1F]/', $name) !== 1);
+		$filenameValidator->method('sanitizeFilename')->willReturnCallback(static fn (string $name): string => str_replace(':', '_', $name));
+		return new ApplicationArchiveService($this->manifestService, $this->tempManager, $appConfig, $rootFolder, $filenameValidator);
 	}
 
 	/** @return array<string, string> */

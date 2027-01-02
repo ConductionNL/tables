@@ -4,7 +4,7 @@
  */
 import { translate } from '@nextcloud/l10n'
 import { createPinia, setActivePinia } from 'pinia'
-import { useDataStore } from '../../../src/store/data.js'
+import { rowItemKey, useDataStore } from '../../../src/store/data.js'
 
 const TABLE_ID = 4
 const VIEW_ID = 6
@@ -121,7 +121,7 @@ describe('references of the data store', () => {
 		cy.intercept('GET', `**/apps/tables/api/2/tables/${TARGET_TABLE_ID}/rows/31`, ocs(target(31))).as('client31')
 
 		cy.wrap(null).then(() => {
-			store.rowItems[31] = target(31)
+			store.rowItems[rowItemKey(false, TARGET_TABLE_ID, 31)] = target(31)
 			return store.resolveReferences({ rows: [row(1, 31)], columns: [relation] })
 		}).then(resolved => expect(resolved[7][31].id).to.equal(31))
 		cy.wait(100)

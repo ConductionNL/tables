@@ -13,6 +13,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Service\BuildiqManifestConverter;
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class BuildiqManifestConverterTest extends TestCase {
@@ -120,7 +121,7 @@ class BuildiqManifestConverterTest extends TestCase {
 		return ['empty' => [''], 'punctuation' => ['!!!'], 'Cyrillic' => ['Дела'], 'digits' => ['42'], 'default form' => ['application_7']];
 	}
 
-	/** @dataProvider namesWithoutLetters */
+	#[DataProvider('namesWithoutLetters')]
 	public function testANameThatGivesNoSlugNeverGivesTheSlugOfAnApplicationMadeWithoutOne(string $name): void {
 		$package = json_decode((string)file_get_contents(self::FIXTURE), true, 512, JSON_THROW_ON_ERROR);
 		$package['app']['name'] = $name;
@@ -131,6 +132,54 @@ class BuildiqManifestConverterTest extends TestCase {
 		$this->assertDoesNotMatchRegularExpression('/^application(_[0-9]+)?$/', $slug);
 		$this->assertMatchesRegularExpression('/^[a-z][a-z0-9_]*$/', $slug);
 		$this->assertSame($slug, (new BuildiqManifestConverter())->convert($package)['manifest']['application']['slug'], 'the same package gets the same slug');
+	}
+
+	public function testNumberBoundsAndNumericOptionsAreKeptAndOtherRulesReported(): void {
+		$result = (new BuildiqManifestConverter())->convert(['app' => ['name' => 'Survey', 'icon' => 'star'], 'schemas' => ['Answer' => ['properties' => [
+			'prio' => ['type' => 'integer', 'enum' => [1, 2, 3]],
+			'age' => ['type' => 'number', 'minimum' => 0, 'maximum' => 130],
+			'code' => ['type' => 'string', 'pattern' => '^[A-Z]+$', 'x-widget' => 'code'],
+		]]]]);
+		$columns = self::columns($result['manifest'], 'answer');
+
+		$this->assertSame(['selection', ''], [$columns['prio']['type'], $columns['prio']['subtype']]);
+		$this->assertSame(['1', '2', '3'], array_column($columns['prio']['settings']->selectionOptions, 'label'));
+		$this->assertEquals((object)['numberMin' => 0.0, 'numberMax' => 130.0], $columns['age']['settings']);
+		$paths = array_column($result['dropped'], 'path');
+		$this->assertContains('schemas.Answer.properties.code.pattern', $paths);
+		$this->assertContains('schemas.Answer.properties.code.x-widget', $paths);
+	}
+
+	public function testATitleThatIsNoTextFallsBackToItsNameAndIsReported(): void {
+		$result = (new BuildiqManifestConverter())->convert(['app' => ['name' => ['nl' => 'Zaken'], 'icon' => 'star'], 'schemas' => ['Case' => ['title' => ['nl' => 'Zaak'], 'properties' => [
+			'name' => ['type' => 'string', 'title' => ''],
+			'note' => ['type' => 'string', 'title' => str_repeat('é', 150)],
+		]]]]);
+		$manifest = $result['manifest'];
+		$columns = self::columns($manifest, 'case');
+
+		$this->assertSame('Imported application', $manifest['application']['name']);
+		$this->assertSame('Case', $manifest['tables'][0]['title']);
+		$this->assertSame('name', $columns['name']['title']);
+		$this->assertLessThanOrEqual(200, strlen($columns['note']['title']));
+		$this->assertTrue(mb_check_encoding($columns['note']['title'], 'UTF-8'));
+		$paths = array_column($result['dropped'], 'path');
+		foreach (['app.name', 'schemas.Case.title', 'schemas.Case.properties.name.title', 'schemas.Case.properties.note.title'] as $path) {
+			$this->assertContains($path, $paths);
+		}
+	}
+
+	/** @return array<string, array{0: mixed}> */
+	public static function badMaxLengths(): array {
+		return ['negative' => [-5], 'zero' => [0], 'text' => ['abc'], 'fraction' => [2.5]];
+	}
+
+	#[DataProvider('badMaxLengths')]
+	public function testAMaxLengthThatIsNoWholeNumberAboveZeroIsReported(mixed $maxLength): void {
+		$result = (new BuildiqManifestConverter())->convert(['app' => ['name' => 'X', 'icon' => 'star'], 'schemas' => ['Thing' => ['properties' => ['code' => ['type' => 'string', 'maxLength' => $maxLength]]]]]);
+
+		$this->assertEquals((object)[], self::columns($result['manifest'], 'thing')['code']['settings']);
+		$this->assertContains('schemas.Thing.properties.code.maxLength', array_column($result['dropped'], 'path'));
 	}
 
 	public function testAPackageWithoutSchemasIsRefused(): void {

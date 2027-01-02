@@ -105,25 +105,16 @@ class FederationServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider remoteCalls
-	 */
 	#[DataProvider('remoteCalls')]
 	public function testANotFoundFromTheRemoteIsNotLoggedAsAnError(callable $call): void {
 		$this->assertRemoteFailureIsLogged($call, new NotFoundError('Remote answered with status 404'), 'debug');
 	}
 
-	/**
-	 * @dataProvider remoteCalls
-	 */
 	#[DataProvider('remoteCalls')]
 	public function testAForbiddenFromTheRemoteIsNotLoggedAsAnError(callable $call): void {
 		$this->assertRemoteFailureIsLogged($call, new PermissionError('Remote answered with status 403'), 'debug');
 	}
 
-	/**
-	 * @dataProvider remoteCalls
-	 */
 	#[DataProvider('remoteCalls')]
 	public function testAFailedRemoteRequestIsLoggedAsAnError(callable $call): void {
 		$this->assertRemoteFailureIsLogged($call, new FederationRequestError('Error parsing JSON response'), 'error');

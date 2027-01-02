@@ -33,6 +33,7 @@ use OCP\IDBConnection;
 use OCP\INavigationManager;
 use OCP\IURLGenerator;
 use OCP\IUserManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -99,9 +100,7 @@ final class ApplicationServiceSlugTest extends TestCase {
 		$this->assertSame('table_5_3', ApplicationService::uniqueSlug('table_5', ['table_5' => true, 'table_5_2' => true]));
 	}
 
-	/**
-	 * @dataProvider invalidSlugs
-	 */
+	#[DataProvider('invalidSlugs')]
 	public function testCreateRefusesAnInvalidName(string $slug): void {
 		$this->contextMapper->expects($this->never())->method('insert');
 
@@ -127,9 +126,7 @@ final class ApplicationServiceSlugTest extends TestCase {
 		$this->service->create('CRM', 'icon', '', [], 'alice', AppInfo::OWNER_TYPE_USER, 'application_12');
 	}
 
-	/**
-	 * @dataProvider reservedNodeSlugs
-	 */
+	#[DataProvider('reservedNodeSlugs')]
 	public function testUpdateRefusesAReservedSlugForAnAddedNodeBeforeWritingAnything(string $slug): void {
 		$this->givenApplication($this->contextWithTables(7, [5 => 'customers']));
 		$this->expectNothingWritten();
@@ -142,9 +139,7 @@ final class ApplicationServiceSlugTest extends TestCase {
 		]);
 	}
 
-	/**
-	 * @dataProvider reservedNodeSlugs
-	 */
+	#[DataProvider('reservedNodeSlugs')]
 	public function testAddNodeRefusesAReservedSlug(string $slug): void {
 		$this->contextNodeRelMapper->method('findSlugsByContextId')->willReturn([]);
 		$this->contextNodeRelMapper->expects($this->never())->method('insert');
@@ -160,9 +155,7 @@ final class ApplicationServiceSlugTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider unreservedSlugsResemblingTheDefaults
-	 */
+	#[DataProvider('unreservedSlugsResemblingTheDefaults')]
 	public function testAddNodeAcceptsASlugThatOnlyResemblesTheDefaults(string $slug): void {
 		$this->contextNodeRelMapper->method('findSlugsByContextId')->willReturn([]);
 		$this->contextNodeRelMapper->expects($this->once())->method('insert')->willReturnArgument(0);
@@ -229,9 +222,7 @@ final class ApplicationServiceSlugTest extends TestCase {
 		$this->assertSame([6 => 'table_6'], $insertedSlugs);
 	}
 
-	/**
-	 * @dataProvider validSlugs
-	 */
+	#[DataProvider('validSlugs')]
 	public function testCreateAcceptsATechnicalNameAsSlug(string $slug): void {
 		$this->contextMapper->expects($this->once())->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->setId(7);
@@ -612,9 +603,7 @@ final class ApplicationServiceSlugTest extends TestCase {
 		]);
 	}
 
-	/**
-	 * @dataProvider slugsOfTwoRelationsToOneNode
-	 */
+	#[DataProvider('slugsOfTwoRelationsToOneNode')]
 	public function testUpdateKeepsANodeWithTheSlugOfAnyOfItsRelations(string $slug): void {
 		$this->givenApplication($this->contextWithRelations(7, [[5, 'customers'], [5, 'orders']]));
 		$this->contextNodeRelMapper->expects($this->never())->method('insert');
@@ -741,9 +730,7 @@ final class ApplicationServiceSlugTest extends TestCase {
 		$this->assertSame('crm_3', $context->getSlug());
 	}
 
-	/**
-	 * @dataProvider slugsWithoutAFreeSuffixedForm
-	 */
+	#[DataProvider('slugsWithoutAFreeSuffixedForm')]
 	public function testImportedContextFallsBackToTheDefaultWhenNoSuffixedFormOfItsSlugIsUsable(string $slug): void {
 		$this->contextNodeRelMapper->method('insert')->willReturnArgument(0);
 		$this->givePagesIds();

@@ -26,6 +26,16 @@
 						:tabbable="true"
 						data-cy="createContextTemplate"
 						@set-template="chooseTemplate(template)" />
+					<NcButton v-if="ownsTemplate(template)"
+						variant="tertiary"
+						:aria-label="t('tables', 'Delete template {name}', { name: template.name })"
+						:disabled="deletingTemplateId === template.id"
+						data-cy="createContextTemplateDelete"
+						@click="deleteTemplate(template)">
+						<template #icon>
+							<DeleteOutline :size="20" />
+						</template>
+					</NcButton>
 				</div>
 				<div v-for="example in examples" :key="'example-' + example.slug" class="col-2 block space-R space-B">
 					<NcTile
@@ -93,7 +103,9 @@
 
 <script>
 import { NcDialog, NcButton, NcIconSvgWrapper, NcActionCheckbox } from '@nextcloud/vue'
-import { showError } from '@nextcloud/dialogs'
+import { showError, showSuccess } from '@nextcloud/dialogs'
+import DeleteOutline from 'vue-material-design-icons/TrashCanOutline.vue'
+import displayError from '../../shared/utils/displayError.js'
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import NcTile from '../../shared/components/ncTile/NcTile.vue'
@@ -111,6 +123,7 @@ import { mapActions } from 'pinia'
 export default {
 	name: 'CreateContext',
 	components: {
+		DeleteOutline,
 		NcDialog,
 		NcIconPicker,
 		NcButton,
@@ -143,6 +156,7 @@ export default {
 			receivers: [],
 			showInNavigationDefault: false,
 			appTemplates: [],
+			deletingTemplateId: null,
 			templateId: null,
 			// the shipped example applications, and the one chosen
 			examples: [],
@@ -257,6 +271,24 @@ export default {
 		chooseEmpty() {
 			this.templateId = null
 			this.exampleSlug = null
+		},
+		ownsTemplate(template) {
+			return template.ownerId === getCurrentUser()?.uid
+		},
+		async deleteTemplate(template) {
+			this.deletingTemplateId = template.id
+			try {
+				await axios.delete(generateOcsUrl('/apps/tables/api/2/templates/{templateId}', { templateId: template.id }))
+				this.appTemplates = this.appTemplates.filter(candidate => candidate.id !== template.id)
+				if (this.templateId === template.id) {
+					this.chooseEmpty()
+				}
+				showSuccess(t('tables', 'Deleted template "{name}"', { name: template.name }))
+			} catch (e) {
+				displayError(e, t('tables', 'Could not delete the template.'))
+			} finally {
+				this.deletingTemplateId = null
+			}
 		},
 		chooseTemplate(template) {
 			this.templateId = template.id

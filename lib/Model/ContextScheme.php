@@ -57,10 +57,10 @@ class ContextScheme implements JsonSerializable {
 	}
 
 	/**
-	 * @return array{schema: array<string, mixed>, values: array<string, mixed>}
+	 * @return array{schema: array<string, mixed>|\stdClass, values: array<string, mixed>|\stdClass}
 	 */
 	public function getSettings(): array {
-		return $this->settings ?? ['schema' => [], 'values' => []];
+		return $this->settings ?? ['schema' => new \stdClass(), 'values' => new \stdClass()];
 	}
 
 	public function jsonSerialize(): mixed {

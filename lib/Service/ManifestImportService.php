@@ -12,12 +12,17 @@ namespace OCA\Tables\Service;
 use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\RowCellFile;
 use OCA\Tables\Db\RowSleeve;
 use OCA\Tables\Db\RowSleeveMapper;
+use OCA\Tables\Db\ShareMapper;
+use OCA\Tables\Db\View;
+use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
@@ -76,6 +81,10 @@ class ManifestImportService {
 		private GridWidgetTypes $gridWidgetTypes,
 		private IConfig $config,
 		private ApplicationNodeRelationMapper $nodeRelMapper,
+		private ShareMapper $shareMapper,
+		private ColumnMapper $columnMapper,
+		private ViewMapper $viewMapper,
+		private ApplicationMapper $applicationMapper,
 	) {
 	}
 
@@ -83,11 +92,14 @@ class ManifestImportService {
 	 * The dry run of importing a manifest into an application. With `$delete`, `absent`
 	 * items would be deleted, and `breaks` lists what the deletes break: the relation columns
 	 * of the application that point at a table or view the import would delete, the links
-	 * on the manifest's pages to a page, table or view it would delete, and the tables it
-	 * would delete that other applications also hold. The start page is never deleted.
+	 * on the manifest's pages to a page, table or view it would delete. A table that
+	 * something outside the application uses is kept, and `kept` lists it with the reason:
+	 * another application holds it or one of its views, it or one of its views is shared on
+	 * its own, or a relation column of a table outside the application points at it. The
+	 * start page is never deleted.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>, breaks?: list<array{table: string, column: string, target: string}|array{page: string, widget: ?string, target: string}|array{table: string, applications: int}>}
+	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>, breaks?: list<array{table: string, column: string, target: string}|array{page: string, widget: ?string, target: string}>, kept?: list<array{table: string, reason: string}>}
 	 * @throws BadRequestError when the manifest does not match the manifest schema
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError
@@ -137,7 +149,7 @@ class ManifestImportService {
 	 * when the import itself fails, the new application is deleted again.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
+	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>, kept?: list<array{table: string, reason: string}>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws InternalError
 	 * @throws Exception
@@ -268,11 +280,12 @@ class ManifestImportService {
 	 * ids of existing items. The menu takes the manifest's items in its order, followed by
 	 * the items the manifest does not have. Nothing is deleted unless `$delete` is given: then
 	 * the `absent` tables, columns, views, pages and menu items go in the same transaction,
-	 * with the widgets, menu items and nodes that depend on them. A plan with a refused item
-	 * is not applied.
+	 * with the widgets, menu items and nodes that depend on them. A table something outside
+	 * the application uses is kept instead, and `kept` lists it with the reason, as the
+	 * preview does. A plan with a refused item is not applied.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
+	 * @return array{plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>, kept?: list<array{table: string, reason: string}>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
 	 *                                                                                                                                                                                                                                                                                                       the plan that was applied, the id of every table of the manifest by slug and the menu items that could not be imported
 	 * @throws BadRequestError when the manifest is invalid or the plan refuses an item
 	 * @throws PermissionError when the user may not manage the application
@@ -365,7 +378,9 @@ class ManifestImportService {
 			$this->db->rollBack();
 			throw $e;
 		}
-		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped, 'missingGroups' => $this->missingGroups($manifest)] + ($rowsImported === null ? [] : ['rows' => $rowsImported]);
+		return ['plan' => $plan, 'tables' => $tableIds, 'menuSkipped' => $menuSkipped, 'missingGroups' => $this->missingGroups($manifest)]
+			+ ($delete ? ['kept' => $plan['kept']] : [])
+			+ ($rowsImported === null ? [] : ['rows' => $rowsImported]);
 	}
 
 	/**
@@ -1086,7 +1101,7 @@ class ManifestImportService {
 
 	/**
 	 * @param array<string, mixed> $manifest
-	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>, breaks?: list<array{table: string, column: string, target: string}>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, names?: array<string, array<string, string>>, views: array<string, array<string, int>>, pages: array<string, int>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
+	 * @return array{plan: array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>, breaks?: list<array<string, mixed>>, kept?: list<array{table: string, reason: string}>}, ids: array{tables: array<string, int>, columns: array<string, array<string, int>>, names?: array<string, array<string, string>>, views: array<string, array<string, int>>, pages: array<string, int>}, manifest: array<string, mixed>, currentMenu: list<array<string, mixed>>}
 	 */
 	private function plan(int $contextId, array $manifest, string $userId, bool $delete = false): array {
 		$manifest = $this->validated($manifest);
@@ -1094,10 +1109,19 @@ class ManifestImportService {
 		$current = json_decode(json_encode($current, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 		$plan = $this->planAgainst($current, $manifest, $ids['tables']);
 		if ($delete) {
+			$plan['kept'] = [];
+			foreach ($plan['tables'] as $index => $table) {
+				$reason = $table['action'] === self::ABSENT && isset($ids['tables'][$table['slug']])
+					? $this->usedOutside($contextId, $ids['tables'][$table['slug']], array_values($ids['tables']))
+					: null;
+				if ($reason !== null) {
+					$plan['tables'][$index] = ['slug' => $table['slug'], 'action' => self::KEEP, 'changed' => [], 'columns' => [], 'views' => [], 'reason' => $reason];
+					$plan['kept'][] = ['table' => (string)$table['slug'], 'reason' => $reason];
+				}
+			}
 			$plan['breaks'] = [
 				...self::brokenRelations($current['tables'], $plan['tables']),
 				...self::brokenLinks($manifest['pages'], $plan),
-				...$this->otherApplicationsOf($contextId, $plan['tables'], $ids['tables']),
 			];
 		}
 
@@ -1171,25 +1195,48 @@ class ManifestImportService {
 	}
 
 	/**
-	 * The tables an import deletes that other applications also hold, with how many.
+	 * Why a table of the application must not be deleted because something outside the
+	 * application uses it, or null when only the application uses it: another application
+	 * holds the table or one of its views, the table or one of its views is shared on its
+	 * own, or a relation column of a table outside the application points at it.
 	 *
-	 * @param list<array<string, mixed>> $tablePlan
-	 * @param array<string, int> $tableIds the ids of the application's tables, by slug
-	 * @return list<array{table: string, applications: int}>
+	 * @param list<int> $ownTableIds the ids of the application's tables
 	 * @throws Exception
 	 */
-	private function otherApplicationsOf(int $contextId, array $tablePlan, array $tableIds): array {
-		$breaks = [];
-		foreach ($tablePlan as $table) {
-			if ($table['action'] !== self::ABSENT || !isset($tableIds[$table['slug']])) {
+	private function usedOutside(int $contextId, int $tableId, array $ownTableIds): ?string {
+		$viewIds = array_map(static fn (View $view): int => (int)$view->getId(), $this->viewMapper->findAll($tableId));
+		$contextIds = $this->nodeRelMapper->getContextIdsForNode($tableId, AppInfo::NODE_TYPE_TABLE);
+		$shared = $this->shareMapper->findAllSharesForNode('table', $tableId) !== [];
+		foreach ($viewIds as $viewId) {
+			array_push($contextIds, ...$this->nodeRelMapper->getContextIdsForNode($viewId, AppInfo::NODE_TYPE_VIEW));
+			$shared = $shared || $this->shareMapper->findAllSharesForNode('view', $viewId) !== [];
+		}
+		$reasons = [];
+		$others = array_values(array_diff(array_unique($contextIds), [$contextId]));
+		if ($others !== []) {
+			$names = array_values($this->applicationMapper->findIdToNameMap($others));
+			sort($names);
+			$last = array_pop($names);
+			$reasons[] = $names === []
+				? 'the application ' . $last . ' also uses it'
+				: 'the applications ' . implode(', ', $names) . ' and ' . $last . ' also use it';
+		}
+		if ($shared) {
+			$reasons[] = 'it is shared with others';
+		}
+		foreach ($this->columnMapper->findAllByType(Column::TYPE_RELATION) as $column) {
+			if (in_array((int)$column->getTableId(), $ownTableIds, true)) {
 				continue;
 			}
-			$others = array_diff(array_unique($this->nodeRelMapper->getContextIdsForNode($tableIds[$table['slug']], AppInfo::NODE_TYPE_TABLE)), [$contextId]);
-			if ($others !== []) {
-				$breaks[] = ['table' => (string)$table['slug'], 'applications' => count($others)];
+			$settings = $column->getCustomSettingsArray();
+			$target = (int)($settings[Column::RELATION_TARGET_ID] ?? 0);
+			$type = $settings[Column::RELATION_TYPE] ?? null;
+			if (($type === Column::RELATION_TYPE_TABLE && $target === $tableId) || ($type === Column::RELATION_TYPE_VIEW && in_array($target, $viewIds, true))) {
+				$reasons[] = 'a relation column in another table points at it';
+				break;
 			}
 		}
-		return $breaks;
+		return $reasons === [] ? null : implode('; ', $reasons) . '.';
 	}
 
 	/**

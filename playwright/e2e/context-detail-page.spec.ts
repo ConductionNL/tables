@@ -67,6 +67,32 @@ test.describe('Detail pages of an application', () => {
 		await expect(page.locator('[data-cy="detailPageRowTitle"]')).toHaveText('Printer is jammed')
 	})
 
+	test('A row click in a data widget opens the detail page, and the edit dialog without one', async ({ userPage: { page, user } }) => {
+		const { tableId } = await createTableWithRow(page.request, user, 'click tickets', 'Scanner is offline')
+		const { contextId } = await createApplication(page.request, user, 'click helpdesk', tableId)
+
+		await openApplication(page, contextId)
+		await page.locator('tr', { hasText: 'Scanner is offline' }).getByText('Scanner is offline').click()
+		await expect(page.locator('[data-cy="editRowModal"] input').first()).toHaveValue('Scanner is offline')
+		await page.keyboard.press('Escape')
+		await expect(page.locator('[data-cy="editRowModal"]')).toBeHidden()
+		await openApplication(page, contextId)
+
+		await page.locator('[data-cy="contextPageAdd"]').click()
+		const dialog = page.locator('[data-cy="contextPageForm"]')
+		await dialog.locator('[data-cy="contextPageTypeDetail"]').click()
+		await dialog.locator('[data-cy="contextPageTable"] input').click()
+		await page.getByRole('option').filter({ hasText: 'click tickets' }).click()
+		await dialog.getByRole('textbox', { name: 'Title' }).fill('Ticket')
+		await dialog.locator('[data-cy="contextPageSubmit"]').click()
+		await expect(page).toHaveURL(/\/application\/\d+\/page\/\d+$/)
+
+		await openApplication(page, contextId)
+		await page.locator('tr', { hasText: 'Scanner is offline' }).getByText('Scanner is offline').click()
+		await expect(page).toHaveURL(/#\/application\/\d+\/page\/\d+\/row\/\d+$/)
+		await expect(page.locator('[data-cy="detailPageRowTitle"]')).toHaveText('Scanner is offline')
+	})
+
 	test('A detail page on a row that does not exist says so', async ({ userPage: { page, user } }) => {
 		const { tableId } = await createTableWithRow(page.request, user, 'detail missing', 'Only row')
 		const { contextId, nodeRelId } = await createApplication(page.request, user, 'detail missing app', tableId)
