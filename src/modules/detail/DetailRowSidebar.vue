@@ -19,8 +19,7 @@
 			</template>
 			<RowActivity :table-id="target.tableId"
 				:row-id="target.rowId"
-				:columns="target.columns"
-				:row="target.row" />
+				:columns="target.columns" />
 		</NcAppSidebarTab>
 		<NcAppSidebarTab v-if="tab('files').visible && hasFileColumns"
 			id="files"
