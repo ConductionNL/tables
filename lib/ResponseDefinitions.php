@@ -121,6 +121,15 @@ namespace OCA\Tables;
  * 	createdAt: string,
  * }
  *
+ * @psalm-type TablesRowTask = array{
+ * 	linkId: int,
+ * 	title: string,
+ * 	due: ?string,
+ * 	overdue: bool,
+ * 	completed: bool,
+ * 	url: ?string,
+ * }
+ *
  * @psalm-type TablesRowPage = array{
  * 	results: list<TablesRow>,
  * 	total: int,

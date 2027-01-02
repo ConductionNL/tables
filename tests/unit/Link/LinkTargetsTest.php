@@ -23,6 +23,8 @@ use OCA\Tables\Link\LinkTargets;
 use OCA\Tables\Link\RowLinkTarget;
 use OCA\Tables\Link\TableLinkTarget;
 use OCA\Tables\Link\TablesUrl;
+use OCA\Tables\Link\TaskLinkTarget;
+use OCA\Tables\Link\TaskReader;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Files\Folder;
@@ -33,6 +35,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class LinkTargetsTest extends TestCase {
+	private \OCP\Calendar\IManager&\PHPUnit\Framework\MockObject\MockObject $calendarManager;
 	private Row2Mapper&MockObject $rowMapper;
 	private ColumnMapper&MockObject $columnMapper;
 	private TableMapper&MockObject $tableMapper;
@@ -56,12 +59,14 @@ class LinkTargetsTest extends TestCase {
 		$root = $this->createMock(IRootFolder::class);
 		$root->method('getUserFolder')->with('bob')->willReturn($this->userFolder);
 
+		$this->calendarManager = $this->createMock(\OCP\Calendar\IManager::class);
 		$tablesUrl = new TablesUrl($urls);
 		$this->targets = new LinkTargets(
 			new RowLinkTarget($this->rowMapper, $this->permissions, $urls, $tablesUrl, $this->columnMapper, $this->tableMapper),
 			new TableLinkTarget($this->permissions, $urls, $tablesUrl, $this->tableMapper),
 			new FileLinkTarget($root, $urls),
 			new ApplicationLinkTarget($this->permissions, $urls, $tablesUrl, $this->contextMapper),
+			new TaskLinkTarget(new TaskReader($this->calendarManager), $urls),
 		);
 	}
 
