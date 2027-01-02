@@ -96,6 +96,7 @@ class PublicFormServiceTest extends TestCase {
 			'file' => [Column::TYPE_FILE, ''],
 			'contact' => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_CONTACT],
 			'calendar item' => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_CALENDAR],
+			'tag' => [Column::TYPE_TAG, ''],
 		];
 	}
 
@@ -108,7 +109,7 @@ class PublicFormServiceTest extends TestCase {
 		$this->shareService->expects($this->never())->method('createFormLinkShare');
 
 		$this->expectException(BadRequestError::class);
-		$this->expectExceptionMessage('Column 9 cannot be on a public form');
+		$this->expectExceptionMessage('The field "Field 9" cannot be on a public form');
 		$this->service->share(4, 12, null);
 	}
 
@@ -279,7 +280,7 @@ class PublicFormServiceTest extends TestCase {
 		$this->shareService->expects($this->never())->method('createFormLinkShare');
 
 		$this->expectException(BadRequestError::class);
-		$this->expectExceptionMessage('Column 9 cannot be on a public form');
+		$this->expectExceptionMessage('The field "Field 9" cannot be on a public form');
 		$this->service->share(4, 12, null);
 	}
 
@@ -299,7 +300,35 @@ class PublicFormServiceTest extends TestCase {
 		$column->setId($id);
 		$column->setType($type);
 		$column->setSubtype($subtype);
+		$column->setTitle('Field ' . $id);
 		return $column;
+	}
+
+	public function testAFormWithoutAMandatoryColumnOfItsTableIsNotShared(): void {
+		$this->enable(true);
+		$this->pageService->method('find')->willReturn(['pageType' => Page::TYPE_FORM]);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->pageService->method('assertTableNodeOfApplication')->with(4, 30)->willReturn(7);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line'), $this->column(9, Column::TYPE_TEXT, 'line')]);
+		$this->pageService->expects($this->once())->method('assertColumnsOfTable')
+			->with($this->callback(static fn (FormConfig $form): bool => $form->getColumnIds() === [5, 9]), 7)
+			->willThrowException(new BadRequestError('The form leaves out mandatory columns, so it could never be submitted: Field 11.'));
+		$this->shareService->expects($this->never())->method('createFormLinkShare');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Field 11');
+		$this->service->share(4, 12, null);
+	}
+
+	public function testAnExistingLinkWhoseTableGotAMandatoryColumnStillShowsTheForm(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line'), $this->column(9, Column::TYPE_TEXT, 'line')]);
+		$mandatory = $this->column(11, Column::TYPE_TEXT, 'line');
+		$mandatory->setMandatory(true);
+		$this->columnMapper->method('findAllByTable')->willReturn([$mandatory]);
+
+		$this->assertSame([5, 9], array_column($this->service->publicForm($this->share('page', true))['columns'], 'id'));
 	}
 
 	public function testThePublicFormCarriesTheStepsAndOnlyTheInputSettingsOfItsColumnsInOrder(): void {

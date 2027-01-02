@@ -59,7 +59,7 @@ class PublicFormService {
 	 * Shares a form page of an application by link, for submitting only.
 	 *
 	 * @throws NotFoundError when public forms are off, or the page is no form page of the application
-	 * @throws BadRequestError when the form lists a column a visitor may not fill or cannot fill
+	 * @throws BadRequestError when the form lists a column a visitor may not fill or cannot fill, or leaves out a mandatory column of its table
 	 * @throws PermissionError when link sharing is not allowed
 	 * @throws InternalError
 	 * @throws Exception
@@ -72,7 +72,12 @@ class PublicFormService {
 		if ($page['pageType'] !== Page::TYPE_FORM) {
 			throw new NotFoundError('Page ' . $pageId . ' is not a form page');
 		}
-		$this->publicColumns(FormConfig::decode($this->pageMapper->findById($pageId)->getFormConfig()), true);
+		$formPage = $this->pageMapper->findById($pageId);
+		$form = FormConfig::decode($formPage->getFormConfig());
+		$this->publicColumns($form, true);
+		if ($formPage->getNodeRelId() !== null && $form !== null) {
+			$this->pageService->assertColumnsOfTable($form, $this->pageService->assertTableNodeOfApplication($contextId, $formPage->getNodeRelId()));
+		}
 		return $this->shareService->createFormLinkShare($pageId, $password);
 	}
 
@@ -209,8 +214,9 @@ class PublicFormService {
 	 * The form's columns in the order the form shows them, refused when one of them
 	 * points at other rows, other places or other people: a visitor has no user to
 	 * check access to a relation's rows, a link's target or the users and groups to pick.
-	 * A column that needs the visitor's own files, contacts or calendars is refused when
-	 * the form is shared, and left out of a form that was shared before it was added.
+	 * A column that needs the visitor's own files, contacts or calendars, and a tag column,
+	 * whose tags a visitor cannot see, is refused when the form is shared, and left out of a
+	 * form that was shared before it was added.
 	 *
 	 * @return list<Column>
 	 * @throws BadRequestError
@@ -225,11 +231,11 @@ class PublicFormService {
 		foreach ($this->columnMapper->findAll($columnIds) as $column) {
 			if (in_array($column->getType(), [Column::TYPE_RELATION, Column::TYPE_USERGROUP], true)
 				|| ($column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK)) {
-				throw new BadRequestError('Column ' . $column->getId() . ' cannot be on a public form');
+				throw new BadRequestError('The field "' . $column->getTitle() . '" cannot be on a public form');
 			}
-			if ($column->needsWritersOwnData()) {
+			if ($column->needsWritersOwnData() || $column->getType() === Column::TYPE_TAG) {
 				if ($sharing) {
-					throw new BadRequestError('Column ' . $column->getId() . ' cannot be on a public form');
+					throw new BadRequestError('The field "' . $column->getTitle() . '" cannot be on a public form');
 				}
 				continue;
 			}
