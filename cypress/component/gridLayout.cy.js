@@ -189,7 +189,7 @@ describe('grid layout', () => {
 			7: { id: 7, page_type: 'links', slug: 'links' },
 			3: { id: 3, page_type: 'grid', slug: 'cases' },
 			1: { id: 1, page_type: 'startpage', slug: 'dashboard' },
-			9: { id: 9, page_type: 'map', slug: 'map' },
+			9: { id: 9, page_type: 'wiki', slug: 'wiki' },
 		} }
 
 		expect(contextPages(context).map(known => known.id)).to.deep.equal([1, 3, 7])
