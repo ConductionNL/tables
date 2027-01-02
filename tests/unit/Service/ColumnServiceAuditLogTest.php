@@ -15,31 +15,22 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageMapper;
-use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
-use OCA\Tables\Helper\UserHelper;
-use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\FailingValuesCounter;
-use OCA\Tables\Service\FormatService;
-use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PageListService;
 use OCA\Tables\Service\PermissionsService;
-use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\ViewService;
-use OCA\Tables\Validation\ColumnDtoValidator;
-use OCP\BackgroundJob\IJobList;
 use OCP\IDBConnection;
-use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 
 final class ColumnServiceAuditLogTest extends TestCase {
+	use BuildsColumnService;
+
 	private ColumnMapper&MockObject $mapper;
 	private PageMapper&MockObject $pageMapper;
 	private AuditLogServiceInterface&MockObject $auditLogService;
@@ -65,29 +56,17 @@ final class ColumnServiceAuditLogTest extends TestCase {
 		$this->dbc = $this->createMock(IDBConnection::class);
 		$this->pageListService = $this->createMock(PageListService::class);
 
-		$this->service = new ColumnService(
-			$permissionsService,
-			$this->createMock(LoggerInterface::class),
-			'alice',
-			$this->mapper,
-			$tableMapper,
-			$this->viewService,
-			$this->createMock(RowService::class),
-			$this->activityManager,
-			$this->createMock(NotificationHelper::class),
-			$this->createMock(IL10N::class),
-			$this->createMock(UserHelper::class),
-			$this->createMock(ColumnDtoValidator::class),
-			$this->auditLogService,
-			$this->createMock(IJobList::class),
-			$this->pageMapper,
-			$this->dbc,
-			$this->createMock(FormatService::class),
-			$this->createMock(FormatValueValidator::class),
-			$this->createMock(RowCellRelationMapper::class),
-			$this->createMock(FailingValuesCounter::class),
-			$this->pageListService,
-		);
+		$this->service = $this->buildColumnService([
+			'permissionsService' => $permissionsService,
+			'mapper' => $this->mapper,
+			'tableMapper' => $tableMapper,
+			'viewService' => $this->viewService,
+			'activityManager' => $this->activityManager,
+			'auditLogService' => $this->auditLogService,
+			'pageMapper' => $this->pageMapper,
+			'db' => $this->dbc,
+			'pageListService' => $this->pageListService,
+		]);
 
 		$column = new Column();
 		$column->setId(9);
