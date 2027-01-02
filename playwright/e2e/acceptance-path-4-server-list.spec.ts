@@ -5,38 +5,28 @@
 
 import { type APIRequestContext } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
-import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
+import { basicAuth, createRandomUser, ocsData, ocsRequest, TABLES_API as API, type TestUser } from '../support/api'
 import { login } from '../support/login'
 
 // Acceptance path 4: a list filters, sorts, searches and pages on the server, and a page
 // shows counts and sums. Each test seeds its own table of 30 orders and its own application.
 
-const API = '/ocs/v2.php/apps/tables/api/2'
 const ORDERS = 30
 
 type Seeded = { tableId: number, contextId: number, pageId: number, price: number, status: number }
 
-function basicAuth(user: TestUser) {
-	return 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64')
-}
-
-async function data(request: APIRequestContext, user: TestUser, method: string, url: string, body?: Record<string, unknown>) {
-	const res = await ocsRequest(request, user, { method, url: `${API}${url}${url.includes('?') ? '&' : '?'}format=json`, data: body })
-	return (await res.json()).ocs.data
-}
-
 // Order n costs n; even orders are open, odd ones closed
 async function seedOrdersApplication(request: APIRequestContext, user: TestUser, name: string): Promise<Seeded> {
-	const tableId = (await data(request, user, 'POST', '/tables', { title: name + ' orders' })).id
-	const price = (await data(request, user, 'POST', '/columns/number', { baseNodeId: tableId, baseNodeType: 'table', title: 'Price' })).id
-	const status = (await data(request, user, 'POST', '/columns/text', { baseNodeId: tableId, baseNodeType: 'table', title: 'Status', subtype: 'line' })).id
+	const tableId = (await ocsData(request, user, 'POST', '/tables', { title: name + ' orders' })).id
+	const price = (await ocsData(request, user, 'POST', '/columns/number', { baseNodeId: tableId, baseNodeType: 'table', title: 'Price' })).id
+	const status = (await ocsData(request, user, 'POST', '/columns/text', { baseNodeId: tableId, baseNodeType: 'table', title: 'Status', subtype: 'line' })).id
 	for (let n = 1; n <= ORDERS; n++) {
-		await data(request, user, 'POST', `/tables/${tableId}/rows`, { data: { [price]: n, [status]: n % 2 === 0 ? 'open' : 'closed' } })
+		await ocsData(request, user, 'POST', `/tables/${tableId}/rows`, { data: { [price]: n, [status]: n % 2 === 0 ? 'open' : 'closed' } })
 	}
-	const contextId = (await data(request, user, 'POST', '/contexts', { name, iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] })).id
-	const nodeRelId = Number(Object.keys((await data(request, user, 'GET', `/contexts/${contextId}`)).nodes)[0])
-	const pageId = (await data(request, user, 'POST', `/contexts/${contextId}/pages`, { title: 'Orders' })).id
-	await data(request, user, 'PATCH', `/contexts/${contextId}/pages/${pageId}`, {
+	const contextId = (await ocsData(request, user, 'POST', '/contexts', { name, iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] })).id
+	const nodeRelId = Number(Object.keys((await ocsData(request, user, 'GET', `/contexts/${contextId}`)).nodes)[0])
+	const pageId = (await ocsData(request, user, 'POST', `/contexts/${contextId}/pages`, { title: 'Orders' })).id
+	await ocsData(request, user, 'PATCH', `/contexts/${contextId}/pages/${pageId}`, {
 		version: 0,
 		widgets: [
 			{ type: 'stat', title: 'All orders', gridX: 0, gridY: 0, gridWidth: 4, gridHeight: 2, source: { nodeRelId }, settings: { aggregate: 'count' } },
@@ -59,20 +49,20 @@ test.describe('Acceptance path 4: a list on the server, with counts and sums on 
 		const { tableId, price, status } = await seedOrdersApplication(page.request, user, 'path4 listing')
 		const rows = `/tables/${tableId}/rows`
 
-		const sorted = await data(page.request, user, 'GET', `${rows}?sort=-${price}&limit=10`)
+		const sorted = await ocsData(page.request, user, 'GET', `${rows}?sort=-${price}&limit=10`)
 		expect(sorted.total).toBe(ORDERS)
 		expect(sorted.pages).toBe(3)
 		expect(prices(sorted, price)).toEqual([30, 29, 28, 27, 26, 25, 24, 23, 22, 21])
 
-		const second = await data(page.request, user, 'GET', `${rows}?sort=${price}&limit=10&page=2`)
+		const second = await ocsData(page.request, user, 'GET', `${rows}?sort=${price}&limit=10&page=2`)
 		expect(second.page).toBe(2)
 		expect(prices(second, price)).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
 
-		const open = await data(page.request, user, 'GET', `${rows}?filter[${status}]=open&filter[${price}][is-greater-than]=20&sort=${price}`)
+		const open = await ocsData(page.request, user, 'GET', `${rows}?filter[${status}]=open&filter[${price}][is-greater-than]=20&sort=${price}`)
 		expect(open.total).toBe(5)
 		expect(prices(open, price)).toEqual([22, 24, 26, 28, 30])
 
-		const searched = await data(page.request, user, 'GET', `${rows}?search=clos&limit=5`)
+		const searched = await ocsData(page.request, user, 'GET', `${rows}?search=clos&limit=5`)
 		expect(searched.total).toBe(ORDERS / 2)
 		expect(searched.results).toHaveLength(5)
 	})
@@ -112,6 +102,8 @@ test.describe('Acceptance path 4: a list on the server, with counts and sums on 
 		const listing = await readerPage.request.get(`${API}/tables/${tableId}/rows?format=json&limit=1`, { headers: { 'OCS-APIRequest': 'true', Authorization: basicAuth(reader) } })
 		expect(listing.status()).toBe(200)
 		const firstRow = (await listing.json()).ocs.data.results[0].id
+		const rowBefore = await ocsData(page.request, user, 'GET', `/tables/${tableId}/rows/${firstRow}`)
+		const widgetsBefore = (await ocsData(page.request, user, 'GET', `/contexts/${contextId}/pages/${pageId}`)).widgets
 
 		const writes: Array<{ method: string, url: string, data: Record<string, unknown> }> = [
 			{ method: 'POST', url: `${API}/tables/${tableId}/rows?format=json`, data: { data: { [price]: 99 } } },
@@ -128,8 +120,11 @@ test.describe('Acceptance path 4: a list on the server, with counts and sums on 
 			expect(response.status(), `${write.method} ${write.url} as a reader`).toBe(403)
 		}
 
-		const after = await data(page.request, user, 'GET', `/tables/${tableId}/rows?limit=1`)
+		const after = await ocsData(page.request, user, 'GET', `/tables/${tableId}/rows?limit=1`)
 		expect(after.total).toBe(ORDERS)
+		// The row the reader tried to change and the widgets of the page are as they were
+		expect(await ocsData(page.request, user, 'GET', `/tables/${tableId}/rows/${firstRow}`)).toEqual(rowBefore)
+		expect((await ocsData(page.request, user, 'GET', `/contexts/${contextId}/pages/${pageId}`)).widgets).toEqual(widgetsBefore)
 		await readerContext.close()
 	})
 })

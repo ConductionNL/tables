@@ -17,6 +17,7 @@ use OCA\Tables\Service\ShareService;
 use OCP\AppFramework\Http;
 use OCP\IL10N;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -67,9 +68,9 @@ class ApiColumnsControllerArrayTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider invalidRequestProvider
 	 * @param array<string, mixed> $customSettings
 	 */
+	#[DataProvider('invalidRequestProvider')]
 	public function testAnInvalidArrayColumnIsABadRequest(string $subtype, array $customSettings, ?int $numberDecimals, string $expectedMessage): void {
 		$this->columnService->expects($this->never())->method('create');
 

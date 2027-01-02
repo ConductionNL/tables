@@ -39,7 +39,7 @@ import { NcButton, NcEmptyContent, NcNoteCard } from '@nextcloud/vue'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { loadState } from '@nextcloud/initial-state'
 import { fetchRowsPage } from '../../../shared/api/rowsListing.js'
-import { areaFilter, fetchColumns, openRow, pointsOf, shapesOf } from './listWidget.js'
+import { areaFilter, fetchColumns, openRow, pointsOf, shapesOf, tooltipOf } from './listWidget.js'
 import { rowChangesOf } from './rowChanges.js'
 
 const MAX_POINTS = 500
@@ -163,7 +163,7 @@ export default {
 				const marker = this.isGeojson
 					? this.L.geoJSON(point.geojson, { style, pointToLayer: (feature, latlng) => this.L.circleMarker(latlng, style) })
 					: this.L.circleMarker([point.lat, point.lng], style)
-				marker.bindTooltip(point.title)
+				marker.bindTooltip(tooltipOf(point.title))
 				marker.on('click', () => this.open(point.row))
 				marker.addTo(this.layer)
 			}

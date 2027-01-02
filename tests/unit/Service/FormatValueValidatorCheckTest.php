@@ -17,6 +17,7 @@ use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -67,9 +68,7 @@ class FormatValueValidatorCheckTest extends TestCase {
 		return ['null' => [null], 'empty string' => ['']];
 	}
 
-	/**
-	 * @dataProvider emptyValuesProvider
-	 */
+	#[DataProvider('emptyValuesProvider')]
 	public function testDoesNotCheckAnEmptyValue(mixed $value): void {
 		$this->validator->validate($this->column(Column::TYPE_TEXT, 'email', '^x$'), $value);
 

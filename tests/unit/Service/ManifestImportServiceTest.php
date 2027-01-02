@@ -82,7 +82,47 @@ class ManifestImportServiceTest extends TestCase {
 		$this->config->method('setUserValue')->willReturnCallback(function (string $userId, string $app, string $key, string $value): void {
 			$this->userValues[$key] = $value;
 		});
-		$this->service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->config, $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class));
+		$this->service = $this->buildService();
+	}
+
+	/**
+	 * The service under test with the mocks of setUp, and a manifest service, widget types
+	 * or node relation mapper of the test's own where it passes one.
+	 */
+	private function buildService(?ManifestService $manifestService = null, ?GridWidgetTypes $types = null, ?\OCA\Tables\Db\ApplicationNodeRelationMapper $nodeRelMapper = null, ?\OCA\Tables\Db\ShareMapper $shareMapper = null, ?\OCA\Tables\Db\ColumnMapper $columnMapper = null): ManifestImportService {
+		$applicationMapper = $this->createMock(\OCA\Tables\Db\ApplicationMapper::class);
+		$applicationMapper->method('findIdToNameMap')->willReturnCallback(static fn (array $ids): array => array_intersect_key([7 => 'Sales', 8 => 'Support'], array_flip($ids)));
+		$viewMapper = $this->createMock(\OCA\Tables\Db\ViewMapper::class);
+		$viewMapper->method('findAll')->willReturnCallback(static function (?int $tableId): array {
+			$view = new View();
+			$view->setId(200);
+			$view->setTableId(100);
+			return $tableId === 100 ? [$view] : [];
+		});
+		return new ManifestImportService(
+			$manifestService ?? $this->manifestService,
+			new ManifestValidator(),
+			$this->tableService,
+			$this->columnService,
+			$this->contextService,
+			$this->db,
+			$this->viewService,
+			$this->pageService,
+			$this->menuService,
+			$this->rowService,
+			$this->rowSleeveMapper,
+			$this->permissionsService,
+			$this->rowAuditScope,
+			$this->settingsService,
+			$this->sidebarService,
+			$types ?? new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)),
+			$this->config,
+			$nodeRelMapper ?? $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class),
+			$shareMapper ?? $this->createMock(\OCA\Tables\Db\ShareMapper::class),
+			$columnMapper ?? $this->createMock(\OCA\Tables\Db\ColumnMapper::class),
+			$viewMapper,
+			$applicationMapper,
+		);
 	}
 
 	public function testImportingTheSameManifestKeepsEverything(): void {
@@ -136,7 +176,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willReturn(['manifest' => $current, 'ids' => self::IDS]);
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->config, $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class));
+		$service = $this->buildService(manifestService: $manifestService);
 
 		$this->assertSame([ManifestImportService::KEEP], array_values(array_unique(self::actions($service->preview(1, $incoming, 'alice')))));
 	}
@@ -163,7 +203,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willThrowException(new PermissionError('no'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->config, $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class));
+		$service = $this->buildService(manifestService: $manifestService);
 		$this->tableService->expects($this->never())->method('create');
 
 		foreach (['preview', 'import'] as $method) {
@@ -397,18 +437,31 @@ class ManifestImportServiceTest extends TestCase {
 	}
 
 	public function testALinkToATableTheManifestLacksIsRefused(): void {
-		$importLink = ManifestImportService::linkImporter(static function (array $source): int {
-			throw new BadRequestError('A widget shows ' . $source['table'] . ', which is not in the manifest.');
-		}, [], []);
+		$incoming = $this->example;
+		$incoming['pages'][0]['widgets'][] = ['type' => 'link', 'title' => 'Elsewhere', 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 6, 'width' => 4, 'height' => 2], 'settings' => ['label' => 'Open', 'link' => ['kind' => 'table', 'target' => 'elsewhere']], 'source' => null];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$relation = new \OCA\Tables\Db\ApplicationNodeRelation();
+		$relation->setId(70);
+		$this->contextService->method('addNodeToContextAndStartpage')->willReturn([$relation]);
+		$this->db->expects($this->never())->method('commit');
+
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('A widget shows elsewhere, which is not in the manifest.');
-		$importLink(['kind' => 'table', 'target' => 'elsewhere']);
+		$this->service->import(1, $incoming, 'alice');
 	}
 
 	public function testALinkToAViewWithoutItsTableIsRefused(): void {
-		$importLink = ManifestImportService::linkImporter(static fn (array $source): int => 1, ['projects' => 101], []);
+		$incoming = $this->example;
+		$incoming['pages'][0]['widgets'][] = ['type' => 'link', 'title' => 'Elsewhere', 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 6, 'width' => 4, 'height' => 2], 'settings' => ['label' => 'Open', 'link' => ['kind' => 'view', 'target' => 'open_projects']], 'source' => null];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$relation = new \OCA\Tables\Db\ApplicationNodeRelation();
+		$relation->setId(70);
+		$this->contextService->method('addNodeToContextAndStartpage')->willReturn([$relation]);
+		$this->db->expects($this->never())->method('commit');
+
 		$this->expectException(BadRequestError::class);
-		$importLink(['kind' => 'view', 'target' => 'projects']);
+		$this->expectExceptionMessage('A link names view open_projects without its table.');
+		$this->service->import(1, $incoming, 'alice');
 	}
 
 	public function testAColumnSettingImportsAsTheIdOfThatColumnOfTheSourceTable(): void {
@@ -417,7 +470,7 @@ class ManifestImportServiceTest extends TestCase {
 			'column' => ['type' => 'column', 'title' => 'Stage column'],
 			'order' => ['type' => 'enum', 'title' => 'Order'],
 		]]]);
-		$service = new ManifestImportService($this->manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, $types, $this->config, $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class));
+		$service = $this->buildService(types: $types);
 		$incoming = $this->example;
 		$incoming['pages'][] = ['slug' => 'board', 'type' => 'grid', 'title' => 'Board', 'icon' => null, 'description' => null, 'widgets' => [
 			['type' => 'stages', 'title' => null, 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 0, 'width' => 12, 'height' => 2], 'settings' => ['column' => 'client', 'order' => 'reversed'], 'source' => ['table' => 'projects', 'view' => 'open_projects']],
@@ -481,6 +534,33 @@ class ManifestImportServiceTest extends TestCase {
 		$this->pageService->expects($this->once())->method('update')->with(1, 11, 'Clients', null, '', '', [], 4)->willReturn([]);
 
 		$this->service->import(1, $incoming, 'alice');
+	}
+
+	public function testTheGroupsAndTheStyleOfAWidgetAreImportedAndItsMissingGroupsNamed(): void {
+		$incoming = $this->example;
+		$incoming['pages'][0]['title'] = 'Start';
+		$incoming['pages'][0]['widgets'][0]['groups'] = ['board'];
+		$incoming['pages'][0]['widgets'][0]['style'] = ['background' => 'warning'];
+		$incoming['pages'][0]['widgets'][1]['groups'] = [];
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200]]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->method('find')->willReturn(['id' => 10, 'version' => 2]);
+		$saved = null;
+		$this->pageService->expects($this->once())->method('update')->willReturnCallback(function (...$arguments) use (&$saved): array {
+			$saved = $arguments;
+			return [];
+		});
+		$this->pageService->expects($this->once())->method('missingGroups')->with(['board'])->willReturn(['board']);
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['board'], $saved[6][0]['groups']);
+		$this->assertSame(['background' => 'warning'], $saved[6][0]['style']);
+		$this->assertSame([], $saved[6][1]['groups']);
+		$this->assertArrayNotHasKey('style', $saved[6][1]);
+		$this->assertTrue($saved[11], 'the page is saved as an import');
+		$this->assertSame(['board'], $result['missingGroups']);
 	}
 
 	public function testAStartPageThatIsNotThereIsNotCreated(): void {
@@ -641,7 +721,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->with(9, 'alice')->willThrowException(new \RuntimeException('boom'));
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->config, $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class));
+		$service = $this->buildService(manifestService: $manifestService);
 		$this->contextService->expects($this->once())->method('delete')->with(9, 'alice');
 
 		$this->expectException(\RuntimeException::class);
@@ -675,12 +755,12 @@ class ManifestImportServiceTest extends TestCase {
 		$view->setId(400);
 		$this->viewService->method('create')->willReturn($view);
 		// The source application still holds every row of the template, in its own table 100.
-		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(static function (string $uuid): \OCA\Tables\Db\RowSleeve {
+		$this->rowSleeveMapper->method('findByUuids')->willReturnCallback(self::foundByUuid(static function (string $uuid): \OCA\Tables\Db\RowSleeve {
 			$sleeve = new \OCA\Tables\Db\RowSleeve();
 			$sleeve->setId(50);
 			$sleeve->setTableId(100);
 			return $sleeve;
-		});
+		}));
 		$inserted = [];
 		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve) use (&$inserted): \OCA\Tables\Db\RowSleeve {
 			$inserted[] = $sleeve->getTableId();
@@ -688,7 +768,7 @@ class ManifestImportServiceTest extends TestCase {
 			return $sleeve;
 		});
 		$this->rowService->method('updateSet')->willReturn(new \OCA\Tables\Db\Row2());
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->config, $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class));
+		$service = $this->buildService(manifestService: $manifestService);
 
 		$result = $service->importNew($incoming, 'alice');
 
@@ -773,7 +853,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willReturn(['manifest' => $current, 'ids' => self::IDS]);
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->config, $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class));
+		$service = $this->buildService(manifestService: $manifestService);
 		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
 
 		$this->assertSame([['table' => 'projects', 'column' => 'open_link', 'target' => 'projects/open_projects']], $service->preview(1, $incoming, 'alice', true)['breaks']);
@@ -808,7 +888,7 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService->method('exportWithIds')->willReturn(['manifest' => $current, 'ids' => self::IDS + ['pages' => ['dashboard' => 9, 'home' => 10, 'client_report' => 11]]]);
 		$nodeRelMapper = $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class);
 		$nodeRelMapper->method('getContextIdsForNode')->willReturnCallback(static fn (int $nodeId, int $nodeType): array => $nodeId === 100 && $nodeType === AppInfo::NODE_TYPE_TABLE ? [1, 7, 8] : [1]);
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->config, $nodeRelMapper);
+		$service = $this->buildService(manifestService: $manifestService, nodeRelMapper: $nodeRelMapper);
 
 		$plan = $service->preview(1, $incoming, 'alice', true);
 
@@ -820,9 +900,94 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming['menu'] = [];
 		$incoming['pages'][0]['widgets'] = [];
 		$plan = $service->preview(1, $incoming, 'alice', true);
-		$this->assertContains(['table' => 'projects', 'applications' => 2], $plan['breaks']);
+		$this->assertSame([['table' => 'projects', 'reason' => 'the applications Sales and Support also use it.']], $plan['kept']);
+		$this->assertSame('keep', array_column($plan['tables'], 'action', 'slug')['projects']);
 		$this->assertNotContains(['page' => 'home', 'widget' => 'Go to', 'target' => 'table:projects'], $plan['breaks'], 'the widget goes with the import');
+	}
 
+	/**
+	 * A manifest without the table `projects`, imported with the delete option.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function withoutProjects(): array {
+		$incoming = $this->example;
+		$incoming['tables'] = [];
+		$incoming['nodes'] = array_values(array_filter($incoming['nodes'], static fn (array $node): bool => $node['table'] !== 'projects'));
+		$incoming['menu'] = array_values(array_filter($incoming['menu'], static fn (array $item): bool => !isset($item['target']['table'])));
+		foreach ($incoming['menu'] as $index => $item) {
+			$incoming['menu'][$index]['parent'] = null;
+		}
+		$incoming['menu'] = array_values(array_filter($incoming['menu'], static fn (array $item): bool => ($item['target']['page'] ?? null) === 'home'));
+		$incoming['pages'] = array_values(array_filter($incoming['pages'], static fn (array $page): bool => $page['slug'] === 'home'));
+		$incoming['pages'][0]['widgets'] = [];
+		$this->pageService->method('find')->willReturn(['id' => 10, 'version' => 1]);
+		return $incoming;
+	}
+
+	public function testADeleteImportKeepsATableAViewOfWhichAnotherApplicationHolds(): void {
+		$nodeRelMapper = $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class);
+		$nodeRelMapper->method('getContextIdsForNode')->willReturnCallback(static fn (int $nodeId, int $nodeType): array => $nodeId === 200 && $nodeType === AppInfo::NODE_TYPE_VIEW ? [1, 7] : [1]);
+		$service = $this->buildService(nodeRelMapper: $nodeRelMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->never())->method('delete');
+		$this->db->expects($this->once())->method('commit');
+
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([['table' => 'projects', 'reason' => 'the application Sales also uses it.']], $result['kept']);
+		$this->assertSame('keep', array_column($result['plan']['tables'], 'action', 'slug')['projects']);
+	}
+
+	public function testADeleteImportKeepsATableThatIsSharedOnItsOwn(): void {
+		$shareMapper = $this->createMock(\OCA\Tables\Db\ShareMapper::class);
+		$shareMapper->method('findAllSharesForNode')->willReturnCallback(static fn (string $nodeType, int $nodeId): array => $nodeType === 'table' && $nodeId === 100 ? [new \OCA\Tables\Db\Share()] : []);
+		$service = $this->buildService(shareMapper: $shareMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->never())->method('delete');
+
+		$plan = $service->preview(1, $this->withoutProjects(), 'alice', true);
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([['table' => 'projects', 'reason' => 'it is shared with others.']], $plan['kept']);
+		$this->assertSame($plan['kept'], $result['kept']);
+	}
+
+	public function testADeleteImportKeepsATableARelationColumnOfAnotherTablePointsAt(): void {
+		$relation = new \OCA\Tables\Db\Column();
+		$relation->setTableId(555);
+		$relation->setType('relation');
+		$relation->setCustomSettings(json_encode(['relationType' => 'view', 'targetId' => 200]));
+		$own = new \OCA\Tables\Db\Column();
+		$own->setTableId(101);
+		$own->setType('relation');
+		$own->setCustomSettings(json_encode(['relationType' => 'table', 'targetId' => 100]));
+		$columnMapper = $this->createMock(\OCA\Tables\Db\ColumnMapper::class);
+		$columnMapper->method('findAllByType')->with('relation')->willReturn([$own, $relation]);
+		$service = $this->buildService(columnMapper: $columnMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->never())->method('delete');
+
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([['table' => 'projects', 'reason' => 'a relation column in another table points at it.']], $result['kept']);
+	}
+
+	public function testADeleteImportDeletesATableOnlyThisApplicationUses(): void {
+		$relation = new \OCA\Tables\Db\Column();
+		$relation->setTableId(101);
+		$relation->setType('relation');
+		$relation->setCustomSettings(json_encode(['relationType' => 'table', 'targetId' => 100]));
+		$columnMapper = $this->createMock(\OCA\Tables\Db\ColumnMapper::class);
+		$columnMapper->method('findAllByType')->willReturn([$relation]);
+		$service = $this->buildService(columnMapper: $columnMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->once())->method('delete')->with(100, 'alice');
+
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([], $result['kept']);
+		$this->assertSame('absent', array_column($result['plan']['tables'], 'action', 'slug')['projects']);
 	}
 
 	public function testRowsMissingByUuidAreInsertedWithTheirUuidAndKnownRowsAreLeftAlone(): void {
@@ -838,7 +1003,7 @@ class ManifestImportServiceTest extends TestCase {
 			['uuid' => $first, 'cells' => ['name' => 'Apollo', 'budget' => 12.5, 'follows' => $known]],
 		]];
 		$this->columnService->method('create')->willReturn((new \OCA\Tables\Db\Column()));
-		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(function (string $uuid) use ($known) {
+		$this->rowSleeveMapper->method('findByUuids')->willReturnCallback(self::foundByUuid(function (string $uuid) use ($known) {
 			if ($uuid !== $known) {
 				throw new \OCP\AppFramework\Db\DoesNotExistException('none');
 			}
@@ -846,7 +1011,7 @@ class ManifestImportServiceTest extends TestCase {
 			$sleeve->setId(50);
 			$sleeve->setTableId(100);
 			return $sleeve;
-		});
+		}));
 		$inserted = [];
 		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(function (\OCA\Tables\Db\RowSleeve $sleeve, ?string $uuid) use (&$inserted) {
 			$inserted[] = [$sleeve->getTableId(), $sleeve->getCreatedBy(), $uuid];
@@ -878,7 +1043,7 @@ class ManifestImportServiceTest extends TestCase {
 			['uuid' => $first, 'cells' => ['name' => 'Apollo', 'follows' => [$known, $gone, $first]]],
 		]];
 		$this->columnService->method('create')->willReturn(new \OCA\Tables\Db\Column());
-		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(function (string $uuid) use ($known) {
+		$this->rowSleeveMapper->method('findByUuids')->willReturnCallback(self::foundByUuid(function (string $uuid) use ($known) {
 			if ($uuid !== $known) {
 				throw new \OCP\AppFramework\Db\DoesNotExistException('none');
 			}
@@ -886,7 +1051,7 @@ class ManifestImportServiceTest extends TestCase {
 			$sleeve->setId(50);
 			$sleeve->setTableId(900);
 			return $sleeve;
-		});
+		}));
 		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
 			$sleeve->setId(61);
 			return $sleeve;
@@ -903,16 +1068,67 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame([['table' => 'projects', 'row' => $first, 'column' => 'follows', 'target' => $gone]], $result['rows']['unresolved']);
 	}
 
+	/**
+	 * The bulk row lookup answered by a lookup of one uuid that throws for a uuid no row has.
+	 *
+	 * @param callable(string): \OCA\Tables\Db\RowSleeve $find
+	 * @return \Closure(list<string>): array<string, \OCA\Tables\Db\RowSleeve>
+	 */
+	private static function foundByUuid(callable $find): \Closure {
+		return static function (array $uuids) use ($find): array {
+			$found = [];
+			foreach ($uuids as $uuid) {
+				try {
+					$found[$uuid] = $find($uuid);
+				} catch (\OCP\AppFramework\Db\DoesNotExistException) {
+				}
+			}
+			return $found;
+		};
+	}
+
+	public function testTheRowsOfALargeManifestAreLookedUpInBulk(): void {
+		$incoming = $this->example;
+		$incoming['tables'][0]['columns'][] = ['technicalName' => 'follows', 'title' => 'Follows', 'type' => 'relation', 'subtype' => '', 'mandatory' => false, 'description' => '', 'settings' => [], 'relation' => ['type' => 'table', 'target' => ['table' => 'projects'], 'labelColumn' => 'name']];
+		$outside = '01890a5d-ac96-774b-bcce-b30209900000';
+		$uuids = array_map(static fn (int $i): string => sprintf('01890a5d-ac96-774b-bcce-%012d', $i + 1), range(0, 2499));
+		$incoming['rows'] = ['projects' => array_map(static fn (string $uuid): array => ['uuid' => $uuid, 'cells' => ['name' => 'Row', 'follows' => $outside]], $uuids)];
+		$this->columnService->method('create')->willReturn(new \OCA\Tables\Db\Column());
+		$this->rowSleeveMapper->expects($this->never())->method('findByUuid');
+		$asked = [];
+		$this->rowSleeveMapper->method('findByUuids')
+			->willReturnCallback(static function (array $uuids) use ($outside, &$asked): array {
+				$asked[] = count(array_unique($uuids));
+				$sleeve = new \OCA\Tables\Db\RowSleeve();
+				$sleeve->setId(50);
+				$sleeve->setTableId(900);
+				return [$outside => $sleeve];
+			});
+		$free = [];
+		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve, ?string $uuid, bool $uuidIsFree) use (&$free): \OCA\Tables\Db\RowSleeve {
+			$free[] = $uuidIsFree;
+			$sleeve->setId(60 + count($free));
+			return $sleeve;
+		});
+		$this->rowService->method('updateSet')->willReturn(new \OCA\Tables\Db\Row2());
+
+		$result = $this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['inserted' => 2500, 'kept' => 0, 'unresolved' => []], $result['rows']);
+		$this->assertSame([2500, 2501], $asked, 'the plan looks up the rows, the import the rows and their relation targets');
+		$this->assertSame([true], array_values(array_unique($free)), 'a uuid the lookup did not find is not looked up again');
+	}
+
 	public function testARowWhoseUuidIsInAnotherTableIsInsertedAsACopy(): void {
 		$incoming = $this->example;
 		$uuid = '01890a5d-ac96-774b-bcce-b302099a8001';
 		$incoming['rows'] = ['projects' => [['uuid' => $uuid, 'cells' => ['name' => 'Apollo']]]];
-		$this->rowSleeveMapper->method('findByUuid')->willReturnCallback(function (string $found) {
+		$this->rowSleeveMapper->method('findByUuids')->willReturnCallback(self::foundByUuid(function (string $found) {
 			$sleeve = new \OCA\Tables\Db\RowSleeve();
 			$sleeve->setId(50);
 			$sleeve->setTableId(900);
 			return $sleeve;
-		});
+		}));
 		$this->rowSleeveMapper->expects($this->once())->method('insertImported')->with($this->callback(static fn (\OCA\Tables\Db\RowSleeve $sleeve): bool => $sleeve->getTableId() === 100), $uuid)->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
 			$sleeve->setId(61);
 			return $sleeve;
@@ -933,7 +1149,7 @@ class ManifestImportServiceTest extends TestCase {
 			['uuid' => '01890a5d-ac96-774b-bcce-b302099a8002', 'cells' => ['name' => 'Gemini', 'photo' => ['name' => 'gone.png']]],
 		]];
 		$this->columnService->method('create')->willReturn(new \OCA\Tables\Db\Column());
-		$this->rowSleeveMapper->method('findByUuid')->willThrowException(new \OCP\AppFramework\Db\DoesNotExistException('none'));
+		$this->rowSleeveMapper->method('findByUuids')->willReturn([]);
 		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve, ?string $uuid): \OCA\Tables\Db\RowSleeve {
 			$sleeve->setId(str_ends_with((string)$uuid, '1') ? 61 : 62);
 			return $sleeve;
@@ -953,10 +1169,10 @@ class ManifestImportServiceTest extends TestCase {
 		$manifestService = $this->createMock(ManifestService::class);
 		$manifestService->method('schema')->willReturn(json_decode((string)file_get_contents(ManifestService::SCHEMA_FILE), true));
 		$manifestService->method('exportWithIds')->willReturn(['manifest' => $this->example, 'ids' => self::IDS + ['names' => ['projects' => ['name' => 'column_1000', 'client' => 'client', 'budget' => 'column_1002']]]]);
-		$service = new ManifestImportService($manifestService, new ManifestValidator(), $this->tableService, $this->columnService, $this->contextService, $this->db, $this->viewService, $this->pageService, $this->menuService, $this->rowService, $this->rowSleeveMapper, $this->permissionsService, $this->rowAuditScope, $this->settingsService, $this->sidebarService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->config, $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class));
+		$service = $this->buildService(manifestService: $manifestService);
 		$incoming = $this->example;
 		$incoming['rows'] = ['projects' => [['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'Apollo', 'budget' => 12.5]]]];
-		$this->rowSleeveMapper->method('findByUuid')->willThrowException(new \OCP\AppFramework\Db\DoesNotExistException('none'));
+		$this->rowSleeveMapper->method('findByUuids')->willReturn([]);
 		$this->rowSleeveMapper->method('insertImported')->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
 			$sleeve->setId(61);
 			return $sleeve;
@@ -970,7 +1186,7 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming = $this->example;
 		$uuid = '6f1c2b0e-3d4a-4b5c-8d6e-7f8091a2b3c4';
 		$incoming['rows'] = ['projects' => [['uuid' => $uuid, 'cells' => ['name' => 'Apollo']]]];
-		$this->rowSleeveMapper->method('findByUuid')->willThrowException(new \OCP\AppFramework\Db\DoesNotExistException('none'));
+		$this->rowSleeveMapper->method('findByUuids')->willReturn([]);
 		$this->rowSleeveMapper->expects($this->once())->method('insertImported')->with($this->anything(), $uuid)->willReturnCallback(static function (\OCA\Tables\Db\RowSleeve $sleeve): \OCA\Tables\Db\RowSleeve {
 			$sleeve->setId(61);
 			return $sleeve;

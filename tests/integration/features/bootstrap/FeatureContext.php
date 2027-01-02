@@ -3291,21 +3291,17 @@ class FeatureContext implements Context {
 
 		$contextData = $this->getDataFromResponse($this->response)['ocs']['data'];
 		Assert::assertEquals(200, $this->response->getStatusCode());
+		// the rights the user's own share of the application gives
+		$ownShare = array_values(array_filter(
+			$contextData['sharing'] ?? [],
+			static fn (array $share): bool => $share['receiver_type'] === 'user' && $share['receiver'] === $user,
+		))[0] ?? null;
+		Assert::assertNotNull($ownShare, 'The application lists no share with ' . $user);
 
 		foreach ($table->getRows() as $row) {
 			$permissionName = $row[0];
 			$expectedValue = (int)$row[1];
-
-			$permissionField = match ($permissionName) {
-				'read' => 'permissionRead',
-				'create' => 'permissionCreate',
-				'update' => 'permissionUpdate',
-				'delete' => 'permissionDelete',
-				'manage' => 'permissionManage',
-				default => throw new \InvalidArgumentException("Unknown permission: $permissionName"),
-			};
-
-			Assert::assertEquals($expectedValue, (int)($contextData['onSharePermissions'][$permissionField] ?? 0), "Permission $permissionName mismatch");
+			Assert::assertEquals($expectedValue, (int)($ownShare['permissions'][$permissionName] ?? 0), "Permission $permissionName mismatch");
 		}
 	}
 

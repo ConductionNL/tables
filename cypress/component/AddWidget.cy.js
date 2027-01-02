@@ -89,6 +89,7 @@ describe('AddWidget', () => {
 				description: 'Read this first',
 				settings: { heading: 'Projects', textAlign: 'start' },
 				nodeRelId: null,
+				groups: null,
 				style: null,
 			})
 		})

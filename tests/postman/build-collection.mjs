@@ -14,10 +14,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const API = '{{baseUrl}}/ocs/v2.php/apps/tables/api/2'
 const APP = '{{baseUrl}}/index.php/apps/tables'
 
-// Shared by every test script: reading the OCS answer, setting variables, and
-// `known`, which asserts the correct behaviour of a step that a defect story still
-// breaks. While the story is open the test shows as skipped with the story number;
-// once the fix lands it passes as an ordinary test.
+// Shared by every test script: reading the OCS answer and setting variables.
 const HELPERS = `
 const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();
 const res = json && json.ocs ? json.ocs.data : json;
@@ -28,15 +25,6 @@ const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.st
 const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));
 const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';
 const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);
-function known(story, name, fn) {
-	let error = null;
-	try { fn() } catch (e) { error = e }
-	if (error === null) {
-		pm.test(name, fn);
-	} else {
-		pm.test.skip('expected failure ' + story + ': ' + name + ' (' + String(error.message).slice(0, 160) + ')', fn);
-	}
-}
 `
 
 const PRE_HELPERS = `
@@ -112,6 +100,42 @@ pm.test('the ${role} is the one signed in', () => pm.expect(res.id).to.eql(pm.va
 function folder(name, description, item) {
 	return { name, description, item }
 }
+
+// Every write route of an application whose path starts with its id: [method, path after the
+// application prefix, whether the deprecated api/2/contexts form exists too]. A reader's own
+// filter and preferences are left out, since a reader may write those.
+const READER_WRITES = [
+	['PUT', '/{appId}', true],
+	['DELETE', '/{appId}', true],
+	['PUT', '/{appId}/transfer', true],
+	['POST', '/{appId}/scheme/import', true],
+	['POST', '/{appId}/scheme/preview-changes', true],
+	['POST', '/{appId}/pages', true],
+	['PUT', '/{appId}/pages/{startPageId}', true],
+	['PATCH', '/{appId}/pages/{startPageId}', true],
+	['DELETE', '/{appId}/pages/{overviewPageId}', true],
+	['POST', '/{appId}/menu', true],
+	['PUT', '/{appId}/menu/order', true],
+	['PATCH', '/{appId}/menu/{itemId}', true],
+	['DELETE', '/{appId}/menu/{itemId}', true],
+	['PUT', '/{appId}/menu/{itemId}/groups', false],
+	['POST', '/{appId}/archive/import', false],
+	['POST', '/{appId}/manifest/preview', false],
+	['POST', '/{appId}/manifest/import', false],
+	['POST', '/{appId}/templates', false],
+	['PUT', '/{appId}/settings/schema', false],
+	['PUT', '/{appId}/settings/values', false],
+	['PUT', '/{appId}/pages/{startPageId}/groups', false],
+	['PUT', '/{appId}/pages/{startPageId}/widgets/{widgetId}/groups', false],
+	['POST', '/{appId}/detail-pages', false],
+	['POST', '/{appId}/form-pages', false],
+	['POST', '/{appId}/list-pages', false],
+	['POST', '/{appId}/roadmap-pages', false],
+	['PUT', '/{appId}/pages/{startPageId}/sidebar', false],
+	['PUT', '/{appId}/pages/{startPageId}/list', false],
+	['POST', '/{appId}/pages/{startPageId}/share', false],
+	['DELETE', '/{appId}/pages/{startPageId}/shares/{shareId}', false],
+]
 
 const journeys = []
 
@@ -363,7 +387,7 @@ pm.test('a stat on a column its source does not have answers 400', () => pm.expe
 	}),
 ]))
 
-journeys.push(folder('4 Builder shares the application', 'The builder shares the application read only with the reader and with the group of the user, and gives that group write rights on the main table. Application shares set rights per table for every receiver at once (finding F22 of the use case test), so the per-person difference goes through a table share.', [
+journeys.push(folder('4 Builder shares the application', 'The builder shares the application read only with the reader and with the group of the user, and gives that group write rights on the main table. An application share sets the same rights on every table for every receiver, so the difference per person goes through a table share.', [
 	whoami('builder'),
 	step('Share the application with the reader', 'builder', 'POST', `${APP}/share`, {
 		body: { nodeType: 'context', nodeId: '{{appId}}', receiver: '{{readerUser}}', receiverType: 'user', permissionRead: true, displayMode: 1 },
@@ -391,6 +415,26 @@ status(200);
 pm.test('a share with an account that does not exist is refused', () => pm.expect([400, 404]).to.include(pm.response.code));
 `,
 	}),
+	...[['the share route', `${APP}/share`, `${APP}/share`], ['api/1', `${APP}/api/1/shares`, `${APP}/api/1/shares`]].flatMap(([route, create, remove]) => [
+		step(`Sharing the application through ${route} with every flag sent as false gives no rights`, 'builder', 'POST', create, {
+			body: { nodeType: 'context', nodeId: '{{appId}}', receiver: '{{outsiderUser}}', receiverType: 'user', permissionRead: false, permissionCreate: false, permissionUpdate: false, permissionDelete: false, permissionManage: false, displayMode: 0 },
+			test: `
+status(200);
+set('noRightsShareId', String(res.id));
+pm.test('the share carries no right', () => pm.expect([res.permissionRead, res.permissionCreate, res.permissionUpdate, res.permissionDelete, res.permissionManage]).to.eql([false, false, false, false, false]));
+`,
+		}),
+		step(`The outsider reads no row through the share without rights made through ${route}`, 'outsider', 'GET', `${API}/tables/{{mainTableId}}/rows?format=json`, {
+			test: `
+refused([403, 404]);
+`,
+		}),
+		step(`The share without rights made through ${route} is removed again`, 'builder', 'DELETE', `${remove}/{{noRightsShareId}}`, {
+			test: `
+status(200);
+`,
+		}),
+	]),
 ]))
 
 journeys.push(folder('5 User adds, edits, links and deletes rows', 'A member of the group works in the shared application: reads its pages, adds a row linked to a lookup row, edits it, finds it, and deletes it.', [
@@ -576,6 +620,48 @@ status(404);
 
 journeys.push(folder('6 Reader reads and is refused every change', 'The reader has the application read only and is not in the group the extra page is limited to.', [
 	whoami('reader'),
+	step('The builder saves the application as a template of their own', 'builder', 'POST', `${API}/applications/{{appId}}/templates?format=json`, {
+		body: { name: 'Private copy' },
+		test: `
+status(200);
+set('privateTemplateId', String(res.id));
+pm.test('the template is not instance-wide and copies no rows', () => pm.expect([res.instanceWide, res.hasRows]).to.eql([false, false]));
+`,
+	}),
+	step('The reader may not save the application as a template', 'reader', 'POST', `${API}/applications/{{appId}}/templates?format=json`, {
+		body: { name: 'Taken over' },
+		test: `
+refused([403]);
+`,
+	}),
+	step('The template of the builder is not listed for the reader', 'reader', 'GET', `${API}/templates?format=json`, {
+		test: `
+status(200);
+pm.test('the private template is left out', () => pm.expect(res.map(t => t.id)).to.not.include(Number(pm.collectionVariables.get('privateTemplateId'))));
+`,
+	}),
+	step('The reader may not create an application from the template of the builder', 'reader', 'POST', `${API}/templates/{{privateTemplateId}}/applications?format=json`, {
+		body: {},
+		test: `
+refused([404]);
+`,
+	}),
+	step('The reader may not delete the template of the builder', 'reader', 'DELETE', `${API}/templates/{{privateTemplateId}}?format=json`, {
+		test: `
+refused([404]);
+`,
+	}),
+	step('The reader may not make a template instance-wide', 'reader', 'PUT', `${API}/templates/{{privateTemplateId}}/instance-wide?format=json`, {
+		body: { instanceWide: true },
+		test: `
+refused([403]);
+`,
+	}),
+	step('The builder deletes the template', 'builder', 'DELETE', `${API}/templates/{{privateTemplateId}}?format=json`, {
+		test: `
+status(200);
+`,
+	}),
 	step('The application is in the list of the reader', 'reader', 'GET', `${API}/applications?format=json`, {
 		test: `
 status(200);
@@ -653,6 +739,28 @@ refused([403]);
 refused([403]);
 `,
 	}),
+	step('The reader is refused every write on both route forms of the application', 'reader', 'GET', `${API}/applications/{{appId}}?format=json`, {
+		test: `
+status(200);
+const writes = ${JSON.stringify(READER_WRITES)};
+const vars = { appId: pm.collectionVariables.get('appId'), startPageId: pm.collectionVariables.get('startPageId'), overviewPageId: pm.collectionVariables.get('overviewPageId') };
+const auth = 'Basic ' + btoa(pm.variables.get('readerUser') + ':' + pm.variables.get('readerToken'));
+for (const prefix of ['applications', 'contexts']) {
+	for (const [method, path, legacy] of writes) {
+		if (prefix === 'contexts' && !legacy) {
+			continue;
+		}
+		const url = pm.variables.get('baseUrl') + '/ocs/v2.php/apps/tables/api/2/' + prefix + path.replace(/\\{(\\w+)\\}/g, (all, name) => vars[name] ?? '1') + '?format=json';
+		pm.sendRequest({ url, method, header: { 'OCS-APIRequest': 'true', Accept: 'application/json', 'Content-Type': 'application/json', Authorization: auth }, body: { mode: 'raw', raw: '{}' } }, (error, response) => {
+			pm.test(method + ' api/2/' + prefix + path + ' is refused with 403', () => {
+				pm.expect(error).to.equal(null);
+				pm.expect(response.code).to.equal(403);
+			});
+		});
+	}
+}
+`,
+	}),
 	step('The row the reader tried to change is unchanged', 'reader', 'GET', `${API}/tables/{{mainTableId}}/rows/{{keptRowId}}?format=json&shape=object`, {
 		test: `
 status(200);
@@ -693,6 +801,20 @@ refused([403, 404]);
 	step('The application file is refused', 'outsider', 'GET', `${API}/applications/{{appId}}/archive`, {
 		test: `
 refused([403, 404]);
+`,
+	}),
+	step('The page filter of a page is not found', 'outsider', 'GET', `${API}/applications/{{appId}}/pages/{{startPageId}}/filter?format=json`, {
+		test: `
+status(404);
+`,
+	}),
+	step('Keeping a page filter is not found', 'outsider', 'PUT', `${API}/applications/{{appId}}/pages/{{startPageId}}/filter?format=json`, {
+		pre: `
+send({ filters: [] });
+`,
+		body: 'payload',
+		test: `
+status(404);
 `,
 	}),
 ]))
@@ -781,7 +903,8 @@ pm.test('the copy on the same instance holds the ' + total + ' exported rows', (
 status(200);
 pm.test('it is an application file', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/vnd.nextcloud.tables.app+zip'));
 pm.test('it is a ZIP', () => pm.expect(pm.response.stream.slice(0, 2).toString()).to.eql('PK'));
-pm.test('the file is named after the application', () => pm.expect(pm.response.headers.get('Content-Disposition') || '').to.include(pm.collectionVariables.get('appName')));
+const fileName = pm.collectionVariables.get('appName') + '.tablesapp';
+pm.test('the file is named after the application', () => pm.expect(pm.response.headers.get('Content-Disposition') || '').to.include('filename="' + fileName + '"'));
 `,
 	}),
 	step('Preview an application file', 'builder', 'POST', `${API}/archive/preview?format=json`, {

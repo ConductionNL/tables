@@ -21,6 +21,7 @@ use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Service\PageService;
+use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\PublicFormService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\ShareService;
@@ -36,6 +37,7 @@ class PublicFormServiceTest extends TestCase {
 	private RowService&MockObject $rowService;
 	private ShareService&MockObject $shareService;
 	private IAppConfig&MockObject $appConfig;
+	private PermissionsService&MockObject $permissionsService;
 	private PublicFormService $service;
 
 	protected function setUp(): void {
@@ -45,7 +47,96 @@ class PublicFormServiceTest extends TestCase {
 		$this->rowService = $this->createMock(RowService::class);
 		$this->shareService = $this->createMock(ShareService::class);
 		$this->appConfig = $this->createMock(IAppConfig::class);
-		$this->service = new PublicFormService($this->pageMapper, $this->columnMapper, $this->pageService, $this->rowService, $this->shareService, $this->appConfig);
+		$this->permissionsService = $this->createMock(PermissionsService::class);
+		$this->permissionsService->method('canManageContextById')->willReturnCallback(
+			static fn (int $contextId, ?string $userId): bool => $contextId === 4 && $userId === 'alice',
+		);
+		$this->service = new PublicFormService($this->pageMapper, $this->columnMapper, $this->pageService, $this->rowService, $this->shareService, $this->appConfig, $this->permissionsService);
+	}
+
+	public function testALinkWhoseCreatorNoLongerManagesTheApplicationDoesNotSubmit(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->pageService->method('assertTableNodeOfApplication')->willReturn(7);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line')]);
+		$this->rowService->expects($this->never())->method('create');
+		$share = $this->share('page', true);
+		$share->setSender('bob');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->submit($share, ['5' => 'Ann']);
+	}
+
+	public function testALinkWhoseCreatorNoLongerManagesTheApplicationShowsNoForm(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line')]);
+		$share = $this->share('page', true);
+		$share->setSender('bob');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->publicForm($share);
+	}
+
+	public function testALinkWithoutCreatorShowsNoForm(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$share = $this->share('page', true);
+		$share->setSender('');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->publicForm($share);
+	}
+
+	/**
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function columnsAVisitorCannotFill(): array {
+		return [
+			'file' => [Column::TYPE_FILE, ''],
+			'contact' => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_CONTACT],
+			'calendar item' => [Column::TYPE_TEXT, Column::SUBTYPE_TEXT_CALENDAR],
+			'tag' => [Column::TYPE_TAG, ''],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('columnsAVisitorCannotFill')]
+	public function testAFormWithAColumnAVisitorCannotFillIsNotShared(string $type, string $subtype): void {
+		$this->enable(true);
+		$this->pageService->method('find')->willReturn(['pageType' => Page::TYPE_FORM]);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line'), $this->column(9, $type, $subtype)]);
+		$this->shareService->expects($this->never())->method('createFormLinkShare');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The field "Field 9" cannot be on a public form');
+		$this->service->share(4, 12, null);
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('columnsAVisitorCannotFill')]
+	public function testAColumnAVisitorCannotFillAddedAfterSharingIsNotOfferedAndTheFormStaysSubmittable(string $type, string $subtype): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->pageService->method('assertTableNodeOfApplication')->willReturn(7);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line'), $this->column(9, $type, $subtype)]);
+
+		$form = $this->service->publicForm($this->share('page', true));
+		$this->assertSame([5], array_column($form['columns'], 'id'));
+
+		$this->rowService->expects($this->once())->method('create')->willReturn(new Row2());
+		$this->service->submit($this->share('page', true), ['5' => 'Ann']);
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('columnsAVisitorCannotFill')]
+	public function testAValueForAColumnAVisitorCannotFillIsRefused(string $type, string $subtype): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->pageService->method('assertTableNodeOfApplication')->willReturn(7);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line'), $this->column(9, $type, $subtype)]);
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->submit($this->share('page', true), ['5' => 'Ann', '9' => '717']);
 	}
 
 	public function testPublicFormsAreOffUnlessTheAdminTurnsThemOn(): void {
@@ -189,7 +280,7 @@ class PublicFormServiceTest extends TestCase {
 		$this->shareService->expects($this->never())->method('createFormLinkShare');
 
 		$this->expectException(BadRequestError::class);
-		$this->expectExceptionMessage('Column 9 cannot be on a public form');
+		$this->expectExceptionMessage('The field "Field 9" cannot be on a public form');
 		$this->service->share(4, 12, null);
 	}
 
@@ -209,7 +300,35 @@ class PublicFormServiceTest extends TestCase {
 		$column->setId($id);
 		$column->setType($type);
 		$column->setSubtype($subtype);
+		$column->setTitle('Field ' . $id);
 		return $column;
+	}
+
+	public function testAFormWithoutAMandatoryColumnOfItsTableIsNotShared(): void {
+		$this->enable(true);
+		$this->pageService->method('find')->willReturn(['pageType' => Page::TYPE_FORM]);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->pageService->method('assertTableNodeOfApplication')->with(4, 30)->willReturn(7);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line'), $this->column(9, Column::TYPE_TEXT, 'line')]);
+		$this->pageService->expects($this->once())->method('assertColumnsOfTable')
+			->with($this->callback(static fn (FormConfig $form): bool => $form->getColumnIds() === [5, 9]), 7)
+			->willThrowException(new BadRequestError('The form leaves out mandatory columns, so it could never be submitted: Field 11.'));
+		$this->shareService->expects($this->never())->method('createFormLinkShare');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Field 11');
+		$this->service->share(4, 12, null);
+	}
+
+	public function testAnExistingLinkWhoseTableGotAMandatoryColumnStillShowsTheForm(): void {
+		$this->enable(true);
+		$this->pageMapper->method('findById')->willReturn($this->formPage());
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line'), $this->column(9, Column::TYPE_TEXT, 'line')]);
+		$mandatory = $this->column(11, Column::TYPE_TEXT, 'line');
+		$mandatory->setMandatory(true);
+		$this->columnMapper->method('findAllByTable')->willReturn([$mandatory]);
+
+		$this->assertSame([5, 9], array_column($this->service->publicForm($this->share('page', true))['columns'], 'id'));
 	}
 
 	public function testThePublicFormCarriesTheStepsAndOnlyTheInputSettingsOfItsColumnsInOrder(): void {
@@ -243,6 +362,56 @@ class PublicFormServiceTest extends TestCase {
 		$this->service->publicForm($this->share('page', true));
 	}
 
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function storedFormsThatNoLongerValidate(): array {
+		return [
+			'not json' => ['{steps'],
+			'no steps' => ['{"steps":"none"}'],
+			'no columns' => ['{"steps":[{"columns":[]}]}'],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('storedFormsThatNoLongerValidate')]
+	public function testAStoredFormThatNoLongerValidatesShowsNoForm(string $formJson): void {
+		$this->enable(true);
+		$page = $this->formPage();
+		$page->setFormConfig($formJson);
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line')]);
+
+		$this->expectException(NotFoundError::class);
+		$this->service->publicForm($this->share('page', true));
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('storedFormsThatNoLongerValidate')]
+	public function testAStoredFormThatNoLongerValidatesTakesNoSubmit(string $formJson): void {
+		$this->enable(true);
+		$page = $this->formPage();
+		$page->setFormConfig($formJson);
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->pageService->method('assertTableNodeOfApplication')->willReturn(7);
+		$this->columnMapper->method('findAll')->willReturn([$this->column(5, Column::TYPE_TEXT, 'line')]);
+		$this->rowService->expects($this->never())->method('create');
+
+		$this->expectException(NotFoundError::class);
+		$this->service->submit($this->share('page', true), ['5' => 'Ann']);
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('storedFormsThatNoLongerValidate')]
+	public function testAStoredFormThatNoLongerValidatesIsNotShared(string $formJson): void {
+		$this->enable(true);
+		$page = $this->formPage();
+		$page->setFormConfig($formJson);
+		$this->pageService->method('find')->willReturn(['pageType' => Page::TYPE_FORM]);
+		$this->pageMapper->method('findById')->willReturn($page);
+		$this->shareService->expects($this->never())->method('createFormLinkShare');
+
+		$this->expectException(BadRequestError::class);
+		$this->service->share(4, 12, null);
+	}
+
 	public function testATableShareShowsNoPublicForm(): void {
 		$this->enable(true);
 
@@ -259,6 +428,7 @@ class PublicFormServiceTest extends TestCase {
 		$share->setNodeType($nodeType);
 		$share->setNodeId(12);
 		$share->setPermissionCreate($canCreate);
+		$share->setSender('alice');
 		return $share;
 	}
 

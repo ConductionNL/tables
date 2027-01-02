@@ -12,6 +12,7 @@ import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import { getCurrentUser } from '@nextcloud/auth'
 import { translate as t } from '@nextcloud/l10n'
 import { permissionChanges, shareRequestFlags } from '../shared/utils/shareRights.js'
+import { pageCreateRequest } from '../shared/utils/pageCreateRequest.js'
 
 // The one request for the widget types while it runs, so widgets that mount together share it
 let widgetTypesRequest = null
@@ -592,15 +593,10 @@ export const useTablesStore = defineStore('store', {
 		 */
 		async createContextPage({ contextId, data }) {
 			const { pageType, ...fields } = data
-			const paths = {
-				detail: '/apps/tables/api/2/applications/{contextId}/detail-pages',
-				form: '/apps/tables/api/2/applications/{contextId}/form-pages',
-				list: '/apps/tables/api/2/applications/{contextId}/list-pages',
-			}
-			const path = paths[pageType] ?? '/apps/tables/api/2/applications/{contextId}/pages'
+			const { path, body } = pageCreateRequest(pageType, fields)
 			let page
 			try {
-				page = (await axios.post(generateOcsUrl(path, { contextId }), fields)).data.ocs.data
+				page = (await axios.post(generateOcsUrl(path, { contextId }), body)).data.ocs.data
 			} catch (e) {
 				displayError(e, t('tables', 'Could not add the page.'))
 				return null
@@ -658,25 +654,6 @@ export const useTablesStore = defineStore('store', {
 			// The page bar marks the pages that are limited to groups
 			await this.reloadContextQuietly(contextId)
 			return page
-		},
-
-		/**
-		 * Limits a widget to groups, or with an empty list shows it to everyone again.
-		 *
-		 * @param {object} params parameters
-		 * @param {number} params.contextId id of the application
-		 * @param {number} params.pageId id of the page
-		 * @param {number} params.widgetId id of the widget
-		 * @param {string[]} params.groups group ids
-		 * @return {Promise<object|null>} the page with its widgets, or null when the groups could not be saved
-		 */
-		async setContextWidgetGroups({ contextId, pageId, widgetId, groups }) {
-			try {
-				return (await axios.put(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/pages/{pageId}/widgets/{widgetId}/groups', { contextId, pageId, widgetId }), { groups })).data.ocs.data
-			} catch (e) {
-				displayError(e, t('tables', 'Could not save who sees the widget.'))
-				return null
-			}
 		},
 
 		/**

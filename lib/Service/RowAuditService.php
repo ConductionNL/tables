@@ -18,12 +18,14 @@ use OCA\Tables\Db\RowCellFileMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Helper\UidHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCP\DB\Exception;
 
 /**
- * Reads the audit trail of one row for a user who may read the row. A file cell's change
- * reads as the reader may read the file, as on a read of the row.
+ * Reads the audit trail of one row for a user who may read the row. A file, calendar item
+ * or contact cell's change reads as the reader may read the item, as on a read of the row,
+ * and the changes of a deleted column are left out.
  *
  * @psalm-import-type TablesRowAuditEntry from ResponseDefinitions
  */
@@ -37,6 +39,8 @@ class RowAuditService {
 		private readonly PermissionsService $permissionsService,
 		private readonly ColumnMapper $columnMapper,
 		private readonly RowCellFileMapper $fileMapper,
+		private readonly ContactService $contacts,
+		private readonly CalendarItemService $calendarItems,
 	) {
 	}
 
@@ -67,21 +71,22 @@ class RowAuditService {
 				fn (?array $entry): bool => $entry !== null,
 			));
 			$total = count($visible);
-			return $this->page($this->withFilesAsReadBy(array_slice($visible, $offset, $limit), $userId), $total, $page, $limit);
+			return $this->page($this->asReadBy(array_slice($visible, $offset, $limit), $userId), $total, $page, $limit);
 		}
 
-		return $this->page($this->withFilesAsReadBy(array_map(fn (RowAuditEntry $entry): array => $entry->jsonSerialize(), $entries), $userId), $total, $page, $limit);
+		return $this->page($this->asReadBy(array_map(fn (RowAuditEntry $entry): array => $entry->jsonSerialize(), $entries), $userId), $total, $page, $limit);
 	}
 
 	/**
-	 * Replaces the old and new value of each file cell change by the file as the user reads it:
-	 * {accessible: false}, without name or id, when the user may not read the file.
+	 * Leaves out the changes of deleted columns, and replaces the old and new value of each
+	 * file, calendar item and contact cell change by the item as the user reads it: without
+	 * name, id or UID when the user may not read it.
 	 *
 	 * @param list<TablesRowAuditEntry> $entries
 	 * @return list<TablesRowAuditEntry>
 	 * @throws InternalError
 	 */
-	private function withFilesAsReadBy(array $entries, string $userId): array {
+	private function asReadBy(array $entries, string $userId): array {
 		$columnIds = [];
 		foreach ($entries as $entry) {
 			foreach ($entry['changes'] as $change) {
@@ -96,26 +101,52 @@ class RowAuditService {
 		} catch (Exception $e) {
 			throw new InternalError('Could not load the columns of the audit trail', 0, $e);
 		}
-		$fileColumnIds = [];
+		$columnsById = [];
 		foreach ($columns as $column) {
-			if ($column->getType() === Column::TYPE_FILE) {
-				$fileColumnIds[$column->getId()] = true;
-			}
-		}
-		if ($fileColumnIds === []) {
-			return $entries;
+			$columnsById[$column->getId()] = $column;
 		}
 		foreach ($entries as &$entry) {
-			foreach ($entry['changes'] as &$change) {
-				if (isset($fileColumnIds[$change['columnId']])) {
-					$change['old'] = $this->fileAsReadBy($change['old'], $userId);
-					$change['new'] = $this->fileAsReadBy($change['new'], $userId);
+			$changes = [];
+			foreach ($entry['changes'] as $change) {
+				$column = $columnsById[$change['columnId']] ?? null;
+				if ($column === null) {
+					continue;
 				}
+				$change['old'] = $this->valueAsReadBy($column, $change['old'], $userId);
+				$change['new'] = $this->valueAsReadBy($column, $change['new'], $userId);
+				$changes[] = $change;
 			}
-			unset($change);
+			$entry['changes'] = $changes;
 		}
 		unset($entry);
 		return $entries;
+	}
+
+	private function valueAsReadBy(Column $column, mixed $value, string $userId): mixed {
+		if ($column->getType() === Column::TYPE_FILE) {
+			return $this->fileAsReadBy($value, $userId);
+		}
+		if ($column->holdsUid()) {
+			return $this->uidItemAsReadBy($column, $value, $userId);
+		}
+		return $value;
+	}
+
+	/**
+	 * A calendar item or contact value of the trail as the user reads it now, {available: false}
+	 * without its UID when the user may not read it.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private function uidItemAsReadBy(Column $column, mixed $value, string $userId): ?array {
+		$uid = UidHelper::of($value);
+		if (!is_string($uid) || $uid === '') {
+			return null;
+		}
+		$item = $column->getSubtype() === Column::SUBTYPE_TEXT_CONTACT
+			? $this->contacts->find($userId, $uid)
+			: $this->calendarItems->find($userId, $uid);
+		return $item['available'] ? $item : ['available' => false];
 	}
 
 	/**

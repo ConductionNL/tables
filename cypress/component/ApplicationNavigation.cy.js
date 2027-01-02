@@ -32,7 +32,7 @@ function mountNavigation(props = {}) {
 	cy.mount(ApplicationNavigation, {
 		props: { contextId: 4, items, startPageId: 1, ...props },
 		global: { plugins: [router], mixins: [{ methods: { t, n } }] },
-	})
+	}).then(({ wrapper }) => cy.wrap(wrapper).as('wrapper'))
 }
 
 describe('ApplicationNavigation', () => {
@@ -84,5 +84,52 @@ describe('ApplicationNavigation', () => {
 		cy.get('[data-cy="application-menu-count-11"]').should('contain.text', '42')
 		cy.get('[data-cy="application-menu-count-12"]').should('not.exist')
 		cy.get('[data-cy="application-menu-count-7"]').should('not.exist')
+	})
+
+	it('keeps the count of the latest nodes when an older count answers last, and counts again only when the nodes change', () => {
+		cy.intercept('GET', '**/api/2/tables/12/rows*', { delay: 1500, body: { ocs: { data: { results: [], total: 1, limit: 1, page: 1, pages: 1 } } } }).as('oldRows')
+		cy.intercept('GET', '**/api/2/tables/13/rows*', { ocs: { data: { results: [], total: 2, limit: 1, page: 1, pages: 2 } } }).as('newRows')
+		const withNode = [...items, { id: 11, parentId: null, displayTitle: 'Clients table', target: { nodeRelId: 7 } }]
+		mountNavigation({ items: withNode, nodes: { 7: { id: 7, node_type: 0, node_id: 12 } } })
+		cy.get('@wrapper').then(wrapper => wrapper.setProps({ nodes: { 7: { id: 7, node_type: 0, node_id: 13 } } }))
+		cy.wait('@newRows')
+		cy.wait('@oldRows')
+		cy.get('[data-cy="application-menu-count-11"]').should('contain.text', '2')
+		cy.wait(300)
+		cy.get('[data-cy="application-menu-count-11"]').should('contain.text', '2')
+
+		cy.get('@wrapper').then(wrapper => wrapper.setProps({ nodes: { 7: { id: 7, node_type: 0, node_id: 13 } } }))
+		cy.wait(300)
+		cy.get('@newRows.all').should('have.length', 1)
+	})
+
+	it('counts again after a count that failed, but not after one the user may not read', () => {
+		let answers = 0
+		cy.intercept('GET', '**/api/2/tables/12/rows*', req => {
+			answers += 1
+			req.reply(answers === 1
+				? { statusCode: 500, body: { ocs: { data: { message: 'Internal error' } } } }
+				: { body: { ocs: { data: { results: [], total: 5, limit: 1, page: 1, pages: 5 } } } })
+		}).as('tableRows')
+		cy.intercept('GET', '**/api/2/views/30/rows*', { statusCode: 403, body: { ocs: { data: { message: 'No permissions' } } } }).as('viewRows')
+		const withNodes = [
+			...items,
+			{ id: 11, parentId: null, displayTitle: 'Clients table', target: { nodeRelId: 7 } },
+			{ id: 12, parentId: 2, displayTitle: 'Archive', target: { nodeRelId: 8 } },
+		]
+		const nodes = () => ({ 7: { id: 7, node_type: 0, node_id: 12 }, 8: { id: 8, node_type: 1, node_id: 30 } })
+		mountNavigation({ items: withNodes, nodes: nodes() })
+		cy.wait('@tableRows')
+		cy.wait('@viewRows')
+		cy.get('[data-cy="application-menu-count-11"]').should('not.exist')
+
+		cy.get('@wrapper').then(wrapper => wrapper.setProps({ nodes: nodes() }))
+		cy.wait('@tableRows')
+		cy.get('[data-cy="application-menu-count-11"]').should('contain.text', '5')
+
+		cy.get('@wrapper').then(wrapper => wrapper.setProps({ nodes: nodes() }))
+		cy.wait(300)
+		cy.get('@tableRows.all').should('have.length', 2)
+		cy.get('@viewRows.all').should('have.length', 2)
 	})
 })

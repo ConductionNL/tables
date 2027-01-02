@@ -237,6 +237,7 @@ class ShareService extends SuperService {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
+		$this->logShareChange(Operation::ShareDeleted, 'Share %s of %s %s for %s "%s" was deleted', $share);
 	}
 
 	/**
@@ -390,15 +391,17 @@ class ShareService extends SuperService {
 			if ($dto->getPermissionManage()) {
 				throw new PermissionError(self::CONTEXT_SHARE_MANAGE_REFUSED);
 			}
+			// Without any data flag an application share gives the four data rights, as it always did
+			$anyFlag = $dto->hasDataPermissionFlags();
 			$share = $this->createContextShare(
 				$dto->getNodeId(),
 				$dto->getReceiver(),
 				$dto->getReceiverType(),
 				$dto->getDisplayMode(),
-				$dto->getPermissionRead(),
-				$dto->getPermissionCreate(),
-				$dto->getPermissionUpdate(),
-				$dto->getPermissionDelete(),
+				!$anyFlag || $dto->getPermissionRead(),
+				!$anyFlag || $dto->getPermissionCreate(),
+				!$anyFlag || $dto->getPermissionUpdate(),
+				!$anyFlag || $dto->getPermissionDelete(),
 			);
 			$this->logShareChange(Operation::ShareCreated, 'Share %s of %s %s was created for %s "%s"', $share);
 			return $share;
@@ -849,7 +852,7 @@ class ShareService extends SuperService {
 	}
 
 	private function triggerShareActivity(Share $share, string $subject): void {
-		if (!in_array($share->getNodeType(), ['table', 'view'], true)) {
+		if (!$share->isOfTableOrView()) {
 			return;
 		}
 

@@ -167,6 +167,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			$this->createMock(SearchIndexService::class),
 			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 			$this->createFormatValueValidator(),
+			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)),
 		);
 	}
 
@@ -907,9 +908,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider valueThatFailsAFormatGivenLater
-	 */
+	#[DataProvider('valueThatFailsAFormatGivenLater')]
 	public function testAnUnchangedValueThatFailsAFormatGivenLaterDoesNotKeepTheRowFromBeingSavedInCells(string $technicalName, string $format, mixed $stored, mixed $sent): void {
 		$rowId = $this->storeRow(['name' => 'Zed', $technicalName => $stored]);
 		$this->columnsByName[$technicalName]->setFormat($format);
@@ -932,9 +931,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider changedValueThatFailsTheFormat
-	 */
+	#[DataProvider('changedValueThatFailsTheFormat')]
 	public function testAChangedValueThatFailsTheFormatIsRefusedInCells(string $technicalName, string $format, mixed $stored, mixed $sent, string $message): void {
 		$rowId = $this->storeRow(['name' => 'Zed', $technicalName => $stored]);
 		$this->columnsByName[$technicalName]->setFormat($format);
@@ -1145,9 +1142,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidArrayProvider
-	 */
+	#[DataProvider('invalidArrayProvider')]
 	public function testAnInvalidArrayIsReportedOnItsProperty(string $technicalName, mixed $value, string $expectedError): void {
 		$this->assertSame([$technicalName => $expectedError], $this->errorsOfCreating([$technicalName => $value]));
 	}
@@ -1163,9 +1158,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidArrayCellProvider
-	 */
+	#[DataProvider('invalidArrayCellProvider')]
 	public function testAnInvalidArrayIsRefusedInCells(string $technicalName, mixed $value, string $expectedMessage): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($expectedMessage);

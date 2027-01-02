@@ -15,6 +15,7 @@ use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * A relation with several targets keeps a cell per target, ordered by position, while a
@@ -110,9 +111,9 @@ class Row2MapperMultiRelationTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider filterProvider
 	 * @param list<string> $expectedRows
 	 */
+	#[DataProvider('filterProvider')]
 	public function testARowMatchesByItsTargets(string $operator, string $value, array $expectedRows): void {
 		$filter = [[['columnId' => $this->columns['parents']->getId(), 'operator' => $operator, 'value' => $value, 'literal' => true]]];
 

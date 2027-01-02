@@ -155,7 +155,14 @@ class ManifestServiceTest extends TestCase {
 			['parent' => null, 'title' => 'Secret', 'displayTitle' => 'Secret', 'icon' => null, 'description' => null, 'target' => ['table' => 'uuid-t-102']],
 		];
 
-		$this->service = new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $this->permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper, $this->settingsService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
+		$this->service = $this->buildService($tableMapper, $viewMapper, $columnMapper, $this->permissions);
+	}
+
+	/**
+	 * The service under test with the mocks of setUp and the given mappers and permissions.
+	 */
+	private function buildService(TableMapper $tableMapper, ViewMapper $viewMapper, ColumnMapper $columnMapper, PermissionsService $permissions): ManifestService {
+		return new ManifestService($this->contextMapper, $tableMapper, $viewMapper, $columnMapper, $permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper, $this->settingsService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
 	}
 
 	public function testWithoutRowsTheManifestHasNone(): void {
@@ -376,7 +383,7 @@ class ManifestServiceTest extends TestCase {
 	public function testAUserWhoMayNotManageCannotExport(): void {
 		$permissions = $this->createMock(PermissionsService::class);
 		$permissions->method('canManageContext')->willReturn(false);
-		$service = new ManifestService($this->contextMapper, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions, $this->contextService, $this->menuService, new ManifestValidator(), $this->rowService, $this->rowSerializer, $this->rowSleeveMapper, $this->settingsService, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->pageMapper);
+		$service = $this->buildService($this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(ColumnMapper::class), $permissions);
 
 		$this->expectException(PermissionError::class);
 		$service->export(1, 'reader');
@@ -529,6 +536,22 @@ class ManifestServiceTest extends TestCase {
 		$this->assertCount(1, $limited);
 		$this->assertSame(['staff'], $limited[0]['groups']);
 		$this->assertSame(['page' => $manifest['pages'][1]['slug']], $limited[0]['target']);
+	}
+
+	public function testTheGroupsAndTheStyleOfAWidgetAreExportedAndValidate(): void {
+		$this->pagesWithWidgets[5]['widgets'][0]['groups'] = ['staff'];
+		$this->pagesWithWidgets[5]['widgets'][0]['style'] = ['background' => 'warning', 'border' => null];
+		$this->pagesWithWidgets[5]['widgets'][1]['groups'] = [];
+		$this->pagesWithWidgets[5]['widgets'][1]['style'] = null;
+
+		$manifest = $this->service->export(1, self::OWNER);
+
+		[$tabs, $open] = $manifest['pages'][0]['widgets'];
+		$this->assertSame(['staff'], $tabs['groups']);
+		$this->assertSame(['background' => 'warning', 'border' => null], $tabs['style']);
+		$this->assertSame([], $open['groups']);
+		$this->assertArrayNotHasKey('style', $open);
+		$this->assertSame([], (new ManifestValidator())->validate(json_decode(json_encode($manifest, JSON_THROW_ON_ERROR), true), $this->service->schema()));
 	}
 
 	private static function view(int $id, int $tableId, string $title, string $technicalName, string $uuid, array $columns = [], array $sort = [], array $filter = []): View {

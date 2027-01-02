@@ -76,6 +76,16 @@ class FileBusinessTest extends TestCase {
 		$this->business->validateValue(42, $this->column, 'alice', 1, null);
 	}
 
+	public function testFolderIsRefusedWhenEveryTypeIsAccepted(): void {
+		$folder = $this->createMock(Folder::class);
+		$folder->method('getMimetype')->willReturn('httpd/unix-directory');
+		$folder->method('isReadable')->willReturn(true);
+		$this->userFolder->method('getFirstNodeById')->with(42)->willReturn($folder);
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Expected the id of a file, not a folder.');
+		$this->business->validateValue(42, $this->column, 'alice', 1, null);
+	}
+
 	public function testAcceptedTypesAreEnforced(): void {
 		$this->column->setCustomSettings(json_encode([FileBusiness::SETTING_ACCEPTED_TYPES => ['image/*', 'application/pdf']]));
 		$this->userFolder->method('getFirstNodeById')->willReturnMap([

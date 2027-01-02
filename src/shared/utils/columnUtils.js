@@ -37,3 +37,13 @@ export function filterableColumns(columns) {
 	return (columns ?? []).filter(column => typeof column?.getPossibleOperators !== 'function'
 		|| column.getPossibleOperators().length > 0)
 }
+
+/**
+ * Whether one of the columns is a file column, whose files a share of the table does not reach.
+ *
+ * @param {Array<{type: string}>|null|undefined} columns the columns of a table or view
+ * @return {boolean}
+ */
+export function hasFileColumn(columns) {
+	return (columns ?? []).some(column => column.type === 'file')
+}

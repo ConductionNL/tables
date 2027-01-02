@@ -67,12 +67,38 @@ test.describe('Detail pages of an application', () => {
 		await expect(page.locator('[data-cy="detailPageRowTitle"]')).toHaveText('Printer is jammed')
 	})
 
+	test('A row click in a data widget opens the detail page, and the edit dialog without one', async ({ userPage: { page, user } }) => {
+		const { tableId } = await createTableWithRow(page.request, user, 'click tickets', 'Scanner is offline')
+		const { contextId } = await createApplication(page.request, user, 'click helpdesk', tableId)
+
+		await openApplication(page, contextId)
+		await page.locator('tr', { hasText: 'Scanner is offline' }).getByText('Scanner is offline').click()
+		await expect(page.locator('[data-cy="editRowModal"] input').first()).toHaveValue('Scanner is offline')
+		await page.keyboard.press('Escape')
+		await expect(page.locator('[data-cy="editRowModal"]')).toBeHidden()
+		await openApplication(page, contextId)
+
+		await page.locator('[data-cy="contextPageAdd"]').click()
+		const dialog = page.locator('[data-cy="contextPageForm"]')
+		await dialog.locator('[data-cy="contextPageTypeDetail"]').click()
+		await dialog.locator('[data-cy="contextPageTable"] input').click()
+		await page.getByRole('option').filter({ hasText: 'click tickets' }).click()
+		await dialog.getByRole('textbox', { name: 'Title' }).fill('Ticket')
+		await dialog.locator('[data-cy="contextPageSubmit"]').click()
+		await expect(page).toHaveURL(/\/application\/\d+\/page\/\d+$/)
+
+		await openApplication(page, contextId)
+		await page.locator('tr', { hasText: 'Scanner is offline' }).getByText('Scanner is offline').click()
+		await expect(page).toHaveURL(/#\/application\/\d+\/page\/\d+\/row\/\d+$/)
+		await expect(page.locator('[data-cy="detailPageRowTitle"]')).toHaveText('Scanner is offline')
+	})
+
 	test('A detail page on a row that does not exist says so', async ({ userPage: { page, user } }) => {
 		const { tableId } = await createTableWithRow(page.request, user, 'detail missing', 'Only row')
 		const { contextId, nodeRelId } = await createApplication(page.request, user, 'detail missing app', tableId)
 		const created = await ocsRequest(page.request, user, {
 			method: 'POST',
-			url: `${API}/contexts/${contextId}/detail-pages?format=json`,
+			url: `${API}/applications/${contextId}/detail-pages?format=json`,
 			data: { title: 'Item', nodeRelId },
 		})
 		const pageId = (await created.json()).ocs.data.id
@@ -86,7 +112,7 @@ test.describe('Detail pages of an application', () => {
 	test('The metadata widget shows its five values at its default height', async ({ userPage: { page, user } }) => {
 		const { tableId, rowId } = await createTableWithRow(page.request, user, 'detail metadata', 'Gutter')
 		const { contextId, nodeRelId } = await createApplication(page.request, user, 'detail metadata app', tableId)
-		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/detail-pages?format=json`, data: { title: 'Item', nodeRelId } })).json()).ocs.data.id
+		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/applications/${contextId}/detail-pages?format=json`, data: { title: 'Item', nodeRelId } })).json()).ocs.data.id
 		const types = (await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/widget-types?format=json` })).json()).ocs.data
 		const rowType = (Array.isArray(types) ? types : Object.values(types)).find((type: { type: string }) => type.type === 'row') as { defaultWidth: number, defaultHeight: number }
 		await ocsRequest(page.request, user, {
@@ -110,7 +136,7 @@ test.describe('Detail pages of an application', () => {
 		})).json()).ocs.data.id
 		await ocsRequest(page.request, user, { method: 'PUT', url: `${API}/tables/${tableId}/rows/${rowId}?format=json`, data: { data: { [status]: 1 } } })
 		const { contextId, nodeRelId } = await createApplication(page.request, user, 'detail header app', tableId)
-		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/detail-pages?format=json`, data: { title: 'Item', nodeRelId } })).json()).ocs.data.id
+		const pageId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${API}/applications/${contextId}/detail-pages?format=json`, data: { title: 'Item', nodeRelId } })).json()).ocs.data.id
 		await ocsRequest(page.request, user, {
 			method: 'PATCH',
 			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,

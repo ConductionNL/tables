@@ -9,7 +9,7 @@
 		data-cy="menuItemGroups"
 		@closing="$emit('close')"
 		@submit="save">
-		<GroupsField v-model="groups" :label="t('tables', 'Visible to')" />
+		<GroupsField v-model="groups" :label="t('tables', 'Visible to')" :limited-to-none="limitedToNone" />
 		<template #actions>
 			<NcButton variant="primary" type="submit" :disabled="saving" data-cy="menuItemGroupsSave">
 				{{ t('tables', 'Save') }}
@@ -44,9 +44,19 @@ export default {
 			saving: false,
 		}
 	},
+	computed: {
+		limitedToNone() {
+			return Array.isArray(this.item.groups) && this.item.groups.length === 0
+		},
+	},
 	methods: {
 		t,
 		async save() {
+			// an item whose groups were deleted stays hidden until groups are chosen
+			if (this.limitedToNone && this.groups.length === 0) {
+				this.$emit('close')
+				return
+			}
 			this.saving = true
 			try {
 				const url = generateOcsUrl('/apps/tables/api/2/applications/{contextId}/menu/{itemId}/groups', { contextId: this.contextId, itemId: this.item.id })

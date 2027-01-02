@@ -5,6 +5,7 @@
 
 import { type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
+import { expectNoSidewaysScroll } from '../support/layout'
 import { addUserToGroup, createGroup, createRandomUser, ocsRequest, type TestUser } from '../support/api'
 
 /**
@@ -93,8 +94,26 @@ test.describe('Visibility editor (acceptance path 6)', () => {
 		await pickGroup(page, 'addWidgetGroups', group)
 		await page.locator('[data-cy="addWidgetSubmit"]').click()
 		await expect(widget.locator('[data-cy="limitedMarker"]')).toBeVisible()
+		const groupRequests: string[] = []
+		page.on('request', request => {
+			if (/\/widgets\/\d+\/groups/.test(request.url())) {
+				groupRequests.push(request.url())
+			}
+		})
+		// a page save that fails keeps the draft with its groups and says nothing was saved
+		await page.route(url => url.pathname.endsWith(`/applications/${app.id}/pages/${created.id}`), route => route.request().method() === 'PATCH' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"ocs":{"meta":{"status":"failure","statuscode":500,"message":"Down"},"data":{"message":"Down"}}}' }) : route.continue(), { times: 1 })
 		await page.locator('[data-cy="gridPageSave"]').click()
+		await expect(page.locator('[data-cy="gridPageSave"]')).toBeVisible()
+		await expect(page.getByText('Page saved')).toHaveCount(0)
+		await expect(widget.locator('[data-cy="limitedMarker"]')).toBeVisible()
+		// the groups of the widget go along with the page, in one request
+		const patch = page.waitForRequest(request => request.method() === 'PATCH' && request.url().includes(`/pages/${created.id}`))
+		await page.locator('[data-cy="gridPageSave"]').click()
+		const sentWidgets = (await patch).postDataJSON().widgets as { title: string, groups?: string[] }[]
+		expect(sentWidgets.find(sent => sent.title === 'Team only')?.groups).toEqual([group])
+		expect(sentWidgets.find(sent => sent.title === 'Everyone')).not.toHaveProperty('groups')
 		await expect(page.locator('[data-cy="gridPageEdit"]')).toBeVisible()
+		expect(groupRequests).toEqual([])
 		await expect(grid.locator('[data-cy="gridWidget"]').filter({ hasText: 'Team only' }).locator('[data-cy="limitedMarker"]')).toBeVisible()
 		await page.screenshot({ path: 'screenshots/proto-3453/designer-markers-1280.png' })
 
@@ -132,8 +151,7 @@ test.describe('Visibility editor (acceptance path 6)', () => {
 		await expect(field).toBeFocused()
 		await page.keyboard.press('Tab')
 		await expect(field).not.toBeFocused()
-		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-		expect(overflow).toBeLessThanOrEqual(0)
+		await expectNoSidewaysScroll(page)
 		// the dialog fades in
 		await page.waitForTimeout(500)
 		await page.screenshot({ path: 'screenshots/proto-3453/page-dialog-360.png' })

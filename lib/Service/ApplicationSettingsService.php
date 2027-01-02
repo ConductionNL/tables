@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\ApplicationSetting;
 use OCA\Tables\Db\ApplicationSettingMapper;
 use OCA\Tables\Errors\BadRequestError;
@@ -15,25 +16,31 @@ use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\ResponseDefinitions;
+use OCP\AppFramework\Db\TTransactional;
 use OCP\DB\Exception;
+use OCP\IDBConnection;
 
 /**
- * @psalm-import-type TablesContextSettings from ResponseDefinitions
+ * @psalm-import-type TablesApplicationSettings from ResponseDefinitions
  *
  * Settings of an application: every member reads them, only its managers write the schema and
  * the values, and values are checked against the schema before they are stored.
  */
 class ApplicationSettingsService {
+	use TTransactional;
+
 	private const SCALAR_TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
 
 	public function __construct(
 		private readonly ApplicationSettingMapper $mapper,
 		private readonly PermissionsService $permissions,
+		private readonly ApplicationMapper $applicationMapper,
+		private readonly IDBConnection $db,
 	) {
 	}
 
 	/**
-	 * @return TablesContextSettings
+	 * @return TablesApplicationSettings
 	 * @throws NotFoundError
 	 * @throws InternalError
 	 */
@@ -44,14 +51,14 @@ class ApplicationSettingsService {
 		$setting = $this->find($contextId);
 		return [
 			'contextId' => $contextId,
-			'schema' => ApplicationSetting::asObject($setting?->getSchemaArray() ?? []),
-			'values' => ApplicationSetting::asObject($setting?->getValuesArray() ?? []),
+			'schema' => $setting?->getSchemaObject() ?? new \stdClass(),
+			'values' => $setting?->getValuesObject() ?? new \stdClass(),
 		];
 	}
 
 	/**
 	 * @param array<string, mixed> $schema
-	 * @return TablesContextSettings
+	 * @return TablesApplicationSettings
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws BadRequestError
@@ -60,15 +67,17 @@ class ApplicationSettingsService {
 	public function setSchema(int $contextId, array $schema, string $userId): array {
 		$this->assertManager($contextId, $userId);
 		$this->assertValidSchema($schema);
-		$setting = $this->find($contextId) ?? $this->newSetting($contextId);
-		try {
-			$this->assertValuesMatch($setting->getValuesArray(), $schema, false);
-		} catch (BadRequestError $e) {
-			throw new BadRequestError('The schema does not fit the stored settings: ' . $e->getMessage(), 0, $e);
-		}
-		$setting->setSettingsSchema(json_encode($schema, JSON_THROW_ON_ERROR));
-		$setting->setLastEditBy($userId);
-		return $this->save($setting)->jsonSerialize();
+		return $this->whileLocked($contextId, function () use ($contextId, $schema, $userId): array {
+			$setting = $this->find($contextId) ?? $this->newSetting($contextId);
+			try {
+				$this->assertValuesMatch($setting->getValuesArray(), $schema, false);
+			} catch (BadRequestError $e) {
+				throw new BadRequestError('The schema does not fit the stored settings: ' . $e->getMessage(), 0, $e);
+			}
+			$setting->setSettingsSchema(json_encode($schema, JSON_THROW_ON_ERROR));
+			$setting->setLastEditBy($userId);
+			return $this->save($setting)->jsonSerialize();
+		});
 	}
 
 	/**
@@ -77,7 +86,7 @@ class ApplicationSettingsService {
 	 * overwrite each other.
 	 *
 	 * @param array<string, mixed> $values
-	 * @return TablesContextSettings
+	 * @return TablesApplicationSettings
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 * @throws BadRequestError
@@ -85,12 +94,39 @@ class ApplicationSettingsService {
 	 */
 	public function setValues(int $contextId, array $values, string $userId): array {
 		$this->assertManager($contextId, $userId);
-		$setting = $this->find($contextId) ?? $this->newSetting($contextId);
-		$values = array_filter(array_replace($setting->getValuesArray(), $values), static fn (mixed $value): bool => $value !== null);
-		$this->assertValuesMatch($values, $setting->getSchemaArray());
-		$setting->setSettingValues(json_encode((object)$values, JSON_THROW_ON_ERROR));
-		$setting->setLastEditBy($userId);
-		return $this->save($setting)->jsonSerialize();
+		return $this->whileLocked($contextId, function () use ($contextId, $values, $userId): array {
+			$setting = $this->find($contextId) ?? $this->newSetting($contextId);
+			$values = array_filter(array_replace($setting->getValuesArray(), $values), static fn (mixed $value): bool => $value !== null);
+			$this->assertValuesMatch($values, $setting->getSchemaArray());
+			$setting->setSettingValues(json_encode((object)$values, JSON_THROW_ON_ERROR));
+			$setting->setLastEditBy($userId);
+			return $this->save($setting)->jsonSerialize();
+		});
+	}
+
+	/**
+	 * Runs a read, check and write of the settings in a transaction that holds the lock on the
+	 * application, the one its delete takes, so writes of the same application wait for each
+	 * other and none writes settings of an application that is deleted meanwhile.
+	 *
+	 * @template T
+	 * @param \Closure(): T $write
+	 * @return T
+	 * @throws NotFoundError when the application is gone
+	 * @throws BadRequestError
+	 * @throws InternalError
+	 */
+	private function whileLocked(int $contextId, \Closure $write): mixed {
+		try {
+			return $this->atomic(function () use ($contextId, $write): mixed {
+				if (!$this->applicationMapper->lock($contextId)) {
+					throw new NotFoundError('Application not found');
+				}
+				return $write();
+			}, $this->db);
+		} catch (Exception $e) {
+			throw new InternalError($e->getMessage(), 0, $e);
+		}
 	}
 
 	/**
@@ -105,6 +141,21 @@ class ApplicationSettingsService {
 		return [
 			'schema' => $setting?->getSchemaArray() ?? [],
 			'values' => $setting?->getValuesArray() ?? [],
+		];
+	}
+
+	/**
+	 * The settings of an application as a scheme or an account export writes
+	 * them: every JSON object in them, also an empty one, stays an object.
+	 *
+	 * @return array{schema: \stdClass, values: \stdClass}
+	 * @throws InternalError
+	 */
+	public function exportObjects(int $contextId): array {
+		$setting = $this->find($contextId);
+		return [
+			'schema' => $setting?->getSchemaObject() ?? new \stdClass(),
+			'values' => $setting?->getValuesObject() ?? new \stdClass(),
 		];
 	}
 
@@ -141,7 +192,8 @@ class ApplicationSettingsService {
 	 */
 	public function import(int $contextId, mixed $settings, string $userId): void {
 		$this->assertManager($contextId, $userId);
-		$this->store($contextId, $this->validateImport($settings), $userId);
+		$validated = $this->validateImport($settings);
+		$this->whileLocked($contextId, fn () => $this->store($contextId, $validated, $userId));
 	}
 
 	/**
@@ -218,9 +270,13 @@ class ApplicationSettingsService {
 				throw new BadRequestError('Setting ' . $name . ' needs one of the types ' . implode(', ', self::SCALAR_TYPES));
 			}
 		}
-		foreach ((array)($schema['required'] ?? []) as $required) {
-			if (!isset($properties[$required])) {
-				throw new BadRequestError('Required setting ' . $required . ' is not declared');
+		$requiredList = $schema['required'] ?? [];
+		if (!is_array($requiredList) || !array_is_list($requiredList)) {
+			throw new BadRequestError('The required settings of the schema must be a list of names');
+		}
+		foreach ($requiredList as $required) {
+			if (!is_string($required) || !isset($properties[$required])) {
+				throw new BadRequestError('Required setting ' . (is_string($required) ? $required : json_encode($required)) . ' is not declared');
 			}
 		}
 	}

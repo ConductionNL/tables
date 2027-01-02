@@ -5,6 +5,7 @@
 
 import { type APIRequestContext } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
+import { expectNoSidewaysScroll } from '../support/layout'
 import { ocsRequest, type TestUser } from '../support/api'
 
 const API = '/ocs/v2.php/apps/tables/api/2'
@@ -18,15 +19,25 @@ async function setPublicForms(request: APIRequestContext, enabled: boolean): Pro
 	})
 }
 
-async function createFormPage(request: APIRequestContext, user: TestUser): Promise<{ contextId: number, pageId: number, tableId: number }> {
+type ExtraColumn = { title: string, type: string, subtype: string, mandatory: boolean, onForm: boolean }
+
+async function addColumn(request: APIRequestContext, user: TestUser, tableId: number, column: Omit<ExtraColumn, 'onForm'>): Promise<number> {
+	const response = await ocsRequest(request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`, data: column })
+	expect(response.status()).toBe(200)
+	return (await response.json()).id
+}
+
+async function createFormPage(request: APIRequestContext, user: TestUser, extra: ExtraColumn[] = []): Promise<{ contextId: number, pageId: number, tableId: number }> {
 	const table = await ocsRequest(request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'public sign-ups' } })
 	const tableId = (await table.json()).id
-	const column = await ocsRequest(request, user, {
-		method: 'POST',
-		url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
-		data: { title: 'Name', type: 'text', subtype: 'line', mandatory: true },
-	})
-	const nameId = (await column.json()).id
+	const nameId = await addColumn(request, user, tableId, { title: 'Name', type: 'text', subtype: 'line', mandatory: true })
+	const onForm = [nameId]
+	for (const { onForm: asked, ...column } of extra) {
+		const id = await addColumn(request, user, tableId, column)
+		if (asked) {
+			onForm.push(id)
+		}
+	}
 	const context = await ocsRequest(request, user, {
 		method: 'POST',
 		url: `${API}/contexts?format=json`,
@@ -35,19 +46,27 @@ async function createFormPage(request: APIRequestContext, user: TestUser): Promi
 	const { id: contextId, nodes } = (await context.json()).ocs.data
 	const page = await ocsRequest(request, user, {
 		method: 'POST',
-		url: `${API}/contexts/${contextId}/form-pages?format=json`,
+		url: `${API}/applications/${contextId}/form-pages?format=json`,
 		data: {
 			title: 'Sign up',
 			nodeRelId: Object.values(nodes as Record<string, { id: number }>)[0].id,
-			form: { steps: [{ title: 'About you', columns: [nameId] }], confirmation: 'Thanks for signing up.' },
+			form: { steps: [{ title: 'About you', columns: onForm }], confirmation: 'Thanks for signing up.' },
 		},
 	})
 	return { contextId, pageId: (await page.json()).ocs.data.id, tableId }
 }
 
+// Asks for a link of a form page, without failing on a refusal
+async function requestLink(request: APIRequestContext, user: TestUser, contextId: number, pageId: number) {
+	return request.post(`${API}/applications/${contextId}/pages/${pageId}/share?format=json`, {
+		headers: { 'OCS-APIRequest': 'true', Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64') },
+		data: {},
+	})
+}
+
 async function createSharedForm(request: APIRequestContext, user: TestUser): Promise<{ token: string, tableId: number }> {
 	const { contextId, pageId, tableId } = await createFormPage(request, user)
-	const share = await ocsRequest(request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages/${pageId}/share?format=json`, data: {} })
+	const share = await ocsRequest(request, user, { method: 'POST', url: `${API}/applications/${contextId}/pages/${pageId}/share?format=json`, data: {} })
 	return { token: (await share.json()).ocs.data.shareToken, tableId }
 }
 
@@ -79,7 +98,7 @@ test.describe('A form shared by link', () => {
 			await form.locator('[data-cy="Name"] input').fill('Ada Lovelace')
 			await form.locator('[data-cy="formPageSubmit"]').click()
 			await expect(form.locator('[data-cy="formPageConfirmation"]')).toHaveText(/Thanks for signing up\./)
-			expect(await form.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+			await expectNoSidewaysScroll(form)
 
 			const rows = await visitor.request.get(`${API}/public/${token}/rows`, { headers: { 'OCS-APIRequest': 'true' } })
 			expect(rows.status()).toBe(404)
@@ -91,6 +110,39 @@ test.describe('A form shared by link', () => {
 			expect(data[0].data[0].value).toBe('Ada Lovelace')
 		})
 	}
+
+	test('a visitor fills a mandatory time and a mandatory checkbox', async ({ userPage: { page, user }, browser, baseURL }) => {
+		const { contextId, pageId, tableId } = await createFormPage(page.request, user)
+		const addColumn = async (data: Record<string, unknown>) => (await (await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`, data })).json()).id as number
+		const columns = await (await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${tableId}/columns` })).json()
+		const nameId = columns[0].id
+		const arrivalId = await addColumn({ title: 'Arrival', type: 'datetime', subtype: 'time', mandatory: true })
+		const agreeId = await addColumn({ title: 'Agree', type: 'selection', subtype: 'check', mandatory: true })
+		await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: { form: { steps: [{ title: 'About you', columns: [nameId, arrivalId, agreeId] }], confirmation: 'Thanks for signing up.' } },
+		})
+		const share = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/applications/${contextId}/pages/${pageId}/share?format=json`, data: {} })
+		const token = (await share.json()).ocs.data.shareToken
+
+		const visitor = await browser.newContext({ baseURL })
+		const form = await visitor.newPage()
+		await form.goto(`/index.php/apps/tables/s/${token}`)
+		await expect(form.locator('[data-cy="Name"] input')).toBeVisible({ timeout: 30000 })
+		await form.locator('[data-cy="Name"] input').fill('Ada Lovelace')
+		await form.locator('[data-cy="Arrival"] input[type="time"]').fill('12:30')
+		await form.locator('[data-cy="Agree"] [data-cy="selectionCheckFormSwitch"] input').check({ force: true })
+		await form.locator('[data-cy="formPageSubmit"]').click()
+		await expect(form.locator('[data-cy="formPageConfirmation"]')).toHaveText(/Thanks for signing up\./)
+		await visitor.close()
+
+		const rows = await (await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows` })).json()
+		expect(rows).toHaveLength(1)
+		const value = (columnId: number) => rows[0].data.find((cell: { columnId: number }) => cell.columnId === columnId)?.value
+		expect(value(arrivalId)).toBe('12:30')
+		expect(value(agreeId)).toBe('true')
+	})
 
 	test('the owner makes the link from the form page and a visitor opens it', async ({ userPage: { page, user }, browser, baseURL }) => {
 		const { contextId, pageId } = await createFormPage(page.request, user)
@@ -149,10 +201,46 @@ test.describe('A form shared by link', () => {
 		expect((await owned.json())[0].data[0].value).toBe('Grace Hopper')
 	})
 
+	test('no link is made for a form that leaves out a mandatory field its table got later, and the refusal names it', async ({ userPage: { page, user } }) => {
+		const { contextId, pageId, tableId } = await createFormPage(page.request, user)
+		await addColumn(page.request, user, tableId, { title: 'Email', type: 'text', subtype: 'line', mandatory: true })
+
+		const share = await requestLink(page.request, user, contextId, pageId)
+
+		expect(share.status()).toBe(400)
+		expect((await share.json()).ocs.data.message).toContain('Email')
+	})
+
+	test('no link is made for a form with a tag field, and the refusal names it', async ({ userPage: { page, user } }) => {
+		const { contextId, pageId } = await createFormPage(page.request, user, [{ title: 'Labels', type: 'tag', subtype: '', mandatory: false, onForm: true }])
+
+		const share = await requestLink(page.request, user, contextId, pageId)
+
+		expect(share.status()).toBe(400)
+		expect((await share.json()).ocs.data.message).toContain('"Labels"')
+	})
+
+	test('a link keeps answering when its table gets a mandatory field, and the builder is told which', async ({ userPage: { page, user }, browser, baseURL }) => {
+		const { contextId, pageId, tableId } = await createFormPage(page.request, user)
+		const share = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/applications/${contextId}/pages/${pageId}/share?format=json`, data: {} })
+		const token = (await share.json()).ocs.data.shareToken
+		await addColumn(page.request, user, tableId, { title: 'Phone', type: 'text', subtype: 'line', mandatory: true })
+
+		const visitor = await browser.newContext({ baseURL })
+		const form = await visitor.newPage()
+		await form.goto(`/index.php/apps/tables/s/${token}`)
+		await expect(form.locator('[data-cy="Name"] input')).toBeVisible({ timeout: 30000 })
+		await visitor.close()
+
+		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
+		await expect(page.locator('[data-cy="formShareLinkProblem"]')).toContainText('Phone', { timeout: 30000 })
+	})
+
 	test('the form editor names a field that keeps a form off public links', async ({ userPage: { page, user } }) => {
 		const table = await ocsRequest(page.request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: 'link fields' } })
 		const tableId = (await table.json()).id
 		await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`, data: { title: 'Website', type: 'text', subtype: 'link', mandatory: false } })
+		await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`, data: { title: 'Labels', type: 'tag', subtype: '', mandatory: false } })
 		const context = await ocsRequest(page.request, user, {
 			method: 'POST',
 			url: `${API}/contexts?format=json`,
@@ -170,6 +258,10 @@ test.describe('A form shared by link', () => {
 		await dialog.locator('[data-cy="formStep0"] .vs__search').click()
 		await page.getByRole('listbox').getByRole('option').filter({ hasText: /Website/ }).click()
 		await page.keyboard.press('Escape')
+		await dialog.locator('[data-cy="formStep0"] .vs__search').click()
+		await page.getByRole('listbox').getByRole('option').filter({ hasText: /Labels/ }).click()
+		await page.keyboard.press('Escape')
 		await expect(dialog.locator('[data-cy="formNotPublic"]')).toContainText('Website')
+		await expect(dialog.locator('[data-cy="formNotPublic"]')).toContainText('Labels')
 	})
 })

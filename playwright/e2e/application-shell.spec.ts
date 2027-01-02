@@ -109,5 +109,12 @@ test.describe('Application shell', () => {
 		await openStandalone(page, application.id)
 		const menu = page.getByRole('navigation', { name: 'Application menu' })
 		await expect(menu.locator('[data-cy^="application-menu-count-"]')).toHaveText('3')
+
+		// The item opens the table inside the application, in place of a page
+		await menu.getByRole('link', { name: /All clients/ }).click()
+		await expect(page).toHaveURL(new RegExp(`/application/${application.id}\\?node=${nodeRelId}`))
+		const shown = page.locator('[data-cy="contextNode"]')
+		await expect(shown.getByText('Initech')).toBeVisible()
+		await expect(page.locator('[data-cy="context-title"]')).toContainText('Projects CRM')
 	})
 })

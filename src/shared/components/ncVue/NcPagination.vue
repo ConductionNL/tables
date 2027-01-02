@@ -344,7 +344,7 @@ function setPageSize(size: number | string) {
 // stay centered with the page size menu after them
 .ncPagination {
 	display: grid;
-	grid-template-columns: 1fr auto 1fr;
+	grid-template-columns: 1fr minmax(0, auto) 1fr;
 	align-items: center;
 	gap: calc(4 * var(--default-grid-baseline));
 	padding-block: calc(3 * var(--default-grid-baseline));
@@ -357,6 +357,8 @@ function setPageSize(size: number | string) {
 
 .ncPagination__nav {
 	display: flex;
+	// On a narrow screen the buttons take more rows instead of widening the page
+	flex-wrap: wrap;
 	grid-column: 2;
 	align-items: center;
 	justify-content: center;
@@ -365,6 +367,8 @@ function setPageSize(size: number | string) {
 
 .ncPagination__pages {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
 	align-items: center;
 	gap: calc(2 * var(--default-grid-baseline));
 	margin: 0;

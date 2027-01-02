@@ -12,7 +12,9 @@ namespace OCA\Tables\Tests\Unit\Controller;
 use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Controller\PublicSharePageController;
 use OCA\Tables\Db\Share;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\NodeService;
 use OCA\Tables\Service\PublicFormService;
@@ -24,6 +26,7 @@ use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IRequest;
 use OCP\ISession;
 use OCP\IURLGenerator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PublicSharePageControllerTest extends TestCase {
@@ -114,9 +117,18 @@ final class PublicSharePageControllerTest extends TestCase {
 		$this->assertArrayNotHasKey('nodeData', $provided);
 	}
 
-	public function testAFormLinkWhilePublicFormsAreOffIsNotFound(): void {
+	public static function formRefusals(): array {
+		return [
+			'public forms off' => [new NotFoundError('Public forms are turned off')],
+			'no create right' => [new PermissionError('The link does not allow submitting')],
+			'form without a table' => [new BadRequestError('The form has no table')],
+		];
+	}
+
+	#[DataProvider('formRefusals')]
+	public function testAFormLinkThatCannotShowItsFormIsNotFound(\Exception $refusal): void {
 		$publicFormService = $this->createMock(PublicFormService::class);
-		$publicFormService->method('publicForm')->willThrowException(new NotFoundError('Public forms are turned off'));
+		$publicFormService->method('publicForm')->willThrowException($refusal);
 		$initialState = $this->createMock(IInitialState::class);
 		$initialState->expects($this->never())->method('provideInitialState');
 
