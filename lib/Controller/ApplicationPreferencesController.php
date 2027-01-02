@@ -50,8 +50,7 @@ class ApplicationPreferencesController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/preferences', requirements: ['contextId' => '\d+'])]
-	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/preferences', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/preferences', requirements: ['contextId' => '\d+'])]
 	public function show(int $contextId): DataResponse {
 		try {
 			return new DataResponse($this->preferencesService->get($contextId, $this->userId));
@@ -77,8 +76,7 @@ class ApplicationPreferencesController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 60, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/preferences', requirements: ['contextId' => '\d+'])]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/preferences', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/preferences', requirements: ['contextId' => '\d+'])]
 	public function update(int $contextId, array $preferences = []): DataResponse {
 		try {
 			return new DataResponse($this->preferencesService->set($contextId, $preferences, $this->userId));

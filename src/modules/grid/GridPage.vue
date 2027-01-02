@@ -409,7 +409,7 @@ export default {
 		 */
 		async loadPreferences() {
 			try {
-				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/preferences', { contextId: this.context.id }))
+				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/preferences', { contextId: this.context.id }))
 				this.preferences = preferencesFrom(response.data.ocs.data)
 			} catch (e) {
 				this.preferences = {}
@@ -422,7 +422,7 @@ export default {
 		 */
 		async saveUserLayout(userLayout) {
 			const preferences = withPageLayout(this.preferences, this.page.id, userLayout)
-			const response = await axios.put(generateOcsUrl('/apps/tables/api/2/contexts/{contextId}/preferences', { contextId: this.context.id }), { preferences })
+			const response = await axios.put(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/preferences', { contextId: this.context.id }), { preferences })
 			this.preferences = preferencesFrom(response.data.ocs.data)
 		},
 		/**
