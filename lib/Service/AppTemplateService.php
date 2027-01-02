@@ -86,7 +86,7 @@ class AppTemplateService {
 	 */
 	public function manifest(int $templateId, string $userId): array {
 		try {
-			return $this->mapper->findUsableById($templateId, $userId)->getManifestArray();
+			return $this->mapper->findUsableById($templateId, $userId)->getHandedOutManifest();
 		} catch (DoesNotExistException|MultipleObjectsReturnedException $e) {
 			throw new NotFoundError('Template ' . $templateId . ' does not exist', 0, $e);
 		}
@@ -140,7 +140,8 @@ class AppTemplateService {
 	}
 
 	/**
-	 * Makes a template instance-wide, or takes that back. Only an admin may.
+	 * Makes a template instance-wide, or takes that back. Only an admin may. The rows of the
+	 * owner stay stored, and are handed out again once the template is no longer instance-wide.
 	 *
 	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool, hasRows: bool}
 	 * @throws PermissionError when the user is not an admin
@@ -157,12 +158,6 @@ class AppTemplateService {
 			throw new NotFoundError('Template ' . $templateId . ' does not exist', 0, $e);
 		}
 		$template->setInstanceWide($instanceWide);
-		if ($instanceWide) {
-			// the rows are the owner's data, which an instance-wide template never hands out
-			$manifest = $template->getManifestArray();
-			unset($manifest['rows']);
-			$template->setManifestArray($manifest);
-		}
 		return $this->mapper->update($template)->jsonSerialize();
 	}
 

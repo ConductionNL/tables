@@ -146,17 +146,29 @@ class AppTemplateServiceTest extends TestCase {
 		$this->assertTrue($template->getInstanceWide());
 	}
 
-	public function testATemplateMadeInstanceWideLosesItsRows(): void {
+	public function testAnInstanceWideTemplateHandsOutNoRowsAndGetsThemBackWhenTakenBack(): void {
 		$template = $this->template(3, 'alice');
-		$template->setManifestArray(['tables' => [], 'rows' => ['cases' => [['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'Secret case']]]]]);
+		$manifest = ['tables' => [], 'rows' => ['cases' => [['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'Secret case']]]]];
+		$template->setManifestArray($manifest);
 		$this->assertTrue($template->jsonSerialize()['hasRows']);
 		$this->mapper->method('findById')->with(3)->willReturn($template);
-		$this->mapper->expects($this->once())->method('update')->with($template)->willReturnArgument(0);
+		$this->mapper->method('update')->with($template)->willReturnArgument(0);
+		$this->mapper->method('findUsableById')->with(3, 'bob')->willReturn($template);
+		$imported = [];
+		$this->importService->method('importNew')->willReturnCallback(static function (array $manifest) use (&$imported): array {
+			$imported[] = $manifest;
+			return ['context' => 14, 'plan' => [], 'tables' => [], 'menuSkipped' => [], 'missingGroups' => []];
+		});
 
 		$listed = $this->service->setInstanceWide(3, 'admin', true);
-
 		$this->assertSame([true, false], [$listed['instanceWide'], $listed['hasRows']]);
-		$this->assertSame(['tables' => []], $template->getManifestArray());
+		$this->assertSame(['tables' => []], $this->service->manifest(3, 'bob'));
+		$this->service->createApplication(3, 'bob');
+		$this->assertSame([['tables' => []]], $imported);
+
+		$listed = $this->service->setInstanceWide(3, 'admin', false);
+		$this->assertSame([false, true], [$listed['instanceWide'], $listed['hasRows']]);
+		$this->assertSame($manifest, $this->service->manifest(3, 'bob'));
 	}
 
 	public function testATemplateCarriesNoFileAndNoRelationToARowOutsideIt(): void {
