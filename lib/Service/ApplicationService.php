@@ -2107,8 +2107,7 @@ class ApplicationService {
 	 * @return list<string> the settings of a widget type that name a column
 	 */
 	private function columnSettingNames(mixed $type): array {
-		$settings = is_string($type) ? ($this->gridWidgetTypes->all()[$type]['settings'] ?? []) : [];
-		return array_keys(array_filter($settings, static fn (array $property): bool => $property['type'] === 'column'));
+		return is_string($type) ? $this->gridWidgetTypes->columnSettings($type) : [];
 	}
 
 	/**
@@ -2703,7 +2702,7 @@ class ApplicationService {
 			} catch (DoesNotExistException|MultipleObjectsReturnedException) {
 				return [];
 			}
-			foreach (\OCP\Server::get(ColumnMapper::class)->findAllByTable($tableId) as $column) {
+			foreach ($this->columnMapper->findAllByTable($tableId) as $column) {
 				$tableColumns[$column->getId()] = $column->getId();
 			}
 		}
@@ -2732,7 +2731,7 @@ class ApplicationService {
 			return [];
 		}
 		$byUuid = [];
-		foreach (\OCP\Server::get(ColumnMapper::class)->findAllByTableIds($tableIds) as $column) {
+		foreach ($this->columnMapper->findAllByTableIds($tableIds) as $column) {
 			$byUuid[(string)$column->getUuid()] = $column->getId();
 		}
 		$map = [];
