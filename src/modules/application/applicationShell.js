@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { isWebAddress } from '../grid/linkTarget.js'
+
 /**
  * The phases an application goes through before its pages show, in order.
  */
@@ -83,11 +85,12 @@ export function menuTree(items = []) {
 }
 
 /**
- * Where a menu item leads.
+ * Where a menu item leads. A table or view opens inside the application, in place of a page.
  *
  * @param {object} item a menu item
  * @param {number} contextId the id of the application
- * @return {{to: object}|{href: string}|null} a router location, an external link, or null for a group
+ * @return {{to: object}|{href: string}|null} a router location, a web address, or null for a group
+ *   and for a stored address that is not an http or https one
  */
 export function menuItemLocation(item, contextId) {
 	const target = item?.target
@@ -98,7 +101,7 @@ export function menuItemLocation(item, contextId) {
 		return { to: { name: 'contextPage', params: { contextId: String(contextId), pageId: String(target.pageId) } } }
 	}
 	if (target.url) {
-		return { href: target.url }
+		return isWebAddress(target.url) ? { href: target.url } : null
 	}
 	if (target.nodeRelId !== undefined && target.nodeRelId !== null) {
 		return { to: { name: 'context', params: { contextId: String(contextId) }, query: { node: String(target.nodeRelId) } } }

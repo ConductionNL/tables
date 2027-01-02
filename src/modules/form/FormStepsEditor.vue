@@ -68,7 +68,7 @@ import Plus from 'vue-material-design-icons/Plus.vue'
 import { useDataStore } from '../../store/data.js'
 import { ColumnTypes } from '../../shared/components/ncTable/mixins/columnHandler.js'
 
-const NOT_PUBLIC_TYPES = [ColumnTypes.Relation, ColumnTypes.Usergroup, ColumnTypes.TextLink]
+const NOT_PUBLIC_TYPES = [ColumnTypes.Relation, ColumnTypes.Usergroup, ColumnTypes.TextLink, ColumnTypes.File, ColumnTypes.TextContact, ColumnTypes.TextCalendar]
 
 let nextKey = 0
 
@@ -118,7 +118,8 @@ export default {
 			const listed = new Set(this.value.steps.flatMap(step => step.columns))
 			return this.columns.filter(column => column.id >= 0 && column.mandatory && !listed.has(column.id)).map(column => column.title)
 		},
-		// Titles of the chosen columns a visitor cannot fill: relations, links and users or groups point at data a visitor may not see
+		// Titles of the chosen columns a visitor cannot fill: relations, links and users or groups point at data a visitor may not see,
+		// files, contacts and calendar items come from the visitor's own account, which a visitor does not have
 		notPublic() {
 			const listed = new Set(this.value.steps.flatMap(step => step.columns))
 			return this.columns

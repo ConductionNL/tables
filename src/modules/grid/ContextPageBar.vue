@@ -28,7 +28,7 @@
 					<ViewDashboardOutline v-else :size="20" />
 				</span>
 				<span class="context-page-bar__tab-title">{{ pageTitle(page) }}</span>
-				<LimitedMarker :groups="page.groups ?? []" />
+				<LimitedMarker :groups="page.groups ?? null" />
 			</button>
 		</div>
 		<NcButton v-if="canManage" variant="tertiary" data-cy="contextPageAdd" @click="$emit('add-page')">
