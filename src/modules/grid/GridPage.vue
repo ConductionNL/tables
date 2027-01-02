@@ -164,7 +164,8 @@ export default {
 				nodes: () => this.context.nodes,
 				startPageContent: () => this.startPageContent,
 				editable: () => this.canChange,
-				hideable: () => !this.isEditing,
+				// a user arranges their own view only once their preferences are read, so a save never drops the layouts of their other pages
+				hideable: () => !this.isEditing && this.preferencesLoaded,
 				hide: this.hideForUser,
 				moveForUser: this.moveForUser,
 				changeUserLayout: this.changeUserLayout,
@@ -258,6 +259,8 @@ export default {
 			pageFilterState: { contextId: this.context.id, pageId: this.page.id, filters: [], ready: !(this.page.widgets ?? []).some(widget => widget.type === 'pagefilter' && !widget.parentId) },
 			// The user's own preferences of the application, which hold their layout of this page
 			preferences: {},
+			// Whether the preferences were read; until then nothing saves them, as a save replaces them all
+			preferencesLoaded: false,
 		}
 	},
 	computed: {
@@ -411,8 +414,11 @@ export default {
 			try {
 				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/preferences', { contextId: this.context.id }))
 				this.preferences = preferencesFrom(response.data.ocs.data)
+				this.preferencesLoaded = true
 			} catch (e) {
+				console.error('Could not read the preferences of the application', e)
 				this.preferences = {}
+				this.preferencesLoaded = false
 			}
 		},
 		/**
@@ -421,6 +427,9 @@ export default {
 		 * @param {object|null} userLayout the user layout of the page
 		 */
 		async saveUserLayout(userLayout) {
+			if (!this.preferencesLoaded) {
+				throw new Error('The preferences of the application were not read')
+			}
 			const preferences = withPageLayout(this.preferences, this.page.id, userLayout)
 			const response = await axios.put(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/preferences', { contextId: this.context.id }), { preferences })
 			this.preferences = preferencesFrom(response.data.ocs.data)
