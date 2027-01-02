@@ -69,6 +69,7 @@ class GridWidgetTypes {
 	public const TYPE_QUICKLINKS = 'quicklinks';
 	public const TYPE_TILE = 'tile';
 	public const TYPE_MENU = 'menu';
+	public const TYPE_DASHBOARD = 'dashboard';
 	public const LINK_KINDS = ['page', 'table', 'view', 'url'];
 	public const LINK_HEIGHT = 1;
 	public const LINKS_HEIGHT = 4;
@@ -521,6 +522,22 @@ class GridWidgetTypes {
 					'text' => ['type' => 'string', 'title' => $this->l10n->t('Text'), 'default' => ''],
 					'icon' => ['type' => 'icon', 'title' => $this->l10n->t('Icon'), 'default' => '', 'hint' => $this->l10n->t('The name of an icon, for example account')],
 					'link' => ['type' => 'link', 'title' => $this->l10n->t('Opens'), 'default' => [], 'required' => true],
+				],
+			],
+			self::TYPE_DASHBOARD => [
+				'type' => self::TYPE_DASHBOARD,
+				'title' => $this->l10n->t('Dashboard widget'),
+				'defaultWidth' => 4,
+				'defaultHeight' => 6,
+				'hasSource' => false,
+				'settings' => [
+					'widgetId' => ['type' => 'string', 'title' => $this->l10n->t('Dashboard widget'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('The id of a widget of the Nextcloud Dashboard, for example activity')],
+					'limit' => ['type' => 'enum', 'title' => $this->l10n->t('Items shown'), 'default' => '7', 'options' => [
+						['value' => '3', 'label' => '3'],
+						['value' => '5', 'label' => '5'],
+						['value' => '7', 'label' => '7'],
+						['value' => '10', 'label' => '10'],
+					]],
 				],
 			],
 			self::TYPE_MENU => [
