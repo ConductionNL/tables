@@ -1616,8 +1616,7 @@ class Row2Mapper {
 		}
 		$this->addUsergroupDisplayNames($row, $row->getData());
 
-		$this->presentTagCells($row);
-		$this->presentFileCells($row);
+		$this->presentWrittenCells($row);
 		return $row;
 	}
 
@@ -1656,25 +1655,44 @@ class Row2Mapper {
 		}
 		$this->addUsergroupDisplayNames($row, $changedCells);
 
-		$this->presentTagCells($row);
-		$this->presentFileCells($row);
+		$this->presentWrittenCells($row);
 		return $row;
+	}
+
+	/**
+	 * Gives the tag and file cells of the written row the shape a read gives them. The row's
+	 * columns are looked up once, in one findAll() call, rather than once per cell and presenter.
+	 *
+	 * @throws InternalError
+	 */
+	private function presentWrittenCells(Row2 $row): void {
+		$columnIds = array_values(array_unique(array_map(static fn (array $cell): int => (int)$cell['columnId'], $row->getData())));
+		if ($columnIds === []) {
+			return;
+		}
+		try {
+			$columns = [];
+			foreach ($this->columnMapper->findAll($columnIds) as $column) {
+				$columns[$column->getId()] = $column;
+			}
+		} catch (Exception $e) {
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
+		}
+		$this->presentTagCells($row, $columns);
+		$this->presentFileCells($row, $columns);
 	}
 
 	/**
 	 * Tag cells are written as tag ids; the written row returns them as they are read, with
 	 * their names.
 	 *
+	 * @param array<int, Column> $columns The row's columns by id.
 	 * @throws InternalError
 	 */
-	private function presentTagCells(Row2 $row): void {
+	private function presentTagCells(Row2 $row, array $columns): void {
 		foreach ($row->getData() as $cell) {
-			try {
-				$column = $this->columnMapper->find($cell['columnId']);
-			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
-				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
-			}
-			if ($column->getType() !== Column::TYPE_TAG) {
+			$column = $columns[(int)$cell['columnId']] ?? null;
+			if ($column === null || $column->getType() !== Column::TYPE_TAG) {
 				continue;
 			}
 			$cellMapper = $this->getCellMapper($column);
@@ -1690,16 +1708,13 @@ class Row2Mapper {
 	 * {id, name, mimetype}, instead of the stored node id, so a client shows the file name
 	 * right after the write. A file the user cannot read reads as {accessible: false}, as on a read.
 	 *
+	 * @param array<int, Column> $columns The row's columns by id.
 	 * @throws InternalError
 	 */
-	private function presentFileCells(Row2 $row): void {
+	private function presentFileCells(Row2 $row, array $columns): void {
 		foreach ($row->getData() as $cell) {
-			try {
-				$column = $this->columnMapper->find($cell['columnId']);
-			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
-				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
-			}
-			if ($column->getType() !== Column::TYPE_FILE) {
+			$column = $columns[(int)$cell['columnId']] ?? null;
+			if ($column === null || $column->getType() !== Column::TYPE_FILE) {
 				continue;
 			}
 			$nodeId = RowCellFile::idOf($cell['value']);
