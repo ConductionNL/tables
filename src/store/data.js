@@ -217,9 +217,11 @@ export const useDataStore = defineStore('data', {
 		},
 
 		// COLUMNS
-		async getColumnsFromBE({ tableId, viewId }) {
+		async getColumnsFromBE({ tableId, viewId, quiet = false }) {
 			const stateId = genStateKey(!!(viewId), viewId ?? tableId)
-			this.loading[stateId] = true
+			if (!quiet) {
+				this.loading[stateId] = true
+			}
 			let res = null
 
 			let data = null
@@ -237,17 +239,22 @@ export const useDataStore = defineStore('data', {
 					data = res.data?.ocs?.data
 				}
 				if (!Array.isArray(data)) {
-					const e = new Error('Expected array, but is not')
-					displayError(e, 'Format for loaded columns not valid.')
+					if (!quiet) {
+						displayError(new Error('Expected array, but is not'), 'Format for loaded columns not valid.')
+					}
 					return []
 				}
 			} catch (e) {
-				displayError(e, t('tables', 'Could not load columns.'))
+				if (!quiet) {
+					displayError(e, t('tables', 'Could not load columns.'))
+				}
 				return []
 			}
 
 			const columns = data.map(col => parseCol(col))
-			this.loading[stateId] = false
+			if (!quiet) {
+				this.loading[stateId] = false
+			}
 			return columns
 		},
 

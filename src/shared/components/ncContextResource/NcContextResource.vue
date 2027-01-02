@@ -24,8 +24,7 @@ import { NcNoteCard } from '@nextcloud/vue'
 import { mapState } from 'pinia'
 import { translate as t } from '@nextcloud/l10n'
 import { useDataStore } from '../../../store/data.js'
-import { hasFileColumn } from '../../utils/columnUtils.js'
-import { NODE_TYPE_VIEW } from '../../constants.ts'
+import { createFileColumnCheck } from '../../utils/fileColumnCheck.js'
 import { useTablesStore } from '../../../store/store.js'
 import ResourceForm from './ResourceForm.vue'
 import ResourceList from './ResourceList.vue'
@@ -111,14 +110,13 @@ export default {
 		async checkFileColumns() {
 			const request = (this.fileCheck ?? 0) + 1
 			this.fileCheck = request
-			const dataStore = useDataStore()
-			const lists = await Promise.all((this.contextResources ?? []).map(resource => {
-				const id = parseInt(resource.id)
-				const isView = parseInt(resource.nodeType) === NODE_TYPE_VIEW
-				return dataStore.getColumnsFromBE(isView ? { tableId: null, viewId: id } : { tableId: id, viewId: null }).catch(() => [])
-			}))
+			if (!this.fileColumnCheck) {
+				const dataStore = useDataStore()
+				this.fileColumnCheck = createFileColumnCheck(ids => dataStore.getColumnsFromBE({ ...ids, quiet: true }))
+			}
+			const sharesFileColumn = await this.fileColumnCheck.sharesFileColumn(this.contextResources)
 			if (request === this.fileCheck) {
-				this.sharesFileColumn = lists.some(hasFileColumn)
+				this.sharesFileColumn = sharesFileColumn
 			}
 		},
 		removeResource(resource) {
