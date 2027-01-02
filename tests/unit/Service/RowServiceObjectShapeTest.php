@@ -167,6 +167,7 @@ class RowServiceObjectShapeTest extends DatabaseTestCase {
 			$this->createMock(SearchIndexService::class),
 			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 			$this->createFormatValueValidator(),
+			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)),
 		);
 	}
 

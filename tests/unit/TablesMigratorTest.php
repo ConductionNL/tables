@@ -22,6 +22,7 @@ use OCA\Tables\Db\RowCellText;
 use OCA\Tables\Db\RowCellTextMapper;
 use OCA\Tables\Db\RowCellUsergroupMapper;
 use OCA\Tables\Db\RowSleeveMapper;
+use OCA\Tables\Db\Share;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
@@ -188,7 +189,7 @@ class TablesMigratorTest extends TestCase {
 		$context = new Application();
 		$context->id = 3;
 		$context->setPages([5 => ['id' => 5, 'page_type' => 'grid', 'content' => []]]);
-		$this->contextMapper->method('findAll')->willReturn([$context]);
+		$this->contextService->method('findAll')->willReturn([$context]);
 		$widget = ['id' => 9, 'type' => 'text', 'settings' => ['text' => 'Hi'], 'source' => null];
 		$this->contextService->expects($this->once())->method('addWidgetsToPages')->with([$context])
 			->willReturnCallback(static function (array $contexts) use ($widget): void {
@@ -210,6 +211,36 @@ class TablesMigratorTest extends TestCase {
 		$this->assertSame([$widget], $contexts[0]['pages'][5]['widgets']);
 		$this->assertSame($menu, $contexts[0]['menu']);
 		$this->assertSame($settings, $contexts[0]['settings']);
+	}
+
+	public function testExportLeavesOutThePagesTheGroupsOfTheUserHide(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('reader');
+		foreach ([$this->favoritesService, $this->tableMapper, $this->viewMapper] as $mock) {
+			$mock->method('findAll')->willReturn([]);
+		}
+		$this->columnMapper->method('findAllByTableIds')->willReturn([]);
+		$this->rowSleeveMapper->method('findAllByTableIds')->willReturn([]);
+		$this->shareMapper->method('findAllSharesForTablesAndContexts')->willReturn([]);
+
+		$everyPage = new Application();
+		$everyPage->id = 3;
+		$everyPage->setPages([5 => ['id' => 5], 6 => ['id' => 6]]);
+		$this->contextMapper->method('findAll')->willReturn([$everyPage]);
+		$visiblePages = new Application();
+		$visiblePages->id = 3;
+		$visiblePages->setPages([5 => ['id' => 5]]);
+		$this->contextService->method('findAll')->with('reader')->willReturn([$visiblePages]);
+
+		$files = [];
+		$exportDestination = $this->createMock(IExportDestination::class);
+		$exportDestination->method('addFileContents')->willReturnCallback(static function (string $path, string $content) use (&$files): void {
+			$files[$path] = $content;
+		});
+		$this->migrator->export($user, $exportDestination, new NullOutput());
+
+		$contexts = json_decode($files['contexts.json'], true);
+		$this->assertSame([5], array_keys($contexts[0]['pages']), 'a page limited to groups the user is in none of stays out of the export');
 	}
 
 	public function testExportCarriesTagCellsWithTheNameOfTheirTag(): void {
@@ -536,6 +567,103 @@ class TablesMigratorTest extends TestCase {
 			->method('importContext')
 			->with($context, 'user1', [1 => 100, 2 => 200], [30 => 300, 31 => 310], ['table' => ['tasks-uuid' => [100], 'people-uuid' => [200]], 'view' => ['team-uuid' => [300, 310]]])
 			->willReturn($this->createMock(Application::class));
+
+		$this->migrator->import($user, $importSource, new NullOutput());
+	}
+
+	public function testTheRightsOfAnApplicationShareTravelFromExportToImport(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('user1');
+		$this->favoritesService->method('findAll')->willReturn([]);
+		$this->tableMapper->method('findAll')->willReturn([]);
+		$this->columnMapper->method('findAllByTableIds')->willReturn([]);
+		$this->rowSleeveMapper->method('findAllByTableIds')->willReturn([]);
+		$this->viewMapper->method('findAll')->willReturn([]);
+		$context = new Application();
+		$context->id = 7;
+		$this->contextService->method('findAll')->willReturn([$context]);
+		$share = new Share();
+		$share->setNodeType('context');
+		$share->setNodeId(7);
+		$share->setReceiver('reader');
+		$share->setReceiverType('user');
+		$share->setPermissionRead(true);
+		$share->setPermissionCreate(false);
+		$share->setPermissionUpdate(true);
+		$share->setPermissionDelete(false);
+		$share->setPermissionManage(false);
+		$this->shareMapper->method('findAllSharesForTablesAndContexts')->willReturn([$share]);
+		$files = [];
+		$exportDestination = $this->createMock(IExportDestination::class);
+		$exportDestination->method('addFileContents')->willReturnCallback(static function (string $path, string $content) use (&$files): void {
+			$files[$path] = $content;
+		});
+
+		$this->migrator->export($user, $exportDestination, $this->createMock(NullOutput::class));
+
+		$exported = json_decode($files['shares.json'], true);
+		$this->assertSame(
+			['permissionRead' => true, 'permissionCreate' => false, 'permissionUpdate' => true, 'permissionDelete' => false, 'permissionManage' => false],
+			array_intersect_key($exported[0], array_flip(['permissionRead', 'permissionCreate', 'permissionUpdate', 'permissionDelete', 'permissionManage'])),
+		);
+
+		$importSource = $this->createMock(IImportSource::class);
+		$importSource->method('getMigratorVersion')->willReturn($this->migrator->getVersion());
+		$importSource->method('getOriginalUid')->willReturn('user1');
+		$importSource->method('getFileContents')->willReturnCallback(static fn (string $file): string => match ($file) {
+			'contexts.json' => json_encode([['id' => 7, 'name' => 'Projects', 'owner' => 'user1', 'ownerType' => 0, 'nodes' => []]]),
+			'shares.json' => $files['shares.json'],
+			default => json_encode([]),
+		});
+		$this->tableMapper->method('getDBConnection')->willReturn($this->createMock(IDBConnection::class));
+		$imported = new Application();
+		$imported->id = 70;
+		$this->contextService->method('importContext')->willReturn($imported);
+		$this->shareService->expects($this->once())->method('importShare')->with(70, $exported[0], 'user1');
+
+		$this->migrator->import($user, $importSource, new NullOutput());
+	}
+
+	public function testTheMigratorVersionSaysExportsCarryTheRightsOfApplicationShares(): void {
+		$this->assertSame(2, $this->migrator->getVersion());
+	}
+
+	/**
+	 * @return array<string, array{int, string, array<string, bool>}>
+	 */
+	public static function importedShareProvider(): array {
+		$none = ['permissionRead' => false, 'permissionCreate' => false, 'permissionUpdate' => false, 'permissionDelete' => false, 'permissionManage' => false];
+		$data = ['permissionRead' => true, 'permissionCreate' => true, 'permissionUpdate' => true, 'permissionDelete' => true, 'permissionManage' => false];
+		return [
+			'an application share from an export before share rights gets the four data rights' => [1, 'context', $data],
+			'an application share from an export with share rights keeps its flags' => [2, 'context', $none],
+		];
+	}
+
+	/**
+	 * @param array<string, bool> $expected
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider('importedShareProvider')]
+	public function testAnImportedApplicationShareGetsTheRightsItHadOnTheExportingInstance(int $version, string $nodeType, array $expected): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('user1');
+		$exported = [
+			'nodeType' => $nodeType, 'nodeId' => 7, 'receiver' => 'reader', 'receiverType' => 'user', 'displayMode' => 1,
+			'permissionRead' => false, 'permissionCreate' => false, 'permissionUpdate' => false, 'permissionDelete' => false, 'permissionManage' => false,
+		];
+		$importSource = $this->createMock(IImportSource::class);
+		$importSource->method('getMigratorVersion')->willReturn($version);
+		$importSource->method('getOriginalUid')->willReturn('user1');
+		$importSource->method('getFileContents')->willReturnCallback(static fn (string $file): string => match ($file) {
+			'contexts.json' => json_encode([['id' => 7, 'name' => 'Projects', 'owner' => 'user1', 'ownerType' => 0, 'nodes' => []]]),
+			'shares.json' => json_encode([$exported]),
+			default => json_encode([]),
+		});
+		$this->tableMapper->method('getDBConnection')->willReturn($this->createMock(IDBConnection::class));
+		$imported = new Application();
+		$imported->id = 70;
+		$this->contextService->method('importContext')->willReturn($imported);
+		$this->shareService->expects($this->once())->method('importShare')->with(70, array_merge($exported, $expected), 'user1');
 
 		$this->migrator->import($user, $importSource, new NullOutput());
 	}

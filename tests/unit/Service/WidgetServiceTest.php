@@ -298,6 +298,53 @@ class WidgetServiceTest extends DatabaseTestCase {
 		$this->assertSame(['text' => 'Other'], (array)$this->service->findByPageIds([$this->otherPage])[$this->otherPage][0]['settings']);
 	}
 
+	public function testAReimportKeepsTheIdGroupsAndStyleOfAnUnchangedWidgetAndSetsTheGroupsItGives(): void {
+		$kept = $this->insert($this->page, 'text', 'Salaries', $this->position(0, 0, 6, 2), ['text' => 'Bands'], null);
+		$this->service->setGroups($this->page, $kept->getId(), ['hr']);
+		$stored = (new WidgetMapper($this->connectionAdapter))->findById($kept->getId());
+		$stored->setStyle('{"background":"warning","border":null}');
+		(new WidgetMapper($this->connectionAdapter))->update($stored);
+		$changed = $this->insert($this->page, 'text', 'Notes', $this->position(6, 0, 6, 2), ['text' => 'Old'], null);
+		$this->service->setGroups($this->page, $changed->getId(), ['hr']);
+
+		$inputs = $this->service->keepUnchangedWidgets($this->page, [
+			new WidgetInput(null, 'text', 'Salaries', null, null, 0, 0, 6, 2, ['text' => 'Bands'], null, hasStyle: false),
+			new WidgetInput(null, 'text', 'Notes', null, null, 6, 0, 6, 2, ['text' => 'New'], null, groups: ['board'], hasGroups: true),
+			new WidgetInput(null, 'text', 'Fresh', null, null, 0, 2, 6, 2, ['text' => ''], null, groups: [], hasGroups: true),
+		]);
+		$widgets = $this->service->syncPage($this->page, $inputs);
+
+		$this->assertSame($kept->getId(), $widgets[0]['id']);
+		$this->assertSame(['hr'], $widgets[0]['groups']);
+		$this->assertSame(['background' => 'warning', 'border' => null], $widgets[0]['style']);
+		$this->assertNotSame($changed->getId(), $widgets[1]['id']);
+		$this->assertSame(['board'], $widgets[1]['groups']);
+		$this->assertSame([], $widgets[2]['groups']);
+	}
+
+	public function testADeletedGroupIsFoundByItsExactNameAndAWidgetWithoutGroupsLeftStaysHidden(): void {
+		$groupsOf = [];
+		foreach ([['Bücher/2026'], ['Bücher/2026', 'a_b'], ['aXb'], ['he said "x"', '100%'], ['1005']] as $number => $groups) {
+			$widget = $this->insert($this->page, 'text', 'Widget ' . $number, $this->position(0, $number, 3, 2), ['text' => ''], null);
+			$this->service->setGroups($this->page, $widget->getId(), $groups);
+			$groupsOf[$widget->getId()] = $groups;
+		}
+		$ids = array_keys($groupsOf);
+		$mapper = new WidgetMapper($this->connectionAdapter);
+		$found = static fn (string $groupId): array => array_map(static fn (Widget $widget): int => $widget->getId(), $mapper->findLimitedToGroup($groupId));
+
+		$this->assertSame([$ids[0], $ids[1]], $found('Bücher/2026'));
+		$this->assertSame([$ids[1]], $found('a_b'));
+		$this->assertSame([$ids[3]], $found('he said "x"'));
+		$this->assertSame([$ids[3]], $found('100%'));
+
+		$this->service->removeGroup('Bücher/2026');
+		$this->service->removeGroup('100%');
+
+		$groups = array_map(static fn (Widget $widget): ?array => $widget->getGroupsList(), array_combine($ids, array_map(static fn (int $id): Widget => $mapper->findById($id), $ids)));
+		$this->assertSame([$ids[0] => [], $ids[1] => ['a_b'], $ids[2] => ['aXb'], $ids[3] => ['he said "x"'], $ids[4] => ['1005']], $groups);
+	}
+
 	/**
 	 * @return array{gridX: int, gridY: int, gridWidth: int, gridHeight: int}
 	 */
