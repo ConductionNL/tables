@@ -754,6 +754,29 @@ final class ContextServiceTest extends TestCase {
 		$this->assertSame(['managers'], $pages[2]['groups']);
 	}
 
+	public function testTheListOfApplicationsLeavesOutThePagesAMemberMayNotSeeAndGivesManagersTheGroups(): void {
+		$member = new Application();
+		$member->id = 7;
+		$member->setPages([1 => ['id' => 1], 2 => ['id' => 2], 3 => ['id' => 3]]);
+		$managed = new Application();
+		$managed->id = 8;
+		$managed->setPages([4 => ['id' => 4], 5 => ['id' => 5]]);
+		$this->contextMapper->method('findAll')->willReturn([$member, $managed]);
+		$this->permissionsService->method('canManageContext')->willReturnCallback(static fn (Application $context): bool => $context->getId() === 8);
+		$this->permissionsService->method('getUserGroupIds')->with('bob')->willReturn(['intake']);
+		$this->pageMapper->expects($this->once())->method('findGroupsByContextIds')->with([7, 8])->willReturn([
+			7 => [2 => '["managers"]', 3 => '["intake"]'],
+			8 => [5 => '[]'],
+		]);
+
+		[$first, $second] = $this->service->findAll('bob');
+
+		$this->assertSame([1, 3], array_keys($first->getPages()));
+		$this->assertSame([4, 5], array_keys($second->getPages()));
+		$this->assertArrayNotHasKey('groups', $second->getPages()[4]);
+		$this->assertSame([], $second->getPages()[5]['groups']);
+	}
+
 	public function testDeletingAnApplicationDeletesTheLinkSharesOfItsPages(): void {
 		$context = new Application();
 		$context->id = 7;
@@ -828,21 +851,21 @@ final class ContextServiceTest extends TestCase {
 		$this->service->deleteNodeRel(11, 0);
 	}
 
-	public function testADeletedTableEmptiesTheLinksToItInEveryApplication(): void {
+	public function testADeletedTableMarksTheLinksToItBrokenInEveryApplication(): void {
 		$this->contextNodeRelMapper->method('getContextIdsForNode')->with(11, 0)->willReturn([3, 9, 3]);
 		$this->contextNodeRelMapper->method('getRelIdsForNode')->willReturn([101, 102]);
 		$this->pageMapper->method('getPageIdsForContext')->willReturnMap([[3, [30, 31]], [9, [90]]]);
-		$emptied = [];
-		$this->widgetService->method('removeLinksTo')->willReturnCallback(function (array $pageIds, string $kind, string $target) use (&$emptied): void {
-			$emptied[] = [$pageIds, $kind, $target];
+		$marked = [];
+		$this->widgetService->method('markLinksBroken')->willReturnCallback(function (array $pageIds, string $kind, string $target) use (&$marked): void {
+			$marked[] = [$pageIds, $kind, $target];
 		});
 
 		$this->service->deleteNodeRel(11, 0);
 
-		$this->assertSame([[[30, 31], 'table', '11'], [[90], 'table', '11']], $emptied);
+		$this->assertSame([[[30, 31], 'table', '11'], [[90], 'table', '11']], $marked);
 	}
 
-	public function testAViewTakenOutOfAnApplicationEmptiesTheLinksToItThere(): void {
+	public function testAViewTakenOutOfAnApplicationMarksTheLinksToItBrokenThere(): void {
 		$relation = new ApplicationNodeRelation();
 		$relation->id = 101;
 		$relation->setContextId(7);
@@ -852,7 +875,7 @@ final class ContextServiceTest extends TestCase {
 		$this->contextNodeRelMapper->method('delete')->willReturnArgument(0);
 		$this->pageContentMapper->method('findByNodeRelation')->willReturn([]);
 		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([70]);
-		$this->widgetService->expects($this->once())->method('removeLinksTo')->with([70], 'view', '5');
+		$this->widgetService->expects($this->once())->method('markLinksBroken')->with([70], 'view', '5');
 
 		$this->service->removeNodeFromContextAndPages(101);
 	}

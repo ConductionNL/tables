@@ -10,19 +10,19 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Migration;
 
 use OCA\Tables\Db\ApplicationTables;
-use OCA\Tables\Migration\EmptyLinksOutsideTheirApplication;
+use OCA\Tables\Migration\MarkLinksOutsideTheirApplicationBroken;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Migration\IOutput;
 
-class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
-	private EmptyLinksOutsideTheirApplication $step;
+class MarkLinksOutsideTheirApplicationBrokenTest extends DatabaseTestCase {
+	private MarkLinksOutsideTheirApplicationBroken $step;
 
 	protected function setUp(): void {
 		parent::setUp();
 		// the step repairs every widget it finds; rolling back keeps the instance as it was
 		$this->connectionAdapter->beginTransaction();
-		$this->step = new EmptyLinksOutsideTheirApplication($this->connectionAdapter);
+		$this->step = new MarkLinksOutsideTheirApplicationBroken($this->connectionAdapter);
 	}
 
 	protected function tearDown(): void {

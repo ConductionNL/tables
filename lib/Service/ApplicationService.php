@@ -118,9 +118,10 @@ class ApplicationService {
 			throw new InternalError($error);
 		}
 		$contexts = $this->contextMapper->findAll($userId, $withAllPages);
-		if ($userId !== null) {
+		if ($userId !== null && $contexts !== []) {
+			$limited = $this->pageMapper->findGroupsByContextIds(array_values(array_map(static fn (Application $context): int => $context->getId(), $contexts)));
 			foreach ($contexts as $context) {
-				$context->setCanManage($this->permissionsService->canManageContext($context, $userId));
+				$this->applyPageGroups($context, $userId, $limited[$context->getId()] ?? []);
 			}
 		}
 		return $contexts;
@@ -169,33 +170,42 @@ class ApplicationService {
 		}
 
 		$context = $this->contextMapper->findById($id, $userId, $withAllPages);
-		if ($userId === null) {
-			return $context;
-		}
-		$canManage = $this->permissionsService->canManageContext($context, $userId);
-		$context->setCanManage($canManage);
-		if ($canManage) {
-			$this->addPageGroups($context);
-		} else {
-			$this->leaveOutHiddenPages($context, $userId);
+		if ($userId !== null) {
+			$this->applyPageGroups($context, $userId, $this->pageMapper->findGroupsByContextId($context->getId()));
 		}
 		return $context;
 	}
 
 	/**
+	 * Managers get every page with the groups it is limited to; anyone else gets only the
+	 * pages their groups let them see. The application says which of the two the user is.
+	 *
+	 * @param array<int, string> $limited stored groups of the limited pages, by page id
+	 */
+	private function applyPageGroups(Application $context, string $userId, array $limited): void {
+		$canManage = $this->permissionsService->canManageContext($context, $userId);
+		$context->setCanManage($canManage);
+		if ($canManage) {
+			$this->addPageGroups($context, $limited);
+		} else {
+			$this->leaveOutHiddenPages($context, $userId, $limited);
+		}
+	}
+
+	/**
 	 * Gives each page of the application the groups it is limited to, for its managers.
 	 *
-	 * @throws Exception
+	 * @param array<int, string> $limited stored groups of the limited pages, by page id
 	 */
-	private function addPageGroups(Application $context): void {
-		$limited = $this->pageMapper->findGroupsByContextId($context->getId());
+	private function addPageGroups(Application $context, array $limited): void {
 		if ($limited === []) {
 			return;
 		}
 		$pages = $context->getPages() ?? [];
 		foreach ($limited as $pageId => $stored) {
-			if (isset($pages[$pageId]) && is_array($pages[$pageId])) {
-				$pages[$pageId]['groups'] = GroupVisibility::decode($stored) ?? [];
+			$groups = GroupVisibility::decode($stored);
+			if ($groups !== null && isset($pages[$pageId]) && is_array($pages[$pageId])) {
+				$pages[$pageId]['groups'] = $groups;
 			}
 		}
 		$context->setPages($pages);
@@ -205,10 +215,9 @@ class ApplicationService {
 	 * Leaves the pages limited to groups the member is in none of out of the application.
 	 * The groups never grant access to data; they only keep a role's screen clean.
 	 *
-	 * @throws Exception
+	 * @param array<int, string> $limited stored groups of the limited pages, by page id
 	 */
-	private function leaveOutHiddenPages(Application $context, string $userId): void {
-		$limited = $this->pageMapper->findGroupsByContextId($context->getId());
+	private function leaveOutHiddenPages(Application $context, string $userId, array $limited): void {
 		if ($limited === []) {
 			return;
 		}
@@ -634,7 +643,7 @@ class ApplicationService {
 				$this->lockContexts($contextIds);
 				$nodeRelIds = $this->contextNodeRelMapper->getRelIdsForNode($nodeId, $nodeType);
 				$this->widgetService->deleteSourcesByNodeRelIds($nodeRelIds);
-				$this->removeLinksToNode($contextIds, $nodeId, $nodeType);
+				$this->markLinksToNodeBroken($contextIds, $nodeId, $nodeType);
 				$this->pageMapper->clearNodeRelIds($nodeRelIds);
 				$this->pageContentMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->menuItemMapper->deleteByNodeRelIds($nodeRelIds);
@@ -737,7 +746,7 @@ class ApplicationService {
 			$nodeRelation = $this->contextNodeRelMapper->findById($nodeRelationId);
 			$this->lockContexts([$nodeRelation->getContextId()]);
 			$this->widgetService->deleteSourcesByNodeRelIds([$nodeRelationId]);
-			$this->removeLinksToNode([(int)$nodeRelation->getContextId()], (int)$nodeRelation->getNodeId(), (int)$nodeRelation->getNodeType());
+			$this->markLinksToNodeBroken([(int)$nodeRelation->getContextId()], (int)$nodeRelation->getNodeId(), (int)$nodeRelation->getNodeType());
 			$this->pageMapper->clearNodeRelIds([$nodeRelationId]);
 			$contents = $this->pageContentMapper->findByNodeRelation($nodeRelationId);
 			$this->pageContentMapper->deleteByNodeRelIds([$nodeRelationId]);
@@ -748,18 +757,19 @@ class ApplicationService {
 	}
 
 	/**
-	 * Empties the link widgets on the pages of these applications that lead to
-	 * a table or view that is no longer part of them.
+	 * Marks the links on the pages of these applications that lead to a table or view that
+	 * is no longer part of them as broken. A broken link is kept, so the page can still be
+	 * saved and its owner sees what to repair.
 	 *
 	 * @param int[] $contextIds
 	 * @throws Exception
 	 */
-	private function removeLinksToNode(array $contextIds, int $nodeId, int $nodeType): void {
+	private function markLinksToNodeBroken(array $contextIds, int $nodeId, int $nodeType): void {
 		$kind = $nodeType === AppInfo::NODE_TYPE_TABLE ? 'table' : 'view';
 		foreach (array_unique($contextIds) as $contextId) {
 			$pageIds = $this->pageMapper->getPageIdsForContext($contextId);
 			if ($pageIds !== []) {
-				$this->widgetService->removeLinksTo($pageIds, $kind, (string)$nodeId);
+				$this->widgetService->markLinksBroken($pageIds, $kind, (string)$nodeId);
 			}
 		}
 	}
@@ -1997,7 +2007,8 @@ class ApplicationService {
 	/**
 	 * The pages of an application as a scheme carries them: the source of a widget also
 	 * names its table or view by `targetType` and `targetUuid`, and a link to a table or
-	 * view carries its `targetUuid`, which an import resolves; so does a detail or form page
+	 * view carries its `targetUuid`, which an import resolves (a broken link, or one to a
+	 * table or view that is not a node, is exported as broken without its target); so does a detail or form page
 	 * for the table it is bound to, and a list page for its table or view.
 	 *
 	 * @param array<int, array<string, mixed>> $pages the pages with their widgets
@@ -2029,7 +2040,13 @@ class ApplicationService {
 				if (is_array($widget['settings'] ?? null)) {
 					$pages[$pageId]['widgets'][$index]['settings'] = GridWidgetTypes::mapLinks(
 						$widget['settings'],
-						static fn (array $link): array => isset($uuids[$link['kind'] . ':' . $link['target']]) ? $link + ['targetUuid' => $uuids[$link['kind'] . ':' . $link['target']]] : $link,
+						static fn (array $link): array => match (true) {
+							GridWidgetTypes::isBroken($link) => GridWidgetTypes::brokenWithoutTarget($link),
+							isset($uuids[$link['kind'] . ':' . $link['target']]) => $link + ['targetUuid' => $uuids[$link['kind'] . ':' . $link['target']]],
+							// a table or view that is not a node of the application opens nothing elsewhere
+							in_array($link['kind'], ['table', 'view'], true) => GridWidgetTypes::brokenWithoutTarget($link),
+							default => $link,
+						},
 					);
 				}
 			}

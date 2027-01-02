@@ -945,7 +945,7 @@ class PageServiceTest extends TestCase {
 	public function testDeletingAPageMarksTheLinksToItInTheSameApplicationBroken(): void {
 		$this->pageMapper->method('raiseVersion')->willReturn(true);
 		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([self::START_PAGE]);
-		$this->widgetService->expects($this->once())->method('removeLinksTo')->with([self::START_PAGE], 'page', 'overview');
+		$this->widgetService->expects($this->once())->method('markLinksBroken')->with([self::START_PAGE], 'page', 'overview');
 
 		$this->service->delete(7, self::GRID_PAGE);
 	}

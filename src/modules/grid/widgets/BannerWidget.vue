@@ -19,6 +19,7 @@
 import { translate as t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { NcButton, NcNoteCard } from '@nextcloud/vue'
+import { widgetLink } from '../widgetLink.js'
 
 // The types of a note card, so the banner stays readable in light, dark and high contrast
 const VARIANTS = ['info', 'success', 'warning', 'error', 'neutral']
@@ -46,14 +47,17 @@ export default {
 		heading() {
 			return (this.settings.heading ?? '').trim() || (this.editable ? t('tables', 'Untitled banner') : '')
 		},
+		link() {
+			return widgetLink(this.settings.linkUrl)
+		},
 		isExternal() {
-			return /^https?:\/\//i.test(this.settings.linkUrl ?? '')
+			return this.link?.external === true
 		},
 		hasLink() {
-			return this.isExternal || /^\/(?!\/)/.test(this.settings.linkUrl ?? '')
+			return this.link !== null
 		},
 		linkUrl() {
-			return this.isExternal ? this.settings.linkUrl : generateUrl(this.settings.linkUrl)
+			return this.link === null ? null : (this.link.external ? this.link.url : generateUrl(this.link.url))
 		},
 	},
 }

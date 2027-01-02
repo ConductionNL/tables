@@ -902,12 +902,12 @@ class ColumnService extends SuperService {
 	}
 
 	/**
-	 * Refuses when a relation column labels its rows with this column, so deleting it would leave that relation without labels.
+	 * Refuses when a relation column labels its rows with this column, so deleting it would leave that relation without labels. Only the relations in tables the user can read are named; the others are counted.
 	 *
 	 * @throws ConflictError
 	 * @throws InternalError
 	 */
-	public function assertNotARelationLabel(int $id): void {
+	public function assertNotARelationLabel(int $id, ?string $userId = null): void {
 		try {
 			$relations = $this->mapper->findRelationsLabelledBy($id);
 		} catch (\OCP\DB\Exception $e) {
@@ -917,8 +917,24 @@ class ColumnService extends SuperService {
 		if ($relations === []) {
 			return;
 		}
-		$names = array_map(static fn (Column $relation): string => '"' . $relation->getTitle() . '" (column ' . $relation->getId() . ', table ' . $relation->getTableId() . ')', $relations);
-		throw new ConflictError('Column ' . $id . ' labels the rows of the relation column ' . implode(', ', $names) . '. Choose another label column there first.');
+		$userId ??= $this->userId;
+		$names = [];
+		$hidden = 0;
+		foreach ($relations as $relation) {
+			if ($this->permissionsService->canReadColumnsByTableId((int)$relation->getTableId(), $userId)) {
+				$names[] = '"' . $relation->getTitle() . '" (column ' . $relation->getId() . ', table ' . $relation->getTableId() . ')';
+			} else {
+				$hidden++;
+			}
+		}
+		$parts = [];
+		if ($names !== []) {
+			$parts[] = 'the relation column ' . implode(', ', $names);
+		}
+		if ($hidden > 0) {
+			$parts[] = $hidden . ($hidden === 1 ? ' relation column in a table' : ' relation columns in tables') . ' you cannot see';
+		}
+		throw new ConflictError('Column ' . $id . ' labels the rows of ' . implode(' and ', $parts) . '. Choose another label column there first.');
 	}
 
 	/**

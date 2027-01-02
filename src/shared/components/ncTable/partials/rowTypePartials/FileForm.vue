@@ -5,10 +5,7 @@
 <template>
 	<RowFormWrapper :title="column.title" :mandatory="isMandatory(column)" :description="column.description">
 		<div class="file-row-form">
-			<span v-if="value?.accessible === false"
-				class="file-row-form__name"
-				data-cy="fileFormNoAccess"
-				:title="t('tables', 'You have no access to this file in Files')">
+			<span v-if="noAccess" class="file-row-form__name file-row-form__name--no-access" data-cy="cellNoAccess">
 				<LockIcon :size="16" />
 				{{ t('tables', 'No access') }}
 			</span>
@@ -50,7 +47,10 @@ export default {
 			type: Object,
 			default: null,
 		},
-		/** the file as cells read it, { id, name, mimetype }; saved rows accept it as it is */
+		/**
+		 * the file as cells read it, { id, name, mimetype }, or { accessible: false } for a file
+		 * the user may not open; saved rows accept it as it is and keep the stored file
+		 */
 		value: {
 			type: Object,
 			default: null,
@@ -58,6 +58,13 @@ export default {
 	},
 
 	emits: ['update:value'],
+
+	computed: {
+		/** the cell holds a file the user may not open; it can still be replaced or removed */
+		noAccess() {
+			return this.value?.accessible === false
+		},
+	},
 
 	methods: {
 		t,
@@ -99,5 +106,12 @@ export default {
 
 .file-row-form__name {
 	overflow-wrap: anywhere;
+}
+
+.file-row-form__name--no-access {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--color-text-maxcontrast);
 }
 </style>

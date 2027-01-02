@@ -12,6 +12,7 @@ namespace OCA\Tables\Service;
 use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\RowCellFile;
@@ -29,6 +30,7 @@ use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
+use OCP\IConfig;
 use OCP\IDBConnection;
 
 /**
@@ -50,6 +52,8 @@ class ManifestImportService {
 	private const COLUMN_FIELDS = ['title', 'subtype', 'mandatory', 'description', 'settings', 'relation'];
 	private const VIEW_FIELDS = ['title', 'emoji', 'description', 'columns', 'filter', 'sort'];
 	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'source', 'form', 'sidebar', 'widgets', 'groups'];
+	/** The user value that holds the slug each manifest import gave its new application, by manifest slug */
+	private const IMPORTED_SLUGS_KEY = 'manifest_application_slugs';
 	private const CREATABLE_PAGES = [Page::TYPE_GRID, Page::TYPE_SETTINGS, Page::TYPE_DETAIL, Page::TYPE_FORM];
 	private const CREATABLE_PAGES_REASON = 'an application has one start page, and only grid, settings, detail and form pages can be added.';
 
@@ -70,16 +74,20 @@ class ManifestImportService {
 		private ApplicationSettingsService $settingsService,
 		private PageSidebarService $sidebarService,
 		private GridWidgetTypes $gridWidgetTypes,
+		private IConfig $config,
+		private ApplicationNodeRelationMapper $nodeRelMapper,
 	) {
 	}
 
 	/**
 	 * The dry run of importing a manifest into an application. With `$delete`, `absent`
-	 * items would be deleted, and `breaks` lists the relation columns of the application
-	 * that point at a table or view the import would delete.
+	 * items would be deleted, and `breaks` lists what the deletes break: the relation columns
+	 * of the application that point at a table or view the import would delete, the links
+	 * on the manifest's pages to a page, table or view it would delete, and the tables it
+	 * would delete that other applications also hold. The start page is never deleted.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>, breaks?: list<array{table: string, column: string, target: string}>}
+	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>, breaks?: list<array{table: string, column: string, target: string}|array{page: string, widget: ?string, target: string}|array{table: string, applications: int}>}
 	 * @throws BadRequestError when the manifest does not match the manifest schema
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError
@@ -146,11 +154,13 @@ class ManifestImportService {
 		$application = $manifest['application'];
 		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, AppInfo::OWNER_TYPE_USER, $this->contextService->importableApplicationSlug($application['slug'] ?? null));
 		try {
-			return ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
+			$result = ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
 		} catch (\Throwable $e) {
 			$this->contextService->delete($context->getId(), $userId);
 			throw $e;
 		}
+		$this->rememberImportedSlug($manifest, (string)$context->getSlug(), $userId);
+		return $result;
 	}
 
 	/**
@@ -194,25 +204,62 @@ class ManifestImportService {
 	}
 
 	/**
-	 * The application the user owns whose slug is the manifest's application slug, or that
-	 * slug with the suffix a later application with the same slug got; null for none.
+	 * The application the user owns that an earlier import of the manifest made: the one with
+	 * exactly the slug that import gave it, or, when no import of it was remembered, the one
+	 * with exactly the manifest's application slug. Null for none.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @throws InternalError
 	 * @throws Exception
 	 */
 	private function ownApplicationOf(array $manifest, string $userId): ?int {
-		$slug = $manifest['application']['slug'] ?? null;
-		if (!is_string($slug) || $slug === '') {
+		$slug = self::manifestSlug($manifest);
+		if ($slug === null) {
 			return null;
 		}
-		$pattern = '/^' . preg_quote(str_replace('-', '_', $slug), '/') . '(_[0-9]+)?$/';
+		$wanted = $this->importedSlugs($userId)[$slug] ?? $slug;
 		foreach ($this->contextService->findAll($userId, false) as $application) {
-			if ($application->getOwnerId() === $userId && $application->getOwnerType() === AppInfo::OWNER_TYPE_USER && preg_match($pattern, (string)$application->getSlug()) === 1) {
+			if ($application->getOwnerId() === $userId && $application->getOwnerType() === AppInfo::OWNER_TYPE_USER && $application->getSlug() === $wanted) {
 				return $application->getId();
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The manifest's application slug as an application stores it, or null when it has none.
+	 *
+	 * @param array<string, mixed> $manifest
+	 */
+	private static function manifestSlug(array $manifest): ?string {
+		$slug = $manifest['application']['slug'] ?? null;
+		return is_string($slug) && $slug !== '' ? str_replace('-', '_', $slug) : null;
+	}
+
+	/**
+	 * The slugs the imports of the user gave the applications they made, by manifest slug.
+	 *
+	 * @return array<string, string>
+	 */
+	private function importedSlugs(string $userId): array {
+		$stored = json_decode($this->config->getUserValue($userId, AppInfo::APP_ID, self::IMPORTED_SLUGS_KEY, '{}'), true);
+		return is_array($stored) ? array_filter($stored, 'is_string') : [];
+	}
+
+	/**
+	 * Remembers the slug an import gave the application it made, so a later import of the
+	 * same manifest updates that application and no other.
+	 *
+	 * @param array<string, mixed> $manifest
+	 */
+	private function rememberImportedSlug(array $manifest, string $applicationSlug, string $userId): void {
+		$slug = self::manifestSlug($manifest);
+		if ($slug === null || $applicationSlug === '') {
+			return;
+		}
+		$slugs = $this->importedSlugs($userId);
+		$slugs[$slug] = $applicationSlug;
+		$this->config->setUserValue($userId, AppInfo::APP_ID, self::IMPORTED_SLUGS_KEY, json_encode($slugs, JSON_THROW_ON_ERROR));
 	}
 
 	/**
@@ -516,12 +563,21 @@ class ManifestImportService {
 					$values[$name] = $value;
 					continue;
 				}
-				$targetId = $idOf[(string)$value] ?? $this->rowIdByUuid((string)$value);
-				if ($targetId === null) {
-					$unresolved[] = ['table' => $slug, 'row' => $row['uuid'], 'column' => (string)$column, 'target' => (string)$value];
-					continue;
+				// a relation with more than one target holds the list of their uuids
+				$targetIds = [];
+				foreach (is_array($value) ? array_values($value) : [$value] as $target) {
+					$targetId = is_string($target) ? ($idOf[$target] ?? $this->rowIdByUuid($target)) : null;
+					if ($targetId === null) {
+						$unresolved[] = ['table' => $slug, 'row' => $row['uuid'], 'column' => (string)$column, 'target' => is_scalar($target) ? (string)$target : ''];
+						continue;
+					}
+					$targetIds[] = $targetId;
 				}
-				$values[$name] = $targetId;
+				if (is_array($value)) {
+					$values[$name] = $targetIds;
+				} elseif ($targetIds !== []) {
+					$values[$name] = $targetIds[0];
+				}
 			}
 			if ($values !== []) {
 				$this->rowAuditScope->asCreation(fn () => $this->rowService->updateSet($id, null, new RowObjectInput($values), $userId, $tableIds[$slug]));
@@ -1000,10 +1056,102 @@ class ManifestImportService {
 		$current = json_decode(json_encode($current, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 		$plan = $this->planAgainst($current, $manifest, $ids['tables']);
 		if ($delete) {
-			$plan['breaks'] = self::brokenRelations($current['tables'], $plan['tables']);
+			$plan['breaks'] = [
+				...self::brokenRelations($current['tables'], $plan['tables']),
+				...self::brokenLinks($manifest['pages'], $plan),
+				...$this->otherApplicationsOf($contextId, $plan['tables'], $ids['tables']),
+			];
 		}
 
 		return ['ids' => $ids, 'manifest' => $manifest, 'currentMenu' => $current['menu'], 'plan' => $plan];
+	}
+
+	/**
+	 * The page plan with the start page kept when the manifest lacks it: an application
+	 * always has its start page, so an import never plans to delete it.
+	 *
+	 * @param list<array<string, mixed>> $pagePlan
+	 * @param list<array<string, mixed>> $current the pages of the application
+	 * @return list<array<string, mixed>>
+	 */
+	private static function keepStartPage(array $pagePlan, array $current): array {
+		$types = array_column($current, 'type', 'slug');
+		foreach ($pagePlan as $index => $page) {
+			if ($page['action'] === self::ABSENT && ($types[$page['slug']] ?? null) === Page::TYPE_STARTPAGE) {
+				$pagePlan[$index] = ['slug' => $page['slug'], 'action' => self::KEEP, 'changed' => [], 'reason' => 'the start page of an application is never deleted.'];
+			}
+		}
+		return $pagePlan;
+	}
+
+	/**
+	 * The links on the pages of the manifest that lead to a page, table or view the import
+	 * deletes, each with its page, the title of its widget and its target as `<kind>:<target>`.
+	 *
+	 * @param list<array<string, mixed>> $pages the pages of the manifest
+	 * @param array<string, mixed> $plan
+	 * @return list<array{page: string, widget: ?string, target: string}>
+	 */
+	private static function brokenLinks(array $pages, array $plan): array {
+		$deleted = [];
+		foreach ($plan['pages'] as $page) {
+			if ($page['action'] === self::ABSENT) {
+				$deleted['page:' . $page['slug']] = true;
+			}
+		}
+		foreach ($plan['tables'] as $table) {
+			if ($table['action'] === self::ABSENT) {
+				$deleted['table:' . $table['slug']] = true;
+				$deleted['tableOf:' . $table['slug']] = true;
+			}
+			foreach ($table['views'] ?? [] as $view) {
+				if ($view['action'] === self::ABSENT) {
+					$deleted['view:' . $table['slug'] . '/' . $view['technicalName']] = true;
+				}
+			}
+		}
+		$breaks = [];
+		foreach ($pages as $page) {
+			if (isset($deleted['page:' . $page['slug']])) {
+				continue;
+			}
+			foreach ($page['widgets'] ?? [] as $widget) {
+				if (!is_array($widget['settings'] ?? null)) {
+					continue;
+				}
+				GridWidgetTypes::mapLinks($widget['settings'], static function (array $link) use ($deleted, $page, $widget, &$breaks): array {
+					$key = $link['kind'] . ':' . $link['target'];
+					$ofTable = $link['kind'] === 'view' ? 'tableOf:' . explode('/', (string)$link['target'])[0] : null;
+					if (!GridWidgetTypes::isBroken($link) && (isset($deleted[$key]) || ($ofTable !== null && isset($deleted[$ofTable])))) {
+						$breaks[] = ['page' => (string)$page['slug'], 'widget' => $widget['title'] ?? null, 'target' => $key];
+					}
+					return $link;
+				});
+			}
+		}
+		return $breaks;
+	}
+
+	/**
+	 * The tables an import deletes that other applications also hold, with how many.
+	 *
+	 * @param list<array<string, mixed>> $tablePlan
+	 * @param array<string, int> $tableIds the ids of the application's tables, by slug
+	 * @return list<array{table: string, applications: int}>
+	 * @throws Exception
+	 */
+	private function otherApplicationsOf(int $contextId, array $tablePlan, array $tableIds): array {
+		$breaks = [];
+		foreach ($tablePlan as $table) {
+			if ($table['action'] !== self::ABSENT || !isset($tableIds[$table['slug']])) {
+				continue;
+			}
+			$others = array_diff(array_unique($this->nodeRelMapper->getContextIdsForNode($tableIds[$table['slug']], AppInfo::NODE_TYPE_TABLE)), [$contextId]);
+			if ($others !== []) {
+				$breaks[] = ['table' => (string)$table['slug'], 'applications' => count($others)];
+			}
+		}
+		return $breaks;
 	}
 
 	/**
@@ -1136,7 +1284,7 @@ class ManifestImportService {
 		}
 		$plan = [
 			'tables' => $this->planTables($current['tables'], $manifest['tables'], array_column($current['dependencies'], 'slug')),
-			'pages' => self::refuseUncreatablePages(self::planList($current['pages'], $manifest['pages'], 'slug', self::PAGE_FIELDS), $current['pages'], $manifest['pages']),
+			'pages' => self::keepStartPage(self::refuseUncreatablePages(self::planList($current['pages'], $manifest['pages'], 'slug', self::PAGE_FIELDS), $current['pages'], $manifest['pages']), $current['pages']),
 			'menu' => self::planMenu($current['menu'], $manifest['menu']),
 			'relations' => self::missingRelationTargets($manifest, array_merge(array_column($current['tables'], 'slug'), array_column($current['dependencies'], 'slug')), array_map(static fn (array $table): array => array_column($table['views'], 'technicalName'), array_column($current['tables'], null, 'slug'))),
 		];

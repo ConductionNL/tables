@@ -538,6 +538,7 @@ namespace OCA\Tables;
  *   ownerId: string,
  *   createdAt: int,
  *   instanceWide: bool,
+ *   hasRows: bool,
  * }
  *
  * @psalm-type TablesMenuTarget = array{pageId: int}|array{nodeRelId: int}|array{url: string}

@@ -94,7 +94,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->tableMapper = $this->createMock(TableMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$menuItemMapper = new MenuItemMapper($this->connectionAdapter);
-		$this->menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
+		$this->menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class), new \OCA\Tables\Db\PageMapper($this->connectionAdapter));
 		$this->service = new ApplicationService(
 			$this->contextMapper,
 			$this->nodeRelMapper,
@@ -446,6 +446,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 				['label' => 'Tasks', 'link' => ['kind' => 'table', 'target' => '4181']],
 				['label' => 'Open tasks', 'link' => ['kind' => 'view', 'target' => '4182']],
 				['label' => 'Site', 'link' => ['kind' => 'url', 'target' => 'https://example.org']],
+				['label' => 'Elsewhere', 'link' => ['kind' => 'table', 'target' => '4999']],
 			]], null),
 		]);
 		$notes = $this->insertGridPage($source->getId(), null, 'Notes');
@@ -486,6 +487,11 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame(
 			['kind' => 'table', 'target' => '4181', 'targetUuid' => '00000001-0000-4000-8000-000000004181'],
 			array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))[0]['widgets'][3]['settings']['items'][0]['link'],
+		);
+		// a link to a table that is not a node of the application names no database id
+		$this->assertSame(
+			['kind' => 'table', 'target' => '', 'broken' => true],
+			array_values(array_filter($scheme['pages'], static fn (array $page): bool => $page['slug'] === 'overview'))[0]['widgets'][3]['settings']['items'][3]['link'],
 		);
 		// the columns of the tables are not under test here
 		$scheme['tables'] = [['uuid' => '00000001-0000-4000-8000-000000004181', 'views' => [['uuid' => '00000002-0000-4000-8000-000000004182']]]];
@@ -532,7 +538,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			array_map(static fn (array $widget): array => [$widget['type'], $widget['source']['nodeRelId'] ?? null], $byTitle['Overview']['widgets']),
 		);
 		$this->assertSame(
-			[['kind' => 'table', 'target' => '5181'], ['kind' => 'view', 'target' => '5182'], ['kind' => 'url', 'target' => 'https://example.org']],
+			[['kind' => 'table', 'target' => '5181'], ['kind' => 'view', 'target' => '5182'], ['kind' => 'url', 'target' => 'https://example.org'], ['kind' => 'table', 'target' => '', 'broken' => true]],
 			array_column($byTitle['Overview']['widgets'][5]['settings']['items'], 'link'),
 		);
 		$this->assertSame([Page::TYPE_DETAIL, 'task', $targetRelationIds[5181]], [$byTitle['Task']['page_type'], $byTitle['Task']['slug'], $byTitle['Task']['node_rel_id']]);

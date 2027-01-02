@@ -1084,6 +1084,17 @@ class GridWidgetTypes {
 	}
 
 	/**
+	 * The link marked as broken without its target, as an export gives it: a stored target
+	 * is a database id or a name of this instance, which opens nothing elsewhere.
+	 *
+	 * @param array{kind: string, ...} $link
+	 * @return array{kind: string, target: '', broken: true}
+	 */
+	public static function brokenWithoutTarget(array $link): array {
+		return ['kind' => $link['kind'], 'target' => '', 'broken' => true];
+	}
+
+	/**
 	 * @param TablesWidgetLink $link
 	 */
 	public static function isBroken(array $link): bool {
@@ -1121,6 +1132,10 @@ class GridWidgetTypes {
 			throw new BadRequestError('Widget setting ' . $label . ' must be {kind, target} with kind one of: ' . implode(', ', self::LINK_KINDS) . '.');
 		}
 		$target = trim((string)$target);
+		// a broken link may have lost its target, as an export gives it
+		if ($target === '' && ($value['broken'] ?? false) === true) {
+			return self::brokenWithoutTarget(['kind' => $kind]);
+		}
 		$valid = match ($kind) {
 			'page' => TechnicalNameValidator::isValid($target),
 			'table', 'view' => preg_match('/^[1-9][0-9]{0,18}\z/', $target) === 1,
@@ -1341,7 +1356,9 @@ class GridWidgetTypes {
 		$isPath = str_starts_with($value, '/') && !str_starts_with($value, '//');
 		$scheme = strtolower((string)parse_url($value, PHP_URL_SCHEME));
 		$isWebAddress = in_array($scheme, ['http', 'https'], true) && filter_var($value, FILTER_VALIDATE_URL) !== false;
-		if (strlen($value) > self::URL_MAX_LENGTH || (!$isPath && !$isWebAddress)) {
+		// a browser reads a backslash as a slash and drops tabs and line breaks, so /\host opens another host
+		$hasUnsafeCharacter = preg_match('/[\\\\\s\x00-\x1f\x7f]/', $value) === 1;
+		if (strlen($value) > self::URL_MAX_LENGTH || $hasUnsafeCharacter || (!$isPath && !$isWebAddress)) {
 			throw new BadRequestError('Widget setting ' . $label . ' must be an http or https address or a path starting with /.');
 		}
 		return $value;

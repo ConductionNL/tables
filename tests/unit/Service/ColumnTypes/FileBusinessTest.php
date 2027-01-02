@@ -12,7 +12,6 @@ namespace OCA\Tables\Tests\Unit\Service\ColumnTypes;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
-use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\ColumnTypes\FileBusiness;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -70,9 +69,10 @@ class FileBusinessTest extends TestCase {
 		$this->business->validateValue(42, $this->column, 'alice', 1, null);
 	}
 
-	public function testUnreadableFileAnswersPermissionError(): void {
+	public function testUnreadableFileAnswersNotFoundAsAMissingFileDoes(): void {
 		$this->userFolder->method('getFirstNodeById')->willReturn($this->file('application/pdf', false));
-		$this->expectException(PermissionError::class);
+		$this->expectException(NotFoundError::class);
+		$this->expectExceptionMessage('The file does not exist.');
 		$this->business->validateValue(42, $this->column, 'alice', 1, null);
 	}
 

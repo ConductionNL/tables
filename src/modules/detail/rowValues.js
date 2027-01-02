@@ -43,28 +43,21 @@ export function rowFiles(row, columns, columnIds = []) {
 
 /**
  * The text of a value the audit trail stored, as the row shows it: the label of an option, the
- * name of a file (known while the row still holds it), the title of a link, the display name of
- * a user or group. Empty when the column has no better text than the value itself.
+ * name of a file the reader may open ("No access" for any other file, never its id), the title
+ * of a link, the display name of a user or group. Empty when the column has no better text than
+ * the value itself.
  *
  * @param {string|number|boolean|Array|object|null} value the value as stored
  * @param {object} column the column, as parsed for the table views
- * @param {object|null} row the row as api/2 returns it now
  * @return {string} the text, or empty
  */
-export function activityValueText(value, column, row = null) {
+export function activityValueText(value, column) {
 	if (column.type === 'file') {
-		// A file the reader cannot open shows no name and no id
-		if (value?.accessible === false) {
-			return t('tables', 'No access')
+		// the trail gives a file as the reader may read it; anything without a name is not shown
+		if (value === null || value === undefined || value === '') {
+			return ''
 		}
-		const id = typeof value === 'object' ? value?.id : value
-		const current = (row?.data ?? []).find(cell => cell?.columnId === column.id)?.value
-		const name = (typeof value === 'object' ? value?.name : null)
-			?? (current?.id !== undefined && String(current.id) === String(id) ? current.name : null)
-		if (name) {
-			return name
-		}
-		return current?.accessible === false ? t('tables', 'No access') : t('tables', 'File')
+		return (typeof value === 'object' ? value?.name : null) ?? t('tables', 'No access')
 	}
 	if (column.type === 'selection') {
 		const toId = item => (typeof item === 'string' && /^-?\d+$/.test(item) ? Number(item) : item)

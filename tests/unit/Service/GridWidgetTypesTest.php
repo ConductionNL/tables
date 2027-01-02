@@ -258,6 +258,10 @@ class GridWidgetTypesTest extends TestCase {
 			'a banner variant outside the note card types' => ['banner', ['heading' => 'A', 'variant' => 'primary'], 'banner.variant must be one of'],
 			'a banner link that runs script' => ['banner', ['heading' => 'A', 'linkUrl' => 'javascript:alert(1)'], 'banner.linkUrl must be an http or https address'],
 			'a banner link to another host without scheme' => ['banner', ['heading' => 'A', 'linkUrl' => '//evil.example'], 'banner.linkUrl must be an http or https address'],
+			'a banner path with a backslash' => ['banner', ['heading' => 'A', 'linkUrl' => '/\\evil.example/login'], 'banner.linkUrl must be an http or https address'],
+			'a banner path with a tab' => ['banner', ['heading' => 'A', 'linkUrl' => "/\t/evil.example"], 'banner.linkUrl must be an http or https address'],
+			'a banner path with a line break' => ['banner', ['heading' => 'A', 'linkUrl' => "/apps\n/x"], 'banner.linkUrl must be an http or https address'],
+			'a header web address with a backslash' => ['header', ['heading' => 'A', 'linkUrl' => 'https://cloud.example/\\evil'], 'header.linkUrl must be an http or https address'],
 			'a banner link that is not text' => ['banner', ['heading' => 'A', 'linkUrl' => 5], 'banner.linkUrl must be a string'],
 			'a label without text' => ['label', ['text' => ' '], 'label.text is required'],
 			'a label size unknown' => ['label', ['text' => 'A', 'size' => 'huge'], 'label.size must be one of'],
@@ -663,6 +667,14 @@ class GridWidgetTypesTest extends TestCase {
 			$this->assertSame(['kind' => $kind, 'target' => $target], $settings['link']);
 			$this->assertSame('secondary', $settings['variant']);
 		}
+	}
+
+	public function testABrokenLinkMayComeWithoutATargetAndAnotherLinkMayNot(): void {
+		$settings = $this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '', 'broken' => true]]);
+		$this->assertSame(['kind' => 'table', 'target' => '', 'broken' => true], $settings['link']);
+
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => ['kind' => 'table', 'target' => '']]);
 	}
 
 	public function testABrokenLinkKeepsItsMarkAndAnEmptyRequiredLinkIsStillRefused(): void {

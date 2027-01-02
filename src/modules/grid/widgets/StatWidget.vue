@@ -35,9 +35,11 @@
 import { NcEmptyContent, NcLoadingIcon, NcProgressBar } from '@nextcloud/vue'
 import NcStatsBlock from '../../../shared/components/ncVue/NcStatsBlock.vue'
 import { translate as t } from '@nextcloud/l10n'
-import { fetchAggregate, periodBounds, withPageFilter, awaitsPageFilter } from './aggregate.js'
+import { fetchAggregate, withPageFilter, awaitsPageFilter } from './aggregate.js'
 import { rowChangesOf } from './rowChanges.js'
 import { formatStatValue } from './statFormat.js'
+import { loadLatest } from './latestLoad.js'
+import { deltaChange, gaugePercent, statRequests } from './statWidget.js'
 
 export default {
 	name: 'StatWidget',
@@ -80,15 +82,13 @@ export default {
 			return (this.settings.stats ?? []).map((stat, index) => ({ key: String(index), label: stat.label, value: this.format(this.values[index], this.formats[index]) }))
 		},
 		gaugePercent() {
-			const target = Number(this.settings.target)
-			return target > 0 ? Math.max(0, Math.min(100, Math.round(100 * (this.values[0] ?? 0) / target))) : 0
+			return gaugePercent(this.values[0], this.settings.target)
 		},
 		deltaLabel() {
-			const [current, previous] = this.values
-			if (current === null || previous === null || previous === undefined) {
+			const change = deltaChange(this.values[0], this.values[1])
+			if (change === null) {
 				return t('tables', 'No earlier value')
 			}
-			const change = current - previous
 			return change >= 0
 				? t('tables', '{change} more than the period before', { change: this.format(change, this.formats[0]) })
 				: t('tables', '{change} less than the period before', { change: this.format(-change, this.formats[0]) })
@@ -106,26 +106,6 @@ export default {
 		format(value, format = null) {
 			return formatStatValue(value, format)
 		},
-		requests() {
-			if (this.type === 'statsblock') {
-				return (this.settings.stats ?? []).map(stat => fetchAggregate(this.target, { ...stat, filter: this.effectiveSettings.filter, pageFilters: this.effectiveSettings.pageFilters }))
-			}
-			if (this.type === 'delta') {
-				const bounds = periodBounds(this.settings.period)
-				const field = this.settings.dateField || 'createdAt'
-				return [
-					fetchAggregate(this.target, this.effectiveSettings, [
-						{ field, operator: 'is-greater-than-or-equal', value: bounds.currentStart },
-						{ field, operator: 'is-lower-than', value: bounds.nextStart },
-					]),
-					fetchAggregate(this.target, this.effectiveSettings, [
-						{ field, operator: 'is-greater-than-or-equal', value: bounds.previousStart },
-						{ field, operator: 'is-lower-than', value: bounds.currentStart },
-					]),
-				]
-			}
-			return [fetchAggregate(this.target, this.effectiveSettings)]
-		},
 		async load() {
 			if (!this.target) {
 				this.unavailable = true
@@ -137,20 +117,21 @@ export default {
 			if (awaitsPageFilter(this.settings, this.pageFilter)) {
 				return
 			}
-			try {
-				const results = await Promise.all(this.requests())
-				// an answer to an earlier request, overtaken by a newer one, is dropped
-				if (request !== this.request) {
-					return
-				}
-				this.values = results.map(result => result.value)
-				this.formats = results.map(result => result.format)
-			} catch (e) {
-				// a source the viewer cannot read, or that is gone, shows no number
-				this.unavailable = true
-			} finally {
-				this.loading = false
-			}
+			await loadLatest(
+				() => request === this.request,
+				() => statRequests(this.type, this.settings, this.effectiveSettings)
+					.map(({ settings, extraFilters }) => fetchAggregate(this.target, settings, extraFilters)),
+				({ results, failed }) => {
+					if (failed) {
+						// a source the viewer cannot read, or that is gone, shows no number
+						this.unavailable = true
+					} else {
+						this.values = results.map(result => result.value)
+						this.formats = results.map(result => result.format)
+					}
+					this.loading = false
+				},
+			)
 		},
 	},
 }
