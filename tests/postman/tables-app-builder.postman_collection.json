@@ -5435,15 +5435,6 @@
 									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
 									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
 									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
-									"function known(story, name, fn) {",
-									"\tlet error = null;",
-									"\ttry { fn() } catch (e) { error = e }",
-									"\tif (error === null) {",
-									"\t\tpm.test(name, fn);",
-									"\t} else {",
-									"\t\tpm.test.skip('expected failure ' + story + ': ' + name + ' (' + String(error.message).slice(0, 160) + ')', fn);",
-									"\t}",
-									"}",
 									"",
 									"status(404);"
 								]
@@ -5513,15 +5504,6 @@
 									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
 									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
 									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
-									"function known(story, name, fn) {",
-									"\tlet error = null;",
-									"\ttry { fn() } catch (e) { error = e }",
-									"\tif (error === null) {",
-									"\t\tpm.test(name, fn);",
-									"\t} else {",
-									"\t\tpm.test.skip('expected failure ' + story + ': ' + name + ' (' + String(error.message).slice(0, 160) + ')', fn);",
-									"\t}",
-									"}",
 									"",
 									"status(404);"
 								]
