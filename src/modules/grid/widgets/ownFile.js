@@ -13,10 +13,13 @@ import { generateRemoteUrl } from '@nextcloud/router'
  * every viewer, so the path is looked up for the person viewing.
  *
  * @param {string} userId the viewer
- * @param {string} fileId the Files node id
+ * @param {string|number} fileId the Files node id, digits only
  * @return {string} the request body
  */
 export function searchBody(userId, fileId) {
+	if (!isFileId(fileId)) {
+		throw new Error('Not a file id: ' + fileId)
+	}
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">
 	<d:basicsearch>
@@ -25,6 +28,16 @@ export function searchBody(userId, fileId) {
 		<d:where><d:eq><d:prop><oc:fileid/></d:prop><d:literal>${fileId}</d:literal></d:eq></d:where>
 	</d:basicsearch>
 </d:searchrequest>`
+}
+
+/**
+ * Whether a value is a Files node id: digits only, as a table cell may hold anything.
+ *
+ * @param {unknown} fileId the value
+ * @return {boolean}
+ */
+function isFileId(fileId) {
+	return (typeof fileId === 'string' || typeof fileId === 'number') && /^\d+$/.test(String(fileId))
 }
 
 /**
@@ -46,12 +59,15 @@ export function fileNameOf(href) {
  * Finds a file of Files by its node id as the current user sees it. A file the
  * viewer cannot read is not found.
  *
- * @param {string} fileId the Files node id
+ * @param {string|number} fileId the Files node id
  * @return {Promise<{url: string, name: string}|null>} its WebDAV url and name, or null
  */
 export async function findOwnFile(fileId) {
+	if (!isFileId(fileId)) {
+		return null
+	}
 	const userId = getCurrentUser()?.uid
-	if (!fileId || !userId) {
+	if (!userId) {
 		return null
 	}
 	const response = await axios({
