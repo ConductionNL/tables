@@ -2,6 +2,7 @@
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { createPinia, setActivePinia } from 'pinia'
 import { fetchAllRows, filterParameter, listingSorting, pageOnlyFilters, rowsListingParams } from '../../../src/shared/api/rowsListing.js'
 
 const columns = [
@@ -73,6 +74,11 @@ describe('pageOnlyFilters', () => {
 })
 
 describe('fetchAllRows', () => {
+	beforeEach(() => {
+		// the rows are read through the data store
+		setActivePinia(createPinia())
+	})
+
 	it('reads every page at the largest page size', () => {
 		cy.intercept('GET', '**/apps/tables/api/2/views/8/rows*', req => {
 			const page = Number(new URL(req.url).searchParams.get('page'))
