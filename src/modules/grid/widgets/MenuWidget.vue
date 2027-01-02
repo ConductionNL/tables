@@ -137,9 +137,12 @@ export default {
 		layout() {
 			return this.settings.layout === 'buttons' ? 'buttons' : 'list'
 		},
-		// The menu in its two levels: an item that leads somewhere, or a group with the items under it
+		// The menu in its two levels: an item that leads somewhere, or a group with the items under it. A group
+		// chosen in the settings narrows the menu to that group.
 		entries() {
+			const group = (this.settings.group ?? '').trim()
 			return menuTree(this.items)
+				.filter(item => group === '' || item.displayTitle === group)
 				.map(item => ({ ...this.entryOf(item), children: item.children.map(this.entryOf).filter(child => child.to || child.href) }))
 				.filter(entry => entry.to || entry.href || entry.children.length > 0)
 		},

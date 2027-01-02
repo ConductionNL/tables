@@ -832,8 +832,9 @@ class GridWidgetTypesTest extends TestCase {
 	}
 
 	public function testAMenuWidgetShowsTheMenuAsAListUnlessItAsksForButtons(): void {
-		$this->assertSame(['layout' => 'list'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, []));
-		$this->assertSame(['layout' => 'buttons'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'buttons']));
+		$this->assertSame(['layout' => 'list', 'group' => ''], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, []));
+		$this->assertSame(['layout' => 'buttons', 'group' => ''], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'buttons']));
+		$this->assertSame(['layout' => 'list', 'group' => 'Registers'], $this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['group' => 'Registers']));
 		$this->expectException(BadRequestError::class);
 		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_MENU, ['layout' => 'mega']);
 	}

@@ -538,6 +538,7 @@ class GridWidgetTypes {
 						['value' => 'list', 'label' => $this->l10n->t('List')],
 						['value' => 'buttons', 'label' => $this->l10n->t('Buttons')],
 					]],
+					'group' => ['type' => 'string', 'title' => $this->l10n->t('Only this group'), 'default' => ''],
 				],
 			],
 		];
