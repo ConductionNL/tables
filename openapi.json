@@ -488,6 +488,9 @@
                     "ownerType": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "canManage": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -1397,6 +1400,22 @@
                                 }
                             }
                         }
+                    }
+                }
+            },
+            "PublicRowLock": {
+                "type": "object",
+                "required": [
+                    "rowId",
+                    "expiresAt"
+                ],
+                "properties": {
+                    "rowId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "expiresAt": {
+                        "type": "string"
                     }
                 }
             },
@@ -21012,7 +21031,7 @@
                         }
                     },
                     "400": {
-                        "description": "The application could not be exported",
+                        "description": "The application could not be exported, for example because its ZIP would exceed a size limit of the import",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -26893,7 +26912,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
+                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -28008,7 +28027,7 @@
                         }
                     },
                     "400": {
-                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
+                        "description": "Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -40508,7 +40527,7 @@
                         }
                     },
                     "423": {
-                        "description": "The row is locked by a user",
+                        "description": "The row is being edited by someone else",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -40538,7 +40557,7 @@
                                                             "type": "string"
                                                         },
                                                         "lock": {
-                                                            "$ref": "#/components/schemas/RowLock"
+                                                            "$ref": "#/components/schemas/PublicRowLock"
                                                         }
                                                     }
                                                 }
@@ -40744,7 +40763,7 @@
                         }
                     },
                     "423": {
-                        "description": "The row is locked by a user",
+                        "description": "The row is being edited by someone else",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -40774,7 +40793,7 @@
                                                             "type": "string"
                                                         },
                                                         "lock": {
-                                                            "$ref": "#/components/schemas/RowLock"
+                                                            "$ref": "#/components/schemas/PublicRowLock"
                                                         }
                                                     }
                                                 }

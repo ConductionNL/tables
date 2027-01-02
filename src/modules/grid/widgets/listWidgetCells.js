@@ -351,3 +351,15 @@ export function pickableRows(rows, column, listed) {
 	const single = column && !isMultiRelation(column)
 	return rows.filter(row => !listed.has(row.id) && !(single && relationTargetsOf(row, column).length > 0))
 }
+
+/**
+ * The tooltip of a place on the map: its title as text. Leaflet writes a string tooltip as
+ * HTML, so the title is handed over as a text node.
+ *
+ * @param {string} title the title of the place
+ * @param {Document} doc the document the node is made in
+ * @return {() => Text} the tooltip content for Leaflet's bindTooltip
+ */
+export function tooltipOf(title, doc = document) {
+	return () => doc.createTextNode(String(title ?? ''))
+}

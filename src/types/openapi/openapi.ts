@@ -2948,6 +2948,7 @@ export type components = {
             readonly owner: string;
             /** Format: int64 */
             readonly ownerType: number;
+            readonly canManage?: boolean;
         };
         readonly ContextNavigation: {
             /** Format: int64 */
@@ -3197,6 +3198,11 @@ export type components = {
                     readonly value: Record<string, never>;
                 };
             };
+        };
+        readonly PublicRowLock: {
+            /** Format: int64 */
+            readonly rowId: number;
+            readonly expiresAt: string;
         };
         readonly Row: {
             /** Format: int64 */
@@ -12396,7 +12402,7 @@ export interface operations {
                     readonly "application/vnd.nextcloud.tables.app+zip": string;
                 };
             };
-            /** @description The application could not be exported */
+            /** @description The application could not be exported, for example because its ZIP would exceed a size limit of the import */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -15131,7 +15137,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
+            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -15621,7 +15627,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
+            /** @description Invalid page field, widget or settings, settings for a page that is not a roadmap page, a widget file new to the page that the user cannot read or of a type it cannot show, a slug other than the one of the page, a widget id that is not on the page, too many widgets, or a table binding that is not allowed */
             readonly 400: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -20861,7 +20867,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The row is locked by a user */
+            /** @description The row is being edited by someone else */
             readonly 423: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -20872,7 +20878,7 @@ export interface operations {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: {
                                 readonly message: string;
-                                readonly lock: components["schemas"]["RowLock"];
+                                readonly lock: components["schemas"]["PublicRowLock"];
                             };
                         };
                     };
@@ -20959,7 +20965,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The row is locked by a user */
+            /** @description The row is being edited by someone else */
             readonly 423: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -20970,7 +20976,7 @@ export interface operations {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: {
                                 readonly message: string;
-                                readonly lock: components["schemas"]["RowLock"];
+                                readonly lock: components["schemas"]["PublicRowLock"];
                             };
                         };
                     };

@@ -147,6 +147,15 @@ describe('grid layout', () => {
 		expect(isMissingSetting(setting, { headers: ['Day'], rows: [] })).to.equal(false)
 	})
 
+	it('counts the stage column of a stages widget as missing until a column id is picked', () => {
+		const setting = { type: 'column', required: true }
+
+		for (const value of [null, undefined, '', 0, -1, '7', 2.5]) {
+			expect(isMissingSetting(setting, value), String(value)).to.equal(true)
+		}
+		expect(isMissingSetting(setting, 7)).to.equal(false)
+	})
+
 	it('keeps the table of a data widget when the widget types did not load', () => {
 		const grid = pageToGrid(page)
 

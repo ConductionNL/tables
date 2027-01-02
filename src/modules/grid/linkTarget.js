@@ -4,6 +4,23 @@
  */
 
 /**
+ * Whether a stored address is an http or https address, the only kind a link may open.
+ *
+ * @param {unknown} value the stored address
+ * @return {boolean} true for an http or https address
+ */
+export function isWebAddress(value) {
+	if (typeof value !== 'string') {
+		return false
+	}
+	try {
+		return ['http:', 'https:'].includes(new URL(value).protocol)
+	} catch {
+		return false
+	}
+}
+
+/**
  * Where a link setting leads the viewer: a route inside the application, a web address,
  * or nothing when the link is broken, its page is not in the application or its table or
  * view is not one the viewer has.
@@ -22,7 +39,7 @@ export function resolveLinkTarget(link, { tables, views, context, contextId }) {
 		return null
 	}
 	if (kind === 'url') {
-		return { href: target }
+		return isWebAddress(target) ? { href: target } : null
 	}
 	if (kind === 'table' || kind === 'view') {
 		const list = kind === 'table' ? tables : views

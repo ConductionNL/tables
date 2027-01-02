@@ -121,6 +121,11 @@ namespace OCA\Tables;
  * 	expiresAt: string,
  * }
  *
+ * @psalm-type TablesPublicRowLock = array{
+ * 	rowId: int,
+ * 	expiresAt: string,
+ * }
+ *
  * @psalm-type TablesContact = array{
  * 	uid: string,
  * 	available: bool,
@@ -399,6 +404,7 @@ namespace OCA\Tables;
  *   description: string,
  *   owner: string,
  *   ownerType: int,
+ *   canManage?: bool,
  * }
  *
  * @psalm-type TablesWidgetTab = array{key: string, title: string}

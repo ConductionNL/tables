@@ -17,12 +17,25 @@ export function stageOptions(selectionOptions, order) {
 }
 
 /**
+ * The stage a row without a stored stage holds: the default option of the column.
+ *
+ * @param {object|null} column the stage column, with selectionDefault
+ * @return {number|null} the option id, null when the column has no default option
+ */
+export function defaultStage(column) {
+	const value = String(column?.selectionDefault ?? '')
+	return /^\d+$/.test(value) ? Number(value) : null
+}
+
+/**
  * @param {object} row a row with data as [{columnId, value}]
  * @param {number} columnId the stage column
+ * @param {number|null} fallback the stage of a row that stores none, see defaultStage
  * @return {number|null} the option id of the row's stage, null when it has none
  */
-export function rowStage(row, columnId) {
-	return row?.data?.find(cell => cell.columnId === columnId)?.value ?? null
+export function rowStage(row, columnId, fallback = null) {
+	const value = row?.data?.find(cell => cell.columnId === columnId)?.value
+	return value === null || value === undefined || value === '' ? fallback : value
 }
 
 /**
@@ -32,14 +45,15 @@ export function rowStage(row, columnId) {
  * @param {Array<object>} rows the rows of the source
  * @param {number} columnId the stage column
  * @param {string} unsetLabel the title of the group of rows without a stage
+ * @param {number|null} fallback the stage of a row that stores none
  * @return {Array<{id: number|null, label: string, rows: Array<object>}>} the groups
  */
-export function groupRowsByStage(stages, rows, columnId, unsetLabel) {
+export function groupRowsByStage(stages, rows, columnId, unsetLabel, fallback = null) {
 	const groups = stages.map(stage => ({ ...stage, rows: [] }))
 	const byOption = new Map(groups.map(group => [group.id, group]))
 	const unset = { id: null, label: unsetLabel, rows: [] }
 	for (const row of rows ?? []) {
-		(byOption.get(rowStage(row, columnId)) ?? unset).rows.push(row)
+		(byOption.get(rowStage(row, columnId, fallback)) ?? unset).rows.push(row)
 	}
 	return unset.rows.length > 0 ? [...groups, unset] : groups
 }
@@ -50,10 +64,11 @@ export function groupRowsByStage(stages, rows, columnId, unsetLabel) {
  * @param {Array<{id: number, label: string}>} stages the stages, from stageOptions
  * @param {object} row the row
  * @param {number} columnId the stage column
+ * @param {number|null} fallback the stage of a row that stores none
  * @return {Array<{id: number, label: string, current: boolean}>} the steps
  */
-export function rowSteps(stages, row, columnId) {
-	const current = rowStage(row, columnId)
+export function rowSteps(stages, row, columnId, fallback = null) {
+	const current = rowStage(row, columnId, fallback)
 	return stages.map(stage => ({ ...stage, current: stage.id === current }))
 }
 
@@ -63,10 +78,11 @@ export function rowSteps(stages, row, columnId) {
  * @param {object} row the row
  * @param {number} columnId the stage column
  * @param {number} stageId the option id of the stage to move to
+ * @param {number|null} fallback the stage of a row that stores none
  * @return {Array<{columnId: number, value: number}>|null} the row data for the update
  */
-export function moveToStageData(row, columnId, stageId) {
-	if (!row || stageId === null || stageId === undefined || rowStage(row, columnId) === stageId) {
+export function moveToStageData(row, columnId, stageId, fallback = null) {
+	if (!row || stageId === null || stageId === undefined || rowStage(row, columnId, fallback) === stageId) {
 		return null
 	}
 	return [{ columnId, value: stageId }]
