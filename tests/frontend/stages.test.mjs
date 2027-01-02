@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { groupRowsByStage, moveToStageData, rowStage, rowSteps, stageOptions } from '../../src/modules/grid/stages.js'
+import { defaultStage, groupRowsByStage, moveToStageData, rowStage, rowSteps, stageOptions } from '../../src/modules/grid/stages.js'
 
 const options = [
 	{ id: 1, label: 'New' },
@@ -58,5 +58,27 @@ describe('moveToStageData', () => {
 		assert.equal(moveToStageData(row(10, 3), 7, 3), null)
 		assert.equal(moveToStageData(row(10, 3), 7, null), null)
 		assert.equal(moveToStageData(null, 7, 3), null)
+	})
+})
+
+describe('a row that stores no stage', () => {
+	const stages = stageOptions(options, 'options')
+	const fallback = defaultStage({ selectionDefault: '3' })
+
+	it('holds the default option of the column, as the table and the row widget show it', () => {
+		assert.equal(rowStage(row(1), 7, fallback), 3)
+		assert.equal(rowStage(row(2, null), 7, fallback), 3)
+		assert.equal(rowStage(row(3, 1), 7, fallback), 1)
+		assert.deepEqual(rowSteps(stages, row(1), 7, fallback).filter(step => step.current).map(step => step.id), [3])
+		const groups = groupRowsByStage(stages, [row(1)], 7, 'No stage', fallback)
+		assert.deepEqual(groups.map(group => group.rows.length), [0, 1])
+		assert.equal(moveToStageData(row(1), 7, 3, fallback), null)
+	})
+
+	it('has no stage when the column has no default option', () => {
+		assert.equal(defaultStage({ selectionDefault: null }), null)
+		assert.equal(defaultStage({ selectionDefault: '' }), null)
+		assert.equal(defaultStage(null), null)
+		assert.equal(rowStage(row(1), 7, defaultStage({})), null)
 	})
 })
