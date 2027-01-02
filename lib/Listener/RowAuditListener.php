@@ -27,10 +27,12 @@ use OCP\IUserSession;
  * Keeps the audit trail of rows: one entry per create, update and delete,
  * and removes the entries of a deleted table. A delete entry holds the values
  * the row had. A row created by a bulk import gets an entry without its values.
+ * Row entries are recorded by RowWriteTransaction in the transaction of the row
+ * write, so a row change and its entry are stored together or not at all.
  *
  * @template-implements IEventListener<Event>
  */
-final class RowAuditListener implements IEventListener {
+class RowAuditListener implements IEventListener {
 	public function __construct(
 		private readonly RowAuditEntryMapper $mapper,
 		private readonly IUserSession $userSession,
@@ -42,16 +44,23 @@ final class RowAuditListener implements IEventListener {
 	public function handle(Event $event): void {
 		if ($event instanceof TableDeletedEvent) {
 			$this->mapper->deleteForTable($event->getTable()->getId());
-			return;
 		}
+	}
 
+	/**
+	 * Stores the audit entry of a row change.
+	 *
+	 * @throws \OCP\DB\Exception when the entry cannot be stored
+	 * @throws \JsonException when the changed values cannot be encoded
+	 */
+	public function record(AbstractRowEvent $event): void {
 		$action = match (true) {
 			$event instanceof RowAddedEvent => RowAuditEntry::ACTION_CREATE,
 			$event instanceof RowUpdatedEvent => RowAuditEntry::ACTION_UPDATE,
 			$event instanceof RowDeletedEvent => RowAuditEntry::ACTION_DELETE,
 			default => null,
 		};
-		if ($action === null || !($event instanceof AbstractRowEvent)) {
+		if ($action === null) {
 			return;
 		}
 

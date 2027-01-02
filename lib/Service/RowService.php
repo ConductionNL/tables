@@ -26,6 +26,7 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Errors\RowValidationError;
+use OCA\Tables\Event\AbstractRowEvent;
 use OCA\Tables\Event\RowAddedEvent;
 use OCA\Tables\Event\RowDeletedEvent;
 use OCA\Tables\Event\RowUpdatedEvent;
@@ -37,6 +38,7 @@ use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
+use OCA\Tables\RowAudit\RowWriteTransaction;
 use OCA\Tables\Service\ValueObject\ViewColumnInformation;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -75,6 +77,7 @@ class RowService extends SuperService {
 		private readonly RowLockService $rowLockService,
 		private readonly FormatValueValidator $formatValueValidator,
 		private readonly ColumnDefaults $columnDefaults,
+		private readonly RowWriteTransaction $rowWrites,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -607,22 +610,27 @@ class RowService extends SuperService {
 		$row2->setTableId($tableId);
 		$row2->setData($data);
 		try {
-			$insertedRow = $this->row2Mapper->insert($row2, $this->userId);
-			$this->attachAliasPayload($insertedRow, $columns);
-
-			$this->eventDispatcher->dispatchTyped(new RowAddedEvent($this->withStoredFileIds($insertedRow, $this->row2Mapper->findStoredFileIds($insertedRow->getId()))));
-			$this->activityManager->triggerEvent(
-				objectType: ActivityManager::TABLES_OBJECT_ROW,
-				object: $insertedRow,
-				subject: ActivityManager::SUBJECT_ROW_CREATE,
-				author: $this->userId,
-			);
-			$this->notificationHelper->sendNotification(
-				objectType: ActivityManager::TABLES_OBJECT_ROW,
-				object: $insertedRow,
-				subject: ActivityManager::SUBJECT_ROW_CREATE,
-				author: $this->userId
-			);
+			$insertedRow = $this->rowWrites->run(function () use ($row2, $columns): array {
+				$insertedRow = $this->row2Mapper->insert($row2, $this->userId);
+				$this->attachAliasPayload($insertedRow, $columns);
+				return [$insertedRow, new RowAddedEvent($this->withStoredFileIds($insertedRow, $this->row2Mapper->findStoredFileIds($insertedRow->getId())))];
+			}, function (Row2 $insertedRow, ?AbstractRowEvent $event): void {
+				if ($event !== null) {
+					$this->eventDispatcher->dispatchTyped($event);
+				}
+				$this->activityManager->triggerEvent(
+					objectType: ActivityManager::TABLES_OBJECT_ROW,
+					object: $insertedRow,
+					subject: ActivityManager::SUBJECT_ROW_CREATE,
+					author: $this->userId,
+				);
+				$this->notificationHelper->sendNotification(
+					objectType: ActivityManager::TABLES_OBJECT_ROW,
+					object: $insertedRow,
+					subject: ActivityManager::SUBJECT_ROW_CREATE,
+					author: $this->userId
+				);
+			});
 
 			return $this->filterRowResult($view, $insertedRow);
 		} catch (InternalError|Exception $e) {
@@ -1311,21 +1319,23 @@ class RowService extends SuperService {
 			}
 		}
 
-		$updatedRow = $this->row2Mapper->update($item, $this->userId);
 		$aliasColumns = isset($view) ? $this->columnMapper->findAllByTable($item->getTableId()) : $columns;
-		$this->attachAliasPayload($updatedRow, $aliasColumns);
-
-		try {
-			$isChanged = $updatedRow->getData() !== $previousData;
+		$updatedRow = $this->rowWrites->run(function () use ($item, $aliasColumns, $previousData, $previousFileIds, $isObjectShape, $id): array {
+			$updatedRow = $this->row2Mapper->update($item, $this->userId);
+			$this->attachAliasPayload($updatedRow, $aliasColumns);
 			// an object-shape write sends the whole row as it was read, mostly unchanged
-			if ($isChanged || !$isObjectShape) {
-				$this->eventDispatcher->dispatchTyped(new RowUpdatedEvent(
+			$event = $updatedRow->getData() !== $previousData || !$isObjectShape
+				? new RowUpdatedEvent(
 					$this->withStoredFileIds($updatedRow, $this->row2Mapper->findStoredFileIds($id)),
 					self::cellsWithStoredFileIds($previousData ?? [], $previousFileIds),
-				));
+				)
+				: null;
+			return [$updatedRow, $event];
+		}, function (Row2 $updatedRow, ?AbstractRowEvent $event) use ($previousData): void {
+			if ($event !== null) {
+				$this->eventDispatcher->dispatchTyped($event);
 			}
-
-			if ($isChanged) {
+			if ($updatedRow->getData() !== $previousData) {
 				$this->activityManager->triggerEvent(
 					objectType: ActivityManager::TABLES_OBJECT_ROW,
 					object: $updatedRow,
@@ -1347,9 +1357,8 @@ class RowService extends SuperService {
 					author: $this->userId
 				);
 			}
-		} finally {
-			$this->rowVisibility->forget($updatedRow->getId());
-		}
+		});
+		$this->rowVisibility->forget($updatedRow->getId());
 
 		return $this->filterRowResult($view ?? null, $updatedRow);
 	}
@@ -1425,26 +1434,29 @@ class RowService extends SuperService {
 			// Delete activities and notifications only learn their view recipients from this snapshot, because the
 			// row is gone when they are sent. Any other code path deleting rows has to take the snapshot first.
 			$this->activityManager->snapshotRowVisibility($item);
-			$storedFileIds = $this->row2Mapper->findStoredFileIds($id);
-			$deletedRow = $this->row2Mapper->delete($item);
-			$this->attachAliasPayload($item, $columns);
-
-			$eventRow = $this->withStoredFileIds($item, $storedFileIds);
-			$event = new RowDeletedEvent($eventRow, $eventRow->getData());
-
-			$this->eventDispatcher->dispatchTyped($event);
-			$this->activityManager->triggerEvent(
-				objectType: ActivityManager::TABLES_OBJECT_ROW,
-				object: $deletedRow,
-				subject: ActivityManager::SUBJECT_ROW_DELETE,
-				author: $userId,
-			);
-			$this->notificationHelper->sendNotification(
-				objectType: ActivityManager::TABLES_OBJECT_ROW,
-				object: $deletedRow,
-				subject: ActivityManager::SUBJECT_ROW_DELETE,
-				author: $this->userId,
-			);
+			$deletedRow = $this->rowWrites->run(function () use ($item, $id, $columns): array {
+				$storedFileIds = $this->row2Mapper->findStoredFileIds($id);
+				$deletedRow = $this->row2Mapper->delete($item);
+				$this->attachAliasPayload($item, $columns);
+				$eventRow = $this->withStoredFileIds($item, $storedFileIds);
+				return [$deletedRow, new RowDeletedEvent($eventRow, $eventRow->getData())];
+			}, function (Row2 $deletedRow, ?AbstractRowEvent $event) use ($userId): void {
+				if ($event !== null) {
+					$this->eventDispatcher->dispatchTyped($event);
+				}
+				$this->activityManager->triggerEvent(
+					objectType: ActivityManager::TABLES_OBJECT_ROW,
+					object: $deletedRow,
+					subject: ActivityManager::SUBJECT_ROW_DELETE,
+					author: $userId,
+				);
+				$this->notificationHelper->sendNotification(
+					objectType: ActivityManager::TABLES_OBJECT_ROW,
+					object: $deletedRow,
+					subject: ActivityManager::SUBJECT_ROW_DELETE,
+					author: $this->userId,
+				);
+			});
 
 			return $this->filterRowResult($view ?? null, $deletedRow);
 		} catch (Exception $e) {
