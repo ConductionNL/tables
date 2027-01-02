@@ -112,6 +112,8 @@ test.describe('Acceptance path 4: a list on the server, with counts and sums on 
 		const listing = await readerPage.request.get(`${API}/tables/${tableId}/rows?format=json&limit=1`, { headers: { 'OCS-APIRequest': 'true', Authorization: basicAuth(reader) } })
 		expect(listing.status()).toBe(200)
 		const firstRow = (await listing.json()).ocs.data.results[0].id
+		const rowBefore = await data(page.request, user, 'GET', `/tables/${tableId}/rows/${firstRow}`)
+		const widgetsBefore = (await data(page.request, user, 'GET', `/contexts/${contextId}/pages/${pageId}`)).widgets
 
 		const writes: Array<{ method: string, url: string, data: Record<string, unknown> }> = [
 			{ method: 'POST', url: `${API}/tables/${tableId}/rows?format=json`, data: { data: { [price]: 99 } } },
@@ -130,6 +132,9 @@ test.describe('Acceptance path 4: a list on the server, with counts and sums on 
 
 		const after = await data(page.request, user, 'GET', `/tables/${tableId}/rows?limit=1`)
 		expect(after.total).toBe(ORDERS)
+		// The row the reader tried to change and the widgets of the page are as they were
+		expect(await data(page.request, user, 'GET', `/tables/${tableId}/rows/${firstRow}`)).toEqual(rowBefore)
+		expect((await data(page.request, user, 'GET', `/contexts/${contextId}/pages/${pageId}`)).widgets).toEqual(widgetsBefore)
 		await readerContext.close()
 	})
 })
