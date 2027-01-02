@@ -64,6 +64,7 @@ final class ContextServiceTest extends TestCase {
 	private array $replacedServices = [];
 	/** @var list<mixed> */
 	private array $serviceArguments;
+	private \OCA\Tables\Db\LinkMapper&MockObject $linkMapper;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -91,6 +92,7 @@ final class ContextServiceTest extends TestCase {
 		$urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$this->menuService = $this->createMock(MenuService::class);
+		$this->linkMapper = $this->createMock(\OCA\Tables\Db\LinkMapper::class);
 
 		$this->serviceArguments = [
 			$this->contextMapper,
@@ -112,6 +114,7 @@ final class ContextServiceTest extends TestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->menuItemMapper,
 			$this->menuService,
+			$this->linkMapper,
 		];
 		$this->service = new ContextService(...$this->serviceArguments);
 	}
@@ -690,6 +693,27 @@ final class ContextServiceTest extends TestCase {
 		$this->service->delete(7, 'user-1');
 
 		self::assertSame(['relations', 'pages', 'menu items', 'application'], $calls->getArrayCopy());
+	}
+
+	public function testDeletingAnApplicationRemovesItsLinksInTheSameTransaction(): void {
+		$context = new Context();
+		$context->id = 7;
+		$this->contextMapper->method('findById')->willReturn($context);
+		$this->pageMapper->method('getPageIdsForContext')->willReturn([]);
+		$calls = $this->recordCalls([
+			[$this->menuItemMapper, 'deleteByContextId', 'menu items'],
+			[$this->contextMapper, 'delete', 'application'],
+		]);
+		$this->linkMapper->expects($this->once())->method('deleteForObject')
+			->with(\OCA\Tables\Db\Link::APPLICATION_OBJECT, '7')
+			->willReturnCallback(static function () use ($calls): int {
+				$calls[] = 'links';
+				return 1;
+			});
+
+		$this->service->delete(7, 'user-1');
+
+		self::assertSame(['menu items', 'links', 'application'], $calls->getArrayCopy());
 	}
 
 	public static function nodeRemovals(): array {
