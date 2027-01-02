@@ -28,6 +28,7 @@ import MapWidget from './widgets/MapWidget.vue'
 import RelatedRowsWidget from './widgets/RelatedRowsWidget.vue'
 import ChartWidget from './widgets/ChartWidget.vue'
 import PageFilterWidget from './widgets/PageFilterWidget.vue'
+import DashboardWidget from './widgets/DashboardWidget.vue'
 
 export const WIDGET_TYPE_HEADER = 'header'
 export const WIDGET_TYPE_TEXT = 'text'
@@ -55,6 +56,7 @@ export const WIDGET_TYPE_MENU = 'menu'
 export const WIDGET_TYPE_ROW = 'row'
 export const WIDGET_TYPE_MAP = 'map'
 export const WIDGET_TYPE_RELATED_ROWS = 'relatedrows'
+export const WIDGET_TYPE_DASHBOARD = 'dashboard'
 
 /**
  * The component that renders each widget type. Everything else about a type,
@@ -87,6 +89,7 @@ const widgetComponents = {
 	[WIDGET_TYPE_ROW]: RowWidget,
 	[WIDGET_TYPE_MAP]: MapWidget,
 	[WIDGET_TYPE_RELATED_ROWS]: RelatedRowsWidget,
+	[WIDGET_TYPE_DASHBOARD]: DashboardWidget,
 }
 
 /**
