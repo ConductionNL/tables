@@ -1344,6 +1344,7 @@ class ApplicationService {
 				$page->setFormConfig($form->toJson());
 			}
 			$page->setSettings(self::importedPageSettings($pageArr));
+			$page->setGroupsList($this->importedPageGroups($pageArr['groups'] ?? null));
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
 			} else {
@@ -1417,6 +1418,22 @@ class ApplicationService {
 		}
 
 		return $newContext;
+	}
+
+	/**
+	 * The groups an imported page is limited to, null for everyone. A group this instance
+	 * lacks is kept, so the page stays hidden from members, and a value that is not a list
+	 * of group ids limits the page to no group.
+	 *
+	 * @return list<string>|null
+	 */
+	private function importedPageGroups(mixed $groups): ?array {
+		try {
+			return GroupVisibility::imported($groups);
+		} catch (BadRequestError $e) {
+			$this->logger->warning('Hiding an imported page from members: ' . $e->getMessage(), ['app' => AppInfo::APP_ID]);
+			return [];
+		}
 	}
 
 	/**
@@ -1960,6 +1977,7 @@ class ApplicationService {
 	 */
 	public function getScheme(int $contextId, string $userId): ContextScheme {
 		$context = $this->contextMapper->findById($contextId);
+		$this->addPageGroups($context, $this->pageMapper->findGroupsByContextId($contextId));
 		$tableService = \OCP\Server::get(TableService::class);
 		$viewService = \OCP\Server::get(ViewService::class);
 		$nodes = $context->getNodes();
@@ -2665,6 +2683,10 @@ class ApplicationService {
 				if ($pageType === Page::TYPE_ROADMAP) {
 					$page->setSettings($resolved['settings']);
 				}
+				// a page of the scheme without groups keeps the groups it has here
+				if (array_key_exists('groups', $resolved['entry'])) {
+					$page->setGroupsList($this->importedPageGroups($resolved['entry']['groups']));
+				}
 				if ($page->getUpdatedFields() !== []) {
 					$this->pageMapper->update($page);
 				}
@@ -2685,6 +2707,7 @@ class ApplicationService {
 					$page->setListSettingsList(PageListSettings::withColumnsMapped($listSettings, $columnMap));
 				}
 				$this->importSchemeSidebar($page, $context, $resolved, $boundRelId, $columnIdMap);
+				$page->setGroupsList($this->importedPageGroups($resolved['entry']['groups'] ?? null));
 				if ($resolved['slug'] === null) {
 					$page = $this->pageMapper->insertWithDefaultName($page);
 				} else {

@@ -15,6 +15,8 @@ const notFound = {
 	body: { ocs: { meta: { status: 'failure', statuscode: 404 }, data: { message: 'A not found error occurred.' } } },
 }
 
+const noRows = { body: { ocs: { meta: { status: 'ok', statuscode: 200 }, data: { results: [], pages: 1 } } } }
+
 const serverError = {
 	statusCode: 500,
 	body: { ocs: { meta: { status: 'failure', statuscode: 500 }, data: { message: 'An unexpected error occurred.' } } },
@@ -31,8 +33,8 @@ describe('Changing a row that is no longer reachable', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		store = useDataStore()
-		cy.intercept('GET', `**/apps/tables/row/view/${VIEW_ID}`, { body: [] }).as('reloadView')
-		cy.intercept('GET', `**/apps/tables/row/table/${TABLE_ID}`, { body: [] }).as('reloadTable')
+		cy.intercept({ method: 'GET', url: new RegExp(`/apps/tables/api/2/views/${VIEW_ID}/rows(\\?|$)`) }, noRows).as('reloadView')
+		cy.intercept({ method: 'GET', url: new RegExp(`/apps/tables/api/2/tables/${TABLE_ID}/rows(\\?|$)`) }, noRows).as('reloadTable')
 	})
 
 	it('reloads the view when an update answers 404', () => {

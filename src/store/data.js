@@ -707,19 +707,20 @@ export const useDataStore = defineStore('data', {
 					}
 				}
 			}
-			if (row && rowId != null) {
-				this.rowItems[rowItemKey(isView, elementId, rowId)] = row
-			} else if (!row) {
-				delete this.rowLinks[rowId]
-			}
 			if (tableId === null) {
 				for (const key of Object.keys(this.rowPages)) {
 					delete this.rowPages[key]
 				}
 				rowPageRequests.clear()
-				return
+			} else {
+				this.invalidateRowPages(tableId)
 			}
-			this.invalidateRowPages(tableId)
+			// the row the server just returned is current, so it stays cached after the invalidation
+			if (row && rowId != null) {
+				this.rowItems[rowItemKey(isView, elementId, rowId)] = row
+			} else if (!row) {
+				delete this.rowLinks[rowId]
+			}
 		},
 
 		async loadRowsFromBE({ tableId, viewId }) {
