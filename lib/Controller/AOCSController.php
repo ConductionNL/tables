@@ -26,10 +26,10 @@ use Psr\Log\LoggerInterface;
 
 /**
  * @psalm-import-type TablesRowValidationError from ResponseDefinitions
- * @psalm-import-type TablesRowLock from ResponseDefinitions
  * @psalm-import-type TablesPublicRowLock from ResponseDefinitions
  */
 abstract class AOCSController extends OCSController {
+	use RowLockedResponse;
 
 	public function __construct(
 		IRequest $request,
@@ -73,17 +73,6 @@ abstract class AOCSController extends OCSController {
 	protected function handleConflictError(ConflictError $e): DataResponse {
 		$this->logger->info('A conflict was encountered: ' . $e->getMessage(), ['exception' => $e]);
 		return new DataResponse(['message' => $e->getMessage()], Http::STATUS_CONFLICT);
-	}
-
-	/**
-	 * @return DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
-	 */
-	protected function handleRowLockedError(RowLockedError $e): DataResponse {
-		$this->logger->info('A locked row was encountered: ' . $e->getMessage(), ['exception' => $e]);
-		return new DataResponse([
-			'message' => $this->n->t('The row is locked by %s.', [$e->lock->getUserId()]),
-			'lock' => $e->lock->jsonSerialize(),
-		], Http::STATUS_LOCKED);
 	}
 
 	/**

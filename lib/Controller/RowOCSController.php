@@ -470,7 +470,7 @@ class RowOCSController extends AOCSController {
 		} catch (RowValidationError $e) {
 			return $this->rowValidationError($e);
 		} catch (RowLockedError $e) {
-			return $this->handleRowLockedError($e);
+			return $this->rowLockedResponse($e, $this->n);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -598,7 +598,7 @@ class RowOCSController extends AOCSController {
 			}
 			return new DataResponse($this->rowService->delete($rowId, $viewId, $this->userId, $tableId)->jsonSerialize());
 		} catch (RowLockedError $e) {
-			return $this->handleRowLockedError($e);
+			return $this->rowLockedResponse($e, $this->n);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
 		} catch (PermissionError $e) {
@@ -957,7 +957,7 @@ class RowOCSController extends AOCSController {
 		try {
 			return $action();
 		} catch (RowLockedError $e) {
-			return $this->handleRowLockedError($e);
+			return $this->rowLockedResponse($e, $this->n);
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
