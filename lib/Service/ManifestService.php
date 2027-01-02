@@ -521,7 +521,8 @@ class ManifestService {
 	 * and its tabs widget by position in the page's widget list. A widget whose table or
 	 * view is left out of the manifest is left out too. A detail or form page names the
 	 * table it shows one row of under `source`, and a form page lists its steps under
-	 * `form` with the columns by technical name.
+	 * `form` with the columns by technical name. A list page names its table or view under
+	 * `source` and its list settings under `listSettings`, with the columns by technical name.
 	 *
 	 * @param array<int, array<string, mixed>> $pages
 	 * @param array<int, string> $pageSlugs the exported slug of each page, by page id
@@ -550,9 +551,12 @@ class ManifestService {
 				'icon' => $page['icon'],
 				'description' => $page['description'],
 			];
-			if (in_array($entry['type'], [Page::TYPE_DETAIL, Page::TYPE_FORM], true)) {
+			if (in_array($entry['type'], [Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST], true)) {
 				$bound = $page['node_rel_id'] ?? null;
 				$entry['source'] = $bound !== null && isset($nodeRefs[$bound]) ? array_diff_key($nodeRefs[$bound], ['type' => true]) : null;
+			}
+			if ($entry['type'] === Page::TYPE_LIST) {
+				$entry['listSettings'] = $entry['source'] === null ? null : self::exportListSettings($page['listSettings'] ?? null, $columnRefs);
 			}
 			if ($entry['type'] === Page::TYPE_DETAIL) {
 				$entry['sidebar'] = self::exportSidebar($page['sidebar'] ?? null, $columnRefs);
@@ -615,6 +619,28 @@ class ManifestService {
 			'visible' => $tab['visible'],
 			'columns' => array_values(array_filter(array_map(static fn (int $id): ?string => $columnRefs[$id]['column'] ?? null, $tab['columnIds']))),
 		], $tabs);
+	}
+
+	/**
+	 * The list settings of a list page with their columns by technical name, or null for
+	 * the list of its table or view. A column left out of the manifest is left out.
+	 *
+	 * @param array{columns: list<int>, sort: list<array{columnId: int, mode: string}>, quickFilters: list<int>, opensDetail: bool}|null $settings
+	 * @param array<int, array{table: string, column: string}> $columnRefs
+	 * @return array{columns: list<string>, sort: list<array{column: string, mode: string}>, quickFilters: list<string>, opensDetail: bool}|null
+	 */
+	private static function exportListSettings(?array $settings, array $columnRefs): ?array {
+		if ($settings === null) {
+			return null;
+		}
+		$names = static fn (array $ids): array => array_values(array_filter(array_map(static fn (int $id): ?string => $columnRefs[$id]['column'] ?? null, $ids)));
+		$sort = [];
+		foreach ($settings['sort'] as $rule) {
+			if (isset($columnRefs[$rule['columnId']])) {
+				$sort[] = ['column' => $columnRefs[$rule['columnId']]['column'], 'mode' => $rule['mode']];
+			}
+		}
+		return ['columns' => $names($settings['columns']), 'sort' => $sort, 'quickFilters' => $names($settings['quickFilters']), 'opensDetail' => $settings['opensDetail']];
 	}
 
 	/**
