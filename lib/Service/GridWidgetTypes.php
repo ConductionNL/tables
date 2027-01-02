@@ -531,7 +531,7 @@ class GridWidgetTypes {
 				'defaultHeight' => 6,
 				'hasSource' => false,
 				'settings' => [
-					'widgetId' => ['type' => 'string', 'title' => $this->l10n->t('Dashboard widget'), 'default' => '', 'required' => true, 'hint' => $this->l10n->t('The id of a widget of the Nextcloud Dashboard, for example activity')],
+					'widgetId' => ['type' => 'dashboardwidget', 'title' => $this->l10n->t('Dashboard widget'), 'default' => '', 'required' => true],
 					'limit' => ['type' => 'enum', 'title' => $this->l10n->t('Items shown'), 'default' => '7', 'options' => [
 						['value' => '3', 'label' => '3'],
 						['value' => '5', 'label' => '5'],
@@ -814,7 +814,7 @@ class GridWidgetTypes {
 		return match ($property['type']) {
 			'filterGroups' => $this->sanitizeFilterGroups($label, $value),
 			'table' => $this->sanitizeTextTable($label, $value, $property['required'] ?? false),
-			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
+			'string', 'text', 'dashboardwidget' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'file' => $this->sanitizeFileId($label, $value, $property['required'] ?? false),
 			'url' => $this->sanitizeUrl($label, $value),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
