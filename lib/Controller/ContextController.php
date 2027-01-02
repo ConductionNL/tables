@@ -47,7 +47,7 @@ class ContextController extends AOCSController {
 		LoggerInterface $logger,
 		IL10N $n,
 		string $userId,
-		private readonly ApplicationService $contextService,
+		private readonly ApplicationService $applicationService,
 		private readonly TableService $tableService,
 		private readonly IDBConnection $db,
 		private readonly ColumnService $columnService,
@@ -68,7 +68,7 @@ class ContextController extends AOCSController {
 	#[NoAdminRequired]
 	public function index(): DataResponse {
 		try {
-			$contexts = $this->contextService->findAll($this->userId);
+			$contexts = $this->applicationService->findAll($this->userId);
 			return new DataResponse($this->contextsToArray($contexts));
 		} catch (InternalError|Exception $e) {
 			return $this->handleError($e);
@@ -88,7 +88,7 @@ class ContextController extends AOCSController {
 	#[NoAdminRequired]
 	public function show(int $contextId): DataResponse {
 		try {
-			$context = $this->contextService->findById($contextId, $this->userId);
+			$context = $this->applicationService->findById($contextId, $this->userId);
 			return new DataResponse($context->jsonSerialize());
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
@@ -124,7 +124,7 @@ class ContextController extends AOCSController {
 			} catch (InvalidArgumentException $e) {
 				return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 			}
-			$context = $this->contextService->create(
+			$context = $this->applicationService->create(
 				$name,
 				$iconName,
 				$description,
@@ -134,7 +134,7 @@ class ContextController extends AOCSController {
 				$slug,
 			);
 			// The answer has the shape of the read, so a client reads both the same way
-			return new DataResponse($this->contextService->findById($context->getId(), $this->userId)->jsonSerialize());
+			return new DataResponse($this->applicationService->findById($context->getId(), $this->userId)->jsonSerialize());
 		} catch (Exception|InternalError|NotFoundError $e) {
 			return $this->handleError($e);
 		} catch (PermissionError $e) {
@@ -176,7 +176,7 @@ class ContextController extends AOCSController {
 			} catch (InvalidArgumentException $e) {
 				return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 			}
-			return new DataResponse($this->contextService->update(
+			return new DataResponse($this->applicationService->update(
 				$contextId,
 				$this->userId,
 				$name,
@@ -211,7 +211,7 @@ class ContextController extends AOCSController {
 	#[NoAdminRequired]
 	public function destroy(int $contextId): DataResponse {
 		try {
-			return new DataResponse($this->contextService->delete($contextId, $this->userId)->jsonSerialize());
+			return new DataResponse($this->applicationService->delete($contextId, $this->userId)->jsonSerialize());
 		} catch (Exception $e) {
 			return $this->handleError($e);
 		} catch (NotFoundError $e) {
@@ -242,7 +242,7 @@ class ContextController extends AOCSController {
 	#[RequirePermission(permission: AppInfo::PERMISSION_OWNER, type: 'context', idParam: 'contextId')]
 	public function transfer(int $contextId, string $newOwnerId, int $newOwnerType = 0): DataResponse {
 		try {
-			return new DataResponse($this->contextService->transfer($contextId, $newOwnerId, $newOwnerType)->jsonSerialize());
+			return new DataResponse($this->applicationService->transfer($contextId, $newOwnerId, $newOwnerType)->jsonSerialize());
 		} catch (Exception|MultipleObjectsReturnedException $e) {
 			return $this->handleError($e);
 		} catch (DoesNotExistException $e) {
@@ -271,7 +271,7 @@ class ContextController extends AOCSController {
 	#[NoAdminRequired]
 	public function updateContentOrder(int $contextId, int $pageId, array $content): DataResponse {
 		try {
-			$context = $this->contextService->findById($contextId, $this->userId);
+			$context = $this->applicationService->findById($contextId, $this->userId);
 		} catch (Exception|InternalError $e) {
 			return $this->handleError($e);
 		} catch (NotFoundError $e) {
@@ -281,7 +281,7 @@ class ContextController extends AOCSController {
 			return $this->handleBadRequestError(new BadRequestError('Page not found in given Context'));
 		}
 
-		return new DataResponse($this->contextService->updateContentOrder($pageId, $content));
+		return new DataResponse($this->applicationService->updateContentOrder($pageId, $content));
 	}
 
 	/**
@@ -301,7 +301,7 @@ class ContextController extends AOCSController {
 	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function exportScheme(int $contextId): DataResponse {
 		try {
-			$contextScheme = $this->contextService->getScheme($contextId, $this->userId);
+			$contextScheme = $this->applicationService->getScheme($contextId, $this->userId);
 			return new DataResponse($contextScheme->jsonSerialize());
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
@@ -334,7 +334,7 @@ class ContextController extends AOCSController {
 	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function previewSchemeChanges(int $contextId, array $updateScheme): DataResponse {
 		try {
-			$changes = $this->contextService->compareSchemeChanges($contextId, $updateScheme, $this->userId);
+			$changes = $this->applicationService->compareSchemeChanges($contextId, $updateScheme, $this->userId);
 			return new DataResponse($changes);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
@@ -375,7 +375,7 @@ class ContextController extends AOCSController {
 		}
 		try {
 			$this->db->beginTransaction();
-			['context' => $context, 'menuSkipped' => $menuSkipped] = $this->contextService->importScheme($contextId, $name, $iconName, $description, $nodes, $tables, $this->userId, $menu, $pages, $settings);
+			['context' => $context, 'menuSkipped' => $menuSkipped] = $this->applicationService->importScheme($contextId, $name, $iconName, $description, $nodes, $tables, $this->userId, $menu, $pages, $settings);
 			$this->db->commit();
 			return new DataResponse($context->jsonSerialize() + ['menuSkipped' => $menuSkipped]);
 		} catch (BadRequestError $e) {

@@ -61,7 +61,7 @@ class MenuService {
 	private const START_PAGE_STAYS = 'The menu keeps an item that opens the start page. It can be moved and renamed, not deleted or pointed elsewhere.';
 
 	public function __construct(
-		private readonly ApplicationMapper $contextMapper,
+		private readonly ApplicationMapper $applicationMapper,
 		private readonly ApplicationNodeRelationMapper $contextNodeRelMapper,
 		private readonly MenuItemMapper $menuItemMapper,
 		private readonly PermissionsService $permissionsService,
@@ -85,7 +85,7 @@ class MenuService {
 	 * @throws Exception
 	 */
 	public function findAll(int $contextId, string $userId): array {
-		$context = $this->contextMapper->findById($contextId, $userId);
+		$context = $this->applicationMapper->findById($contextId, $userId);
 		$manager = $this->permissionsService->canManageContext($context, $userId);
 		$items = $this->menuItemMapper->findByContextId($contextId);
 		if (!$manager) {
@@ -321,7 +321,7 @@ class MenuService {
 	 * @throws Exception
 	 */
 	private function managedContext(int $contextId, string $userId): Application {
-		$context = $this->contextMapper->findById($contextId, $userId);
+		$context = $this->applicationMapper->findById($contextId, $userId);
 		if (!$this->permissionsService->canManageContext($context, $userId)) {
 			throw new PermissionError('Only who manages application ' . $contextId . ' can change its menu.');
 		}
@@ -675,7 +675,7 @@ class MenuService {
 	 * @throws Exception
 	 */
 	private function lockApplication(int $contextId): void {
-		if (!$this->contextMapper->lock($contextId)) {
+		if (!$this->applicationMapper->lock($contextId)) {
 			throw new NotFoundError('Application ' . $contextId . ' does not exist');
 		}
 	}

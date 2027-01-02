@@ -37,7 +37,7 @@ class RowReferenceProvider implements IReferenceProvider {
 
 	public function __construct(
 		private readonly IURLGenerator $urlGenerator,
-		private readonly ApplicationService $contextService,
+		private readonly ApplicationService $applicationService,
 		private readonly PageService $pageService,
 		private readonly ApplicationNodeRelationMapper $nodeRelationMapper,
 		private readonly RowService $rowService,
@@ -61,7 +61,7 @@ class RowReferenceProvider implements IReferenceProvider {
 		}
 		[$contextId, $pageId, $rowId] = $ids;
 		try {
-			$this->contextService->findById($contextId, $this->userId, false);
+			$this->applicationService->findById($contextId, $this->userId, false);
 			$page = $this->pageService->find($contextId, $pageId, $this->userId);
 			if (($page['pageType'] ?? null) !== Page::TYPE_DETAIL || ($page['nodeRelId'] ?? null) === null) {
 				return null;

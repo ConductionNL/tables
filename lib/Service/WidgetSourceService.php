@@ -26,7 +26,7 @@ use OCP\DB\Exception;
  */
 class WidgetSourceService {
 	public function __construct(
-		private readonly ApplicationMapper $contextMapper,
+		private readonly ApplicationMapper $applicationMapper,
 		private readonly TableMapper $tableMapper,
 		private readonly ViewMapper $viewMapper,
 		private readonly ColumnMapper $columnMapper,
@@ -99,7 +99,7 @@ class WidgetSourceService {
 	 * @throws Exception
 	 */
 	private function readableNodes(int $contextId, string $userId): array {
-		$context = $this->contextMapper->findById($contextId, $userId);
+		$context = $this->applicationMapper->findById($contextId, $userId);
 		if (!$this->permissionsService->canManageContext($context, $userId)) {
 			throw new PermissionError('User may not configure widgets of application ' . $contextId);
 		}

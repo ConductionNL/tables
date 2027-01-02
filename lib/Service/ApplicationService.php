@@ -75,7 +75,7 @@ class ApplicationService {
 	private const NODE_AMBIGUOUS = 'matches more than one view here that the user can manage';
 
 	public function __construct(
-		private ApplicationMapper $contextMapper,
+		private ApplicationMapper $applicationMapper,
 		private ApplicationNodeRelationMapper $contextNodeRelMapper,
 		private PageMapper $pageMapper,
 		private PageContentMapper $pageContentMapper,
@@ -117,7 +117,7 @@ class ApplicationService {
 			$this->logger->warning($error);
 			throw new InternalError($error);
 		}
-		$contexts = $this->contextMapper->findAll($userId, $withAllPages);
+		$contexts = $this->applicationMapper->findAll($userId, $withAllPages);
 		if ($userId !== null && $contexts !== []) {
 			$limited = $this->pageMapper->findGroupsByContextIds(array_values(array_map(static fn (Application $context): int => $context->getId(), $contexts)));
 			foreach ($contexts as $context) {
@@ -128,7 +128,7 @@ class ApplicationService {
 	}
 
 	public function findForNavigation(string $userId): array {
-		return $this->contextMapper->findForNavBar($userId);
+		return $this->applicationMapper->findForNavBar($userId);
 	}
 
 	public function addToNavigation(string $userId): void {
@@ -169,7 +169,7 @@ class ApplicationService {
 			throw new InternalError($error);
 		}
 
-		$context = $this->contextMapper->findById($id, $userId, $withAllPages);
+		$context = $this->applicationMapper->findById($id, $userId, $withAllPages);
 		if ($userId !== null) {
 			$this->applyPageGroups($context, $userId, $this->pageMapper->findGroupsByContextId($context->getId()));
 		}
@@ -308,8 +308,8 @@ class ApplicationService {
 	 * @throws Exception|PermissionError|NotFoundError|BadRequestError
 	 */
 	private function updateInTransaction(int $contextId, string $userId, ?string $name, ?string $iconName, ?string $description, ?array $nodes, ?string $slug, bool $slugsFromScheme): array {
-		$this->contextMapper->lock($contextId);
-		$context = $this->contextMapper->findById($contextId, $userId);
+		$this->applicationMapper->lock($contextId);
+		$context = $this->applicationMapper->findById($contextId, $userId);
 
 		if ($slug !== null && $slug !== $context->getSlug()) {
 			throw new BadRequestError('The slug of an application cannot be changed.');
@@ -491,7 +491,7 @@ class ApplicationService {
 			}
 		}
 
-		$context = $this->contextMapper->update($context);
+		$context = $this->applicationMapper->update($context);
 		if (isset($currentNodes, $currentPages) && $hasUpdatedNodeInformation) {
 			$context->setNodes($currentNodes);
 			$context->setPages($currentPages);
@@ -606,12 +606,12 @@ class ApplicationService {
 	 * @throws Exception
 	 */
 	public function delete(int $contextId, string $userId): Application {
-		$context = $this->contextMapper->findById($contextId, $userId);
+		$context = $this->applicationMapper->findById($contextId, $userId);
 
 		$this->atomic(function () use ($context): void {
 			// a page added in the meantime waits for this and then finds no application,
 			// and a delete that waited for another one finds it gone
-			if (!$this->contextMapper->lock($context->getId())) {
+			if (!$this->applicationMapper->lock($context->getId())) {
 				throw new NotFoundError('Application ' . $context->getId() . ' does not exist');
 			}
 			$this->shareService->deleteAllForContext($context);
@@ -627,7 +627,7 @@ class ApplicationService {
 			$this->menuItemMapper->deleteByContextId($context->getId());
 			$this->contextSettingsService->deleteForContext($context->getId());
 			$this->contextPreferencesService->deleteForContext($context->getId());
-			$this->contextMapper->delete($context);
+			$this->applicationMapper->delete($context);
 		}, $this->dbc);
 		$this->auditLogService->log(Operation::ContextDeleted, 'Tables application with ID %s was deleted', [
 			'contextId' => $context->getId(),
@@ -661,7 +661,7 @@ class ApplicationService {
 	 * @throws BadRequestError
 	 */
 	public function transfer(int $contextId, string $newOwnerId, int $newOwnerType): Application {
-		$context = $this->contextMapper->findById($contextId);
+		$context = $this->applicationMapper->findById($contextId);
 
 		// the owner type check can be dropped as soon as NC 29 is the lowest supported version,
 		// as the int range as defined in the Controller will be enforced by the Http/Dispatcher.
@@ -679,7 +679,7 @@ class ApplicationService {
 
 		try {
 			$context = $this->atomic(function () use ($context, $contextId, $newOwnerId, $oldOwnerId) {
-				$context = $this->contextMapper->update($context);
+				$context = $this->applicationMapper->update($context);
 				$this->shareService->transferSharesForContext($contextId, $newOwnerId, $oldOwnerId);
 				return $context;
 			}, $this->dbc);
@@ -703,7 +703,7 @@ class ApplicationService {
 	 * @throws Exception
 	 */
 	public function addNodeToContextById(int $contextId, int $nodeId, int $nodeType, int $permissions, ?string $userId, ?string $slug = null, array $reservedSlugs = [], ?array $takenSlugs = null): ApplicationNodeRelation {
-		$context = $this->contextMapper->findById($contextId, $userId, false);
+		$context = $this->applicationMapper->findById($contextId, $userId, false);
 		return $this->addNodeToContext($context, $nodeId, $nodeType, $permissions, $slug, $reservedSlugs, $takenSlugs);
 	}
 
@@ -787,7 +787,7 @@ class ApplicationService {
 		$contextIds = array_values(array_unique($contextIds));
 		sort($contextIds);
 		foreach ($contextIds as $contextId) {
-			$this->contextMapper->lock($contextId);
+			$this->applicationMapper->lock($contextId);
 		}
 	}
 
@@ -848,7 +848,7 @@ class ApplicationService {
 	 * @throws Exception
 	 */
 	public function findBySlug(string $contextSlug, string $userId): Application {
-		return $this->contextMapper->findById($this->findIdBySlug($contextSlug, $userId), $userId);
+		return $this->applicationMapper->findById($this->findIdBySlug($contextSlug, $userId), $userId);
 	}
 
 	/**
@@ -856,7 +856,7 @@ class ApplicationService {
 	 * @throws Exception
 	 */
 	private function findIdBySlug(string $contextSlug, string $userId): int {
-		$contextId = $this->contextMapper->findIdBySlug($contextSlug, $userId);
+		$contextId = $this->applicationMapper->findIdBySlug($contextSlug, $userId);
 		if ($contextId === null) {
 			throw new NotFoundError('No application with the slug ' . $contextSlug . ' found.');
 		}
@@ -866,7 +866,7 @@ class ApplicationService {
 	public function addNodeRelToPage(ApplicationNodeRelation $nodeRel, ?int $order = null, ?int $pageId = null): PageContent {
 		if ($pageId === null) {
 			// when no page is given, find the startpage to add it to
-			$context = $this->contextMapper->findById($nodeRel->getContextId(), null, false);
+			$context = $this->applicationMapper->findById($nodeRel->getContextId(), null, false);
 			$pages = $context->getPages();
 			foreach ($pages as $page) {
 				if ($page['page_type'] === 'startpage') {
@@ -933,7 +933,7 @@ class ApplicationService {
 		if ($slug !== null) {
 			$context->setSlug($slug);
 			try {
-				$this->contextMapper->insert($context);
+				$this->applicationMapper->insert($context);
 			} catch (Exception $e) {
 				throw $this->toSlugConflict($e, 'The slug ' . $slug . ' is already used by another application.');
 			}
@@ -941,9 +941,9 @@ class ApplicationService {
 		}
 
 		$context->setSlug('_' . bin2hex(random_bytes(16)));
-		$this->contextMapper->insert($context);
+		$this->applicationMapper->insert($context);
 		$context->setSlug(Application::DEFAULT_SLUG_PREFIX . $context->getId());
-		$this->contextMapper->update($context);
+		$this->applicationMapper->update($context);
 	}
 
 	/**
@@ -1050,7 +1050,7 @@ class ApplicationService {
 		if (!is_string($requested) || !TechnicalNameValidator::isValid($requested) || Application::isDefaultSlug($requested)) {
 			return null;
 		}
-		$slug = self::uniqueSlug($requested, $this->contextMapper->findSlugsWithBase($requested));
+		$slug = self::uniqueSlug($requested, $this->applicationMapper->findSlugsWithBase($requested));
 		if (!TechnicalNameValidator::isValid($slug) || Application::isDefaultSlug($slug)) {
 			return null;
 		}
@@ -1958,7 +1958,7 @@ class ApplicationService {
 	 * @throws NotFoundExceptionInterface
 	 */
 	public function getScheme(int $contextId, string $userId): ContextScheme {
-		$context = $this->contextMapper->findById($contextId);
+		$context = $this->applicationMapper->findById($contextId);
 		$tableService = \OCP\Server::get(TableService::class);
 		$viewService = \OCP\Server::get(ViewService::class);
 		$nodes = $context->getNodes();
@@ -2182,7 +2182,7 @@ class ApplicationService {
 	 * @throws BadRequestError
 	 */
 	public function compareSchemeChanges(int $contextId, array $updateScheme, string $userId): array {
-		$context = $this->contextMapper->findById($contextId);
+		$context = $this->applicationMapper->findById($contextId);
 		$currentScheme = $this->getScheme($contextId, $userId);
 		$tableService = \OCP\Server::get(TableService::class);
 
@@ -2836,7 +2836,7 @@ class ApplicationService {
 			$this->contextSettingsService->validateImport($settings);
 		}
 
-		$schemeNodes = $this->resolveSchemeNodes($this->contextMapper->findById($contextId, $userId, false), $nodes, $tables['addTables'], $userId);
+		$schemeNodes = $this->resolveSchemeNodes($this->applicationMapper->findById($contextId, $userId, false), $nodes, $tables['addTables'], $userId);
 		if ($schemeNodes['unresolved'] !== []) {
 			$first = $schemeNodes['unresolved'][0];
 			$others = count($schemeNodes['unresolved']) - 1;
@@ -2895,7 +2895,7 @@ class ApplicationService {
 		if ($pages === null && $menu === null) {
 			return ['context' => $context, 'menuSkipped' => []];
 		}
-		$withNodes = $this->contextMapper->findById($contextId, $userId);
+		$withNodes = $this->applicationMapper->findById($contextId, $userId);
 		$schemePageIds = [];
 		$importedPageIds = [];
 		if ($pages !== null) {
@@ -2924,7 +2924,7 @@ class ApplicationService {
 			$this->logSkippedMenuItems($menuSkipped);
 		}
 
-		return ['context' => $pages !== null ? $this->contextMapper->findById($contextId, $userId) : $context, 'menuSkipped' => $menuSkipped];
+		return ['context' => $pages !== null ? $this->applicationMapper->findById($contextId, $userId) : $context, 'menuSkipped' => $menuSkipped];
 	}
 
 	/**

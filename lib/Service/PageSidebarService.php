@@ -30,7 +30,7 @@ use OCP\DB\Exception;
 class PageSidebarService {
 	public function __construct(
 		private readonly PageMapper $pageMapper,
-		private readonly ApplicationMapper $contextMapper,
+		private readonly ApplicationMapper $applicationMapper,
 		private readonly ColumnMapper $columnMapper,
 		private readonly PermissionsService $permissionsService,
 	) {
@@ -77,7 +77,7 @@ class PageSidebarService {
 	 * @throws Exception
 	 */
 	private function columnIdsOf(int $contextId, Page $page): array {
-		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+		$nodes = $this->applicationMapper->findById($contextId, null, false)->getNodes() ?? [];
 		$node = $page->getNodeRelId() !== null ? ($nodes[$page->getNodeRelId()] ?? null) : null;
 		if ($node === null || (int)$node['node_type'] !== AppInfo::NODE_TYPE_TABLE) {
 			return [];

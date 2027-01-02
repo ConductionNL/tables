@@ -46,7 +46,7 @@ class ShareReviewSource implements IShareReviewSource {
 		private readonly ShareMapper $shareMapper,
 		private readonly TableMapper $tableMapper,
 		private readonly ViewMapper $viewMapper,
-		private readonly ApplicationMapper $contextMapper,
+		private readonly ApplicationMapper $applicationMapper,
 		private readonly IL10N $l10n,
 		private readonly LoggerInterface $logger,
 		private readonly ShareService $shareService,
@@ -84,7 +84,7 @@ class ShareReviewSource implements IShareReviewSource {
 		}
 
 		try {
-			$contextNames = $this->contextMapper->findIdToNameMap($nodeIdsByType[self::NODE_TYPE_CONTEXT] ?? []);
+			$contextNames = $this->applicationMapper->findIdToNameMap($nodeIdsByType[self::NODE_TYPE_CONTEXT] ?? []);
 		} catch (Exception $e) {
 			$this->logger->error('Tables ShareReview: failed to fetch application names: {message}', ['message' => $e->getMessage()]);
 			$contextNames = [];

@@ -62,7 +62,7 @@ class ManifestImportService {
 		private ManifestValidator $validator,
 		private TableService $tableService,
 		private ColumnService $columnService,
-		private ApplicationService $contextService,
+		private ApplicationService $applicationService,
 		private IDBConnection $db,
 		private ViewService $viewService,
 		private PageService $pageService,
@@ -152,11 +152,11 @@ class ManifestImportService {
 			throw new BadRequestError('Relation targets are missing: ' . implode(', ', array_column($plan['relations'], 'target')));
 		}
 		$application = $manifest['application'];
-		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, AppInfo::OWNER_TYPE_USER, $this->contextService->importableApplicationSlug($application['slug'] ?? null));
+		$context = $this->applicationService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, AppInfo::OWNER_TYPE_USER, $this->applicationService->importableApplicationSlug($application['slug'] ?? null));
 		try {
 			$result = ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
 		} catch (\Throwable $e) {
-			$this->contextService->delete($context->getId(), $userId);
+			$this->applicationService->delete($context->getId(), $userId);
 			throw $e;
 		}
 		$this->rememberImportedSlug($manifest, (string)$context->getSlug(), $userId);
@@ -218,7 +218,7 @@ class ManifestImportService {
 			return null;
 		}
 		$wanted = $this->importedSlugs($userId)[$slug] ?? $slug;
-		foreach ($this->contextService->findAll($userId, false) as $application) {
+		foreach ($this->applicationService->findAll($userId, false) as $application) {
 			if ($application->getOwnerId() === $userId && $application->getOwnerType() === AppInfo::OWNER_TYPE_USER && $application->getSlug() === $wanted) {
 				return $application->getId();
 			}
@@ -322,7 +322,7 @@ class ManifestImportService {
 				if ($action === self::CREATE) {
 					$created = $this->tableService->create($table['title'], 'custom', $table['emoji'], $table['description'], $userId);
 					$tableIds[$table['slug']] = $created->getId();
-					$this->contextService->addNodeToContextAndStartpage($contextId, $created->getId(), AppInfo::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? AppInfo::PERMISSION_READ, 100, $userId, self::storableSlug($table['slug']));
+					$this->applicationService->addNodeToContextAndStartpage($contextId, $created->getId(), AppInfo::NODE_TYPE_TABLE, $permissions[$table['slug']] ?? AppInfo::PERMISSION_READ, 100, $userId, self::storableSlug($table['slug']));
 				} elseif ($action === self::CHANGE && $planBySlug[$table['slug']]['changed'] !== []) {
 					$this->tableService->update($tableIds[$table['slug']], $table['title'], $table['emoji'], $table['description'], null, $userId);
 				}
@@ -743,7 +743,7 @@ class ManifestImportService {
 			return $nodeRelIdOf(['table' => $table, 'view' => $view]);
 		};
 		$pageIdOf = static fn (string $slug): ?int => $pageIds[$slug] ?? null;
-		return $this->menuService->import($this->contextService->findById($contextId, $userId), $exported, $nodeRelIdOfKind, $pageIdOf);
+		return $this->menuService->import($this->applicationService->findById($contextId, $userId), $exported, $nodeRelIdOfKind, $pageIdOf);
 	}
 
 	/**
@@ -991,7 +991,7 @@ class ManifestImportService {
 	 */
 	private function nodeRelIdResolver(int $contextId, array $nodes, array $tableIds, array $viewIds, string $userId): \Closure {
 		$relIds = [];
-		foreach ($this->contextService->findById($contextId, $userId)->getNodes() ?? [] as $relId => $node) {
+		foreach ($this->applicationService->findById($contextId, $userId)->getNodes() ?? [] as $relId => $node) {
 			$relIds[$node['node_type'] . ':' . $node['node_id']] = (int)$relId;
 		}
 		$permissions = [];
@@ -1008,7 +1008,7 @@ class ManifestImportService {
 			}
 			$key = $type . ':' . $nodeId;
 			if (!isset($relIds[$key])) {
-				[$relation] = $this->contextService->addNodeToContextAndStartpage($contextId, $nodeId, $type, $permissions[$source['table'] . '/' . ($view ?? '')] ?? AppInfo::PERMISSION_READ, 100, $userId);
+				[$relation] = $this->applicationService->addNodeToContextAndStartpage($contextId, $nodeId, $type, $permissions[$source['table'] . '/' . ($view ?? '')] ?? AppInfo::PERMISSION_READ, 100, $userId);
 				$relIds[$key] = $relation->getId();
 			}
 			return $relIds[$key];
