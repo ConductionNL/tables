@@ -42,8 +42,8 @@ test.describe('Detail page sidebar: related rows', () => {
 		const context = await ocs('POST', '/contexts', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }, { id: documents.id, type: 0, permissions: 15 }] })
 		const nodes = Object.values((await ocs('GET', `/contexts/${context.id}`)).nodes) as { id: number, node_id: number }[]
 		const relOf = (tableId: number) => nodes.find(node => node.node_id === tableId)!.id
-		const casePage = await ocs('POST', `/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: relOf(cases.id) })
-		const documentPage = await ocs('POST', `/contexts/${context.id}/detail-pages`, { title: 'Document', nodeRelId: relOf(documents.id) })
+		const casePage = await ocs('POST', `/applications/${context.id}/detail-pages`, { title: 'Case', nodeRelId: relOf(cases.id) })
+		const documentPage = await ocs('POST', `/applications/${context.id}/detail-pages`, { title: 'Document', nodeRelId: relOf(documents.id) })
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${casePage.id}/row/${light.id}`)
 		await page.locator('[data-cy="detailPageActivity"]').click()
@@ -64,7 +64,7 @@ test.describe('Detail page sidebar: related rows', () => {
 		const row = await ocs('POST', `/tables/${table.id}/rows`, { data: { [column.id]: 'Alone' } })
 		const context = await ocs('POST', '/contexts', { name: 'Lonely app', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })
 		const nodes = Object.values((await ocs('GET', `/contexts/${context.id}`)).nodes) as { id: number }[]
-		const detailPage = await ocs('POST', `/contexts/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
+		const detailPage = await ocs('POST', `/applications/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${detailPage.id}/row/${row.id}`)
 		await page.locator('[data-cy="detailPageActivity"]').click()

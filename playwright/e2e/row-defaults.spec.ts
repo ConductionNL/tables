@@ -55,10 +55,10 @@ test.describe('The server stores the default of a column a new row leaves out', 
 			})).ocs.data
 			const pageId = (await json(page.request, user, {
 				method: 'POST',
-				url: `${API}/contexts/${context.id}/form-pages?format=json`,
+				url: `${API}/applications/${context.id}/form-pages?format=json`,
 				data: { title: 'Report', nodeRelId: Object.values(context.nodes as Record<string, { id: number }>)[0].id, form: { steps: [{ title: 'You', columns: [nameId] }], confirmation: 'Thanks.' } },
 			})).ocs.data.id
-			const token = (await json(page.request, user, { method: 'POST', url: `${API}/contexts/${context.id}/pages/${pageId}/share?format=json`, data: {} })).ocs.data.shareToken
+			const token = (await json(page.request, user, { method: 'POST', url: `${API}/applications/${context.id}/pages/${pageId}/share?format=json`, data: {} })).ocs.data.shareToken
 
 			const visitor = await browser.newContext({ baseURL })
 			const form = await visitor.newPage()

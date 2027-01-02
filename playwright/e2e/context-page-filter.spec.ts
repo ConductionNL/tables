@@ -103,7 +103,7 @@ test.describe('Page filter', () => {
 		await expect(value).toHaveText('2')
 
 		// kept as a period, not as the dates of this month
-		const kept = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${pageId}/filter?format=json` })
+		const kept = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/applications/${contextId}/pages/${pageId}/filter?format=json` })
 		expect((await kept.json()).ocs.data.map(filter => filter.value)).toEqual(['@period-start:month', '@period-end:month'])
 
 		await page.reload()
@@ -146,7 +146,7 @@ test.describe('Page filter', () => {
 			url: `${API}/contexts/${ids.contextId}/pages/${ids.pageId}?format=json`,
 			data: { version: 0, widgets: [{ type: 'stat', gridX: 0, gridY: 0, gridWidth: 4, gridHeight: 2, source: { nodeRelId: ids.nodeRelId }, settings: { aggregate: 'count', pageFilter: 'follow' } }] },
 		})
-		const put = (data: object) => page.request.fetch(`${API}/contexts/${ids.contextId}/pages/${ids.pageId}/filter?format=json`, {
+		const put = (data: object) => page.request.fetch(`${API}/applications/${ids.contextId}/pages/${ids.pageId}/filter?format=json`, {
 			method: 'PUT',
 			headers: { 'OCS-APIRequest': 'true', 'Content-Type': 'application/json', Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64') },
 			data,
@@ -154,7 +154,7 @@ test.describe('Page filter', () => {
 		expect((await put({ filters: [{ field: String(ids.status), operator: 'is-equal', value: 'open' }] })).status()).toBe(200)
 		expect((await put({ filters: [{ field: 'nosuch', operator: 'is-equal', value: 'open' }] })).status()).toBe(400)
 		expect((await put({ filter: [] })).status()).toBe(400)
-		const kept = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${ids.contextId}/pages/${ids.pageId}/filter?format=json` })
+		const kept = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/applications/${ids.contextId}/pages/${ids.pageId}/filter?format=json` })
 		expect((await kept.json()).ocs.data).toEqual([{ field: String(ids.status), operator: 'is-equal', value: 'open' }])
 	})
 

@@ -57,7 +57,7 @@ async function createSharedCase(request: APIRequestContext, owner: TestUser, rea
 		url: `${API}/contexts/${context.id}/pages/${listPage.id}?format=json`,
 		data: { version: 0, widgets: [{ type: 'data', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 6, source: { nodeRelId } }] },
 	})
-	const detail = await json(request, owner, { method: 'POST', url: `${API}/contexts/${context.id}/detail-pages?format=json`, data: { title: 'Case', nodeRelId } })
+	const detail = await json(request, owner, { method: 'POST', url: `${API}/applications/${context.id}/detail-pages?format=json`, data: { title: 'Case', nodeRelId } })
 	await json(request, owner, {
 		method: 'PATCH',
 		url: `${API}/contexts/${context.id}/pages/${detail.id}?format=json`,
