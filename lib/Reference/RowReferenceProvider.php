@@ -58,7 +58,7 @@ class RowReferenceProvider implements IReferenceProvider {
 		[$contextId, $pageId, $rowId] = $ids;
 		try {
 			$this->contextService->findById($contextId, $this->userId, false);
-			$page = $this->pageService->find($contextId, $pageId);
+			$page = $this->pageService->find($contextId, $pageId, $this->userId);
 			if (($page['pageType'] ?? null) !== Page::TYPE_DETAIL || ($page['nodeRelId'] ?? null) === null) {
 				return null;
 			}
