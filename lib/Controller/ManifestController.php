@@ -122,8 +122,9 @@ class ManifestController extends AOCSController {
 	 * `absent`; an item that cannot be applied, such as a column whose type differs, is
 	 * `refuse` with a reason. `relations` lists relation columns whose target table is
 	 * neither in the manifest nor in the application. With `delete`, `absent` items would be
-	 * deleted and `breaks` lists the relation columns that would lose their target. With
-	 * `source=buildiq` the manifest is a buildiq application package, mapped first;
+	 * deleted and `breaks` lists the relation columns that would lose their target, the links
+	 * that would, and the deleted tables other applications hold; the start page is never
+	 * deleted. With `source=buildiq` the manifest is a buildiq application package, mapped first;
 	 * `dropped` then lists what Tables leaves out.
 	 *
 	 * @param int $contextId ID of the application
