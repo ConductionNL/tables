@@ -10,14 +10,22 @@
 		<p v-if="target === null" class="widget-filter-editor__hint">
 			{{ t('tables', 'Choose a source first') }}
 		</p>
-		<FilterForm v-else-if="columns.length > 0"
-			v-model:filters="local"
-			:columns="columns" />
+		<NcNoteCard v-else-if="loadFailed" type="error" data-cy="widgetFilterLoadFailed">
+			{{ t('tables', 'The source has no columns to filter on, or they could not be loaded.') }}
+		</NcNoteCard>
+		<template v-else-if="columns.length > 0">
+			<NcNoteCard v-if="unresolved.length > 0" type="warning" data-cy="widgetFilterUnresolved">
+				{{ t('tables', 'The filter names fields the source no longer has: {fields}. They are left out once you change the filter.', { fields: unresolved.join(', ') }) }}
+			</NcNoteCard>
+			<FilterForm v-model:filters="local"
+				:columns="columns" />
+		</template>
 	</div>
 </template>
 
 <script>
 import { t } from '@nextcloud/l10n'
+import { NcNoteCard } from '@nextcloud/vue'
 import FilterForm from '../main/partials/editViewPartials/filter/FilterForm.vue'
 import { parseCol } from '../../shared/components/ncTable/mixins/columnParser.js'
 import { useDataStore } from '../../store/data.js'
@@ -28,7 +36,7 @@ import { useDataStore } from '../../store/data.js'
  */
 export default {
 	name: 'WidgetFilterEditor',
-	components: { FilterForm },
+	components: { FilterForm, NcNoteCard },
 	props: {
 		// The widget's source: { type: 'table' | 'view', id }
 		target: { type: Object, default: null },
@@ -41,19 +49,32 @@ export default {
 			columns: [],
 			// The groups being edited; the view filter form changes them in place
 			local: [],
+			loadFailed: false,
+			request: 0,
 		}
 	},
 	computed: {
+		isFlat() {
+			const value = this.modelValue ?? []
+			return value.length > 0 && !Array.isArray(value[0])
+		},
+		// The fields of a flat filter that are no column of the source and no meta field
+		unresolved() {
+			if (!this.isFlat) {
+				return []
+			}
+			return this.modelValue
+				.filter(condition => this.columnIdOf(condition.field) === undefined)
+				.map(condition => String(condition.field))
+		},
 		// A widget saved before filter groups holds a flat list; it is shown as one group
 		groups() {
 			const value = this.modelValue ?? []
 			if (value.length === 0 || Array.isArray(value[0])) {
 				return value
 			}
-			const metaIds = { id: -1, createdBy: -2, updatedBy: -3, createdAt: -4, updatedAt: -5 }
 			const group = value.flatMap(condition => {
-				const column = this.columns.find(candidate => candidate.technicalName === condition.field || String(candidate.id) === String(condition.field))
-				const columnId = column?.id ?? metaIds[condition.field]
+				const columnId = this.columnIdOf(condition.field)
 				return columnId === undefined ? [] : [{ columnId, operator: condition.operator || 'is-equal', value: condition.value }]
 			})
 			return group.length > 0 ? [group] : []
@@ -75,7 +96,9 @@ export default {
 				const groups = local
 					.map(group => group.filter(condition => condition.columnId !== null && condition.operator))
 					.filter(group => group.length > 0)
-				if (JSON.stringify(groups) !== JSON.stringify(this.modelValue ?? [])) {
+				// a flat filter shown as a group is only written back once the builder changes it
+				const shown = this.isFlat ? this.groups : (this.modelValue ?? [])
+				if (JSON.stringify(groups) !== JSON.stringify(shown)) {
 					this.$emit('update:modelValue', groups)
 				}
 			},
@@ -89,14 +112,26 @@ export default {
 	},
 	methods: {
 		t,
+		columnIdOf(field) {
+			const metaIds = { id: -1, createdBy: -2, updatedBy: -3, createdAt: -4, updatedAt: -5 }
+			const column = this.columns.find(candidate => candidate.technicalName === field || String(candidate.id) === String(field))
+			return column?.id ?? metaIds[field]
+		},
 		async load() {
+			const request = ++this.request
 			this.columns = []
+			this.loadFailed = false
 			if (this.target === null) {
 				return
 			}
 			const query = this.target.type === 'view' ? { viewId: this.target.id } : { tableId: this.target.id }
+			// the store shows why a read failed and answers an empty list
 			const columns = await useDataStore().getColumnsFromBE(query)
-			this.columns = (columns ?? []).map(parseCol)
+			// an answer for a source the builder has left is dropped
+			if (request === this.request) {
+				this.columns = (columns ?? []).map(parseCol)
+				this.loadFailed = this.columns.length === 0
+			}
 		},
 	},
 }
