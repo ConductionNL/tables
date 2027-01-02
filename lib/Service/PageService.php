@@ -128,13 +128,13 @@ class PageService {
 	 * application, which is safer than showing it to all. Callers check permissions and
 	 * report the missing groups with {@see self::missingGroups()}.
 	 *
-	 * @param mixed $groups list of group ids, or null for everyone
+	 * @param mixed $groups list of group ids, an empty list for managers only, or null for everyone
 	 * @throws BadRequestError when the groups are not a list of group ids
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
 	public function importGroups(int $contextId, int $pageId, mixed $groups): void {
-		$groups = GroupVisibility::normalize($groups);
+		$groups = GroupVisibility::imported($groups);
 		$page = $this->getPage($contextId, $pageId);
 		if ($page->getGroupsList() === $groups) {
 			return;
@@ -178,7 +178,8 @@ class PageService {
 
 	/**
 	 * Takes a deleted group out of every page and widget limited to it, in one transaction.
-	 * A page or widget whose last group goes is shown to everyone again.
+	 * A page or widget whose last group goes stays hidden from members; its managers
+	 * still see it and can choose its groups again.
 	 *
 	 * @throws Exception
 	 */
@@ -207,16 +208,17 @@ class PageService {
 	 */
 	private function checkedGroups(int $contextId, mixed $groups, string $userId): ?array {
 		$groups = GroupVisibility::normalize($groups);
-		foreach ($groups ?? [] as $groupId) {
-			if (!$this->groupManager->groupExists($groupId)) {
-				throw new BadRequestError('Group ' . $groupId . ' does not exist');
-			}
-		}
 		if (!$this->permissions->canAccessContextById($contextId, $userId)) {
 			throw new NotFoundError('Application ' . $contextId . ' does not exist');
 		}
 		if (!$this->permissions->canManageContextById($contextId, $userId)) {
 			throw new PermissionError('Only managers of the application can limit its pages and widgets to groups');
+		}
+		// only a manager of the application learns whether a group exists
+		foreach ($groups ?? [] as $groupId) {
+			if (!$this->groupManager->groupExists($groupId)) {
+				throw new BadRequestError('Group ' . $groupId . ' does not exist');
+			}
 		}
 		return $groups;
 	}

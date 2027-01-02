@@ -7,6 +7,7 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Model\FormConfig;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -269,17 +270,31 @@ class PageMapper extends QBMapper {
 	 * @throws Exception
 	 */
 	public function findGroupsByContextId(int $contextId): array {
-		$qb = $this->db->getQueryBuilder();
-		$qb->select('id', 'visible_groups')
-			->from($this->table)
-			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
-			->andWhere($qb->expr()->isNotNull('visible_groups'));
+		return $this->findGroupsByContextIds([$contextId])[$contextId] ?? [];
+	}
+
+	/**
+	 * The stored groups of the limited pages of several applications, in one query per
+	 * {@see AppInfo::MAX_IN_PARAMETERS} applications.
+	 *
+	 * @param list<int> $contextIds
+	 * @return array<int, array<int, string>> stored JSON list by page id, by application id; applications without limited pages are left out
+	 * @throws Exception
+	 */
+	public function findGroupsByContextIds(array $contextIds): array {
 		$groups = [];
-		$result = $qb->executeQuery();
-		while ($row = $result->fetch()) {
-			$groups[(int)$row['id']] = (string)$row['visible_groups'];
+		foreach (array_chunk($contextIds, AppInfo::MAX_IN_PARAMETERS) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('id', 'context_id', 'visible_groups')
+				->from($this->table)
+				->where($qb->expr()->in('context_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+				->andWhere($qb->expr()->isNotNull('visible_groups'));
+			$result = $qb->executeQuery();
+			while ($row = $result->fetch()) {
+				$groups[(int)$row['context_id']][(int)$row['id']] = (string)$row['visible_groups'];
+			}
+			$result->closeCursor();
 		}
-		$result->closeCursor();
 		return $groups;
 	}
 

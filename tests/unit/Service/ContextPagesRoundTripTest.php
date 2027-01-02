@@ -94,7 +94,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->tableMapper = $this->createMock(TableMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$menuItemMapper = new MenuItemMapper($this->connectionAdapter);
-		$this->menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
+		$this->menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class), new \OCA\Tables\Db\PageMapper($this->connectionAdapter));
 		$this->service = new ApplicationService(
 			$this->contextMapper,
 			$this->nodeRelMapper,

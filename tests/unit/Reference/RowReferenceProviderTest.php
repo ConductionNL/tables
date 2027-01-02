@@ -92,6 +92,14 @@ class RowReferenceProviderTest extends TestCase {
 		$this->assertNull($this->provider('carol')->resolveReference(self::LINK));
 	}
 
+	public function testADetailPageHiddenFromTheUsersGroupsHasNoPreview(): void {
+		$this->contextService->method('findById')->willReturn(new Application());
+		$this->pageService->expects($this->once())->method('find')->with(4, 9, 'carol')->willThrowException(new NotFoundError('Page 9 does not exist'));
+		$this->rowService->expects($this->never())->method('findInNode');
+
+		$this->assertNull($this->provider('carol')->resolveReference(self::LINK));
+	}
+
 	public function testAGridPageAddressHasNoRowPreview(): void {
 		$this->contextService->method('findById')->willReturn(new Application());
 		$this->pageService->method('find')->willReturn(['pageType' => Page::TYPE_GRID, 'nodeRelId' => null]);
@@ -116,7 +124,7 @@ class RowReferenceProviderTest extends TestCase {
 
 	private function detailPage(): void {
 		$this->contextService->method('findById')->with(4)->willReturn(new Application());
-		$this->pageService->method('find')->with(4, 9)->willReturn(['pageType' => Page::TYPE_DETAIL, 'nodeRelId' => 7]);
+		$this->pageService->method('find')->with(4, 9, 'alice')->willReturn(['pageType' => Page::TYPE_DETAIL, 'nodeRelId' => 7]);
 		$relation = new ApplicationNodeRelation();
 		$relation->setContextId(4);
 		$relation->setNodeId(12);

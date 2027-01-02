@@ -1928,6 +1928,34 @@ class Row2Mapper {
 	}
 
 	/**
+	 * The node ids the file cells of a row hold, by column id, as they are stored rather
+	 * than as the current user reads them.
+	 *
+	 * @return array<int, int|null>
+	 * @throws InternalError
+	 */
+	public function findStoredFileIds(int $rowId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('column_id', 'value')
+			->from('tables_row_cells_file')
+			->where($qb->expr()->eq('row_id', $qb->createNamedParameter($rowId, IQueryBuilder::PARAM_INT)));
+		$ids = [];
+		try {
+			$result = $qb->executeQuery();
+			try {
+				while ($cell = $result->fetchAssociative()) {
+					$ids[(int)$cell['column_id']] = $cell['value'] === null ? null : (int)$cell['value'];
+				}
+			} finally {
+				$result->closeCursor();
+			}
+		} catch (Exception $e) {
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
+		}
+		return $ids;
+	}
+
+	/**
 	 * The stored values of a column as the API returns them, read one at a time.
 	 *
 	 * @return \Generator<int, mixed>
