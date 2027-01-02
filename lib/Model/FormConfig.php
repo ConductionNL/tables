@@ -95,6 +95,22 @@ final class FormConfig implements JsonSerializable {
 	}
 
 	/**
+	 * Reads the stored text of a page for a response or a cleanup: text that is empty, is not
+	 * JSON or no longer passes the rules gives null, so one stale form does not fail the read
+	 * of everything around it.
+	 */
+	public static function decode(?string $json): ?self {
+		if ($json === null || $json === '') {
+			return null;
+		}
+		try {
+			return self::fromJson($json);
+		} catch (\JsonException|InvalidArgumentException) {
+			return null;
+		}
+	}
+
+	/**
 	 * @return list<int> the column ids in the order the form shows them
 	 */
 	public function getColumnIds(): array {

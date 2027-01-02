@@ -185,7 +185,7 @@ class MenuControllerTest extends TestCase {
 
 		$this->assertCount(1, $attributes);
 		$attribute = $attributes[0]->newInstance();
-		$this->assertSame([$permission, 'context', 'contextId'], [$attribute->getPermission(), $attribute->getTypeParam(), $attribute->getIdParam()]);
+		$this->assertSame([$permission, 'context', 'contextId'], [$attribute->getPermission(), $attribute->getType(), $attribute->getIdParam()]);
 	}
 
 	#[DataProvider('permissions')]

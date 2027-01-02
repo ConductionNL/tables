@@ -8,11 +8,10 @@
 import type { Slot } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 
-import { getCanonicalLocale } from '@nextcloud/l10n'
+import { getCanonicalLocale, translate as t } from '@nextcloud/l10n'
 import { NcIconSvgWrapper, NcLoadingIcon } from '@nextcloud/vue'
 import { computed, inject } from 'vue'
 import { routerKey } from 'vue-router'
-import { t } from './l10n.ts'
 
 const props = withDefaults(defineProps<{
 	/**
@@ -124,7 +123,7 @@ const formattedValue = computed(() => {
 				{{ label }}
 			</p>
 			<p v-if="loading" :class="$style.ncStatsBlock__value">
-				<NcLoadingIcon :name="t('Loading …')" />
+				<NcLoadingIcon :name="t('tables', 'Loading …')" />
 			</p>
 			<p v-else :class="$style.ncStatsBlock__value">
 				<span :class="$style.ncStatsBlock__number">{{ formattedValue }}</span>
