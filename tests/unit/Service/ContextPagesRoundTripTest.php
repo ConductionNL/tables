@@ -68,6 +68,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 	private WidgetService $widgetService;
 	private MenuService $menuService;
 	private PermissionsService&MockObject $permissionsService;
+	private ApplicationSettingsService&MockObject $settingsService;
+	private LoggerInterface&MockObject $logger;
 	private TableMapper&MockObject $tableMapper;
 	private ViewMapper&MockObject $viewMapper;
 	/** @var int[] */
@@ -101,7 +103,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			$this->nodeRelMapper,
 			$this->pageMapper,
 			new PageContentMapper($this->connectionAdapter),
-			$this->createMock(LoggerInterface::class),
+			$this->logger = $this->createMock(LoggerInterface::class),
 			$this->permissionsService,
 			$this->createMock(IUserManager::class),
 			$this->createMock(AuditLogServiceInterface::class),
@@ -116,7 +118,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class), new \OCA\Tables\Service\WidgetFilterConverter(new ApplicationNodeRelationMapper($this->connectionAdapter), $columnMapper, $this->viewMapper)),
 			$menuItemMapper,
 			$this->menuService,
-			$this->createMock(ApplicationSettingsService::class),
+			$this->settingsService = $this->createMock(ApplicationSettingsService::class),
 			$this->createMock(ApplicationPreferencesService::class),
 			$this->createMock(PageFilterService::class),
 			$columnMapper,
@@ -239,6 +241,44 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame(['setup', 'Setup'], [$byType[Page::TYPE_SETTINGS]->getSlug(), $byType[Page::TYPE_SETTINGS]->getTitle()]);
 		$this->assertSame($importedRelationId, $byType[Page::TYPE_LIST]->getNodeRelId());
 		$this->assertSame(['columns' => [51, 52], 'sort' => [['columnId' => 52, 'mode' => 'DESC']], 'quickFilters' => [51], 'opensDetail' => false], $byType[Page::TYPE_LIST]->getListSettingsList());
+	}
+
+	/**
+	 * An application as an account export writes it, with the given settings.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function exportedWithSettings(array $settings): array {
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		return json_decode(json_encode(array_merge(
+			$this->contextMapper->findById($context->getId(), self::OWNER)->jsonSerialize(),
+			['pages' => $this->service->getPagesWithWidgets($this->contextMapper->findById($context->getId(), self::OWNER)), 'settings' => $settings],
+		)), true);
+	}
+
+	public function testAUserMigrationRestoresTheSettingsOnTheNewApplication(): void {
+		$settings = ['schema' => ['type' => 'object', 'properties' => ['city' => ['type' => 'string']]], 'values' => ['city' => 'Utrecht']];
+		$exported = $this->exportedWithSettings($settings);
+		$restoredOn = null;
+		$this->settingsService->expects($this->once())->method('restore')->willReturnCallback(function (int $contextId, mixed $restored, string $userId) use (&$restoredOn, $settings): void {
+			$this->assertSame([$settings, self::OWNER], [$restored, $userId]);
+			$restoredOn = $contextId;
+		});
+
+		$imported = $this->service->importContext($exported, self::OWNER, [], [], [], []);
+
+		$this->assertNotSame($exported['id'], $imported->getId());
+		$this->assertSame($imported->getId(), $restoredOn);
+	}
+
+	public function testAUserMigrationWithSettingsThatDoNotFitStillCreatesTheApplicationAndLogsThem(): void {
+		$exported = $this->exportedWithSettings(['schema' => ['type' => 'object'], 'values' => ['city' => 'Utrecht']]);
+		$this->settingsService->method('restore')->willThrowException(new \OCA\Tables\Errors\BadRequestError('The values do not match the schema'));
+		$this->logger->expects($this->once())->method('warning')->with($this->stringContains('The values do not match the schema'));
+
+		$imported = $this->service->importContext($exported, self::OWNER, [], [], [], []);
+
+		$this->assertSame('Projects', $this->contextMapper->findById($imported->getId(), self::OWNER)->getName());
 	}
 
 	public function testAStartPageExportedWithoutWidgetsIsFilledOnImportAndOneWithAnEmptyListIsNot(): void {
@@ -578,6 +618,36 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->assertSame([3, 1], [$preview['pages']['summary'][0]['widgetCount'], $preview['pages']['summary'][0]['unlinkedWidgetCount']]);
 	}
 
+	public function testThePreviewReportsSettingsThatDoNotMatchTheirSchema(): void {
+		$tableService = $this->createMock(TableService::class);
+		$tableService->method('findAll')->willReturn([]);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$settings = ['schema' => ['type' => 'object', 'properties' => ['max' => ['type' => 'integer']]], 'values' => ['max' => 'many']];
+		$this->settingsService->method('validateImport')->with($settings)->willThrowException(new \OCA\Tables\Errors\BadRequestError('Setting max must be an integer'));
+
+		$preview = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), ['settings' => $settings], self::OWNER));
+
+		$this->assertSame('Setting max must be an integer', $preview['settings']['error']);
+	}
+
+	public function testThePreviewListsTheSettingsAValidSchemeChanges(): void {
+		$tableService = $this->createMock(TableService::class);
+		$tableService->method('findAll')->willReturn([]);
+		$target = $this->service->create('Target', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$current = ['schema' => ['type' => 'object', 'properties' => ['max' => ['type' => 'integer']]], 'values' => ['max' => 3]];
+		$settings = ['schema' => $current['schema'], 'values' => ['max' => 5]];
+		$this->settingsService->method('export')->willReturn($current);
+		$this->settingsService->method('exportObjects')->willReturn(['schema' => json_decode(json_encode($current['schema'])), 'values' => json_decode(json_encode($current['values']))]);
+		$this->settingsService->method('validateImport')->willReturnArgument(0);
+
+		$changed = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), ['settings' => $settings], self::OWNER));
+		$same = $this->withServices([TableService::class => $tableService], fn (): array => $this->service->compareSchemeChanges($target->getId(), ['settings' => $current], self::OWNER));
+
+		$this->assertSame([true, null, $settings], [$changed['settings']['changed'], $changed['settings']['error'], $changed['settings']['to']]);
+		$this->assertSame('{"schema":{"type":"object","properties":{"max":{"type":"integer"}}},"values":{"max":3}}', json_encode($changed['settings']['from']));
+		$this->assertFalse($same['settings']['changed']);
+	}
+
 	public function testTheStartPageKeepsItsWidgetsThroughASchemeAndTheImportRaisesTheVersion(): void {
 		$this->permissionsService->method('canManageContext')->willReturn(true);
 		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
@@ -594,6 +664,31 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$widgets = $this->widgetService->findByPageIds([$startPageId])[$startPageId] ?? [];
 		$this->assertSame([['tables', null], ['header', 'Welcome']], array_map(static fn (array $widget): array => [$widget['type'], $widget['title']], $widgets));
 		$this->assertFalse($this->pageMapper->raiseVersion($startPageId, $versionBefore), 'a save based on the version from before the import is refused');
+	}
+
+	public function testASchemeCarriesTheSettingsOfTheApplication(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$settings = ['schema' => (object)['type' => 'object', 'properties' => new \stdClass()], 'values' => (object)['currency' => 'EUR']];
+		$this->settingsService->expects($this->once())->method('exportObjects')->with($context->getId())->willReturn($settings);
+
+		$scheme = json_encode($this->service->getScheme($context->getId(), self::OWNER));
+
+		$this->assertStringContainsString('"settings":{"schema":{"type":"object","properties":{}},"values":{"currency":"EUR"}}', $scheme);
+	}
+
+	public function testTheSchemeOfAnApplicationWithoutSettingsHoldsEmptyObjects(): void {
+		$this->assertSame('{"schema":{},"values":{}}', json_encode((new \OCA\Tables\Model\ContextScheme('Projects', 'tables', ''))->jsonSerialize()['settings']));
+	}
+
+	public function testImportingASchemeWithSettingsRestoresThemOnTheTargetApplication(): void {
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$context = $this->service->create('Projects', 'tables', '', [], self::OWNER, AppInfo::OWNER_TYPE_USER);
+		$settings = ['schema' => ['currency' => ['type' => 'string', 'title' => 'Currency']], 'values' => ['currency' => 'EUR']];
+		$this->settingsService->expects($this->once())->method('validateImport')->with($settings);
+		$this->settingsService->expects($this->once())->method('import')->with($context->getId(), $settings, self::OWNER);
+
+		$this->service->importScheme($context->getId(), 'Projects', 'tables', '', [], ['addTables' => [], 'modifyTables' => []], self::OWNER, null, null, $settings);
 	}
 
 	public function testASchemeImportedAgainKeepsTheGroupsAndStyleOfItsWidgetsAndTheIdsOfUnchangedOnes(): void {

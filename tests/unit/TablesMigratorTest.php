@@ -199,7 +199,7 @@ class TablesMigratorTest extends TestCase {
 		$menu = [['parent' => null, 'title' => 'Site', 'displayTitle' => 'Site', 'icon' => null, 'description' => null, 'target' => ['url' => 'https://nextcloud.com']]];
 		$this->menuService->method('export')->with($context, 'user1')->willReturn($menu);
 		$settings = ['schema' => ['type' => 'object', 'properties' => ['city' => ['type' => 'string']]], 'values' => ['city' => 'Utrecht']];
-		$this->contextSettingsService->method('export')->with(3)->willReturn($settings);
+		$this->contextSettingsService->method('exportObjects')->with(3)->willReturn($settings);
 
 		$files = [];
 		$exportDestination->method('addFileContents')->willReturnCallback(static function (string $path, string $content) use (&$files): void {

@@ -218,7 +218,7 @@ class ContextController extends AOCSController {
 	public function destroy(int $contextId): DataResponse {
 		try {
 			return new DataResponse($this->contextService->delete($contextId, $this->userId)->jsonSerialize());
-		} catch (Exception $e) {
+		} catch (Exception|InternalError $e) {
 			return $this->handleError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);

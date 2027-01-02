@@ -144,7 +144,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 			$contexts = $this->contextService->findAll($uid);
 			$this->contextService->addWidgetsToPages($contexts);
 			$exportDestination->addFileContents(self::FILE_CONTEXTS, json_encode(array_map(
-				fn (Application $context): array => $context->jsonSerialize() + ['menu' => $this->menuService->export($context, $uid), 'settings' => $this->contextSettingsService->export($context->getId())],
+				fn (Application $context): array => $context->jsonSerialize() + ['menu' => $this->menuService->export($context, $uid), 'settings' => $this->contextSettingsService->exportObjects($context->getId())],
 				$contexts,
 			)));
 			$contextIds = array_map(fn ($c) => $c->getId(), $contexts);
