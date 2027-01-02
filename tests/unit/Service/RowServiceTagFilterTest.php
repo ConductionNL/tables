@@ -60,7 +60,9 @@ class RowServiceTagFilterTest extends TestCase {
 			$this->createMock(ViewMapper::class), $tableMapper, $this->rows, $this->createMock(IEventDispatcher::class),
 			$this->createMock(ColumnsHelper::class), $this->createMock(ActivityManager::class), $this->createMock(NotificationHelper::class),
 			$this->createMock(RowVisibilityService::class), new RowQueryResolver(), $this->createMock(RowObjectInputConverter::class), $this->tagService, $this->createMock(\OCA\Tables\Service\SearchIndexService::class),
-			$this->createMock(\OCA\Tables\Service\FormatValueValidator::class));
+			$this->createMock(\OCA\Tables\Service\FormatValueValidator::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
+		);
 	}
 
 	public function testARequestCannotFilterByATagTheUserCannotSee(): void {

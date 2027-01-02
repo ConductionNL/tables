@@ -15,6 +15,7 @@ use OCA\Tables\Controller\RowOCSController;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ContextNodeRelation;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\RowLock;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\View;
 use OCA\Tables\Errors\BadRequestError;
@@ -22,12 +23,14 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
 use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\FederationService;
+use OCA\Tables\Service\RowLockService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
@@ -51,6 +54,7 @@ class RowOCSControllerTest extends TestCase {
 	private TableService&MockObject $tableService;
 	private FederationService&MockObject $federationService;
 	private RowObjectSerializer&MockObject $rowObjectSerializer;
+	private RowLockService&MockObject $rowLockService;
 	private ContextService&MockObject $contextService;
 	private ViewService&MockObject $viewService;
 	/** @var array<string, bool> */
@@ -63,6 +67,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->tableService = $this->createMock(TableService::class);
 		$this->federationService = $this->createMock(FederationService::class);
 		$this->rowObjectSerializer = $this->createMock(RowObjectSerializer::class);
+		$this->rowLockService = $this->createMock(RowLockService::class);
 		$this->contextService = $this->createMock(ContextService::class);
 		$this->viewService = $this->createMock(ViewService::class);
 		$permissionsService = $this->createMock(PermissionsService::class);
@@ -88,7 +93,122 @@ class RowOCSControllerTest extends TestCase {
 			new RowObjectXmlShaper(),
 			new RowQueryResolver(),
 			new RowRelationExtender($this->rowService, $this->rowObjectSerializer),
+			$this->rowLockService,
 		);
+	}
+
+	public function testUpdateOfALockedRowAnswers423WithTheHolder(): void {
+		$this->rowService->method('updateSet')->willThrowException(new RowLockedError($this->lock('alice')));
+
+		$response = $this->controller->updateRow('tables', 3, 7, [['columnId' => 1, 'value' => 'x']]);
+
+		$this->assertSame(Http::STATUS_LOCKED, $response->getStatus());
+		$this->assertSame('alice', $response->getData()['lock']['userId']);
+	}
+
+	public function testGetRowSaysWhoHoldsTheLock(): void {
+		$this->rowService->method('findInNode')->willReturn($this->row(7));
+		$this->rowLockService->method('findActive')->with(7)->willReturn($this->lock('alice'));
+
+		$response = $this->controller->getRow('tables', 3, 7);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('alice', $response->getData()['lock']['userId']);
+	}
+
+	public function testGetRowWithoutALockSaysNull(): void {
+		$this->rowService->method('findInNode')->willReturn($this->row(7));
+
+		$response = $this->controller->getRow('tables', 3, 7);
+
+		$this->assertArrayHasKey('lock', $response->getData());
+		$this->assertNull($response->getData()['lock']);
+	}
+
+	public function testLockRowReturnsTheLock(): void {
+		$this->rowLockService->expects($this->once())->method('take')->with(3, 7, 'user1', 60, 'table')->willReturn($this->lock('user1'));
+
+		$response = $this->controller->lockRow('tables', 3, 7, 60);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('user1', $response->getData()['userId']);
+	}
+
+	public function testLockRowAsReaderIsForbidden(): void {
+		$this->rowLockService->method('take')->willThrowException(new PermissionError('Locking this row is not allowed.'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->lockRow('tables', 3, 7)->getStatus());
+	}
+
+	public function testExtendRowLockAsReaderIsForbidden(): void {
+		$this->rowLockService->method('extend')->willThrowException(new PermissionError('Locking this row is not allowed.'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->extendRowLock('tables', 3, 7)->getStatus());
+	}
+
+	public function testUnlockRowAsReaderIsForbidden(): void {
+		$this->rowLockService->method('release')->willThrowException(new PermissionError('Locking this row is not allowed.'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->unlockRow('tables', 3, 7)->getStatus());
+	}
+
+	public function testLockRowHeldByAnotherAnswers423(): void {
+		$this->rowLockService->method('take')->willThrowException(new RowLockedError($this->lock('alice')));
+
+		$this->assertSame(Http::STATUS_LOCKED, $this->controller->lockRow('tables', 3, 7)->getStatus());
+	}
+
+	public function testUnlockRowReleases(): void {
+		$this->rowLockService->expects($this->once())->method('release')->with(3, 7, 'user1', 'table');
+
+		$response = $this->controller->unlockRow('tables', 3, 7);
+
+		$this->assertSame(['lock' => null], $response->getData());
+	}
+
+	public function testLockRowThroughAViewLocksItInTheView(): void {
+		$this->rowLockService->expects($this->once())->method('take')->with(5, 7, 'user1', null, 'view')->willReturn($this->lock('user1'));
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->lockRow('views', 5, 7)->getStatus());
+	}
+
+	public function testDeleteOfALockedRowAnswers423WithTheHolder(): void {
+		$this->rowService->method('delete')->willThrowException(new RowLockedError($this->lock('alice')));
+
+		$response = $this->controller->deleteRow('tables', 3, 7);
+
+		$this->assertSame(Http::STATUS_LOCKED, $response->getStatus());
+		$this->assertSame('alice', $response->getData()['lock']['userId']);
+	}
+
+	public function testGetRowsSaysWhoHoldsTheLockOfEachRow(): void {
+		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(7), $this->row(8)], 'total' => 2, 'extendColumnIds' => []]);
+		$this->rowLockService->method('findActiveForRows')->with([7, 8])->willReturn([7 => $this->lock('alice')]);
+
+		$results = $this->controller->getRows('views', 5)->getData()['results'];
+
+		$this->assertSame('alice', $results[0]['lock']['userId']);
+		$this->assertNull($results[1]['lock']);
+	}
+
+	public function testGetRowsInTheObjectShapeSaysWhoHoldsTheLock(): void {
+		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(7)], 'total' => 1, 'extendColumnIds' => []]);
+		$this->rowObjectSerializer->method('serializeAll')->willReturn([['@self' => ['id' => 7, 'uuid' => self::UUID]]]);
+		$this->rowLockService->method('findActiveForRows')->willReturn([7 => $this->lock('alice')]);
+
+		$results = $this->controller->getRows('tables', 3, shape: 'object')->getData()['results'];
+
+		$this->assertSame('alice', $results[0]['@self']['lockedBy']);
+		$this->assertSame('2026-12-19T10:05:00+00:00', $results[0]['@self']['lockedUntil']);
+	}
+
+	private function lock(string $userId): RowLock {
+		$lock = new RowLock();
+		$lock->setRowId(7);
+		$lock->setTableId(3);
+		$lock->setUserId($userId);
+		$lock->setExpiresAt(new \DateTime('2026-12-19T10:05:00+00:00'));
+		return $lock;
 	}
 
 	private function row(int $rowId): Row2 {
@@ -265,7 +385,8 @@ class RowOCSControllerTest extends TestCase {
 
 		$data = $this->controller->getRows('tables', 3, shape: 'object')->getData();
 
-		$this->assertSame([['name' => 'Alice'], ['name' => 'Bob']], $data['results']);
+		$unlocked = ['@self' => ['lockedBy' => null, 'lockedUntil' => null]];
+		$this->assertSame([['name' => 'Alice'] + $unlocked, ['name' => 'Bob'] + $unlocked], $data['results']);
 	}
 
 	/**
@@ -331,6 +452,8 @@ class RowOCSControllerTest extends TestCase {
 		$object = ['@self' => ['id' => 7, 'uuid' => self::UUID, 'updatedBy' => null], 'done' => true, 'age' => null];
 		$this->rowObjectSerializer->method('serialize')->willReturn($object);
 
+		$object['@self']['lockedBy'] = null;
+		$object['@self']['lockedUntil'] = null;
 		$this->assertSame($object, $this->controller->getRow('tables', 3, 7, 'object')->getData());
 	}
 
@@ -342,7 +465,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->rowService->method('findInNode')->willReturn($this->row(7));
 		$this->rowObjectSerializer->expects($this->never())->method('serialize');
 
-		$this->assertSame($this->row(7)->jsonSerialize(), $this->controller->getRow('tables', 3, 7, 'cells')->getData());
+		$this->assertSame($this->row(7)->jsonSerialize() + ['lock' => null], $this->controller->getRow('tables', 3, 7, 'cells')->getData());
 	}
 
 	/**

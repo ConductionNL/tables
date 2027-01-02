@@ -23,6 +23,7 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\Event\RowAddedEvent;
 use OCA\Tables\Event\RowDeletedEvent;
@@ -70,6 +71,7 @@ class RowService extends SuperService {
 		private readonly TagService $tagService,
 		private readonly SearchIndexService $searchIndexService,
 		private readonly FormatValueValidator $formatValueValidator,
+		private readonly RowLockService $rowLockService,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 
@@ -1242,6 +1244,13 @@ class RowService extends SuperService {
 			}
 		}
 
+		try {
+			$this->rowLockService->assertNotLockedByOther($id, $userId);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+
 		$previousData = $item->getData();
 		$isObjectShape = $data instanceof RowObjectInput;
 		if ($data instanceof RowObjectInput) {
@@ -1309,6 +1318,7 @@ class RowService extends SuperService {
 	 * @throws InternalError
 	 * @throws NotFoundError
 	 * @throws PermissionError
+	 * @throws RowLockedError when another user holds a lock on the row
 	 * @noinspection DuplicatedCode
 	 */
 	public function delete(int $id, ?int $viewId, string $userId, ?int $tableId = null): Row2 {
@@ -1356,6 +1366,13 @@ class RowService extends SuperService {
 				$this->logger->error($e->getMessage(), ['exception' => $e]);
 				throw new PermissionError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 			}
+		}
+
+		try {
+			$this->rowLockService->assertNotLockedByOther($id, $userId);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
 
 		try {

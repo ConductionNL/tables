@@ -42,6 +42,7 @@ class RowServiceRowNotFoundTest extends TestCase {
 	private ViewMapper&MockObject $viewMapper;
 	private PermissionsService&MockObject $permissionsService;
 	private LoggerInterface&MockObject $logger;
+	private \OCA\Tables\Service\RowLockService&MockObject $rowLockService;
 	private bool $canReadView = true;
 	private bool $canDeleteFromTable = true;
 	private bool $rowExists = true;
@@ -71,6 +72,7 @@ class RowServiceRowNotFoundTest extends TestCase {
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 
 		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->rowLockService = $this->createMock(\OCA\Tables\Service\RowLockService::class);
 
 		$this->service = new RowService(
 			$this->logger,
@@ -90,6 +92,7 @@ class RowServiceRowNotFoundTest extends TestCase {
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
 			$this->createMock(\OCA\Tables\Service\FormatValueValidator::class),
+			$this->rowLockService,
 		);
 	}
 
@@ -193,6 +196,17 @@ class RowServiceRowNotFoundTest extends TestCase {
 
 		$this->expectException(PermissionError::class);
 		$this->expectExceptionMessage('Delete row is not allowed.');
+		$this->service->delete(self::ROW_ID, null, 'alice');
+	}
+
+	public function testDeletingARowLockedByAnotherUserIsRefusedWithTheHolder(): void {
+		$lock = new \OCA\Tables\Db\RowLock();
+		$lock->setRowId(self::ROW_ID);
+		$lock->setUserId('bob');
+		$this->rowLockService->method('assertNotLockedByOther')->with(self::ROW_ID, 'alice')->willThrowException(new \OCA\Tables\Errors\RowLockedError($lock));
+
+		$this->expectException(\OCA\Tables\Errors\RowLockedError::class);
+		$this->expectExceptionMessage('The row is locked by bob.');
 		$this->service->delete(self::ROW_ID, null, 'alice');
 	}
 

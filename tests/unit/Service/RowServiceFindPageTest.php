@@ -100,6 +100,7 @@ class RowServiceFindPageTest extends DatabaseTestCase {
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->searchIndexService(),
 			$this->createMock(FormatValueValidator::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 		);
 	}
 

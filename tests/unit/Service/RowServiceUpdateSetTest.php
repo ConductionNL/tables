@@ -69,6 +69,7 @@ class RowServiceUpdateSetTest extends TestCase {
 			$this->createMock(TagService::class),
 			$this->createMock(SearchIndexService::class),
 			$this->createMock(FormatValueValidator::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 		);
 
 		$this->expectException(NotFoundError::class);

@@ -75,6 +75,7 @@ final class RowServiceViewDefaultsTest extends TestCase {
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
 			$this->createMock(FormatValueValidator::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 		);
 	}
 

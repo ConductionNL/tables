@@ -14,6 +14,7 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Errors\RowValidationError;
 use OCA\Tables\ResponseDefinitions;
 use OCP\AppFramework\Http;
@@ -25,6 +26,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * @psalm-import-type TablesRowValidationError from ResponseDefinitions
+ * @psalm-import-type TablesRowLock from ResponseDefinitions
  */
 abstract class AOCSController extends OCSController {
 
@@ -70,6 +72,17 @@ abstract class AOCSController extends OCSController {
 	protected function handleConflictError(ConflictError $e): DataResponse {
 		$this->logger->info('A conflict was encountered: ' . $e->getMessage(), ['exception' => $e]);
 		return new DataResponse(['message' => $e->getMessage()], Http::STATUS_CONFLICT);
+	}
+
+	/**
+	 * @return DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
+	 */
+	protected function handleRowLockedError(RowLockedError $e): DataResponse {
+		$this->logger->info('A locked row was encountered: ' . $e->getMessage(), ['exception' => $e]);
+		return new DataResponse([
+			'message' => $this->n->t('The row is locked by %s.', [$e->lock->getUserId()]),
+			'lock' => $e->lock->jsonSerialize(),
+		], Http::STATUS_LOCKED);
 	}
 
 	/**

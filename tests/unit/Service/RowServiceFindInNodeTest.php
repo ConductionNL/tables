@@ -67,6 +67,7 @@ class RowServiceFindInNodeTest extends TestCase {
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(SearchIndexService::class),
 			$this->createMock(FormatValueValidator::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 		);
 	}
 
