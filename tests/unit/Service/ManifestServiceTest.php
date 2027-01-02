@@ -183,6 +183,30 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame(['projects' => [['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'Apollo', 'client' => '01890a5d-ac96-774b-bcce-b302099a8057']]]], $manifest['rows']);
 	}
 
+	public function testAMultiRelationCellGoesAlongAsTheUuidsOfItsTargets(): void {
+		$follows = self::column(1003, 100, 'Follows', 'follows', Column::TYPE_RELATION, '', [], [Column::RELATION_TYPE => 'table', Column::RELATION_TARGET_ID => 100, Column::RELATION_LABEL_COLUMN => 1000, Column::RELATION_MULTIPLE_ITEMS => true]);
+		$this->columns[100][] = $follows;
+		$row = new \OCA\Tables\Db\Row2();
+		$row->setId(1);
+		$row->setUuid('01890a5d-ac96-774b-bcce-b302099a8001');
+		$row->setColumnsByAlias(['follows' => $follows]);
+		$row->setDataByAlias(['follows' => ['value' => [7, 8]]]);
+		$this->rowService->method('findAllByTable')->willReturn([$row]);
+		$this->rowSerializer->method('serializeAll')->willReturn([['follows' => [7, 8]]]);
+		$targets = [];
+		foreach ([7 => '01890a5d-ac96-774b-bcce-b302099a8057', 8 => '01890a5d-ac96-774b-bcce-b302099a8058'] as $id => $uuid) {
+			$target = new \OCA\Tables\Db\RowSleeve();
+			$target->setId($id);
+			$target->setUuid($uuid);
+			$targets[] = $target;
+		}
+		$this->rowSleeveMapper->expects($this->once())->method('findMultiple')->with([7, 8])->willReturn($targets);
+
+		$manifest = $this->service->export(1, self::OWNER, ['projects']);
+
+		$this->assertSame(['follows' => ['01890a5d-ac96-774b-bcce-b302099a8057', '01890a5d-ac96-774b-bcce-b302099a8058']], $manifest['rows']['projects'][0]['cells']);
+	}
+
 	public function testAContactCellGoesAlongAsTheContactUid(): void {
 		$contact = self::column(1003, 100, 'Contact', 'contact', Column::TYPE_TEXT, Column::SUBTYPE_TEXT_CONTACT);
 		$this->columns[100][] = $contact;

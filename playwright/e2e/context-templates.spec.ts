@@ -36,6 +36,10 @@ test.describe('Application templates', () => {
 		await expect(template).toBeVisible()
 		await template.click()
 		await expect(modal.locator('[data-cy="contextResourceForm"]')).toBeHidden()
+		// an application from a template takes its icon, description and display from the template
+		await expect(modal.locator('[data-cy="createContextDes"]')).toBeHidden()
+		await expect(modal.locator('[data-cy="createContextShowInNavSwitch"]')).toBeHidden()
+		await expect(modal.getByRole('button', { name: 'Select icon for the application' })).toBeHidden()
 
 		await modal.locator('[data-cy="createContextTitle"]').fill(copyTitle)
 		await modal.locator('[data-cy="createContextSubmitBtn"]').click()

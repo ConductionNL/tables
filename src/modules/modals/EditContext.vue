@@ -56,7 +56,7 @@
 						<NcButton data-cy="saveContextAsTemplateBtn" :disabled="savingTemplate" @click="saveAsTemplate">
 							{{ t('tables', 'Save as template') }}
 						</NcButton>
-						<NcButton v-if="ownsContext(localContext)" data-cy="transferContextSubmitBtn"
+						<NcButton v-if="canManageContext(localContext)" data-cy="transferContextSubmitBtn"
 							@click="actionTransfer">
 							{{ t('tables', 'Transfer application') }}
 						</NcButton>

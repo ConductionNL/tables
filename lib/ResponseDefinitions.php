@@ -404,6 +404,7 @@ namespace OCA\Tables;
  *   description: string,
  *   owner: string,
  *   ownerType: int,
+ *   canManage?: bool,
  * }
  *
  * @psalm-type TablesWidgetTab = array{key: string, title: string}
@@ -542,6 +543,7 @@ namespace OCA\Tables;
  *   ownerId: string,
  *   createdAt: int,
  *   instanceWide: bool,
+ *   hasRows: bool,
  * }
  *
  * @psalm-type TablesMenuTarget = array{pageId: int}|array{nodeRelId: int}|array{url: string}
