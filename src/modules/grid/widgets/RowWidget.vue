@@ -15,6 +15,9 @@
 			:table-id="target.tableId"
 			:row-id="target.rowId"
 			:editable="canEditRow" />
+		<RowTasksCard v-else-if="settings.part === 'tasks'"
+			:table-id="target.tableId"
+			:row-id="target.rowId" />
 		<dl v-else class="row-widget__list">
 			<div v-for="item in items" :key="item.key" class="row-widget__item">
 				<dt>{{ item.label }}</dt>
@@ -31,16 +34,18 @@ import { useDataStore } from '../../../store/data.js'
 import { useTablesStore } from '../../../store/store.js'
 import permissionsMixin from '../../../shared/components/ncTable/mixins/permissionsMixin.js'
 import RowTagsCard from './RowTagsCard.vue'
+import RowTasksCard from './RowTasksCard.vue'
 import { rowFields, rowMetadata } from '../gridLayout.js'
 
 /**
- * Shows the fields, the metadata or the tags of the row a detail page is open on.
+ * Shows the fields, the metadata, the tags or the linked tasks of the row a detail page is open on.
  */
 export default {
 	name: 'RowWidget',
 	components: {
 		NcLoadingIcon,
 		RowTagsCard,
+		RowTasksCard,
 	},
 	mixins: [permissionsMixin],
 	inject: {
