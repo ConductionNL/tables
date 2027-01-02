@@ -148,6 +148,11 @@ export default {
 			type: Object,
 			default: null,
 		},
+		// The opener already added the row to the route, so closing the dialog goes back
+		routePushed: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: [
 		'close',
@@ -203,6 +208,7 @@ export default {
 				if (this.$route.path.includes('/row/')) {
 					const basePath = this.$route.path.split('/row/')[0]
 					this.$router.replace(basePath + '/row/' + newRow.id)
+					this.pushedRowRoute = this.pushedRowRoute || this.routePushed
 				} else {
 					this.$router.push(this.$route.path + '/row/' + newRow.id)
 					this.pushedRowRoute = true

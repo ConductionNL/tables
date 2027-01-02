@@ -386,6 +386,39 @@ final class ShareReviewSourceTest extends TestCase {
 		$this->assertSame('Manage', $permissions[4]->displayName);
 	}
 
+	public function testAnApplicationShareListsItsDataRightsAndNeverManage(): void {
+		$this->stubShareRows([$this->makeShareRow([
+			'node_type' => 'context',
+			'node_id' => 99,
+			'permission_read' => 1,
+			'permission_create' => 0,
+			'permission_update' => 1,
+			'permission_delete' => 0,
+			'permission_manage' => 1,
+		])]);
+		$this->stubNameMappers(contextNames: [99 => 'A']);
+
+		$this->assertSame(
+			[ShareReviewSource::PERMISSION_READ, ShareReviewSource::PERMISSION_UPDATE],
+			$this->permissionIds($this->source->getShares()[0]->permissions)
+		);
+	}
+
+	public function testAnApplicationShareWithoutDataRightsListsNoPermission(): void {
+		$this->stubShareRows([$this->makeShareRow([
+			'node_type' => 'context',
+			'node_id' => 99,
+			'permission_read' => 0,
+			'permission_create' => 0,
+			'permission_update' => 0,
+			'permission_delete' => 0,
+			'permission_manage' => 1,
+		])]);
+		$this->stubNameMappers(contextNames: [99 => 'A']);
+
+		$this->assertSame([], $this->permissionIds($this->source->getShares()[0]->permissions));
+	}
+
 	public function testPermissionIdentifiers(): void {
 		$this->assertSame('tables:read', ShareReviewSource::PERMISSION_READ);
 		$this->assertSame('tables:update', ShareReviewSource::PERMISSION_UPDATE);

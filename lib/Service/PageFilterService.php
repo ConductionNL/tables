@@ -34,6 +34,10 @@ class PageFilterService {
 	}
 
 	/**
+	 * The kept filter of a user for a page, without the filters that no longer fit: a filter
+	 * of the wrong shape, or on a field that is no longer a field of every source the widgets
+	 * that follow the page filter read, as after a column was deleted.
+	 *
 	 * @return list<array{field: string, operator: string, value: string}>
 	 * @throws NotFoundError
 	 */
@@ -41,10 +45,18 @@ class PageFilterService {
 		$this->assertPageOfApplication($contextId, $pageId);
 		$stored = json_decode($this->userConfig->getValueString($userId, Application::APP_ID, self::key($pageId), '[]', true), true);
 		try {
-			return $this->gridWidgetTypes->sanitizeFilters('page filter', is_array($stored) ? $stored : []);
+			$filters = $this->gridWidgetTypes->sanitizeFilters('page filter', is_array($stored) ? $stored : []);
 		} catch (BadRequestError) {
 			return [];
 		}
+		return array_values(array_filter($filters, function (array $filter) use ($pageId): bool {
+			try {
+				$this->assertFieldsOfFollowedSources($pageId, [$filter]);
+				return true;
+			} catch (BadRequestError) {
+				return false;
+			}
+		}));
 	}
 
 	/**

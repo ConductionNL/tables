@@ -70,11 +70,11 @@ class ShareController extends Controller {
 		string $nodeType,
 		string $receiver,
 		string $receiverType,
-		bool $permissionRead = false,
-		bool $permissionCreate = false,
-		bool $permissionUpdate = false,
-		bool $permissionDelete = false,
-		bool $permissionManage = false,
+		?bool $permissionRead = null,
+		?bool $permissionCreate = null,
+		?bool $permissionUpdate = null,
+		?bool $permissionDelete = null,
+		?bool $permissionManage = null,
 		int $displayMode = Application::NAV_ENTRY_MODE_ALL,
 	): DataResponse {
 		$dto = new ShareCreate(

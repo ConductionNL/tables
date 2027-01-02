@@ -5453,7 +5453,7 @@
             "post": {
                 "operationId": "api1-create-share",
                 "summary": "Create a new share",
-                "description": "This endpoint allows CORS requests",
+                "description": "A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -5505,28 +5505,33 @@
                                     },
                                     "permissionRead": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can read data"
                                     },
                                     "permissionCreate": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can create data"
                                     },
                                     "permissionUpdate": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can update data"
                                     },
                                     "permissionDelete": {
                                         "type": "boolean",
-                                        "default": false,
+                                        "nullable": true,
+                                        "default": null,
                                         "description": "Permission if receiver can delete data"
                                     },
                                     "permissionManage": {
                                         "type": "boolean",
-                                        "default": false,
-                                        "description": "Permission if receiver can manage node"
+                                        "nullable": true,
+                                        "default": null,
+                                        "description": "Permission if receiver can manage node, refused for a context share"
                                     },
                                     "displayMode": {
                                         "type": "integer",

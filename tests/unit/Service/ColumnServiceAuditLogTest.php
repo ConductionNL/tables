@@ -194,6 +194,12 @@ final class ColumnServiceAuditLogTest extends TestCase {
 		$this->service->assertNotARelationLabel(9);
 	}
 
+	public function testDeleteTakesTheColumnOutOfForms(): void {
+		$this->pageMapper->expects($this->once())->method('removeColumnFromForms')->with(9);
+
+		$this->service->delete(9, false, 'alice');
+	}
+
 	public function testDeleteTakesTheColumnOutOfListPages(): void {
 		$this->pageListService->expects($this->once())->method('removeColumn')->with(9);
 
