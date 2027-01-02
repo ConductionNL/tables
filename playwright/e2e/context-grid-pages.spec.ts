@@ -5,6 +5,7 @@
 
 import { type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
+import { expectNoSidewaysScroll } from '../support/layout'
 import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
 import { login } from '../support/login'
 import * as fs from 'fs'
@@ -518,8 +519,7 @@ test.describe('Grid pages of an application', () => {
 		await openApplication(page, contextId, `/page/${pageId}`)
 		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible()
 
-		const overflow = await page.locator('#app-content-vue').evaluate(element => element.scrollWidth - element.clientWidth)
-		expect(overflow).toBeLessThanOrEqual(0)
+		await expectNoSidewaysScroll(page)
 	})
 
 	test('Deleting a page names it as it is written', async ({ userPage: { page, user } }) => {

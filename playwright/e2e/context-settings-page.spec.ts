@@ -4,6 +4,7 @@
  */
 
 import { test, expect } from '../support/fixtures'
+import { expectNoSidewaysScroll } from '../support/layout'
 import type { APIRequestContext } from '@playwright/test'
 import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
 import { login } from '../support/login'
@@ -95,7 +96,7 @@ test.describe('Settings page of an application', () => {
 		await expect(readerForm.getByLabel('Contact address')).toHaveValue('intake@example.org')
 		await expect(readerForm.getByLabel('Contact address')).toHaveAttribute('readonly', '')
 		await expect(readerForm.getByRole('switch')).toBeDisabled()
-		expect(await readerPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+		await expectNoSidewaysScroll(readerPage)
 
 		// the reader's own request is refused by the settings route; a fresh context has no manager session
 		const readerApi = await playwright.request.newContext({ baseURL })
