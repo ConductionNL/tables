@@ -33,7 +33,7 @@ async function createTwoStepForm(request: APIRequestContext, user: TestUser): Pr
 	const { id: contextId, nodes } = (await context.json()).ocs.data
 	const created = await ocsRequest(request, user, {
 		method: 'POST',
-		url: `${API}/contexts/${contextId}/form-pages?format=json`,
+		url: `${API}/applications/${contextId}/form-pages?format=json`,
 		data: {
 			title: 'Request access',
 			nodeRelId: (Object.values(nodes)[0] as { id: number }).id,
@@ -131,7 +131,7 @@ async function createAmountForm(request: APIRequestContext, user: TestUser, name
 	})).json()).ocs.data
 	const pageId = (await (await ocsRequest(request, user, {
 		method: 'POST',
-		url: `${API}/contexts/${contextId}/form-pages?format=json`,
+		url: `${API}/applications/${contextId}/form-pages?format=json`,
 		data: { title: 'Claim', nodeRelId: (Object.values(nodes)[0] as { id: number }).id, form: { steps: [{ title: 'Amount', columns: [amount] }] } },
 	})).json()).ocs.data.id
 	return { contextId, pageId, tableId }

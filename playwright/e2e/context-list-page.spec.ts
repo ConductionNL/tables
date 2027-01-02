@@ -60,7 +60,7 @@ test.describe('List pages of an application', () => {
 
 			const saved = await ocsRequest(page.request, user, {
 				method: 'PUT',
-				url: `${API}/contexts/${contextId}/pages/${pageId}/list?format=json`,
+				url: `${API}/applications/${contextId}/pages/${pageId}/list?format=json`,
 				data: { listSettings: { columns: [columnId], sort: [{ columnId, mode: 'DESC' }] } },
 			})
 			expect(saved.status()).toBe(200)
@@ -75,7 +75,7 @@ test.describe('List pages of an application', () => {
 			await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows`, data: { data: { [columnId]: 'Toner is empty' } } })
 			const created = await ocsRequest(page.request, user, {
 				method: 'POST',
-				url: `${API}/contexts/${contextId}/list-pages?format=json`,
+				url: `${API}/applications/${contextId}/list-pages?format=json`,
 				data: { title: 'Open cases', nodeRelId },
 			})
 			const pageId = (await created.json()).ocs.data.id
@@ -108,9 +108,9 @@ test.describe('List pages of an application', () => {
 			url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`,
 			data: { title: 'Status', type: 'text', subtype: 'line', mandatory: false },
 		})
-		const created = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/list-pages?format=json`, data: { title: 'Names only', nodeRelId } })
+		const created = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/applications/${contextId}/list-pages?format=json`, data: { title: 'Names only', nodeRelId } })
 		const pageId = (await created.json()).ocs.data.id
-		const saved = await ocsRequest(page.request, user, { method: 'PUT', url: `${API}/contexts/${contextId}/pages/${pageId}/list?format=json`, data: { listSettings: { columns: [columnId] } } })
+		const saved = await ocsRequest(page.request, user, { method: 'PUT', url: `${API}/applications/${contextId}/pages/${pageId}/list?format=json`, data: { listSettings: { columns: [columnId] } } })
 		expect(saved.status()).toBe(200)
 
 		await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
@@ -125,9 +125,9 @@ test.describe('List pages of an application', () => {
 			await page.setViewportSize({ width, height: 900 })
 			const { contextId, nodeRelId, columnId, tableId } = await createApplicationWithTable(page.request, user, `list filters ${width}`)
 			await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows`, data: { data: { [columnId]: 'Toner is empty' } } })
-			const created = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/list-pages?format=json`, data: { title: 'Open cases', nodeRelId } })
+			const created = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/applications/${contextId}/list-pages?format=json`, data: { title: 'Open cases', nodeRelId } })
 			const pageId = (await created.json()).ocs.data.id
-			const saved = await ocsRequest(page.request, user, { method: 'PUT', url: `${API}/contexts/${contextId}/pages/${pageId}/list?format=json`, data: { listSettings: { quickFilters: [columnId] } } })
+			const saved = await ocsRequest(page.request, user, { method: 'PUT', url: `${API}/applications/${contextId}/pages/${pageId}/list?format=json`, data: { listSettings: { quickFilters: [columnId] } } })
 			expect(saved.status()).toBe(200)
 
 			await page.goto(`/index.php/apps/tables/#/application/${contextId}/page/${pageId}`)
@@ -157,11 +157,11 @@ test.describe('List pages of an application', () => {
 				data: { title: 'Status', type: 'text', subtype: 'line', mandatory: false },
 			})
 			const statusId = (await status.json()).id
-			const created = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/list-pages?format=json`, data: { title: 'Open cases', nodeRelId } })
+			const created = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/applications/${contextId}/list-pages?format=json`, data: { title: 'Open cases', nodeRelId } })
 			const pageId = (await created.json()).ocs.data.id
 			await ocsRequest(page.request, user, {
 				method: 'PUT',
-				url: `${API}/contexts/${contextId}/pages/${pageId}/list?format=json`,
+				url: `${API}/applications/${contextId}/pages/${pageId}/list?format=json`,
 				data: { listSettings: { sort: [{ columnId: statusId, mode: 'DESC' }, { columnId, mode: 'ASC' }] } },
 			})
 

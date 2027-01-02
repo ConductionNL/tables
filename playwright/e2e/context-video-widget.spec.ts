@@ -3,9 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { type APIRequestContext } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
-import { createRandomUser, ocsRequest, uploadFile, type TestUser } from '../support/api'
+import { basicAuth, createApplicationWithPage, createRandomUser, fileId, ocsRequest, shareApplication, TABLES_API as API, uploadFile, type TestUser } from '../support/api'
 import * as fs from 'fs'
 import * as path from 'path'
 import { fileURLToPath } from 'url'
@@ -14,48 +13,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 test.use({ viewport: { width: 1600, height: 1000 } })
 
-const API = '/ocs/v2.php/apps/tables/api/2'
-
-function basicAuth(user: TestUser) {
-	return 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64')
-}
-
-async function fileId(request: APIRequestContext, user: TestUser, fileName: string): Promise<string> {
-	const res = await request.fetch(`/remote.php/dav/files/${user.userId}/${fileName}`, {
-		method: 'PROPFIND',
-		headers: { Authorization: basicAuth(user), Depth: '0', 'Content-Type': 'application/xml' },
-		data: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><oc:fileid/></d:prop></d:propfind>',
-	})
-	const id = /<oc:fileid>(\d+)<\/oc:fileid>/.exec(await res.text())?.[1]
-	if (!id) {
-		throw new Error('No file id for ' + fileName)
-	}
-	return id
-}
-
-async function createApplicationWithPage(request: APIRequestContext, user: TestUser, name: string) {
-	const table = await ocsRequest(request, user, { method: 'POST', url: '/index.php/apps/tables/api/1/tables', data: { title: name + ' table' } })
-	const tableId = (await table.json()).id
-	const context = await ocsRequest(request, user, {
-		method: 'POST',
-		url: `${API}/contexts?format=json`,
-		data: { name, iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] },
-	})
-	const contextId = (await context.json()).ocs.data.id
-	const page = await ocsRequest(request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages?format=json`, data: { title: 'Media' } })
-	return { contextId, pageId: (await page.json()).ocs.data.id }
-}
-
 function videoWidget(file: string, description = '', gridY = 0) {
 	return { type: 'video', gridX: 0, gridY, gridWidth: 6, gridHeight: 5, settings: { file, description } }
-}
-
-async function shareApplication(request: APIRequestContext, owner: TestUser, contextId: number, receiver: TestUser) {
-	await ocsRequest(request, owner, {
-		method: 'POST',
-		url: '/index.php/apps/tables/api/1/shares',
-		data: { nodeId: contextId, nodeType: 'context', receiver: receiver.userId, receiverType: 'user', permissionRead: true, displayMode: 2 },
-	})
 }
 
 async function openPageAs(browser, baseURL: string | undefined, user: TestUser, contextId: number, pageId: number) {
