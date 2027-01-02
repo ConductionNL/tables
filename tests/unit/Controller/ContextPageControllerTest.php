@@ -77,9 +77,9 @@ class ContextPageControllerTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider viewers
 	 * @param list<string> $expected
 	 */
+	#[DataProvider('viewers')]
 	public function testALinkToATableOrViewTheViewerCannotReadIsLeftOutForAReader(bool $manager, array $expected): void {
 		$link = static fn (string $label, string $kind, string $target): array => ['type' => 'link', 'settings' => ['label' => $label, 'link' => ['kind' => $kind, 'target' => $target]]];
 		$page = ['id' => 2, 'contextId' => 7, 'pageType' => 'grid', 'slug' => 'overview', 'title' => 'Overview', 'icon' => null, 'description' => null, 'widgets' => [
@@ -100,9 +100,9 @@ class ContextPageControllerTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider listViewers
 	 * @param list<string> $expected
 	 */
+	#[DataProvider('listViewers')]
 	public function testALinksWidgetLosesTheItemsAReaderCannotOpen(bool $manager, array $expected): void {
 		$item = static fn (string $label, string $kind, string $target): array => ['label' => $label, 'link' => ['kind' => $kind, 'target' => $target]];
 		$page = ['id' => 2, 'contextId' => 7, 'pageType' => 'grid', 'slug' => 'overview', 'title' => 'Overview', 'icon' => null, 'description' => null, 'widgets' => [
@@ -254,9 +254,7 @@ class ContextPageControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider listErrors
-	 */
+	#[DataProvider('listErrors')]
 	public function testTheListRouteAnswersAnErrorWithItsStatus(\Exception $error, int $status): void {
 		$this->pageListService->method('setListSettings')->willThrowException($error);
 
