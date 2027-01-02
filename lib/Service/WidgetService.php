@@ -372,7 +372,7 @@ class WidgetService {
 				$hidden[$widget['id']] = true;
 			}
 		}
-		// a container may come after its children in grid order, so hide in two passes
+		// grid order says nothing about nesting, so repeat until a pass hides nothing more: a widget inside a hidden container is hidden at any depth
 		do {
 			$before = count($hidden);
 			foreach ($widgets as $widget) {
