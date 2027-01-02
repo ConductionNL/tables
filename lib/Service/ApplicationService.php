@@ -117,7 +117,13 @@ class ApplicationService {
 			$this->logger->warning($error);
 			throw new InternalError($error);
 		}
-		return $this->contextMapper->findAll($userId, $withAllPages);
+		$contexts = $this->contextMapper->findAll($userId, $withAllPages);
+		if ($userId !== null) {
+			foreach ($contexts as $context) {
+				$context->setCanManage($this->permissionsService->canManageContext($context, $userId));
+			}
+		}
+		return $contexts;
 	}
 
 	public function findForNavigation(string $userId): array {
@@ -163,10 +169,15 @@ class ApplicationService {
 		}
 
 		$context = $this->contextMapper->findById($id, $userId, $withAllPages);
-		if ($userId !== null && !$this->permissionsService->canManageContext($context, $userId)) {
-			$this->leaveOutHiddenPages($context, $userId);
-		} elseif ($userId !== null) {
+		if ($userId === null) {
+			return $context;
+		}
+		$canManage = $this->permissionsService->canManageContext($context, $userId);
+		$context->setCanManage($canManage);
+		if ($canManage) {
 			$this->addPageGroups($context);
+		} else {
+			$this->leaveOutHiddenPages($context, $userId);
 		}
 		return $context;
 	}
