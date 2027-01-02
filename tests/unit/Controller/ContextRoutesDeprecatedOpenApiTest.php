@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Controller;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -16,8 +17,16 @@ use PHPUnit\Framework\TestCase;
  * marks each deprecated and names its twin.
  */
 final class ContextRoutesDeprecatedOpenApiTest extends TestCase {
-	public function testEveryContextsOperationIsDeprecatedAndPointsAtItsApplicationsTwin(): void {
-		$spec = json_decode((string)file_get_contents(__DIR__ . '/../../../openapi.json'), true, 512, JSON_THROW_ON_ERROR);
+	public static function openApiFiles(): array {
+		return [
+			'openapi.json' => ['openapi.json'],
+			'openapi-full.json' => ['openapi-full.json'],
+		];
+	}
+
+	#[DataProvider('openApiFiles')]
+	public function testEveryContextsOperationIsDeprecatedAndPointsAtItsApplicationsTwin(string $file): void {
+		$spec = json_decode((string)file_get_contents(__DIR__ . '/../../../' . $file), true, 512, JSON_THROW_ON_ERROR);
 		$count = 0;
 		foreach ($spec['paths'] as $path => $operations) {
 			if (!str_contains($path, '/api/2/contexts')) {

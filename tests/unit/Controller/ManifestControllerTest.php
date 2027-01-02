@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\ManifestController;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Service\ApplicationArchiveService;
@@ -19,7 +20,7 @@ use OCA\Tables\Service\ManifestImportService;
 use OCA\Tables\Service\ManifestService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
-use OCP\AppFramework\Http\DataDownloadResponse;
+use OCP\AppFramework\Http\StreamResponse;
 use OCP\IL10N;
 use OCP\IRequest;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -93,16 +94,25 @@ class ManifestControllerTest extends TestCase {
 	}
 
 	public function testArchiveExportIsAnApplicationFileDownload(): void {
-		$this->archive->expects($this->once())->method('exportFile')->with(7, 'alice')->willReturn(['name' => 'Case management.tablesapp', 'contents' => 'PK-bytes']);
+		$stream = fopen('php://memory', 'w+b');
+		fwrite($stream, 'PK-bytes');
+		rewind($stream);
+		$this->archive->expects($this->once())->method('exportFile')->with(7, 'alice')->willReturn(['name' => 'Case management', 'stream' => $stream, 'size' => 8]);
 
 		$response = $this->controller('alice')->exportArchive(7);
 
-		$this->assertInstanceOf(DataDownloadResponse::class, $response);
+		$this->assertInstanceOf(StreamResponse::class, $response);
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame('PK-bytes', $response->render());
-		$headers = (new \ReflectionProperty(\OCP\AppFramework\Http\Response::class, 'headers'))->getValue($response);
+		$headers = $response->getHeaders();
 		$this->assertSame('application/vnd.nextcloud.tables.app+zip', $headers['Content-Type']);
-		$this->assertStringContainsString('filename="Case management.tablesapp"', $headers['Content-Disposition']);
+		$this->assertStringStartsWith('attachment; filename="Case management.tablesapp"', $headers['Content-Disposition']);
+		$this->assertSame('8', $headers['Content-Length']);
+	}
+
+	public function testAnArchiveOverTheImportLimitIsABadRequest(): void {
+		$this->archive->method('exportFile')->willThrowException(new BadRequestError('The application archive would be larger than the size limit'));
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller('alice')->exportArchive(7)->getStatus());
 	}
 
 	public function testAReaderGetsNoArchive(): void {

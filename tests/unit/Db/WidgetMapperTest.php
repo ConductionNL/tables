@@ -124,6 +124,18 @@ class WidgetMapperTest extends DatabaseTestCase {
 	/**
 	 * @param array<string, string|int|float|bool|null> $settings
 	 */
+	public function testAWidgetIsFoundByItsIdAndWidgetsByTheirTypes(): void {
+		$text = $this->insert(self::PAGE, 'fd-test-text', 'Notes', 0, 0);
+		$stat = $this->insert(self::OTHER_PAGE, 'fd-test-stat', 'Open', 0, 0);
+		$this->insert(self::PAGE, 'fd-test-header', 'Hi', 0, 2);
+
+		$this->assertSame('Notes', $this->mapper->findById($text->getId())->getTitle());
+		$this->assertSame([$text->getId(), $stat->getId()], array_map(static fn (Widget $widget): int => $widget->getId(), $this->mapper->findByTypes(['fd-test-text', 'fd-test-stat'])));
+		$this->assertSame([], $this->mapper->findByTypes([]));
+		$this->expectException(\OCP\AppFramework\Db\DoesNotExistException::class);
+		$this->mapper->findById(-1);
+	}
+
 	private function insert(int $pageId, string $type, ?string $title, int $x, int $y, int $width = 6, int $height = 2, array $settings = []): Widget {
 		return $this->mapper->insert($this->widget($pageId, $type, $title, $x, $y, $width, $height, $settings));
 	}
