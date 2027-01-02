@@ -27,7 +27,8 @@
                     "name",
                     "ownerId",
                     "createdAt",
-                    "instanceWide"
+                    "instanceWide",
+                    "hasRows"
                 ],
                 "properties": {
                     "id": {
@@ -45,6 +46,9 @@
                         "format": "int64"
                     },
                     "instanceWide": {
+                        "type": "boolean"
+                    },
+                    "hasRows": {
                         "type": "boolean"
                     }
                 }
