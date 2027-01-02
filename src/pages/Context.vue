@@ -4,12 +4,9 @@
 -->
 <template>
 	<div class="row main-context-view">
-		<ApplicationShell v-if="loading || activeContext"
+		<ApplicationShell v-if="loading || notFound || activeContext"
 			:loading="loading"
-			:application="activeContext"
-			:enabled-apps="enabledApps"
-			:setup-done="setupDone"
-			@setup-done="setupDone = true">
+			:application="notFound ? null : activeContext">
 			<div class="content context">
 				<div class="row first-row">
 					<h1 class="context__title" data-cy="context-title">
@@ -178,7 +175,8 @@ export default {
 	data() {
 		return {
 			loading: true,
-			setupDone: false,
+			// the application does not exist or the user may not open it
+			notFound: false,
 			icon: null,
 			context: null,
 			errorMessage: null,
@@ -202,9 +200,6 @@ export default {
 	},
 
 	computed: {
-		enabledApps() {
-			return Object.keys(window.OC?.appswebroots ?? {})
-		},
 		...mapState(useTablesStore, ['contexts', 'activeContextId', 'activeContext', 'tables']),
 		...mapState(useDataStore, ['getColumns']),
 		// The node relation of a table or view of the application that a menu item opened, else null
@@ -419,6 +414,14 @@ export default {
 			const ctx = this.activeContext
 			return ctx ? `${ctx.id}:${Object.keys(ctx.nodes || {}).sort().join(',')}` : null
 		},
+		/**
+		 * Shows that the application does not exist or may not be opened. The message keeps
+		 * the watcher from loading the same application again.
+		 */
+		showNotFound() {
+			this.notFound = true
+			this.errorMessage = getNotFoundError('application')
+		},
 		async reload() {
 			if (!this.activeContextId) {
 				return
@@ -436,6 +439,7 @@ export default {
 				this.loadedContextId = this.activeContextId
 				this.activePage = null
 				this.errorMessage = null
+				this.notFound = false
 			}
 			if (!this.context || parseInt(this.context.id) !== parseInt(this.activeContextId) || this.errorMessage) {
 				this.loading = true
@@ -447,9 +451,10 @@ export default {
 				this.context = this.contexts[index]
 
 				if (!this.context) {
-					this.errorMessage = t('tables', 'This application could not be found')
+					this.showNotFound()
 					return
 				}
+				this.notFound = false
 
 				this.loadedSignature = this.contextSignature()
 
@@ -457,8 +462,8 @@ export default {
 
 				await this.loadActivePage()
 			} catch (e) {
-				if (e.message === 'NOT_FOUND') {
-					this.errorMessage = getNotFoundError('application')
+				if (e.message === 'NOT_FOUND' || e?.response?.status === 403) {
+					this.showNotFound()
 				} else {
 					this.errorMessage = getGenericLoadError('application')
 					displayError(e, this.errorMessage)
