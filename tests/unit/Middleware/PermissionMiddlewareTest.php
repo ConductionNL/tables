@@ -10,16 +10,22 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Middleware;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Controller\ContextPageController;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Middleware\PermissionMiddleware;
 use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\GridWidgetTypes;
+use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Utility\IControllerMethodReflector;
+use OCP\IL10N;
 use OCP\IRequest;
+use OCP\Security\ISecureRandom;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 class PermissionMiddlewareTest extends TestCase {
 	private PermissionsService&MockObject $permissionsService;
@@ -71,5 +77,25 @@ class PermissionMiddlewareTest extends TestCase {
 
 		$this->middleware->beforeController($this->controller, 'changeApplication');
 		$this->addToAssertionCount(1);
+	}
+
+	public function testAReaderOfTheApplicationCannotSaveAPageWithAStatWidget(): void {
+		$this->params = ['contextId' => '7', 'pageId' => '2', 'widgets' => [['type' => 'stat', 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 3, 'gridHeight' => 2, 'source' => ['nodeRelId' => 5], 'settings' => ['aggregate' => 'count']]]];
+		$this->permissionsService->method('canAccessContextById')->with(7, 'alice')->willReturn(true);
+		$this->permissionsService->method('canManageContextById')->with(7, 'alice')->willReturn(false);
+		$pageService = $this->createMock(PageService::class);
+		$pageService->expects($this->never())->method('update');
+		$l10n = $this->createMock(IL10N::class);
+		$controller = new ContextPageController(
+			$this->createMock(IRequest::class),
+			$this->createMock(LoggerInterface::class),
+			$l10n,
+			'alice',
+			$pageService,
+			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
+		);
+
+		$this->expectException(PermissionError::class);
+		$this->middleware->beforeController($controller, 'update');
 	}
 }

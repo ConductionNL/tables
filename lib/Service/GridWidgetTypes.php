@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use OCA\Tables\Constants\FilterOperator;
 use OCA\Tables\Db\Widget;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\IconHelper;
@@ -33,6 +34,14 @@ class GridWidgetTypes {
 	public const TYPE_DATA = 'data';
 	public const TYPE_TABLES = 'tables';
 	public const TYPE_TABS = 'tabs';
+	public const TYPE_STAT = 'stat';
+	public const TYPE_DELTA = 'delta';
+	public const TYPE_GAUGE = 'gauge';
+	public const TYPE_STATS_BLOCK = 'statsblock';
+	/** Types that show one or more numbers over the rows of their source. */
+	public const AGGREGATE_TYPES = [self::TYPE_STAT, self::TYPE_DELTA, self::TYPE_GAUGE, self::TYPE_STATS_BLOCK];
+	public const MAX_FILTERS = 10;
+	public const MAX_STATS = 6;
 
 	public const GRID_COLUMNS = 12;
 	public const HEADER_HEIGHT = 2;
@@ -121,6 +130,76 @@ class GridWidgetTypes {
 					'tabs' => ['type' => 'tabs', 'title' => $this->l10n->t('Tabs'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_TABS],
 				],
 			],
+			self::TYPE_STAT => [
+				'type' => self::TYPE_STAT,
+				'title' => $this->l10n->t('Number'),
+				'defaultWidth' => 3,
+				'defaultHeight' => 2,
+				'hasSource' => true,
+				'settings' => $this->aggregateSettings(),
+			],
+			self::TYPE_DELTA => [
+				'type' => self::TYPE_DELTA,
+				'title' => $this->l10n->t('Change over time'),
+				'defaultWidth' => 3,
+				'defaultHeight' => 2,
+				'hasSource' => true,
+				'settings' => $this->aggregateSettings() + [
+					'dateField' => ['type' => 'string', 'title' => $this->l10n->t('Date column'), 'default' => 'createdAt', 'required' => true, 'hint' => $this->l10n->t('Technical name or id of a date column, or createdAt or updatedAt')],
+					'period' => ['type' => 'enum', 'title' => $this->l10n->t('Period'), 'default' => 'month', 'options' => [
+						['value' => 'week', 'label' => $this->l10n->t('This week against last week')],
+						['value' => 'month', 'label' => $this->l10n->t('This month against last month')],
+						['value' => 'quarter', 'label' => $this->l10n->t('This quarter against last quarter')],
+					]],
+				],
+			],
+			self::TYPE_GAUGE => [
+				'type' => self::TYPE_GAUGE,
+				'title' => $this->l10n->t('Gauge'),
+				'defaultWidth' => 3,
+				'defaultHeight' => 3,
+				'hasSource' => true,
+				'settings' => $this->aggregateSettings() + [
+					'target' => ['type' => 'number', 'title' => $this->l10n->t('Target'), 'default' => null, 'required' => true],
+				],
+			],
+			self::TYPE_STATS_BLOCK => [
+				'type' => self::TYPE_STATS_BLOCK,
+				'title' => $this->l10n->t('Numbers'),
+				'defaultWidth' => 6,
+				'defaultHeight' => 2,
+				'hasSource' => true,
+				'settings' => [
+					'stats' => ['type' => 'stats', 'title' => $this->l10n->t('Numbers'), 'default' => [], 'required' => true, 'maxItems' => self::MAX_STATS, 'options' => $this->aggregateOptions()],
+					'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
+				],
+			],
+		];
+	}
+
+	/**
+	 * The settings every widget that shows one number over its source shares.
+	 *
+	 * @return array<string, TablesWidgetSettingSchema>
+	 */
+	private function aggregateSettings(): array {
+		return [
+			'aggregate' => ['type' => 'enum', 'title' => $this->l10n->t('Calculation'), 'default' => AggregateService::COUNT, 'options' => $this->aggregateOptions()],
+			'field' => ['type' => 'string', 'title' => $this->l10n->t('Column'), 'default' => '', 'hint' => $this->l10n->t('Technical name or id of a number column, not needed to count rows')],
+			'filter' => ['type' => 'filter', 'title' => $this->l10n->t('Filter'), 'default' => [], 'maxItems' => self::MAX_FILTERS],
+		];
+	}
+
+	/**
+	 * @return list<array{value: string, label: string}>
+	 */
+	private function aggregateOptions(): array {
+		return [
+			['value' => AggregateService::COUNT, 'label' => $this->l10n->t('Number of rows')],
+			['value' => AggregateService::SUM, 'label' => $this->l10n->t('Sum')],
+			['value' => AggregateService::AVG, 'label' => $this->l10n->t('Average')],
+			['value' => AggregateService::MIN, 'label' => $this->l10n->t('Lowest')],
+			['value' => AggregateService::MAX, 'label' => $this->l10n->t('Highest')],
 		];
 	}
 
@@ -176,6 +255,9 @@ class GridWidgetTypes {
 			$value = array_key_exists($name, $settings) ? $settings[$name] : $property['default'];
 			$sanitized[$name] = $this->sanitizeValue($type . '.' . $name, $property, $value);
 		}
+		if (in_array($type, self::AGGREGATE_TYPES, true) && $type !== self::TYPE_STATS_BLOCK) {
+			self::assertFieldForAggregate($type, (string)$sanitized['aggregate'], (string)$sanitized['field']);
+		}
 		$json = json_encode((object)$sanitized, Widget::SETTINGS_JSON_FLAGS);
 		if ($json === false) {
 			throw new BadRequestError('The settings of a ' . $type . ' widget must be valid UTF-8 text.');
@@ -191,12 +273,103 @@ class GridWidgetTypes {
 	 * @return TablesWidgetValue
 	 * @throws BadRequestError
 	 */
-	private function sanitizeValue(string $label, array $property, mixed $value): string|array {
+	private function sanitizeValue(string $label, array $property, mixed $value): string|int|float|array|null {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
+			'number' => $this->sanitizeNumber($label, $value, $property['required'] ?? false),
+			'filter' => $this->sanitizeFilter($label, $value, $property['maxItems'] ?? self::MAX_FILTERS),
+			'stats' => $this->sanitizeStats($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_STATS),
 		};
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private static function assertFieldForAggregate(string $label, string $aggregate, string $field): void {
+		if ($aggregate !== AggregateService::COUNT && TextHelper::trim($field) === '') {
+			throw new BadRequestError('Widget setting ' . $label . '.field is required for the ' . $aggregate . ' calculation.');
+		}
+	}
+
+	/**
+	 * @throws BadRequestError
+	 */
+	private function sanitizeNumber(string $label, mixed $value, bool $isRequired): int|float|null {
+		if ($value === null || $value === '') {
+			if ($isRequired) {
+				throw new BadRequestError('Widget setting ' . $label . ' is required.');
+			}
+			return null;
+		}
+		if (is_int($value) || (is_float($value) && is_finite($value))) {
+			return $value;
+		}
+		throw new BadRequestError('Widget setting ' . $label . ' must be a number.');
+	}
+
+	/**
+	 * Filters as the rows listing takes them: a field, an operator and a value, all text.
+	 * Whether the field and operator fit the source is checked when the value is read.
+	 *
+	 * @return list<array{field: string, operator: string, value: string}>
+	 * @throws BadRequestError
+	 */
+	private function sanitizeFilter(string $label, mixed $value, int $maxItems): array {
+		$value ??= [];
+		if (!is_array($value) || !array_is_list($value)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be a list of filters.');
+		}
+		if (count($value) > $maxItems) {
+			throw new BadRequestError('Widget setting ' . $label . ' holds at most ' . $maxItems . ' filters.');
+		}
+		$filters = [];
+		foreach ($value as $position => $filter) {
+			$field = is_array($filter) && is_string($filter['field'] ?? null) ? TextHelper::trim($filter['field']) : '';
+			$operator = is_array($filter) && is_string($filter['operator'] ?? null) ? TextHelper::trim($filter['operator']) : '';
+			$filterValue = is_array($filter) ? ($filter['value'] ?? null) : null;
+			if ($field === '' || !is_string($filterValue)) {
+				throw new BadRequestError('Filter ' . $position . ' of widget setting ' . $label . ' needs a field and a text value.');
+			}
+			if ($operator !== '' && FilterOperator::tryFrom($operator) === null) {
+				throw new BadRequestError('Filter ' . $position . ' of widget setting ' . $label . ' has an unknown operator.');
+			}
+			$filters[] = ['field' => $field, 'operator' => $operator, 'value' => $filterValue];
+		}
+		return $filters;
+	}
+
+	/**
+	 * The numbers of a stats block, each a label, a calculation and its column.
+	 *
+	 * @return list<array{label: string, aggregate: string, field: string}>
+	 * @throws BadRequestError
+	 */
+	private function sanitizeStats(string $label, mixed $value, bool $isRequired, int $maxItems): array {
+		$value ??= [];
+		if (!is_array($value) || !array_is_list($value)) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be a list of numbers.');
+		}
+		if ($isRequired && $value === []) {
+			throw new BadRequestError('Widget setting ' . $label . ' needs at least one number.');
+		}
+		if (count($value) > $maxItems) {
+			throw new BadRequestError('Widget setting ' . $label . ' holds at most ' . $maxItems . ' numbers.');
+		}
+		$allowed = array_column($this->aggregateOptions(), 'value');
+		$stats = [];
+		foreach ($value as $position => $stat) {
+			$statLabel = is_array($stat) && is_string($stat['label'] ?? null) ? TextHelper::trim($stat['label']) : '';
+			if ($statLabel === '' || mb_strlen($statLabel) > TextHelper::TITLE_MAX_LENGTH) {
+				throw new BadRequestError('Number ' . $position . ' of widget setting ' . $label . ' needs a label of at most ' . TextHelper::TITLE_MAX_LENGTH . ' characters.');
+			}
+			$aggregate = $this->sanitizeEnum($label . '.' . $position . '.aggregate', is_array($stat) ? ($stat['aggregate'] ?? AggregateService::COUNT) : null, $allowed);
+			$field = $this->sanitizeText($label . '.' . $position . '.field', is_array($stat) ? ($stat['field'] ?? '') : null, false);
+			self::assertFieldForAggregate($label . '.' . $position, $aggregate, $field);
+			$stats[] = ['label' => $statLabel, 'aggregate' => $aggregate, 'field' => TextHelper::trim($field)];
+		}
+		return $stats;
 	}
 
 	/**

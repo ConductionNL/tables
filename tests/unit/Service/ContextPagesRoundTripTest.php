@@ -145,6 +145,8 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		}, $widgets);
 		$expected = $withoutIds($original);
 		$expected[1]['source'] = ['nodeRelId' => $importedRelationId];
+		$expected[2]['source'] = ['nodeRelId' => $importedRelationId];
+		$this->assertSame(['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']]], $expected[2]['settings']);
 		$this->assertNotSame($relation->getId(), $importedRelationId);
 		$this->assertSame(json_encode($expected), json_encode($withoutIds($gridPages[0]['widgets'])));
 	}
@@ -225,9 +227,10 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->service->removeNodeFromContextAndPages($relation->getId());
 
 		$widgets = $this->widgetService->findByPageIds([$gridPageId])[$gridPageId];
-		$this->assertCount(2, $widgets);
+		$this->assertCount(3, $widgets);
 		$this->assertNull($widgets[1]['source']);
 		$this->assertSame('data', $widgets[1]['type']);
+		$this->assertNull($widgets[2]['source']);
 
 		$this->service->delete($context->getId(), self::OWNER);
 
@@ -304,6 +307,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->widgetService->insertAll($page->getId(), [
 			new WidgetInput(null, 'header', 'Welcome', 'home', 'Where to start', 0, 0, 12, 2, ['heading' => 'Projects', 'subheading' => '', 'textAlign' => 'center', 'color' => 'success'], null),
 			new WidgetInput(null, 'data', null, null, null, 0, 2, 12, 5, [], $relation->getId()),
+			new WidgetInput(null, 'stat', 'Open', null, null, 0, 7, 3, 2, ['aggregate' => 'sum', 'field' => 'price', 'filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']]], $relation->getId()),
 		]);
 
 		return [$context, $relation, $page->getId()];
