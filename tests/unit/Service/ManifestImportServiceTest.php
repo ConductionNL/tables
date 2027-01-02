@@ -1404,6 +1404,24 @@ class ManifestImportServiceTest extends TestCase {
 		$this->assertSame([null, null, null, 2], array_column($received, 'parent'));
 	}
 
+	public function testAMenuItemLimitedToGroupsStaysLimited(): void {
+		$incoming = $this->example;
+		$incoming['menu'][3]['groups'] = ['casework'];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$received = null;
+		$this->menuService->expects($this->once())->method('import')->willReturnCallback(function ($ctx, array $exported) use (&$received) {
+			$received = $exported;
+			return [];
+		});
+
+		$plan = $this->service->preview(1, $incoming, 'alice');
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['target' => ['page' => 'client_report'], 'action' => 'change', 'changed' => ['groups']], $plan['menu'][3]);
+		$this->assertSame(['casework'], $received[3]['groups']);
+		$this->assertArrayNotHasKey('groups', $received[0]);
+	}
+
 	public function testAnUnchangedMenuIsNotSaved(): void {
 		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
 		$this->menuService->expects($this->never())->method('import');

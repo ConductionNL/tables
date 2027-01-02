@@ -754,7 +754,8 @@ class ManifestImportService {
 			if (isset($target['view'])) {
 				$target = ['view' => $target['table'] . '/' . $target['view']];
 			}
-			return ['parent' => $item['parent'] ?? null, 'title' => $item['title'] ?? null, 'icon' => $item['icon'] ?? null, 'description' => $item['description'] ?? null, 'target' => $target];
+			return ['parent' => $item['parent'] ?? null, 'title' => $item['title'] ?? null, 'icon' => $item['icon'] ?? null, 'description' => $item['description'] ?? null, 'target' => $target]
+				+ (isset($item['groups']) ? ['groups' => $item['groups']] : []);
 		}, $items);
 		$nodeRelIdOfKind = static function (string $kind, string $name) use ($nodeRelIdOf): int {
 			if ($kind === 'table') {
@@ -1595,7 +1596,7 @@ class ManifestImportService {
 				$plan[] = ['target' => $item['target'], 'action' => self::CREATE, 'changed' => []];
 				continue;
 			}
-			$changed = self::changedFields($existing, $item, ['title', 'icon', 'description', 'parent']);
+			$changed = self::changedFields($existing, $item, ['title', 'icon', 'description', 'parent', 'groups']);
 			if (array_search($key, $shared, true) !== array_search($key, $currentShared, true)) {
 				$changed[] = 'position';
 			}
