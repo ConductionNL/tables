@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -268,7 +268,7 @@ pm.test('the removed column is no longer listed', () => pm.expect(res.map(c => c
 `,
 	}),
 	step('Add a lookup row the user can link to', 'builder', 'POST', `${API}/tables/{{lookupTableId}}/rows?format=json&shape=object`, {
-		pre: `send({ data: Object.assign({}, useCase('lookupRow'), { name: 'Journey ' + get('runId') }) });`,
+		pre: 'send({ data: Object.assign({}, useCase(\'lookupRow\'), { name: \'Journey \' + get(\'runId\') }) });',
 		body: 'payload',
 		test: `
 status(200);
@@ -278,7 +278,7 @@ set('lookupRowId', String(id));
 `,
 	}),
 	step('A lookup row with a value outside its column limits is refused', 'builder', 'POST', `${API}/tables/{{lookupTableId}}/rows?format=json&shape=object`, {
-		pre: `send({ data: useCase('badLookupRow') });`,
+		pre: 'send({ data: useCase(\'badLookupRow\') });',
 		body: 'payload',
 		test: `
 refused([400]);
@@ -493,7 +493,7 @@ if (column) {
 `,
 	}),
 	step('A row without its mandatory title is refused', 'user', 'POST', `${API}/tables/{{mainTableId}}/rows?format=json&shape=object`, {
-		pre: `send({ data: useCase('mainRowEdit') });`,
+		pre: 'send({ data: useCase(\'mainRowEdit\') });',
 		body: 'payload',
 		test: `
 refused([400]);
@@ -593,7 +593,7 @@ hasMessage();
 `,
 	}),
 	step('The user may not add rows to the lookup table, which is shared read only', 'user', 'POST', `${API}/tables/{{lookupTableId}}/rows?format=json&shape=object`, {
-		pre: `send({ data: { name: 'Not allowed' } });`,
+		pre: 'send({ data: { name: \'Not allowed\' } });',
 		body: 'payload',
 		test: `
 refused([403]);
@@ -848,7 +848,7 @@ hasMessage();
 `,
 	}),
 	step('Preview the import as a new application', 'builder', 'POST', `${API}/manifest/preview?format=json`, {
-		pre: `send({ manifest: get('manifestCopy') });`,
+		pre: 'send({ manifest: get(\'manifestCopy\') });',
 		body: 'payload',
 		test: `
 status(200);
@@ -863,7 +863,7 @@ pm.test('the refusal of an import without a manifest carries a message', () => p
 `,
 	}),
 	step('Import the manifest as a new application', 'builder', 'POST', `${API}/manifest/import?format=json`, {
-		pre: `send({ manifest: get('manifestCopy') });`,
+		pre: 'send({ manifest: get(\'manifestCopy\') });',
 		body: 'payload',
 		test: `
 status(200);
