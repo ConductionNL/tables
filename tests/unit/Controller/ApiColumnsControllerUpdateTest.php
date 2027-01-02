@@ -33,6 +33,7 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 	protected function setUp(): void {
 		$request = $this->createMock(IRequest::class);
 		$request->method('getParam')->willReturnCallback(fn (string $key, mixed $default = null): mixed => $this->params[$key] ?? $default);
+		$request->method('getParams')->willReturnCallback(fn (): array => $this->params);
 		$this->service = $this->createMock(ColumnService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
@@ -235,5 +236,60 @@ class ApiColumnsControllerUpdateTest extends TestCase {
 			->willReturn($stored);
 
 		$this->controller->updateTextColumn(8, textMaxLength: 80, customSettings: ['width' => 200]);
+	}
+
+	public function testOnlyTheDefaultOfASelectionKeepsTheStoredOptions(): void {
+		$stored = $this->column(9, 'selection');
+		$stored->setSelectionOptions('[{"id":1,"label":"open"},{"id":2,"label":"done"}]');
+		$stored->setSelectionDefault('1');
+		$this->service->method('find')->with(9)->willReturn($stored);
+		$this->service->expects($this->once())
+			->method('update')
+			->with(9, 'user1', $this->callback(static fn (ColumnDto $dto): bool => json_decode((string)$dto->getSelectionOptions(), true) === [['id' => 1, 'label' => 'open'], ['id' => 2, 'label' => 'done']]
+				&& $dto->getSelectionDefault() === '2'))
+			->willReturn($stored);
+
+		$this->controller->updateSelectionColumn(9, selectionDefault: '2');
+	}
+
+	public function testOnlyTheOptionsOfASelectionKeepTheStoredDefault(): void {
+		$stored = $this->column(9, 'selection');
+		$stored->setSelectionOptions('[{"id":1,"label":"open"}]');
+		$stored->setSelectionDefault('1');
+		$this->service->method('find')->with(9)->willReturn($stored);
+		$this->service->expects($this->once())
+			->method('update')
+			->with(9, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getSelectionOptions() === '[{"id":1,"label":"opened"}]'
+				&& $dto->getSelectionDefault() === '1'))
+			->willReturn($stored);
+
+		$this->controller->updateSelectionColumn(9, selectionOptions: '[{"id":1,"label":"opened"}]');
+	}
+
+	public function testALimitSentAsNullIsCleared(): void {
+		$stored = $this->column(7, 'number');
+		$stored->setNumberMin(10.0);
+		$stored->setNumberMax(20.0);
+		$this->service->method('find')->with(7)->willReturn($stored);
+		$this->params = ['numberMin' => null];
+		$this->service->expects($this->once())
+			->method('update')
+			->with(7, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getNumberMin() === null && $dto->getNumberMax() === 20.0))
+			->willReturn($stored);
+
+		$this->controller->updateNumberColumn(7, numberMin: null);
+	}
+
+	public function testATextLimitSentAsNullIsCleared(): void {
+		$stored = $this->column(8, 'text');
+		$stored->setTextMaxLength(40);
+		$this->service->method('find')->with(8)->willReturn($stored);
+		$this->params = ['textMaxLength' => null];
+		$this->service->expects($this->once())
+			->method('update')
+			->with(8, 'user1', $this->callback(static fn (ColumnDto $dto): bool => $dto->getTextMaxLength() === null))
+			->willReturn($stored);
+
+		$this->controller->updateTextColumn(8, textMaxLength: null);
 	}
 }

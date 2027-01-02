@@ -217,14 +217,30 @@ class Column {
 	}
 
 	/**
-	 * This update with every field it leaves out taken from the stored column,
-	 * so an update only changes what was sent. An empty custom settings object
-	 * counts as left out. Selection options are left to the service, which keeps them when neither is sent.
+	 * Settings an update may clear by sending them as null.
 	 */
-	public function keepingUnsentFrom(ColumnEntity $column): self {
+	public const CLEARABLE = ['description', 'textDefault', 'textAllowedPattern', 'textMaxLength', 'numberDefault', 'numberMin', 'numberMax', 'numberDecimals', 'numberPrefix', 'numberSuffix', 'selectionDefault', 'datetimeDefault', 'usergroupDefault'];
+
+	/**
+	 * This update with every field it leaves out taken from the stored column,
+	 * so an update only changes what was sent. A clearable setting sent as null is
+	 * cleared. An empty custom settings object counts as left out. Selection options and
+	 * the selection default are kept each when only the other is sent.
+	 *
+	 * @param list<string> $sentAsNull the fields the request sent as null
+	 */
+	public function keepingUnsentFrom(ColumnEntity $column, array $sentAsNull = []): self {
 		$customSettings = $this->customSettings;
 		if ($customSettings === null || $customSettings === '[]' || $customSettings === '{}') {
 			$customSettings = $column->getCustomSettings();
+		}
+		$cleared = array_flip(array_intersect($sentAsNull, self::CLEARABLE));
+		$kept = static fn (string $field, mixed $sent, mixed $stored): mixed => $sent ?? (isset($cleared[$field]) ? null : $stored);
+		$selectionOptions = $this->selectionOptions;
+		$selectionDefault = $this->selectionDefault;
+		if ($selectionOptions !== null || $selectionDefault !== null || isset($cleared['selectionDefault'])) {
+			$selectionOptions ??= $column->getSelectionOptions();
+			$selectionDefault = $kept('selectionDefault', $selectionDefault, $column->getSelectionDefault());
 		}
 
 		return new self(
@@ -233,21 +249,21 @@ class Column {
 			type: $this->type,
 			subtype: $this->subtype ?? $column->getSubtype(),
 			mandatory: $this->mandatory ?? $column->getMandatory(),
-			description: $this->description ?? $column->getDescription(),
-			textDefault: $this->textDefault ?? $column->getTextDefault(),
-			textAllowedPattern: $this->textAllowedPattern ?? $column->getTextAllowedPattern(),
-			textMaxLength: $this->textMaxLength ?? $column->getTextMaxLength(),
+			description: $kept('description', $this->description, $column->getDescription()),
+			textDefault: $kept('textDefault', $this->textDefault, $column->getTextDefault()),
+			textAllowedPattern: $kept('textAllowedPattern', $this->textAllowedPattern, $column->getTextAllowedPattern()),
+			textMaxLength: $kept('textMaxLength', $this->textMaxLength, $column->getTextMaxLength()),
 			textUnique: $this->textUnique ?? $column->getTextUnique(),
-			numberDefault: $this->numberDefault ?? $column->getNumberDefault(),
-			numberMin: $this->numberMin ?? $column->getNumberMin(),
-			numberMax: $this->numberMax ?? $column->getNumberMax(),
-			numberDecimals: $this->numberDecimals ?? $column->getNumberDecimals(),
-			numberPrefix: $this->numberPrefix ?? $column->getNumberPrefix(),
-			numberSuffix: $this->numberSuffix ?? $column->getNumberSuffix(),
-			selectionOptions: $this->selectionOptions,
-			selectionDefault: $this->selectionDefault,
-			datetimeDefault: $this->datetimeDefault ?? $column->getDatetimeDefault(),
-			usergroupDefault: $this->usergroupDefault ?? $column->getUsergroupDefault(),
+			numberDefault: $kept('numberDefault', $this->numberDefault, $column->getNumberDefault()),
+			numberMin: $kept('numberMin', $this->numberMin, $column->getNumberMin()),
+			numberMax: $kept('numberMax', $this->numberMax, $column->getNumberMax()),
+			numberDecimals: $kept('numberDecimals', $this->numberDecimals, $column->getNumberDecimals()),
+			numberPrefix: $kept('numberPrefix', $this->numberPrefix, $column->getNumberPrefix()),
+			numberSuffix: $kept('numberSuffix', $this->numberSuffix, $column->getNumberSuffix()),
+			selectionOptions: $selectionOptions,
+			selectionDefault: $selectionDefault,
+			datetimeDefault: $kept('datetimeDefault', $this->datetimeDefault, $column->getDatetimeDefault()),
+			usergroupDefault: $kept('usergroupDefault', $this->usergroupDefault, $column->getUsergroupDefault()),
 			usergroupMultipleItems: $this->usergroupMultipleItems ?? $column->getUsergroupMultipleItems(),
 			usergroupSelectUsers: $this->usergroupSelectUsers ?? $column->getUsergroupSelectUsers(),
 			usergroupSelectGroups: $this->usergroupSelectGroups ?? $column->getUsergroupSelectGroups(),
