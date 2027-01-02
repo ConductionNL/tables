@@ -325,3 +325,15 @@ export function shapesOf(rows, columns, settings) {
 		return [{ id: row.id, row, geojson: value, title: titleColumn ? cellText(row, titleColumn) || '#' + row.id : '#' + row.id }]
 	})
 }
+
+/**
+ * The tooltip of a place on the map: its title as text. Leaflet writes a string tooltip as
+ * HTML, so the title is handed over as a text node.
+ *
+ * @param {string} title the title of the place
+ * @param {Document} doc the document the node is made in
+ * @return {() => Text} the tooltip content for Leaflet's bindTooltip
+ */
+export function tooltipOf(title, doc = document) {
+	return () => doc.createTextNode(String(title ?? ''))
+}

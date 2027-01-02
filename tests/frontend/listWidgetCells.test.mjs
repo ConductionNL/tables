@@ -21,6 +21,7 @@ const {
 	relationValueAfter,
 	rowDestination,
 	shapesOf,
+	tooltipOf,
 } = await import('../../src/modules/grid/widgets/listWidgetCells.js')
 
 const name = { id: 1, technicalName: 'name', title: 'Name', type: 'text', subtype: 'line' }
@@ -188,5 +189,14 @@ describe('relations', () => {
 		assert.equal(relationValueAfter([1], false, { remove: 1 }), null)
 		assert.equal(relationValueAfter([1], false, { remove: 2 }), 1)
 		assert.equal(relationValueAfter([], false, { remove: 2 }), null)
+	})
+})
+
+describe('the tooltip of a place on the map', () => {
+	it('is the title as a text node, so markup in a cell is shown as text', () => {
+		const doc = { createTextNode: text => ({ nodeType: 3, textContent: text }) }
+		const content = tooltipOf('<b>Depot</b>', doc)
+		assert.equal(typeof content, 'function')
+		assert.deepEqual(content(), { nodeType: 3, textContent: '<b>Depot</b>' })
 	})
 })
