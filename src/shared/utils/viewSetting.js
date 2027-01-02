@@ -26,7 +26,8 @@ export function resolveLayout(viewSetting, savedLayout) {
  * Whether the viewer has adjusted the view for themselves.
  *
  * These are the unsaved tweaks that "Reset local adjustments" clears, the layout a
- * viewer switched to included. Several components show a cue for this state, so they
+ * viewer switched to included. The columns and quick filters a list page sets itself
+ * are not the viewer's. Several components show a cue for this state, so they
  * all have to agree on what counts.
  *
  * @param {object|null} viewSetting the local view setting of a table or view
@@ -37,10 +38,38 @@ export function hasLocalViewAdjustments(viewSetting) {
 		return false
 	}
 
-	return viewSetting.hiddenColumns?.length > 0
+	const pageHidden = viewSetting.pageHiddenColumns ?? []
+	const hiddenByViewer = (viewSetting.hiddenColumns ?? []).some(id => !pageHidden.includes(id))
+	return hiddenByViewer
 		|| !!viewSetting.sorting
-		|| viewSetting.filter?.length > 0
+		|| (viewSetting.filter ?? []).some(filter => !filter.quick)
 		|| !!viewSetting.layout
+}
+
+/**
+ * The loaded columns a list page hides: those it does not list. When the page lists
+ * none of the loaded columns, for example after its view dropped them, it shows them all.
+ *
+ * @param {Array<number>} loadedIds the ids of the loaded columns
+ * @param {Array<number>} shownColumns the ids of the columns the page lists
+ * @return {Array<number>} the ids to hide
+ */
+export function unlistedColumns(loadedIds, shownColumns) {
+	if (!shownColumns?.some(id => loadedIds.includes(id))) {
+		return []
+	}
+	return loadedIds.filter(id => !shownColumns.includes(id))
+}
+
+/**
+ * The sort rules of a list page on columns that are loaded.
+ *
+ * @param {Array<{columnId: number, mode: string}>} sort the sort rules
+ * @param {Array<number>} loadedIds the ids of the loaded columns
+ * @return {Array<{columnId: number, mode: string}>} the rules that can sort
+ */
+export function sortOnLoadedColumns(sort, loadedIds) {
+	return (sort ?? []).filter(rule => loadedIds.includes(rule.columnId))
 }
 
 /**

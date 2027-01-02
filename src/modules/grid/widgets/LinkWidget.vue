@@ -13,7 +13,7 @@
 			{{ settings.label }}
 		</NcButton>
 		<p v-else-if="editable && settings.link && settings.link.broken" class="link-widget__empty">
-			{{ t('tables', 'What this link opened is gone. Choose what it opens now.') }}
+			{{ brokenLinkText() }}
 		</p>
 		<p v-else-if="editable" class="link-widget__empty">
 			{{ t('tables', 'Choose what this link opens') }}
@@ -25,7 +25,7 @@
 import { NcButton } from '@nextcloud/vue'
 import { mapState } from 'pinia'
 import { useTablesStore } from '../../../store/store.js'
-import { resolveLinkTarget } from '../linkTarget.js'
+import { brokenLinkText, resolveLinkTarget } from '../linkTarget.js'
 
 const VARIANTS = ['primary', 'secondary', 'tertiary']
 
@@ -60,6 +60,9 @@ export default {
 				contextId: this.activeContextId,
 			})
 		},
+	},
+	methods: {
+		brokenLinkText,
 	},
 }
 </script>

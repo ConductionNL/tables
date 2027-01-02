@@ -17,38 +17,22 @@
 				<LimitedMarker :groups="widget.groups ?? null" />
 			</component>
 			<LimitedMarker v-else :groups="widget.groups ?? null" />
-			<NcActions v-if="editable"
+			<NcActions v-if="editable || hideable"
 				ref="actions"
 				:aria-label="t('tables', 'Actions for {label}', { label })" :force-menu="true">
-				<NcActionButton v-if="isKnownType" :close-after-click="true" @click="$emit('configure', widget)">
+				<NcActionButton v-if="editable && isKnownType" :close-after-click="true" @click="$emit('configure', widget)">
 					<template #icon>
 						<CogOutline :size="20" />
 					</template>
 					{{ t('tables', 'Configure widget') }}
 				</NcActionButton>
-				<NcActionButton :close-after-click="true" @click="$emit('remove', widget)">
+				<NcActionButton v-if="editable" :close-after-click="true" @click="$emit('remove', widget)">
 					<template #icon>
 						<TrashCanOutline :size="20" />
 					</template>
 					{{ t('tables', 'Remove widget') }}
 				</NcActionButton>
-				<NcActionSeparator v-if="arrangeable" />
-				<NcActionButton v-for="step in arrangeable ? layoutSteps : []"
-					:key="step.key"
-					:ref="'step' + step.key"
-					:disabled="step.disabled"
-					:data-cy="'widget' + step.key"
-					@click="move(step)">
-					<template #icon>
-						<component :is="step.icon" :size="20" />
-					</template>
-					{{ step.label }}
-				</NcActionButton>
-			</NcActions>
-			<NcActions v-else-if="hideable"
-				ref="actions"
-				:aria-label="t('tables', 'Actions for {label}', { label })" :force-menu="true">
-				<NcActionButton :close-after-click="true" data-cy="gridWidgetHide" @click="$emit('hide', widget)">
+				<NcActionButton v-if="!editable" :close-after-click="true" data-cy="gridWidgetHide" @click="$emit('hide', widget)">
 					<template #icon>
 						<EyeOffOutline :size="20" />
 					</template>

@@ -3,6 +3,17 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { translate as t } from '@nextcloud/l10n'
+
+/**
+ * What a manager sees on a link whose page, table or view is gone.
+ *
+ * @return {string} the text
+ */
+export function brokenLinkText() {
+	return t('tables', 'What this link opened is gone. Choose what it opens now.')
+}
+
 /**
  * Whether a stored address is an http or https address, the only kind a link may open.
  *

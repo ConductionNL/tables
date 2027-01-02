@@ -5,7 +5,7 @@
 
 import { type APIRequestContext } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
-import { ocsRequest, type TestUser } from '../support/api'
+import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
 
 test.use({ viewport: { width: 1600, height: 1000 } })
 
@@ -83,6 +83,23 @@ test.describe('Link widgets', () => {
 		])
 		expect(saved.status()).toBe(400)
 		expect((await saved.json()).ocs.data.message).toContain('not part of this application')
+	})
+
+	test('A reader of the application cannot save a page with a links widget', async ({ userPage: { page, user }, request }) => {
+		const app = await createApplication(page.request, user, 'link reader')
+		// a request without the owner's session, so the reader's own account is used
+		const reader = await createRandomUser(request)
+		const share = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: '/index.php/apps/tables/api/1/shares',
+			data: { nodeId: app.contextId, nodeType: 'context', receiver: reader.userId, receiverType: 'user', permissionRead: true, permissionCreate: false, permissionUpdate: false, permissionDelete: false, permissionManage: false },
+		})
+		expect(share.ok()).toBe(true)
+
+		const saved = await savePage(request, reader, app.contextId, app.pageId, [
+			{ type: 'links', gridX: 0, gridY: 0, gridWidth: 4, gridHeight: 3, settings: { heading: 'Useful', items: [{ label: 'The table', link: { kind: 'table', target: String(app.tableId) } }] } },
+		])
+		expect(saved.status()).toBe(403)
 	})
 
 	test('Deleting a table drops its item from a list and keeps the others', async ({ userPage: { page, user } }) => {
