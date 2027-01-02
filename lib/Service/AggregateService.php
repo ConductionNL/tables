@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use OCA\Tables\Constants\AggregateOrder;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
@@ -19,8 +21,6 @@ use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\InstanceTimezone;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Model\RowListQuery;
-use DateTimeImmutable;
-use DateTimeZone;
 use OCP\IUserManager;
 
 /**
