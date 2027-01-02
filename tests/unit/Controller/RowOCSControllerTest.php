@@ -48,6 +48,7 @@ use OCA\Tables\Service\ViewService;
 use OCP\AppFramework\Http;
 use OCP\IL10N;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -295,9 +296,7 @@ class RowOCSControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider shapeAndFormat
-	 */
+	#[DataProvider('shapeAndFormat')]
 	public function testRelationFilterAndSortDoNotDependOnTheShape(?string $shape, string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->expects($this->once())
@@ -490,9 +489,7 @@ class RowOCSControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider xmlResponseFormat
-	 */
+	#[DataProvider('xmlResponseFormat')]
 	public function testObjectShapeIsReadAsXmlForAnXmlResponse(?string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->method('findInNode')->willReturn($this->row(7));
@@ -519,9 +516,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame('true', (string)$xml->data->age['nil']);
 	}
 
-	/**
-	 * @dataProvider xmlResponseFormat
-	 */
+	#[DataProvider('xmlResponseFormat')]
 	public function testAnObjectShapeWriteIsAnsweredAsXmlForAnXmlResponse(?string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->expects($this->once())->method('create')->willReturn($this->row(7));
@@ -547,9 +542,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame($object, $this->controller->getRow('tables', 3, 7, 'object')->getData());
 	}
 
-	/**
-	 * @dataProvider xmlResponseFormat
-	 */
+	#[DataProvider('xmlResponseFormat')]
 	public function testTheCellsShapeIsNotShapedForXml(?string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->method('findInNode')->willReturn($this->row(7));
@@ -558,9 +551,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame($this->row(7)->jsonSerialize() + ['lock' => null], $this->controller->getRow('tables', 3, 7, 'cells')->getData());
 	}
 
-	/**
-	 * @dataProvider xmlResponseFormat
-	 */
+	#[DataProvider('xmlResponseFormat')]
 	public function testInvalidValuesAreNamedInTheXmlResponse(?string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->method('create')->willThrowException(new RowValidationError(['age' => 'Expected a number.', 'first name' => 'There is no column with this technical name.']));
@@ -680,9 +671,7 @@ class RowOCSControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider nodeCollection
-	 */
+	#[DataProvider('nodeCollection')]
 	public function testObjectShapeIsRefusedOnAFederatedNode(string $nodeCollection): void {
 		$this->federationService->method('isNodeFederated')->willReturn(true);
 		$this->federationService->expects($this->never())->method('updateRow');
@@ -692,9 +681,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createRow($nodeCollection, 3, ['name' => 'Bob'], 'object')->getStatus());
 	}
 
-	/**
-	 * @dataProvider nodeCollection
-	 */
+	#[DataProvider('nodeCollection')]
 	public function testFederationIsLookedUpOncePerWrite(string $nodeCollection): void {
 		$this->federationService->expects($this->exactly(2))->method('isNodeFederated')->willReturn(false);
 		$this->rowService->method('create')->willReturn($this->row(7));
@@ -761,9 +748,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame('Bob', $data['dataByAlias']['owner']['value']['name']);
 	}
 
-	/**
-	 * @dataProvider xmlResponseFormat
-	 */
+	#[DataProvider('xmlResponseFormat')]
 	public function testAnExtendedRelationIsANestedRowInXml(?string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->method('findInNode')->willReturn($this->taskWithOwner());
@@ -808,9 +793,7 @@ class RowOCSControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidExtend
-	 */
+	#[DataProvider('invalidExtend')]
 	public function testGetRowRefusesAnInvalidExtend(string $extend, string $message): void {
 		$this->rowService->method('findInNode')->willReturn($this->taskWithOwner());
 		$this->rowService->expects($this->never())->method('findReadableRows');
@@ -902,9 +885,7 @@ class RowOCSControllerTest extends TestCase {
 		return $cases;
 	}
 
-	/**
-	 * @dataProvider resolveNodeFailureProvider
-	 */
+	#[DataProvider('resolveNodeFailureProvider')]
 	public function testContextRouteReportsAFailedSlugLookupWithoutTouchingRows(\Closure $call, \Exception $failure, int $expectedStatus): void {
 		$this->contextService->method('resolveNode')->with('crm', 'clients', 'user1')->willThrowException($failure);
 		foreach (['findAllByTable', 'findAllByView', 'findInNode', 'create', 'updateSet', 'delete'] as $method) {
@@ -1062,9 +1043,7 @@ class RowOCSControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider deniedContextRouteProvider
-	 */
+	#[DataProvider('deniedContextRouteProvider')]
 	public function testContextRouteIsForbiddenWithoutTheRowPermissionAlsoOnAFederatedNode(int $nodeType, string $deniedCheck, \Closure $call): void {
 		$this->contextNode($nodeType, 3);
 		$this->deniedPermissions[$deniedCheck] = true;

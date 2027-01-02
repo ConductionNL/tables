@@ -22,6 +22,7 @@ use OCP\AppFramework\Http;
 use OCP\IDBConnection;
 use OCP\IL10N;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -73,9 +74,7 @@ final class ContextControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider refusedImports
-	 */
+	#[DataProvider('refusedImports')]
 	public function testARefusedSchemeImportAnswersItsStatusAndRollsBack(\Exception $error, int $status): void {
 		$contextService = $this->createMock(ApplicationService::class);
 		$contextService->method('importScheme')->willThrowException($error);

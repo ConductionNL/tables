@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Model;
 
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\RoadmapSettings;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class RoadmapSettingsTest extends TestCase {
@@ -46,9 +47,7 @@ class RoadmapSettingsTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidSettings
-	 */
+	#[DataProvider('invalidSettings')]
 	public function testInvalidSettingsAreRefused(mixed $settings): void {
 		$this->expectException(BadRequestError::class);
 		RoadmapSettings::normalize($settings);

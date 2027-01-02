@@ -15,6 +15,7 @@ use OCA\Tables\Db\RowCellTagMapper;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\Server;
 use OCP\SystemTag\ISystemTagManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Tag cells keep one row per tag; these tests check that reading, filtering and sorting treat
@@ -83,9 +84,9 @@ class Row2MapperTagTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider filterProvider
 	 * @param list<string> $expectedRows
 	 */
+	#[DataProvider('filterProvider')]
 	public function testFiltersTreatTheTagsOfARowAsOneCell(string $operator, string $tag, array $expectedRows): void {
 		$value = $tag === '' ? '' : (string)$this->tags[$tag];
 

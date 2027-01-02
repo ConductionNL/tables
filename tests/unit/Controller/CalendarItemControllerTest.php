@@ -14,6 +14,7 @@ use OCA\Tables\Service\CalendarItemService;
 use OCP\AppFramework\Http;
 use OCP\IL10N;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -40,7 +41,7 @@ final class CalendarItemControllerTest extends TestCase {
 		return ['trailing comma' => ['event,'], 'unknown' => ['meeting'], 'empty' => ['']];
 	}
 
-	/** @dataProvider badKinds */
+	#[DataProvider('badKinds')]
 	public function testKindsThatAreNoEventOrTaskAreABadRequest(string $kinds): void {
 		$this->service->expects($this->never())->method('search');
 

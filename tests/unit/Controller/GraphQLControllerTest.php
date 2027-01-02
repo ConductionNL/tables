@@ -17,6 +17,7 @@ use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\IL10N;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -63,9 +64,7 @@ class GraphQLControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidRequests
-	 */
+	#[DataProvider('invalidRequests')]
 	public function testAnInvalidRequestIsABadRequest(string $query, mixed $variables): void {
 		$this->graphQLService->expects($this->never())->method('execute');
 
@@ -85,9 +84,7 @@ class GraphQLControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider failures
-	 */
+	#[DataProvider('failures')]
 	public function testAFailureBeforeTheQueryRunsHasAStatus(\Exception $failure, int $status): void {
 		$this->graphQLService->method('execute')->willThrowException($failure);
 

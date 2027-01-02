@@ -13,6 +13,7 @@ use OCA\Tables\Db\ApplicationSettingMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -220,9 +221,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 		$this->assertEquals((object)['contact' => 'a@b.nl', 'maxOpen' => 50], $result['values']);
 	}
 
-	/**
-	 * @dataProvider invalidValues
-	 */
+	#[DataProvider('invalidValues')]
 	public function testValuesThatDoNotMatchTheSchemaAreRefused(array $values): void {
 		$this->allow(true, true);
 		$this->mapper->method('findByContextId')->willReturn($this->stored(self::SCHEMA));
@@ -300,9 +299,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidImports
-	 */
+	#[DataProvider('invalidImports')]
 	public function testAnImportWhoseValuesDoNotMatchItsSchemaIsRefusedBeforeWriting(mixed $settings): void {
 		$this->allow(true, true);
 		$this->mapper->expects($this->never())->method('insert');

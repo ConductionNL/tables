@@ -18,6 +18,7 @@ use OCA\Tables\Service\ApplicationSettingsService;
 use OCP\AppFramework\Http;
 use OCP\IL10N;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -65,9 +66,7 @@ class ApplicationSettingsControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider errors
-	 */
+	#[DataProvider('errors')]
 	public function testAWriteErrorIsAnsweredWithItsStatus(\Exception $error, int $status): void {
 		$this->service->method('setSchema')->willThrowException($error);
 		$this->service->method('setValues')->willThrowException($error);

@@ -841,9 +841,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider unusableItems
-	 */
+	#[DataProvider('unusableItems')]
 	public function testAnImportSkipsTheItemsItCannotUseWithTheReason(array $exported, string $reason): void {
 		[$contextId, $startPageId] = $this->createApplication();
 		$before = $this->menu($contextId);
@@ -914,9 +912,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider menusWithoutAUsableItem
-	 */
+	#[DataProvider('menusWithoutAUsableItem')]
 	public function testAnImportThatKeepsNoItemLeavesTheMenuAsItIs(array $exported, int $skippedCount): void {
 		[$contextId, , $pageId] = $this->createApplication();
 		$this->menuService->create($contextId, null, null, null, MenuTarget::fromArray(['pageId' => $pageId]), self::OWNER);

@@ -10,6 +10,7 @@ namespace OCA\Tables\Service\ColumnTypes;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -83,9 +84,7 @@ class JsonBusinessTest extends TestCase {
 		return ['null' => [null], 'empty text' => [''], 'blank text' => ['  ']];
 	}
 
-	/**
-	 * @dataProvider emptyCells
-	 */
+	#[DataProvider('emptyCells')]
 	public function testAnEmptyCellIsValidAndClearsTheValue(mixed $value): void {
 		self::assertTrue($this->business->canBeParsed($value, $this->column));
 		self::assertSame('null', $this->business->parseValue($value, $this->column));

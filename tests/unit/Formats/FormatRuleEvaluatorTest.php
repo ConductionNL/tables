@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Formats;
 use OCA\Tables\Errors\FormatRuleError;
 use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\Migration\SeedCoreFormats;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -52,17 +53,15 @@ class FormatRuleEvaluatorTest extends TestCase {
 		}
 	}
 
-	/**
-	 * @dataProvider formatVectors
-	 */
+	#[DataProvider('formatVectors')]
 	public function testCoreFormat(string $technicalName, mixed $value, bool $valid): void {
 		$this->assertSame($valid, $this->evaluator->evaluate(self::coreRules()[$technicalName], $value));
 	}
 
 	/**
 	 * @param array<string, mixed> $vector
-	 * @dataProvider operationVectors
 	 */
+	#[DataProvider('operationVectors')]
 	public function testOperation(array $vector): void {
 		if ($vector['error'] ?? false) {
 			$this->expectException(FormatRuleError::class);
@@ -86,8 +85,8 @@ class FormatRuleEvaluatorTest extends TestCase {
 
 	/**
 	 * @param array<array-key, mixed> $rule
-	 * @dataProvider invalidRules
 	 */
+	#[DataProvider('invalidRules')]
 	public function testRefusesAnInvalidRule(array $rule): void {
 		$this->expectException(FormatRuleError::class);
 

@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Helper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\PageSidebar;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class PageSidebarTest extends TestCase {
@@ -50,9 +51,7 @@ class PageSidebarTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider refusedSidebars
-	 */
+	#[DataProvider('refusedSidebars')]
 	public function testARequestThatDoesNotFitIsRefused(mixed $tabs): void {
 		$this->expectException(BadRequestError::class);
 		PageSidebar::normalize($tabs, self::COLUMNS);
