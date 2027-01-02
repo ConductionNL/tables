@@ -82,6 +82,8 @@ final class ContextServiceSlugTest extends TestCase {
 			$this->createMock(GridWidgetTypes::class),
 			$this->createMock(MenuItemMapper::class),
 			$this->createMock(MenuService::class),
+			$this->createMock(\OCA\Tables\Service\ContextSettingsService::class),
+			$this->createMock(\OCA\Tables\Service\ContextPreferencesService::class),
 		);
 	}
 

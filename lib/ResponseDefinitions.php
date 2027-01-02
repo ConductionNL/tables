@@ -397,6 +397,17 @@ namespace OCA\Tables;
  *   parentTab: ?string,
  * }
  *
+ * @psalm-type TablesContextSettings = array{
+ *   contextId: int,
+ *   schema: array<string, mixed>|\stdClass,
+ *   values: array<string, mixed>|\stdClass,
+ * }
+ *
+ * @psalm-type TablesContextPreferences = array{
+ *   contextId: int,
+ *   preferences: array<string, mixed>|\stdClass,
+ * }
+ *
  * @psalm-type TablesPage = array{
  *   id: int,
  *   contextId: int,
