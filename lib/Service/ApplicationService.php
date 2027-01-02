@@ -111,7 +111,14 @@ class ApplicationService {
 			$this->logger->warning($error);
 			throw new InternalError($error);
 		}
-		return $this->contextMapper->findAll($userId, $withAllPages);
+		$contexts = $this->contextMapper->findAll($userId, $withAllPages);
+		if ($userId !== null && $contexts !== []) {
+			$limited = $this->pageMapper->findGroupsByContextIds(array_values(array_map(static fn (Application $context): int => $context->getId(), $contexts)));
+			foreach ($contexts as $context) {
+				$this->applyPageGroups($context, $userId, $limited[$context->getId()] ?? []);
+			}
+		}
+		return $contexts;
 	}
 
 	public function findForNavigation(string $userId): array {
@@ -157,21 +164,32 @@ class ApplicationService {
 		}
 
 		$context = $this->contextMapper->findById($id, $userId, $withAllPages);
-		if ($userId !== null && !$this->permissionsService->canManageContext($context, $userId)) {
-			$this->leaveOutHiddenPages($context, $userId);
-		} elseif ($userId !== null) {
-			$this->addPageGroups($context);
+		if ($userId !== null) {
+			$this->applyPageGroups($context, $userId, $this->pageMapper->findGroupsByContextId($context->getId()));
 		}
 		return $context;
 	}
 
 	/**
+	 * Managers get every page with the groups it is limited to; anyone else gets only the
+	 * pages their groups let them see.
+	 *
+	 * @param array<int, string> $limited stored groups of the limited pages, by page id
+	 */
+	private function applyPageGroups(Application $context, string $userId, array $limited): void {
+		if ($this->permissionsService->canManageContext($context, $userId)) {
+			$this->addPageGroups($context, $limited);
+		} else {
+			$this->leaveOutHiddenPages($context, $userId, $limited);
+		}
+	}
+
+	/**
 	 * Gives each page of the application the groups it is limited to, for its managers.
 	 *
-	 * @throws Exception
+	 * @param array<int, string> $limited stored groups of the limited pages, by page id
 	 */
-	private function addPageGroups(Application $context): void {
-		$limited = $this->pageMapper->findGroupsByContextId($context->getId());
+	private function addPageGroups(Application $context, array $limited): void {
 		if ($limited === []) {
 			return;
 		}
@@ -189,10 +207,9 @@ class ApplicationService {
 	 * Leaves the pages limited to groups the member is in none of out of the application.
 	 * The groups never grant access to data; they only keep a role's screen clean.
 	 *
-	 * @throws Exception
+	 * @param array<int, string> $limited stored groups of the limited pages, by page id
 	 */
-	private function leaveOutHiddenPages(Application $context, string $userId): void {
-		$limited = $this->pageMapper->findGroupsByContextId($context->getId());
+	private function leaveOutHiddenPages(Application $context, string $userId, array $limited): void {
 		if ($limited === []) {
 			return;
 		}
