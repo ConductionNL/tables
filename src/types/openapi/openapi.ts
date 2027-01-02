@@ -1860,7 +1860,7 @@ export type paths = {
         readonly get?: never;
         /**
          * [api v2] Change the settings of an application
-         * @description The values replace the stored ones and must match the declared schema.
+         * @description The given values are saved over the stored ones: a setting left out keeps its value and null removes it. The result must match the declared schema.
          */
         readonly put: operations["application_settings-update-values"];
         readonly post?: never;
@@ -16523,7 +16523,7 @@ export interface operations {
         readonly requestBody: {
             readonly content: {
                 readonly "application/json": {
-                    /** @description All settings, by name */
+                    /** @description Settings to change, by name; null removes one */
                     readonly values: {
                         readonly [key: string]: Record<string, never>;
                     };

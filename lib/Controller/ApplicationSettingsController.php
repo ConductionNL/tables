@@ -101,10 +101,10 @@ class ApplicationSettingsController extends AOCSController {
 	/**
 	 * [api v2] Change the settings of an application
 	 *
-	 * The values replace the stored ones and must match the declared schema.
+	 * The given values are saved over the stored ones: a setting left out keeps its value and null removes it. The result must match the declared schema.
 	 *
 	 * @param int $contextId ID of the application
-	 * @param array<string, mixed> $values All settings, by name
+	 * @param array<string, mixed> $values Settings to change, by name; null removes one
 	 * @return DataResponse<Http::STATUS_OK, TablesContextSettings, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Settings stored
