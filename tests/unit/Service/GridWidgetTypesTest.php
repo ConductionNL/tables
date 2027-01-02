@@ -44,13 +44,47 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame([], $this->types->sanitizeSettings('data', ['pageSize' => 10]));
 	}
 
-	public function testTheRowWidgetShowsFieldsUnlessMetadataOrTagsAreChosen(): void {
+	public function testTheRowWidgetShowsFieldsUnlessAnotherPartIsChosen(): void {
+		$next = ['checklist' => '', 'actionLabel' => '', 'actionUrl' => ''];
 		$this->assertFalse($this->types->get('row')['hasSource']);
-		$this->assertSame(['part' => 'fields'], $this->types->sanitizeSettings('row', null));
-		$this->assertSame(['part' => 'metadata'], $this->types->sanitizeSettings('row', ['part' => 'metadata']));
-		$this->assertSame(['part' => 'tags'], $this->types->sanitizeSettings('row', ['part' => 'tags']));
+		$this->assertSame(['part' => 'fields'] + $next, $this->types->sanitizeSettings('row', null));
+		$this->assertSame(['part' => 'metadata'] + $next, $this->types->sanitizeSettings('row', ['part' => 'metadata']));
+		$this->assertSame(['part' => 'tags'] + $next, $this->types->sanitizeSettings('row', ['part' => 'tags']));
+		$this->assertSame(['part' => 'nextStep'] + $next, $this->types->sanitizeSettings('row', ['part' => 'nextStep']));
 		$this->expectException(BadRequestError::class);
 		$this->types->sanitizeSettings('row', ['part' => 'history']);
+	}
+
+	public function testTheNextStepKeepsItsChecklistAndAButtonLinkThatIsSafeToFollow(): void {
+		$settings = $this->types->sanitizeSettings('row', [
+			'part' => 'nextStep',
+			'checklist' => "Call the applicant\nSend the letter",
+			'actionLabel' => 'Open the letter',
+			'actionUrl' => ' /apps/files/ ',
+		]);
+		$this->assertSame("Call the applicant\nSend the letter", $settings['checklist']);
+		$this->assertSame('/apps/files/', $settings['actionUrl']);
+		$this->assertSame('https://example.org/a', $this->types->sanitizeSettings('row', ['actionUrl' => 'https://example.org/a'])['actionUrl']);
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function unsafeLinks(): array {
+		return [
+			'script' => ['javascript:alert(1)'],
+			'protocol relative' => ['//example.org/a'],
+			'data address' => ['data:text/html,x'],
+			'plain word' => ['letter'],
+		];
+	}
+
+	/**
+	 * @dataProvider unsafeLinks
+	 */
+	public function testTheNextStepButtonRefusesALinkThatIsNotHttpOrAPath(string $link): void {
+		$this->expectException(BadRequestError::class);
+		$this->types->sanitizeSettings('row', ['actionUrl' => $link]);
 	}
 
 	public function testTheTextWidgetIsCalledTextAndExplainsParagraphs(): void {
