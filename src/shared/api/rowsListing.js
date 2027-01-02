@@ -3,8 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import axios from '@nextcloud/axios'
-import { generateOcsUrl } from '@nextcloud/router'
+import { useDataStore } from '../../store/data.js'
 import {
 	TYPE_META_ID,
 	TYPE_META_CREATED_BY,
@@ -195,17 +194,22 @@ export function rowsListingParams({ page = 1, limit = DEFAULT_PAGE_SIZE, sorting
 export const MAX_PAGE_SIZE = 500
 
 /**
- * Read one page of rows of a table or view through the api/2 rows listing.
+ * Read one page of rows of a table or view through the api/2 rows listing, by way of the data
+ * store, so every widget shares its page cache and its request sharing.
  *
  * @param {{type: 'table'|'view', id: number}} target The table or view
  * @param {object} request See rowsListingParams
+ * @param {object} [options] How the page is read
+ * @param {boolean} [options.force] Read from the server even when the store holds the page
  * @return {Promise<{rows: Array, total: number, page: number, pages: number, limit: number}>} The page and the total
+ * @throws {Error} When the page could not be read; the store has reported the error
  */
-export async function fetchRowsPage(target, request) {
-	const collection = target.type === 'view' ? 'views' : 'tables'
-	const url = generateOcsUrl(`/apps/tables/api/2/${collection}/${target.id}/rows`)
-	const res = await axios.get(url, { params: rowsListingParams(request) })
-	const data = res.data.ocs.data
+export async function fetchRowsPage(target, request, { force = false } = {}) {
+	const query = rowsListingParams(request)
+	const data = await useDataStore().fetchRowPage({ isView: target.type === 'view', elementId: target.id, query, force })
+	if (data === null) {
+		throw new Error('The rows could not be read')
+	}
 	return {
 		rows: data.results ?? [],
 		total: data.total ?? 0,
@@ -228,7 +232,7 @@ export async function fetchAllRows(target, request) {
 	let page = 1
 	let pages = 1
 	do {
-		const result = await fetchRowsPage(target, { ...request, page, limit: MAX_PAGE_SIZE })
+		const result = await fetchRowsPage(target, { ...request, page, limit: MAX_PAGE_SIZE }, { force: true })
 		rows.push(...result.rows)
 		pages = result.pages
 		page++
