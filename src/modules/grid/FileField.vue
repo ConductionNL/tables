@@ -4,7 +4,7 @@
 -->
 <template>
 	<fieldset class="file-field">
-		<legend class="file-field__label">
+		<legend class="file-field__label" :class="{ 'file-field__label--required': required }">
 			{{ label }}
 		</legend>
 		<div class="file-field__row">
@@ -51,6 +51,10 @@ export default {
 		label: {
 			type: String,
 			required: true,
+		},
+		required: {
+			type: Boolean,
+			default: false,
 		},
 		mimeTypes: {
 			type: Array,
@@ -150,6 +154,11 @@ export default {
 	&__label {
 		padding: 0;
 		margin-bottom: var(--default-grid-baseline);
+
+		// The mark has an empty alternative text, so it stays out of the accessible name
+		&--required::after {
+			content: ' *' / '';
+		}
 	}
 
 	&__row {
