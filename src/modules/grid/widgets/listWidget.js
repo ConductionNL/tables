@@ -44,7 +44,7 @@ export function fetchColumns(target) {
  */
 export async function openRow(router, route, target, row, columns, rowLink = null) {
 	const { location, isDetailPage } = rowDestination(route, target, row.id, rowLink)
-	router.push(location).catch(() => {})
+	await router.push(location).catch(() => {})
 	if (isDetailPage) {
 		return
 	}
@@ -57,6 +57,8 @@ export async function openRow(router, route, target, row, columns, rowLink = nul
 		// without it the dialog shows the row read only
 	}
 	emit('tables:row:edit', {
+		// the row's address was pushed here, so closing the dialog goes back
+		routePushed: true,
 		row,
 		columns: columns.map(parseCol),
 		isView,

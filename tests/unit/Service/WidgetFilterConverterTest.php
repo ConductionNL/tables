@@ -53,6 +53,20 @@ final class WidgetFilterConverterTest extends TestCase {
 		$this->assertSame($portable, WidgetFilterConverter::toPortable($groups, [21 => 'status', 22 => 'owner']));
 	}
 
+	public function testAGroupWithAColumnTheManifestDoesNotNameIsLeftOutWhole(): void {
+		$groups = [
+			[['columnId' => 21, 'operator' => 'is-equal', 'value' => 'open'], ['columnId' => 99, 'operator' => 'is-equal', 'value' => 'me']],
+			[['columnId' => 21, 'operator' => 'is-equal', 'value' => 'new']],
+		];
+
+		$this->assertSame([[['column' => 'status', 'operator' => 'is-equal', 'value' => 'new']]], WidgetFilterConverter::toPortable($groups, [21 => 'status']));
+	}
+
+	public function testAListValueIsRefusedRatherThanComparedWithNothing(): void {
+		$this->expectException(BadRequestError::class);
+		WidgetFilterConverter::toGroups([['field' => 'tags', 'operator' => 'contains-item', 'value' => ['a', 'b']]], [self::column(12, 'tags', Column::TYPE_SELECTION, 'multi')]);
+	}
+
 	public function testAFieldThatIsNoColumnOfTheSourceIsRefused(): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('nosuch');

@@ -14,9 +14,9 @@
 			<component :is="'h' + gridHeadingLevel" v-if="hasHeading" :id="headingId" class="grid-widget__title">
 				<NamedIcon v-if="widget.icon" :name="widget.icon" :size="20" />
 				<span class="grid-widget__title-text">{{ label }}</span>
-				<LimitedMarker :groups="widget.groups ?? []" />
+				<LimitedMarker :groups="widget.groups ?? null" />
 			</component>
-			<LimitedMarker v-else :groups="widget.groups ?? []" />
+			<LimitedMarker v-else :groups="widget.groups ?? null" />
 			<NcActions v-if="editable"
 				ref="actions"
 				:aria-label="t('tables', 'Actions for {label}', { label })" :force-menu="true">

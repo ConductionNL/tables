@@ -84,11 +84,6 @@ export default {
 			type: Array,
 			default: () => [],
 		},
-		// the row as api/2 returns it, for the names of the files it holds now
-		row: {
-			type: Object,
-			default: null,
-		},
 	},
 
 	data() {

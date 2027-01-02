@@ -17,7 +17,6 @@ use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
-use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
@@ -67,7 +66,7 @@ class PageService {
 		private readonly UserHelper $userHelper,
 		private readonly IGroupManager $groupManager,
 		private readonly ColumnMapper $columnMapper,
-		private readonly ShareMapper $shareMapper,
+		private readonly ShareService $shareService,
 		private readonly PageFilterService $pageFilterService,
 		private readonly ViewMapper $viewMapper,
 	) {
@@ -478,6 +477,13 @@ class PageService {
 	 * Only a roadmap page has settings: its lists `features` and `roadmap`, replaced as a
 	 * whole.
 	 *
+	 * A widget with `groups` is limited to those groups in the same transaction; null or
+	 * an empty list shows it to everyone, and every group must exist. A widget without
+	 * `groups` keeps its groups. An import (`$imported`) keeps groups this instance lacks
+	 * and an empty list, so those widgets stay hidden from members, and gives each widget
+	 * that did not change the id of the widget it matches, so that widget keeps its groups
+	 * and style.
+	 *
 	 * @param list<mixed>|null $widgets
 	 * @param array<array-key, mixed>|null $settings
 	 * @return TablesPage
@@ -486,7 +492,7 @@ class PageService {
 	 * @throws NotFoundError
 	 * @throws Exception
 	 */
-	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?int $nodeRelId = null, ?FormConfig $form = null, ?array $settings = null): array {
+	public function update(int $contextId, int $pageId, ?string $title, ?string $slug, ?string $icon, ?string $description, ?array $widgets, ?int $version, ?int $nodeRelId = null, ?FormConfig $form = null, ?array $settings = null, bool $imported = false): array {
 		$page = $this->getPage($contextId, $pageId);
 		$isForm = $page->getPageType() === Page::TYPE_FORM;
 		if ($nodeRelId !== null && !in_array($page->getPageType(), [Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST], true)) {
@@ -524,6 +530,9 @@ class PageService {
 				throw new BadRequestError('A save of the widgets of a page names the version of the page it is based on.');
 			}
 			$inputs = $this->readWidgets($widgets, $contextId, $page->getPageType());
+			if (!$imported) {
+				$inputs = $this->requestedGroups($inputs);
+			}
 		}
 		if ($settings !== null) {
 			if ($page->getPageType() !== Page::TYPE_ROADMAP) {
@@ -535,7 +544,7 @@ class PageService {
 			$page->setSettings(json_encode(RoadmapSettings::normalize($settings), JSON_THROW_ON_ERROR));
 		}
 
-		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $nodeRelId, $form, $isForm): ?array {
+		$stored = $this->save(fn (): ?array => $this->atomic(function () use ($page, $contextId, $pageId, $version, $inputs, $nodeRelId, $form, $isForm, $imported): ?array {
 			$this->lockApplication($contextId);
 			if ($isForm && ($form !== null || $nodeRelId !== null)) {
 				$boundNodeRelId = $nodeRelId ?? $page->getNodeRelId();
@@ -556,6 +565,9 @@ class PageService {
 				throw new ConflictError(self::CHANGED_IN_BETWEEN);
 			}
 			$this->pageMapper->update($page);
+			if ($inputs !== null && $imported) {
+				$inputs = $this->widgetService->keepUnchangedWidgets($pageId, $inputs);
+			}
 			$stored = $inputs === null ? null : $this->widgetService->syncPage($pageId, $inputs);
 			$page->setVersion($this->pageMapper->findVersion($pageId));
 			return $stored;
@@ -593,7 +605,7 @@ class PageService {
 			if ($slug !== null) {
 				$this->widgetService->markLinksBroken($this->pageMapper->getPageIdsForContext($contextId), 'page', $slug);
 			}
-			$this->shareMapper->deleteByNode($pageId, PublicFormService::SHARE_NODE_TYPE);
+			$this->shareService->deleteAllForPages([$pageId]);
 			$this->pageFilterService->deleteForPages([$pageId]);
 			return $widgets;
 		}, $this->dbc);
@@ -676,6 +688,31 @@ class PageService {
 			$kept[] = $widget;
 		}
 		return $kept;
+	}
+
+	/**
+	 * The groups of widgets as a request gives them: an empty list shows the widget to
+	 * everyone, and every group must exist.
+	 *
+	 * @param list<WidgetInput> $inputs
+	 * @return list<WidgetInput>
+	 * @throws BadRequestError
+	 */
+	private function requestedGroups(array $inputs): array {
+		foreach ($inputs as $index => $input) {
+			if (!$input->hasGroups) {
+				continue;
+			}
+			foreach ($input->groups ?? [] as $groupId) {
+				if (!$this->groupManager->groupExists($groupId)) {
+					throw new BadRequestError('Group ' . $groupId . ' does not exist');
+				}
+			}
+			if ($input->groups === []) {
+				$inputs[$index] = $input->withGroups(null);
+			}
+		}
+		return $inputs;
 	}
 
 	/**
