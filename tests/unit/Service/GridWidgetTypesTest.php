@@ -82,9 +82,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidVideoSettings
-	 */
+	#[DataProvider('invalidVideoSettings')]
 	public function testAVideoWidgetPlaysOnlyAFileFromFiles(array $settings, string $message): void {
 		$this->expectException(\OCA\Tables\Errors\BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -102,9 +100,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidImageSettings
-	 */
+	#[DataProvider('invalidImageSettings')]
 	public function testAnImageWidgetWithoutFileOrAlternativeTextIsRefused(array $settings, string $message): void {
 		$this->expectException(\OCA\Tables\Errors\BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -360,9 +356,8 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame(['setting' => 'geometry', 'in' => ['geojson']], $map['geojsonField']['requiredWhen']);
 		foreach (['stat', 'delta', 'gauge', 'chart', 'stackedbar'] as $type) {
 			$field = $this->types->get($type)['settings']['field'] ?? null;
-			if ($field !== null) {
-				$this->assertSame(['setting' => 'aggregate', 'in' => ['sum', 'avg', 'min', 'max']], $field['requiredWhen'], $type);
-			}
+			$this->assertNotNull($field, $type . ' has a field setting');
+			$this->assertSame(['setting' => 'aggregate', 'in' => ['sum', 'avg', 'min', 'max']], $field['requiredWhen'], $type);
 		}
 	}
 
@@ -396,9 +391,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider icons
-	 */
+	#[DataProvider('icons')]
 	public function testTheIconOfAWidgetIsTrimmed(string $icon, ?string $expected): void {
 		$widget = $this->types->readWidget(0, ['type' => 'text', 'icon' => $icon, 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2]);
 
@@ -698,9 +691,7 @@ class GridWidgetTypesTest extends TestCase {
 		);
 	}
 
-	/**
-	 * @dataProvider invalidLinks
-	 */
+	#[DataProvider('invalidLinks')]
 	public function testALinkWithoutAValidTargetIsRefused(mixed $link): void {
 		$this->expectException(BadRequestError::class);
 		$this->types->sanitizeSettings(GridWidgetTypes::TYPE_LINK, ['label' => 'Open', 'link' => $link]);
@@ -730,9 +721,7 @@ class GridWidgetTypesTest extends TestCase {
 		], $settings['items']);
 	}
 
-	/**
-	 * @dataProvider invalidLinkItems
-	 */
+	#[DataProvider('invalidLinkItems')]
 	public function testALinksWidgetWithABadItemIsRefused(mixed $items, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -808,9 +797,7 @@ class GridWidgetTypesTest extends TestCase {
 		$this->assertSame([['kind' => 'view', 'target' => '4']], GridWidgetTypes::linksOf($settings));
 	}
 
-	/**
-	 * @dataProvider invalidTiles
-	 */
+	#[DataProvider('invalidTiles')]
 	public function testATileThatBreaksARuleIsRefused(array $settings, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);
@@ -885,7 +872,7 @@ class GridWidgetTypesTest extends TestCase {
 		return ['zero' => [0], 'negative' => [-3], 'a name' => ['status'], 'digits' => ['12'], 'a float' => [1.5], 'an object' => [['id' => 3]]];
 	}
 
-	/** @dataProvider notAColumnId */
+	#[DataProvider('notAColumnId')]
 	public function testAColumnSettingThatIsNotAColumnIdIsRefused(mixed $value): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Widget setting chart.column must be the id of a column.');
@@ -900,8 +887,7 @@ class GridWidgetTypesTest extends TestCase {
 	}
 
 	private function sanitizeFilter(mixed $value): mixed {
-		$method = new \ReflectionMethod(GridWidgetTypes::class, 'sanitizeValue');
-		return $method->invoke($this->types, 'chart.filter', ['type' => 'filterGroups', 'title' => 'Filter', 'default' => []], $value);
+		return $this->types->sanitizeSettings('stat', ['filter' => $value])['filter'];
 	}
 
 	public function testAFilterWithEveryOperatorRoundTripsUnchanged(): void {
@@ -932,7 +918,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/** @dataProvider invalidFilters */
+	#[DataProvider('invalidFilters')]
 	public function testAnInvalidFilterIsRefused(mixed $value): void {
 		$this->expectException(BadRequestError::class);
 		$this->sanitizeFilter($value);
@@ -977,7 +963,7 @@ class GridWidgetTypesTest extends TestCase {
 		];
 	}
 
-	/** @dataProvider invalidTextTables */
+	#[DataProvider('invalidTextTables')]
 	public function testAnInvalidTextTableIsRefused(mixed $value, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);

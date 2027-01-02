@@ -101,4 +101,20 @@ final class ApplicationArchiveLayout {
 		$name = strtolower(trim((string)preg_replace('/[^A-Za-z0-9]+/', '-', $applicationName), '-'));
 		return ($name === '' ? 'application' : $name) . '.' . self::EXTENSION;
 	}
+
+	/**
+	 * The Content-Disposition header of a download of an application file, named after the
+	 * application: the name in plain ASCII, and in full as UTF-8 (RFC 6266). A name without
+	 * plain letters falls back to {@see self::fileName()}.
+	 */
+	public static function contentDisposition(string $applicationName): string {
+		$name = trim((string)preg_replace('/[\x00-\x1F\x7F]+/', ' ', $applicationName));
+		$name = (string)preg_replace('/ {2,}/', ' ', $name);
+		$ascii = trim((string)preg_replace('/ {2,}/', ' ', (string)preg_replace('/[^\x20-\x7E]|["\\\\;:\/]/', '', $name)));
+		$header = 'attachment; filename="' . (preg_match('/[A-Za-z0-9]/', $ascii) === 1 ? $ascii . '.' . self::EXTENSION : self::fileName($applicationName)) . '"';
+		if ($name !== '') {
+			$header .= "; filename*=UTF-8''" . rawurlencode($name . '.' . self::EXTENSION);
+		}
+		return $header;
+	}
 }
