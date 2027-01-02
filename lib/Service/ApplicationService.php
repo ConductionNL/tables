@@ -15,6 +15,7 @@ use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Db\ApplicationNodeRelationMapper;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
@@ -32,11 +33,13 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\GroupVisibility;
 use OCA\Tables\Helper\IconHelper;
+use OCA\Tables\Helper\PageListSettings;
 use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Helper\TextHelper;
 use OCA\Tables\Model\ColumnSettings;
 use OCA\Tables\Model\ContextScheme;
 use OCA\Tables\Model\FilterSet;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Model\RoadmapSettings;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
@@ -61,6 +64,9 @@ use Psr\Log\LoggerInterface;
 class ApplicationService {
 	/** The most pages a scheme import brings; the rest are skipped. */
 	public const MAX_SCHEME_PAGES = 50;
+
+	/** The page types an export or a scheme can bring along */
+	private const IMPORTABLE_PAGE_TYPES = [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_SETTINGS, Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST, Page::TYPE_ROADMAP];
 
 	/** The most nodes a scheme import takes */
 	public const MAX_SCHEME_NODES = 1_000;
@@ -111,7 +117,14 @@ class ApplicationService {
 			$this->logger->warning($error);
 			throw new InternalError($error);
 		}
-		return $this->contextMapper->findAll($userId, $withAllPages);
+		$contexts = $this->contextMapper->findAll($userId, $withAllPages);
+		if ($userId !== null && $contexts !== []) {
+			$limited = $this->pageMapper->findGroupsByContextIds(array_values(array_map(static fn (Application $context): int => $context->getId(), $contexts)));
+			foreach ($contexts as $context) {
+				$this->applyPageGroups($context, $userId, $limited[$context->getId()] ?? []);
+			}
+		}
+		return $contexts;
 	}
 
 	public function findForNavigation(string $userId): array {
@@ -157,28 +170,42 @@ class ApplicationService {
 		}
 
 		$context = $this->contextMapper->findById($id, $userId, $withAllPages);
-		if ($userId !== null && !$this->permissionsService->canManageContext($context, $userId)) {
-			$this->leaveOutHiddenPages($context, $userId);
-		} elseif ($userId !== null) {
-			$this->addPageGroups($context);
+		if ($userId !== null) {
+			$this->applyPageGroups($context, $userId, $this->pageMapper->findGroupsByContextId($context->getId()));
 		}
 		return $context;
 	}
 
 	/**
+	 * Managers get every page with the groups it is limited to; anyone else gets only the
+	 * pages their groups let them see. The application says which of the two the user is.
+	 *
+	 * @param array<int, string> $limited stored groups of the limited pages, by page id
+	 */
+	private function applyPageGroups(Application $context, string $userId, array $limited): void {
+		$canManage = $this->permissionsService->canManageContext($context, $userId);
+		$context->setCanManage($canManage);
+		if ($canManage) {
+			$this->addPageGroups($context, $limited);
+		} else {
+			$this->leaveOutHiddenPages($context, $userId, $limited);
+		}
+	}
+
+	/**
 	 * Gives each page of the application the groups it is limited to, for its managers.
 	 *
-	 * @throws Exception
+	 * @param array<int, string> $limited stored groups of the limited pages, by page id
 	 */
-	private function addPageGroups(Application $context): void {
-		$limited = $this->pageMapper->findGroupsByContextId($context->getId());
+	private function addPageGroups(Application $context, array $limited): void {
 		if ($limited === []) {
 			return;
 		}
 		$pages = $context->getPages() ?? [];
 		foreach ($limited as $pageId => $stored) {
-			if (isset($pages[$pageId]) && is_array($pages[$pageId])) {
-				$pages[$pageId]['groups'] = GroupVisibility::decode($stored) ?? [];
+			$groups = GroupVisibility::decode($stored);
+			if ($groups !== null && isset($pages[$pageId]) && is_array($pages[$pageId])) {
+				$pages[$pageId]['groups'] = $groups;
 			}
 		}
 		$context->setPages($pages);
@@ -188,10 +215,9 @@ class ApplicationService {
 	 * Leaves the pages limited to groups the member is in none of out of the application.
 	 * The groups never grant access to data; they only keep a role's screen clean.
 	 *
-	 * @throws Exception
+	 * @param array<int, string> $limited stored groups of the limited pages, by page id
 	 */
-	private function leaveOutHiddenPages(Application $context, string $userId): void {
-		$limited = $this->pageMapper->findGroupsByContextId($context->getId());
+	private function leaveOutHiddenPages(Application $context, string $userId, array $limited): void {
 		if ($limited === []) {
 			return;
 		}
@@ -617,7 +643,7 @@ class ApplicationService {
 				$this->lockContexts($contextIds);
 				$nodeRelIds = $this->contextNodeRelMapper->getRelIdsForNode($nodeId, $nodeType);
 				$this->widgetService->deleteSourcesByNodeRelIds($nodeRelIds);
-				$this->removeLinksToNode($contextIds, $nodeId, $nodeType);
+				$this->markLinksToNodeBroken($contextIds, $nodeId, $nodeType);
 				$this->pageMapper->clearNodeRelIds($nodeRelIds);
 				$this->pageContentMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->menuItemMapper->deleteByNodeRelIds($nodeRelIds);
@@ -720,7 +746,7 @@ class ApplicationService {
 			$nodeRelation = $this->contextNodeRelMapper->findById($nodeRelationId);
 			$this->lockContexts([$nodeRelation->getContextId()]);
 			$this->widgetService->deleteSourcesByNodeRelIds([$nodeRelationId]);
-			$this->removeLinksToNode([(int)$nodeRelation->getContextId()], (int)$nodeRelation->getNodeId(), (int)$nodeRelation->getNodeType());
+			$this->markLinksToNodeBroken([(int)$nodeRelation->getContextId()], (int)$nodeRelation->getNodeId(), (int)$nodeRelation->getNodeType());
 			$this->pageMapper->clearNodeRelIds([$nodeRelationId]);
 			$contents = $this->pageContentMapper->findByNodeRelation($nodeRelationId);
 			$this->pageContentMapper->deleteByNodeRelIds([$nodeRelationId]);
@@ -731,18 +757,19 @@ class ApplicationService {
 	}
 
 	/**
-	 * Empties the link widgets on the pages of these applications that lead to
-	 * a table or view that is no longer part of them.
+	 * Marks the links on the pages of these applications that lead to a table or view that
+	 * is no longer part of them as broken. A broken link is kept, so the page can still be
+	 * saved and its owner sees what to repair.
 	 *
 	 * @param int[] $contextIds
 	 * @throws Exception
 	 */
-	private function removeLinksToNode(array $contextIds, int $nodeId, int $nodeType): void {
+	private function markLinksToNodeBroken(array $contextIds, int $nodeId, int $nodeType): void {
 		$kind = $nodeType === AppInfo::NODE_TYPE_TABLE ? 'table' : 'view';
 		foreach (array_unique($contextIds) as $contextId) {
 			$pageIds = $this->pageMapper->getPageIdsForContext($contextId);
 			if ($pageIds !== []) {
-				$this->widgetService->removeLinksTo($pageIds, $kind, (string)$nodeId);
+				$this->widgetService->markLinksBroken($pageIds, $kind, (string)$nodeId);
 			}
 		}
 	}
@@ -1109,8 +1136,8 @@ class ApplicationService {
 	}
 
 	/**
-	 * The exported pages that can be imported: a start page or a grid page, and at most
-	 * one start page. Others are skipped with a warning.
+	 * The exported pages that can be imported, see {@see self::pageSkipReason()}. Others
+	 * are skipped with a warning.
 	 *
 	 * @param array<array-key, mixed> $pages exported pages
 	 * @return array<array-key, array<array-key, mixed>>
@@ -1118,8 +1145,9 @@ class ApplicationService {
 	private function importablePages(array $pages): array {
 		$importable = [];
 		$hasStartPage = false;
+		$hasSettingsPage = false;
 		foreach ($pages as $key => $pageArr) {
-			$reason = self::pageSkipReason($pageArr, $hasStartPage);
+			$reason = self::pageSkipReason($pageArr, $hasStartPage, $hasSettingsPage);
 			if ($reason !== null) {
 				$this->logger->warning('Skipping an imported page: ' . $reason . '.');
 				continue;
@@ -1130,16 +1158,23 @@ class ApplicationService {
 	}
 
 	/**
-	 * Why an exported page cannot be imported, or null when it can: it must be a start
-	 * page, a grid page or a roadmap page with valid entries, and an application has one
-	 * start page.
+	 * Why an exported page cannot be imported, or null when it can: it must be a start,
+	 * grid, settings, detail, form, list or roadmap page, a roadmap page with valid entries,
+	 * and an application has one start page and at most one settings page.
 	 *
 	 * @param bool $hasStartPage whether an earlier page of the import is the start page; set when this one is
+	 * @param bool $hasSettingsPage whether an earlier page of the import is a settings page; set when this one is
 	 */
-	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
+	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage, bool &$hasSettingsPage): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_DETAIL, Page::TYPE_LIST, Page::TYPE_ROADMAP], true)) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_DETAIL . ', ' . Page::TYPE_LIST . ' or ' . Page::TYPE_ROADMAP;
+		if (!in_array($type, self::IMPORTABLE_PAGE_TYPES, true)) {
+			return 'its type is not ' . implode(', ', self::IMPORTABLE_PAGE_TYPES);
+		}
+		if ($type === Page::TYPE_SETTINGS) {
+			if ($hasSettingsPage) {
+				return 'an application has at most one settings page';
+			}
+			$hasSettingsPage = true;
 		}
 		if ($type === Page::TYPE_ROADMAP) {
 			try {
@@ -1153,6 +1188,24 @@ class ApplicationService {
 		}
 		$hasStartPage = $hasStartPage || $type === Page::TYPE_STARTPAGE;
 		return null;
+	}
+
+	/**
+	 * The form of an imported form page with its column ids swapped for the ids the import
+	 * gave those columns. Null when the form does not pass or none of its columns came along.
+	 *
+	 * @param array<array-key, int> $columnIds new column ids by exported id
+	 */
+	private function importedForm(mixed $formArr, array $columnIds): ?FormConfig {
+		if ($formArr === null) {
+			return null;
+		}
+		try {
+			return FormConfig::createFromInputArray($formArr)->withColumnsMapped($columnIds);
+		} catch (InvalidArgumentException $e) {
+			$this->logger->warning('Importing a form page without its form: ' . $e->getMessage());
+			return null;
+		}
 	}
 
 	/**
@@ -1269,11 +1322,25 @@ class ApplicationService {
 				$page->setSidebarList(PageSidebar::forImport($pageArr['sidebar'] ?? null, $columnIds));
 			}
 			if ($page->getPageType() === Page::TYPE_LIST) {
-				// a list page stays bound to its table or view when it came along; its list
-				// settings name column ids of the old instance, so the page lists the node as it is
+				// a list page stays bound to its table or view when it came along, and its list
+				// settings name the columns the import gave the ids of the old instance
 				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
 				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
 				$page->setNodeRelId($bound?->getId());
+				$listSettings = is_array($pageArr['listSettings'] ?? null) ? PageListSettings::decode(json_encode($pageArr['listSettings'])) : null;
+				$page->setListSettingsList($bound !== null && $listSettings !== null ? PageListSettings::withColumnsMapped($listSettings, $columnIds) : null);
+			}
+			if ($page->getPageType() === Page::TYPE_FORM) {
+				// a form page needs its table and a form with at least one of its columns
+				$oldBoundRelId = self::importedKey($pageArr['node_rel_id'] ?? $pageArr['nodeRelId'] ?? null);
+				$bound = $oldBoundRelId !== null ? ($nodeRelMap[$oldBoundRelId] ?? null) : null;
+				$form = $bound !== null && $bound->getNodeType() === AppInfo::NODE_TYPE_TABLE ? $this->importedForm($pageArr['form'] ?? null, $columnIds) : null;
+				if ($form === null) {
+					$this->logger->warning('Skipping an imported form page: its table or every column of its form did not come along.');
+					continue;
+				}
+				$page->setNodeRelId($bound->getId());
+				$page->setFormConfig($form->toJson());
 			}
 			$page->setSettings(self::importedPageSettings($pageArr));
 			if ($slugs[$pageKey] === null) {
@@ -1316,7 +1383,8 @@ class ApplicationService {
 				$this->insertStartPageWidgets($page->getId());
 			}
 
-			$widgets = is_array($pageArr['widgets'] ?? null) ? array_values($pageArr['widgets']) : [];
+			// a settings page shows the settings of its application and holds no widgets
+			$widgets = is_array($pageArr['widgets'] ?? null) && $page->getPageType() !== Page::TYPE_SETTINGS ? array_values($pageArr['widgets']) : [];
 			if (count($widgets) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 				$this->logger->warning('Skipping ' . (count($widgets) - GridWidgetTypes::MAX_WIDGETS_PER_PAGE) . ' imported widgets: a page holds at most ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . '.');
 			}
@@ -1939,8 +2007,9 @@ class ApplicationService {
 	/**
 	 * The pages of an application as a scheme carries them: the source of a widget also
 	 * names its table or view by `targetType` and `targetUuid`, and a link to a table or
-	 * view carries its `targetUuid`, which an import resolves; so does a detail page for
-	 * the table it is bound to.
+	 * view carries its `targetUuid`, which an import resolves (a broken link, or one to a
+	 * table or view that is not a node, is exported as broken without its target); so does a detail or form page
+	 * for the table it is bound to, and a list page for its table or view.
 	 *
 	 * @param array<int, array<string, mixed>> $pages the pages with their widgets
 	 * @param array<array-key, array<string, mixed>> $nodes the nodes of the scheme, with their uuid
@@ -1958,7 +2027,7 @@ class ApplicationService {
 		}
 		foreach ($pages as $pageId => $page) {
 			$bound = isset($page['node_rel_id']) ? ($targets[$page['node_rel_id']] ?? null) : null;
-			if (($page['page_type'] ?? null) === Page::TYPE_DETAIL && $bound !== null && $bound['targetType'] === 'table') {
+			if (in_array($page['page_type'] ?? null, [Page::TYPE_DETAIL, Page::TYPE_FORM], true) && $bound !== null && $bound['targetType'] === 'table') {
 				$pages[$pageId] += $bound;
 			}
 			if (($page['page_type'] ?? null) === Page::TYPE_LIST && $bound !== null) {
@@ -1971,7 +2040,13 @@ class ApplicationService {
 				if (is_array($widget['settings'] ?? null)) {
 					$pages[$pageId]['widgets'][$index]['settings'] = GridWidgetTypes::mapLinks(
 						$widget['settings'],
-						static fn (array $link): array => isset($uuids[$link['kind'] . ':' . $link['target']]) ? $link + ['targetUuid' => $uuids[$link['kind'] . ':' . $link['target']]] : $link,
+						static fn (array $link): array => match (true) {
+							GridWidgetTypes::isBroken($link) => GridWidgetTypes::brokenWithoutTarget($link),
+							isset($uuids[$link['kind'] . ':' . $link['target']]) => $link + ['targetUuid' => $uuids[$link['kind'] . ':' . $link['target']]],
+							// a table or view that is not a node of the application opens nothing elsewhere
+							in_array($link['kind'], ['table', 'view'], true) => GridWidgetTypes::brokenWithoutTarget($link),
+							default => $link,
+						},
 					);
 				}
 			}
@@ -1980,19 +2055,37 @@ class ApplicationService {
 	}
 
 	/**
-	 * The pages with every column setting of a widget given as the column's technical
-	 * name: ids are per instance, so an import finds the column by its name in the
-	 * table the widget shows. A column that is gone is left empty.
+	 * The pages with every column setting of a widget, and every column of the filter of a
+	 * stat or chart widget, given as the column's technical name: ids are per instance, so
+	 * an import finds the column by its name in the table the widget shows. A column that
+	 * is gone is left empty, and a filter condition on it is left out.
 	 *
 	 * @param array<int, array<string, mixed>> $pages
 	 * @return array<int, array<string, mixed>>
 	 * @throws Exception
 	 */
 	private function exportColumnNames(array $pages): array {
+		$technicalNames = [];
 		foreach ($pages as $pageId => $page) {
 			foreach ($page['widgets'] ?? [] as $index => $widget) {
 				if (!is_array($widget) || !is_array($widget['settings'] ?? null)) {
 					continue;
+				}
+				$filter = $widget['settings']['filter'] ?? null;
+				if (in_array($widget['type'] ?? null, GridWidgetTypes::AGGREGATE_TYPES, true) && is_array($filter)) {
+					foreach ($filter as $group) {
+						foreach (is_array($group) ? $group : [] as $condition) {
+							$columnId = is_array($condition) ? ($condition['columnId'] ?? null) : null;
+							if (is_int($columnId) && !Column::isValidMetaTypeId($columnId) && !array_key_exists($columnId, $technicalNames)) {
+								try {
+									$technicalNames[$columnId] = $this->columnMapper->find($columnId)->getTechnicalName();
+								} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+									$technicalNames[$columnId] = null;
+								}
+							}
+						}
+					}
+					$pages[$pageId]['widgets'][$index]['settings']['filter'] = WidgetFilterConverter::toPortable($filter, array_filter($technicalNames, 'is_string'));
 				}
 				foreach ($this->columnSettingNames($widget['type'] ?? null) as $name) {
 					$columnId = $widget['settings'][$name] ?? null;
@@ -2319,6 +2412,7 @@ class ApplicationService {
 	 */
 	private function resolveSchemePages(Application $context, array $schemePages, array $nodes): array {
 		$startPageId = null;
+		$settingsPageId = null;
 		$pageIdsByName = [];
 		$takenNames = [];
 		$currentPages = $context->getPages() ?? [];
@@ -2326,6 +2420,9 @@ class ApplicationService {
 			$isStartPage = ($page['page_type'] ?? null) === Page::TYPE_STARTPAGE;
 			if ($isStartPage) {
 				$startPageId ??= (int)$pageId;
+			}
+			if (($page['page_type'] ?? null) === Page::TYPE_SETTINGS) {
+				$settingsPageId ??= (int)$pageId;
 			}
 			if (is_string($page['slug'] ?? null)) {
 				$takenNames[$page['slug']] = true;
@@ -2352,19 +2449,20 @@ class ApplicationService {
 		}
 		$usedNames = [];
 		$hasStartPage = false;
+		$hasSettingsPage = false;
 		foreach ($schemePages as $pageIndex => $pageArr) {
-			$reason = self::pageSkipReason($pageArr, $hasStartPage);
+			$reason = self::pageSkipReason($pageArr, $hasStartPage, $hasSettingsPage);
 			if ($reason !== null) {
 				$skip($pageIndex, $pageArr, $reason);
 				continue;
 			}
-			$pageType = in_array($pageArr['page_type'], [Page::TYPE_STARTPAGE, Page::TYPE_DETAIL, Page::TYPE_LIST, Page::TYPE_ROADMAP], true) ? $pageArr['page_type'] : Page::TYPE_GRID;
+			$pageType = (string)$pageArr['page_type'];
 			$binding = null;
-			if ($pageType === Page::TYPE_DETAIL) {
+			if ($pageType === Page::TYPE_DETAIL || $pageType === Page::TYPE_FORM) {
 				$targetUuid = $pageArr['targetUuid'] ?? null;
 				$tableKey = AppInfo::NODE_TYPE_TABLE . ':' . (is_string($targetUuid) ? $targetUuid : '');
 				if (($pageArr['targetType'] ?? null) !== 'table' || !is_string($targetUuid) || !array_key_exists($tableKey, $nodes)) {
-					$skip($pageIndex, $pageArr, 'the table of a detail page is not in the application');
+					$skip($pageIndex, $pageArr, 'the table of a ' . $pageType . ' page is not in the application');
 					continue;
 				}
 				$binding = [AppInfo::NODE_TYPE_TABLE, $nodes[$tableKey]];
@@ -2395,6 +2493,9 @@ class ApplicationService {
 				$pageId = $startPageId;
 			} elseif ($name !== null && isset($pageIdsByName[$pageType . ':' . $name])) {
 				$pageId = $pageIdsByName[$pageType . ':' . $name];
+			} elseif ($pageType === Page::TYPE_SETTINGS && $settingsPageId !== null) {
+				// an application has at most one settings page, so the scheme's one updates it
+				$pageId = $settingsPageId;
 			} elseif ($name !== null && !Page::isDefaultSlug($name) && !isset($takenNames[$name])) {
 				$slug = $name;
 			}
@@ -2408,7 +2509,8 @@ class ApplicationService {
 			$widgets = [];
 			$keptEntries = [];
 			$unlinked = 0;
-			$widgetArrs = is_array($pageArr['widgets'] ?? null) ? array_values($pageArr['widgets']) : [];
+			// a settings page shows the settings of its application and holds no widgets
+			$widgetArrs = is_array($pageArr['widgets'] ?? null) && $pageType !== Page::TYPE_SETTINGS ? array_values($pageArr['widgets']) : [];
 			if (count($widgetArrs) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 				$skip($pageIndex, $pageArr, (count($widgetArrs) - GridWidgetTypes::MAX_WIDGETS_PER_PAGE) . ' widgets past the limit of ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . ' widgets of a page');
 				$widgetArrs = array_slice($widgetArrs, 0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE);
@@ -2426,7 +2528,14 @@ class ApplicationService {
 				}
 				try {
 					$linked = self::schemeLinks($widgetArr, $nodes);
-					$widget = $this->readImportedWidget($widgetIndex, is_array($linked) ? $this->importedColumns($linked, $node) : $linked);
+					if (is_array($linked)) {
+						$linked = $this->gridWidgetTypes->withSchemeFilter(
+							$this->importedColumns($linked, $node),
+							$node,
+							fn (string $reason) => $this->logger->warning('Dropping the filter of widget ' . $widgetIndex . ' of page ' . $pageIndex . ' of an imported scheme: ' . $reason),
+						);
+					}
+					$widget = $this->readImportedWidget($widgetIndex, $linked);
 				} catch (BadRequestError $e) {
 					$skip($pageIndex, $pageArr, $e->getMessage(), $widgetIndex, $widgetArr);
 					continue;
@@ -2470,7 +2579,7 @@ class ApplicationService {
 	 * @param Application $context the application, loaded after its nodes were imported
 	 * @param list<array{exportedSlug: ?string, pageId: ?int, pageType: string, binding: ?array{0: int, 1: ?int}, slug: ?string, title: ?string, settings: ?string, icon: ?string, description: ?string, widgets: list<array{widget: WidgetInput, source: ?array{0: int, 1: ?int}}>, ...}> $pages
 	 * @param array<int, int> $columnIdMap imported column ids by the id the scheme names them with
-	 * @return list<int> ids of the pages, in the order of `$pages`
+	 * @return array<int, int> ids of the pages by their position in `$pages`; a page that is skipped has none
 	 * @throws Exception
 	 * @throws \JsonException
 	 */
@@ -2481,18 +2590,36 @@ class ApplicationService {
 		}
 		$currentPages = $context->getPages() ?? [];
 		$pageIds = [];
-		foreach ($pages as $resolved) {
+		foreach ($pages as $position => $resolved) {
 			$widgets = $this->placeImportedWidgets(array_map(
 				static fn (array $kept): WidgetInput => $kept['widget']->withNodeRelId($kept['source'] !== null ? ($relIds[sprintf('t%di%d', $kept['source'][0], $kept['source'][1])] ?? null) : null),
 				$resolved['widgets'],
 			));
 			$pageId = $resolved['pageId'];
+			$pageType = $resolved['pageType'];
 			$boundRelId = $resolved['binding'] !== null ? ($relIds[sprintf('t%di%d', $resolved['binding'][0], $resolved['binding'][1])] ?? null) : null;
-			if ($pageId === null && $resolved['pageType'] === Page::TYPE_DETAIL && $boundRelId !== null && $this->pageMapper->hasDetailPageForNodeRel($context->getId(), $boundRelId)) {
+			$rebinds = $pageId === null || $boundRelId !== ($currentPages[$pageId]['node_rel_id'] ?? null);
+			if ($rebinds && $pageType === Page::TYPE_DETAIL && $boundRelId !== null && $this->pageMapper->hasDetailPageForNodeRel($context->getId(), $boundRelId)) {
 				// an application has one detail page per table, and an existing one is kept
 				$this->logger->warning('Skipping a detail page of an imported scheme: its table already has a detail page');
 				continue;
 			}
+			$columnMap = in_array($pageType, [Page::TYPE_FORM, Page::TYPE_LIST], true) ? $this->schemeColumnMap($context, $boundRelId, $columnIdMap) : [];
+			$form = null;
+			if ($pageType === Page::TYPE_FORM) {
+				$form = $boundRelId !== null ? $this->importedForm($resolved['entry']['form'] ?? null, $columnMap) : null;
+				if ($form === null) {
+					$this->logger->warning('Skipping a form page of an imported scheme: its table or every column of its form is not here');
+					continue;
+				}
+			}
+			if ($pageId === null && $pageType === Page::TYPE_SETTINGS && $this->pageMapper->countByType($context->getId(), Page::TYPE_SETTINGS) > 0) {
+				$this->logger->warning('Skipping a settings page of an imported scheme: the application has one');
+				continue;
+			}
+			$listSettings = $pageType === Page::TYPE_LIST && is_array($resolved['entry']['listSettings'] ?? null)
+				? PageListSettings::decode(json_encode($resolved['entry']['listSettings']))
+				: null;
 			if ($pageId !== null) {
 				$this->pageMapper->raiseVersion($pageId, null);
 				$current = $currentPages[$pageId] ?? [];
@@ -2500,30 +2627,41 @@ class ApplicationService {
 				$page->setTitle($resolved['title']);
 				$page->setIcon($resolved['icon']);
 				$page->setDescription($resolved['description']);
-				if (in_array($resolved['pageType'], [Page::TYPE_DETAIL, Page::TYPE_LIST], true) && $boundRelId !== ($current['node_rel_id'] ?? null)) {
+				if (in_array($pageType, [Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST], true) && $rebinds) {
 					$page->setNodeRelId($boundRelId);
-					if ($resolved['pageType'] === Page::TYPE_LIST) {
+					if ($pageType === Page::TYPE_LIST && $listSettings === null) {
 						$page->setListSettingsList(null);
 					}
 				}
+				if ($listSettings !== null) {
+					$page->setListSettingsList(PageListSettings::withColumnsMapped($listSettings, $columnMap));
+				}
+				if ($form !== null) {
+					$page->setFormConfig($form->toJson());
+				}
 				$this->importSchemeSidebar($page, $context, $resolved, $boundRelId, $columnIdMap);
-				if ($resolved['pageType'] === Page::TYPE_ROADMAP) {
+				if ($pageType === Page::TYPE_ROADMAP) {
 					$page->setSettings($resolved['settings']);
 				}
 				if ($page->getUpdatedFields() !== []) {
 					$this->pageMapper->update($page);
 				}
-				$this->widgetService->syncPage($pageId, $widgets);
+				// a widget that did not change keeps its id, so it keeps what the scheme does not carry
+				$this->widgetService->syncPage($pageId, $this->widgetService->keepUnchangedWidgets($pageId, $widgets));
 			} else {
 				$page = new Page();
 				$page->setContextId($context->getId());
-				$bindsNode = in_array($resolved['pageType'], [Page::TYPE_DETAIL, Page::TYPE_LIST], true);
-				$page->setPageType($bindsNode || $resolved['pageType'] === Page::TYPE_ROADMAP ? $resolved['pageType'] : Page::TYPE_GRID);
+				$bindsNode = in_array($pageType, [Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST], true);
+				$page->setPageType($bindsNode || in_array($pageType, [Page::TYPE_ROADMAP, Page::TYPE_SETTINGS], true) ? $pageType : Page::TYPE_GRID);
 				$page->setNodeRelId($bindsNode ? $boundRelId : null);
 				$page->setTitle($resolved['title']);
 				$page->setIcon($resolved['icon']);
 				$page->setDescription($resolved['description']);
 				$page->setSettings($resolved['settings']);
+				$page->setFormConfig($form?->toJson());
+				if ($listSettings !== null) {
+					$page->setListSettingsList(PageListSettings::withColumnsMapped($listSettings, $columnMap));
+				}
 				$this->importSchemeSidebar($page, $context, $resolved, $boundRelId, $columnIdMap);
 				if ($resolved['slug'] === null) {
 					$page = $this->pageMapper->insertWithDefaultName($page);
@@ -2539,9 +2677,37 @@ class ApplicationService {
 				$pageId = $page->getId();
 				$this->widgetService->insertAll($pageId, $widgets);
 			}
-			$pageIds[] = $pageId;
+			$pageIds[$position] = $pageId;
 		}
 		return $pageIds;
+	}
+
+	/**
+	 * The column ids a page of a scheme names, mapped to the columns of the table the page is
+	 * bound to here (the table of a view): a column of a table the import added or changed is
+	 * found by its uuid, and a column of a table that stayed keeps its id.
+	 *
+	 * @param array<int, int> $columnIdMap imported column ids by exported id
+	 * @return array<int, int> column ids here by the id the scheme names them with
+	 * @throws Exception
+	 */
+	private function schemeColumnMap(Application $context, ?int $boundRelId, array $columnIdMap): array {
+		$node = $boundRelId !== null ? ($context->getNodes()[$boundRelId] ?? null) : null;
+		$tableColumns = [];
+		if ($node !== null) {
+			try {
+				$tableId = $node['node_type'] === AppInfo::NODE_TYPE_TABLE ? (int)$node['node_id'] : $this->viewMapper->find((int)$node['node_id'])->getTableId();
+				if ($tableId === null) {
+					return [];
+				}
+			} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+				return [];
+			}
+			foreach (\OCP\Server::get(ColumnMapper::class)->findAllByTable($tableId) as $column) {
+				$tableColumns[$column->getId()] = $column->getId();
+			}
+		}
+		return array_filter($columnIdMap, static fn (int $id): bool => isset($tableColumns[$id])) + $tableColumns;
 	}
 
 	/**
@@ -2592,15 +2758,7 @@ class ApplicationService {
 		if ($resolved['pageType'] !== Page::TYPE_DETAIL || !array_key_exists('sidebar', $resolved['entry'] ?? [])) {
 			return;
 		}
-		$node = $boundRelId !== null ? ($context->getNodes()[$boundRelId] ?? null) : null;
-		$tableColumns = [];
-		if ($node !== null && $node['node_type'] === AppInfo::NODE_TYPE_TABLE) {
-			foreach (\OCP\Server::get(ColumnMapper::class)->findAllByTable((int)$node['node_id']) as $column) {
-				$tableColumns[$column->getId()] = $column->getId();
-			}
-		}
-		$map = array_filter($columnIdMap, static fn (int $id): bool => isset($tableColumns[$id])) + $tableColumns;
-		$page->setSidebarList(PageSidebar::forImport($resolved['entry']['sidebar'], $map));
+		$page->setSidebarList(PageSidebar::forImport($resolved['entry']['sidebar'], $this->schemeColumnMap($context, $boundRelId, $columnIdMap)));
 	}
 
 	/**
@@ -2747,7 +2905,7 @@ class ApplicationService {
 			}
 			$importedPageIds = $this->importSchemePages($withNodes, $schemePages, $columnIdMap);
 			foreach ($schemePages as $position => $schemePage) {
-				if ($schemePage['exportedSlug'] !== null) {
+				if ($schemePage['exportedSlug'] !== null && isset($importedPageIds[$position])) {
 					$schemePageIds[$schemePage['exportedSlug']] = $importedPageIds[$position];
 				}
 			}

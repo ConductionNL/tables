@@ -13,7 +13,7 @@ use OCA\Tables\Db\Column;
 use OCA\Tables\Db\RowCellFile;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
-use OCA\Tables\Errors\PermissionError;
+use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use Psr\Log\LoggerInterface;
@@ -33,9 +33,8 @@ class FileBusiness extends SuperBusiness {
 	}
 
 	/**
-	 * @throws BadRequestError when the value is not a node id or the file type is not accepted
-	 * @throws PermissionError when the user sees the node but may not read it
-	 * @throws NotFoundError when the user has no such node
+	 * @throws BadRequestError when the value is not the id of a file or the file type is not accepted
+	 * @throws NotFoundError when the user has no such node or may not read it
 	 */
 	public function validateValue(mixed $value, Column $column, string $userId, int $tableId, ?int $rowId): void {
 		$nodeId = RowCellFile::idOf($value);
@@ -45,14 +44,14 @@ class FileBusiness extends SuperBusiness {
 		if ($nodeId === false) {
 			throw new BadRequestError('Expected the id of a file.');
 		}
-		// A node outside the user's own folder answers as missing, so a caller cannot probe
-		// which node ids exist elsewhere in the instance.
+		// A node outside the user's own folder, or one the user may not read, answers as
+		// missing, so a caller cannot probe which node ids exist.
 		$node = $this->rootFolder->getUserFolder($userId)->getFirstNodeById($nodeId);
-		if ($node === null) {
+		if ($node === null || !$node->isReadable()) {
 			throw new NotFoundError('The file does not exist.');
 		}
-		if (!$node->isReadable()) {
-			throw new PermissionError('The file cannot be read by the current user.');
+		if (!$node instanceof File) {
+			throw new BadRequestError('Expected the id of a file, not a folder.');
 		}
 		if (!$this->acceptsType($node, $column)) {
 			throw new BadRequestError('The column does not accept files of type ' . $node->getMimetype() . '.');

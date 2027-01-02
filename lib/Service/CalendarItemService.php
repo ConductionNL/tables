@@ -32,6 +32,9 @@ class CalendarItemService {
 	/** @var array<string, TablesCalendarItem> */
 	private array $cache = [];
 
+	/** @var array<string, list<ICalendar>> the calendars of each user, listed once per request */
+	private array $calendars = [];
+
 	public function __construct(
 		private readonly IManager $calendarManager,
 		private readonly LoggerInterface $logger,
@@ -160,8 +163,11 @@ class CalendarItemService {
 	 * @return list<ICalendar>
 	 */
 	private function calendarsOf(string $userId): array {
+		if (isset($this->calendars[$userId])) {
+			return $this->calendars[$userId];
+		}
 		try {
-			return array_values($this->calendarManager->getCalendarsForPrincipal('principals/users/' . $userId));
+			return $this->calendars[$userId] = array_values($this->calendarManager->getCalendarsForPrincipal('principals/users/' . $userId));
 		} catch (\Throwable $e) {
 			$this->logger->warning('Could not list the calendars of a user: ' . $e->getMessage(), ['exception' => $e]);
 			return [];
@@ -204,8 +210,8 @@ class CalendarItemService {
 			'available' => true,
 			'type' => $type,
 			'title' => $this->text($this->propertyValue($object['SUMMARY'] ?? null)),
-			'start' => $this->time($this->propertyValue($object[$type === 'task' ? 'DUE' : 'DTSTART'] ?? null)),
-			'end' => $this->time($this->propertyValue($object['DTEND'] ?? null)),
+			'start' => $this->time($object[$type === 'task' ? 'DUE' : 'DTSTART'] ?? null),
+			'end' => $this->time($object['DTEND'] ?? null),
 			'calendar' => $calendar->getDisplayName() ?? $calendar->getUri(),
 		];
 	}
@@ -233,7 +239,19 @@ class CalendarItemService {
 		return is_scalar($value) ? (string)$value : null;
 	}
 
-	private function time(mixed $value): ?string {
-		return $value instanceof \DateTimeInterface ? $value->format(\DateTimeInterface::ATOM) : null;
+	/**
+	 * The time of a date or time property: an ATOM time, or for a date without time
+	 * (VALUE=DATE, as an all-day item has) the day as Y-m-d.
+	 */
+	private function time(mixed $property): ?string {
+		$value = $this->propertyValue($property);
+		if (!$value instanceof \DateTimeInterface) {
+			return null;
+		}
+		$first = is_array($property) ? ($property[0] ?? null) : null;
+		$parameters = is_array($first) ? ($first[1] ?? []) : ($property[1] ?? []);
+		$valueType = is_array($parameters) ? ($parameters['VALUE'] ?? null) : null;
+		$isDate = (is_string($valueType) || $valueType instanceof \Stringable) && strtoupper((string)$valueType) === 'DATE';
+		return $value->format($isDate ? 'Y-m-d' : \DateTimeInterface::ATOM);
 	}
 }

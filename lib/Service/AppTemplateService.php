@@ -11,6 +11,7 @@ namespace OCA\Tables\Service;
 
 use OCA\Tables\Db\AppTemplate;
 use OCA\Tables\Db\AppTemplateMapper;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -42,7 +43,7 @@ class AppTemplateService {
 	 * user who may not manage the application.
 	 *
 	 * @param list<string> $rowsOf slugs of the tables whose rows the template carries
-	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool}
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool, hasRows: bool}
 	 * @throws BadRequestError when the name is empty or too long, or `$rowsOf` names a table the application does not have
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError
@@ -55,7 +56,7 @@ class AppTemplateService {
 		if ($name === null) {
 			throw new BadRequestError('A template has a name.');
 		}
-		$manifest = $this->manifestService->export($contextId, $userId, $rowsOf);
+		$manifest = self::withoutOutsideReferences($this->manifestService->export($contextId, $userId, $rowsOf));
 
 		$template = new AppTemplate();
 		$template->setName($name);
@@ -69,7 +70,7 @@ class AppTemplateService {
 	 * The templates a user may use: the ones they saved and the instance-wide ones,
 	 * newest first.
 	 *
-	 * @return list<array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool}>
+	 * @return list<array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool, hasRows: bool}>
 	 * @throws Exception
 	 */
 	public function findForUser(string $userId): array {
@@ -114,7 +115,7 @@ class AppTemplateService {
 	/**
 	 * Deletes a template of the user; nothing else is removed.
 	 *
-	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool}
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool, hasRows: bool}
 	 * @throws NotFoundError when the user has no template with that id
 	 * @throws Exception
 	 */
@@ -127,7 +128,7 @@ class AppTemplateService {
 	/**
 	 * Makes a template instance-wide, or takes that back. Only an admin may.
 	 *
-	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool}
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool, hasRows: bool}
 	 * @throws PermissionError when the user is not an admin
 	 * @throws NotFoundError when there is no template with that id
 	 * @throws Exception
@@ -142,7 +143,61 @@ class AppTemplateService {
 			throw new NotFoundError('Template ' . $templateId . ' does not exist', 0, $e);
 		}
 		$template->setInstanceWide($instanceWide);
+		if ($instanceWide) {
+			// the rows are the owner's data, which an instance-wide template never hands out
+			$manifest = $template->getManifestArray();
+			unset($manifest['rows']);
+			$template->setManifestArray($manifest);
+		}
 		return $this->mapper->update($template)->jsonSerialize();
+	}
+
+	/**
+	 * The manifest without what ties its rows to the application it was saved from: file
+	 * cells, which name files of the saver, and relation targets that are not rows of the
+	 * template itself.
+	 *
+	 * @param array<string, mixed> $manifest
+	 * @return array<string, mixed>
+	 */
+	private static function withoutOutsideReferences(array $manifest): array {
+		if (!is_array($manifest['rows'] ?? null) || $manifest['rows'] === []) {
+			return $manifest;
+		}
+		$types = [];
+		foreach (is_array($manifest['tables'] ?? null) ? $manifest['tables'] : [] as $table) {
+			foreach (is_array($table['columns'] ?? null) ? $table['columns'] : [] as $column) {
+				$types[(string)($table['slug'] ?? '')][(string)($column['technicalName'] ?? '')] = $column['type'] ?? null;
+			}
+		}
+		$uuids = [];
+		foreach ($manifest['rows'] as $rows) {
+			foreach ($rows as $row) {
+				$uuids[(string)$row['uuid']] = true;
+			}
+		}
+		foreach ($manifest['rows'] as $slug => $rows) {
+			foreach ($rows as $index => $row) {
+				$cells = [];
+				foreach ((array)$row['cells'] as $name => $value) {
+					$type = $types[$slug][$name] ?? null;
+					if ($type === Column::TYPE_FILE) {
+						continue;
+					}
+					if ($type === Column::TYPE_RELATION) {
+						$value = is_array($value)
+							? array_values(array_filter($value, static fn (mixed $uuid): bool => is_string($uuid) && isset($uuids[$uuid])))
+							: (is_string($value) && isset($uuids[$value]) ? $value : null);
+						if ($value === null || $value === []) {
+							continue;
+						}
+					}
+					$cells[$name] = $value;
+				}
+				$manifest['rows'][$slug][$index]['cells'] = $cells;
+			}
+		}
+		return $manifest;
 	}
 
 	/**
