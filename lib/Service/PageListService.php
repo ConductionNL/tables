@@ -36,7 +36,7 @@ class PageListService {
 	use TTransactional;
 
 	public function __construct(
-		private readonly ApplicationMapper $contextMapper,
+		private readonly ApplicationMapper $applicationMapper,
 		private readonly PageMapper $pageMapper,
 		private readonly ColumnMapper $columnMapper,
 		private readonly ViewMapper $viewMapper,
@@ -61,7 +61,7 @@ class PageListService {
 		}
 
 		$page = $this->atomic(function () use ($contextId, $pageId, $settings): Page {
-			if (!$this->contextMapper->lock($contextId)) {
+			if (!$this->applicationMapper->lock($contextId)) {
 				throw new NotFoundError('Application ' . $contextId . ' does not exist');
 			}
 			$page = $this->findListPage($contextId, $pageId);
@@ -156,7 +156,7 @@ class PageListService {
 	 * @throws Exception
 	 */
 	private function shownColumnIds(int $contextId, int $nodeRelId): array {
-		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+		$nodes = $this->applicationMapper->findById($contextId, null, false)->getNodes() ?? [];
 		$node = $nodes[$nodeRelId] ?? null;
 		$type = $node === null ? null : (int)$node['node_type'];
 		if ($type === Application::NODE_TYPE_TABLE) {

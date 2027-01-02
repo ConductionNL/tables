@@ -285,7 +285,7 @@ class ApplicationMapper extends QBMapper {
 		}
 
 		if (empty($r)) {
-			throw new NotFoundError('Context does not exist');
+			throw new NotFoundError('Application does not exist');
 		}
 
 		return $this->formatResultRows($r, $userId);

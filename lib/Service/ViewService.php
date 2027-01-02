@@ -60,7 +60,7 @@ class ViewService extends SuperService {
 		protected UserHelper $userHelper,
 		protected FavoritesService $favoritesService,
 		protected IEventDispatcher $eventDispatcher,
-		private readonly ApplicationService $contextService,
+		private readonly ApplicationService $applicationService,
 		protected IL10N $l,
 		private readonly FederationService $federationService,
 		private readonly ActivityManager $activityManager,
@@ -153,7 +153,7 @@ class ViewService extends SuperService {
 		}
 
 		$sharedViews = $this->shareService->findViewsSharedWithMe($userId);
-		$contexts = $this->contextService->findAll($userId, false);
+		$contexts = $this->applicationService->findAll($userId, false);
 		foreach ($contexts as $context) {
 			$nodes = $context->getNodes();
 			foreach ($nodes as $node) {
@@ -507,7 +507,7 @@ class ViewService extends SuperService {
 		$this->shareService->deleteAllForView($view);
 
 		// delete node relations if view is in any context
-		$this->contextService->deleteNodeRel($id, AppInfo::NODE_TYPE_VIEW);
+		$this->applicationService->deleteNodeRel($id, AppInfo::NODE_TYPE_VIEW);
 
 		try {
 			$deletedView = $this->mapper->delete($view);
@@ -549,7 +549,7 @@ class ViewService extends SuperService {
 			$this->shareService->deleteAllForView($view);
 
 			// delete node relations if view is in any context
-			$this->contextService->deleteNodeRel($view->getId(), AppInfo::NODE_TYPE_VIEW);
+			$this->applicationService->deleteNodeRel($view->getId(), AppInfo::NODE_TYPE_VIEW);
 
 			$this->mapper->delete($view);
 

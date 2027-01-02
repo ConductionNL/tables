@@ -19,7 +19,7 @@ use OCP\Navigation\Events\LoadAdditionalEntriesEvent;
 class LoadAdditionalEntriesListener implements IEventListener {
 	public function __construct(
 		protected IUserSession $userSession,
-		protected ApplicationService $contextService,
+		protected ApplicationService $applicationService,
 	) {
 	}
 
@@ -36,6 +36,6 @@ class LoadAdditionalEntriesListener implements IEventListener {
 			return;
 		}
 
-		$this->contextService->addToNavigation($user->getUID());
+		$this->applicationService->addToNavigation($user->getUID());
 	}
 }

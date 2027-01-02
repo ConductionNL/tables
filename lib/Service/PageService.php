@@ -55,7 +55,7 @@ class PageService {
 	private const CHANGED_IN_BETWEEN = 'The page was changed by another save in the meantime. Load it again and retry.';
 
 	public function __construct(
-		private readonly ApplicationMapper $contextMapper,
+		private readonly ApplicationMapper $applicationMapper,
 		private readonly PageMapper $pageMapper,
 		private readonly PageContentMapper $pageContentMapper,
 		private readonly WidgetService $widgetService,
@@ -426,7 +426,7 @@ class PageService {
 	 * @throws Exception
 	 */
 	private function assertTableOrViewNodeOfApplication(int $contextId, int $nodeRelId): void {
-		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+		$nodes = $this->applicationMapper->findById($contextId, null, false)->getNodes() ?? [];
 		$type = isset($nodes[$nodeRelId]) ? (int)$nodes[$nodeRelId]['node_type'] : null;
 		if ($type !== AppInfo::NODE_TYPE_TABLE && $type !== AppInfo::NODE_TYPE_VIEW) {
 			throw new BadRequestError('Node relation ' . $nodeRelId . ' is not a table or view of application ' . $contextId . '.');
@@ -459,7 +459,7 @@ class PageService {
 	 * @throws Exception
 	 */
 	public function assertTableNodeOfApplication(int $contextId, int $nodeRelId): int {
-		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+		$nodes = $this->applicationMapper->findById($contextId, null, false)->getNodes() ?? [];
 		$node = $nodes[$nodeRelId] ?? null;
 		if ($node === null || (int)$node['node_type'] !== AppInfo::NODE_TYPE_TABLE) {
 			throw new BadRequestError('Node relation ' . $nodeRelId . ' is not a table of application ' . $contextId . '.');
@@ -643,7 +643,7 @@ class PageService {
 	 * @throws Exception
 	 */
 	private function lockApplication(int $contextId): void {
-		if (!$this->contextMapper->lock($contextId)) {
+		if (!$this->applicationMapper->lock($contextId)) {
 			throw new NotFoundError('Application ' . $contextId . ' does not exist');
 		}
 	}
@@ -729,7 +729,7 @@ class PageService {
 		if (count($widgets) > GridWidgetTypes::MAX_WIDGETS_PER_PAGE) {
 			throw new BadRequestError('A page holds at most ' . GridWidgetTypes::MAX_WIDGETS_PER_PAGE . ' widgets.');
 		}
-		$nodes = $this->contextMapper->findById($contextId, null, false)->getNodes() ?? [];
+		$nodes = $this->applicationMapper->findById($contextId, null, false)->getNodes() ?? [];
 		$inputs = [];
 		$seenIds = [];
 		foreach (array_values($widgets) as $index => $widget) {

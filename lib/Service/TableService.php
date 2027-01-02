@@ -67,7 +67,7 @@ class TableService extends SuperService {
 		protected UserHelper $userHelper,
 		protected FavoritesService $favoritesService,
 		protected IEventDispatcher $eventDispatcher,
-		private ApplicationService $contextService,
+		private ApplicationService $applicationService,
 		protected IAppManager $appManager,
 		private IDBConnection $dbc,
 		protected IL10N $l,
@@ -129,7 +129,7 @@ class TableService extends SuperService {
 			}
 		}
 
-		$contexts = $this->contextService->findAll($userId, false);
+		$contexts = $this->applicationService->findAll($userId, false);
 		foreach ($contexts as $context) {
 			$nodes = $context->getNodes();
 			foreach ($nodes as $node) {
@@ -497,7 +497,7 @@ class TableService extends SuperService {
 		$this->shareService->deleteAllForTable($item);
 
 		// delete node relations if view is in any context
-		$this->contextService->deleteNodeRel($id, AppInfo::NODE_TYPE_TABLE);
+		$this->applicationService->deleteNodeRel($id, AppInfo::NODE_TYPE_TABLE);
 
 		// delete table
 		try {

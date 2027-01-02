@@ -50,7 +50,7 @@ class PermissionsService {
 		private readonly TableMapper $tableMapper,
 		private readonly ViewMapper $viewMapper,
 		private readonly ShareMapper $shareMapper,
-		private readonly ApplicationMapper $contextMapper,
+		private readonly ApplicationMapper $applicationMapper,
 		private readonly UserHelper $userHelper,
 		private readonly CircleHelper $circleHelper,
 		protected bool $isCLI,
@@ -164,9 +164,9 @@ class PermissionsService {
 
 	public function canManageContextById(int $contextId, ?string $userId = null): bool {
 		try {
-			$context = $this->contextMapper->findById($contextId, $userId, false);
+			$context = $this->applicationMapper->findById($contextId, $userId, false);
 		} catch (DoesNotExistException) {
-			$this->logger->warning('Context does not exist');
+			$this->logger->warning('Application does not exist');
 			return false;
 		} catch (MultipleObjectsReturnedException) {
 			$this->logger->warning('Multiple contexts found for this ID');
@@ -189,7 +189,7 @@ class PermissionsService {
 	 */
 	public function canAccessContextById(int $contextId, ?string $userId = null): bool {
 		try {
-			$this->contextMapper->findById($contextId, $userId ?? $this->userId, false);
+			$this->applicationMapper->findById($contextId, $userId ?? $this->userId, false);
 			return true;
 		} catch (NotFoundError) {
 			return false;
@@ -546,7 +546,7 @@ class PermissionsService {
 		$permissions = 0;
 		$found = false;
 		$iNodeType = ConversionHelper::stringNodeType2Const($nodeType);
-		$contexts = $this->contextMapper->findAllContainingNode($iNodeType, $nodeId, $userId);
+		$contexts = $this->applicationMapper->findAllContainingNode($iNodeType, $nodeId, $userId);
 		foreach ($contexts as $context) {
 			$found = true;
 			if ($context->getOwnerType() === AppInfo::OWNER_TYPE_USER

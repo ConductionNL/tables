@@ -23,7 +23,7 @@ use OCP\IUserSession;
  */
 class NavigationController extends \OC\Core\Controller\NavigationController {
 	public function __construct(
-		protected ApplicationService $contextService,
+		protected ApplicationService $applicationService,
 		protected IUserSession $userSession,
 		string $appName,
 		IRequest $request,
@@ -37,7 +37,7 @@ class NavigationController extends \OC\Core\Controller\NavigationController {
 	#[NoCSRFRequired]
 	#[OpenAPI(scope: OpenAPI::SCOPE_IGNORE)]
 	public function getAppsNavigation(bool $absolute = false): DataResponse {
-		$this->contextService->addToNavigation($this->userSession->getUser()?->getUID());
+		$this->applicationService->addToNavigation($this->userSession->getUser()?->getUID());
 		return parent::getAppsNavigation($absolute);
 	}
 }

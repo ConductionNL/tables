@@ -180,7 +180,7 @@ class ContextPageControllerTest extends TestCase {
 		];
 		foreach (['create', 'update', 'destroy', 'groups', 'widget groups', 'create detail page', 'create form page', 'create roadmap page'] as $endpoint) {
 			$cases[$endpoint . ', bad request'] = [new BadRequestError('Widget 0 needs a type.'), Http::STATUS_BAD_REQUEST];
-			$cases[$endpoint . ', not found'] = [new NotFoundError('Context does not exist'), Http::STATUS_NOT_FOUND];
+			$cases[$endpoint . ', not found'] = [new NotFoundError('Application does not exist'), Http::STATUS_NOT_FOUND];
 		}
 		foreach (['groups', 'widget groups'] as $endpoint) {
 			$cases[$endpoint . ', not a manager'] = [new PermissionError('Only managers of the application can limit its pages and widgets to groups'), Http::STATUS_FORBIDDEN];

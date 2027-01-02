@@ -83,7 +83,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		protected ColumnMapper $columnMapper,
 		protected RowSleeveMapper $rowSleeveMapper,
 		protected ViewMapper $viewMapper,
-		protected ApplicationMapper $contextMapper,
+		protected ApplicationMapper $applicationMapper,
 		protected ShareMapper $shareMapper,
 		protected ApplicationNodeRelationMapper $contextNodeRelationMapper,
 		protected FavoritesService $favoritesService,
@@ -98,7 +98,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		protected ViewService $viewService,
 		protected ColumnService $columnService,
 		protected RowService $rowService,
-		private ApplicationService $contextService,
+		private ApplicationService $applicationService,
 		private ShareService $shareService,
 		private MenuService $menuService,
 		private IJobList $jobList,
@@ -141,8 +141,8 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 			$views = $this->getAllViewsForTableIds($tableIds);
 			$exportDestination->addFileContents(self::FILE_VIEWS, json_encode($views));
 
-			$contexts = $this->contextService->findAll($uid);
-			$this->contextService->addWidgetsToPages($contexts);
+			$contexts = $this->applicationService->findAll($uid);
+			$this->applicationService->addWidgetsToPages($contexts);
 			$exportDestination->addFileContents(self::FILE_CONTEXTS, json_encode(array_map(
 				fn (Application $context): array => $context->jsonSerialize() + ['menu' => $this->menuService->export($context, $uid), 'settings' => $this->contextSettingsService->exportObjects($context->getId())],
 				$contexts,
@@ -574,7 +574,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 				$output->writeln('Skipping application ' . ($context['id'] ?? '?') . ': the exported user did not own it.');
 				continue;
 			}
-			$contextIdMap[$context['id']] = $this->contextService->importContext($context, $userId, $tableIdMap, $viewIdMap, $uuids, $columnIdMap)->getId();
+			$contextIdMap[$context['id']] = $this->applicationService->importContext($context, $userId, $tableIdMap, $viewIdMap, $uuids, $columnIdMap)->getId();
 		}
 		return $contextIdMap;
 	}

@@ -25,8 +25,8 @@ class UserDeletedListener implements IEventListener {
 	public function __construct(
 		private readonly TableService $tableService,
 		private readonly TableMapper $tableMapper,
-		private readonly ApplicationService $contextService,
-		private readonly ApplicationMapper $contextMapper,
+		private readonly ApplicationService $applicationService,
+		private readonly ApplicationMapper $applicationMapper,
 		private readonly LoggerInterface $logger,
 		private readonly AppTemplateService $templateService,
 	) {
@@ -57,13 +57,13 @@ class UserDeletedListener implements IEventListener {
 	 * @throws Exception when the applications cannot be looked up
 	 */
 	private function deleteApplications(string $userId): ?\Throwable {
-		$contextIds = $this->contextMapper->findIdsOwnedByUser($userId);
+		$contextIds = $this->applicationMapper->findIdsOwnedByUser($userId);
 
 		$this->logger->debug('found ' . count($contextIds) . ' applications for the user');
 		$failure = null;
 		foreach ($contextIds as $contextId) {
 			try {
-				$this->contextService->delete($contextId, $userId);
+				$this->applicationService->delete($contextId, $userId);
 			} catch (\Throwable $e) {
 				$this->logger->error('could not delete application ' . $contextId . ' of the deleted user ' . $userId, ['exception' => $e]);
 				$failure ??= $e;

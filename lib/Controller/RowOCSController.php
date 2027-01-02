@@ -76,7 +76,7 @@ class RowOCSController extends AOCSController {
 		private readonly TableService $tableService,
 		private readonly ViewService $viewService,
 		private readonly FederationService $federationService,
-		private readonly ApplicationService $contextService,
+		private readonly ApplicationService $applicationService,
 		private readonly PermissionsService $permissionsService,
 		private readonly RowObjectSerializer $rowObjectSerializer,
 		private readonly RowObjectXmlShaper $rowObjectXmlShaper,
@@ -798,7 +798,7 @@ class RowOCSController extends AOCSController {
 	 * @throws NotFoundError|PermissionError|InternalError|\OCP\DB\Exception
 	 */
 	private function resolveContextNode(string $contextSlug, string $nodeSlug, int $permission): array {
-		$nodeRelation = $this->contextService->resolveNode($contextSlug, $nodeSlug, $this->userId);
+		$nodeRelation = $this->applicationService->resolveNode($contextSlug, $nodeSlug, $this->userId);
 		$nodeType = $nodeRelation->getNodeType();
 		$nodeId = $nodeRelation->getNodeId();
 

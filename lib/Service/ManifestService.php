@@ -72,12 +72,12 @@ class ManifestService {
 	];
 
 	public function __construct(
-		private ApplicationMapper $contextMapper,
+		private ApplicationMapper $applicationMapper,
 		private TableMapper $tableMapper,
 		private ViewMapper $viewMapper,
 		private ColumnMapper $columnMapper,
 		private PermissionsService $permissionsService,
-		private ApplicationService $contextService,
+		private ApplicationService $applicationService,
 		private MenuService $menuService,
 		private ManifestValidator $validator,
 		private RowService $rowService,
@@ -123,7 +123,7 @@ class ManifestService {
 	 * @throws Exception
 	 */
 	public function exportWithIds(int $contextId, string $userId, array $rowsOf = []): array {
-		$context = $this->contextMapper->findById($contextId, $userId);
+		$context = $this->applicationMapper->findById($contextId, $userId);
 		if (!$this->permissionsService->canManageContext($context, $userId)) {
 			throw new PermissionError('User may not export application ' . $contextId);
 		}
@@ -201,7 +201,7 @@ class ManifestService {
 			'tables' => $manifestTables,
 			'dependencies' => $dependencies,
 			'nodes' => array_values(array_map(static fn (int $relId): array => $nodeRefs[$relId] + ['permissions' => (int)$nodes[$relId]['permissions']], array_keys($nodeRefs))),
-			'pages' => $this->exportPages($this->contextService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs, self::linkExporter($tableSlugs, $views, $pageSlugByName), $columnRefs, $this->pageMapper->findGroupsByContextId($contextId)),
+			'pages' => $this->exportPages($this->applicationService->getPagesWithWidgets($context), $pageSlugs, $nodeRefs, self::linkExporter($tableSlugs, $views, $pageSlugByName), $columnRefs, $this->pageMapper->findGroupsByContextId($contextId)),
 			'menu' => $this->exportMenu($context, $tables, $views, $tableSlugs, $pageSlugByName),
 			'links' => [],
 		];

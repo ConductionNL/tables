@@ -47,7 +47,7 @@ class GraphQLService {
 	public const MAX_QUERY_FIELDS = 2000;
 
 	public function __construct(
-		private readonly ApplicationService $contextService,
+		private readonly ApplicationService $applicationService,
 		private readonly PermissionsService $permissionsService,
 		private readonly FederationService $federationService,
 		private readonly TableMapper $tableMapper,
@@ -107,7 +107,7 @@ class GraphQLService {
 	 */
 	public function buildSchema(string $applicationSlug, string $userId): Schema {
 		try {
-			$application = $this->contextService->findBySlug($applicationSlug, $userId);
+			$application = $this->applicationService->findBySlug($applicationSlug, $userId);
 			$nodes = [];
 			foreach ($application->getNodes() ?? [] as $node) {
 				$aggregateNode = $this->readableNode((int)$node['node_type'], (int)$node['node_id'], $node['slug'] ?? null, $userId);

@@ -36,7 +36,7 @@ class PermissionMiddleware extends Middleware {
 		private readonly PermissionsService $permissionsService,
 		private readonly IRequest $request,
 		private readonly ?string $userId,
-		private readonly ApplicationService $contextService,
+		private readonly ApplicationService $applicationService,
 		private readonly ColumnMapper $columnMapper,
 	) {
 	}
@@ -207,7 +207,7 @@ class PermissionMiddleware extends Middleware {
 	 */
 	private function assertOwnerPermission(bool $isContext, int $nodeType, int $nodeId): bool {
 		if ($isContext) {
-			$context = $this->contextService->findById($nodeId, $this->userId, false);
+			$context = $this->applicationService->findById($nodeId, $this->userId, false);
 			if ($context->getOwnerId() !== $this->userId) {
 				throw new PermissionError(sprintf('User %s is not the owner of context %d',
 					$this->userId, $nodeId
