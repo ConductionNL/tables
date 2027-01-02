@@ -397,12 +397,17 @@ class ManifestImportServiceTest extends TestCase {
 	}
 
 	public function testALinkToATableTheManifestLacksIsRefused(): void {
-		$importLink = ManifestImportService::linkImporter(static function (array $source): int {
-			throw new BadRequestError('A widget shows ' . $source['table'] . ', which is not in the manifest.');
-		}, [], []);
+		$incoming = $this->example;
+		$incoming['pages'][0]['widgets'][] = ['type' => 'link', 'title' => 'Elsewhere', 'icon' => null, 'description' => null, 'layout' => ['x' => 0, 'y' => 6, 'width' => 4, 'height' => 2], 'settings' => ['label' => 'Open', 'link' => ['kind' => 'table', 'target' => 'elsewhere']], 'source' => null];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$relation = new \OCA\Tables\Db\ApplicationNodeRelation();
+		$relation->setId(70);
+		$this->contextService->method('addNodeToContextAndStartpage')->willReturn([$relation]);
+		$this->db->expects($this->never())->method('commit');
+
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('A widget shows elsewhere, which is not in the manifest.');
-		$importLink(['kind' => 'table', 'target' => 'elsewhere']);
+		$this->service->import(1, $incoming, 'alice');
 	}
 
 	public function testALinkToAViewWithoutItsTableIsRefused(): void {

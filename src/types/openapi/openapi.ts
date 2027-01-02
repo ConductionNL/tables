@@ -2831,6 +2831,7 @@ export type components = {
             /** Format: int64 */
             readonly createdAt: number;
             readonly instanceWide: boolean;
+            readonly hasRows: boolean;
         };
         readonly CalendarItem: {
             readonly uid: string;

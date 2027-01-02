@@ -54,9 +54,9 @@ class AppTemplate extends Entity implements \JsonSerializable {
 	}
 
 	/**
-	 * The template as listed: without its manifest.
+	 * The template as listed: without its manifest, with whether it copies rows.
 	 *
-	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool}
+	 * @return array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool, hasRows: bool}
 	 */
 	public function jsonSerialize(): array {
 		return [
@@ -65,6 +65,15 @@ class AppTemplate extends Entity implements \JsonSerializable {
 			'ownerId' => (string)$this->getOwnerId(),
 			'createdAt' => (int)$this->getCreatedAt(),
 			'instanceWide' => (bool)$this->getInstanceWide(),
+			'hasRows' => $this->hasRows(),
 		];
+	}
+
+	/**
+	 * Whether the template copies rows into an application created from it.
+	 */
+	public function hasRows(): bool {
+		$rows = $this->getManifestArray()['rows'] ?? [];
+		return is_array($rows) && array_filter($rows) !== [];
 	}
 }

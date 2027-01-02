@@ -53,7 +53,7 @@ class AppTemplateServiceTest extends TestCase {
 
 		$listed = $this->service->save(7, 'alice', '  Case handling ', ['cases']);
 
-		$this->assertSame(['id' => 3, 'name' => 'Case handling', 'ownerId' => 'alice', 'createdAt' => 1766130000, 'instanceWide' => false], $listed);
+		$this->assertSame(['id' => 3, 'name' => 'Case handling', 'ownerId' => 'alice', 'createdAt' => 1766130000, 'instanceWide' => false, 'hasRows' => false], $listed);
 		$this->assertSame($manifest, $stored->getManifestArray());
 	}
 
@@ -136,6 +136,51 @@ class AppTemplateServiceTest extends TestCase {
 
 		$this->assertTrue($this->service->setInstanceWide(3, 'admin', true)['instanceWide']);
 		$this->assertTrue($template->getInstanceWide());
+	}
+
+	public function testATemplateMadeInstanceWideLosesItsRows(): void {
+		$template = $this->template(3, 'alice');
+		$template->setManifestArray(['tables' => [], 'rows' => ['cases' => [['uuid' => '01890a5d-ac96-774b-bcce-b302099a8001', 'cells' => ['name' => 'Secret case']]]]]);
+		$this->assertTrue($template->jsonSerialize()['hasRows']);
+		$this->mapper->method('findById')->with(3)->willReturn($template);
+		$this->mapper->expects($this->once())->method('update')->with($template)->willReturnArgument(0);
+
+		$listed = $this->service->setInstanceWide(3, 'admin', true);
+
+		$this->assertSame([true, false], [$listed['instanceWide'], $listed['hasRows']]);
+		$this->assertSame(['tables' => []], $template->getManifestArray());
+	}
+
+	public function testATemplateCarriesNoFileAndNoRelationToARowOutsideIt(): void {
+		$own = '01890a5d-ac96-774b-bcce-b302099a8001';
+		$other = '01890a5d-ac96-774b-bcce-b302099a8002';
+		$outside = '01890a5d-ac96-774b-bcce-b302099a8099';
+		$manifest = [
+			'tables' => [['slug' => 'cases', 'columns' => [
+				['technicalName' => 'name', 'type' => 'text'],
+				['technicalName' => 'photo', 'type' => 'file'],
+				['technicalName' => 'parent', 'type' => 'relation'],
+				['technicalName' => 'related', 'type' => 'relation'],
+			]]],
+			'rows' => ['cases' => [
+				['uuid' => $own, 'cells' => ['name' => 'One', 'photo' => ['id' => 512, 'name' => 'van.png'], 'parent' => $outside, 'related' => [$other, $outside]]],
+				['uuid' => $other, 'cells' => ['name' => 'Two', 'parent' => $own]],
+			]],
+		];
+		$this->manifestService->method('export')->willReturn($manifest);
+		$stored = null;
+		$this->mapper->method('insert')->willReturnCallback(static function (AppTemplate $template) use (&$stored): AppTemplate {
+			$template->setId(3);
+			$stored = $template;
+			return $template;
+		});
+
+		$this->service->save(7, 'alice', 'Cases', ['cases']);
+
+		$this->assertSame([
+			['uuid' => $own, 'cells' => ['name' => 'One', 'related' => [$other]]],
+			['uuid' => $other, 'cells' => ['name' => 'Two', 'parent' => $own]],
+		], $stored->getManifestArray()['rows']['cases']);
 	}
 
 	public function testOnlyAnAdminMakesATemplateInstanceWide(): void {
