@@ -83,4 +83,14 @@ class ApplicationSettingsControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->show(7)->getStatus());
 	}
+
+	public function testTheApiDocumentsThatSavedValuesMergeIntoTheStoredOnes(): void {
+		foreach (['openapi.json', 'openapi-full.json'] as $file) {
+			$spec = json_decode((string)file_get_contents(__DIR__ . '/../../../' . $file), true, 512, JSON_THROW_ON_ERROR);
+			$operation = $spec['paths']['/ocs/v2.php/apps/tables/api/2/applications/{contextId}/settings/values']['put'];
+
+			$this->assertStringContainsString('a setting left out keeps its value and null removes it', $operation['description'], $file);
+			$this->assertStringNotContainsString('replace the stored', $operation['description'], $file);
+		}
+	}
 }

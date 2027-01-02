@@ -16,6 +16,7 @@ use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -70,6 +71,7 @@ class MenuService {
 		private readonly IL10N $l10n,
 		private readonly IGroupManager $groupManager,
 		private readonly UserHelper $userHelper,
+		private readonly PageMapper $pageMapper,
 	) {
 	}
 
@@ -185,14 +187,15 @@ class MenuService {
 	 */
 	public function setGroups(int $contextId, int $itemId, mixed $groups, string $userId): array {
 		$groups = GroupVisibility::normalize($groups);
-		foreach ($groups ?? [] as $groupId) {
-			if (!$this->groupManager->groupExists($groupId)) {
-				throw new BadRequestError('Group ' . $groupId . ' does not exist');
-			}
-		}
 		return $this->atomic(function () use ($contextId, $itemId, $groups, $userId): array {
 			$this->lockApplication($contextId);
 			[$item, $context] = $this->getItem($contextId, $itemId, $userId);
+			// only a manager of the application learns whether a group exists
+			foreach ($groups ?? [] as $groupId) {
+				if (!$this->groupManager->groupExists($groupId)) {
+					throw new BadRequestError('Group ' . $groupId . ' does not exist');
+				}
+			}
 			$item->setGroupsList($groups);
 			$this->menuItemMapper->update($item);
 			return $this->serializeOne($context, $item);
@@ -201,7 +204,7 @@ class MenuService {
 
 	/**
 	 * Takes a deleted group out of every item limited to it, in one transaction. An item
-	 * whose last group goes is shown to everyone again, as before it was limited.
+	 * whose last group goes stays hidden from members; its managers still see it.
 	 *
 	 * @throws Exception
 	 */
@@ -487,7 +490,7 @@ class MenuService {
 				}
 				$item = $this->newItem($context, $title, self::importedIcon($this->importedText($entry, 'icon')), self::importedOptional($this->importedText($entry, 'description'), TextHelper::DESCRIPTION_MAX_LENGTH), $target);
 				// a group this instance lacks is kept: the item stays hidden rather than shown to all
-				$item->setGroupsList(GroupVisibility::normalize($entry['groups'] ?? null));
+				$item->setGroupsList(GroupVisibility::imported($entry['groups'] ?? null));
 			} catch (BadRequestError $e) {
 				$skipped[] = ['index' => $index, 'title' => is_array($entry) ? self::importedTitle($entry) : null, 'reason' => $e->translatedMessage ?? $e->getMessage()];
 				continue;
@@ -872,7 +875,7 @@ class MenuService {
 	private function itemsForGroupsOf(array $items, string $userId): array {
 		$userGroupIds = $this->userHelper->getGroupIdsForUser($userId) ?? [];
 		$contextId = $items === [] ? null : $items[0]->getContextId();
-		$pageGroups = $contextId === null ? [] : $this->menuItemMapper->findPageGroups($contextId);
+		$pageGroups = $contextId === null ? [] : $this->pageMapper->findGroupsByContextId($contextId);
 		$hidden = [];
 		foreach ($items as $item) {
 			$pageId = $item->getPageId();

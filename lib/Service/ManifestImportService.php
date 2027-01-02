@@ -29,6 +29,7 @@ use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
+use OCP\IConfig;
 use OCP\IDBConnection;
 
 /**
@@ -50,6 +51,8 @@ class ManifestImportService {
 	private const COLUMN_FIELDS = ['title', 'subtype', 'mandatory', 'description', 'settings', 'relation'];
 	private const VIEW_FIELDS = ['title', 'emoji', 'description', 'columns', 'filter', 'sort'];
 	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'source', 'form', 'sidebar', 'widgets', 'groups'];
+	/** The user value that holds the slug each manifest import gave its new application, by manifest slug */
+	private const IMPORTED_SLUGS_KEY = 'manifest_application_slugs';
 	private const CREATABLE_PAGES = [Page::TYPE_GRID, Page::TYPE_SETTINGS, Page::TYPE_DETAIL, Page::TYPE_FORM];
 	private const CREATABLE_PAGES_REASON = 'an application has one start page, and only grid, settings, detail and form pages can be added.';
 
@@ -70,6 +73,7 @@ class ManifestImportService {
 		private ApplicationSettingsService $settingsService,
 		private PageSidebarService $sidebarService,
 		private GridWidgetTypes $gridWidgetTypes,
+		private IConfig $config,
 	) {
 	}
 
@@ -146,11 +150,13 @@ class ManifestImportService {
 		$application = $manifest['application'];
 		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, AppInfo::OWNER_TYPE_USER, $this->contextService->importableApplicationSlug($application['slug'] ?? null));
 		try {
-			return ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
+			$result = ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
 		} catch (\Throwable $e) {
 			$this->contextService->delete($context->getId(), $userId);
 			throw $e;
 		}
+		$this->rememberImportedSlug($manifest, (string)$context->getSlug(), $userId);
+		return $result;
 	}
 
 	/**
@@ -194,25 +200,62 @@ class ManifestImportService {
 	}
 
 	/**
-	 * The application the user owns whose slug is the manifest's application slug, or that
-	 * slug with the suffix a later application with the same slug got; null for none.
+	 * The application the user owns that an earlier import of the manifest made: the one with
+	 * exactly the slug that import gave it, or, when no import of it was remembered, the one
+	 * with exactly the manifest's application slug. Null for none.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @throws InternalError
 	 * @throws Exception
 	 */
 	private function ownApplicationOf(array $manifest, string $userId): ?int {
-		$slug = $manifest['application']['slug'] ?? null;
-		if (!is_string($slug) || $slug === '') {
+		$slug = self::manifestSlug($manifest);
+		if ($slug === null) {
 			return null;
 		}
-		$pattern = '/^' . preg_quote(str_replace('-', '_', $slug), '/') . '(_[0-9]+)?$/';
+		$wanted = $this->importedSlugs($userId)[$slug] ?? $slug;
 		foreach ($this->contextService->findAll($userId, false) as $application) {
-			if ($application->getOwnerId() === $userId && $application->getOwnerType() === AppInfo::OWNER_TYPE_USER && preg_match($pattern, (string)$application->getSlug()) === 1) {
+			if ($application->getOwnerId() === $userId && $application->getOwnerType() === AppInfo::OWNER_TYPE_USER && $application->getSlug() === $wanted) {
 				return $application->getId();
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The manifest's application slug as an application stores it, or null when it has none.
+	 *
+	 * @param array<string, mixed> $manifest
+	 */
+	private static function manifestSlug(array $manifest): ?string {
+		$slug = $manifest['application']['slug'] ?? null;
+		return is_string($slug) && $slug !== '' ? str_replace('-', '_', $slug) : null;
+	}
+
+	/**
+	 * The slugs the imports of the user gave the applications they made, by manifest slug.
+	 *
+	 * @return array<string, string>
+	 */
+	private function importedSlugs(string $userId): array {
+		$stored = json_decode($this->config->getUserValue($userId, AppInfo::APP_ID, self::IMPORTED_SLUGS_KEY, '{}'), true);
+		return is_array($stored) ? array_filter($stored, 'is_string') : [];
+	}
+
+	/**
+	 * Remembers the slug an import gave the application it made, so a later import of the
+	 * same manifest updates that application and no other.
+	 *
+	 * @param array<string, mixed> $manifest
+	 */
+	private function rememberImportedSlug(array $manifest, string $applicationSlug, string $userId): void {
+		$slug = self::manifestSlug($manifest);
+		if ($slug === null || $applicationSlug === '') {
+			return;
+		}
+		$slugs = $this->importedSlugs($userId);
+		$slugs[$slug] = $applicationSlug;
+		$this->config->setUserValue($userId, AppInfo::APP_ID, self::IMPORTED_SLUGS_KEY, json_encode($slugs, JSON_THROW_ON_ERROR));
 	}
 
 	/**

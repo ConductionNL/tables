@@ -23,7 +23,7 @@
 								:modelValue="allSelected"
 								:indeterminate="someSelected"
 								:disabled="loading || rows.length === 0"
-								:aria-label="t('Select all rows')"
+								:aria-label="t('tables', 'Select all rows')"
 								@update:modelValue="toggleAll" />
 						</th>
 						<th
@@ -61,7 +61,7 @@
 							</slot>
 						</th>
 						<th v-if="slots.rowActions" scope="col" :class="$style.ncTable__actions">
-							<span class="hidden-visually">{{ t('Actions') }}</span>
+							<span class="hidden-visually">{{ t('tables', 'Actions') }}</span>
 						</th>
 					</tr>
 				</thead>
@@ -94,7 +94,7 @@
 					<tr v-else-if="rows.length === 0">
 						<td :colspan="columnCount" :class="$style.ncTable__state">
 							<slot name="empty">
-								{{ t('No results') }}
+								{{ t('tables', 'No results') }}
 							</slot>
 						</td>
 					</tr>
@@ -142,7 +142,7 @@ import type { Slot } from 'vue'
 import { NcButton, NcCheckboxRadioSwitch, NcIconSvgWrapper } from '@nextcloud/vue'
 import { mdiMenuDown, mdiMenuSwap, mdiMenuUp } from '@mdi/js'
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, useCssModule, warn } from 'vue'
-import { t } from './l10n.ts'
+import { translate as t } from '@nextcloud/l10n'
 import { createElementId } from './createElementId.ts'
 
 export type NcTableRowKey = string | number
@@ -294,7 +294,7 @@ const columnCount = computed(() => props.columns.length + (props.selectable ? 1 
 // they read as text of different lengths
 const SKELETON_ROWS = 3
 const SKELETON_WIDTHS = ['70%', '50%', '60%', '40%']
-const loadingLabel = t('Loading …')
+const loadingLabel = t('tables', 'Loading …')
 
 /**
  * The width of the placeholder bar in a cell while loading.
@@ -450,7 +450,7 @@ function checkboxLabel(row: Row): string {
 	const name = props.rowLabel
 		? props.rowLabel(row)
 		: (firstColumn ? displayValue(valueOf(row, firstColumn)) : '')
-	return name ? t('Select {row}', { row: name }) : t('Select row')
+	return name ? t('tables', 'Select {row}', { row: name }) : t('tables', 'Select row')
 }
 
 /**

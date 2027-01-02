@@ -102,6 +102,36 @@ class PageTest extends DatabaseTestCase {
 		$this->assertSame([['title' => null, 'columns' => [3151]]], $this->load($other)->jsonSerialize()['form']['steps']);
 	}
 
+	public function testAStoredFormThatNoLongerValidatesNeitherBlocksAColumnDeletionNorItsPage(): void {
+		$stale = $this->insertForm('stale', ['steps' => [['columns' => [7]]]]);
+		$page = $this->load($stale);
+		$page->setFormConfig(json_encode(['steps' => [['columns' => [7, 7]]]]));
+		$this->mapper->update($page);
+		$only = $this->insertForm('only', ['steps' => [['columns' => [7]]]]);
+
+		$this->mapper->removeColumnFromForms(7);
+
+		$this->assertNull($this->load($only)->getFormConfig());
+		$this->assertNull($this->load($stale)->jsonSerialize()['form']);
+	}
+
+	public function testTheGroupsOfTheLimitedPagesAreFoundForSeveralApplicationsAtOnce(): void {
+		$limited = $this->insertNamed(self::CONTEXT, 'limited');
+		$limited->setGroupsList(['intake']);
+		$this->mapper->update($limited);
+		$this->insertNamed(self::CONTEXT, 'open');
+		$none = $this->insertNamed(self::OTHER_CONTEXT, 'none');
+		$none->setGroupsList([]);
+		$this->mapper->update($none);
+
+		$this->assertSame([
+			self::CONTEXT => [$limited->getId() => '["intake"]'],
+			self::OTHER_CONTEXT => [$none->getId() => '[]'],
+		], $this->mapper->findGroupsByContextIds([self::CONTEXT, self::OTHER_CONTEXT]));
+		$this->assertSame([$limited->getId() => '["intake"]'], $this->mapper->findGroupsByContextId(self::CONTEXT));
+		$this->assertSame([], $this->mapper->findGroupsByContextIds([]));
+	}
+
 	private function insertForm(string $slug, array $form): int {
 		$page = new Page();
 		$page->setContextId(self::CONTEXT);

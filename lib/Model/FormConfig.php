@@ -95,6 +95,22 @@ final class FormConfig implements JsonSerializable {
 	}
 
 	/**
+	 * Reads the stored text of a page for a response or a cleanup: text that is empty, is not
+	 * JSON or no longer passes the rules gives null, so one stale form does not fail the read
+	 * of everything around it.
+	 */
+	public static function decode(?string $json): ?self {
+		if ($json === null || $json === '') {
+			return null;
+		}
+		try {
+			return self::fromJson($json);
+		} catch (\JsonException|InvalidArgumentException) {
+			return null;
+		}
+	}
+
+	/**
 	 * @return list<int> the column ids in the order the form shows them
 	 */
 	public function getColumnIds(): array {
@@ -111,6 +127,29 @@ final class FormConfig implements JsonSerializable {
 		$steps = [];
 		foreach ($this->steps as $step) {
 			$columns = array_values(array_diff($step['columns'], $columnIds));
+			if ($columns !== []) {
+				$steps[] = ['title' => $step['title'], 'columns' => $columns];
+			}
+		}
+		return $steps === [] ? null : new self($steps, $this->afterSubmit, $this->confirmation);
+	}
+
+	/**
+	 * A copy whose column ids are swapped for the ids they map to, as after an import. A
+	 * column without a new id is left out, a step left empty goes, and null is returned
+	 * when no column is left.
+	 *
+	 * @param array<array-key, int> $newIds new column ids by old column id
+	 */
+	public function withColumnsMapped(array $newIds): ?self {
+		$steps = [];
+		foreach ($this->steps as $step) {
+			$columns = [];
+			foreach ($step['columns'] as $columnId) {
+				if (isset($newIds[$columnId])) {
+					$columns[] = $newIds[$columnId];
+				}
+			}
 			if ($columns !== []) {
 				$steps[] = ['title' => $step['title'], 'columns' => $columns];
 			}

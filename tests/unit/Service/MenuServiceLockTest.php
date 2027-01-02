@@ -48,7 +48,7 @@ class MenuServiceLockTest extends TestCase {
 		$permissionsService->method('canManageContext')->willReturn(true);
 		$menuItemMapper = $this->createMock(MenuItemMapper::class);
 		$menuItemMapper->expects($this->never())->method($this->anything());
-		$service = new MenuService($contextMapper, $this->createMock(ApplicationNodeRelationMapper::class), $menuItemMapper, $permissionsService, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
+		$service = new MenuService($contextMapper, $this->createMock(ApplicationNodeRelationMapper::class), $menuItemMapper, $permissionsService, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class), $this->createMock(\OCA\Tables\Db\PageMapper::class));
 
 		$this->expectException(NotFoundError::class);
 		$write($service);
@@ -82,7 +82,7 @@ class MenuServiceLockTest extends TestCase {
 		$item = new MenuItem();
 		$item->setContextId(7);
 		$menuItemMapper->method('findById')->willReturn($item);
-		$service = new MenuService($contextMapper, $contextNodeRelMapper, $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class));
+		$service = new MenuService($contextMapper, $contextNodeRelMapper, $menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class), $this->createMock(\OCA\Tables\Db\PageMapper::class));
 
 		try {
 			$write($service);

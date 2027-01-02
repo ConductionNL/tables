@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { permissionChanges, permissionsForRights, rightsForPermissions, SHARE_RIGHTS } from '../../src/shared/utils/shareRights.js'
+import { permissionChanges, permissionsForRights, rightsForPermissions, SHARE_RIGHTS, shareRequestFlags } from '../../src/shared/utils/shareRights.js'
 
 describe('rights of a recipient of an application', () => {
 	it('gives each level the rights of the one before it', () => {
@@ -49,5 +49,11 @@ describe('rights of a recipient of an application', () => {
 
 	it('lists every flag when the share has none yet', () => {
 		assert.deepEqual(Object.keys(permissionChanges(undefined, 'read')).sort(), ['create', 'delete', 'manage', 'read', 'update'])
+	})
+
+	it('sends the rights of a level to the share routes without manage', () => {
+		assert.deepEqual(shareRequestFlags('read'), { permissionRead: true, permissionCreate: false, permissionUpdate: false, permissionDelete: false })
+		assert.deepEqual(shareRequestFlags('edit'), { permissionRead: true, permissionCreate: true, permissionUpdate: true, permissionDelete: false })
+		assert.deepEqual(shareRequestFlags('full'), { permissionRead: true, permissionCreate: true, permissionUpdate: true, permissionDelete: true })
 	})
 })

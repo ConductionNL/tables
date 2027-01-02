@@ -544,6 +544,23 @@ class ColumnService extends SuperService {
 	 * @param string|null $customSettings JSON encoded custom settings
 	 * @throws BadRequestError
 	 */
+	/**
+	 * Refuses custom settings whose JSON Schema fragment cannot be used to check values.
+	 *
+	 * @param array<array-key, mixed> $settings
+	 * @throws BadRequestError
+	 */
+	private function assertJsonSchemaIsUsable(array $settings): void {
+		if (!array_key_exists(JsonSchemaCheck::SETTINGS_KEY, $settings)) {
+			return;
+		}
+		$problem = $this->jsonSchemaCheck->fragmentProblem($settings[JsonSchemaCheck::SETTINGS_KEY]);
+		if ($problem !== null) {
+			$translatedMessage = $this->l->t('The JSON Schema of the column is not usable: %s', [$problem]);
+			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+		}
+	}
+
 	private function validateCustomSettings(?string $customSettings): void {
 		if ($customSettings === null) {
 			return;
@@ -587,18 +604,7 @@ class ColumnService extends SuperService {
 			);
 		}
 
-		if (array_key_exists(JsonSchemaCheck::SETTINGS_KEY, $settings)) {
-			$problem = $this->jsonSchemaCheck->fragmentProblem($settings[JsonSchemaCheck::SETTINGS_KEY]);
-			if ($problem !== null) {
-				$translatedMessage = $this->l->t('The JSON Schema of the column is not usable: %s', [$problem]);
-				throw new BadRequestError(
-					$translatedMessage,
-					0,
-					null,
-					$translatedMessage
-				);
-			}
-		}
+		$this->assertJsonSchemaIsUsable($settings);
 
 		if (array_key_exists(CalendarItemService::SETTING_KINDS, $settings)
 			&& !CalendarItemService::isValidKinds($settings[CalendarItemService::SETTING_KINDS])) {
@@ -1118,6 +1124,7 @@ class ColumnService extends SuperService {
 	 * @return int
 	 *
 	 * @throws InternalError
+	 * @throws BadRequestError when the column's JSON Schema cannot be used
 	 */
 	public function importColumn(Table $table, array $column): int {
 		$item = new Column();
@@ -1165,6 +1172,9 @@ class ColumnService extends SuperService {
 		$item->setUsergroupSelectGroups($column['usergroupSelectGroups']);
 		$item->setUsergroupSelectTeams($column['usergroupSelectTeams']);
 		$item->setShowUserStatus($column['showUserStatus']);
+		if (is_array($column['customSettings'] ?? null)) {
+			$this->assertJsonSchemaIsUsable($column['customSettings']);
+		}
 		$item->setCustomSettings($this->setRelationTargetAuthor(json_encode($column['customSettings']) ?: null, $this->userId));
 		// an array column of an unknown element type could not be read or written
 		$this->assertArrayColumnIsValid($item);

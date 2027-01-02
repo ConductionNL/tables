@@ -265,14 +265,19 @@ class RowQueryResolver {
 	}
 
 	/**
-	 * The column id a field names among the columns of a table or view: a meta field, a
-	 * technical name or a column id.
+	 * The column id a field names among the columns of a table or view, to group rows by: a
+	 * meta field, a technical name or a column id. A json column cannot be grouped by.
 	 *
 	 * @param Column[] $columns
 	 * @throws BadRequestError
 	 */
 	public function resolveField(string $field, array $columns): int {
-		return $this->resolveColumnId($field, $this->indexColumnsByName($columns));
+		$columnsByName = $this->indexColumnsByName($columns);
+		$column = $columnsByName[$field] ?? null;
+		if ($column instanceof Column && $column->getType() === Column::TYPE_JSON) {
+			throw new BadRequestError(sprintf('%s holds JSON values, which cannot be grouped by.', $field));
+		}
+		return $this->resolveColumnId($field, $columnsByName);
 	}
 
 	/**

@@ -138,6 +138,10 @@ export default {
 
 	mixins: [viewportHelper],
 
+	inject: {
+		serverPaging: { default: false },
+	},
+
 	props: {
 		selectedRows: {
 			type: Array,
@@ -278,7 +282,8 @@ export default {
 			this.optionsDivWidth = this.$el?.offsetWidth
 		},
 		exportFiltered() {
-			this.$emit('download-filtered-csv', this.rows)
+			// Under server paging the page holds only part of the matching rows, which the server reads
+			this.$emit('download-filtered-csv', this.serverPaging ? null : this.rows)
 		},
 		exportSelected() {
 			this.$emit('download-filtered-csv', this.getSelectedRows)

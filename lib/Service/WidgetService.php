@@ -211,7 +211,7 @@ class WidgetService {
 	 * @param 'page'|'table'|'view' $kind
 	 * @throws Exception
 	 */
-	public function removeLinksTo(array $pageIds, string $kind, string $target): void {
+	public function markLinksBroken(array $pageIds, string $kind, string $target): void {
 		foreach ($this->widgetMapper->findByPageIds($pageIds, true) as $widget) {
 			$settings = $widget->getSettingsArray();
 			$hasRemoved = false;
@@ -281,8 +281,8 @@ class WidgetService {
 	}
 
 	/**
-	 * Takes a deleted group out of every widget limited to it; the caller holds the
-	 * transaction.
+	 * Takes a deleted group out of every widget limited to it; a widget whose last group
+	 * goes stays hidden from members. The caller holds the transaction.
 	 *
 	 * @throws Exception
 	 */

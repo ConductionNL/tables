@@ -13,7 +13,7 @@ import { addUserToGroup, createGroup, createRandomUser, ocsRequest, type TestUse
  * them. A member who may only read cannot save groups.
  */
 
-const API = '/ocs/v2.php/apps/tables/api/2/contexts'
+const API = '/ocs/v2.php/apps/tables/api/2/applications'
 
 async function ocsData(request: APIRequestContext, user: TestUser, method: string, url: string, data?: Record<string, unknown>) {
 	const res = await ocsRequest(request, user, { method, url: url + (url.includes('?') ? '&' : '?') + 'format=json', data })

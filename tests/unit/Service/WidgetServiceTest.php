@@ -298,6 +298,29 @@ class WidgetServiceTest extends DatabaseTestCase {
 		$this->assertSame(['text' => 'Other'], (array)$this->service->findByPageIds([$this->otherPage])[$this->otherPage][0]['settings']);
 	}
 
+	public function testADeletedGroupIsFoundByItsExactNameAndAWidgetWithoutGroupsLeftStaysHidden(): void {
+		$groupsOf = [];
+		foreach ([['Bücher/2026'], ['Bücher/2026', 'a_b'], ['aXb'], ['he said "x"', '100%'], ['1005']] as $number => $groups) {
+			$widget = $this->insert($this->page, 'text', 'Widget ' . $number, $this->position(0, $number, 3, 2), ['text' => ''], null);
+			$this->service->setGroups($this->page, $widget->getId(), $groups);
+			$groupsOf[$widget->getId()] = $groups;
+		}
+		$ids = array_keys($groupsOf);
+		$mapper = new WidgetMapper($this->connectionAdapter);
+		$found = static fn (string $groupId): array => array_map(static fn (Widget $widget): int => $widget->getId(), $mapper->findLimitedToGroup($groupId));
+
+		$this->assertSame([$ids[0], $ids[1]], $found('Bücher/2026'));
+		$this->assertSame([$ids[1]], $found('a_b'));
+		$this->assertSame([$ids[3]], $found('he said "x"'));
+		$this->assertSame([$ids[3]], $found('100%'));
+
+		$this->service->removeGroup('Bücher/2026');
+		$this->service->removeGroup('100%');
+
+		$groups = array_map(static fn (Widget $widget): ?array => $widget->getGroupsList(), array_combine($ids, array_map(static fn (int $id): Widget => $mapper->findById($id), $ids)));
+		$this->assertSame([$ids[0] => [], $ids[1] => ['a_b'], $ids[2] => ['aXb'], $ids[3] => ['he said "x"'], $ids[4] => ['1005']], $groups);
+	}
+
 	/**
 	 * @return array{gridX: int, gridY: int, gridWidth: int, gridHeight: int}
 	 */

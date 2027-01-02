@@ -8,7 +8,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
 import { login } from '../support/login'
 
-const API = '/ocs/v2.php/apps/tables/api/2/contexts'
+const API = '/ocs/v2.php/apps/tables/api/2/applications'
 
 const SCHEMA = {
 	type: 'object',

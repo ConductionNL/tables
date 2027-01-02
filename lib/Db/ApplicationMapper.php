@@ -13,6 +13,7 @@ use OCA\Tables\Constants\ShareReceiverType;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\GroupHelper;
+use OCA\Tables\Helper\PageListSettings;
 use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\FormConfig;
@@ -44,7 +45,7 @@ class ApplicationMapper extends QBMapper {
 			'pc.id as content_id', 'pc.order',
 			'n.display_mode as display_mode_default',
 			's.id as share_id', 's.receiver', 's.receiver_type',
-			's.permission_read', 's.permission_create', 's.permission_update', 's.permission_delete', 's.permission_manage'
+			's.permission_read', 's.permission_create', 's.permission_update', 's.permission_delete'
 		)
 			->from($this->table, 'c');
 
@@ -116,7 +117,8 @@ class ApplicationMapper extends QBMapper {
 					'create' => (bool)$item['permission_create'],
 					'update' => (bool)$item['permission_update'],
 					'delete' => (bool)$item['permission_delete'],
-					'manage' => (bool)$item['permission_manage'],
+					// an application share never makes its recipient a manager
+					'manage' => false,
 				],
 			];
 			if ($userId !== null) {
@@ -162,7 +164,11 @@ class ApplicationMapper extends QBMapper {
 			if (($item['page_type'] ?? null) === Page::TYPE_FORM) {
 				// The steps of a form page by column id, as the page API gives them
 				$formConfig = $item['page_form_config'] ?? null;
-				$carry[$item['page_id']]['form'] = $formConfig === null ? null : FormConfig::fromJson((string)$formConfig)->jsonSerialize();
+				$carry[$item['page_id']]['form'] = FormConfig::decode($formConfig === null ? null : (string)$formConfig)?->jsonSerialize();
+			}
+			if (($item['page_type'] ?? null) === Page::TYPE_LIST) {
+				// The columns, sort and quick filters of a list page by column id, as the page API gives them
+				$carry[$item['page_id']]['listSettings'] = PageListSettings::decode($item['page_list_settings'] ?? null);
 			}
 			$carry[$item['page_id']]['settings'] = Page::decodeSettings($item['page_settings'] ?? null);
 			if ($item['node_rel_id'] !== null && $item['content_id'] !== null) {
@@ -445,7 +451,7 @@ class ApplicationMapper extends QBMapper {
 			return $rows;
 		}
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description', 'node_rel_id', 'sidebar', 'form_config', 'settings')
+		$qb->select('id', 'context_id', 'page_type', 'slug', 'title', 'icon', 'description', 'node_rel_id', 'sidebar', 'form_config', 'list_settings', 'settings')
 			->from(ApplicationTables::PAGE)
 			->where($qb->expr()->in('context_id', $qb->createParameter('contextIds')))
 			->andWhere($qb->expr()->neq('page_type', $qb->createNamedParameter(Page::TYPE_STARTPAGE)))
@@ -468,6 +474,7 @@ class ApplicationMapper extends QBMapper {
 					'page_node_rel_id' => $page['node_rel_id'],
 					'page_sidebar' => $page['sidebar'],
 					'page_form_config' => $page['form_config'],
+					'page_list_settings' => $page['list_settings'],
 					'page_settings' => $page['settings'],
 				];
 			}

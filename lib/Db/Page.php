@@ -146,7 +146,7 @@ class Page extends Entity implements \JsonSerializable {
 			'version' => (int)$this->getVersion(),
 			'nodeRelId' => $this->getNodeRelId(),
 			'sidebar' => PageSidebar::effective($this->getSidebarList()),
-			'form' => $this->getFormConfig() === null ? null : FormConfig::fromJson($this->getFormConfig())->jsonSerialize(),
+			'form' => FormConfig::decode($this->getFormConfig())?->jsonSerialize(),
 			'listSettings' => $this->getListSettingsList(),
 		];
 	}
