@@ -9,7 +9,7 @@
  *
  * @param {() => boolean} isLatest tells whether this load is still the newest
  * @param {() => Array<Promise>} requests starts the requests and returns their promises
- * @param {(outcome: {results?: Array, failed?: boolean}) => void} settle receives {results} or {failed: true}
+ * @param {(outcome: {results?: Array, failed?: boolean, error?: Error}) => void} settle receives {results} or {failed: true, error}
  * @return {Promise<void>}
  */
 export async function loadLatest(isLatest, requests, settle) {
@@ -17,7 +17,7 @@ export async function loadLatest(isLatest, requests, settle) {
 	try {
 		outcome = { results: await Promise.all(requests()) }
 	} catch (e) {
-		outcome = { failed: true }
+		outcome = { failed: true, error: e }
 	}
 	if (isLatest()) {
 		settle(outcome)

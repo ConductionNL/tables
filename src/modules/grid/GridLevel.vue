@@ -20,6 +20,7 @@
 				:hideable="parentKey === null && grid.hideable()"
 				:arrangeable="!narrow"
 				@configure="grid.configure"
+				@add="widget => grid.addToTab(widget, null)"
 				@remove="grid.remove"
 				@move="(widget, change) => grid.editable() ? grid.move(widget, change) : grid.moveForUser(widget, change)"
 				@hide="grid.hide" />
@@ -30,6 +31,7 @@
 <script>
 import GridCanvas from './GridCanvas.vue'
 import GridWidget from './GridWidget.vue'
+import { WIDGET_TYPE_CONTAINER } from './widgetRegistry.js'
 
 /**
  * One level of the grid of a page: the widgets on the page itself, or those in one tab of a
@@ -64,7 +66,7 @@ export default {
 		framelessIds() {
 			const widgets = this.grid.widgetsByKey()
 			return this.layout
-				.filter(item => widgets[item.widgetId]?.type === 'container' && widgets[item.widgetId]?.settings?.border === 'none')
+				.filter(item => widgets[item.widgetId]?.type === WIDGET_TYPE_CONTAINER && widgets[item.widgetId]?.settings?.border === 'none')
 				.map(item => item.widgetId)
 		},
 		// Outside edit mode a user arranges the page itself in their own view; tabs keep the builder's layout

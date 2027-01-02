@@ -112,7 +112,7 @@ class RowOCSControllerTest extends TestCase {
 			$this->contactService,
 			$this->rowAuditService,
 			$this->calendarItemService,
-			new AggregateService($this->aggregationService = $this->createMock(AggregationService::class), $this->rowService, new RowQueryResolver(), $this->createMock(\OCP\IUserManager::class), $this->createMock(\OCA\Tables\Service\RelationService::class)),
+			new AggregateService($this->aggregationService = $this->createMock(AggregationService::class), $this->rowService, new RowQueryResolver(), $this->createMock(\OCP\IUserManager::class), $this->createMock(\OCA\Tables\Service\RelationService::class), $this->createMock(\OCA\Tables\Helper\InstanceTimezone::class)),
 		);
 	}
 

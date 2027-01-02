@@ -61,6 +61,11 @@ test.describe('Object table widget', () => {
 		await page.keyboard.press('Enter')
 		await expect(page).toHaveURL(new RegExp(`/application/${contextId}/page/${pageId}/row/\\d+$`))
 		await expect(page.locator('[data-cy="editRowModal"]').getByRole('textbox').first()).toHaveValue('Case 01')
+
+		// closing the dialog takes the row off the address again
+		await page.keyboard.press('Escape')
+		await expect(page.locator('[data-cy="editRowModal"]')).toBeHidden()
+		await expect(page).toHaveURL(new RegExp(`/application/${contextId}/page/${pageId}$`))
 	})
 
 	test('A card grid shows a title, a subtitle and an image per row and opens a row', async ({ userPage: { page, user } }) => {

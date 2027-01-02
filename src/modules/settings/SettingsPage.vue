@@ -22,15 +22,19 @@
 					@update:model-value="save(field.name)">
 					{{ field.label }}
 				</NcCheckboxRadioSwitch>
-				<NcSelect v-else-if="field.type === 'array'"
-					v-model="values[field.name]"
-					:input-label="field.label"
-					:options="field.options ?? []"
-					:multiple="true"
-					:taggable="field.options === null"
-					:push-tags="field.options === null"
-					:disabled="!canEdit || saving === field.name"
-					@update:model-value="save(field.name)" />
+				<div v-else-if="field.type === 'array'">
+					<NcSelect v-model="values[field.name]"
+						:input-label="field.label"
+						:options="field.options ?? []"
+						:multiple="true"
+						:taggable="field.options === null"
+						:push-tags="field.options === null"
+						:disabled="!canEdit || saving === field.name"
+						@update:model-value="saveList(field)" />
+					<p v-if="errors[field.name]" class="settings-page__error" :data-cy="'settingsError-' + field.name">
+						{{ errors[field.name] }}
+					</p>
+				</div>
 				<NcSelect v-else-if="field.options"
 					v-model="values[field.name]"
 					:input-label="field.label"
@@ -51,7 +55,7 @@
 					@blur="saveText(field)"
 					@keydown.enter="saveText(field)" />
 				<span class="settings-page__state" aria-live="polite">
-					<Check v-if="saved === field.name" :size="20" :aria-label="t('tables', 'Saved')" />
+					<Check v-if="saved === field.name" :size="20" :title="t('tables', 'Saved')" />
 				</span>
 			</div>
 		</NcSettingsSection>
@@ -64,6 +68,7 @@ import { generateOcsUrl } from '@nextcloud/router'
 import { NcCheckboxRadioSwitch, NcEmptyContent, NcSelect, NcSettingsSection, NcTextField } from '@nextcloud/vue'
 import Check from 'vue-material-design-icons/Check.vue'
 import displayError from '../../shared/utils/displayError.js'
+import { fieldOfMessage, textAfterSave, typedListValues } from './settingsForm.js'
 
 const EDITABLE_TYPES = ['string', 'integer', 'number', 'boolean', 'array']
 
@@ -96,6 +101,8 @@ export default {
 			loading: true,
 			schema: {},
 			values: {},
+			// the values as the server stored them, to tell an edit from what is saved
+			stored: {},
 			text: {},
 			errors: {},
 			saving: null,
@@ -122,6 +129,7 @@ export default {
 						label: property.title || name,
 						description: this.describe(property),
 						options: Array.isArray(choices) ? choices : null,
+						itemType: property.type === 'array' ? property.items?.type : undefined,
 						required: required.includes(name),
 						minimum: typeof property.minimum === 'number' ? property.minimum : undefined,
 						maximum: typeof property.maximum === 'number' ? property.maximum : undefined,
@@ -171,10 +179,34 @@ export default {
 			}
 		},
 
-		apply(settings) {
+		/**
+		 * Takes the stored settings from the server. A text field the user is still editing
+		 * keeps what they typed; every other field shows the stored value.
+		 *
+		 * @param {object} settings the schema and values as the server answers them
+		 * @param {string|null} saved the field that was saved
+		 */
+		apply(settings, saved = null) {
+			const before = this.stored
 			this.schema = Array.isArray(settings.schema) ? {} : settings.schema
-			this.values = Array.isArray(settings.values) ? {} : { ...settings.values }
-			this.text = Object.fromEntries(Object.entries(this.values).map(([name, value]) => [name, value === null || value === undefined ? '' : String(value)]))
+			this.stored = Array.isArray(settings.values) ? {} : { ...settings.values }
+			this.text = textAfterSave(this.text, before, this.stored, saved)
+			this.values = { ...this.stored }
+		},
+
+		/**
+		 * Saves a list field, with the values typed as its schema asks.
+		 *
+		 * @param {object} field the list field
+		 */
+		async saveList(field) {
+			const typed = typedListValues(this.values[field.name], field.itemType)
+			if (typed.invalid !== undefined) {
+				this.errors = { ...this.errors, [field.name]: field.itemType === 'integer' ? t('tables', '{value} is not a whole number.', { value: typed.invalid }) : t('tables', '{value} is not a number.', { value: typed.invalid }) }
+				return
+			}
+			this.values[field.name] = typed.values
+			await this.save(field.name)
 		},
 
 		/**
@@ -185,7 +217,7 @@ export default {
 		 */
 		async saveText(field) {
 			const raw = (this.text[field.name] ?? '').trim()
-			const stored = this.values[field.name]
+			const stored = this.stored[field.name]
 			let value = raw
 			if (raw === '') {
 				value = undefined
@@ -222,7 +254,7 @@ export default {
 			this.errors = Object.fromEntries(Object.entries(this.errors).filter(([field]) => field !== name))
 			try {
 				const res = await axios.put(this.url('/values'), { values: { [name]: this.values[name] ?? null } })
-				this.apply(res.data.ocs.data)
+				this.apply(res.data.ocs.data, name)
 				this.saved = name
 				setTimeout(() => {
 					if (this.saved === name) {
@@ -232,8 +264,10 @@ export default {
 			} catch (e) {
 				const message = e?.response?.data?.ocs?.data?.message
 				if (e?.response?.status === 400 && message) {
-					this.errors = { ...this.errors, [name]: message }
+					this.errors = { ...this.errors, [fieldOfMessage(message, this.fields.map(field => field.name), name)]: message }
 				} else {
+					// the field keeps what the user typed and differs from the stored value, so leaving it again retries
+					this.errors = { ...this.errors, [name]: t('tables', 'Not saved. Leave the field again to try once more.') }
 					displayError(e, t('tables', 'Could not save the settings.'))
 				}
 			} finally {
@@ -259,6 +293,11 @@ export default {
 			flex: 1 1 auto;
 			min-width: 0;
 		}
+	}
+
+	&__error {
+		color: var(--color-text-error, var(--color-error-text));
+		margin-block: var(--default-grid-baseline, 4px) 0;
 	}
 
 	&__state {

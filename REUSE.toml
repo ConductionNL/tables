@@ -138,7 +138,7 @@ SPDX-FileCopyrightText = "2024 Apple Inc."
 SPDX-License-Identifier = "LicenseRef-AppleAppStoreBadge"
 
 [[annotations]]
-path = ["examples/*.json", "templates/applications/**/*.json", "screenshots/proto-3438/form-1280.png", "screenshots/proto-3438/form-360.png", "lib/Formats/core-formats.json", "tests/formats/format-vectors.json", "lib/Manifest/application-manifest.v1.schema.json", "playwright/fixtures/clip-test-1.mp4", "screenshots/proto-*/*.txt", "tests/benchmark/README.md", "tests/postman/fixtures/journey.tablesapp", "tests/postman/tables-app-builder.postman_collection.json", "tests/postman/tables-app-builder.postman_environment.json", "tests/postman/use-cases.json", "tests/unit/res/manifest/*.json"]
+path = ["examples/*.json", "templates/applications/**/*.json", "templates/applications/*/files/**/*.png", "screenshots/proto-3438/form-1280.png", "screenshots/proto-3438/form-360.png", "lib/Formats/core-formats.json", "tests/formats/format-vectors.json", "lib/Manifest/application-manifest.v1.schema.json", "playwright/fixtures/clip-test-1.mp4", "screenshots/proto-*/*.txt", "tests/benchmark/README.md", "tests/postman/fixtures/journey.tablesapp", "tests/postman/tables-app-builder.postman_collection.json", "tests/postman/tables-app-builder.postman_environment.json", "tests/postman/use-cases.json", "tests/unit/res/manifest/*.json"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Nextcloud GmbH and Nextcloud contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"

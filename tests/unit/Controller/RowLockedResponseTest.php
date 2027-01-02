@@ -36,13 +36,13 @@ class RowLockedResponseTest extends TestCase {
 	public function testTheResponseNamesTheLockHolderAndLogsTheLock(): void {
 		$lock = new RowLock();
 		$lock->setRowId(7);
-		$lock->setUserId('robert');
+		$lock->setUserId('alice');
 		$lock->setExpiresAt(new \DateTime('2027-01-02T10:00:00+00:00'));
 		$error = new RowLockedError($lock);
 
 		$logger = $this->createMock(LoggerInterface::class);
 		$logger->expects($this->once())->method('info')
-			->with('A locked row was encountered: The row is locked by robert.', ['exception' => $error]);
+			->with('A locked row was encountered: The row is locked by alice.', ['exception' => $error]);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []) => vsprintf($text, $parameters));
 
@@ -60,8 +60,8 @@ class RowLockedResponseTest extends TestCase {
 
 		self::assertSame(Http::STATUS_LOCKED, $response->getStatus());
 		self::assertSame([
-			'message' => 'The row is locked by robert.',
-			'lock' => ['rowId' => 7, 'userId' => 'robert', 'expiresAt' => '2027-01-02T10:00:00+00:00'],
+			'message' => 'The row is locked by alice.',
+			'lock' => ['rowId' => 7, 'userId' => 'alice', 'expiresAt' => '2027-01-02T10:00:00+00:00'],
 		], $response->getData());
 	}
 }

@@ -26,6 +26,15 @@
 					</template>
 					{{ t('tables', 'Configure widget') }}
 				</NcActionButton>
+				<NcActionButton v-if="editable && isContainer"
+					:close-after-click="true"
+					data-cy="containerWidgetAddFromMenu"
+					@click="$emit('add', widget)">
+					<template #icon>
+						<Plus :size="20" />
+					</template>
+					{{ t('tables', 'Add widget to this container') }}
+				</NcActionButton>
 				<NcActionButton v-if="editable" :close-after-click="true" @click="$emit('remove', widget)">
 					<template #icon>
 						<TrashCanOutline :size="20" />
@@ -81,6 +90,7 @@ import ArrowRight from 'vue-material-design-icons/ArrowRight.vue'
 import ArrowUp from 'vue-material-design-icons/ArrowUp.vue'
 import CogOutline from 'vue-material-design-icons/CogOutline.vue'
 import EyeOffOutline from 'vue-material-design-icons/EyeOffOutline.vue'
+import Plus from 'vue-material-design-icons/Plus.vue'
 import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import { mapActions, mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
@@ -112,6 +122,7 @@ export default {
 		CogOutline,
 		EyeOffOutline,
 		NamedIcon,
+		Plus,
 		TrashCanOutline,
 	},
 	inject: {
@@ -159,7 +170,7 @@ export default {
 			default: true,
 		},
 	},
-	emits: ['configure', 'remove', 'move', 'hide'],
+	emits: ['configure', 'add', 'remove', 'move', 'hide'],
 	data() {
 		return {
 			// Read out after a step from the menu, once the widget is at its new place
@@ -193,6 +204,9 @@ export default {
 			return style === null
 				? []
 				: [style.background && 'grid-widget--background-' + style.background, style.border && 'grid-widget--border-' + style.border].filter(Boolean)
+		},
+		isContainer() {
+			return this.widget.type === WIDGET_TYPE_CONTAINER
 		},
 		headingId() {
 			return 'grid-widget-title-' + this.widget.key

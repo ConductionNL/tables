@@ -96,7 +96,6 @@
 		<AddWidget :show-modal="addWidgetOpen"
 			:editing-widget="widgetBeingConfigured"
 			:nodes="context.nodes"
-			:context-id="context.id"
 			:allow-tabs="targetTab === null"
 			:allow-row="page.pageType === 'detail'"
 			@close="closeAddWidget"
