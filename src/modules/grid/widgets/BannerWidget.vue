@@ -11,7 +11,7 @@
 			{{ settings.text }}
 		</p>
 		<template v-if="hasLink" #actions>
-			<NcButton :href="linkUrl" :target="isExternal ? '_blank' : undefined" :rel="isExternal ? 'noopener noreferrer' : undefined">
+			<NcButton :to="linkTo" :href="linkHref" :target="isExternal ? '_blank' : undefined" :rel="isExternal ? 'noopener noreferrer' : undefined">
 				{{ settings.linkLabel || t('tables', 'Open') }}
 			</NcButton>
 		</template>
@@ -22,6 +22,9 @@
 import { translate as t } from '@nextcloud/l10n'
 import { generateUrl, getRootUrl } from '@nextcloud/router'
 import { NcButton, NcNoteCard } from '@nextcloud/vue'
+import { mapState } from 'pinia'
+import { useTablesStore } from '../../../store/store.js'
+import { resolveLinkTarget } from '../linkTarget.js'
 import NamedIcon from '../../../shared/components/ncIconPicker/NamedIcon.vue'
 import { serverPath, widgetLink } from '../widgetLink.js'
 
@@ -51,23 +54,45 @@ export default {
 		},
 	},
 	computed: {
+		...mapState(useTablesStore, ['getContext', 'tables', 'views', 'activeContextId']),
 		variant() {
 			return VARIANTS.includes(this.settings.variant) ? this.settings.variant : 'info'
 		},
 		heading() {
 			return (this.settings.heading ?? '').trim() || (this.editable ? t('tables', 'Untitled banner') : '')
 		},
-		link() {
-			return widgetLink(this.settings.linkUrl)
+		// A chosen target (page by slug, table, view) wins over a typed address
+		chosenTarget() {
+			if (!this.settings.link?.kind) {
+				return null
+			}
+			return resolveLinkTarget(this.settings.link, {
+				tables: this.tables,
+				views: this.views,
+				context: this.getContext(this.activeContextId),
+				contextId: this.activeContextId,
+			})
+		},
+		typedLink() {
+			return this.settings.link?.kind ? null : widgetLink(this.settings.linkUrl)
 		},
 		isExternal() {
-			return this.link?.external === true
+			return this.chosenTarget?.href !== undefined || this.typedLink?.external === true
 		},
 		hasLink() {
-			return this.link !== null
+			return this.chosenTarget !== null || this.typedLink !== null
 		},
-		linkUrl() {
-			return this.link === null ? null : (this.link.external ? this.link.url : generateUrl(serverPath(this.link.url, getRootUrl())))
+		linkTo() {
+			return this.chosenTarget?.to
+		},
+		linkHref() {
+			if (this.chosenTarget !== null) {
+				return this.chosenTarget.href
+			}
+			if (this.typedLink === null) {
+				return undefined
+			}
+			return this.typedLink.external ? this.typedLink.url : generateUrl(serverPath(this.typedLink.url, getRootUrl()))
 		},
 	},
 }

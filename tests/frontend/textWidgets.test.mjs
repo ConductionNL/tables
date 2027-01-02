@@ -10,7 +10,15 @@ import { loadSfc, render } from './helpers/mountSfc.mjs'
 const l10n = { translate: (app, text) => text }
 const router = { generateUrl: url => '/index.php' + url, getRootUrl: () => '' }
 
+const store = {
+	tables: [],
+	views: [],
+	activeContextId: 7,
+	getContext: () => ({ pages: { 3: { id: 3, slug: 'intake' } } }),
+}
 const banner = () => loadSfc('src/modules/grid/widgets/BannerWidget.vue', {
+	pinia: { mapState: (useStore, keys) => Object.fromEntries(keys.map(key => [key, () => store[key]])) },
+	'../../../store/store.js': { useTablesStore: () => store },
 	'@nextcloud/l10n': l10n,
 	'@nextcloud/router': router,
 	'@nextcloud/vue': stub => ({ NcButton: stub('NcButton'), NcNoteCard: stub('NcNoteCard') }),
@@ -25,6 +33,22 @@ describe('BannerWidget', () => {
 		assert.equal(button.href, '/index.php/apps/tables/#/table/1')
 		assert.equal(button.target, undefined)
 		assert.equal(find(rendered, 'NcNoteCard').type, 'warning')
+	})
+
+	it('opens a page chosen by its slug inside the application', async () => {
+		const { component, rendered } = await banner()
+		await render(component, { settings: { heading: 'Start', link: { kind: 'page', target: 'intake' }, linkUrl: 'https://example.org/ignored' } })
+		const button = find(rendered, 'NcButton')
+		assert.equal(button.to, '/application/7/page/3')
+		assert.equal(button.href, undefined)
+		assert.equal(button.target, undefined)
+	})
+
+	it('shows no button when the chosen page is gone or the link is broken', async () => {
+		const { component, rendered } = await banner()
+		await render(component, { settings: { heading: 'Start', link: { kind: 'page', target: 'other' } } })
+		await render(component, { settings: { heading: 'Start', link: { kind: 'page', target: '', broken: true } } })
+		assert.equal(find(rendered, 'NcButton'), undefined)
 	})
 
 	it('opens an external link in a new tab without the opener', async () => {

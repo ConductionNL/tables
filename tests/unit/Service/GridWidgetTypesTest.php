@@ -135,15 +135,32 @@ class GridWidgetTypesTest extends TestCase {
 
 	public function testABannerIsANoteCardWithAnOptionalLink(): void {
 		$this->assertSame(
-			['heading' => 'Closed on Friday', 'text' => '', 'variant' => 'info', 'linkLabel' => '', 'linkUrl' => ''],
+			['heading' => 'Closed on Friday', 'text' => '', 'variant' => 'info', 'linkLabel' => '', 'link' => [], 'linkUrl' => ''],
 			$this->types->sanitizeSettings('banner', ['heading' => 'Closed on Friday']),
 		);
 		$this->assertSame(
-			['heading' => 'New form', 'text' => 'Use it from Monday', 'variant' => 'neutral', 'linkLabel' => 'Open', 'linkUrl' => '/apps/forms/s/abc'],
+			['heading' => 'New form', 'text' => 'Use it from Monday', 'variant' => 'neutral', 'linkLabel' => 'Open', 'link' => [], 'linkUrl' => '/apps/forms/s/abc'],
 			$this->types->sanitizeSettings('banner', ['heading' => 'New form', 'text' => 'Use it from Monday', 'variant' => 'neutral', 'linkLabel' => 'Open', 'linkUrl' => ' /apps/forms/s/abc ']),
 		);
 		$this->assertSame('https://example.org/help', $this->types->sanitizeSettings('banner', ['heading' => 'A', 'linkUrl' => 'https://example.org/help'])['linkUrl']);
 		$this->assertSame(['info', 'success', 'warning', 'error', 'neutral'], array_column($this->types->get('banner')['settings']['variant']['options'], 'value'));
+	}
+
+	public function testABannerLinksToAPageByItsSlugAndKeepsItBrokenWhenItsTargetIsGone(): void {
+		$settings = $this->types->sanitizeSettings('banner', ['heading' => 'Start here', 'link' => ['kind' => 'page', 'target' => 'intake']]);
+		$this->assertSame(['kind' => 'page', 'target' => 'intake'], $settings['link']);
+
+		$exported = GridWidgetTypes::mapLinks($settings, static fn (array $link): array => GridWidgetTypes::brokenWithoutTarget($link));
+		$this->assertSame(['kind' => 'page', 'target' => '', 'broken' => true], $exported['link']);
+
+		$imported = $this->types->sanitizeSettings('banner', ['heading' => 'Start here', 'link' => $exported['link']]);
+		$this->assertTrue(GridWidgetTypes::isBroken($imported['link']));
+	}
+
+	public function testABannerRefusesALinkWithoutAValidTarget(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('banner.link has no valid table target');
+		$this->types->sanitizeSettings('banner', ['heading' => 'A', 'link' => ['kind' => 'table', 'target' => 'abc']]);
 	}
 
 	public function testALabelNeedsItsTextAndDefaultsToNormalSize(): void {
