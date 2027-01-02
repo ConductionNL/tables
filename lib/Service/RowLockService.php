@@ -79,9 +79,10 @@ class RowLockService {
 				throw new RowLockedError($winner ?? $lock);
 			}
 		}
-		$lock->setUserId($userId);
-		$lock->setExpiresAt($expiresAt);
-		return $this->mapper->update($lock);
+		if (!$this->mapper->takeOver($lock, $userId, $expiresAt, $this->timeFactory->getDateTime())) {
+			throw new RowLockedError($this->mapper->findForRow($rowId) ?? $lock);
+		}
+		return $lock;
 	}
 
 	/**

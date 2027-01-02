@@ -24,6 +24,7 @@ import { NcNoteCard } from '@nextcloud/vue'
 import { mapState } from 'pinia'
 import { translate as t } from '@nextcloud/l10n'
 import { useDataStore } from '../../../store/data.js'
+import { hasFileColumn } from '../../utils/columnUtils.js'
 import { NODE_TYPE_VIEW } from '../../constants.ts'
 import { useTablesStore } from '../../../store/store.js'
 import ResourceForm from './ResourceForm.vue'
@@ -117,7 +118,7 @@ export default {
 				return dataStore.getColumnsFromBE(isView ? { tableId: null, viewId: id } : { tableId: id, viewId: null }).catch(() => [])
 			}))
 			if (request === this.fileCheck) {
-				this.sharesFileColumn = lists.some(columns => (columns ?? []).some(column => column.type === 'file'))
+				this.sharesFileColumn = lists.some(hasFileColumn)
 			}
 		},
 		removeResource(resource) {
