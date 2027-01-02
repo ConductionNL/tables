@@ -8,7 +8,7 @@ import { describe, it } from 'node:test'
 import { loadSfc, render } from './helpers/mountSfc.mjs'
 
 const l10n = { translate: (app, text) => text }
-const router = { generateUrl: url => '/index.php' + url }
+const router = { generateUrl: url => '/index.php' + url, getRootUrl: () => '' }
 
 const banner = () => loadSfc('src/modules/grid/widgets/BannerWidget.vue', {
 	'@nextcloud/l10n': l10n,
