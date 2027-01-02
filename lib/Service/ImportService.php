@@ -22,6 +22,7 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\ColumnsHelper;
 use OCA\Tables\Model\ImportStats;
+use OCA\Tables\RowAudit\RowAuditScope;
 use OCA\Tables\Service\ColumnTypes\IColumnTypeBusiness;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Vendor\PhpOffice\PhpSpreadsheet\Cell\Cell;
@@ -107,6 +108,7 @@ class ImportService extends SuperService {
 		IAppDataFactory $appDataFactory,
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly IL10N $l,
+		private readonly RowAuditScope $rowAuditScope,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 		$this->appData = $appDataFactory->get(Application::APP_ID);
@@ -584,10 +586,11 @@ class ImportService extends SuperService {
 			$columnBusinesses[$column->getId()] = $this->columnsHelper->getColumnBusinessObject($column);
 		}
 
-		foreach ($worksheet->getRowIterator(2) as $row) {
-			// parse row data
-			$this->upsertRow($row, $columnBusinesses);
-		}
+		$this->rowAuditScope->asImport(function () use ($worksheet, $columnBusinesses): void {
+			foreach ($worksheet->getRowIterator(2) as $row) {
+				$this->upsertRow($row, $columnBusinesses);
+			}
+		});
 	}
 
 	/*

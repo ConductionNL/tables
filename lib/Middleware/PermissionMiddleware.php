@@ -18,6 +18,7 @@ use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\ParameterOutOfRangeException;
 use OCP\AppFramework\Middleware;
 use OCP\AppFramework\OCS\OCSForbiddenException;
 use OCP\AppFramework\OCSController;
@@ -25,6 +26,8 @@ use OCP\AppFramework\Utility\IControllerMethodReflector;
 use OCP\IRequest;
 
 class PermissionMiddleware extends Middleware {
+	private const NOT_FOUND_MESSAGE = 'Not found, or you have no access to it.';
+
 	public function __construct(
 		private readonly IControllerMethodReflector $reflector,
 		private readonly PermissionsService $permissionsService,
@@ -253,8 +256,26 @@ class PermissionMiddleware extends Middleware {
 			return new Http\DataResponse(['message' => $exception->getMessage()], Http::STATUS_FORBIDDEN);
 		}
 		if ($exception instanceof NotFoundError) {
-			return new Http\DataResponse(['message' => $exception->getMessage()], Http::STATUS_NOT_FOUND);
+			return $this->messageResponse($controller, $exception->getMessage() ?: self::NOT_FOUND_MESSAGE, Http::STATUS_NOT_FOUND);
+		}
+		if ($exception instanceof ParameterOutOfRangeException && $controller instanceof OCSController) {
+			return $this->messageResponse($controller, $exception->getMessage(), Http::STATUS_BAD_REQUEST);
 		}
 		throw $exception;
+	}
+
+	/**
+	 * A response with a message in the format the controller answers in. The OCS middleware formats
+	 * only refusals of 401 and 403, so an OCS controller gets its other refusals formatted here.
+	 */
+	private function messageResponse(Controller $controller, string $message, int $status): Http\Response {
+		$response = new Http\DataResponse(['message' => $message], $status);
+		if (!($controller instanceof OCSController)) {
+			return $response;
+		}
+		$format = $this->request->getFormat();
+		return $format !== null && $controller->isResponderRegistered($format)
+			? $controller->buildResponse($response, $format)
+			: $controller->buildResponse($response);
 	}
 }

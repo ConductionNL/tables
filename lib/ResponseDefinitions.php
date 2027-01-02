@@ -114,6 +114,30 @@ namespace OCA\Tables;
  * 	pages: int,
  * }
  *
+ * @psalm-type TablesRowAuditChange = array{
+ * 	columnId: int,
+ * 	old: mixed,
+ * 	new: mixed,
+ * }
+ *
+ * @psalm-type TablesRowAuditEntry = array{
+ * 	id: int,
+ * 	tableId: int,
+ * 	rowId: int,
+ * 	action: 'create'|'update'|'delete',
+ * 	userId: ?string,
+ * 	createdAt: string,
+ * 	changes: list<TablesRowAuditChange>,
+ * }
+ *
+ * @psalm-type TablesRowAuditPage = array{
+ * 	results: list<TablesRowAuditEntry>,
+ * 	total: int,
+ * 	limit: int,
+ * 	page: int,
+ * 	pages: int,
+ * }
+ *
  * @psalm-type TablesRowSelf = array{
  * 	id: int,
  * 	uuid: ?string,
