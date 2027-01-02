@@ -24,7 +24,9 @@ use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\RowService;
 use OCA\Tables\Service\TableService;
+use OCP\IL10N;
 use OCP\IURLGenerator;
+use OCP\IUserManager;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -39,6 +41,8 @@ class RowReferenceProviderTest extends TestCase {
 	private TableService&MockObject $tableService;
 	private ColumnService&MockObject $columnService;
 	private IURLGenerator&MockObject $urlGenerator;
+	private IUserManager&MockObject $userManager;
+	private IL10N&MockObject $l10n;
 
 	protected function setUp(): void {
 		$this->urlGenerator = $this->createMock(IURLGenerator::class);
@@ -50,6 +54,10 @@ class RowReferenceProviderTest extends TestCase {
 		$this->rowService = $this->createMock(RowService::class);
 		$this->tableService = $this->createMock(TableService::class);
 		$this->columnService = $this->createMock(ColumnService::class);
+		$this->userManager = $this->createMock(IUserManager::class);
+		$this->userManager->method('getDisplayName')->willReturnCallback(static fn (string $uid): ?string => ['bob' => 'Bob Builder'][$uid] ?? null);
+		$this->l10n = $this->createMock(IL10N::class);
+		$this->l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => 'NL ' . vsprintf($text, $parameters));
 	}
 
 	public function testOnlyTheRowAddressOfAnApplicationPageMatches(): void {
@@ -74,7 +82,35 @@ class RowReferenceProviderTest extends TestCase {
 		$this->assertSame('💡 Reports', $reference->getDescription());
 		$this->assertSame('tables_link', $reference->getRichObjectType());
 		$object = $reference->getRichObject();
-		$this->assertSame(['row', 31, 'Reports', 'bob'], [$object['type'], $object['rowId'], $object['tableTitle'], $object['ownership']]);
+		$this->assertSame(['row', 31, 'Reports', 'bob', 'Bob Builder'], [$object['type'], $object['rowId'], $object['tableTitle'], $object['ownership'], $object['ownerDisplayName']]);
+	}
+
+	public function testARowWithoutATitleIsNamedByItsIdInTheUsersLanguageAndAGoneOwnerByTheirId(): void {
+		$this->detailPage();
+		$row = new Row2();
+		$row->setId(31);
+		$row->setCreatedBy('gone');
+		$row->setData([['columnId' => 1, 'value' => 4]]);
+		$this->rowService->method('findInNode')->willReturn($row);
+
+		$reference = $this->provider('alice')->resolveReference(self::LINK);
+
+		$this->assertSame('NL Row 31', $reference?->getTitle());
+		$this->assertSame('gone', $reference?->getRichObject()['ownerDisplayName']);
+	}
+
+	public function testADetailPageWhoseNodeBelongsToAnotherApplicationHasNoPreview(): void {
+		$this->detailPage(contextId: 5);
+		$this->rowService->expects($this->never())->method('findInNode');
+
+		$this->assertNull($this->provider('alice')->resolveReference(self::LINK));
+	}
+
+	public function testADetailPageOnAViewNodeHasNoPreview(): void {
+		$this->detailPage(nodeType: AppInfo::NODE_TYPE_VIEW);
+		$this->rowService->expects($this->never())->method('findInNode');
+
+		$this->assertNull($this->provider('alice')->resolveReference(self::LINK));
 	}
 
 	public function testARowTheUserMayNotReadHasNoPreview(): void {
@@ -117,18 +153,20 @@ class RowReferenceProviderTest extends TestCase {
 			$this->rowService,
 			$this->tableService,
 			$this->columnService,
+			$this->userManager,
+			$this->l10n,
 			$this->createMock(LoggerInterface::class),
 			$userId,
 		);
 	}
 
-	private function detailPage(): void {
+	private function detailPage(int $contextId = 4, int $nodeType = AppInfo::NODE_TYPE_TABLE): void {
 		$this->contextService->method('findById')->with(4)->willReturn(new Application());
 		$this->pageService->method('find')->with(4, 9, 'alice')->willReturn(['pageType' => Page::TYPE_DETAIL, 'nodeRelId' => 7]);
 		$relation = new ApplicationNodeRelation();
-		$relation->setContextId(4);
+		$relation->setContextId($contextId);
 		$relation->setNodeId(12);
-		$relation->setNodeType(AppInfo::NODE_TYPE_TABLE);
+		$relation->setNodeType($nodeType);
 		$this->relationMapper->method('findById')->with(7)->willReturn($relation);
 		$table = new Table();
 		$table->setTitle('Reports');

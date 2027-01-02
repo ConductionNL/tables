@@ -80,6 +80,21 @@ final class PageFilterServiceTest extends TestCase {
 		$this->assertSame([], $this->service->get(7, 2, 'alice'));
 	}
 
+	public function testAKeptFilterOnAFieldAFollowingSourceNoLongerHasIsDropped(): void {
+		$this->userConfig->method('getValueString')->willReturn('[{"field":"status","operator":"is-equal","value":"open"},{"field":"amount","operator":"is-equal","value":"3"}]');
+
+		$this->assertSame([['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']], $this->service->get(7, 2, 'alice'));
+	}
+
+	public function testAKeptFilterOnAPageWithoutFollowersReadsAsNoFilter(): void {
+		$widgetMapper = $this->createMock(WidgetMapper::class);
+		$widgetMapper->method('findByPageIds')->willReturn([self::widget(['pageFilter' => 'ignore'], 33)]);
+		$service = new PageFilterService($this->pageMapper, new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)), $this->userConfig, $widgetMapper, $this->createMock(WidgetColumnGuard::class));
+		$this->userConfig->method('getValueString')->willReturn('[{"field":"status","operator":"is-equal","value":"open"}]');
+
+		$this->assertSame([], $service->get(7, 2, 'alice'));
+	}
+
 	public function testRefusesAPageOfAnotherApplicationOrAMissingPage(): void {
 		foreach ([[8, 2], [7, 404]] as [$contextId, $pageId]) {
 			try {

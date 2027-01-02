@@ -79,6 +79,23 @@ describe('GridPage', () => {
 		cy.wait('@save').its('request.body.preferences').should('deep.equal', { pageLayouts: { 5: { positions: { w2: { gridX: 6, gridY: 0, gridWidth: 4, gridHeight: 2 } }, hidden: ['w3'] } } })
 		cy.get('@wrapper').should(wrapper => expect(wrapper.vm.storedGrid.layout[1].gridX).to.equal(0))
 	})
+	it('changes nothing of the own layouts of a user whose preferences could not be read', () => {
+		const widget = (id, gridY) => ({ id, type: 'header', title: 'Header ' + id, settings: {}, gridX: 0, gridY, gridWidth: 6, gridHeight: 1 })
+		cy.intercept('GET', '**/api/2/applications/1/preferences*', { statusCode: 500, body: { ocs: { meta: {}, data: {} } } }).as('preferences')
+		const saves = []
+		cy.intercept('PUT', '**/api/2/applications/1/preferences*', req => {
+			saves.push(req.body)
+			req.reply({ ocs: { meta: {}, data: req.body.preferences } })
+		})
+		mountPage({ id: 5, page_type: 'grid', title: 'Board', slug: 'board', widgets: [widget(1, 0), widget(2, 1)] })
+
+		cy.wait('@preferences')
+		cy.get('@wrapper').then(wrapper => wrapper.vm.hideForUser({ key: 'w1' }))
+		cy.get('@wrapper').then(wrapper => wrapper.vm.changeUserLayout([{ widgetId: 'w2', gridX: 6, gridY: 0, gridWidth: 4, gridHeight: 2 }]))
+		cy.get('.grid-stack').first().should($grid => expect($grid[0].gridstack.opts.disableDrag).to.equal(true))
+		cy.wrap(saves).should('have.length', 0)
+		cy.get('@wrapper').should(wrapper => expect(wrapper.vm.shownLayout().map(item => item.widgetId)).to.deep.equal(['w1', 'w2']))
+	})
 	it('lets a user drag the page itself by the widget headers outside edit mode', () => {
 		const widget = (id, gridY) => ({ id, type: 'header', title: 'Header ' + id, settings: { heading: 'H' + id }, gridX: 0, gridY, gridWidth: 6, gridHeight: 1 })
 		cy.viewport(1400, 800)

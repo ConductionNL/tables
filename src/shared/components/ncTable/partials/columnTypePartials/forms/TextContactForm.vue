@@ -5,7 +5,7 @@
 <template>
 	<div class="row space-T">
 		<p class="span">
-			{{ t('tables', 'Each cell points at a contact in an address book. Everyone sees the contact only if they can see it in Contacts; others see it as unavailable. Accounts on this instance belong in a user or group column.') }}
+			{{ t('tables', 'Each cell points at a contact in an address book. Everyone sees the contact only if they can see it in Contacts; others see No access. Accounts on this instance belong in a user or group column.') }}
 		</p>
 	</div>
 </template>

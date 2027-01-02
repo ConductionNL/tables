@@ -92,6 +92,39 @@ test.describe('A form shared by link', () => {
 		})
 	}
 
+	test('a visitor fills a mandatory time and a mandatory checkbox', async ({ userPage: { page, user }, browser, baseURL }) => {
+		const { contextId, pageId, tableId } = await createFormPage(page.request, user)
+		const addColumn = async (data: Record<string, unknown>) => (await (await ocsRequest(page.request, user, { method: 'POST', url: `/index.php/apps/tables/api/1/tables/${tableId}/columns`, data })).json()).id as number
+		const columns = await (await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${tableId}/columns` })).json()
+		const nameId = columns[0].id
+		const arrivalId = await addColumn({ title: 'Arrival', type: 'datetime', subtype: 'time', mandatory: true })
+		const agreeId = await addColumn({ title: 'Agree', type: 'selection', subtype: 'check', mandatory: true })
+		await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: { form: { steps: [{ title: 'About you', columns: [nameId, arrivalId, agreeId] }], confirmation: 'Thanks for signing up.' } },
+		})
+		const share = await ocsRequest(page.request, user, { method: 'POST', url: `${API}/contexts/${contextId}/pages/${pageId}/share?format=json`, data: {} })
+		const token = (await share.json()).ocs.data.shareToken
+
+		const visitor = await browser.newContext({ baseURL })
+		const form = await visitor.newPage()
+		await form.goto(`/index.php/apps/tables/s/${token}`)
+		await expect(form.locator('[data-cy="Name"] input')).toBeVisible({ timeout: 30000 })
+		await form.locator('[data-cy="Name"] input').fill('Ada Lovelace')
+		await form.locator('[data-cy="Arrival"] input[type="time"]').fill('12:30')
+		await form.locator('[data-cy="Agree"] [data-cy="selectionCheckFormSwitch"] input').check({ force: true })
+		await form.locator('[data-cy="formPageSubmit"]').click()
+		await expect(form.locator('[data-cy="formPageConfirmation"]')).toHaveText(/Thanks for signing up\./)
+		await visitor.close()
+
+		const rows = await (await ocsRequest(page.request, user, { method: 'GET', url: `/index.php/apps/tables/api/1/tables/${tableId}/rows` })).json()
+		expect(rows).toHaveLength(1)
+		const value = (columnId: number) => rows[0].data.find((cell: { columnId: number }) => cell.columnId === columnId)?.value
+		expect(value(arrivalId)).toBe('12:30')
+		expect(value(agreeId)).toBe('true')
+	})
+
 	test('the owner makes the link from the form page and a visitor opens it', async ({ userPage: { page, user }, browser, baseURL }) => {
 		const { contextId, pageId } = await createFormPage(page.request, user)
 

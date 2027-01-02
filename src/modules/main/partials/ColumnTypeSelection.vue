@@ -33,6 +33,7 @@
 		<template #selected-option="props">
 			<TextLongIcon v-if="props.id === 'text'" />
 			<LinkIcon v-if="props.id === 'text-link'" />
+			<ContactIcon v-if="props.id === 'text-contact'" />
 			<CalendarIcon v-if="props.id === 'text-calendar'" />
 			<CounterIcon v-if="props.id === 'number'" />
 			<StarIcon v-if="props.id === 'number-stars'" />

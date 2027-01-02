@@ -13,7 +13,9 @@ const {
 	cardOf,
 	cellText,
 	chosenColumns,
+	isAccessRefusal,
 	isMultiRelation,
+	pickableRows,
 	pointsOf,
 	relatedFilter,
 	relationColumnOf,
@@ -21,6 +23,7 @@ const {
 	relationValueAfter,
 	rowDestination,
 	shapesOf,
+	tooltipOf,
 } = await import('../../src/modules/grid/widgets/listWidgetCells.js')
 
 const name = { id: 1, technicalName: 'name', title: 'Name', type: 'text', subtype: 'line' }
@@ -188,5 +191,37 @@ describe('relations', () => {
 		assert.equal(relationValueAfter([1], false, { remove: 1 }), null)
 		assert.equal(relationValueAfter([1], false, { remove: 2 }), 1)
 		assert.equal(relationValueAfter([], false, { remove: 2 }), null)
+	})
+})
+
+describe('isAccessRefusal', () => {
+	it('is true only for a 403 or 404 answer', () => {
+		assert.equal(isAccessRefusal({ response: { status: 403 } }), true)
+		assert.equal(isAccessRefusal({ response: { status: 404 } }), true)
+		assert.equal(isAccessRefusal({ response: { status: 500 } }), false)
+		assert.equal(isAccessRefusal(new Error('Network Error')), false)
+		assert.equal(isAccessRefusal(undefined), false)
+	})
+})
+
+describe('pickableRows', () => {
+	const single = { ...parent, customSettings: '{}' }
+	const rows = [row(1, { 11: null }), row(2, { 11: 7 }), row(3, {}), row(4, { 11: [] })]
+
+	it('leaves out listed rows and, for a relation with one target, rows that point somewhere', () => {
+		assert.deepEqual(pickableRows(rows, single, new Set([3])).map(item => item.id), [1, 4])
+	})
+
+	it('offers rows that point somewhere for a relation with several targets', () => {
+		assert.deepEqual(pickableRows(rows, parent, new Set([3])).map(item => item.id), [1, 2, 4])
+	})
+})
+
+describe('the tooltip of a place on the map', () => {
+	it('is the title as a text node, so markup in a cell is shown as text', () => {
+		const doc = { createTextNode: text => ({ nodeType: 3, textContent: text }) }
+		const content = tooltipOf('<b>Depot</b>', doc)
+		assert.equal(typeof content, 'function')
+		assert.deepEqual(content(), { nodeType: 3, textContent: '<b>Depot</b>' })
 	})
 })

@@ -121,6 +121,11 @@ namespace OCA\Tables;
  * 	expiresAt: string,
  * }
  *
+ * @psalm-type TablesPublicRowLock = array{
+ * 	rowId: int,
+ * 	expiresAt: string,
+ * }
+ *
  * @psalm-type TablesContact = array{
  * 	uid: string,
  * 	available: bool,
@@ -457,6 +462,7 @@ namespace OCA\Tables;
  *   parentId?: int,
  *   parentTab?: string,
  *   style?: ?array{background?: ?string, border?: ?string},
+ *   groups?: ?list<string>,
  * }
  *
  * @psalm-type TablesWidget = array{
