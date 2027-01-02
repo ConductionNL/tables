@@ -41,10 +41,9 @@ class PublicRowOCSControllerPageShareTest extends TestCase {
 		$shareService = $this->createMock(ShareService::class);
 		$shareService->method('findByToken')->willReturn($share);
 		$rowService = $this->createMock(RowService::class);
-		foreach (['findAllByTable', 'findAllByView', 'create', 'updateSet', 'delete', 'deleteByView'] as $method) {
-			if (method_exists(RowService::class, $method)) {
-				$rowService->expects($this->never())->method($method);
-			}
+		// a method that is renamed or removed makes the mock refuse to configure it
+		foreach (['findAllByTable', 'findAllByView', 'create', 'updateSet', 'delete', 'formatRowsForPublicShare'] as $method) {
+			$rowService->expects($this->never())->method($method);
 		}
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
