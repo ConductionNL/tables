@@ -17,7 +17,8 @@ use OCP\Group\Events\GroupDeletedEvent;
 use Psr\Log\LoggerInterface;
 
 /**
- * Takes a deleted group out of the groups that menu items and pages of applications are limited to.
+ * Takes a deleted group out of the groups that menu items, pages and widgets of applications are
+ * limited to. The menu and the pages are cleaned independently, so a failure in one leaves the other clean.
  *
  * @template-implements IEventListener<Event>
  */
@@ -36,9 +37,13 @@ final class GroupVisibilityCleanupListener implements IEventListener {
 		$groupId = $event->getGroup()->getGID();
 		try {
 			$this->menuService->removeGroup($groupId);
+		} catch (\OCP\DB\Exception $e) {
+			$this->logger->error('Could not remove deleted group ' . $groupId . ' from menu items', ['exception' => $e]);
+		}
+		try {
 			$this->pageService->removeGroup($groupId);
 		} catch (\OCP\DB\Exception $e) {
-			$this->logger->error('Could not remove deleted group ' . $groupId . ' from menu items and pages', ['exception' => $e]);
+			$this->logger->error('Could not remove deleted group ' . $groupId . ' from pages and widgets', ['exception' => $e]);
 		}
 	}
 }
