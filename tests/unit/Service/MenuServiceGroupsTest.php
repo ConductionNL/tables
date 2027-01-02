@@ -162,10 +162,20 @@ class MenuServiceGroupsTest extends TestCase {
 	public function testAGroupThatDoesNotExistIsRefused(): void {
 		$this->manager = true;
 		$this->groupManager->method('groupExists')->willReturnCallback(static fn (string $gid): bool => $gid === 'intake');
+		$this->menuItemMapper->method('findById')->willReturn($this->item(2, null, 'https://b.example', null));
 		$this->menuItemMapper->expects($this->never())->method('update');
 
 		$this->expectException(BadRequestError::class);
 		$this->service->setGroups(7, 2, ['intake', 'ghosts'], 'alice');
+	}
+
+	public function testAReaderLearnsNothingAboutWhichGroupsExist(): void {
+		$this->groupManager->expects($this->never())->method('groupExists');
+		$this->menuItemMapper->method('findById')->willReturn($this->item(2, null, 'https://b.example', null));
+		$this->menuItemMapper->expects($this->never())->method('update');
+
+		$this->expectException(PermissionError::class);
+		$this->service->setGroups(7, 2, ['ghosts'], 'bob');
 	}
 
 	public function testADeletedGroupLeavesEveryListAndAnItemWithoutGroupsLeftStaysHidden(): void {

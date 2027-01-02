@@ -208,16 +208,17 @@ class PageService {
 	 */
 	private function checkedGroups(int $contextId, mixed $groups, string $userId): ?array {
 		$groups = GroupVisibility::normalize($groups);
-		foreach ($groups ?? [] as $groupId) {
-			if (!$this->groupManager->groupExists($groupId)) {
-				throw new BadRequestError('Group ' . $groupId . ' does not exist');
-			}
-		}
 		if (!$this->permissions->canAccessContextById($contextId, $userId)) {
 			throw new NotFoundError('Application ' . $contextId . ' does not exist');
 		}
 		if (!$this->permissions->canManageContextById($contextId, $userId)) {
 			throw new PermissionError('Only managers of the application can limit its pages and widgets to groups');
+		}
+		// only a manager of the application learns whether a group exists
+		foreach ($groups ?? [] as $groupId) {
+			if (!$this->groupManager->groupExists($groupId)) {
+				throw new BadRequestError('Group ' . $groupId . ' does not exist');
+			}
 		}
 		return $groups;
 	}

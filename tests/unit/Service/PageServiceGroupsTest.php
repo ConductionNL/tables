@@ -145,6 +145,23 @@ class PageServiceGroupsTest extends TestCase {
 		$this->service->setGroups(3, 5, ['intake'], 'eve');
 	}
 
+	public function testNeitherAReaderNorAStrangerLearnsWhichGroupsExist(): void {
+		$this->groupManager->expects($this->never())->method('groupExists');
+		$this->pageMapper->expects($this->never())->method('update');
+
+		foreach ([[true, PermissionError::class], [false, NotFoundError::class]] as [$access, $error]) {
+			$this->access = $access;
+			foreach ([fn () => $this->service->setGroups(3, 5, ['ghosts'], 'bob'), fn () => $this->service->setWidgetGroups(3, 5, 8, ['ghosts'], 'bob')] as $limit) {
+				try {
+					$limit();
+					$this->fail('Expected ' . $error);
+				} catch (PermissionError|NotFoundError $e) {
+					$this->assertInstanceOf($error, $e);
+				}
+			}
+		}
+	}
+
 	public function testAnUnknownGroupIsRefused(): void {
 		$this->manager = true;
 		$this->groupManager->method('groupExists')->willReturn(false);

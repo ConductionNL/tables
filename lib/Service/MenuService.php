@@ -185,14 +185,15 @@ class MenuService {
 	 */
 	public function setGroups(int $contextId, int $itemId, mixed $groups, string $userId): array {
 		$groups = GroupVisibility::normalize($groups);
-		foreach ($groups ?? [] as $groupId) {
-			if (!$this->groupManager->groupExists($groupId)) {
-				throw new BadRequestError('Group ' . $groupId . ' does not exist');
-			}
-		}
 		return $this->atomic(function () use ($contextId, $itemId, $groups, $userId): array {
 			$this->lockApplication($contextId);
 			[$item, $context] = $this->getItem($contextId, $itemId, $userId);
+			// only a manager of the application learns whether a group exists
+			foreach ($groups ?? [] as $groupId) {
+				if (!$this->groupManager->groupExists($groupId)) {
+					throw new BadRequestError('Group ' . $groupId . ' does not exist');
+				}
+			}
 			$item->setGroupsList($groups);
 			$this->menuItemMapper->update($item);
 			return $this->serializeOne($context, $item);
