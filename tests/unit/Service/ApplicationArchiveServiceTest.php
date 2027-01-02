@@ -22,6 +22,7 @@ use OCP\IAppConfig;
 use OCP\ITempManager;
 use OCP\Share\IAttributes;
 use OCP\Share\IShare;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use ZipArchive;
@@ -138,8 +139,8 @@ class ApplicationArchiveServiceTest extends TestCase {
 	/**
 	 * @param array<string, string> $files
 	 * @param array<string, int> $limits
-	 * @dataProvider refusedArchives
 	 */
+	#[DataProvider('refusedArchives')]
 	public function testAnArchiveThatIsNotAnApplicationZipOrTooLargeIsRefused(array $files, array $limits, string $reason): void {
 		$this->limits = $limits;
 		$path = $this->zipOf($files);
@@ -211,9 +212,9 @@ class ApplicationArchiveServiceTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider exportLimits
 	 * @param array<string, int> $limits
 	 */
+	#[DataProvider('exportLimits')]
 	public function testAnExportTheImportWouldRefuseIsRefused(array $limits): void {
 		$structure = ['formatVersion' => 1, 'application' => ['name' => 'Docs'], 'tables' => [['slug' => 'docs', 'columns' => [['technicalName' => 'attachment', 'type' => 'file']]]]];
 		$rows = ['docs' => [['uuid' => 'd-1', 'cells' => ['attachment' => ['id' => 41, 'name' => 'plan.pdf']]]]];
@@ -252,7 +253,8 @@ class ApplicationArchiveServiceTest extends TestCase {
 	public function testJsonThatWouldNotFitInMemoryIsRefusedBeforeItIsDecoded(): void {
 		$path = $this->zipOf(['manifest.json' => '{"formatVersion":1}', 'rows/x.json' => '[' . implode(',', array_fill(0, 100_000, '{"a":1}')) . ']']);
 		$memoryLimit = (string)ini_get('memory_limit');
-		ini_set('memory_limit', (string)(memory_get_usage() + 20 * 1024 * 1024));
+		// PHP refuses a limit below the memory it holds from the system, which is more than memory_get_usage()
+		$this->assertNotFalse(ini_set('memory_limit', (string)(memory_get_usage(true) + 20 * 1024 * 1024)));
 		try {
 			$this->service()->read($path);
 			$this->fail('The rows file was decoded');
@@ -330,7 +332,7 @@ class ApplicationArchiveServiceTest extends TestCase {
 		return ['node id' => [12345], 'file as a cell reads' => [['id' => 12345, 'name' => 'x.pdf']], 'numeric text' => ['12345']];
 	}
 
-	/** @dataProvider fileCellsThatAreNoPath */
+	#[DataProvider('fileCellsThatAreNoPath')]
 	public function testAFileCellThatIsNoPathInTheZipIsLeftOut(mixed $cell): void {
 		$path = $this->zipOf([
 			'manifest.json' => json_encode(['formatVersion' => 1, 'application' => ['name' => 'Docs'], 'tables' => [['slug' => 'docs', 'columns' => [['technicalName' => 'attachment', 'type' => 'file']]]]]),
@@ -370,7 +372,7 @@ class ApplicationArchiveServiceTest extends TestCase {
 		return ['nested' => ['files/41/a/b.pdf'], 'no id' => ['files/x/b.pdf'], 'parent' => ['files/41/..'], 'refused by the server' => ['files/41/.htaccess'], 'control character' => ["files/41/a\nb.pdf"]];
 	}
 
-	/** @dataProvider badFilePaths */
+	#[DataProvider('badFilePaths')]
 	public function testAFileOutsideTheFilesLayoutIsRefused(string $name): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessageMatches('/unexpected file|file name this server does not accept/');

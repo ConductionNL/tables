@@ -81,7 +81,9 @@
 					<FormShareLink v-if="canManage"
 						:key="'share-' + activePage.id"
 						:context-id="activeContextId"
-						:page-id="activePage.id" />
+						:page-id="activePage.id"
+						:form="activePage.form"
+						:table-id="tableIdOfNode(activePage.nodeRelId)" />
 					<FormPage :key="'form-' + activePage.id"
 						:context="activeContext"
 						:page="activePage"
@@ -346,6 +348,14 @@ export default {
 		isListPage,
 		isSettingsPage,
 		pageTitle,
+		/**
+		 * @param {number|null} nodeRelId a node of the application
+		 * @return {number|null} the id of the table behind the node, or null when it is no table
+		 */
+		tableIdOfNode(nodeRelId) {
+			const node = this.activeContext?.nodes?.[nodeRelId]
+			return node && parseInt(node.node_type) === NODE_TYPE_TABLE ? parseInt(node.node_id) : null
+		},
 		// The editor opened from the more menu, whose item is gone by now, so focus returns to the menu
 		closeSidebarEditor() {
 			this.sidebarEditorOpen = false

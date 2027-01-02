@@ -86,7 +86,7 @@ import { rowChangesOf } from './rowChanges.js'
 import NcTable from '../../../shared/components/ncVue/NcTable.vue'
 import { translate as t } from '@nextcloud/l10n'
 import { fetchColumns, fetchGrouped, withPageFilter, awaitsPageFilter } from './aggregate.js'
-import { chartRows, linePoints, percentOf, pieSlices } from './chart.js'
+import { chartRows, isTooLargeAnswer, linePoints, percentOf, pieSlices } from './chart.js'
 import { loadLatest } from './latestLoad.js'
 
 const SVG_WIDTH = 100
@@ -246,7 +246,7 @@ export default {
 				({ results, failed, error }) => {
 					if (failed) {
 						this.unavailable = true
-						this.tooLarge = error?.response?.status === 400
+						this.tooLarge = isTooLargeAnswer(error)
 					} else {
 						this.groups = results[0]
 						this.columns = results[1]

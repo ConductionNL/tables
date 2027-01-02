@@ -23,6 +23,7 @@ use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\IConfig;
 use OCP\IUserManager;
 use OCP\Server;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Indexes a small table on the real database and searches it the way the rows listing does.
@@ -92,9 +93,9 @@ class SearchIndexServiceTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider searchProvider
 	 * @param list<string> $expectedRows
 	 */
+	#[DataProvider('searchProvider')]
 	public function testFindsRowsByTheWordsOfTheirCells(string $search, array $expectedRows): void {
 		$this->service->reindexTable($this->tableId);
 

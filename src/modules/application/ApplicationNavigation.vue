@@ -162,18 +162,25 @@ export default {
 			// kept off the reactive data: only the newest request may set the counts
 			const request = this.countRequest = (this.countRequest ?? 0) + 1
 			const counts = {}
+			let failed = false
 			await Promise.all(targets.map(async ({ itemId, target }) => {
 				try {
 					// The rows listing needs a limit of at least 1; only its total is read.
 					const response = await axios.get(generateOcsUrl('/apps/tables/api/2/{collection}/{id}/rows', target), { params: { limit: 1 } })
 					counts[itemId] = response.data.ocs.data.total
 				} catch (e) {
-					// No count for a node the user cannot read.
+					// No count for a node the user cannot read; any other failure is read again next time.
+					if (![403, 404].includes(e.response?.status)) {
+						failed = true
+					}
 				}
 			}))
 			// an older request that answers last does not overwrite the counts of a newer one
 			if (request === this.countRequest) {
 				this.counts = counts
+				if (failed) {
+					this.countedKey = null
+				}
 			}
 		},
 		editApplication() {

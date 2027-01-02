@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\GraphQL;
 use OCA\Tables\GraphQL\FilterType;
 use OCA\Tables\Vendor\GraphQL\Error\Error;
 use OCA\Tables\Vendor\GraphQL\Language\Parser;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class FilterTypeTest extends TestCase {
@@ -64,9 +65,7 @@ class FilterTypeTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidFilters
-	 */
+	#[DataProvider('invalidFilters')]
 	public function testAnInvalidFilterIsAnError(mixed $filter): void {
 		$this->expectException(Error::class);
 

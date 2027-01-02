@@ -539,12 +539,6 @@ class ColumnService extends SuperService {
 	}
 
 	/**
-	 * Validate custom settings
-	 *
-	 * @param string|null $customSettings JSON encoded custom settings
-	 * @throws BadRequestError
-	 */
-	/**
 	 * Refuses custom settings whose JSON Schema fragment cannot be used to check values.
 	 *
 	 * @param array<array-key, mixed> $settings
@@ -561,6 +555,12 @@ class ColumnService extends SuperService {
 		}
 	}
 
+	/**
+	 * Validate custom settings
+	 *
+	 * @param string|null $customSettings JSON encoded custom settings
+	 * @throws BadRequestError
+	 */
 	private function validateCustomSettings(?string $customSettings): void {
 		if ($customSettings === null) {
 			return;

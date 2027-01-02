@@ -27,6 +27,7 @@ use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCA\Tables\Tests\Unit\Db\Row2MapperTestDependencies;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Config\IUserConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * A row without a cell has the default of the column, as the filter of the rows listing
@@ -121,9 +122,9 @@ class AggregationServiceDefaultsDatabaseTest extends DatabaseTestCase {
 	}
 
 	/**
-	 * @dataProvider groupProvider
 	 * @param list<array{?string, int}> $expectedGroups
 	 */
+	#[DataProvider('groupProvider')]
 	public function testARowWithoutACellIsInTheGroupOfTheDefault(string $columnName, string $default, array $expectedGroups): void {
 		$groups = $this->service->grouped($this->target(), $this->columns[$columnName], [], AggregateOrder::VALUE_ASC, 100);
 		$defaultGroup = array_values(array_filter($groups, static fn (array $group): bool => $group['key'] === $default))[0];

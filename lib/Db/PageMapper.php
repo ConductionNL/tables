@@ -159,8 +159,11 @@ class PageMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->table)
 			->set('node_rel_id', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
-			->where($qb->expr()->in('node_rel_id', $qb->createNamedParameter($nodeRelIds, IQueryBuilder::PARAM_INT_ARRAY)));
-		$qb->executeStatement();
+			->where($qb->expr()->in('node_rel_id', $qb->createParameter('nodeRelIds')));
+		foreach (array_chunk($nodeRelIds, AppInfo::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('nodeRelIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$qb->executeStatement();
+		}
 	}
 
 	/**
@@ -197,7 +200,7 @@ class PageMapper extends QBMapper {
 			->set('form_config', $update->createParameter('form'))
 			->where($update->expr()->eq('id', $update->createParameter('id')));
 		foreach ($candidates as $candidate) {
-			$form = FormConfig::decode((string)$candidate['form_config']);
+			$form = FormConfig::decode((string)$candidate['form_config'], (int)$candidate['id']);
 			if ($form === null || !in_array($columnId, $form->getColumnIds(), true)) {
 				continue;
 			}

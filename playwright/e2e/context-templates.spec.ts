@@ -5,6 +5,7 @@
 
 import { test, expect } from '../support/fixtures'
 import { expectNoSidewaysScroll } from '../support/layout'
+import { login } from '../support/login'
 import {
 	createContext,
 	createTable,
@@ -66,6 +67,44 @@ test.describe('Application templates', () => {
 		const names = (await templates.json()).ocs.data.map((template: { name: string }) => template.name)
 		expect(names).toContain(storedTitle)
 		expect(names).not.toContain('unsaved title')
+	})
+
+	test('A user deletes their own template from the template choice, and an admin offers a template to everyone', async ({ userPage: { page, user }, browser, baseURL }) => {
+		const tableTitle = 'curated template table'
+		const sourceTitle = 'curated template application ' + user.userId
+
+		await page.goto('/index.php/apps/tables')
+		await createTable(page, tableTitle)
+		await createContext(page, sourceTitle, false, [tableTitle])
+		await openContextEditModal(page, sourceTitle)
+		await page.locator('[data-cy="saveContextAsTemplateBtn"]').click()
+		await expect(page.getByText(`Saved "${sourceTitle}" as a template`)).toBeVisible()
+		await page.locator('[data-cy="saveContextAsTemplateBtn"]').click()
+		await expect(page.getByText(`Saved "${sourceTitle}" as a template`).first()).toBeVisible()
+		await page.keyboard.press('Escape')
+
+		// the admin sees both templates and offers one of them to everyone
+		const adminContext = await browser.newContext({ baseURL })
+		const admin = await adminContext.newPage()
+		await login(admin)
+		await admin.goto('/index.php/settings/admin/additional')
+		const listed = admin.locator('[data-cy="adminTemplate"]').filter({ hasText: sourceTitle })
+		await expect(listed).toHaveCount(2, { timeout: 30000 })
+		const saved = admin.waitForResponse(response => response.url().includes('/instance-wide') && response.request().method() === 'PUT')
+		await listed.first().getByRole('switch').click({ force: true })
+		expect((await saved).ok()).toBe(true)
+		await adminContext.close()
+
+		await ensureNavigationOpen(page)
+		await (await openCreateApplicationEntry(page)).click()
+		const modal = page.locator('[data-cy="createContextModal"]')
+		const own = modal.locator('[data-cy="createContextTemplate"]').filter({ hasText: sourceTitle })
+		await expect(own).toHaveCount(2)
+		await expect(modal.getByRole('button', { name: `Delete template ${sourceTitle}` })).toHaveCount(2)
+		await modal.getByRole('button', { name: `Delete template ${sourceTitle}` }).first().click()
+		await expect(own).toHaveCount(1)
+		const templates = await page.request.get('/ocs/v2.php/apps/tables/api/2/templates?format=json', { headers: { 'OCS-APIRequest': 'true' } })
+		expect((await templates.json()).ocs.data.filter((template: { name: string }) => template.name === sourceTitle)).toHaveLength(1)
 	})
 
 	test('The template choice fits a phone screen', async ({ userPage: { page } }) => {

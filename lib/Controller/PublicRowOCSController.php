@@ -282,7 +282,7 @@ class PublicRowOCSController extends AOCSController {
 	 */
 	private function rowShare(ShareToken $token): Share {
 		$share = $this->shareService->findByToken($token);
-		if (!in_array($share->getNodeType(), ['table', 'view'], true)) {
+		if (!$share->isOfTableOrView()) {
 			throw new NotFoundError('No table or view shared by this link');
 		}
 		return $share;

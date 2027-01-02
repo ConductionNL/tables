@@ -13,6 +13,7 @@ use DateTimeImmutable;
 use OCA\Tables\Service\CalendarItemService;
 use OCP\Calendar\ICalendar;
 use OCP\Calendar\IManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -186,9 +187,7 @@ final class CalendarItemServiceTest extends TestCase {
 		return [[['event'], true], [['task'], true], [['event', 'task'], true], [[], false], [['event', 'event'], false], [['meeting'], false], [[1], false], ['event', false], [['a' => 'event'], false]];
 	}
 
-	/**
-	 * @dataProvider kinds
-	 */
+	#[DataProvider('kinds')]
 	public function testValidKinds(mixed $kinds, bool $expected): void {
 		$this->assertSame($expected, CalendarItemService::isValidKinds($kinds));
 	}
@@ -207,9 +206,7 @@ final class CalendarItemServiceTest extends TestCase {
 		return [['abc-123@example.com', true], ['', false], [str_repeat('a', 256), false], [str_repeat('a', 255), true], ["a\nb", true], [42, false], [null, false], ['urn:uuid:0f2c4a1e-9b1d-4c6e-8a3f-5d7e9b1c2a4f', true], ['uid with spaces <x>', true], ['<abc>', true]];
 	}
 
-	/**
-	 * @dataProvider uids
-	 */
+	#[DataProvider('uids')]
 	public function testWellFormedUids(mixed $uid, bool $expected): void {
 		$this->assertSame($expected, CalendarItemService::isWellFormedUid($uid));
 	}

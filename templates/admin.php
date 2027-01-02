@@ -8,3 +8,4 @@
 \OCP\Util::addScript('tables', 'tables-admin');
 ?>
 <div id="tables-admin-settings"></div>
+<div id="tables-admin-templates"></div>

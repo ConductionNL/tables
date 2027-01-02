@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Helper;
 
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\PageListSettings;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class PageListSettingsTest extends TestCase {
@@ -32,9 +33,7 @@ class PageListSettingsTest extends TestCase {
 		);
 	}
 
-	/**
-	 * @dataProvider refusals
-	 */
+	#[DataProvider('refusals')]
 	public function testARequestThatDoesNotFitIsRefused(mixed $settings, string $message): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage($message);

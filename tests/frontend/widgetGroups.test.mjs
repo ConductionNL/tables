@@ -24,6 +24,15 @@ describe('gridToWidgets with the stored page', () => {
 		assert.equal('groups' in saved[2], false, 'a widget limited to no group stays hidden until the builder picks groups')
 	})
 
+	it('sends everyone, not no group, when the builder clears the groups of a widget', () => {
+		const grid = pageToGrid(page)
+		grid.widgets[0] = { ...grid.widgets[0], groups: [] }
+
+		assert.equal(gridToWidgets(grid, page)[0].groups, null)
+		grid.widgets[0] = { ...grid.widgets[0], groups: null }
+		assert.equal(gridToWidgets(grid, page)[0].groups, null)
+	})
+
 	it('sends the groups of a new widget that has any', () => {
 		const grid = pageToGrid(page)
 		grid.widgets.push({ key: 'new', id: null, type: 'text', title: 'New', settings: {}, groups: ['hr'] })

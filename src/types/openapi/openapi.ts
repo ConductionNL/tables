@@ -142,7 +142,8 @@ export type paths = {
         readonly get: operations["api1-get-share"];
         /**
          * Update a share permission
-         * @description This endpoint allows CORS requests
+         * @description On a context share the four data permissions can be changed, and giving manage is refused with 403.
+         *     This endpoint allows CORS requests
          */
         readonly put: operations["api1-update-share-permissions"];
         readonly post?: never;
@@ -211,7 +212,7 @@ export type paths = {
         readonly put?: never;
         /**
          * Create a new share
-         * @description A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete.
+         * @description A flag that is left out or sent as null counts as not sent. A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete. The manage flag is refused with 403 on a context share.
          *     This endpoint allows CORS requests
          */
         readonly post: operations["api1-create-share"];
@@ -1371,6 +1372,27 @@ export type paths = {
         };
         /** [api v2] List the application templates the user may use */
         readonly get: operations["app_template-index"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/ocs/v2.php/apps/tables/api/2/templates/all": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * [api v2] List every application template of the instance
+         * @description Admins only, so they can choose which templates are instance-wide.
+         *     This endpoint requires admin access
+         */
+        readonly get: operations["app_template-admin-index"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -13355,6 +13377,84 @@ export interface operations {
             };
         };
     };
+    readonly "app_template-admin-index": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Required to be true for the API request to pass */
+                readonly "OCS-APIRequest": boolean;
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Templates returned, newest first */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: readonly components["schemas"]["AppTemplate"][];
+                        };
+                    };
+                };
+            };
+            /** @description Current user is not logged in */
+            readonly 401: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description The user is not an admin */
+            readonly 403: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    } | {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: unknown;
+                        };
+                    };
+                };
+            };
+            readonly 500: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly ocs: {
+                            readonly meta: components["schemas"]["OCSMeta"];
+                            readonly data: {
+                                readonly message: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
     readonly "app_template-destroy": {
         readonly parameters: {
             readonly query?: never;
@@ -14225,7 +14325,7 @@ export interface operations {
                      */
                     readonly menu?: readonly components["schemas"]["MenuSchemeItem"][] | null;
                     /**
-                     * @description Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
+                     * @description Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a page with `groups` is limited to them, a group this instance lacks keeping it hidden, and one without keeps the groups it has; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
                      * @default null
                      */
                     readonly pages?: readonly {
@@ -14384,7 +14484,7 @@ export interface operations {
                      */
                     readonly menu?: readonly components["schemas"]["MenuSchemeItem"][] | null;
                     /**
-                     * @description Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
+                     * @description Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a page with `groups` is limited to them, a group this instance lacks keeping it hidden, and one without keeps the groups it has; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
                      * @default null
                      */
                     readonly pages?: readonly {

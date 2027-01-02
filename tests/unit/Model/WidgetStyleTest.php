@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Model;
 
 use InvalidArgumentException;
 use OCA\Tables\Model\WidgetStyle;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class WidgetStyleTest extends TestCase {
@@ -38,9 +39,7 @@ class WidgetStyleTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider refusedInput
-	 */
+	#[DataProvider('refusedInput')]
 	public function testAnythingButThemeColoursIsRefused(mixed $input): void {
 		$this->expectException(InvalidArgumentException::class);
 
