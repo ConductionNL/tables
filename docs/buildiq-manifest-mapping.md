@@ -15,8 +15,8 @@ the person must manage it.
 
 ## Importing a package again
 
-An import as a new application looks for an application the person owns whose slug is the
-package's application slug, or that slug with a suffix such as `_2`. When there is one, the
+An import as a new application looks for the application an earlier import of the same package
+made for the person, matched exactly by the package's application slug. When there is one, the
 package updates that application instead of making a second one: what the package adds is
 created, what it changes is changed, and nothing is deleted. The answer says `updated: true` and
 names the application under `context`; the preview then shows that update.
@@ -36,7 +36,7 @@ Any other top-level key is dropped.
 | buildiq | Tables |
 |---|---|
 | `app.name` | application name |
-| `app.slug` | application slug (from the name when absent), in the stored form: lowercase, words joined by `_` |
+| `app.slug` | application slug (from the name when absent), in the stored form: lowercase, words joined by `_`. A name that gives no slug, such as one without Latin letters or only digits, gives `imported_` and a code made from the name, never the slug of an application made without one |
 | `app.description` | application description |
 | `app.icon` | the application icon when Tables has an icon by that name; otherwise `star`, listed in `dropped` |
 
@@ -46,22 +46,29 @@ A schema becomes a table owned by the importing person, titled by the schema's `
 its name). A property becomes a column titled by its `title` (else its name), mandatory when the
 schema lists it under `required`. The columns keep the order of the schema's properties. A
 column's technical name is the property name in lowercase with its words joined by `_`, so
-`decisionDate` becomes `decision_date`.
+`decisionDate` becomes `decision_date`. A title or name that is not a text, or is empty, falls
+back to the name of the schema or property; a title over 200 bytes or a description over 2000
+characters is cut. Each of these is listed in `dropped`.
 
 | Property | Column |
 |---|---|
-| `string` | text, line; `maxLength` becomes the maximum length, and over 255 the long subtype |
+| `string` | text, line; `maxLength` becomes the maximum length, and over 255 the long subtype; a `maxLength` that is not a whole number above zero is listed in `dropped` |
 | `string` with `enum` | selection with those options |
 | `string`, format `date-time` / `date` / `time` | datetime, its date or time subtype |
 | `string`, format `uri` or `url` | text, link |
 | `string`, format `markdown` or `html` | text, rich |
 | `string`, format `text` | text, long |
-| `string` with another format, such as `email` | text, line; the format is listed in `dropped` |
-| `number` | number |
-| `integer` | number with 0 decimals |
+| `string` with another format, such as `email` | text, line; the format is listed in `dropped`, as a manifest cannot carry a column format |
+| `number` | number; `minimum` and `maximum` become its bounds |
+| `integer` | number with 0 decimals; `minimum` and `maximum` become its bounds |
+| `number` or `integer` with `enum` | selection with those options |
 | `boolean` | selection, check |
 | `array` of `string` with `enum` | selection, multi |
-| `$ref` to a schema in the package | relation to that table; its label column is the target's first text column |
+| `$ref` to a schema in the package | relation to that table; its label column is the target's first text column, else its first column |
+
+Any other keyword of a property or schema, such as `pattern`, `minLength`, `default` or an
+`x-` extension, and any field of `app` other than its name, slug, icon and description, is
+listed in `dropped`.
 
 Dropped, with the reason in `dropped`:
 
