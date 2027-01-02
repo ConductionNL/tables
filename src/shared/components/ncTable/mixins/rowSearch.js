@@ -150,11 +150,11 @@ export function searchAndFilterRows(rows, columns, viewSetting) {
  * @return {Array} A sorted copy, or the rows themselves without rules
  */
 export function sortRows(rows, columns, sortCols) {
-	if (!sortCols) {
+	if (!sortCols?.length) {
 		return rows
 	}
 	const allColumns = columns.concat(MetaColumns)
-	const sortColumn = allColumns.find(item => item.id === sortCols?.[0].columnId)
+	const sortColumn = allColumns.find(item => item.id === sortCols[0].columnId)
 	const nextSorts = []
 	for (let i = 1; i < sortCols.length; i++) {
 		const sortColumn = allColumns.find(item => item.id === sortCols[i].columnId)
