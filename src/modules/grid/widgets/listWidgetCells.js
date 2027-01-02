@@ -100,10 +100,13 @@ function cardText(row, titleColumn, subtitleColumn) {
 
 /**
  * @param {string|number|{id: number}|null} value the value of a file cell: its file id, or the
- * file as the rows listing describes it ({id, name, mimetype})
- * @return {string} the preview of the file, or an empty string when the cell holds no file id
+ * file as the rows listing describes it ({id, name, mimetype}, or {accessible: false} for a file the reader cannot open)
+ * @return {string} the preview of the file, or an empty string when the cell holds no file id the reader can open
  */
 function filePreviewUrl(value) {
+	if (value?.accessible === false) {
+		return ''
+	}
 	const fileId = value !== null && typeof value === 'object' ? value.id : value
 	if (!/^\d+$/.test(String(fileId ?? ''))) {
 		return ''
