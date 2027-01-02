@@ -27,6 +27,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\GroupVisibility;
+use OCA\Tables\Model\RoadmapSettings;
 use OCA\Tables\Service\ColumnTypes\FileBusiness;
 use OCA\Tables\Service\ColumnTypes\JsonSchemaCheck;
 use OCA\Tables\Validation\TechnicalNameValidator;
@@ -522,7 +523,8 @@ class ManifestService {
 	 * view is left out of the manifest is left out too. A detail or form page names the
 	 * table it shows one row of under `source`, and a form page lists its steps under
 	 * `form` with the columns by technical name. A list page names its table or view under
-	 * `source` and its list settings under `listSettings`, with the columns by technical name.
+	 * `source` and its list settings under `listSettings`, with the columns by technical name,
+	 * and a roadmap page its features and roadmap items under `settings`.
 	 *
 	 * @param array<int, array<string, mixed>> $pages
 	 * @param array<int, string> $pageSlugs the exported slug of each page, by page id
@@ -554,6 +556,9 @@ class ManifestService {
 			if (in_array($entry['type'], [Page::TYPE_DETAIL, Page::TYPE_FORM, Page::TYPE_LIST], true)) {
 				$bound = $page['node_rel_id'] ?? null;
 				$entry['source'] = $bound !== null && isset($nodeRefs[$bound]) ? array_diff_key($nodeRefs[$bound], ['type' => true]) : null;
+			}
+			if ($entry['type'] === Page::TYPE_ROADMAP) {
+				$entry['settings'] = self::exportRoadmap($page['settings'] ?? null);
 			}
 			if ($entry['type'] === Page::TYPE_LIST) {
 				$entry['listSettings'] = $entry['source'] === null ? null : self::exportListSettings($page['listSettings'] ?? null, $columnRefs);
@@ -619,6 +624,20 @@ class ManifestService {
 			'visible' => $tab['visible'],
 			'columns' => array_values(array_filter(array_map(static fn (int $id): ?string => $columnRefs[$id]['column'] ?? null, $tab['columnIds']))),
 		], $tabs);
+	}
+
+	/**
+	 * The features and roadmap items of a roadmap page; a stored value that does not read
+	 * as entries is exported as empty lists.
+	 *
+	 * @return array{features: list<array{title: string, description: string}>, roadmap: list<array{title: string, description: string, status: string}>}
+	 */
+	private static function exportRoadmap(mixed $settings): array {
+		try {
+			return RoadmapSettings::normalize($settings ?? []);
+		} catch (BadRequestError) {
+			return RoadmapSettings::normalize([]);
+		}
 	}
 
 	/**

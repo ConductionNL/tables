@@ -1324,6 +1324,17 @@ class ManifestImportServiceTest extends TestCase {
 		$this->service->import(1, $incoming, 'alice');
 	}
 
+	public function testImportCreatesARoadmapPageWithItsFeaturesAndRoadmap(): void {
+		$settings = ['features' => [['title' => 'Search', 'description' => 'Find a row']], 'roadmap' => [['title' => 'Export', 'description' => '', 'status' => 'done']]];
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'plans', 'type' => 'roadmap', 'title' => 'Plans', 'icon' => null, 'description' => null, 'settings' => $settings, 'widgets' => []];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->pageService->expects($this->once())->method('createRoadmapPage')->with(1, 'Plans', 'plans', null, null, $settings)->willReturn(['id' => 16, 'version' => 1]);
+		$this->pageService->expects($this->once())->method('update')->with(1, 16, 'Plans', null, '', '', [], 1, null, null, $settings)->willReturn([]);
+
+		$this->service->import(1, $incoming, 'alice');
+	}
+
 	public function testThePreviewOfANewApplicationComparesTheStartPageAsTheImportDoes(): void {
 		$incoming = $this->example;
 		$incoming['pages'][0] = ['slug' => 'dashboard', 'type' => 'startpage', 'title' => null, 'icon' => null, 'description' => null, 'widgets' => []];
