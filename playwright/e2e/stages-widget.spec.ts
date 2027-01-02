@@ -60,7 +60,7 @@ test.describe('Stages widget', () => {
 		const row = await call('POST', `/tables/${cases.id}/rows`, { data: { [subject.id]: 'Parking permit', [stage.id]: 1 } })
 		const context = await call('POST', '/contexts', { name: 'Permits', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }] })
 		const nodeRelId = (Object.values((await call('GET', `/contexts/${context.id}`)).nodes) as { id: number }[])[0].id
-		const detailPage = await call('POST', `/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId })
+		const detailPage = await call('POST', `/applications/${context.id}/detail-pages`, { title: 'Case', nodeRelId })
 		await call('PATCH', `/contexts/${context.id}/pages/${detailPage.id}`, {
 			version: 0,
 			widgets: [{ type: 'stages', title: 'Progress', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 2, source: { nodeRelId }, settings: { column: stage.id } }],
