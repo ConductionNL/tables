@@ -266,6 +266,12 @@ class ManifestServiceTest extends TestCase {
 	}
 
 	public function testExportNamesNothingByDatabaseId(): void {
+		$this->pagesWithWidgets[5]['widgets'][] = ['id' => 53, 'type' => 'links', 'title' => null, 'icon' => null, 'description' => null, 'gridX' => 0, 'gridY' => 10, 'gridWidth' => 4, 'gridHeight' => 4, 'settings' => ['heading' => '', 'items' => [
+			['label' => 'Secret', 'link' => ['kind' => 'table', 'target' => '102']],
+			['label' => 'Hidden', 'link' => ['kind' => 'view', 'target' => '201']],
+			['label' => 'Gone', 'link' => ['kind' => 'table', 'target' => '101', 'broken' => true]],
+			['label' => 'Report', 'link' => ['kind' => 'page', 'target' => 'page_6']],
+		]], 'source' => null, 'parentId' => null, 'parentTab' => null];
 		$json = json_encode($this->service->export(1, self::OWNER), JSON_THROW_ON_ERROR);
 
 		$this->assertStringNotContainsString('"id"', $json);
@@ -276,6 +282,7 @@ class ManifestServiceTest extends TestCase {
 		foreach (['100', '101', '200', '1000', '1100'] as $id) {
 			$this->assertDoesNotMatchRegularExpression('/[:\[,]' . $id . '[,\]}]/', $json, 'database id ' . $id . ' leaked');
 		}
+		$this->assertDoesNotMatchRegularExpression('/"target":"[0-9]+"/', $json, 'a link names a database id');
 	}
 
 	public function testRelationNamesItsTargetTableAndLabelColumn(): void {
@@ -324,6 +331,22 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame(['open_projects'], array_column($manifest['tables'][0]['views'], 'technicalName'));
 		$this->assertCount(2, $manifest['pages'][0]['widgets']);
 		$this->assertCount(4, $manifest['menu']);
+	}
+
+	public function testTheTableOfAReadableViewIsNotNamedWhenTheExporterCannotReadIt(): void {
+		$this->tables[103] = self::table(103, 'HR disciplinary cases', 'carol', 'uuid-t-103');
+		$this->unreadableTables[103] = true;
+		$this->views[203] = self::view(203, 103, 'Open requests', 'open_requests', 'uuid-v-203');
+		$nodes = $this->context->getNodes();
+		$nodes[14] = ['id' => 14, 'node_id' => 203, 'node_type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1];
+		$this->context->setNodes($nodes);
+
+		$manifest = $this->service->export(1, self::OWNER);
+		$json = json_encode($manifest, JSON_THROW_ON_ERROR);
+
+		$this->assertStringNotContainsStringIgnoringCase('disciplinary', $json);
+		$this->assertContains(['slug' => 'open_requests_table', 'title' => 'open_requests_table'], $manifest['dependencies']);
+		$this->assertContains(['type' => 'view', 'table' => 'open_requests_table', 'view' => 'open_requests', 'permissions' => 1], $manifest['nodes']);
 	}
 
 	public function testAUserWhoMayNotManageCannotExport(): void {
@@ -450,10 +473,13 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame(['kind' => 'page', 'target' => 'report'], $export(['kind' => 'page', 'target' => 'page-7']));
 		$this->assertSame(['kind' => 'url', 'target' => 'https://example.org'], $export(['kind' => 'url', 'target' => 'https://example.org']));
 		// a table, view or page that the manifest does not carry opens nothing after the import
-		$this->assertSame(['kind' => 'table', 'target' => '101', 'broken' => true], $export(['kind' => 'table', 'target' => '101']));
-		$this->assertSame(['kind' => 'view', 'target' => '201', 'broken' => true], $export(['kind' => 'view', 'target' => '201']));
-		$this->assertSame(['kind' => 'page', 'target' => 'gone', 'broken' => true], $export(['kind' => 'page', 'target' => 'gone']));
-		$this->assertSame(['kind' => 'page', 'target' => 'home', 'broken' => true], $export(['kind' => 'page', 'target' => 'home', 'broken' => true]));
+		// a table, view or page that the manifest does not carry opens nothing after the import,
+		// and a broken link names nothing by its database id or stored name
+		$this->assertSame(['kind' => 'table', 'target' => '', 'broken' => true], $export(['kind' => 'table', 'target' => '101']));
+		$this->assertSame(['kind' => 'view', 'target' => '', 'broken' => true], $export(['kind' => 'view', 'target' => '201']));
+		$this->assertSame(['kind' => 'page', 'target' => '', 'broken' => true], $export(['kind' => 'page', 'target' => 'gone']));
+		$this->assertSame(['kind' => 'page', 'target' => '', 'broken' => true], $export(['kind' => 'page', 'target' => 'home', 'broken' => true]));
+		$this->assertSame(['kind' => 'table', 'target' => '', 'broken' => true], $export(['kind' => 'table', 'target' => '100', 'broken' => true]));
 	}
 
 	public function testAColumnSettingExportsAsTheTechnicalNameOfItsSourceTablesColumn(): void {

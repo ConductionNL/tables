@@ -591,7 +591,7 @@ class PageService {
 			$this->pageMapper->deleteByPageId($pageId);
 			$slug = $page->getSlug();
 			if ($slug !== null) {
-				$this->widgetService->removeLinksTo($this->pageMapper->getPageIdsForContext($contextId), 'page', $slug);
+				$this->widgetService->markLinksBroken($this->pageMapper->getPageIdsForContext($contextId), 'page', $slug);
 			}
 			$this->shareMapper->deleteByNode($pageId, PublicFormService::SHARE_NODE_TYPE);
 			$this->pageFilterService->deleteForPages([$pageId]);

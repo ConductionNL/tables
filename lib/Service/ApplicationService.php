@@ -641,7 +641,7 @@ class ApplicationService {
 				$this->lockContexts($contextIds);
 				$nodeRelIds = $this->contextNodeRelMapper->getRelIdsForNode($nodeId, $nodeType);
 				$this->widgetService->deleteSourcesByNodeRelIds($nodeRelIds);
-				$this->removeLinksToNode($contextIds, $nodeId, $nodeType);
+				$this->markLinksToNodeBroken($contextIds, $nodeId, $nodeType);
 				$this->pageMapper->clearNodeRelIds($nodeRelIds);
 				$this->pageContentMapper->deleteByNodeRelIds($nodeRelIds);
 				$this->menuItemMapper->deleteByNodeRelIds($nodeRelIds);
@@ -744,7 +744,7 @@ class ApplicationService {
 			$nodeRelation = $this->contextNodeRelMapper->findById($nodeRelationId);
 			$this->lockContexts([$nodeRelation->getContextId()]);
 			$this->widgetService->deleteSourcesByNodeRelIds([$nodeRelationId]);
-			$this->removeLinksToNode([(int)$nodeRelation->getContextId()], (int)$nodeRelation->getNodeId(), (int)$nodeRelation->getNodeType());
+			$this->markLinksToNodeBroken([(int)$nodeRelation->getContextId()], (int)$nodeRelation->getNodeId(), (int)$nodeRelation->getNodeType());
 			$this->pageMapper->clearNodeRelIds([$nodeRelationId]);
 			$contents = $this->pageContentMapper->findByNodeRelation($nodeRelationId);
 			$this->pageContentMapper->deleteByNodeRelIds([$nodeRelationId]);
@@ -755,18 +755,19 @@ class ApplicationService {
 	}
 
 	/**
-	 * Empties the link widgets on the pages of these applications that lead to
-	 * a table or view that is no longer part of them.
+	 * Marks the links on the pages of these applications that lead to a table or view that
+	 * is no longer part of them as broken. A broken link is kept, so the page can still be
+	 * saved and its owner sees what to repair.
 	 *
 	 * @param int[] $contextIds
 	 * @throws Exception
 	 */
-	private function removeLinksToNode(array $contextIds, int $nodeId, int $nodeType): void {
+	private function markLinksToNodeBroken(array $contextIds, int $nodeId, int $nodeType): void {
 		$kind = $nodeType === AppInfo::NODE_TYPE_TABLE ? 'table' : 'view';
 		foreach (array_unique($contextIds) as $contextId) {
 			$pageIds = $this->pageMapper->getPageIdsForContext($contextId);
 			if ($pageIds !== []) {
-				$this->widgetService->removeLinksTo($pageIds, $kind, (string)$nodeId);
+				$this->widgetService->markLinksBroken($pageIds, $kind, (string)$nodeId);
 			}
 		}
 	}
@@ -2004,7 +2005,8 @@ class ApplicationService {
 	/**
 	 * The pages of an application as a scheme carries them: the source of a widget also
 	 * names its table or view by `targetType` and `targetUuid`, and a link to a table or
-	 * view carries its `targetUuid`, which an import resolves; so does a detail or form page
+	 * view carries its `targetUuid`, which an import resolves (a broken link, or one to a
+	 * table or view that is not a node, is exported as broken without its target); so does a detail or form page
 	 * for the table it is bound to, and a list page for its table or view.
 	 *
 	 * @param array<int, array<string, mixed>> $pages the pages with their widgets
@@ -2036,7 +2038,13 @@ class ApplicationService {
 				if (is_array($widget['settings'] ?? null)) {
 					$pages[$pageId]['widgets'][$index]['settings'] = GridWidgetTypes::mapLinks(
 						$widget['settings'],
-						static fn (array $link): array => isset($uuids[$link['kind'] . ':' . $link['target']]) ? $link + ['targetUuid' => $uuids[$link['kind'] . ':' . $link['target']]] : $link,
+						static fn (array $link): array => match (true) {
+							GridWidgetTypes::isBroken($link) => GridWidgetTypes::brokenWithoutTarget($link),
+							isset($uuids[$link['kind'] . ':' . $link['target']]) => $link + ['targetUuid' => $uuids[$link['kind'] . ':' . $link['target']]],
+							// a table or view that is not a node of the application opens nothing elsewhere
+							in_array($link['kind'], ['table', 'view'], true) => GridWidgetTypes::brokenWithoutTarget($link),
+							default => $link,
+						},
 					);
 				}
 			}
