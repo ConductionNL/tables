@@ -128,7 +128,7 @@ import IconField from '../../shared/components/ncIconPicker/IconField.vue'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
 import { useTablesStore } from '../../store/store.js'
 import { useDataStore } from '../../store/data.js'
-import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, WIDGET_THEME_COLORS, applicationNodeOptions, findWidgetType, missingSettings, nodeTarget, trimText, widgetStyle, widgetTarget } from '../grid/gridLayout.js'
+import { DESCRIPTION_MAX_LENGTH, TITLE_MAX_LENGTH, WIDGET_THEME_COLORS, applicationNodeOptions, findWidgetType, missingSettings, trimText, widgetStyle, widgetTarget } from '../grid/gridLayout.js'
 import { useWidgetForm } from '../../shared/adapter/useWidgetForm.js'
 import { WIDGET_TYPE_CONTAINER, WIDGET_TYPE_ROW, WIDGET_TYPE_TABS, getWidgetComponent } from '../grid/widgetRegistry.js'
 
@@ -165,11 +165,6 @@ export default {
 		nodes: {
 			type: Object,
 			default: () => ({}),
-		},
-		// The application the widget belongs to, for the column listings of its sources
-		contextId: {
-			type: Number,
-			default: null,
 		},
 		// False for a widget in a tab: tabs go one level deep
 		allowTabs: {
@@ -258,12 +253,8 @@ export default {
 		needsColumns() {
 			return this.hasSource && Object.values(this.widgetType?.settings ?? {}).some(setting => setting.type === 'column')
 		},
-		sourceTarget() {
-			const node = Object.values(this.nodes ?? {}).find(node => parseInt(node.id) === this.nodeRelId)
-			return node ? nodeTarget(node) : null
-		},
 		sourceColumnsKey() {
-			return this.needsColumns && this.sourceTarget ? this.sourceTarget.type + ':' + this.sourceTarget.id : null
+			return this.needsColumns && this.widgetSource ? this.widgetSource.type + ':' + this.widgetSource.id : null
 		},
 		// The labels of the required fields that are still empty, by the same rule as the server
 		missingFields() {
@@ -283,7 +274,7 @@ export default {
 			if (key === null) {
 				return
 			}
-			const { type, id } = this.sourceTarget
+			const { type, id } = this.widgetSource
 			const columns = await this.getColumnsFromBE(type === 'view' ? { tableId: null, viewId: id } : { tableId: id, viewId: null })
 			if (key === this.sourceColumnsKey) {
 				this.sourceColumns = columns ?? []
@@ -309,7 +300,6 @@ export default {
 			}
 			this.$emit('close')
 		},
-		nodeTarget,
 		...mapActions(useTablesStore, ['loadWidgetTypes']),
 		...mapActions(useDataStore, ['getColumnsFromBE']),
 		/**
