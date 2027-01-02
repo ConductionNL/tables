@@ -97,7 +97,7 @@ class AppTemplateService {
 	 * menu, and rows only when the template carries them. Without a name the application
 	 * is named as the one the template was saved from.
 	 *
-	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
+	 * @return array{context: int, plan: array<string, mixed>, tables: array<string, int>, menuSkipped: list<array{index: int, title: ?string, reason: string}>, missingGroups: list<string>, kept?: list<array{table: string, reason: string}>, rows?: array{inserted: int, kept: int, unresolved: list<array{table: string, row: string, column: string, target: string}>}}
 	 * @throws NotFoundError when the user may not use a template with that id
 	 * @throws BadRequestError when the name is too long or the manifest no longer imports
 	 * @throws InternalError
