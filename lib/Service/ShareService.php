@@ -237,6 +237,7 @@ class ShareService extends SuperService {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
+		$this->logShareChange(Operation::ShareDeleted, 'Share %s of %s %s for %s "%s" was deleted', $share);
 	}
 
 	/**
