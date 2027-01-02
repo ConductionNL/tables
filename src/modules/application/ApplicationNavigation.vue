@@ -150,22 +150,31 @@ export default {
 			}
 		},
 		async loadCounts() {
-			const items = this.tree.flatMap((item) => [item, ...item.children])
+			const targets = this.tree.flatMap((item) => [item, ...item.children])
+				.map((item) => ({ itemId: item.id, target: countTarget(item, this.nodes) }))
+				.filter(({ target }) => target !== null)
+			// the counts are read again only when the counted tables and views change
+			const key = JSON.stringify(targets)
+			if (key === this.countedKey) {
+				return
+			}
+			this.countedKey = key
+			// kept off the reactive data: only the newest request may set the counts
+			const request = this.countRequest = (this.countRequest ?? 0) + 1
 			const counts = {}
-			await Promise.all(items.map(async (item) => {
-				const target = countTarget(item, this.nodes)
-				if (target === null) {
-					return
-				}
+			await Promise.all(targets.map(async ({ itemId, target }) => {
 				try {
 					// The rows listing needs a limit of at least 1; only its total is read.
 					const response = await axios.get(generateOcsUrl('/apps/tables/api/2/{collection}/{id}/rows', target), { params: { limit: 1 } })
-					counts[item.id] = response.data.ocs.data.total
+					counts[itemId] = response.data.ocs.data.total
 				} catch (e) {
 					// No count for a node the user cannot read.
 				}
 			}))
-			this.counts = counts
+			// an older request that answers last does not overwrite the counts of a newer one
+			if (request === this.countRequest) {
+				this.counts = counts
+			}
 		},
 		editApplication() {
 			emit('tables:context:edit', this.contextId)

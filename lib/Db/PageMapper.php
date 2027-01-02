@@ -209,17 +209,22 @@ class PageMapper extends QBMapper {
 	}
 
 	/**
-	 * List pages that have list settings of their own.
+	 * List pages that have list settings of their own; with a column id, only those whose
+	 * stored settings may name that column.
 	 *
 	 * @return list<Page>
 	 * @throws Exception
 	 */
-	public function findListPagesWithSettings(): array {
+	public function findListPagesWithSettings(?int $mentioningColumnId = null): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->table)
 			->where($qb->expr()->eq('page_type', $qb->createNamedParameter(Page::TYPE_LIST)))
 			->andWhere($qb->expr()->isNotNull('list_settings'));
+		if ($mentioningColumnId !== null) {
+			// a cheap first cut on the stored JSON; the caller checks the settings themselves
+			$qb->andWhere($qb->expr()->like('list_settings', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter((string)$mentioningColumnId) . '%')));
+		}
 
 		return $this->findEntities($qb);
 	}

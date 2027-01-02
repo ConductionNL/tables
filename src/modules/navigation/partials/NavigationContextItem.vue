@@ -81,6 +81,8 @@ import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import Import from 'vue-material-design-icons/Import.vue'
 import { useEventBusSubscriptions } from '../../../shared/composables/useEventBusSubscriptions.js'
+import displayError from '../../../shared/utils/displayError.js'
+import { translate as t } from '@nextcloud/l10n'
 
 export default {
 	name: 'NavigationContextItem',
@@ -167,7 +169,7 @@ export default {
 				link.click()
 				document.body.removeChild(link)
 			} catch (error) {
-				console.error('Error exporting context scheme:', error)
+				displayError(error, t('tables', 'Could not export the application scheme.'))
 			}
 		},
 		async downloadApplicationFile() {
@@ -182,7 +184,7 @@ export default {
 				document.body.removeChild(link)
 				window.URL.revokeObjectURL(url)
 			} catch (error) {
-				console.error('Error downloading the application file:', error)
+				displayError(error, t('tables', 'Could not download the application file.'))
 			}
 		},
 		async transferContext() {

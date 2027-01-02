@@ -65,11 +65,13 @@ Have a good time and manage whatever you want.
 			<step>OCA\Tables\Migration\RemoveDeletedColumnsFromPageSidebars</step>
 			<step>OCA\Tables\Migration\DeleteLinkSharesOfDeletedPages</step>
 			<step>OCA\Tables\Migration\ReplaceLinkTokensAsRowAuthors</step>
+			<step>OCA\Tables\Migration\RegisterApplicationFileType</step>
 			<step>OCA\Tables\Migration\SeedCoreFormats</step>
 			<step>OCA\Tables\Migration\ConvertWidgetFiltersToGroups</step>
 			<step>OCA\Tables\Migration\RepairListPageSettings</step>
 		</post-migration>
 		<install>
+			<step>OCA\Tables\Migration\RegisterApplicationFileType</step>
 			<step>OCA\Tables\Migration\SeedCoreFormats</step>
 		</install>
 	</repair-steps>
