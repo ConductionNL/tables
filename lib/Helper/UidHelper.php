@@ -25,4 +25,12 @@ final class UidHelper {
 			&& $uid !== ''
 			&& strlen($uid) <= self::MAX_LENGTH;
 	}
+
+	/**
+	 * The UID a cell value names: the value itself, or the `uid` of an item as a cell reads
+	 * it (`{uid, available, ...}`), so a cell can be written back as it reads.
+	 */
+	public static function of(mixed $value): mixed {
+		return is_array($value) && is_string($value['uid'] ?? null) ? $value['uid'] : $value;
+	}
 }

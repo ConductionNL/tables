@@ -211,7 +211,8 @@ export type paths = {
         readonly put?: never;
         /**
          * Create a new share
-         * @description This endpoint allows CORS requests
+         * @description A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete.
+         *     This endpoint allows CORS requests
          */
         readonly post: operations["api1-create-share"];
         readonly delete?: never;
@@ -4927,29 +4928,29 @@ export interface operations {
                     readonly receiverType: "user" | "group" | "circle" | "remote";
                     /**
                      * @description Permission if receiver can read data
-                     * @default false
+                     * @default null
                      */
-                    readonly permissionRead?: boolean;
+                    readonly permissionRead?: boolean | null;
                     /**
                      * @description Permission if receiver can create data
-                     * @default false
+                     * @default null
                      */
-                    readonly permissionCreate?: boolean;
+                    readonly permissionCreate?: boolean | null;
                     /**
                      * @description Permission if receiver can update data
-                     * @default false
+                     * @default null
                      */
-                    readonly permissionUpdate?: boolean;
+                    readonly permissionUpdate?: boolean | null;
                     /**
                      * @description Permission if receiver can delete data
-                     * @default false
+                     * @default null
                      */
-                    readonly permissionDelete?: boolean;
+                    readonly permissionDelete?: boolean | null;
                     /**
-                     * @description Permission if receiver can manage node
-                     * @default false
+                     * @description Permission if receiver can manage node, refused for a context share
+                     * @default null
                      */
-                    readonly permissionManage?: boolean;
+                    readonly permissionManage?: boolean | null;
                     /**
                      * Format: int64
                      * @description context shares only, whether it should appear in nav bar. 0: no, 1: recipients, 2: all (default). Cf. Application::NAV_ENTRY_MODE_*.

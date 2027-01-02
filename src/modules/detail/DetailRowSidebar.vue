@@ -104,7 +104,8 @@ export default {
 				return [name, { order, visible: setting?.visible ?? true, columnIds: setting?.columnIds ?? [] }]
 			}))
 		},
-		// A relations tab that names columns shows only the groups of those columns
+		// A relations tab that names columns of the row's table shows only the rows those columns
+		// point at; the rows of other tables that point at this row always show
 		shownRelations() {
 			const columnIds = this.tab('relations').columnIds
 			if (columnIds.length === 0) {
