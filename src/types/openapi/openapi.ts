@@ -3196,6 +3196,11 @@ export type components = {
                 };
             };
         };
+        readonly PublicRowLock: {
+            /** Format: int64 */
+            readonly rowId: number;
+            readonly expiresAt: string;
+        };
         readonly Row: {
             /** Format: int64 */
             readonly id: number;
@@ -20859,7 +20864,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The row is locked by a user */
+            /** @description The row is being edited by someone else */
             readonly 423: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -20870,7 +20875,7 @@ export interface operations {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: {
                                 readonly message: string;
-                                readonly lock: components["schemas"]["RowLock"];
+                                readonly lock: components["schemas"]["PublicRowLock"];
                             };
                         };
                     };
@@ -20957,7 +20962,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The row is locked by a user */
+            /** @description The row is being edited by someone else */
             readonly 423: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -20968,7 +20973,7 @@ export interface operations {
                             readonly meta: components["schemas"]["OCSMeta"];
                             readonly data: {
                                 readonly message: string;
-                                readonly lock: components["schemas"]["RowLock"];
+                                readonly lock: components["schemas"]["PublicRowLock"];
                             };
                         };
                     };

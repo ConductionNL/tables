@@ -1396,6 +1396,22 @@
                     }
                 }
             },
+            "PublicRowLock": {
+                "type": "object",
+                "required": [
+                    "rowId",
+                    "expiresAt"
+                ],
+                "properties": {
+                    "rowId": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "expiresAt": {
+                        "type": "string"
+                    }
+                }
+            },
             "Row": {
                 "type": "object",
                 "required": [
@@ -40499,7 +40515,7 @@
                         }
                     },
                     "423": {
-                        "description": "The row is locked by a user",
+                        "description": "The row is being edited by someone else",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -40529,7 +40545,7 @@
                                                             "type": "string"
                                                         },
                                                         "lock": {
-                                                            "$ref": "#/components/schemas/RowLock"
+                                                            "$ref": "#/components/schemas/PublicRowLock"
                                                         }
                                                     }
                                                 }
@@ -40735,7 +40751,7 @@
                         }
                     },
                     "423": {
-                        "description": "The row is locked by a user",
+                        "description": "The row is being edited by someone else",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -40765,7 +40781,7 @@
                                                             "type": "string"
                                                         },
                                                         "lock": {
-                                                            "$ref": "#/components/schemas/RowLock"
+                                                            "$ref": "#/components/schemas/PublicRowLock"
                                                         }
                                                     }
                                                 }
