@@ -16,7 +16,7 @@ use OCA\Tables\ResponseDefinitions;
 use OCP\Config\IUserConfig;
 
 /**
- * @psalm-import-type TablesContextPreferences from ResponseDefinitions
+ * @psalm-import-type TablesApplicationPreferences from ResponseDefinitions
  *
  * Preferences of one user in one application, kept in the server's user preferences (app
  * `tables`, one key per application), so deleting a user and the user migrator handle them.
@@ -35,7 +35,7 @@ class ApplicationPreferencesService {
 	}
 
 	/**
-	 * @return TablesContextPreferences
+	 * @return TablesApplicationPreferences
 	 * @throws NotFoundError
 	 */
 	public function get(int $contextId, string $userId): array {
@@ -50,7 +50,7 @@ class ApplicationPreferencesService {
 	 * Replaces the preferences of the user in the application; an empty object removes them.
 	 *
 	 * @param array<string, mixed> $preferences
-	 * @return TablesContextPreferences
+	 * @return TablesApplicationPreferences
 	 * @throws NotFoundError
 	 * @throws BadRequestError
 	 */

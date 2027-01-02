@@ -15,23 +15,29 @@ use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\FormatRuleError;
 use OCA\Tables\Formats\FormatRuleEvaluator;
+use OCA\Tables\Service\ColumnTypes\JsonBusiness;
 use OCP\DB\Exception;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
 
 /**
  * Checks values of columns that have a format against that format, and against the
- * column's allowed pattern for text. Columns without a format, and broken columns, are not checked
- * here, so they behave as before.
+ * column's allowed pattern for text, and json values against the JSON Schema of their column.
+ * Columns without a format, and broken columns, are not checked here, so they behave as before.
+ * The row service skips these checks for a value the row already holds.
  */
 class FormatValueValidator {
+	private readonly JsonBusiness $jsonBusiness;
+
 	public function __construct(
 		private readonly FormatService $formatService,
 		private readonly FormatRuleEvaluator $evaluator,
 		private readonly Row2Mapper $row2Mapper,
 		private readonly IL10N $l,
 		private readonly LoggerInterface $logger,
+		?JsonBusiness $jsonBusiness = null,
 	) {
+		$this->jsonBusiness = $jsonBusiness ?? new JsonBusiness($logger, $l);
 	}
 
 	/**
@@ -39,6 +45,10 @@ class FormatValueValidator {
 	 * @throws Exception
 	 */
 	public function validate(Column $column, mixed $value): void {
+		if ($column->getType() === Column::TYPE_JSON) {
+			$this->jsonBusiness->validateSchema($value, $column);
+			return;
+		}
 		if ($column->isArrayColumn() && is_array($value)) {
 			$this->validateElements($column, $value);
 			return;
