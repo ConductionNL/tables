@@ -25,12 +25,13 @@ class Version3000Date20261230100000Test extends TestCase {
 	 * @param array<string, bool> $existing table name => exists
 	 * @return list<string> the statements the step ran
 	 */
-	private function statementsFor(array $existing): array {
+	private function statementsFor(array $existing, string $provider = 'mysql'): array {
 		$statements = [];
 		$connection = $this->createMock(IDBConnection::class);
 		$connection->method('tableExists')->willReturnCallback(static fn (string $table): bool => $existing[$table] ?? false);
 		$queryBuilder = $this->createMock(IQueryBuilder::class);
 		$queryBuilder->method('getTableName')->willReturnCallback(static fn (string $table): string => '*PREFIX*' . $table);
+		$connection->method('getDatabaseProvider')->willReturn($provider);
 		$connection->method('getQueryBuilder')->willReturn($queryBuilder);
 		$connection->method('executeStatement')->willReturnCallback(static function (string $sql) use (&$statements): int {
 			$statements[] = $sql;
@@ -49,7 +50,18 @@ class Version3000Date20261230100000Test extends TestCase {
 		);
 	}
 
+	public function testOnPostgreSqlTheIdSequenceIsRenamedWithTheTable(): void {
+		$this->assertSame(
+			[
+				'ALTER TABLE *PREFIX*tables_context_settings RENAME TO *PREFIX*tables_applications_settings',
+				'ALTER SEQUENCE IF EXISTS *PREFIX*tables_context_settings_id_seq RENAME TO *PREFIX*tables_applications_settings_id_seq',
+			],
+			$this->statementsFor(['tables_context_settings' => true], IDBConnection::PLATFORM_POSTGRES),
+		);
+	}
+
 	public function testRunningItAgainChangesNothing(): void {
+		$this->assertSame([], $this->statementsFor([ApplicationTables::SETTINGS => true], IDBConnection::PLATFORM_POSTGRES));
 		$this->assertSame([], $this->statementsFor([ApplicationTables::SETTINGS => true]));
 		$this->assertSame([], $this->statementsFor(['tables_context_settings' => true, ApplicationTables::SETTINGS => true]));
 	}

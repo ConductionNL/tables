@@ -44,8 +44,23 @@ final class TableRenames {
 				$connection->getQueryBuilder()->getTableName($oldName),
 				$connection->getQueryBuilder()->getTableName($newName),
 			));
+			self::renameSequence($connection, $oldName, $newName);
 			$output->info(sprintf('Renamed %s to %s.', $oldName, $newName));
 		}
+	}
+
+	/**
+	 * On PostgreSQL a table keeps the sequence of its id column under the old name; renames it to match.
+	 */
+	private static function renameSequence(IDBConnection $connection, string $oldName, string $newName): void {
+		if ($connection->getDatabaseProvider() !== IDBConnection::PLATFORM_POSTGRES) {
+			return;
+		}
+		$connection->executeStatement(sprintf(
+			'ALTER SEQUENCE IF EXISTS %s_id_seq RENAME TO %s_id_seq',
+			$connection->getQueryBuilder()->getTableName($oldName),
+			$connection->getQueryBuilder()->getTableName($newName),
+		));
 	}
 
 	/**
