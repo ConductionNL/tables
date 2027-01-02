@@ -61,6 +61,35 @@ class RowCellFileMapperTest extends TestCase {
 		$this->assertNull($this->mapper(null)->formatRowData(new Column(), ['value' => null]));
 	}
 
+	public function testTheSameFileInManyCellsIsLookedUpOnce(): void {
+		$node = $this->createMock(Node::class);
+		$node->method('isReadable')->willReturn(true);
+		$node->method('getName')->willReturn('contract.pdf');
+		$node->method('getMimetype')->willReturn('application/pdf');
+		$folder = $this->createMock(Folder::class);
+		$folder->expects($this->once())->method('getFirstNodeById')->with(717)->willReturn($node);
+		$root = $this->createMock(IRootFolder::class);
+		$root->expects($this->once())->method('getUserFolder')->with('alice')->willReturn($folder);
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('alice');
+		$session = $this->createMock(IUserSession::class);
+		$session->method('getUser')->willReturn($user);
+		$mapper = new RowCellFileMapper($this->createMock(IDBConnection::class), $root, $session);
+
+		for ($i = 0; $i < 3; $i++) {
+			$this->assertSame('contract.pdf', $mapper->formatRowData(new Column(), ['value' => 717])['name'] ?? null);
+		}
+	}
+
+	public function testWithoutAUserAFileReadsAsNoAccess(): void {
+		$root = $this->createMock(IRootFolder::class);
+		$root->expects($this->never())->method('getUserFolder');
+		$mapper = new RowCellFileMapper($this->createMock(IDBConnection::class), $root, $this->createMock(IUserSession::class));
+
+		$this->assertSame(['accessible' => false], $mapper->present(717, ''));
+		$this->assertSame(['accessible' => false], $mapper->present(717, null));
+	}
+
 	public function testOnlyTheNoAccessValueIsRecognisedAsIt(): void {
 		$this->assertTrue(RowCellFile::isNoAccess(['accessible' => false]));
 		$this->assertFalse(RowCellFile::isNoAccess(['accessible' => false, 'id' => 3]));

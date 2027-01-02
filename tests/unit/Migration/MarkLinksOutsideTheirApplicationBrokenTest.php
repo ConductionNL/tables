@@ -10,19 +10,27 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Migration;
 
 use OCA\Tables\Db\ApplicationTables;
-use OCA\Tables\Migration\EmptyLinksOutsideTheirApplication;
+use OCA\Tables\Migration\MarkLinksOutsideTheirApplicationBroken;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IAppConfig;
 use OCP\Migration\IOutput;
 
-class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
-	private EmptyLinksOutsideTheirApplication $step;
+class MarkLinksOutsideTheirApplicationBrokenTest extends DatabaseTestCase {
+	private MarkLinksOutsideTheirApplicationBroken $step;
+	private bool $done = false;
 
 	protected function setUp(): void {
 		parent::setUp();
 		// the step repairs every widget it finds; rolling back keeps the instance as it was
 		$this->connectionAdapter->beginTransaction();
-		$this->step = new EmptyLinksOutsideTheirApplication($this->connectionAdapter);
+		$appConfig = $this->createMock(IAppConfig::class);
+		$appConfig->method('getValueBool')->willReturnCallback(fn (): bool => $this->done);
+		$appConfig->method('setValueBool')->willReturnCallback(function (string $app, string $key, bool $value): bool {
+			$this->done = $value;
+			return true;
+		});
+		$this->step = new MarkLinksOutsideTheirApplicationBroken($this->connectionAdapter, $appConfig);
 	}
 
 	protected function tearDown(): void {
@@ -79,9 +87,11 @@ class EmptyLinksOutsideTheirApplicationTest extends DatabaseTestCase {
 			$this->assertTrue($this->linkOf($id)['broken'] ?? false, 'widget ' . $id . ' has its link marked as broken');
 		}
 
+		$later = $this->link($pageId, ['kind' => 'page', 'target' => 'elsewhere']);
 		$again = $this->createMock(IOutput::class);
-		$again->expects($this->once())->method('info')->with('0 widgets had a link outside their application marked as broken.');
+		$again->expects($this->never())->method('info');
 		$this->step->run($again);
+		$this->assertArrayNotHasKey('broken', $this->linkOf($later), 'an upgrade after the first run scans no widget');
 	}
 
 	/**

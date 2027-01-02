@@ -102,6 +102,63 @@ class PageTest extends DatabaseTestCase {
 		$this->assertSame([['title' => null, 'columns' => [3151]]], $this->load($other)->jsonSerialize()['form']['steps']);
 	}
 
+	public function testAStoredFormThatNoLongerValidatesNeitherBlocksAColumnDeletionNorItsPage(): void {
+		$stale = $this->insertForm('stale', ['steps' => [['columns' => [7]]]]);
+		$page = $this->load($stale);
+		$page->setFormConfig(json_encode(['steps' => [['columns' => [7, 7]]]]));
+		$this->mapper->update($page);
+		$only = $this->insertForm('only', ['steps' => [['columns' => [7]]]]);
+
+		$this->mapper->removeColumnFromForms(7);
+
+		$this->assertNull($this->load($only)->getFormConfig());
+		$this->assertNull($this->load($stale)->jsonSerialize()['form']);
+	}
+
+	public function testTheGroupsOfTheLimitedPagesAreFoundForSeveralApplicationsAtOnce(): void {
+		$limited = $this->insertNamed(self::CONTEXT, 'limited');
+		$limited->setGroupsList(['intake']);
+		$this->mapper->update($limited);
+		$this->insertNamed(self::CONTEXT, 'open');
+		$none = $this->insertNamed(self::OTHER_CONTEXT, 'none');
+		$none->setGroupsList([]);
+		$this->mapper->update($none);
+
+		$this->assertSame([
+			self::CONTEXT => [$limited->getId() => '["intake"]'],
+			self::OTHER_CONTEXT => [$none->getId() => '[]'],
+		], $this->mapper->findGroupsByContextIds([self::CONTEXT, self::OTHER_CONTEXT]));
+		$this->assertSame([$limited->getId() => '["intake"]'], $this->mapper->findGroupsByContextId(self::CONTEXT));
+		$this->assertSame([], $this->mapper->findGroupsByContextIds([]));
+	}
+
+	public function testPagesAreFoundByTheirGroupTheirTypeAndTheirSidebar(): void {
+		$pages = [];
+		foreach (['books' => ['Bücher/2026'], 'quoted' => ['a_b', 'he said "x"'], 'similar' => ['aXb'], 'open' => null] as $slug => $groups) {
+			$page = $this->insertNamed(self::CONTEXT, $slug);
+			$page->setGroupsList($groups);
+			$pages[$slug] = $this->mapper->update($page)->getId();
+		}
+		$detail = new Page();
+		$detail->setContextId(self::OTHER_CONTEXT);
+		$detail->setPageType(Page::TYPE_DETAIL);
+		$detail->setSlug('case');
+		$detail->setSidebarList([['tab' => 'files', 'visible' => false, 'columnIds' => []]]);
+		$detail = $this->mapper->insert($detail);
+		$found = fn (string $groupId): array => array_map(static fn (Page $page): int => $page->getId(), $this->mapper->findLimitedToGroup($groupId));
+		$ids = static fn (array $list): array => array_map(static fn (Page $page): int => $page->getId(), $list);
+
+		$this->assertSame([$pages['books']], $found('Bücher/2026'));
+		$this->assertSame([$pages['quoted']], $found('a_b'));
+		$this->assertSame([$pages['quoted']], $found('he said "x"'));
+		$this->assertSame([$pages['books'], $pages['quoted'], $pages['similar']], $ids($this->mapper->findLimitedByContextId(self::CONTEXT)));
+		$this->assertSame(4, $this->mapper->countByType(self::CONTEXT, Page::TYPE_GRID));
+		$this->assertSame(0, $this->mapper->countByType(self::CONTEXT, Page::TYPE_DETAIL));
+		$this->assertSame(1, $this->mapper->countByType(self::OTHER_CONTEXT, Page::TYPE_DETAIL));
+		$this->assertContains($detail->getId(), $ids($this->mapper->findWithSidebar()));
+		$this->assertNotContains($pages['open'], $ids($this->mapper->findWithSidebar()));
+	}
+
 	private function insertForm(string $slug, array $form): int {
 		$page = new Page();
 		$page->setContextId(self::CONTEXT);
