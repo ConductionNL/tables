@@ -40,6 +40,7 @@ class ManifestImportServiceTest extends TestCase {
 	private \OCA\Tables\RowAudit\RowAuditScope $rowAuditScope;
 	private \OCA\Tables\Service\ApplicationSettingsService&MockObject $settingsService;
 	private \OCA\Tables\Service\PageSidebarService&MockObject $sidebarService;
+	private \OCA\Tables\Service\PageListService&MockObject $pageListService;
 	private \OCP\IConfig&MockObject $config;
 	/** @var array<string, string> user values of alice */
 	private array $userValues = [];
@@ -76,6 +77,7 @@ class ManifestImportServiceTest extends TestCase {
 		$this->rowAuditScope = new \OCA\Tables\RowAudit\RowAuditScope();
 		$this->settingsService = $this->createMock(\OCA\Tables\Service\ApplicationSettingsService::class);
 		$this->sidebarService = $this->createMock(\OCA\Tables\Service\PageSidebarService::class);
+		$this->pageListService = $this->createMock(\OCA\Tables\Service\PageListService::class);
 		$this->permissionsService->method('canCreateRowsById')->willReturnCallback(static fn (int $type, int $id, string $userId): bool => $userId !== 'reader');
 		$this->config = $this->createMock(\OCP\IConfig::class);
 		$this->config->method('getUserValue')->willReturnCallback(fn (string $userId, string $app, string $key, string $default = ''): string => $this->userValues[$key] ?? $default);
@@ -122,6 +124,7 @@ class ManifestImportServiceTest extends TestCase {
 			$columnMapper ?? $this->createMock(\OCA\Tables\Db\ColumnMapper::class),
 			$viewMapper,
 			$applicationMapper,
+			$this->pageListService,
 		);
 	}
 
@@ -1255,6 +1258,67 @@ class ManifestImportServiceTest extends TestCase {
 		$this->contextService->method('findById')->willReturn($context);
 		$this->pageService->method('createDetailPage')->willReturn(['id' => 13, 'version' => 1]);
 		$this->sidebarService->expects($this->once())->method('save')->with(1, 13, [['tab' => 'relations', 'visible' => true, 'columnIds' => [1001]], ['tab' => 'files', 'visible' => false, 'columnIds' => []]], 'alice');
+
+		$this->service->import(1, $incoming, 'alice');
+	}
+
+	/**
+	 * A list page as the manifest export gives it: on the view of a table, with list settings
+	 * that name a column the view does not show and one the table does not have.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function listPage(): array {
+		return ['slug' => 'open_list', 'type' => 'list', 'title' => 'Open projects', 'icon' => null, 'description' => null, 'source' => ['table' => 'projects', 'view' => 'open_projects'],
+			'listSettings' => ['columns' => ['budget', 'name', 'client'], 'sort' => [['column' => 'budget', 'mode' => 'DESC'], ['column' => 'gone', 'mode' => 'ASC']], 'quickFilters' => ['name'], 'opensDetail' => false], 'widgets' => []];
+	}
+
+	public function testAListPageRoundTripsThroughTheManifestAndTheArchiveLayoutWithItsViewAndListSettings(): void {
+		$incoming = $this->example;
+		$incoming['pages'][] = self::listPage();
+		$parts = \OCA\Tables\Service\ApplicationArchiveLayout::split($incoming);
+		$tables = [];
+		foreach ($parts as $path => $part) {
+			if (str_starts_with($path, \OCA\Tables\Service\ApplicationArchiveLayout::TABLES_DIRECTORY)) {
+				$tables[(string)$part['slug']] = $part;
+			}
+		}
+		$fromArchive = \OCA\Tables\Service\ApplicationArchiveLayout::join($parts[\OCA\Tables\Service\ApplicationArchiveLayout::METADATA_PATH], $tables, $parts[\OCA\Tables\Service\ApplicationArchiveLayout::PAGES_PATH]);
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([50 => ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_id' => 100], 51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200]]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->expects($this->once())->method('createListPage')->with(1, 'Open projects', 51, 'open_list', null, null)->willReturn(['id' => 15, 'version' => 1]);
+		$this->pageService->expects($this->once())->method('update')->with(1, 15, 'Open projects', null, '', '', null, 1, 51, null)->willReturn([]);
+		$this->pageListService->expects($this->once())->method('setListSettings')
+			->with(1, 15, ['columns' => [1002, 1000], 'sort' => [['columnId' => 1002, 'mode' => 'DESC']], 'quickFilters' => [1000], 'opensDetail' => false], 'alice')
+			->willReturn([]);
+
+		$result = $this->service->import(1, $fromArchive, 'alice');
+
+		$this->assertSame(['client', 'gone'], array_column($result['plan']['pages'], null, 'slug')['open_list']['droppedColumns']);
+	}
+
+	public function testTheDryRunNamesTheColumnsAListPageLosesAndSavesNothing(): void {
+		$incoming = $this->example;
+		$incoming['pages'][] = self::listPage();
+		$this->pageService->expects($this->never())->method('createListPage');
+		$this->pageListService->expects($this->never())->method('setListSettings');
+
+		$page = array_column($this->service->preview(1, $incoming, 'alice')['pages'], null, 'slug')['open_list'];
+
+		$this->assertSame(['slug' => 'open_list', 'action' => 'create', 'changed' => [], 'droppedColumns' => ['client', 'gone']], $page);
+	}
+
+	public function testAListPageOfAnOlderManifestKeepsItsStoredListSettings(): void {
+		$incoming = $this->example;
+		$page = self::listPage();
+		unset($page['listSettings']);
+		$incoming['pages'][] = $page;
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200]]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->method('createListPage')->willReturn(['id' => 15, 'version' => 1]);
+		$this->pageListService->expects($this->never())->method('setListSettings');
 
 		$this->service->import(1, $incoming, 'alice');
 	}

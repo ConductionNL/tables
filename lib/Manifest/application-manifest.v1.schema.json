@@ -207,7 +207,7 @@
 				"icon": { "type": ["string", "null"] },
 				"description": { "type": ["string", "null"] },
 				"source": {
-					"description": "The table (or view) a detail or form page shows one row of; only on detail and form pages.",
+					"description": "The table (or view) a detail or form page shows one row of, or a list page lists the rows of; only on detail, form and list pages.",
 					"oneOf": [
 						{ "type": "null" },
 						{
@@ -262,6 +262,35 @@
 									"visible": { "type": "boolean" },
 									"columns": { "type": "array", "items": { "$ref": "#/$defs/technicalName" } }
 								}
+							}
+						}
+					]
+				},
+				"listSettings": {
+					"description": "How a list page lists its rows, with its columns by technical name: the columns it shows, its default sort, its quick filters and whether a row opens its detail page; null for the list of its table or view. Only on list pages.",
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "object",
+							"required": ["columns", "sort", "quickFilters", "opensDetail"],
+							"additionalProperties": false,
+							"properties": {
+								"columns": { "type": "array", "items": { "$ref": "#/$defs/technicalName" }, "maxItems": 50, "uniqueItems": true },
+								"sort": {
+									"type": "array",
+									"maxItems": 3,
+									"items": {
+										"type": "object",
+										"required": ["column", "mode"],
+										"additionalProperties": false,
+										"properties": {
+											"column": { "$ref": "#/$defs/technicalName" },
+											"mode": { "enum": ["ASC", "DESC"] }
+										}
+									}
+								},
+								"quickFilters": { "type": "array", "items": { "$ref": "#/$defs/technicalName" }, "maxItems": 10, "uniqueItems": true },
+								"opensDetail": { "type": "boolean" }
 							}
 						}
 					]
