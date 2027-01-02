@@ -67,9 +67,13 @@ class DashboardWidgetService {
 			throw new NotFoundError('No dashboard widget ' . $widgetId . ' can be shown');
 		}
 
-		$items = $widget instanceof IAPIWidgetV2
-			? $widget->getItemsV2($userId, null, $limit)->getItems()
-			: $widget->getItems($userId, null, $limit);
+		if ($widget instanceof IAPIWidgetV2) {
+			$items = $widget->getItemsV2($userId, null, $limit)->getItems();
+		} elseif ($widget instanceof IAPIWidget) {
+			$items = $widget->getItems($userId, null, $limit);
+		} else {
+			throw new NotFoundError('No dashboard widget ' . $widgetId . ' can be shown');
+		}
 
 		return array_map(static fn (WidgetItem $item): array => [
 			'title' => $item->getTitle(),
