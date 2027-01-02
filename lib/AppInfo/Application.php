@@ -42,6 +42,7 @@ use OCA\Tables\Middleware\ShareControlMiddleware;
 use OCA\Tables\Notification\Notifier;
 use OCA\Tables\Reference\ContentReferenceProvider;
 use OCA\Tables\Reference\ReferenceProvider;
+use OCA\Tables\Reference\PageRowReferenceProvider;
 use OCA\Tables\Reference\RowReferenceProvider;
 use OCA\Tables\Search\SearchTablesProvider;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
@@ -143,6 +144,7 @@ class Application extends App implements IBootstrap {
 		$context->registerReferenceProvider(ReferenceProvider::class);
 		$context->registerReferenceProvider(ContentReferenceProvider::class);
 		$context->registerReferenceProvider(RowReferenceProvider::class);
+		$context->registerReferenceProvider(PageRowReferenceProvider::class);
 
 		$context->registerCapability(Capabilities::class);
 

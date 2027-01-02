@@ -15,6 +15,8 @@ use OCA\Tables\Db\Context;
 use OCA\Tables\Db\ContextMapper;
 use OCA\Tables\Db\ContextNodeRelation;
 use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\Link;
+use OCA\Tables\Db\LinkMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
@@ -83,6 +85,7 @@ class ContextService {
 		private GridWidgetTypes $gridWidgetTypes,
 		private MenuItemMapper $menuItemMapper,
 		private MenuService $menuService,
+		private LinkMapper $linkMapper,
 	) {
 	}
 
@@ -402,6 +405,7 @@ class ContextService {
 				$this->pageMapper->deleteByPageId($pageId);
 			}
 			$this->menuItemMapper->deleteByContextId($context->getId());
+			$this->linkMapper->deleteForObject(Link::APPLICATION_OBJECT, (string)$context->getId());
 			$this->contextMapper->delete($context);
 		}, $this->dbc);
 		$this->auditLogService->log(Operation::ContextDeleted, 'Tables application with ID %s was deleted', [

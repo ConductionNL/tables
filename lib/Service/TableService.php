@@ -14,6 +14,8 @@ use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Activity\ChangeSet;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\AuditLog\Operation;
+use OCA\Tables\Db\Link;
+use OCA\Tables\Db\LinkMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
@@ -76,6 +78,7 @@ class TableService extends SuperService {
 		private FederationService $federationService,
 		private AuditLogServiceInterface $auditLogService,
 		private SearchIndexService $searchIndexService,
+		private LinkMapper $linkMapper,
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -498,6 +501,13 @@ class TableService extends SuperService {
 
 		// delete node relations if view is in any context
 		$this->contextService->deleteNodeRel($id, Application::NODE_TYPE_TABLE);
+
+		// links to or from the table itself go with it
+		try {
+			$this->linkMapper->deleteForObject(Link::TABLE_OBJECT, (string)$id);
+		} catch (OcpDbException $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+		}
 
 		// delete table
 		try {

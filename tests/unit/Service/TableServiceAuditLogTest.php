@@ -71,6 +71,7 @@ final class TableServiceAuditLogTest extends TestCase {
 			$this->createMock(FederationService::class),
 			$this->auditLogService,
 			$this->createMock(SearchIndexService::class),
+			$this->createMock(\OCA\Tables\Db\LinkMapper::class),
 		);
 	}
 
