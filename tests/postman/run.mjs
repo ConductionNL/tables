@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-// Runs the journey collection once per use case and prints the totals: passed,
-// failed, and expected failures per defect story. The app passwords come from the
-// environment (see tests/README.md), so no credential is written to a file.
+// Runs the journey collection once per use case and prints the totals. The run fails
+// when an assertion fails, a request or script errors, or no assertion ran at all. The
+// app passwords come from the environment (see tests/README.md), so no credential is
+// written to a file.
 
 import newman from 'newman'
 import { dirname, join, resolve } from 'node:path'
@@ -39,7 +40,6 @@ if (missing.length > 0) {
 	process.exit(2)
 }
 
-const expected = new Map()
 let passed = 0
 let failed = 0
 
@@ -52,12 +52,8 @@ newman.run({
 	insecureFileRead: false,
 	reporters: ['cli'],
 	reporter: { cli: { noSummary: false } },
-}).on('assertion', (error, args) => {
-	if (args.skipped) {
-		const match = /^expected failure (#\d+|new)/.exec(args.assertion)
-		const story = match ? match[1] : 'unmarked'
-		expected.set(story, (expected.get(story) ?? 0) + 1)
-	} else if (error) {
+}).on('assertion', (error) => {
+	if (error) {
 		failed++
 	} else {
 		passed++
@@ -76,7 +72,5 @@ newman.run({
 	console.log(`  passed:            ${passed}`)
 	console.log(`  failed:            ${failed}`)
 	console.log(`  request errors:    ${requestErrors}`)
-	const stories = [...expected.entries()].sort().map(([story, count]) => `${story} (${count})`).join(', ')
-	console.log(`  expected failures: ${[...expected.values()].reduce((a, b) => a + b, 0)}${stories ? ' ' + stories : ''}`)
-	process.exit(failed > 0 || requestErrors > 0 ? 1 : 0)
+	process.exit(failed > 0 || requestErrors > 0 || passed === 0 ? 1 : 0)
 })
