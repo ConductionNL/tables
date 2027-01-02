@@ -63,12 +63,11 @@ class PageServiceGroupsTest extends TestCase {
 		$this->groupManager = $this->createMock(IGroupManager::class);
 		$this->widgetService = $this->createMock(WidgetService::class);
 		$this->widgetService->method('findByPageIds')->willReturnCallback(fn (): array => [5 => $this->widgets]);
-		$widgetService = $this->widgetService;
 		$this->service = new PageService(
 			$contextMapper,
 			$this->pageMapper,
 			$this->createMock(PageContentMapper::class),
-			$widgetService,
+			$this->widgetService,
 			new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)),
 			$this->createMock(IDBConnection::class),
 			$this->createMock(MenuItemMapper::class),
@@ -323,10 +322,6 @@ class PageServiceGroupsTest extends TestCase {
 	}
 
 	/**
-	 * @param list<string>|null $groups
-	 * @return array<string, mixed>
-	 */
-	/**
 	 * @return array<string, mixed>
 	 */
 	private function linkWidget(int $id, string $type, array $settings): array {
@@ -364,6 +359,10 @@ class PageServiceGroupsTest extends TestCase {
 		$this->assertSame('salaries', $this->service->find(3, 5, 'alice')['widgets'][0]['settings']['link']['target']);
 	}
 
+	/**
+	 * @param list<string>|null $groups
+	 * @return array<string, mixed>
+	 */
 	private function widget(int $id, ?int $parentId, ?array $groups): array {
 		return ['id' => $id, 'type' => 'text', 'title' => null, 'icon' => null, 'description' => null, 'gridX' => 0, 'gridY' => $id, 'gridWidth' => 1, 'gridHeight' => 1, 'settings' => [], 'source' => null, 'parentId' => $parentId, 'parentTab' => null, 'groups' => $groups];
 	}

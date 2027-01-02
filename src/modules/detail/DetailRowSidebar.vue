@@ -58,7 +58,7 @@ import RowActivity from './RowActivity.vue'
 import RowRelations from './RowRelations.vue'
 
 // The tabs a detail page has, in their default order
-export const SIDEBAR_TABS = ['relations', 'activity']
+export const SIDEBAR_TABS = ['files', 'relations', 'activity']
 
 export const OPEN_ROW_ACTIVITY = 'tables:detail-row:open-activity'
 export const CLOSE_ROW_ACTIVITY = 'tables:detail-row:close-activity'

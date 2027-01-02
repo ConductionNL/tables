@@ -5,6 +5,7 @@
 
 import { request as apiRequest, type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
+import { expectNoSidewaysScroll } from '../support/layout'
 import { createRandomUser, type TestUser } from '../support/api'
 import { login } from '../support/login'
 
@@ -245,7 +246,7 @@ test.describe('Detail page: activity and lock (acceptance path 5)', () => {
 		await expect(rowTitle).toBeVisible()
 		// The title of the row keeps room for more than a few characters
 		expect((await rowTitle.boundingBox())!.width).toBeGreaterThan(120)
-		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+		await expectNoSidewaysScroll(page)
 
 		await page.locator('[data-cy="detailPageActivity"]').click()
 		const entry = page.locator('[data-cy="rowActivity"] .row-activity__entry').first()

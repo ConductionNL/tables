@@ -19,6 +19,7 @@ use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
 use OCP\Files\File;
 use OCP\Files\Folder;
+use OCP\Files\IFilenameValidator;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use OCP\Files\NotPermittedException;
@@ -64,6 +65,7 @@ class ApplicationArchiveService {
 		private readonly ITempManager $tempManager,
 		private readonly IAppConfig $appConfig,
 		private readonly IRootFolder $rootFolder,
+		private readonly IFilenameValidator $filenameValidator,
 	) {
 	}
 
@@ -242,7 +244,7 @@ class ApplicationArchiveService {
 
 		$userFolder = $this->rootFolder->getUserFolder($userId);
 		$name = (string)($manifest['application']['name'] ?? 'Imported application');
-		$folder = $userFolder->newFolder($userFolder->getNonExistingName(self::folderName($name)));
+		$folder = $userFolder->newFolder($userFolder->getNonExistingName($this->acceptedFolderName($name)));
 		try {
 			$nodeIds = [];
 			foreach ($archive['files'] as $zipPath => $contents) {
@@ -304,11 +306,12 @@ class ApplicationArchiveService {
 		foreach ($rowsByTable as $slug => $rows) {
 			foreach ($rows as $index => $row) {
 				foreach ($fileColumns[$slug] ?? [] as $column) {
-					$value = $row['cells'][$column] ?? null;
-					if (!is_string($value)) {
+					if (!array_key_exists($column, $row['cells'] ?? [])) {
 						continue;
 					}
-					if (isset($nodeIds[$value])) {
+					// a cell points only at a file of the archive, never at a file already on the server
+					$value = $row['cells'][$column];
+					if (is_string($value) && isset($nodeIds[$value])) {
 						$rowsByTable[$slug][$index]['cells'][$column] = $nodeIds[$value];
 					} else {
 						unset($rowsByTable[$slug][$index]['cells'][$column]);
@@ -335,6 +338,21 @@ class ApplicationArchiveService {
 			}
 		}
 		return $byTable;
+	}
+
+	/**
+	 * The name of the folder an import writes its files into: the application's name as
+	 * this server accepts it as a folder name, at most 200 bytes.
+	 */
+	private function acceptedFolderName(string $name): string {
+		$name = self::folderName($name);
+		try {
+			$name = $this->filenameValidator->sanitizeFilename($name);
+		} catch (\Throwable) {
+			return 'Imported application';
+		}
+		$name = trim(mb_strcut($name, 0, 200, 'UTF-8'));
+		return $name === '' || !$this->filenameValidator->isFilenameValid($name) ? 'Imported application' : $name;
 	}
 
 	private static function folderName(string $name): string {
@@ -413,6 +431,9 @@ class ApplicationArchiveService {
 				throw new BadRequestError('The application archive unpacks to more than the size limit');
 			}
 			if (self::isFilePath($name)) {
+				if (!$this->filenameValidator->isFilenameValid(basename($name))) {
+					throw new BadRequestError('The application archive holds a file name this server does not accept: ' . basename($name));
+				}
 				$files[$name] = static function () use ($zip, $index, $name) {
 					$stream = $zip->getStreamIndex($index);
 					if ($stream === false) {

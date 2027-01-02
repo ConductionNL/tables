@@ -13,7 +13,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 // The application fields the update route takes
 const APPLICATION_FIELDS = ['name', 'iconName', 'description', 'nodes']
 // The page fields the page update route takes, by the key the route expects
-const PAGE_FIELDS = { title: 'title', icon: 'icon', description: 'description', widgets: 'widgets', nodeRelId: 'nodeRelId', node_rel_id: 'nodeRelId', form: 'form' }
+const PAGE_FIELDS = { slug: 'slug', title: 'title', icon: 'icon', description: 'description', widgets: 'widgets', settings: 'settings', nodeRelId: 'nodeRelId', node_rel_id: 'nodeRelId', form: 'form' }
+// The page fields the server guards with the version of the page
+const VERSIONED_FIELDS = ['widgets', 'settings']
 
 /**
  * The pages of an application as a list. `GET /api/2/applications/{id}` keys them by id,
@@ -132,15 +134,19 @@ export function useManifestEditor(application) {
 		},
 
 		/**
-		 * Saves what changed: the changed application fields in one request, then each added,
-		 * changed and removed page through its page route. Nothing is sent when nothing changed.
-		 * After a full save the snapshot is the saved state and editing ends.
+		 * Saves what changed: the changed application fields in one request, then each changed,
+		 * added and removed page through its page route. Nothing is sent when nothing changed.
+		 * Each request that succeeds moves into the snapshot at once, with the id and version
+		 * the server gave, so a later save, or a retry after a failed one, sends only what is
+		 * still unsaved. After a full save editing ends.
 		 *
 		 * @return {Promise<{application: object|null, pages: Array<object>}>} The answers of the application and page routes
 		 * @throws {ManifestSaveError} When a request failed; it lists what was saved and what not
 		 */
 		async save() {
 			const id = editor.snapshot?.id ?? editor.draft?.id
+			editor.snapshot.pages = pageList(editor.snapshot?.pages)
+			editor.draft.pages = pageList(editor.draft?.pages)
 			const changes = editor.changes()
 			const before = new Map(pageList(editor.snapshot?.pages).map(page => [page.id, page]))
 			const steps = []
@@ -152,7 +158,15 @@ export function useManifestEditor(application) {
 				}
 			}
 			if (Object.keys(fields).length > 0) {
-				steps.push({ name: 'application', run: () => axios.put(applicationUrl(id), fields) })
+				steps.push({
+					name: 'application',
+					run: () => axios.put(applicationUrl(id), fields),
+					done: () => Object.keys(fields).forEach(key => { editor.snapshot[key] = copy(editor.draft[key]) }),
+				})
+			}
+			const snapshotPage = (pageId, page) => {
+				const pages = editor.snapshot.pages.filter(candidate => candidate.id !== pageId)
+				editor.snapshot.pages = page ? [...pages, copy(page)] : pages
 			}
 			for (const page of changes.pagesChanged) {
 				const body = {}
@@ -162,11 +176,20 @@ export function useManifestEditor(application) {
 						body[param] = page[key]
 					}
 				}
-				if ('widgets' in body) {
+				if (VERSIONED_FIELDS.some(key => key in body)) {
 					body.version = loaded.version ?? 0
 				}
 				if (Object.keys(body).length > 0) {
-					steps.push({ name: `page:${page.id}`, run: () => axios.patch(applicationUrl(id, `/pages/${page.id}`), body) })
+					steps.push({
+						name: `page:${page.id}`,
+						run: () => axios.patch(applicationUrl(id, `/pages/${page.id}`), body),
+						done: answer => {
+							if (answer?.version !== undefined) {
+								page.version = answer.version
+							}
+							snapshotPage(page.id, page)
+						},
+					})
 				}
 			}
 			for (const page of changes.pagesAdded) {
@@ -176,10 +199,24 @@ export function useManifestEditor(application) {
 						body[key] = page[key]
 					}
 				}
-				steps.push({ name: `page:new:${page.title}`, run: () => axios.post(applicationUrl(id, '/pages'), body) })
+				steps.push({
+					name: `page:new:${page.title}`,
+					run: () => axios.post(applicationUrl(id, '/pages'), body),
+					done: answer => {
+						page.id = answer?.id
+						if (answer?.version !== undefined) {
+							page.version = answer.version
+						}
+						snapshotPage(page.id, page)
+					},
+				})
 			}
 			for (const pageId of changes.pagesRemoved) {
-				steps.push({ name: `page:removed:${pageId}`, run: () => axios.delete(applicationUrl(id, `/pages/${pageId}`)) })
+				steps.push({
+					name: `page:removed:${pageId}`,
+					run: () => axios.delete(applicationUrl(id, `/pages/${pageId}`)),
+					done: () => snapshotPage(pageId, null),
+				})
 			}
 
 			editor.saving = true
@@ -194,6 +231,7 @@ export function useManifestEditor(application) {
 						throw new ManifestSaveError(saved, steps.slice(index).map(({ name }) => name), e)
 					}
 					saved.push(step.name)
+					step.done(answer)
 					if (step.name === 'application') {
 						result.application = answer
 					} else {

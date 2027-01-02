@@ -5,7 +5,7 @@
 
 import { type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
-import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
+import { basicAuth, createRandomUser, ocsData, ocsRequest, TABLES_API as API, type TestUser } from '../support/api'
 import { login } from '../support/login'
 import { expectNoSidewaysScroll, expectSidewaysCheckCanFail } from '../support/layout'
 
@@ -15,27 +15,16 @@ import { expectNoSidewaysScroll, expectSidewaysCheckCanFail } from '../support/l
 
 test.use({ viewport: { width: 1600, height: 1000 } })
 
-const API = '/ocs/v2.php/apps/tables/api/2'
-
-function basicAuth(user: TestUser) {
-	return 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64')
-}
-
-async function data(request: APIRequestContext, user: TestUser, method: string, url: string, body?: Record<string, unknown>) {
-	const res = await ocsRequest(request, user, { method, url: `${API}${url}${url.includes('?') ? '&' : '?'}format=json`, data: body })
-	return (await res.json()).ocs.data
-}
-
 async function seedApplication(request: APIRequestContext, user: TestUser, name: string) {
-	const tableId = (await data(request, user, 'POST', '/tables', { title: name + ' table' })).id
-	const priceColumn = await data(request, user, 'POST', '/columns/number', { baseNodeId: tableId, baseNodeType: 'table', title: 'Price' })
+	const tableId = (await ocsData(request, user, 'POST', '/tables', { title: name + ' table' })).id
+	const priceColumn = await ocsData(request, user, 'POST', '/columns/number', { baseNodeId: tableId, baseNodeType: 'table', title: 'Price' })
 	const price = priceColumn.id
 	// The widget dialog stores the column it picks by its technical name
 	const priceName = priceColumn.technicalName || String(price)
 	for (const value of [3, 4, 5]) {
-		await data(request, user, 'POST', `/tables/${tableId}/rows`, { data: { [price]: value } })
+		await ocsData(request, user, 'POST', `/tables/${tableId}/rows`, { data: { [price]: value } })
 	}
-	const contextId = (await data(request, user, 'POST', '/contexts', { name, iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] })).id
+	const contextId = (await ocsData(request, user, 'POST', '/contexts', { name, iconName: 'star', description: '', nodes: [{ id: tableId, type: 0, permissions: 1 }] })).id
 	return { tableId, contextId, price, priceName, tableTitle: name + ' table' }
 }
 
@@ -76,8 +65,12 @@ test.describe('Acceptance path 2: pages designed with widgets', () => {
 		await expect(page.locator('[data-cy="contextPageLink"]', { hasText: 'Dashboard' })).toHaveAttribute('aria-selected', 'true')
 
 		await expect(page.locator('[data-cy="gridPageTitle"]')).toHaveText('Dashboard', { timeout: 30000 })
+		// A click before the page is ready does nothing, so it is tried again while edit mode has not opened
 		await expect(async () => {
-			await page.locator('[data-cy="gridPageEdit"]').click()
+			const edit = page.locator('[data-cy="gridPageEdit"]')
+			if (await edit.isVisible()) {
+				await edit.click({ timeout: 2000 })
+			}
 			await expect(page.locator('[data-cy="gridPageAddWidget"]')).toBeVisible({ timeout: 2000 })
 		}).toPass({ timeout: 30000 })
 		await addWidget(page, 'Header', async dialog => {
@@ -129,9 +122,9 @@ test.describe('Acceptance path 2: pages designed with widgets', () => {
 		await expect(widget(page, 'Toward target').getByText('of 24')).toBeVisible()
 
 		// Every widget keeps the settings chosen in the dialog
-		const pages = Object.values((await data(page.request, user, 'GET', `/contexts/${contextId}`)).pages as Record<string, { title: string, id: number }>)
+		const pages = Object.values((await ocsData(page.request, user, 'GET', `/contexts/${contextId}`)).pages as Record<string, { title: string, id: number }>)
 		const dashboard = pages.find(entry => entry.title === 'Dashboard')!
-		const stored = await data(page.request, user, 'GET', `/contexts/${contextId}/pages/${dashboard.id}`)
+		const stored = await ocsData(page.request, user, 'GET', `/contexts/${contextId}/pages/${dashboard.id}`)
 		const byType = Object.fromEntries((stored.widgets as Array<{ type: string, settings: Record<string, unknown> }>).map(w => [w.type, w.settings]))
 		expect(byType.header).toMatchObject({ heading: 'Sales at a glance', textAlign: 'center' })
 		expect(byType.data).toMatchObject({ pageSize: '10' })
@@ -142,8 +135,8 @@ test.describe('Acceptance path 2: pages designed with widgets', () => {
 	test('A reader sees the designed page but cannot add a page or save widgets', async ({ userPage: { page, user }, browser, baseURL, request }) => {
 		const reader = await createRandomUser(request)
 		const { contextId } = await seedApplication(page.request, user, 'path2 reader')
-		const pageId = (await data(page.request, user, 'POST', `/contexts/${contextId}/pages`, { title: 'Designed' })).id
-		await data(page.request, user, 'PATCH', `/contexts/${contextId}/pages/${pageId}`, {
+		const pageId = (await ocsData(page.request, user, 'POST', `/contexts/${contextId}/pages`, { title: 'Designed' })).id
+		await ocsData(page.request, user, 'PATCH', `/contexts/${contextId}/pages/${pageId}`, {
 			version: 0,
 			widgets: [{ type: 'header', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 2, settings: { heading: 'For everyone' } }],
 		})
@@ -175,18 +168,18 @@ test.describe('Acceptance path 2: pages designed with widgets', () => {
 		}
 
 		// Nothing the reader tried changed the application: no page was added and the widgets stay
-		const pages = Object.values((await data(page.request, user, 'GET', `/contexts/${contextId}`)).pages as Record<string, { title: string }>)
+		const pages = Object.values((await ocsData(page.request, user, 'GET', `/contexts/${contextId}`)).pages as Record<string, { title: string }>)
 		expect(pages.map(entry => entry.title)).not.toContain('Mine')
-		const stored = await data(page.request, user, 'GET', `/contexts/${contextId}/pages/${pageId}`)
+		const stored = await ocsData(page.request, user, 'GET', `/contexts/${contextId}/pages/${pageId}`)
 		expect((stored.widgets as Array<{ type: string, settings: Record<string, unknown> }>).map(w => [w.type, w.settings.heading])).toEqual([['header', 'For everyone']])
 		await readerContext.close()
 	})
 
 	test('At 360 px a designed page shows its widgets with nothing cut off and no sideways scroll', async ({ userPage: { page, user }, browser, baseURL }) => {
 		const { contextId, price } = await seedApplication(page.request, user, 'path2 narrow')
-		const nodeRelId = Number(Object.keys((await data(page.request, user, 'GET', `/contexts/${contextId}`)).nodes)[0])
-		const pageId = (await data(page.request, user, 'POST', `/contexts/${contextId}/pages`, { title: 'Narrow' })).id
-		await data(page.request, user, 'PATCH', `/contexts/${contextId}/pages/${pageId}`, {
+		const nodeRelId = Number(Object.keys((await ocsData(page.request, user, 'GET', `/contexts/${contextId}`)).nodes)[0])
+		const pageId = (await ocsData(page.request, user, 'POST', `/contexts/${contextId}/pages`, { title: 'Narrow' })).id
+		await ocsData(page.request, user, 'PATCH', `/contexts/${contextId}/pages/${pageId}`, {
 			version: 0,
 			widgets: [
 				{ type: 'header', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 2, settings: { heading: 'Narrow heading' } },
@@ -216,11 +209,11 @@ test.describe('Acceptance path 2: pages designed with widgets', () => {
 	test('At 360 px the pager of a data widget with more than seven pages fits the widget', async ({ userPage: { page, user }, browser, baseURL }) => {
 		const { contextId, tableId, price } = await seedApplication(page.request, user, 'path2 pager')
 		for (let value = 6; value <= 80; value++) {
-			await data(page.request, user, 'POST', `/tables/${tableId}/rows`, { data: { [price]: value } })
+			await ocsData(page.request, user, 'POST', `/tables/${tableId}/rows`, { data: { [price]: value } })
 		}
-		const nodeRelId = Number(Object.keys((await data(page.request, user, 'GET', `/contexts/${contextId}`)).nodes)[0])
-		const pageId = (await data(page.request, user, 'POST', `/contexts/${contextId}/pages`, { title: 'Pager' })).id
-		await data(page.request, user, 'PATCH', `/contexts/${contextId}/pages/${pageId}`, {
+		const nodeRelId = Number(Object.keys((await ocsData(page.request, user, 'GET', `/contexts/${contextId}`)).nodes)[0])
+		const pageId = (await ocsData(page.request, user, 'POST', `/contexts/${contextId}/pages`, { title: 'Pager' })).id
+		await ocsData(page.request, user, 'PATCH', `/contexts/${contextId}/pages/${pageId}`, {
 			version: 0,
 			widgets: [{ type: 'data', title: 'Many rows', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 8, source: { nodeRelId }, settings: { pageSize: '10' } }],
 		})
