@@ -36,6 +36,7 @@ use OCA\Tables\Model\ContextScheme;
 use OCA\Tables\Model\FilterSet;
 use OCA\Tables\Model\FilesPageConfig;
 use OCA\Tables\Model\LinksPageConfig;
+use OCA\Tables\Model\MapPageConfig;
 use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewSettings;
 use OCA\Tables\Model\WidgetInput;
@@ -1052,11 +1053,17 @@ class ContextService {
 
 	/**
 	 * The config an imported page starts with. A file id names a file of the exporting
-	 * instance only, so a files page arrives without a folder.
+	 * instance only, so a files page arrives without a folder. A map page keeps its settings and its
+	 * source is the imported table or view the exported one became, or none.
 	 *
 	 * @return array<string, mixed>|null
 	 */
-	private static function importedConfig(array $pageArr): ?array {
+	private static function importedConfig(array $pageArr, array $nodeRelMap): ?array {
+		if (($pageArr['page_type'] ?? null) === Page::TYPE_MAP) {
+			$old = self::importedKey(is_array($pageArr['config'] ?? null) ? ($pageArr['config']['nodeRelId'] ?? null) : null);
+			$config = MapPageConfig::fromStored(is_array($pageArr['config'] ?? null) ? $pageArr['config'] : null) ?? MapPageConfig::empty();
+			return $config->withNodeRelId($old !== null ? ($nodeRelMap[$old] ?? null)?->getId() : null)->toArray();
+		}
 		if (($pageArr['page_type'] ?? null) === Page::TYPE_FILES) {
 			return FilesPageConfig::empty()->toArray();
 		}
@@ -1071,8 +1078,8 @@ class ContextService {
 	 */
 	private static function pageSkipReason(mixed $pageArr, bool &$hasStartPage): ?string {
 		$type = is_array($pageArr) ? ($pageArr['page_type'] ?? null) : null;
-		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_LINKS, Page::TYPE_FILES], true)) {
-			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_LINKS . ' or ' . Page::TYPE_FILES;
+		if (!in_array($type, [Page::TYPE_STARTPAGE, Page::TYPE_GRID, Page::TYPE_LINKS, Page::TYPE_FILES, Page::TYPE_MAP], true)) {
+			return 'its type is not ' . Page::TYPE_STARTPAGE . ', ' . Page::TYPE_GRID . ', ' . Page::TYPE_LINKS . ', ' . Page::TYPE_FILES . ' or ' . Page::TYPE_MAP;
 		}
 		if ($type === Page::TYPE_STARTPAGE && $hasStartPage) {
 			return 'an application has one start page';
@@ -1162,7 +1169,7 @@ class ContextService {
 			$page->setTitle($this->importedText($pageArr['title'] ?? null, TextHelper::TITLE_MAX_LENGTH, 'page title'));
 			$page->setIcon($this->importedIcon($pageArr['icon'] ?? null));
 			$page->setDescription($this->importedText($pageArr['description'] ?? null, TextHelper::DESCRIPTION_MAX_LENGTH, 'page description'));
-			$page->setConfigArray(self::importedConfig($pageArr));
+			$page->setConfigArray(self::importedConfig($pageArr, $nodeRelMap));
 			if ($slugs[$pageKey] === null) {
 				$page = $this->pageMapper->insertWithDefaultName($page);
 			} else {

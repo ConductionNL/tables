@@ -26,6 +26,9 @@ final class PageConfigInput {
 		if ($pageType === Page::TYPE_FILES) {
 			return FilesPageConfig::fromInputArray($config);
 		}
+		if ($pageType === Page::TYPE_MAP) {
+			return MapPageConfig::fromInputArray($config);
+		}
 		return LinksPageConfig::fromInputArray($config);
 	}
 
@@ -38,6 +41,9 @@ final class PageConfigInput {
 	public static function byShape(mixed $config): PageConfig {
 		if (is_array($config) && array_key_exists('fileId', $config)) {
 			return FilesPageConfig::fromInputArray($config);
+		}
+		if (is_array($config) && array_key_exists('nodeRelId', $config)) {
+			return MapPageConfig::fromInputArray($config);
 		}
 		return LinksPageConfig::fromInputArray($config);
 	}

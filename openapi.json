@@ -18733,7 +18733,8 @@
                                         "enum": [
                                             "grid",
                                             "links",
-                                            "files"
+                                            "files",
+                                            "map"
                                         ],
                                         "description": "Type of the page"
                                     },
@@ -18741,7 +18742,7 @@
                                         "type": "object",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "Config of a links page (`{groups}`) or a files page (`{fileId}`, the file id of a folder or null); without it a links page starts with no cards and a files page without a folder",
+                                        "description": "Config of a links page (`{groups}`) a files page (`{fileId}`, the file id of a folder or null) or a map page (`{nodeRelId, map}`, the source and the settings of a map); without it a links page starts with no cards, a files page without a folder and a map page without a source",
                                         "additionalProperties": {
                                             "type": "object"
                                         }

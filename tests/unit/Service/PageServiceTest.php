@@ -20,6 +20,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Model\FilesPageConfig;
+use OCA\Tables\Model\MapPageConfig;
 use OCA\Tables\Model\LinksPageConfig;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
@@ -509,19 +510,19 @@ class PageServiceTest extends TestCase {
 
 		$this->assertNull($this->service->createGridPage(7, 'Planning', null, null, null)['config']);
 		$this->expectException(BadRequestError::class);
-		$this->expectExceptionMessage('Only a links or files page has config.');
+		$this->expectExceptionMessage('Only a links, files or map page has config.');
 		$this->service->createPage(7, Page::TYPE_GRID, 'Planning', null, null, null, self::links('overview'));
 	}
 
-	public function testOnlyGridLinksAndFilesPagesCanBeCreated(): void {
+	public function testOnlyGridLinksFilesAndMapPagesCanBeCreated(): void {
 		$this->pageMapper->expects($this->never())->method('insert');
 		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
-		foreach ([Page::TYPE_STARTPAGE, 'map', ''] as $type) {
+		foreach ([Page::TYPE_STARTPAGE, 'wiki', ''] as $type) {
 			try {
 				$this->service->createPage(7, $type, 'Planning', null, null, null, null);
 				$this->fail($type . ' was created.');
 			} catch (BadRequestError $e) {
-				$this->assertSame('A page type is one of grid, links, files.', $e->getMessage());
+				$this->assertSame('A page type is one of grid, links, files, map.', $e->getMessage());
 			}
 		}
 	}
@@ -536,6 +537,45 @@ class PageServiceTest extends TestCase {
 
 		$this->assertSame(['fileId' => null], $this->service->createPage(7, Page::TYPE_FILES, 'Documents', null, null, null, null)['config']);
 		$this->assertSame(['fileId' => 412], $this->service->createPage(7, Page::TYPE_FILES, 'Documents', null, null, null, FilesPageConfig::fromInputArray(['fileId' => 412]))['config']);
+	}
+
+	public function testAMapPageStartsWithoutASourceAndKeepsAValidOne(): void {
+		$this->pageMapper->method('insertWithDefaultName')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 9;
+			$page->setSlug('page_9');
+			return $page;
+		});
+
+		$this->assertSame(['nodeRelId' => null, 'map' => []], $this->service->createPage(7, Page::TYPE_MAP, 'Places', null, null, null, null)['config']);
+
+		$config = MapPageConfig::fromInputArray(['nodeRelId' => self::NODE_REL, 'map' => ['latitudeField' => 'lat', 'longitudeField' => 'lng', 'unknown' => 'dropped']]);
+		$stored = $this->service->createPage(7, Page::TYPE_MAP, 'Places', null, null, null, $config)['config'];
+
+		$this->assertSame(self::NODE_REL, $stored['nodeRelId']);
+		$this->assertSame(['geometry' => 'points', 'latitudeField' => 'lat', 'longitudeField' => 'lng', 'geojsonField' => '', 'titleField' => ''], $stored['map']);
+	}
+
+	public function testAMapPageSourceMustBeANodeOfTheApplicationAndNeedsItsColumns(): void {
+		$this->pageMapper->expects($this->never())->method('insert');
+		$this->pageMapper->expects($this->never())->method('insertWithDefaultName');
+		foreach ([
+			'a node of another application' => [['nodeRelId' => 999, 'map' => []], 'The source of a map page must be {nodeRelId} of a table or view of this application.'],
+			'a source without its columns' => [['nodeRelId' => self::NODE_REL, 'map' => []], 'Widget setting map.latitudeField is required.'],
+			'settings without a source' => [['nodeRelId' => null, 'map' => ['geometry' => 'geojson']], 'Widget setting map.geojsonField is required.'],
+		] as $case => [$input, $message]) {
+			try {
+				$this->service->createPage(7, Page::TYPE_MAP, 'Places', null, null, null, MapPageConfig::fromInputArray($input));
+				$this->fail($case . ' was created.');
+			} catch (BadRequestError $e) {
+				$this->assertSame($message, $e->getMessage(), $case);
+			}
+		}
+	}
+
+	public function testMapConfigOnALinksPageIsRefused(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The config is that of a map page, not of a links page.');
+		$this->service->createPage(7, Page::TYPE_LINKS, 'Start here', null, null, null, MapPageConfig::empty());
 	}
 
 	public function testConfigOfAnotherPageTypeIsRefused(): void {
@@ -583,7 +623,7 @@ class PageServiceTest extends TestCase {
 		$this->pageMapper->expects($this->never())->method('update');
 		foreach ([
 			'card to a missing page' => [3, 'A card opens gone, which is not a page of this application.'],
-			'config on a grid page' => [self::GRID_PAGE, 'Only a links or files page has config.'],
+			'config on a grid page' => [self::GRID_PAGE, 'Only a links, files or map page has config.'],
 		] as $case => [$pageId, $message]) {
 			try {
 				$this->service->update(7, $pageId, null, null, null, null, null, null, self::links('gone'));
