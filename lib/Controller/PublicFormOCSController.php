@@ -19,8 +19,7 @@ use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Middleware\Attribute\AssertShareAccessIsAccessible;
 use OCA\Tables\Service\PublicFormService;
 use OCA\Tables\Service\RowService;
-use OCA\Tables\Service\ShareService;
-use OCA\Tables\Service\ValueObject\ShareToken;
+use OCA\Tables\Share\ShareContext;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -29,23 +28,23 @@ use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
-use OCP\Server;
 use Psr\Log\LoggerInterface;
 
 class PublicFormOCSController extends AOCSController {
 
 	public function __construct(
-		protected ShareService $shareService,
 		protected PublicFormService $publicFormService,
 		RowService $rowService,
 		protected Row2Mapper $row2Mapper,
+		protected ShareContext $shareContext,
+		RowCellTagMapper $rowCellTagMapper,
 		IRequest $request,
 		LoggerInterface $logger,
 		IL10N $l,
 	) {
 		parent::__construct($request, $logger, $l, '');
 		$rowService->setPublicContext();
-		Server::get(RowCellTagMapper::class)->setPublicContext();
+		$rowCellTagMapper->setPublicContext();
 	}
 
 	/**
@@ -69,7 +68,7 @@ class PublicFormOCSController extends AOCSController {
 	#[AnonRateLimit(limit: 10, period: 60)]
 	public function submit(string $token, mixed $data): DataResponse {
 		try {
-			$share = $this->shareService->findByToken(new ShareToken($token));
+			$share = $this->shareContext->getShare() ?? throw new NotFoundError('No public form for this link');
 			$this->row2Mapper->setUserId(Share::ROW_AUTHOR_FORM);
 
 			if (is_string($data)) {

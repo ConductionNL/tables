@@ -852,7 +852,7 @@ class ShareService extends SuperService {
 	}
 
 	private function triggerShareActivity(Share $share, string $subject): void {
-		if (!in_array($share->getNodeType(), ['table', 'view'], true)) {
+		if (!$share->isOfTableOrView()) {
 			return;
 		}
 
