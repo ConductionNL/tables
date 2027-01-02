@@ -485,9 +485,10 @@ class PermissionsService {
 			}
 
 			// manage permission trumps everything, otherwise permissions have to
-			// be fetched specifically.
+			// be fetched specifically. An application share never makes its
+			// recipient a manager, whatever its manage flag says.
 
-			$manage = (
+			$manage = $elementType !== 'context' && (
 				array_reduce($shares, static fn (bool $carry, Share $share): bool => $carry || ($share->getPermissionManage()), false)
 				|| ($table && $this->canManageTable($table, $userId))
 			);
@@ -571,8 +572,8 @@ class PermissionsService {
 	/**
 	 * The rights the shares of a context give the user: the union of the
 	 * data flags of every share that reaches them as user, group or team member.
-	 * A user the context reaches by no share keeps every right, so the
-	 * node's own permissions decide.
+	 * A user the context reaches by no share gets no rights. Manage is never
+	 * among them: only the owner of the context manages its nodes.
 	 */
 	private function getRecipientPermissionsForContext(int $contextId, string $userId): int {
 		try {
@@ -581,9 +582,6 @@ class PermissionsService {
 			$this->logger->warning('Could not read the shares of context ' . $contextId . ': ' . $e->getMessage());
 			return 0;
 		}
-		if ($shares === []) {
-			return AppInfo::PERMISSION_ALL;
-		}
 		$permissions = 0;
 		foreach ($shares as $share) {
 			$permissions |= ($share->getPermissionRead() ? AppInfo::PERMISSION_READ : 0)
@@ -591,9 +589,7 @@ class PermissionsService {
 				| ($share->getPermissionUpdate() ? AppInfo::PERMISSION_UPDATE : 0)
 				| ($share->getPermissionDelete() ? AppInfo::PERMISSION_DELETE : 0);
 		}
-		// The manage flag of an application share is about the application itself; managing a
-		// node stays with the node's own mask.
-		return $permissions | AppInfo::PERMISSION_MANAGE;
+		return $permissions;
 	}
 
 	/**

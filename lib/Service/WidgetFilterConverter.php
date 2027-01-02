@@ -67,10 +67,24 @@ class WidgetFilterConverter {
 	public function columnsOf(int $nodeRelId): array {
 		try {
 			$relation = $this->nodeRelMapper->findById($nodeRelId);
-			if ($relation->getNodeType() === AppInfo::NODE_TYPE_VIEW) {
-				return array_values($this->columnMapper->findAll(array_values(array_map('intval', $this->viewMapper->find($relation->getNodeId())->getColumnsArray()))));
+		} catch (DoesNotExistException|MultipleObjectsReturnedException) {
+			return [];
+		}
+		return $this->columnsOfNode($relation->getNodeType(), $relation->getNodeId());
+	}
+
+	/**
+	 * The columns of a table, or the columns a view shows.
+	 *
+	 * @return list<Column>
+	 * @throws Exception
+	 */
+	public function columnsOfNode(int $nodeType, int $nodeId): array {
+		try {
+			if ($nodeType === AppInfo::NODE_TYPE_VIEW) {
+				return array_values($this->columnMapper->findAll(array_values(array_map('intval', $this->viewMapper->find($nodeId)->getColumnsArray()))));
 			}
-			return array_values($this->columnMapper->findAllByTable($relation->getNodeId()));
+			return array_values($this->columnMapper->findAllByTable($nodeId));
 		} catch (DoesNotExistException|MultipleObjectsReturnedException) {
 			return [];
 		}
@@ -82,7 +96,7 @@ class WidgetFilterConverter {
 	 *
 	 * @param Column[] $columns the columns of the widget's source
 	 * @return list<list<array{columnId: int, operator: string, value: string}>>
-	 * @throws BadRequestError when a condition names no column of the source
+	 * @throws BadRequestError when a condition names no column of the source, or its value is a list or an object
 	 */
 	public static function toGroups(mixed $filter, array $columns): array {
 		if (!is_array($filter) || $filter === []) {
@@ -110,7 +124,10 @@ class WidgetFilterConverter {
 					$operator = $column !== null && $column->getType() === Column::TYPE_SELECTION && $column->getSubtype() === 'multi' ? 'contains-item' : 'is-equal';
 				}
 				$value = $condition['value'] ?? '';
-				$conditions[] = ['columnId' => $columnId, 'operator' => $operator, 'value' => is_scalar($value) ? (string)$value : ''];
+				if (!is_scalar($value)) {
+					throw new BadRequestError('The filter on column ' . $columnId . ' compares with a list or an object, which a filter group cannot hold.');
+				}
+				$conditions[] = ['columnId' => $columnId, 'operator' => $operator, 'value' => (string)$value];
 			}
 			if ($conditions !== []) {
 				$result[] = $conditions;
@@ -121,8 +138,9 @@ class WidgetFilterConverter {
 
 	/**
 	 * Groups by column id in the shape of a manifest: each condition names its column by
-	 * technical name, or keeps the id of a meta column. A condition on a column the manifest
-	 * does not name is left out.
+	 * technical name, or keeps the id of a meta column. A group with a condition on a column
+	 * the manifest does not name is left out whole: without that condition it would match
+	 * more rows than it does in the source.
 	 *
 	 * @param array<int, string> $technicalNames technical names by column id
 	 * @return list<list<array{column?: string, columnId?: int, operator: string, value: mixed}>>
@@ -140,6 +158,9 @@ class WidgetFilterConverter {
 					$conditions[] = ['columnId' => $columnId, 'operator' => $condition['operator'] ?? 'is-equal', 'value' => $condition['value'] ?? ''];
 				} elseif (isset($technicalNames[$columnId])) {
 					$conditions[] = ['column' => $technicalNames[$columnId], 'operator' => $condition['operator'] ?? 'is-equal', 'value' => $condition['value'] ?? ''];
+				} else {
+					$conditions = [];
+					break;
 				}
 			}
 			if ($conditions !== []) {

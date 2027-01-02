@@ -12,10 +12,14 @@ namespace OCA\Tables\Service;
 /**
  * Checks a value against the subset of JSON Schema the manifest schema uses:
  * `type` (one or a list), `required`, `properties`, `additionalProperties` (false or a
- * schema), `items`, `enum`, `const`, `pattern`, `minimum`, `maxLength`, `$ref` to
- * `#/$defs/...` and `oneOf`. Any other keyword is ignored.
+ * schema), `propertyNames`, `items`, `minItems`, `maxItems`, `uniqueItems`, `enum`,
+ * `const`, `pattern`, `minLength`, `maxLength`, `minimum`, `$ref` to `#/$defs/...` and
+ * `oneOf`. A test keeps this list and the manifest schema in step.
  */
 class ManifestValidator {
+	/** The keywords this validator checks, and the annotations it reads past */
+	public const KEYWORDS = ['$schema', '$id', '$defs', '$ref', 'title', 'description', 'type', 'required', 'properties', 'additionalProperties', 'propertyNames', 'items', 'minItems', 'maxItems', 'uniqueItems', 'enum', 'const', 'pattern', 'minLength', 'maxLength', 'minimum', 'oneOf'];
+
 	/**
 	 * @param array<string, mixed> $schema
 	 * @return list<string> the errors, each prefixed with the JSON pointer of the value
@@ -83,6 +87,9 @@ class ManifestValidator {
 			if (isset($schema['maxLength']) && mb_strlen($value) > $schema['maxLength']) {
 				$errors[] = ($path ?: '/') . ': longer than ' . $schema['maxLength'];
 			}
+			if (isset($schema['minLength']) && mb_strlen($value) < $schema['minLength']) {
+				$errors[] = ($path ?: '/') . ': shorter than ' . $schema['minLength'];
+			}
 		}
 		if ((is_int($value) || is_float($value)) && isset($schema['minimum']) && $value < $schema['minimum']) {
 			$errors[] = ($path ?: '/') . ': below ' . $schema['minimum'];
@@ -96,6 +103,9 @@ class ManifestValidator {
 			}
 			foreach ($object as $key => $item) {
 				$sub = $path . '/' . $key;
+				if (is_array($schema['propertyNames'] ?? null)) {
+					$this->check((string)$key, $schema['propertyNames'], $root, $sub, $errors);
+				}
 				if (isset($schema['properties'][$key])) {
 					$this->check($item, $schema['properties'][$key], $root, $sub, $errors);
 				} elseif (($schema['additionalProperties'] ?? true) === false) {
@@ -105,9 +115,20 @@ class ManifestValidator {
 				}
 			}
 		}
-		if (self::typeOf($value) === 'array' && isset($schema['items'])) {
-			foreach ($value as $index => $item) {
-				$this->check($item, $schema['items'], $root, $path . '/' . $index, $errors);
+		if (self::typeOf($value) === 'array') {
+			if (isset($schema['minItems']) && count($value) < $schema['minItems']) {
+				$errors[] = ($path ?: '/') . ': fewer than ' . $schema['minItems'] . ' items';
+			}
+			if (isset($schema['maxItems']) && count($value) > $schema['maxItems']) {
+				$errors[] = ($path ?: '/') . ': more than ' . $schema['maxItems'] . ' items';
+			}
+			if (($schema['uniqueItems'] ?? false) === true && count(array_unique(array_map(static fn (mixed $item): string => (string)json_encode($item), $value))) !== count($value)) {
+				$errors[] = ($path ?: '/') . ': holds an item more than once';
+			}
+			if (isset($schema['items'])) {
+				foreach ($value as $index => $item) {
+					$this->check($item, $schema['items'], $root, $path . '/' . $index, $errors);
+				}
 			}
 		}
 	}

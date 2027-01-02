@@ -12,6 +12,7 @@ namespace OCA\Tables\Service;
 use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Db\Application;
 use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\RowCellFile;
@@ -29,6 +30,7 @@ use OCA\Tables\Validation\TechnicalNameValidator;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
+use OCP\IConfig;
 use OCP\IDBConnection;
 
 /**
@@ -50,6 +52,8 @@ class ManifestImportService {
 	private const COLUMN_FIELDS = ['title', 'subtype', 'mandatory', 'description', 'settings', 'relation'];
 	private const VIEW_FIELDS = ['title', 'emoji', 'description', 'columns', 'filter', 'sort'];
 	private const PAGE_FIELDS = ['type', 'title', 'icon', 'description', 'source', 'form', 'sidebar', 'widgets', 'groups'];
+	/** The user value that holds the slug each manifest import gave its new application, by manifest slug */
+	private const IMPORTED_SLUGS_KEY = 'manifest_application_slugs';
 	private const CREATABLE_PAGES = [Page::TYPE_GRID, Page::TYPE_SETTINGS, Page::TYPE_DETAIL, Page::TYPE_FORM];
 	private const CREATABLE_PAGES_REASON = 'an application has one start page, and only grid, settings, detail and form pages can be added.';
 
@@ -70,16 +74,20 @@ class ManifestImportService {
 		private ApplicationSettingsService $settingsService,
 		private PageSidebarService $sidebarService,
 		private GridWidgetTypes $gridWidgetTypes,
+		private IConfig $config,
+		private ApplicationNodeRelationMapper $nodeRelMapper,
 	) {
 	}
 
 	/**
 	 * The dry run of importing a manifest into an application. With `$delete`, `absent`
-	 * items would be deleted, and `breaks` lists the relation columns of the application
-	 * that point at a table or view the import would delete.
+	 * items would be deleted, and `breaks` lists what the deletes break: the relation columns
+	 * of the application that point at a table or view the import would delete, the links
+	 * on the manifest's pages to a page, table or view it would delete, and the tables it
+	 * would delete that other applications also hold. The start page is never deleted.
 	 *
 	 * @param array<string, mixed> $manifest
-	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>, breaks?: list<array{table: string, column: string, target: string}>}
+	 * @return array{tables: list<array<string, mixed>>, pages: list<array<string, mixed>>, menu: list<array<string, mixed>>, relations: list<array<string, mixed>>, rows?: array<string, array{create: int, keep: int}>, breaks?: list<array{table: string, column: string, target: string}|array{page: string, widget: ?string, target: string}|array{table: string, applications: int}>}
 	 * @throws BadRequestError when the manifest does not match the manifest schema
 	 * @throws PermissionError when the user may not manage the application
 	 * @throws InternalError
@@ -146,11 +154,13 @@ class ManifestImportService {
 		$application = $manifest['application'];
 		$context = $this->contextService->create((string)$application['name'], (string)($application['icon'] ?? 'apps'), (string)($application['description'] ?? ''), [], $userId, AppInfo::OWNER_TYPE_USER, $this->contextService->importableApplicationSlug($application['slug'] ?? null));
 		try {
-			return ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
+			$result = ['context' => $context->getId()] + $this->import($context->getId(), $manifest, $userId);
 		} catch (\Throwable $e) {
 			$this->contextService->delete($context->getId(), $userId);
 			throw $e;
 		}
+		$this->rememberImportedSlug($manifest, (string)$context->getSlug(), $userId);
+		return $result;
 	}
 
 	/**
@@ -194,25 +204,62 @@ class ManifestImportService {
 	}
 
 	/**
-	 * The application the user owns whose slug is the manifest's application slug, or that
-	 * slug with the suffix a later application with the same slug got; null for none.
+	 * The application the user owns that an earlier import of the manifest made: the one with
+	 * exactly the slug that import gave it, or, when no import of it was remembered, the one
+	 * with exactly the manifest's application slug. Null for none.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @throws InternalError
 	 * @throws Exception
 	 */
 	private function ownApplicationOf(array $manifest, string $userId): ?int {
-		$slug = $manifest['application']['slug'] ?? null;
-		if (!is_string($slug) || $slug === '') {
+		$slug = self::manifestSlug($manifest);
+		if ($slug === null) {
 			return null;
 		}
-		$pattern = '/^' . preg_quote(str_replace('-', '_', $slug), '/') . '(_[0-9]+)?$/';
+		$wanted = $this->importedSlugs($userId)[$slug] ?? $slug;
 		foreach ($this->contextService->findAll($userId, false) as $application) {
-			if ($application->getOwnerId() === $userId && $application->getOwnerType() === AppInfo::OWNER_TYPE_USER && preg_match($pattern, (string)$application->getSlug()) === 1) {
+			if ($application->getOwnerId() === $userId && $application->getOwnerType() === AppInfo::OWNER_TYPE_USER && $application->getSlug() === $wanted) {
 				return $application->getId();
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The manifest's application slug as an application stores it, or null when it has none.
+	 *
+	 * @param array<string, mixed> $manifest
+	 */
+	private static function manifestSlug(array $manifest): ?string {
+		$slug = $manifest['application']['slug'] ?? null;
+		return is_string($slug) && $slug !== '' ? str_replace('-', '_', $slug) : null;
+	}
+
+	/**
+	 * The slugs the imports of the user gave the applications they made, by manifest slug.
+	 *
+	 * @return array<string, string>
+	 */
+	private function importedSlugs(string $userId): array {
+		$stored = json_decode($this->config->getUserValue($userId, AppInfo::APP_ID, self::IMPORTED_SLUGS_KEY, '{}'), true);
+		return is_array($stored) ? array_filter($stored, 'is_string') : [];
+	}
+
+	/**
+	 * Remembers the slug an import gave the application it made, so a later import of the
+	 * same manifest updates that application and no other.
+	 *
+	 * @param array<string, mixed> $manifest
+	 */
+	private function rememberImportedSlug(array $manifest, string $applicationSlug, string $userId): void {
+		$slug = self::manifestSlug($manifest);
+		if ($slug === null || $applicationSlug === '') {
+			return;
+		}
+		$slugs = $this->importedSlugs($userId);
+		$slugs[$slug] = $applicationSlug;
+		$this->config->setUserValue($userId, AppInfo::APP_ID, self::IMPORTED_SLUGS_KEY, json_encode($slugs, JSON_THROW_ON_ERROR));
 	}
 
 	/**
@@ -470,6 +517,17 @@ class ManifestImportService {
 			$relationColumns[$table['slug']] = array_column(array_filter($table['columns'], static fn (array $column): bool => $column['type'] === Column::TYPE_RELATION), 'technicalName');
 			$fileColumns[$table['slug']] = array_column(array_filter($table['columns'], static fn (array $column): bool => $column['type'] === Column::TYPE_FILE), 'technicalName');
 		}
+		$uuids = [];
+		foreach ($rows as $slug => $tableRows) {
+			foreach ($tableRows as $row) {
+				$uuids[] = $row['uuid'];
+				foreach ($relationColumns[$slug] ?? [] as $column) {
+					$target = $row['cells'][$column] ?? null;
+					array_push($uuids, ...array_filter(is_array($target) ? array_values($target) : [$target], 'is_string'));
+				}
+			}
+		}
+		$sleeves = $this->sleevesByUuid($uuids);
 		$idOf = [];
 		$inserted = [];
 		$kept = 0;
@@ -482,7 +540,7 @@ class ManifestImportService {
 				throw new PermissionError('User may not create rows in ' . $slug);
 			}
 			foreach ($tableRows as $row) {
-				$existing = $this->rowByUuid($row['uuid']);
+				$existing = $sleeves[strtolower($row['uuid'])] ?? null;
 				if ($existing !== null && $existing->getTableId() === $tableIds[$slug]) {
 					$idOf[$row['uuid']] = $existing->getId();
 					$kept++;
@@ -494,7 +552,7 @@ class ManifestImportService {
 				$sleeve->setCreatedAt($now);
 				$sleeve->setLastEditBy($userId);
 				$sleeve->setLastEditAt($now);
-				$id = (int)$this->rowSleeveMapper->insertImported($sleeve, strtolower($row['uuid']))->getId();
+				$id = (int)$this->rowSleeveMapper->insertImported($sleeve, strtolower($row['uuid']), $existing === null && !isset($idOf[$row['uuid']]))->getId();
 				$idOf[$row['uuid']] = $id;
 				$inserted[] = [$slug, $row, $id];
 			}
@@ -516,12 +574,21 @@ class ManifestImportService {
 					$values[$name] = $value;
 					continue;
 				}
-				$targetId = $idOf[(string)$value] ?? $this->rowIdByUuid((string)$value);
-				if ($targetId === null) {
-					$unresolved[] = ['table' => $slug, 'row' => $row['uuid'], 'column' => (string)$column, 'target' => (string)$value];
-					continue;
+				// a relation with more than one target holds the list of their uuids
+				$targetIds = [];
+				foreach (is_array($value) ? array_values($value) : [$value] as $target) {
+					$targetId = is_string($target) ? ($idOf[$target] ?? ($sleeves[strtolower($target)] ?? null)?->getId()) : null;
+					if ($targetId === null) {
+						$unresolved[] = ['table' => $slug, 'row' => $row['uuid'], 'column' => (string)$column, 'target' => is_scalar($target) ? (string)$target : ''];
+						continue;
+					}
+					$targetIds[] = $targetId;
 				}
-				$values[$name] = $targetId;
+				if (is_array($value)) {
+					$values[$name] = $targetIds;
+				} elseif ($targetIds !== []) {
+					$values[$name] = $targetIds[0];
+				}
 			}
 			if ($values !== []) {
 				$this->rowAuditScope->asCreation(fn () => $this->rowService->updateSet($id, null, new RowObjectInput($values), $userId, $tableIds[$slug]));
@@ -546,11 +613,12 @@ class ManifestImportService {
 	public function keptRows(int $contextId, array $manifest, string $userId): array {
 		$manifest = $this->validated($manifest);
 		$tableIds = $this->manifestService->exportWithIds($contextId, $userId)['ids']['tables'];
+		$sleeves = $this->sleevesByUuid(self::rowUuids((array)($manifest['rows'] ?? [])));
 		$kept = [];
 		foreach ((array)($manifest['rows'] ?? []) as $slug => $rows) {
 			foreach ((array)$rows as $row) {
 				$uuid = is_array($row) && is_string($row['uuid'] ?? null) ? $row['uuid'] : null;
-				$existing = $uuid !== null && isset($tableIds[$slug]) ? $this->rowByUuid($uuid) : null;
+				$existing = $uuid !== null && isset($tableIds[$slug]) ? ($sleeves[strtolower($uuid)] ?? null) : null;
 				if ($existing !== null && $existing->getTableId() === $tableIds[$slug]) {
 					$kept[] = (string)$uuid;
 				}
@@ -559,16 +627,30 @@ class ManifestImportService {
 		return $kept;
 	}
 
-	private function rowIdByUuid(string $uuid): ?int {
-		return $this->rowByUuid($uuid)?->getId();
+	/**
+	 * The rows that already have one of the uuids, looked up in chunks.
+	 *
+	 * @param list<mixed> $uuids
+	 * @return array<string, RowSleeve> by lower case uuid
+	 * @throws Exception
+	 */
+	private function sleevesByUuid(array $uuids): array {
+		$uuids = array_map('strtolower', array_filter($uuids, 'is_string'));
+		return $uuids === [] ? [] : $this->rowSleeveMapper->findByUuids($uuids);
 	}
 
-	private function rowByUuid(string $uuid): ?RowSleeve {
-		try {
-			return $this->rowSleeveMapper->findByUuid(strtolower($uuid));
-		} catch (DoesNotExistException) {
-			return null;
+	/**
+	 * @param array<mixed> $rows the manifest's rows by table slug
+	 * @return list<mixed> the uuid of every row
+	 */
+	private static function rowUuids(array $rows): array {
+		$uuids = [];
+		foreach ($rows as $tableRows) {
+			foreach ((array)$tableRows as $row) {
+				$uuids[] = is_array($row) ? ($row['uuid'] ?? null) : null;
+			}
 		}
+		return $uuids;
 	}
 
 	/**
@@ -580,11 +662,12 @@ class ManifestImportService {
 	 * @return array<string, array{create: int, keep: int}>
 	 */
 	private function planRows(array $rows, array $tableIds): array {
+		$sleeves = $this->sleevesByUuid(self::rowUuids($rows));
 		$plan = [];
 		foreach ($rows as $slug => $tableRows) {
 			$keep = 0;
 			foreach ((array)$tableRows as $row) {
-				$existing = isset($tableIds[$slug]) ? $this->rowByUuid((string)$row['uuid']) : null;
+				$existing = isset($tableIds[$slug]) ? ($sleeves[strtolower((string)$row['uuid'])] ?? null) : null;
 				if ($existing !== null && $existing->getTableId() === $tableIds[$slug]) {
 					$keep++;
 				}
@@ -664,16 +747,22 @@ class ManifestImportService {
 	}
 
 	/**
-	 * The groups that pages and menu items of the manifest are limited to and that this
-	 * instance lacks. Those pages and items are imported hidden from everyone who does not
-	 * manage the application, so the import names the groups to create.
+	 * The groups that pages, widgets and menu items of the manifest are limited to and that
+	 * this instance lacks. Those are imported hidden from everyone who does not manage the
+	 * application, so the import names the groups to create.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @return list<string>
 	 */
 	private function missingGroups(array $manifest): array {
 		$groups = [];
-		foreach ([...$manifest['pages'] ?? [], ...$manifest['menu'] ?? []] as $entry) {
+		$widgets = [];
+		foreach ($manifest['pages'] ?? [] as $page) {
+			if (is_array($page) && is_array($page['widgets'] ?? null)) {
+				array_push($widgets, ...$page['widgets']);
+			}
+		}
+		foreach ([...$manifest['pages'] ?? [], ...$widgets, ...$manifest['menu'] ?? []] as $entry) {
 			if (is_array($entry) && is_array($entry['groups'] ?? null)) {
 				array_push($groups, ...array_filter($entry['groups'], 'is_string'));
 			}
@@ -730,7 +819,7 @@ class ManifestImportService {
 			$widgets = $form === null && $page['type'] !== Page::TYPE_SETTINGS
 				? $this->gridWidgetTypes->withoutFileWidgets(array_map(static fn (array $widget): array => self::widgetData($widget, $nodeRelIdOf, $importLink, GridWidgetTypes::mapColumns((array)$widget['settings'], $types[$widget['type']]['settings'] ?? [], self::columnImporter($columnIds, $widget['source']['table'] ?? null))), $page['widgets']))
 				: null;
-			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version'], $nodeRelId, $form);
+			$this->pageService->update($contextId, $current['id'], $page['title'] ?? '', null, $page['icon'] ?? '', $page['description'] ?? '', $widgets, $current['version'], $nodeRelId, $form, null, true);
 			if ($page['type'] === Page::TYPE_DETAIL && array_key_exists('sidebar', $page)) {
 				$this->sidebarService->save($contextId, $current['id'], self::sidebarTabs($page['sidebar'], $columnIds[(string)$bound] ?? []), $userId);
 			}
@@ -880,6 +969,11 @@ class ManifestImportService {
 			$data['parentIndex'] = $widget['parent']['widget'];
 			$data['parentTab'] = $widget['parent']['tab'];
 		}
+		foreach (['groups', 'style'] as $key) {
+			if (array_key_exists($key, $widget)) {
+				$data[$key] = $widget[$key];
+			}
+		}
 		return $data;
 	}
 
@@ -1000,10 +1094,102 @@ class ManifestImportService {
 		$current = json_decode(json_encode($current, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
 		$plan = $this->planAgainst($current, $manifest, $ids['tables']);
 		if ($delete) {
-			$plan['breaks'] = self::brokenRelations($current['tables'], $plan['tables']);
+			$plan['breaks'] = [
+				...self::brokenRelations($current['tables'], $plan['tables']),
+				...self::brokenLinks($manifest['pages'], $plan),
+				...$this->otherApplicationsOf($contextId, $plan['tables'], $ids['tables']),
+			];
 		}
 
 		return ['ids' => $ids, 'manifest' => $manifest, 'currentMenu' => $current['menu'], 'plan' => $plan];
+	}
+
+	/**
+	 * The page plan with the start page kept when the manifest lacks it: an application
+	 * always has its start page, so an import never plans to delete it.
+	 *
+	 * @param list<array<string, mixed>> $pagePlan
+	 * @param list<array<string, mixed>> $current the pages of the application
+	 * @return list<array<string, mixed>>
+	 */
+	private static function keepStartPage(array $pagePlan, array $current): array {
+		$types = array_column($current, 'type', 'slug');
+		foreach ($pagePlan as $index => $page) {
+			if ($page['action'] === self::ABSENT && ($types[$page['slug']] ?? null) === Page::TYPE_STARTPAGE) {
+				$pagePlan[$index] = ['slug' => $page['slug'], 'action' => self::KEEP, 'changed' => [], 'reason' => 'the start page of an application is never deleted.'];
+			}
+		}
+		return $pagePlan;
+	}
+
+	/**
+	 * The links on the pages of the manifest that lead to a page, table or view the import
+	 * deletes, each with its page, the title of its widget and its target as `<kind>:<target>`.
+	 *
+	 * @param list<array<string, mixed>> $pages the pages of the manifest
+	 * @param array<string, mixed> $plan
+	 * @return list<array{page: string, widget: ?string, target: string}>
+	 */
+	private static function brokenLinks(array $pages, array $plan): array {
+		$deleted = [];
+		foreach ($plan['pages'] as $page) {
+			if ($page['action'] === self::ABSENT) {
+				$deleted['page:' . $page['slug']] = true;
+			}
+		}
+		foreach ($plan['tables'] as $table) {
+			if ($table['action'] === self::ABSENT) {
+				$deleted['table:' . $table['slug']] = true;
+				$deleted['tableOf:' . $table['slug']] = true;
+			}
+			foreach ($table['views'] ?? [] as $view) {
+				if ($view['action'] === self::ABSENT) {
+					$deleted['view:' . $table['slug'] . '/' . $view['technicalName']] = true;
+				}
+			}
+		}
+		$breaks = [];
+		foreach ($pages as $page) {
+			if (isset($deleted['page:' . $page['slug']])) {
+				continue;
+			}
+			foreach ($page['widgets'] ?? [] as $widget) {
+				if (!is_array($widget['settings'] ?? null)) {
+					continue;
+				}
+				GridWidgetTypes::mapLinks($widget['settings'], static function (array $link) use ($deleted, $page, $widget, &$breaks): array {
+					$key = $link['kind'] . ':' . $link['target'];
+					$ofTable = $link['kind'] === 'view' ? 'tableOf:' . explode('/', (string)$link['target'])[0] : null;
+					if (!GridWidgetTypes::isBroken($link) && (isset($deleted[$key]) || ($ofTable !== null && isset($deleted[$ofTable])))) {
+						$breaks[] = ['page' => (string)$page['slug'], 'widget' => $widget['title'] ?? null, 'target' => $key];
+					}
+					return $link;
+				});
+			}
+		}
+		return $breaks;
+	}
+
+	/**
+	 * The tables an import deletes that other applications also hold, with how many.
+	 *
+	 * @param list<array<string, mixed>> $tablePlan
+	 * @param array<string, int> $tableIds the ids of the application's tables, by slug
+	 * @return list<array{table: string, applications: int}>
+	 * @throws Exception
+	 */
+	private function otherApplicationsOf(int $contextId, array $tablePlan, array $tableIds): array {
+		$breaks = [];
+		foreach ($tablePlan as $table) {
+			if ($table['action'] !== self::ABSENT || !isset($tableIds[$table['slug']])) {
+				continue;
+			}
+			$others = array_diff(array_unique($this->nodeRelMapper->getContextIdsForNode($tableIds[$table['slug']], AppInfo::NODE_TYPE_TABLE)), [$contextId]);
+			if ($others !== []) {
+				$breaks[] = ['table' => (string)$table['slug'], 'applications' => count($others)];
+			}
+		}
+		return $breaks;
 	}
 
 	/**
@@ -1136,7 +1322,7 @@ class ManifestImportService {
 		}
 		$plan = [
 			'tables' => $this->planTables($current['tables'], $manifest['tables'], array_column($current['dependencies'], 'slug')),
-			'pages' => self::refuseUncreatablePages(self::planList($current['pages'], $manifest['pages'], 'slug', self::PAGE_FIELDS), $current['pages'], $manifest['pages']),
+			'pages' => self::keepStartPage(self::refuseUncreatablePages(self::planList($current['pages'], $manifest['pages'], 'slug', self::PAGE_FIELDS), $current['pages'], $manifest['pages']), $current['pages']),
 			'menu' => self::planMenu($current['menu'], $manifest['menu']),
 			'relations' => self::missingRelationTargets($manifest, array_merge(array_column($current['tables'], 'slug'), array_column($current['dependencies'], 'slug')), array_map(static fn (array $table): array => array_column($table['views'], 'technicalName'), array_column($current['tables'], null, 'slug'))),
 		];
