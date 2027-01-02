@@ -23,6 +23,7 @@
 			:row="editRow?.row"
 			:is-view="editRow?.isView"
 			:element="editRow?.element"
+			:route-pushed="editRow?.routePushed ?? false"
 			:show-modal="editRow !== null"
 			:out-transition="true"
 			@close="closeEditRow" />

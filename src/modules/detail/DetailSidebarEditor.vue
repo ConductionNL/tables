@@ -16,7 +16,7 @@
 				<NcSelect v-if="tab.tab === 'relations'"
 					v-model="tab.columns"
 					class="sidebar-editor__columns"
-					:input-label="t('tables', 'Relation columns it shows; none for all')"
+					:input-label="t('tables', 'Relation columns of this table it shows; none for all')"
 					:options="relationColumns"
 					label="title"
 					multiple />

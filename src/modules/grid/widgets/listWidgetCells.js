@@ -325,3 +325,29 @@ export function shapesOf(rows, columns, settings) {
 		return [{ id: row.id, row, geojson: value, title: titleColumn ? cellText(row, titleColumn) || '#' + row.id : '#' + row.id }]
 	})
 }
+
+/**
+ * Whether a failed request means the viewer may not read the source, or it is gone, rather
+ * than that the read failed.
+ *
+ * @param {{response: {status: number}}|undefined} error the error of the request
+ * @return {boolean} true for a 403 or 404 answer
+ */
+export function isAccessRefusal(error) {
+	return [403, 404].includes(error?.response?.status)
+}
+
+/**
+ * The rows a picker offers for pointing at the open row: not the rows already listed, and
+ * for a relation with one target not the rows that already point somewhere, as picking one
+ * would silently move it away from its current target.
+ *
+ * @param {Array} rows rows of the listing
+ * @param {{id: number, customSettings: (object|string|null)}|null} column the relation column the pick writes
+ * @param {Set<number>} listed ids of the rows already listed
+ * @return {Array} the rows to offer
+ */
+export function pickableRows(rows, column, listed) {
+	const single = column && !isMultiRelation(column)
+	return rows.filter(row => !listed.has(row.id) && !(single && relationTargetsOf(row, column).length > 0))
+}
