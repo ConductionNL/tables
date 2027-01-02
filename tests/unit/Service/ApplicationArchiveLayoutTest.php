@@ -87,4 +87,26 @@ class ApplicationArchiveLayoutTest extends TestCase {
 		$this->assertSame('project-office.tablesapp', ApplicationArchiveLayout::fileName('Project office!'));
 		$this->assertSame('application.tablesapp', ApplicationArchiveLayout::fileName('***'));
 	}
+
+	public function testTheDownloadIsNamedAfterTheApplication(): void {
+		$this->assertSame(
+			'attachment; filename="Case management 42.tablesapp"; filename*=UTF-8\'\'Case%20management%2042.tablesapp',
+			ApplicationArchiveLayout::contentDisposition('Case management 42'),
+		);
+	}
+
+	public function testTheDownloadNameIsSafeForTheHeader(): void {
+		$header = ApplicationArchiveLayout::contentDisposition("Zaken \"Ärger\"\r\nX-Evil: 1; a\\b/c");
+
+		$this->assertStringNotContainsString("\r", $header);
+		$this->assertStringNotContainsString("\n", $header);
+		$this->assertSame(1, preg_match('/^attachment; filename="([^"]*)"; filename\*=UTF-8\'\'(\S+)$/', $header, $matches));
+		$this->assertSame('Zaken rger X-Evil 1 abc.tablesapp', $matches[1]);
+		$this->assertSame(rawurlencode('Zaken "Ärger" X-Evil: 1; a\\b/c.tablesapp'), $matches[2]);
+	}
+
+	public function testANameWithoutPlainLettersFallsBackToTheFileName(): void {
+		$this->assertSame('attachment; filename="application.tablesapp"; filename*=UTF-8\'\'%D0%94%D0%B5%D0%BB%D0%B0.tablesapp', ApplicationArchiveLayout::contentDisposition('Дела'));
+		$this->assertSame('attachment; filename="application.tablesapp"', ApplicationArchiveLayout::contentDisposition(''));
+	}
 }
