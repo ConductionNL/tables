@@ -29,6 +29,9 @@ use OCP\IGroupManager;
  * instance-wide, so every user can create applications from it.
  */
 class AppTemplateService {
+	/** The type a column is listed under when its cells name files, contacts or calendar items of the saver */
+	private const SAVERS_OWN = 'savers-own';
+
 	public function __construct(
 		private readonly AppTemplateMapper $mapper,
 		private readonly ManifestService $manifestService,
@@ -167,9 +170,9 @@ class AppTemplateService {
 	}
 
 	/**
-	 * The manifest without what ties its rows to the application it was saved from: file
-	 * cells, which name files of the saver, and relation targets that are not rows of the
-	 * template itself.
+	 * The manifest without what ties its rows to the application it was saved from: file,
+	 * contact and calendar item cells, which name files, contacts and calendar items of the
+	 * saver, and relation targets that are not rows of the template itself.
 	 *
 	 * @param array<string, mixed> $manifest
 	 * @return array<string, mixed>
@@ -181,7 +184,10 @@ class AppTemplateService {
 		$types = [];
 		foreach (is_array($manifest['tables'] ?? null) ? $manifest['tables'] : [] as $table) {
 			foreach (is_array($table['columns'] ?? null) ? $table['columns'] : [] as $column) {
-				$types[(string)($table['slug'] ?? '')][(string)($column['technicalName'] ?? '')] = $column['type'] ?? null;
+				$type = $column['type'] ?? null;
+				$saversOwn = $type === Column::TYPE_FILE
+					|| ($type === Column::TYPE_TEXT && in_array($column['subtype'] ?? null, [Column::SUBTYPE_TEXT_CONTACT, Column::SUBTYPE_TEXT_CALENDAR], true));
+				$types[(string)($table['slug'] ?? '')][(string)($column['technicalName'] ?? '')] = $saversOwn ? self::SAVERS_OWN : $type;
 			}
 		}
 		$uuids = [];
@@ -195,7 +201,7 @@ class AppTemplateService {
 				$cells = [];
 				foreach ((array)$row['cells'] as $name => $value) {
 					$type = $types[$slug][$name] ?? null;
-					if ($type === Column::TYPE_FILE) {
+					if ($type === self::SAVERS_OWN) {
 						continue;
 					}
 					if ($type === Column::TYPE_RELATION) {
