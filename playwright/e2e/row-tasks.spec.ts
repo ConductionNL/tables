@@ -14,6 +14,7 @@ function todo(uid: string, summary: string, due: string): string {
 		'PRODID:-//Tables test//EN',
 		'BEGIN:VTODO',
 		`UID:${uid}`,
+		'DTSTAMP:20270101T000000Z',
 		`SUMMARY:${summary}`,
 		`DUE:${due}`,
 		'STATUS:NEEDS-ACTION',
@@ -23,12 +24,24 @@ function todo(uid: string, summary: string, due: string): string {
 	].join('\r\n')
 }
 
+const CALENDAR = 'tasks'
+
+function basic(user: TestUser): string {
+	return 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64')
+}
+
+async function createTaskCalendar(request: APIRequestContext, user: TestUser) {
+	const res = await request.fetch(`/remote.php/dav/calendars/${user.userId}/${CALENDAR}/`, {
+		method: 'MKCALENDAR',
+		headers: { 'Content-Type': 'application/xml', Authorization: basic(user) },
+		data: '<c:mkcalendar xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:set><d:prop><d:displayname>Tasks</d:displayname><c:supported-calendar-component-set><c:comp name="VTODO"/></c:supported-calendar-component-set></d:prop></d:set></c:mkcalendar>',
+	})
+	expect(res.status()).toBe(201)
+}
+
 async function putTask(request: APIRequestContext, user: TestUser, uri: string, body: string) {
-	const res = await request.put(`/remote.php/dav/calendars/${user.userId}/personal/${uri}`, {
-		headers: {
-			'Content-Type': 'text/calendar',
-			Authorization: 'Basic ' + Buffer.from(`${user.userId}:${user.password}`).toString('base64'),
-		},
+	const res = await request.put(`/remote.php/dav/calendars/${user.userId}/${CALENDAR}/${uri}`, {
+		headers: { 'Content-Type': 'text/calendar', Authorization: basic(user) },
 		data: body,
 	})
 	expect(res.ok()).toBeTruthy()
@@ -49,6 +62,7 @@ test.describe('Tasks linked to a row', () => {
 			url: `/index.php/apps/tables/api/1/tables/${table.id}/rows`,
 			data: { data: { [column.id]: 'Case 12' } },
 		})).json()
+		await createTaskCalendar(page.request, user)
 		await putTask(page.request, user, 'late.ics', todo('late-1', 'File the permit', '20200101T090000Z'))
 		await putTask(page.request, user, 'later.ics', todo('later-1', 'Call the applicant', '20990101T090000Z'))
 		const base = new URL(page.url()).origin
@@ -58,7 +72,7 @@ test.describe('Tasks linked to a row', () => {
 			await ocsRequest(page.request, user, {
 				method: 'POST',
 				url: linksUrl,
-				data: { url: `${base}/index.php/apps/tasks/#/calendars/personal/tasks/${task}`, linkType: 'related' },
+				data: { url: `${base}/index.php/apps/tasks/#/calendars/tasks/tasks/${task}`, linkType: 'related' },
 			})
 		}
 
