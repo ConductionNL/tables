@@ -776,6 +776,14 @@ class RowService extends SuperService {
 		if ($view) {
 			$mandatoryColumns += $this->extractColumnsByProperty($view, 'isMandatory');
 		}
+		// a visitor of a link share has no files, contacts or calendars to fill these from
+		if ($this->isPublicContext && $this->userId === '') {
+			foreach ($columns as $column) {
+				if ($column->needsWritersOwnData()) {
+					unset($mandatoryColumns[$column->getId()]);
+				}
+			}
+		}
 
 		$out = new RowDataInput();
 		foreach ($data as $entry) {

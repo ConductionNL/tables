@@ -49,6 +49,7 @@ import '@nextcloud/dialogs/style.css'
 import ColumnFormComponent from '../main/partials/ColumnFormComponent.vue'
 import { translate as t } from '@nextcloud/l10n'
 import rowHelper from '../../shared/components/ncTable/mixins/rowHelper.js'
+import { isLeftOutForLinkVisitors } from '../../shared/utils/linkVisitorColumns.js'
 import { useDataStore } from '../../store/data.js'
 import { mapActions } from 'pinia'
 import { ALLOWED_PROTOCOLS } from '../../shared/constants.ts'
@@ -102,10 +103,11 @@ export default {
 	},
 	computed: {
 		nonMetaColumns() {
-			return this.columns.filter(col => col.id >= 0)
+			const isLinkShare = !!useDataStore().publicToken
+			return this.columns.filter(col => col.id >= 0 && !isLeftOutForLinkVisitors(col, isLinkShare))
 		},
 		hasEmptyMandatoryRows() {
-			return this.checkMandatoryFields(this.row)
+			return this.checkMandatoryFields(this.row, this.nonMetaColumns)
 		},
 		hasInvalidUrlProtocol() {
 			return this.nonMetaColumns.some(col => col.type === 'text-link' && !this.isValidUrlProtocol(this.row[col.id]))

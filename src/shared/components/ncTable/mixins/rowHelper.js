@@ -99,10 +99,10 @@ export default {
 			return (!!value || value === 0) || hasDefaultValue
 		},
 
-		checkMandatoryFields(row) {
+		checkMandatoryFields(row, columns = this.columns) {
 			let mandatoryFieldsEmpty = false
-			if (!this.columns) return false
-			this.columns.forEach(col => {
+			if (!columns) return false
+			columns.forEach(col => {
 				if (this.isMandatory(col)) {
 					const validValue = this.isValueValidForColumn(row[col.id], col)
 					mandatoryFieldsEmpty = mandatoryFieldsEmpty || !validValue

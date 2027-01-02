@@ -61,6 +61,7 @@ final class RowServiceReferenceCellTest extends TestCase {
 		$contact->setType(Column::TYPE_TEXT);
 		$contact->setSubtype(Column::SUBTYPE_TEXT_CONTACT);
 		$contact->setTitle('Applicant');
+		$contact->setMandatory(true);
 		$calendar = new Column();
 		$calendar->setId(6);
 		$calendar->setType(Column::TYPE_TEXT);
@@ -71,6 +72,7 @@ final class RowServiceReferenceCellTest extends TestCase {
 		$permissionsService = $this->createMock(PermissionsService::class);
 		$permissionsService->method('canReadRowsByElementId')->willReturn(true);
 		$permissionsService->method('canUpdateRowsByTableId')->willReturn(true);
+		$permissionsService->method('canCreateRows')->willReturn(true);
 		$columnMapper = $this->createMock(ColumnMapper::class);
 		$columnMapper->method('findAllByTable')->willReturn($columns);
 		$columnMapper->method('findAll')->willReturn($columns);
@@ -183,5 +185,22 @@ final class RowServiceReferenceCellTest extends TestCase {
 
 		$this->expectException(BadRequestError::class);
 		$this->rowService->updateSet(7, null, [['columnId' => $columnId, 'value' => $value]], 'bob', 3);
+	}
+
+	public function testALinkVisitorCreatesARowWithoutAMandatoryContactTheyCannotPick(): void {
+		$this->row2Mapper->expects($this->once())->method('insert')->willReturnCallback(static function (Row2 $row): Row2 {
+			$row->setId(8);
+			return $row;
+		});
+		$this->rowService->setPublicContext();
+
+		$this->rowService->create(3, null, [['columnId' => 1, 'value' => 'open']], '');
+	}
+
+	public function testASignedInUserStillHasToFillAMandatoryContact(): void {
+		$this->row2Mapper->expects($this->never())->method('insert');
+
+		$this->expectException(BadRequestError::class);
+		$this->rowService->create(3, null, [['columnId' => 1, 'value' => 'open']], 'bob');
 	}
 }
