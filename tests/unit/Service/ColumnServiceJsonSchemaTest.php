@@ -97,4 +97,23 @@ final class ColumnServiceJsonSchemaTest extends TestCase {
 			customSettings: json_encode(['jsonSchema' => ['$ref' => 'https://example.com/schema.json']]),
 		));
 	}
+
+	public function testAnImportedColumnWithAnUnusableSchemaIsRefusedBeforeInsert(): void {
+		$this->mapper->expects($this->never())->method('insert');
+		$table = new \OCA\Tables\Db\Table();
+		$table->setId(5);
+		$table->setOwnership('alice');
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('The JSON Schema of the column is not usable: ');
+		$this->service->importColumn($table, [
+			'title' => 'Payload', 'technicalName' => 'payload', 'createdAt' => '2026-01-01 00:00:00', 'lastEditAt' => '2026-01-01 00:00:00',
+			'type' => 'json', 'subtype' => '', 'mandatory' => false, 'description' => '',
+			'numberDefault' => null, 'numberMin' => null, 'numberMax' => null, 'numberDecimals' => null, 'numberPrefix' => null, 'numberSuffix' => null,
+			'textDefault' => null, 'textAllowedPattern' => null, 'textMaxLength' => null, 'textUnique' => false,
+			'selectionOptions' => [], 'selectionDefault' => null, 'datetimeDefault' => null, 'usergroupDefault' => [],
+			'usergroupMultipleItems' => false, 'usergroupSelectUsers' => false, 'usergroupSelectGroups' => false, 'usergroupSelectTeams' => false,
+			'showUserStatus' => false, 'customSettings' => ['jsonSchema' => ['properties' => ['a' => ['type' => 'nonsense']]]],
+		]);
+	}
 }
