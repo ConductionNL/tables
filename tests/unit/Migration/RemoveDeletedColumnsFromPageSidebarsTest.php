@@ -27,7 +27,7 @@ class RemoveDeletedColumnsFromPageSidebarsTest extends TestCase {
 
 	public function testDeletedColumnsLeaveEverySidebarOnce(): void {
 		$stale = new Page();
-		$stale->setSidebarList([['tab' => 'files', 'visible' => true, 'columnIds' => [11, 99]], ['tab' => 'relations', 'visible' => false, 'columnIds' => [98]]]);
+		$stale->setSidebarList([['tab' => 'files', 'visible' => true, 'columnIds' => [11, 99]], ['tab' => 'relations', 'visible' => true, 'columnIds' => [98]]]);
 		$current = new Page();
 		$current->setSidebarList([['tab' => 'relations', 'visible' => true, 'columnIds' => [12]]]);
 		$pageMapper = $this->createMock(PageMapper::class);
