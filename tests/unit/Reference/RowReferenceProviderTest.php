@@ -87,7 +87,8 @@ class RowReferenceProviderTest extends TestCase {
 
 	public function testARowWithoutATitleIsNamedByItsIdInTheUsersLanguageAndAGoneOwnerByTheirId(): void {
 		$this->detailPage();
-		$row = $this->row();
+		$row = new Row2();
+		$row->setId(31);
 		$row->setCreatedBy('gone');
 		$row->setData([['columnId' => 1, 'value' => 4]]);
 		$this->rowService->method('findInNode')->willReturn($row);
