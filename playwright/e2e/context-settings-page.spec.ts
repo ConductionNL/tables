@@ -4,11 +4,12 @@
  */
 
 import { test, expect } from '../support/fixtures'
+import { expectNoSidewaysScroll } from '../support/layout'
 import type { APIRequestContext } from '@playwright/test'
 import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
 import { login } from '../support/login'
 
-const API = '/ocs/v2.php/apps/tables/api/2/contexts'
+const API = '/ocs/v2.php/apps/tables/api/2/applications'
 
 const SCHEMA = {
 	type: 'object',
@@ -54,7 +55,7 @@ test.describe('Settings page of an application', () => {
 		await ocsData(page.request, user, 'PUT', `${API}/${app.id}/settings/values`, { values: { contact: 'other@example.org' } })
 		await form.getByLabel('Open cases').fill('20')
 		await form.getByLabel('Open cases').press('Enter')
-		await expect(form.locator('[data-cy="settingsField-maxOpen"] [aria-label="Saved"]')).toBeVisible()
+		await expect(form.locator('[data-cy="settingsField-maxOpen"]').getByRole('img', { name: 'Saved' }).first()).toBeVisible()
 		const stored = await ocsData(page.request, user, 'GET', `${API}/${app.id}/settings`)
 		expect(stored.values).toEqual({ contact: 'other@example.org', maxOpen: 20, tags: ['urgent', 'intake'] })
 	})
@@ -71,7 +72,7 @@ test.describe('Settings page of an application', () => {
 		await expect(form.getByLabel('Contact address')).toHaveValue('desk@example.org')
 		await form.getByLabel('Contact address').fill('intake@example.org')
 		await form.getByLabel('Contact address').press('Tab')
-		await expect(form.locator('[data-cy="settingsField-contact"] [aria-label="Saved"]')).toBeVisible()
+		await expect(form.locator('[data-cy="settingsField-contact"]').getByRole('img', { name: 'Saved' }).first()).toBeVisible()
 		await form.getByLabel('Items per page').fill('2.5')
 		await form.getByLabel('Items per page').press('Enter')
 		await expect(form.locator('[data-cy="settingsField-perPage"]')).toContainText('Enter a whole number.')
@@ -95,7 +96,7 @@ test.describe('Settings page of an application', () => {
 		await expect(readerForm.getByLabel('Contact address')).toHaveValue('intake@example.org')
 		await expect(readerForm.getByLabel('Contact address')).toHaveAttribute('readonly', '')
 		await expect(readerForm.getByRole('switch')).toBeDisabled()
-		expect(await readerPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+		await expectNoSidewaysScroll(readerPage)
 
 		// the reader's own request is refused by the settings route; a fresh context has no manager session
 		const readerApi = await playwright.request.newContext({ baseURL })

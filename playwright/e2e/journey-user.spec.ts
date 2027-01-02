@@ -81,7 +81,6 @@ for (const useCase of USE_CASES) {
 			})
 
 			test('opens a row of the list on its detail page', async ({ browser, baseURL }) => {
-				test.fail(!!useCase.known.openFromList, `${useCase.known.openFromList}: a card opens the row dialog instead of the detail page`)
 				const page = await signIn(browser, baseURL, journey.user, width)
 				await openRowFromList(page, useCase, journey)
 				await expect(page).toHaveURL(new RegExp(`#/application/${journey.appId}/page/${journey.pages[useCase.detailPage]}/row/${journey.mainRowId}$`), { timeout: 15000 })
@@ -91,7 +90,6 @@ for (const useCase of USE_CASES) {
 			})
 
 			test('searches the rows of the main table', async ({ browser, baseURL }) => {
-				test.fail(!!useCase.known.search, `${useCase.known.search}: search in this table blanks the list`)
 				const page = await signIn(browser, baseURL, journey.user, width)
 				await page.goto(`/index.php/apps/tables/#/table/${journey.mainTableId}`)
 				const search = page.getByRole('textbox', { name: /search/i }).or(page.getByPlaceholder('Search')).first()
