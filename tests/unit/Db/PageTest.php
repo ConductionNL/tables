@@ -102,6 +102,19 @@ class PageTest extends DatabaseTestCase {
 		$this->assertSame([['title' => null, 'columns' => [3151]]], $this->load($other)->jsonSerialize()['form']['steps']);
 	}
 
+	public function testAStoredFormThatNoLongerValidatesNeitherBlocksAColumnDeletionNorItsPage(): void {
+		$stale = $this->insertForm('stale', ['steps' => [['columns' => [7]]]]);
+		$page = $this->load($stale);
+		$page->setFormConfig(json_encode(['steps' => [['columns' => [7, 7]]]]));
+		$this->mapper->update($page);
+		$only = $this->insertForm('only', ['steps' => [['columns' => [7]]]]);
+
+		$this->mapper->removeColumnFromForms(7);
+
+		$this->assertNull($this->load($only)->getFormConfig());
+		$this->assertNull($this->load($stale)->jsonSerialize()['form']);
+	}
+
 	private function insertForm(string $slug, array $form): int {
 		$page = new Page();
 		$page->setContextId(self::CONTEXT);

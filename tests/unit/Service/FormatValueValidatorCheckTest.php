@@ -76,6 +76,19 @@ class FormatValueValidatorCheckTest extends TestCase {
 		$this->addToAssertionCount(1);
 	}
 
+	public function testChecksAJsonValueAgainstTheSchemaOfItsColumn(): void {
+		$column = new Column();
+		$column->setTitle('Config');
+		$column->setType(Column::TYPE_JSON);
+		$column->setCustomSettings(json_encode(['jsonSchema' => ['type' => 'object', 'required' => ['a']]]));
+		$this->validator->validate($column, '{"a":1}');
+		$this->validator->validate($column, null);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Column "Config" does not match its JSON Schema: /: ');
+		$this->validator->validate($column, '{"b":1}');
+	}
+
 	public function testDoesNotCheckAColumnWithoutAFormatAgainstItsPattern(): void {
 		$this->validator->validate($this->column(Column::TYPE_TEXT, null, '^x$'), 'anything');
 

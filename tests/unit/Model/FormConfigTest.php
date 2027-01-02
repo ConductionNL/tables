@@ -55,6 +55,16 @@ class FormConfigTest extends TestCase {
 		FormConfig::createFromInputArray($input);
 	}
 
+	public function testStoredTextThatNoLongerValidatesDecodesToNothing(): void {
+		$this->assertNull(FormConfig::decode(null));
+		$this->assertNull(FormConfig::decode(''));
+		$this->assertNull(FormConfig::decode('{"steps":'));
+		$this->assertNull(FormConfig::decode('{"steps":[]}'));
+		$this->assertNull(FormConfig::decode(json_encode(['steps' => [['columns' => [7, 7]]]])));
+		$form = FormConfig::createFromInputArray(['steps' => [['columns' => [7]]]]);
+		$this->assertEquals($form, FormConfig::decode($form->toJson()));
+	}
+
 	public function testRemovingColumnsDropsStepsLeftEmpty(): void {
 		$form = FormConfig::createFromInputArray(['steps' => [['title' => 'One', 'columns' => [1, 2]], ['title' => 'Two', 'columns' => [3]]]]);
 
