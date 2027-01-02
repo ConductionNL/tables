@@ -90,6 +90,16 @@ use ValueError;
  * @method setViewColumnInformation(ViewColumnInformation $viewColumnInformation)
  * @method getCustomSettings(): ?string
  * @method setCustomSettings(?string $customSettings)
+ * @method getFormat(): ?string
+ * @method setFormat(?string $format)
+ * @method isBroken(): bool
+ * @method setBroken(bool $broken)
+ * @method getFailingValuesCount(): ?int
+ * @method setFailingValuesCount(?int $failingValuesCount)
+ * @method getFailingValuesCountPending(): ?bool
+ * @method setFailingValuesCountPending(?bool $failingValuesCountPending)
+ * @method getFailingValuesCountGeneration(): ?int
+ * @method setFailingValuesCountGeneration(?int $failingValuesCountGeneration)
  */
 class Column extends EntitySuper implements JsonSerializable {
 	// Meta column types
@@ -108,24 +118,54 @@ class Column extends EntitySuper implements JsonSerializable {
 	public const TYPE_USERGROUP = 'usergroup';
 	public const TYPE_RELATION = 'relation';
 	public const TYPE_TAG = 'tag';
+	public const TYPE_JSON = 'json';
+	public const TYPE_ARRAY = 'array';
 
 	public const SUBTYPE_DATETIME_DATE = 'date';
 	public const SUBTYPE_DATETIME_TIME = 'time';
 
 	public const SUBTYPE_SELECTION_CHECK = 'check';
 	public const SUBTYPE_SELECTION_MULTI = 'selection-multi';
+	/** The subtype of a selection column that holds several options */
+	public const SUBTYPE_MULTI = 'multi';
 
 	public const SUBTYPE_TEXT_LINE = 'line';
 	public const SUBTYPE_TEXT_LINK = 'link';
 
 	public const META_ID_TITLE = 'id';
 
+	/**
+	 * The element types an array column can hold, by the array column's subtype: the type and
+	 * subtype of its elements. The elements are stored in the cell table of their type.
+	 */
+	public const ARRAY_ELEMENT_TYPES = [
+		'text-line' => [self::TYPE_TEXT, self::SUBTYPE_TEXT_LINE],
+		'number' => [self::TYPE_NUMBER, ''],
+		'datetime' => [self::TYPE_DATETIME, ''],
+		'datetime-date' => [self::TYPE_DATETIME, self::SUBTYPE_DATETIME_DATE],
+		'datetime-time' => [self::TYPE_DATETIME, self::SUBTYPE_DATETIME_TIME],
+	];
+	// the custom setting that limits how many elements an array cell can hold
+	public const ARRAY_MAX_ITEMS = 'arrayMaxItems';
+	public const ARRAY_DEFAULT_MAX_ITEMS = 100;
+	public const ARRAY_MAX_ITEMS_LIMIT = 1000;
+
 	public const RELATION_TYPE = 'relationType';
 	public const RELATION_TARGET_ID = 'targetId';
 	public const RELATION_LABEL_COLUMN = 'labelColumn';
 	public const RELATION_TARGET_SET_BY = 'targetSetBy';
+	// the custom setting that lets a relation hold a list of targets instead of one
+	public const RELATION_MULTIPLE_ITEMS = 'relationMultipleItems';
 	public const RELATION_TYPE_TABLE = 'table';
 	public const RELATION_TYPE_VIEW = 'view';
+
+	/**
+	 * The subtype a column needs to have a format, per column type that supports formats.
+	 */
+	private const FORMAT_SUBTYPES = [
+		self::TYPE_TEXT => self::SUBTYPE_TEXT_LINE,
+		self::TYPE_NUMBER => '',
+	];
 
 	protected ?string $uuid = null;
 	protected ?string $title = null;
@@ -137,6 +177,8 @@ class Column extends EntitySuper implements JsonSerializable {
 	protected ?string $lastEditAt = null;
 	protected ?string $type = null;
 	protected ?string $subtype = null;
+	// technical name of the format the column's values are checked against
+	protected ?string $format = null;
 	protected ?bool $mandatory = null;
 	protected ?string $description = null;
 	protected ?int $orderWeight = null; // Deprecated
@@ -170,13 +212,21 @@ class Column extends EntitySuper implements JsonSerializable {
 	protected ?bool $usergroupSelectTeams = null;
 	protected ?bool $showUserStatus = null;
 	protected ?string $customSettings = null;
+	// how many stored values failed the format, plus for an array the cells over its limit, when a
+	// background job last counted them; null when there was nothing to check or no count
+	protected ?int $failingValuesCount = null;
+	protected ?bool $failingValuesCountPending = null;
+	// raised each time the column is marked pending; a count is only stored for the mark it was made for
+	protected ?int $failingValuesCountGeneration = null;
 
 	// virtual properties
 	protected ?string $createdByDisplayName = null;
 	protected ?string $lastEditByDisplayName = null;
 	protected ?ViewColumnInformation $viewColumnInformation = null;
+	// a column whose format is not installed, enabled and meant for its type
+	protected bool $broken = false;
 
-	protected const VIRTUAL_PROPERTIES = ['createdByDisplayName', 'lastEditByDisplayName', 'viewColumnInformation'];
+	protected const VIRTUAL_PROPERTIES = ['createdByDisplayName', 'lastEditByDisplayName', 'viewColumnInformation', 'broken'];
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -203,8 +253,14 @@ class Column extends EntitySuper implements JsonSerializable {
 		$this->addType('showUserStatus', 'boolean');
 
 		$this->addType('customSettings', 'string');
+		$this->addType('format', 'string');
 
 		$this->addType('selectionOptions', 'string');
+
+		$this->addType('broken', 'boolean');
+		$this->addType('failingValuesCount', 'integer');
+		$this->addType('failingValuesCountPending', 'boolean');
+		$this->addType('failingValuesCountGeneration', 'integer');
 	}
 
 	public static function isValidMetaTypeId(int $metaTypeId): bool {
@@ -215,6 +271,90 @@ class Column extends EntitySuper implements JsonSerializable {
 			self::TYPE_META_CREATED_AT,
 			self::TYPE_META_UPDATED_AT,
 		], true);
+	}
+
+	public static function supportsFormats(string $type): bool {
+		return isset(self::FORMAT_SUBTYPES[$type]);
+	}
+
+	/**
+	 * Whether columns of this type and subtype can have a format: text lines and plain numbers,
+	 * and arrays of them, whose format applies to every element.
+	 */
+	public static function acceptsFormat(string $type, string $subtype): bool {
+		if ($type === self::TYPE_ARRAY) {
+			$elementType = self::ARRAY_ELEMENT_TYPES[$subtype] ?? null;
+			return $elementType !== null && self::acceptsFormat($elementType[0], $elementType[1]);
+		}
+		return self::supportsFormats($type) && self::FORMAT_SUBTYPES[$type] === $subtype;
+	}
+
+	public function isArrayColumn(): bool {
+		return $this->type === self::TYPE_ARRAY;
+	}
+
+	/**
+	 * Whether the column is a relation that holds a list of targets instead of one.
+	 */
+	public function isMultiRelation(): bool {
+		return $this->type === self::TYPE_RELATION
+			&& ($this->getCustomSettingsArray()[self::RELATION_MULTIPLE_ITEMS] ?? false) === true;
+	}
+
+	/**
+	 * Whether a cell of the column holds a list of elements in order, stored as a cell per
+	 * element with its position: array columns and relations with several targets.
+	 */
+	public function holdsList(): bool {
+		return $this->isArrayColumn() || $this->isMultiRelation();
+	}
+
+	/**
+	 * The type whose cell table holds the column's values: the element type for an array column.
+	 *
+	 * @throws ValueError
+	 */
+	public function getStorageType(): string {
+		return $this->isArrayColumn() ? $this->getElementColumn()->getType() : $this->getType();
+	}
+
+	/**
+	 * A copy of an array column that describes one of its elements: the element's type and
+	 * subtype, with the array column's id, title, format and other settings. For a relation
+	 * with several targets it is the relation as it holds one target.
+	 *
+	 * @throws ValueError when the column is no array column of a known element type, nor a relation with several targets
+	 */
+	public function getElementColumn(): self {
+		if ($this->isMultiRelation()) {
+			$elementColumn = clone $this;
+			$settings = $this->getCustomSettingsArray();
+			unset($settings[self::RELATION_MULTIPLE_ITEMS]);
+			$elementColumn->customSettings = json_encode($settings, JSON_THROW_ON_ERROR);
+			return $elementColumn;
+		}
+		$elementType = $this->isArrayColumn() ? (self::ARRAY_ELEMENT_TYPES[(string)$this->subtype] ?? null) : null;
+		if ($elementType === null) {
+			throw new ValueError('Column ' . (string)$this->id . ' is no array column of a known element type.');
+		}
+		$elementColumn = clone $this;
+		$elementColumn->type = $elementType[0];
+		$elementColumn->subtype = $elementType[1];
+		// uniqueness is not checked per element
+		$elementColumn->textUnique = false;
+		return $elementColumn;
+	}
+
+	/**
+	 * How many elements a cell of an array column can hold; a relation holds at most the
+	 * default number of targets.
+	 */
+	public function getArrayMaxItems(): int {
+		if (!$this->isArrayColumn()) {
+			return self::ARRAY_DEFAULT_MAX_ITEMS;
+		}
+		$maxItems = $this->getCustomSettingsArray()[self::ARRAY_MAX_ITEMS] ?? null;
+		return is_int($maxItems) ? $maxItems : self::ARRAY_DEFAULT_MAX_ITEMS;
 	}
 
 	public function setter(string $name, array $args): void {
@@ -249,6 +389,7 @@ class Column extends EntitySuper implements JsonSerializable {
 		$column->setTechnicalName($data->getTechnicalName());
 		$column->setType($data->getType());
 		$column->setSubtype($data->getSubtype() ?? '');
+		$column->setFormat($data->getFormat() === '' ? null : $data->getFormat());
 		$column->setMandatory($data->isMandatory() ?? false);
 		$column->setDescription($data->getDescription() ?? '');
 		$column->setTextDefault($data->getTextDefault());
@@ -273,6 +414,15 @@ class Column extends EntitySuper implements JsonSerializable {
 		$column->setShowUserStatus($data->getShowUserStatus());
 		$column->setCustomSettings($data->getCustomSettings());
 		return $column;
+	}
+
+	/**
+	 * The name of the column's property in the object shape of a row: its technical
+	 * name, or column_<id> for a column without one.
+	 */
+	public function objectShapeName(): string {
+		$technicalName = $this->getTechnicalName();
+		return $technicalName !== null && $technicalName !== '' ? $technicalName : 'column_' . $this->getId();
 	}
 
 	public function getUsergroupDefaultArray():array {
@@ -321,6 +471,10 @@ class Column extends EntitySuper implements JsonSerializable {
 			'viewColumnInformation' => $this->viewColumnInformation?->jsonSerialize(),
 			'type' => $this->type ?? '',
 			'subtype' => $this->subtype ?? '',
+			'format' => $this->format,
+			'broken' => $this->broken,
+			'failingValuesCount' => $this->failingValuesCount,
+			'failingValuesCountPending' => $this->failingValuesCountPending ?? false,
 			'mandatory' => $this->mandatory,
 			'description' => $this->description,
 

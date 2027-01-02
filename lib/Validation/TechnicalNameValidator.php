@@ -8,13 +8,16 @@
 namespace OCA\Tables\Validation;
 
 /**
- * The rule for technical names of columns, views and menu items and for page slugs: lower case
- * letters, digits and underscores, starting with a letter, at most 200 characters.
+ * The rule for technical names of columns, views and menu items and for the slugs of
+ * applications, their tables, views and pages: lower case letters, digits and underscores,
+ * starting with a letter, at most 200 characters.
  * Callers report a broken rule in their own words.
  */
 class TechnicalNameValidator {
 	public const MAX_LENGTH = 200;
-	private const PATTERN = '/^[a-z][a-z0-9_]*$/D';
+	/** The rule without delimiters, for route requirements */
+	public const ROUTE_PATTERN = '[a-z][a-z0-9_]*';
+	private const PATTERN = '/^' . self::ROUTE_PATTERN . '$/D';
 
 	public static function isValid(string $technicalName): bool {
 		return !self::isTooLong($technicalName) && self::hasValidCharacters($technicalName);

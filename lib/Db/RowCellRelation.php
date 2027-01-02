@@ -9,8 +9,13 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
-/** @template-extends RowCellSuper<RowCellRelation> */
-class RowCellRelation extends RowCellSuper {
+/**
+ * A relation cell: one target row. A relation with several targets has a cell per target,
+ * ordered by the position.
+ *
+ * @template-extends PositionedRowCellSuper<RowCellRelation>
+ */
+class RowCellRelation extends PositionedRowCellSuper {
 	protected ?int $value = null;
 
 	public function __construct() {

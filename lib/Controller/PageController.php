@@ -8,6 +8,8 @@
 namespace OCA\Tables\Controller;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Service\FormatService;
+use OCA\Tables\Service\MapTileService;
 use OCA\Tables\Service\NodeService;
 use OCA\Tables\Service\ShareService;
 use OCA\Text\Event\LoadEditor;
@@ -16,6 +18,7 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
+use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -32,6 +35,8 @@ class PageController extends Controller {
 		protected IInitialState $initialState,
 		protected ShareService $shareService,
 		protected NodeService $nodeService,
+		protected MapTileService $mapTileService,
+		protected FormatService $formatService,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -45,6 +50,7 @@ class PageController extends Controller {
 	public function index(): TemplateResponse {
 		Util::addScript(Application::APP_ID, 'tables-main');
 		$this->loadStyles();
+		$this->initialState->provideLazyInitialState('formats', fn () => $this->formatService->getEnabledDefinitions());
 
 		if (class_exists(LoadViewer::class)) {
 			$this->eventDispatcher->dispatchTyped(new LoadViewer());
@@ -54,7 +60,12 @@ class PageController extends Controller {
 			$this->eventDispatcher->dispatchTyped(new LoadEditor());
 		}
 
-		return new TemplateResponse(Application::APP_ID, 'main');
+		$this->initialState->provideInitialState('mapTileUrl', $this->mapTileService->tileUrl());
+		$response = new TemplateResponse(Application::APP_ID, 'main');
+		$policy = new ContentSecurityPolicy();
+		$this->mapTileService->addToPolicy($policy);
+		$response->setContentSecurityPolicy($policy);
+		return $response;
 	}
 
 	/**

@@ -37,6 +37,7 @@ use OCP\INavigationManager;
 use OCP\IURLGenerator;
 use OCP\IUserManager;
 use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -150,6 +151,7 @@ final class ContextServiceTest extends TestCase {
 	public function testTransferLogsPreviousAndNewOwner(): void {
 		$context = new Context();
 		$context->setId(7);
+		$context->setSlug('crm');
 		$context->setOwnerId('alice');
 		$context->setOwnerType(Application::OWNER_TYPE_USER);
 		$this->contextMapper->method('findById')->with(7)->willReturn($context);
@@ -292,9 +294,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider addedNodePermissions
-	 */
+	#[DataProvider('addedNodePermissions')]
 	public function testTheAuditEntryOfAnAddedNodeHasItsPermissions(array $node, int $expectedPermissions): void {
 		$context = new Context();
 		$context->id = 7;
@@ -333,7 +333,7 @@ final class ContextServiceTest extends TestCase {
 
 		self::assertSame([10], $insertedOrders->getArrayCopy());
 		self::assertSame([501 => 20], $updatedOrders->getArrayCopy());
-		self::assertSame(['id' => 102, 'node_id' => 12, 'node_type' => 1, 'permissions' => 3], $updatedContext->getNodes()[102]);
+		self::assertSame(['id' => 102, 'node_id' => 12, 'node_type' => 1, 'permissions' => 3, 'slug' => 'view_12'], $updatedContext->getNodes()[102]);
 		self::assertSame(['order' => 10, 'node_rel_id' => 102], $updatedContext->getPages()[301]['content'][502]);
 		self::assertSame(20, $updatedContext->getPages()[301]['content'][501]['order']);
 	}
@@ -527,6 +527,25 @@ final class ContextServiceTest extends TestCase {
 		self::assertSame(7, $updatedContext->getNodes()[101]['permissions']);
 	}
 
+	public function testUpdateKeepsThePermissionsOfAKeptNodeGivenWithItsSlugOnly(): void {
+		$context = new Context();
+		$context->id = 7;
+		$context->setNodes([
+			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 7, 'slug' => 'clients'],
+		]);
+		$context->setPages([]);
+		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
+		$this->contextMapper->method('update')->willReturnArgument(0);
+		$this->contextNodeRelMapper->expects($this->never())->method('update');
+
+		$updatedContext = $this->service->update(7, 'user-1', null, null, null, [
+			['id' => 11, 'type' => 0, 'slug' => 'clients'],
+		]);
+
+		self::assertSame(7, $updatedContext->getNodes()[101]['permissions']);
+		self::assertSame('clients', $updatedContext->getNodes()[101]['slug']);
+	}
+
 	public function testUpdateRevokesThePermissionsOfAKeptNodeGivenZero(): void {
 		$context = new Context();
 		$context->id = 7;
@@ -699,9 +718,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider nodeRemovals
-	 */
+	#[DataProvider('nodeRemovals')]
 	public function testANodeIsRemovedInOneOrder(\Closure $remove): void {
 		$this->contextNodeRelMapper->method('getRelIdsForNode')->willReturn([101]);
 		$relation = new ContextNodeRelation();
@@ -842,7 +859,7 @@ final class ContextServiceTest extends TestCase {
 		self::assertCount(4, $inserted);
 		self::assertSame(['Notes', ['gridX' => 6, 'gridY' => 11, 'gridWidth' => 6, 'gridHeight' => 2]], [$inserted[3][2], $inserted[3][3]]);
 		self::assertSame([[600, 501, 10], [601, 501, 10]], $insertedContents, 'the archive has no start page, so a new one holds the table');
-		self::assertSame([600, 'data', 'Tasks', ['gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5], [], 501, 'star', 'Open tasks'], $inserted[0]);
+		self::assertSame([600, 'data', 'Tasks', ['gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5], ['pageSize' => '50'], 501, 'star', 'Open tasks'], $inserted[0]);
 		self::assertNull($inserted[1][5]);
 		self::assertSame([600, 'text', null, ['gridX' => 6, 'gridY' => 7, 'gridWidth' => 6, 'gridHeight' => 2], ['text' => 'Hi'], null, null, null], $inserted[2]);
 	}
@@ -875,9 +892,9 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider startPagesOfNewApplications
 	 * @param list<array{0: string, 1: int, 2: ?string, 3: ?string, 4: ?int}> $expected type, row, heading, subheading and source of each widget
 	 */
+	#[DataProvider('startPagesOfNewApplications')]
 	public function testANewApplicationStartsWithItsWidgets(array $nodes, array $expected): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->id = 8;
@@ -958,9 +975,9 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider importedPages
 	 * @param array<int, array{0: string, 1: string}> $expected type and slug by page id
 	 */
+	#[DataProvider('importedPages')]
 	public function testImportedPages(array $pages, array $expected): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->id = 8;
@@ -1097,9 +1114,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider importedStartPages
-	 */
+	#[DataProvider('importedStartPages')]
 	public function testAnImportedApplicationGetsAMenuThatOpensItsStartPage(array $pages, int $startPageId): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
 			$context->id = 9;
@@ -1492,7 +1507,7 @@ final class ContextServiceTest extends TestCase {
 		$this->assertCount(GridWidgetTypes::MAX_WIDGETS_PER_PAGE, $synced[401]);
 		$this->assertSame([
 			'Skipping page 1 of an imported scheme: an application has one start page',
-			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, tables, tabs',
+			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, objecttable, cardgrid, map, tables, tabs',
 			'Skipping page 4 of an imported scheme: its type is not startpage or grid',
 			'Skipping page 5 of an imported scheme: 50 widgets past the limit of 100 widgets of a page',
 		], $warnings);

@@ -22,6 +22,7 @@ use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\IDBConnection;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class MenuServiceLockTest extends TestCase {
@@ -34,9 +35,7 @@ class MenuServiceLockTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider writes
-	 */
+	#[DataProvider('writes')]
 	public function testAWriteToAnApplicationThatIsGoneStopsBeforeItReadsTheMenu(\Closure $write): void {
 		$context = new Context();
 		$context->id = 7;
@@ -61,9 +60,7 @@ class MenuServiceLockTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider writesToATable
-	 */
+	#[DataProvider('writesToATable')]
 	public function testAWriteLocksTheTableOrViewItOpensBeforeItReadsTheApplication(\Closure $write): void {
 		$calls = [];
 		$contextMapper = $this->createMock(ContextMapper::class);
